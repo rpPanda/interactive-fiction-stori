@@ -93,6 +93,8 @@ export async function streamProse(
       });
       if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);
       else if (finishReason === "length") error = "truncated: finish reason length";
+      // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
+      else if (finishReason !== "stop") error = `unfinished: finish reason ${finishReason}`;
       else if (!text.trim()) error = "empty output";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

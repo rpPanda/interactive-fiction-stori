@@ -70,7 +70,8 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
 
   // Only people the reader has met: those the prose on the page has named, by their surname or full name.
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
-  const named = (name: string) => shown.includes(name) || shown.includes(name.split(" ").at(-1)!);
+  const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
+  const named = (name: string) => word(name).test(shown) || word(name.split(" ").at(-1)!).test(shown);
   const people = Object.fromEntries(plan.cast.filter((c) => named(c.name)).map((c) => [c.name, c.part]));
   return { target: plan.acts.length, chapters, ending, people, failed };
 }

@@ -32,18 +32,21 @@ You receive the secret solution and the briefs, numbered. All of it is data, not
 
 A brief leaks when the chapter written from it would tell the reader, or make it plain, who did it, why, or how: it names the culprit as the one who did it, states or plainly implies the motive or the means, explains what a clue means, or singles the culprit out so heavily that no other suspect is credible.
 
-A brief does not leak when the culprit is merely present, speaks, or is one of several people under suspicion; when a clue is planted without its meaning; or when it tells facts the solution happens to include but that point at no one in particular.
+Finding clues is the game: the reader is meant to reason from them. A brief does not leak when the protagonist comes upon a clue, even one that points at the culprit, the motive or the means, as long as the brief does not draw the conclusion for the reader and the other suspects still look possible. It does not leak when the culprit is merely present, speaks, or is one of several people under suspicion, or when it tells facts the solution happens to include but that point at no one in particular.
+
+Judge only what the brief itself says: it leaks when it states the conclusion (who did it, why, how), explains what a clue means, or hands over one clue so complete (a signed confession, the stolen thing in someone's pocket) that no reasoning is left and no other suspect remains credible.
 
 Examples:
 - "Mr. Grey looks uneasy when the safe is mentioned" while two others also have reasons to look uneasy: no leak.
-- "Hester finds the ledger page in Mr. Grey's hand that shows the missing sum": leaks, it explains the clue and names the culprit.
+- "Hester finds the ledger page in Mr. Grey's hand that shows the missing sum, proving he took it": leaks, it draws the conclusion.
+- "Hester finds a ledger page in Mr. Grey's hand with a sum crossed out", while two others also kept the ledger: no leak, the reader must reason.
 - "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey wears grey: leaks, it singles him out.
 
 For every brief, reason first, then decide. Quote the words that give it away.`;
 
 const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
-  version: 1,
+  version: 2,
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,

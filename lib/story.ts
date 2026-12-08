@@ -1,0 +1,108 @@
+// What the reading page reads: a story as the engine hands it over, agreed with the S1
+// session. Whole paragraphs only; nothing the protagonist could not know. The synthetic
+// samples in lib/reading.ts are compiled to this shape by compile() below, so real
+// chapters can take their place without the page changing.
+
+export type Paragraph = {
+  id: string;
+  text: string; // {name} is the reader's full name, {first} the first word of it
+  place?: string; // the first paragraph set in a place carries its plate
+  learns?: string; // a fact the protagonist now knows
+  meets?: string[]; // people met, by name
+};
+
+export type ChapterView = {
+  number: number;
+  title: string; // known before the prose, from the brief
+  last: boolean; // the engine has made this the final chapter
+  paragraphs: Paragraph[]; // in the sample, all of them; the page sets them in over time
+  choices: { id: string; label: string; risk: string }[]; // empty on the last chapter
+  chosen: { id: string; told: string; changed: string } | null;
+};
+
+export type EndingView = {
+  outcome: "won" | "lost";
+  line: string; // how it came out, in one sentence
+  epilogue: Paragraph[];
+};
+
+export type StoryView = {
+  target: number; // the length the reader chose, in chapters; a target, not a count
+  chapters: ChapterView[];
+  ending: EndingView | null;
+  people: Record<string, string>; // name to public part
+};
+
+// The synthetic sample: a small graph of chapters, walked by the reader's choices.
+
+export type SampleParagraph = Paragraph & {
+  after?: string[]; // set only if every one of these choices was made
+  unless?: string[]; // left out if any of these choices was made
+};
+
+export type SampleChoice = {
+  id: string;
+  label: string;
+  risk: string;
+  told: string; // the choice, once made, as one line of the story
+  changed: string; // what is now true, in one plain sentence
+  next: string; // the next chapter's id
+};
+
+export type SampleChapter = {
+  title: string;
+  paragraphs: SampleParagraph[];
+  choices?: SampleChoice[];
+  // A last chapter names its ending, or picks one by an earlier choice. Plain data, so a
+  // story can be handed from the server to the page.
+  ending?: string | { ifMade: string; then: string; otherwise: string };
+};
+
+export type SampleStory = {
+  slug: string;
+  target: number;
+  start: string;
+  chapters: Record<string, SampleChapter>;
+  endings: Record<string, { outcome: "won" | "lost"; line: string; epilogue: Paragraph[] }>;
+  people: Record<string, string>;
+};
+
+function keep(p: SampleParagraph, made: string[]) {
+  if (p.after && !p.after.every((c) => made.includes(c))) return false;
+  if (p.unless && p.unless.some((c) => made.includes(c))) return false;
+  return true;
+}
+
+function strip({ id, text, place, learns, meets }: SampleParagraph): Paragraph {
+  return { id, text, place, learns, meets };
+}
+
+/** The story as far as the reader's choices have taken it. Unknown choices end the walk. */
+export function compile(story: SampleStory, made: string[]): StoryView {
+  const chapters: ChapterView[] = [];
+  let ending: EndingView | null = null;
+  let id: string | undefined = story.start;
+
+  for (let i = 0; id; i++) {
+    const c: SampleChapter | undefined = story.chapters[id];
+    if (!c) break;
+    const choice: SampleChoice | null = c.choices?.find((x) => x.id === made[i]) ?? null;
+    chapters.push({
+      number: i + 1,
+      title: c.title,
+      last: Boolean(c.ending),
+      paragraphs: c.paragraphs.filter((p) => keep(p, made)).map(strip),
+      choices: (c.choices ?? []).map(({ id, label, risk }) => ({ id, label, risk })),
+      chosen: choice ? { id: choice.id, told: choice.told, changed: choice.changed } : null,
+    });
+    if (c.ending) {
+      const which =
+        typeof c.ending === "string" ? c.ending : made.includes(c.ending.ifMade) ? c.ending.then : c.ending.otherwise;
+      const e = story.endings[which];
+      if (e) ending = e;
+    }
+    id = choice?.next;
+  }
+
+  return { target: story.target, chapters, ending, people: story.people };
+}

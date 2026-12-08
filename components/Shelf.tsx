@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatNumber, genreLine, getTitle, LENGTHS, type Title } from "@/lib/catalogue";
+import { formatNumber, genreLine, getTitle, LENGTHS, type Length, type Title } from "@/lib/catalogue";
 import { useCurrentSlug, useEdition } from "@/lib/edition";
 import { bandStyle, Cover, type CoverStage } from "./Cover";
 import { Mark } from "./Mark";
@@ -120,31 +120,51 @@ function BrowserInProgress() {
   const slug = useCurrentSlug();
   const edition = useEdition(slug ?? "");
   if (!slug || !edition?.chapter || !edition.number) return null;
-  return <Continue slug={slug} number={edition.number} chapter={edition.chapter} />;
+  return (
+    <Continue
+      slug={slug}
+      number={edition.number}
+      chapter={edition.chapter}
+      length={edition.length}
+      finished={Boolean(edition.ended)}
+    />
+  );
 }
 
-function Continue({ slug, number, chapter, elsewhere, sample }: InProgress) {
+// A story's length is a target, so the shelf never promises an exact count.
+function Continue({
+  slug,
+  number,
+  chapter,
+  elsewhere,
+  sample,
+  length,
+  finished,
+}: InProgress & { length?: Length; finished?: boolean }) {
   const t = getTitle(slug);
   if (!t) return null;
-  const of = LENGTHS[t.length].chapters;
+  const of = LENGTHS[length ?? t.length].chapters;
   const where = elsewhere ? "Last read on another device. " : "";
+  const label = finished
+    ? `${t.title}, ${formatNumber(number)}, finished. Open the bound edition.`
+    : `Continue ${t.title}, ${formatNumber(number)}, chapter ${chapter} of about ${of}. ${where}`;
   return (
     <div className={styles.continueItem}>
       <Link
         href={sample ? `/t/${slug}/read?state=${elsewhere ? "elsewhere" : "resume"}` : `/t/${slug}/read`}
         className={styles.spine}
         style={bandStyle(t)}
-        aria-label={`Continue ${t.title}, ${formatNumber(number)}, chapter ${chapter} of ${of}. ${where}`}
+        aria-label={label}
       >
         <Mark className={styles.spineMark} />
         <span className={styles.spineTitle}>{t.title}</span>
         <span className={styles.spineNumber}>{formatNumber(number)}</span>
       </Link>
       <p className={styles.caption}>
-        <span className={styles.genre}>
-          Chapter {chapter} of {of}
-        </span>
-        <span className={styles.sample}>{elsewhere ? "Last read on another device" : "Continue"}</span>
+        <span className={styles.genre}>{finished ? "Finished" : `Chapter ${chapter} of about ${of}`}</span>
+        {finished ? null : (
+          <span className={styles.sample}>{elsewhere ? "Last read on another device" : "Continue"}</span>
+        )}
       </p>
     </div>
   );

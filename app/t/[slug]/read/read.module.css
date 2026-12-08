@@ -425,17 +425,26 @@
   font-style: italic;
 }
 
-/* The end of a chapter, and what comes next. */
-.next,
-.colophon {
-  margin-top: 3rem;
-  padding-top: 1.5rem;
+/* The edition grows down the page: each chapter is set below the last, after the chapter
+   close. */
+.chapter + .chapter,
+.epilogue {
+  margin-top: 3.5rem;
+  padding-top: 3rem;
   border-top: 2px solid var(--rule);
+}
+
+.chapter + .chapter {
   animation: beat 700ms var(--ease-out) both;
 }
 
+.epilogue {
+  margin-top: 3rem;
+  padding-top: 2rem;
+}
+
 /* Chapter close and plate frame, as the look sets them. */
-.page[data-close="double-rule"] :is(.next, .colophon) {
+.page[data-close="double-rule"] :is(.chapter + .chapter, .epilogue) {
   border-top: 5px double var(--rule);
 }
 
@@ -444,29 +453,92 @@
   border: 2px solid var(--rule);
 }
 
-
-.page[data-close="oval"] :is(.next, .colophon) {
+.page[data-close="oval"] :is(.chapter + .chapter, .epilogue) {
   border-top: 0;
   padding-top: 0;
 }
 
-.page[data-close="oval"] :is(.next, .colophon)::before {
+.page[data-close="oval"] :is(.chapter + .chapter, .epilogue)::before {
   content: "";
   display: block;
   width: 0.7rem;
   height: 1rem;
-  margin: 0 auto 2rem;
+  margin: 0 auto 3rem;
   border-radius: 50%;
   background: var(--ink);
 }
 
-.nextHeading {
+.headingRow {
+  position: relative;
+}
+
+/* While a chapter is being set, the proof margin says so; once set, the margin is empty. */
+.slug {
+  display: none;
+}
+
+@media (min-width: 1180px) {
+  .slug {
+    display: block;
+    position: absolute;
+    top: 0.35rem;
+    right: calc(100% + 2.5rem);
+    width: 9rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--hair);
+    font-size: 0.9375rem;
+    font-style: italic;
+    line-height: 1.3;
+    color: var(--ink-2);
+    text-align: right;
+    animation: fade 600ms var(--ease-out) both;
+  }
+}
+
+.epilogueHeading {
   font-family: var(--head);
   font-weight: var(--head-weight);
   font-size: clamp(1.75rem, 4vw, 2.25rem);
   line-height: 1.08;
   letter-spacing: var(--head-tracking);
-  text-wrap: balance;
+}
+
+.epilogue .beats {
+  margin-top: 1.5rem;
+}
+
+/* A paragraph not yet set: a ruled blank, the page's one live signal. */
+.blank {
+  margin-top: 1.1em;
+  max-width: var(--measure);
+  scroll-margin-bottom: 4rem;
+}
+
+.blankRule {
+  display: block;
+  height: calc(3 * var(--leading) * 1em);
+  background:
+    linear-gradient(var(--blank-ink), var(--blank-ink)) 0 calc(1 * var(--leading) * 1em - 0.35em) / 100% 1px no-repeat,
+    linear-gradient(var(--blank-ink), var(--blank-ink)) 0 calc(2 * var(--leading) * 1em - 0.35em) / 100% 1px no-repeat,
+    linear-gradient(var(--blank-ink), var(--blank-ink)) 0 calc(3 * var(--leading) * 1em - 0.35em) / 58% 1px no-repeat;
+  --blank-ink: var(--hair);
+  animation: proof 5.5s var(--ease-in-out) 400ms infinite alternate;
+}
+
+@property --blank-ink {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@keyframes proof {
+  to {
+    --blank-ink: var(--ink-2);
+  }
+}
+
+.unavailable {
+  margin-top: 1.5rem;
 }
 
 .endLine {
@@ -484,8 +556,208 @@
   color: var(--ink-2);
 }
 
-.colophon > * + * {
-  margin-top: 0.75rem;
+/* What a choice changed: once, beside the choice, then gone. A slip at the foot of a
+   phone's screen; a line in the proof margin on a wide one. */
+.toldRow {
+  position: relative;
+}
+
+.note {
+  position: fixed;
+  z-index: 5;
+  right: var(--pad);
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: var(--pad);
+  display: flex;
+  gap: 0.65rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.85rem 1rem 0.95rem;
+  border-top: 2px solid var(--rule);
+  background: var(--leaf);
+  font-size: 1rem;
+  font-style: italic;
+  line-height: 1.4;
+  animation: note 520ms var(--ease-out) both;
+  transition: opacity 650ms var(--ease-out);
+}
+
+.note[data-leaving] {
+  opacity: 0;
+}
+
+@keyframes note {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+.caret {
+  flex: none;
+  align-self: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--band);
+}
+
+@media (min-width: 1180px) {
+  .note {
+    position: absolute;
+    top: 0.15rem;
+    right: auto;
+    bottom: auto;
+    left: calc(100% + 2.5rem);
+    width: 14rem;
+    padding: 0.5rem 0 0;
+    border-top: 1px solid var(--hair);
+    background: none;
+    font-size: 0.9375rem;
+  }
+
+  .note .caret {
+    align-self: flex-start;
+    margin-top: 0.15rem;
+  }
+
+  @keyframes note {
+    from {
+      opacity: 0;
+      transform: translateX(-0.5rem);
+    }
+  }
+}
+
+/* Passed for press: the finished book prints line by line. */
+.bound {
+  margin-top: 4rem;
+}
+
+.bound [style*="--i"] {
+  animation: press 800ms var(--ease-out) both;
+  animation-delay: calc(var(--i) * 150ms + 250ms);
+}
+
+@keyframes press {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+    filter: blur(2px);
+  }
+}
+
+.boundPage {
+  margin-top: 2rem;
+  padding: 2.75rem 0 2.5rem;
+  border-block: 2px solid var(--rule);
+  text-align: center;
+}
+
+.page[data-close="double-rule"] .boundPage {
+  border-block: 5px double var(--rule);
+}
+
+/* The imprint's device, the one place it appears inside a book. */
+.boundMark {
+  display: block;
+  width: 1.5rem;
+  margin: 0 auto 1.5rem;
+}
+
+.boundMark svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.boundTitle {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: var(--head-tracking);
+  text-wrap: balance;
+}
+
+.boundOutcome {
+  max-width: 30em;
+  margin: 1.25rem auto 0;
+  font-size: 1.1875rem;
+  font-style: italic;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.boundLength {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+
+.boundSub {
+  margin-top: 2.25rem;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.boundChoices {
+  max-width: 32em;
+  margin: 0.5rem auto 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.boundChoices li + li {
+  margin-top: 0.5rem;
+}
+
+.boundChapter {
+  font-style: italic;
+}
+
+.boundColophon {
+  margin-top: 2.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.boundColophon .imprint {
+  color: var(--ink);
+}
+
+.after {
+  margin-top: 3rem;
+}
+
+.afterHeading {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.375rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.afterCovers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 11rem));
+  gap: 1.5rem;
+  margin: 1.25rem 0 1rem;
+}
+
+.afterLink {
+  display: block;
+  transition: transform 420ms var(--ease-out);
+}
+
+.afterLink:hover {
+  transform: translateY(-0.375rem);
+}
+
+.afterLink:focus-visible {
+  outline-offset: 6px;
 }
 
 .imprint {
@@ -659,6 +931,18 @@
   font-style: italic;
 }
 
+.journalChanged {
+  display: block;
+  margin-top: 0.15rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.journalQuiet {
+  margin-top: 0.25rem;
+  color: var(--ink-2);
+}
+
 .marks {
   display: flex;
   flex-wrap: wrap;
@@ -736,10 +1020,28 @@
   .page[data-ready][data-arrive] .column,
   .beat[data-new],
   .choices,
-  .next,
-  .colophon,
+  .chapter + .chapter,
+  .note,
   .journal[open] {
     animation: fade 300ms linear both;
+  }
+
+  .bound [style*="--i"] {
+    animation: fade 300ms linear both;
+    animation-delay: calc(var(--i) * 60ms);
+  }
+
+  .blankRule {
+    animation: none;
+    --blank-ink: var(--ink-2);
+  }
+
+  .afterLink {
+    transition: none;
+  }
+
+  .afterLink:hover {
+    transform: none;
   }
 
   .page .column {

@@ -3,19 +3,18 @@
 import { useEffect, useRef } from "react";
 import type { Title } from "@/lib/catalogue";
 import { setWholeChapter } from "@/lib/edition";
-import { fill, numberWord, type Beat } from "@/lib/reading";
+import { fill, numberWord } from "@/lib/reading";
+import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import styles from "./read.module.css";
 
 type Props = {
   open: boolean;
   onClose: () => void;
   title: Title;
-  ended: boolean; // the story is over
-  chapterNumber: number;
-  chapterTitle: string;
-  of: number;
-  read: Beat[];
-  told: string | null;
+  view: StoryView | null;
+  chapter: ChapterView | null; // the chapter the reader is in
+  ended: EndingView | null; // the story is over
+  read: Paragraph[]; // every paragraph the reader has been shown
   place: string | null;
   name: string;
   wholeChapter: boolean;
@@ -26,16 +25,16 @@ type Props = {
 // page on a phone, where there is no room beside it.
 const WIDE = "(min-width: 1100px)";
 
+const LENGTH_WORDS: Record<number, string> = { 3: "a short story", 10: "a story of medium length", 20: "a novel" };
+
 export function Journal({
   open,
   onClose,
   title: t,
+  view,
+  chapter,
   ended,
-  chapterNumber,
-  chapterTitle,
-  of,
   read,
-  told,
   place,
   name,
   wholeChapter,
@@ -87,9 +86,16 @@ export function Journal({
     };
   }, [onClose]);
 
-  const known = read.filter((b) => b.learns).map((b) => b.learns as string);
+  const number = chapter?.number ?? 1;
+  const target = view?.target ?? 3;
+  const known = [...new Set(read.filter((b) => b.learns).map((b) => b.learns as string))];
   const metNames = new Set(read.flatMap((b) => b.meets ?? []));
-  const people = t.cast.filter((c) => metNames.has(c.name));
+  const parts = new Map([...t.cast.map((c) => [c.name, c.part] as const), ...Object.entries(view?.people ?? {})]);
+  const people = [...metNames].filter((n) => parts.has(n));
+  const chosen = (view?.chapters ?? []).filter((c) => c.chosen);
+  // Marks for each chapter so far, and the rest of the target left open; the length is a
+  // target, so the open marks are only ever "about".
+  const marks = Math.max(target, number);
 
   return (
     <dialog
@@ -113,61 +119,72 @@ export function Journal({
         <section className={styles.journalSection} aria-labelledby="j-where">
           <h3 id="j-where">Where you are</h3>
           {ended ? (
-            <p>The epilogue. The story is over.</p>
+            <p>The story is over. It ended in chapter {numberWord(number)}.</p>
           ) : (
             <p>
-              Chapter {numberWord(chapterNumber)} of {numberWord(of)}, {chapterTitle}.
+              Chapter {numberWord(number)}
+              {chapter?.last ? ", the last" : ""}, {chapter?.title ?? t.opening.chapterTitle}.
               {place ? ` ${place}.` : null}
             </p>
           )}
-          <ol className={styles.marks} aria-label={ended ? `All ${of} chapters read` : `Chapter ${chapterNumber} of ${of}`}>
-            {Array.from({ length: of }, (_, i) => (
+          <p className={styles.journalQuiet}>
+            {chapter?.last || ended
+              ? `${numberWord(number).replace(/^./, (c) => c.toUpperCase())} chapters in all.`
+              : `${(LENGTH_WORDS[target] ?? "a story").replace(/^./, (c) => c.toUpperCase())}, about ${numberWord(target)} chapters.`}
+          </p>
+          <ol
+            className={styles.marks}
+            aria-label={ended ? `All ${number} chapters read` : `In chapter ${number}, of about ${target}`}
+          >
+            {Array.from({ length: ended || chapter?.last ? number : marks }, (_, i) => (
               <li
                 key={i}
-                data-state={ended || i + 1 < chapterNumber ? "done" : i + 1 === chapterNumber ? "current" : undefined}
+                data-state={ended || i + 1 < number ? "done" : i + 1 === number ? "current" : undefined}
               />
             ))}
           </ol>
         </section>
 
-        <section className={styles.journalSection} aria-labelledby="j-know">
-          <h3 id="j-know">What you know</h3>
-          {known.length ? (
+        <section className={styles.journalSection} aria-labelledby="j-choices">
+          <h3 id="j-choices">What you chose</h3>
+          {chosen.length ? (
+            <ol className={styles.journalList}>
+              {chosen.map((c) => (
+                <li key={c.number}>
+                  <span className={styles.journalChapter}>Chapter {numberWord(c.number)}.</span>{" "}
+                  {fill(c.chosen!.told, name)}
+                  <span className={styles.journalChanged}>{fill(c.chosen!.changed, name)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className={styles.journalEmpty}>Nothing yet. Each choice is kept here, with what it changed.</p>
+          )}
+        </section>
+
+        {known.length ? (
+          <section className={styles.journalSection} aria-labelledby="j-know">
+            <h3 id="j-know">What you know</h3>
             <ul className={styles.journalList}>
               {known.map((k) => (
                 <li key={k}>{fill(k, name)}</li>
               ))}
             </ul>
-          ) : (
-            <p className={styles.journalEmpty}>{fill("Nothing yet. What {first} learns is noted here.", name)}</p>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <section className={styles.journalSection} aria-labelledby="j-people">
           <h3 id="j-people">People</h3>
           {people.length ? (
             <ul className={styles.journalList}>
-              {people.map((c) => (
-                <li key={c.name}>
-                  <strong>{c.name}</strong>, {c.part}
+              {people.map((n) => (
+                <li key={n}>
+                  <strong>{n}</strong>, {parts.get(n)}
                 </li>
               ))}
             </ul>
           ) : (
             <p className={styles.journalEmpty}>No one met yet.</p>
-          )}
-        </section>
-
-        <section className={styles.journalSection} aria-labelledby="j-choices">
-          <h3 id="j-choices">Your choices</h3>
-          {told ? (
-            <p>
-              <span className={styles.journalChapter}>Chapter {numberWord(chapterNumber)}.</span> {told}
-            </p>
-          ) : (
-            <p className={styles.journalEmpty}>
-              {ended ? "This sample keeps no earlier choices." : "None yet. Each choice is kept here, by chapter."}
-            </p>
           )}
         </section>
 
@@ -186,7 +203,6 @@ export function Journal({
             <p className={styles.journalEmpty}>On, because this device asks for reduced motion.</p>
           ) : null}
         </section>
-
       </div>
     </dialog>
   );

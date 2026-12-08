@@ -15,10 +15,11 @@ export type Edition = {
   canon?: Canon;
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
-  chapter?: number; // set once the book is opened
-  beat?: number; // paragraphs of the current chapter revealed so far
-  choice?: string; // the choice made at the end of the current chapter
-  beatAfter?: number; // paragraphs after the choice revealed so far
+  chapter?: number; // set once the book is opened; the chapter the reader is in
+  made?: string[]; // the choice made at the end of each chapter, in order
+  beat?: number; // paragraphs of the current chapter the reader has asked for
+  ended?: "won" | "lost"; // the book is finished and passed for press
+  endedOn?: string; // ISO date the book was finished
 };
 
 const PREFIX = "eoo:edition:";
@@ -81,6 +82,18 @@ export function issueNumber(slug: string) {
   const number = Number(read(COUNTER)) || FIRST_NUMBER;
   write(COUNTER, String(number + 1));
   saveEdition(slug, { number });
+  return number;
+}
+
+/**
+ * A finished book cannot be rewound. A new edition of the same title keeps the reader and
+ * their terms, takes the next number, and starts again from chapter one.
+ */
+export function beginNewEdition(slug: string) {
+  const { name, background, want, flaw, tone, length, canon, number: old } = readEdition(slug) ?? {};
+  const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
+  write(COUNTER, String(number + 1));
+  write(PREFIX + slug, JSON.stringify({ name, background, want, flaw, tone, length, canon, number, set: true }));
   return number;
 }
 

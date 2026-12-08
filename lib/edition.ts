@@ -18,9 +18,19 @@ export type Edition = {
   chapter?: number; // set once the book is opened; the chapter the reader is in
   made?: string[]; // the choice made at the end of each chapter, in order
   beat?: number; // paragraphs of the current chapter the reader has asked for
+  turnAt?: number; // when the current chapter began to be written (ms since 1970); cleared once set
   ended?: "won" | "lost"; // the book is finished and passed for press
   endedOn?: string; // ISO date the book was finished
+  choice?: string; // before 9 December 2026: the one choice made; read as made[0]
+  beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
+
+/** The choices made and the place in the current chapter, from either storage format. */
+export function readProgress(e: Edition | null | undefined) {
+  if (e?.made) return { made: e.made, beat: Math.max(1, e.beat ?? 1) };
+  if (e?.choice) return { made: [e.choice], beat: Math.max(1, e.beatAfter ?? 1) };
+  return { made: [], beat: Math.max(1, e?.beat ?? 1) };
+}
 
 const PREFIX = "eoo:edition:";
 const CURRENT = "eoo:current";

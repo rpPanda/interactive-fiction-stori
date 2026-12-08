@@ -24,10 +24,11 @@ describe("compile", () => {
     expect(spared.chapters[2].paragraphs.map((p) => p.id)).not.toContain("ly3");
   });
 
-  it("stops at the first chapter without a made choice, and ignores an unknown one", () => {
+  it("stops at the first choice not on offer, and nothing after it shapes the story", () => {
     expect(compile(ledger, []).chapters).toHaveLength(1);
     expect(compile(ledger, ["nonsense"]).chapters).toHaveLength(1);
     expect(compile(ledger, []).ending).toBeNull();
+    expect(compile(ledger, ["tell", "yard", "holmes"])).toEqual(compile(ledger, ["tell", "yard"]));
   });
 });
 

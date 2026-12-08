@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import type { Title } from "@/lib/catalogue";
-import { setWholeChapter } from "@/lib/edition";
 import { fill, numberWord } from "@/lib/reading";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import styles from "./read.module.css";
@@ -18,6 +17,7 @@ type Props = {
   place: string | null;
   name: string;
   wholeChapter: boolean;
+  onWholeChapter: (on: boolean) => void; // samples and previews keep it to themselves
   reduced: boolean;
 };
 
@@ -38,6 +38,7 @@ export function Journal({
   place,
   name,
   wholeChapter,
+  onWholeChapter,
   reduced,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -195,7 +196,7 @@ export function Journal({
               type="checkbox"
               checked={wholeChapter || reduced}
               disabled={reduced}
-              onChange={(e) => setWholeChapter(e.target.checked)}
+              onChange={(e) => onWholeChapter(e.target.checked)}
             />
             <span>Show each chapter whole, instead of a paragraph at a time</span>
           </label>

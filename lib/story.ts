@@ -15,7 +15,8 @@ export type ChapterView = {
   number: number;
   title: string; // known before the prose, from the brief
   last: boolean; // the engine has made this the final chapter
-  paragraphs: Paragraph[]; // in the sample, all of them; the page sets them in over time
+  paragraphs: Paragraph[]; // whole paragraphs written so far, in order
+  complete: boolean; // the writer has finished: no more paragraphs, and choices (or the ending) are final
   choices: { id: string; label: string; risk: string }[]; // empty on the last chapter
   chosen: { id: string; told: string; changed: string } | null;
 };
@@ -77,9 +78,14 @@ function strip({ id, text, place, learns, meets }: SampleParagraph): Paragraph {
   return { id, text, place, learns, meets };
 }
 
-/** The story as far as the reader's choices have taken it. Unknown choices end the walk. */
+/**
+ * The story as far as the reader's choices have taken it. The walk stops at the first
+ * choice that is not on offer, and only the choices actually walked shape the prose and
+ * the ending; anything after that is ignored.
+ */
 export function compile(story: SampleStory, made: string[]): StoryView {
   const chapters: ChapterView[] = [];
+  const walked: string[] = [];
   let ending: EndingView | null = null;
   let id: string | undefined = story.start;
 
@@ -91,16 +97,18 @@ export function compile(story: SampleStory, made: string[]): StoryView {
       number: i + 1,
       title: c.title,
       last: Boolean(c.ending),
-      paragraphs: c.paragraphs.filter((p) => keep(p, made)).map(strip),
+      paragraphs: c.paragraphs.filter((p) => keep(p, walked)).map(strip),
+      complete: true,
       choices: (c.choices ?? []).map(({ id, label, risk }) => ({ id, label, risk })),
       chosen: choice ? { id: choice.id, told: choice.told, changed: choice.changed } : null,
     });
     if (c.ending) {
       const which =
-        typeof c.ending === "string" ? c.ending : made.includes(c.ending.ifMade) ? c.ending.then : c.ending.otherwise;
+        typeof c.ending === "string" ? c.ending : walked.includes(c.ending.ifMade) ? c.ending.then : c.ending.otherwise;
       const e = story.endings[which];
       if (e) ending = e;
     }
+    if (choice) walked.push(choice.id);
     id = choice?.next;
   }
 

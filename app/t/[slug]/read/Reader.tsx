@@ -11,7 +11,10 @@ import {
   ARRIVE_KEY,
   beginNewEdition,
   markOpened,
+  readEdition,
+  readProgress,
   saveEdition,
+  setWholeChapter,
   useEdition,
   useWholeChapter,
   type Edition,
@@ -49,8 +52,13 @@ const NEXT_PARAGRAPH = 1800;
 const LONG_WAIT = 12000;
 const NOTE_FOR = 6500;
 
-type Progress = { made: string[]; beat: number };
-type Setting = { chapter: number; count: number; long: boolean; started: number };
+const SETTING_TEXT = "The next paragraph is being set.";
+const LONG_WAIT_TEXT =
+  "This chapter is taking longer than usual. Your place is kept, so you can close the book and come back to it.";
+
+// turnAt: when the current chapter began to be written; -1 for a sample that starts its
+// turn on arrival. Undefined once the chapter is wholly set.
+type Progress = { made: string[]; beat: number; turnAt?: number };
 type Note = { chapter: number; text: string; leaving: boolean };
 
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -60,12 +68,14 @@ function sampleProgress(state: SampleState | undefined, slug: string): Progress 
   const paths = SAMPLE_PATHS[slug];
   if (!state || !paths) return { made: [], beat: 1 };
   if (state === "resume" || state === "elsewhere") return { made: [], beat: KEPT_AT };
-  if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 1 };
+  if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 1, turnAt: -1 };
   return { made: paths[state] ?? paths.lost, beat: ALL };
 }
 
-function isTurn(state: SampleState | undefined) {
-  return state === "turn" || state === "slow" || state === "offline";
+/** Paragraphs the writer has finished by a moment, in the sample's timing. */
+function setBy(elapsed: number, total: number) {
+  if (elapsed < FIRST_PARAGRAPH) return 0;
+  return Math.min(total, Math.floor((elapsed - FIRST_PARAGRAPH) / NEXT_PARAGRAPH) + 1);
 }
 
 function noop() {
@@ -124,50 +134,66 @@ function Book({
   const draft = useCheckedDraft(t.world);
   const look = preview && draft ? draft : published;
   const edition = useEdition(t.slug);
-  const wholeChapter = useWholeChapter();
+  const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
   const [settled, setSettled] = useState(false);
   const [local, setLocal] = useState<Progress>(() => sampleProgress(sample, t.slug));
+  const [localWhole, setLocalWhole] = useState<boolean | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
   const [live, setLive] = useState(false); // the reader has turned a page here
-  const [setting, setSetting] = useState<Setting | null>(() =>
-    story && isTurn(sample) ? { chapter: local.made.length, count: 0, long: false, started: 0 } : null,
-  );
+  const [now, setNow] = useState(0); // the clock a chapter being set is read against
   const [note, setNote] = useState<Note | null>(() => {
     if (!story || sample !== "turn") return null;
     const chosen = compile(story, local.made).chapters.at(-2)?.chosen;
     return chosen ? { chapter: local.made.length, text: chosen.changed, leaving: false } : null;
   });
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
+  const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
+  // Only ever pointed at what is mounted now: a removed element's detach must not clear a
+  // newer one's attach.
+  const follow = useCallback((el: HTMLElement | null) => {
+    if (el) followRef.current = el;
+  }, []);
   const toldRef = useRef<HTMLParagraphElement | null>(null);
   const keptRef = useRef<HTMLParagraphElement>(null);
+  const boundRef = useRef<HTMLHeadingElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const landedRef = useRef(false);
-  const turnRef = useRef(0); // counts chapter turns, so a stale setting's timers are ignored
 
-  // Samples and previews never write to the reader's edition.
+  // Samples and previews never write to the reader's edition, or to the reader's settings.
   const persist = !sample && !preview;
   const ready = edition !== undefined;
   const name = edition?.name ?? t.suggestion.name;
   const number = edition?.number;
+  const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
 
   // The stored edition is the truth, so another tab's progress is never overwritten.
-  const progress: Progress = persist
-    ? { made: edition?.made ?? [], beat: Math.max(1, edition?.beat ?? 1) }
-    : local;
+  const progress: Progress = persist ? { ...readProgress(edition), turnAt: edition?.turnAt } : local;
   const view: StoryView | null = story ? compile(story, progress.made) : null;
   const ci = view ? view.chapters.length - 1 : 0;
   const current = view?.chapters[ci] ?? null;
-  const ending = current?.last ? view?.ending ?? null : null;
+  const ending = current?.last ? (view?.ending ?? null) : null;
   const seq: Paragraph[] = current ? [...current.paragraphs, ...(ending?.epilogue ?? [])] : [];
   const unavailable = sample === "offline";
-  const set = setting && setting.chapter === ci ? setting.count : seq.length;
+  const turnAt = progress.turnAt;
+  // How much of the current chapter is set: everything once its turn is over; in the sample,
+  // what the writer would have finished by now. A real engine sends what it has written.
+  const set =
+    turnAt === undefined
+      ? seq.length
+      : turnAt < 0 || !now || unavailable || sample === "slow"
+        ? 0
+        : setBy(now - turnAt, seq.length);
+  const longWait = turnAt !== undefined && turnAt >= 0 && now > 0 && now - turnAt > LONG_WAIT && set === 0;
+  const allSet = set >= seq.length && (current?.complete ?? true);
   const showAll = Boolean(wholeChapter || reduced || preview);
   const shown = showAll ? set : Math.min(progress.beat, set);
-  const blank = !unavailable && set < seq.length && (showAll || progress.beat > set);
-  const canContinue = Boolean(current) && !showAll && !blank && shown < seq.length && !(unavailable && shown >= set);
-  const chapterRead = Boolean(current) && shown >= seq.length;
+  const blank = !unavailable && !allSet && (showAll || progress.beat > set);
+  // Continue asks for the next paragraph even before it is set; the reader then waits at a blank.
+  const canContinue =
+    Boolean(current) && !showAll && !blank && (shown < set || (!allSet && !unavailable));
+  const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
   const choosing = chapterRead && current !== null && !current.last && !current.chosen;
   const newest = current && live && shown > 0 ? seq[shown - 1]?.id : undefined;
@@ -194,13 +220,17 @@ function Book({
     };
   }, [arriving]);
 
-  const apply = useCallback(
-    (patch: Partial<Progress> & { chapter?: number }) => {
-      if (persist) saveEdition(t.slug, patch as Edition);
-      else setLocal((p) => ({ ...p, ...patch }));
-    },
-    [persist, t.slug],
-  );
+  // A write is made against the choices this page was showing. If another tab has moved the
+  // story on since, the write is dropped and this page follows the other tab instead.
+  const basis = progress.made.join(">");
+  function apply(patch: Partial<Progress> & { chapter?: number }) {
+    if (!persist) {
+      setLocal((p) => ({ ...p, ...patch }));
+      return;
+    }
+    if (readProgress(readEdition(t.slug)).made.join(">") !== basis) return;
+    saveEdition(t.slug, patch as Edition);
+  }
 
   // Text once shown stays shown: whole-chapter reading raises the kept place, so turning it
   // off later hides nothing.
@@ -217,30 +247,30 @@ function Book({
     saveEdition(t.slug, { ended: ending.outcome, endedOn: on });
   }, [persist, finished, ending, edition?.ended, t.slug]);
 
-  // The next chapter is set a paragraph at a time, as the writer finishes each one.
-  const settingKey = setting?.started;
-  const settingTotal = setting ? seq.length : 0;
+  // The sample's writer: while a chapter is being set, read the clock; once it is all set,
+  // the turn is over. The turn's start is kept, so a reload mid-turn carries on from there.
+  const total = seq.length;
   useEffect(() => {
-    if (settingKey === undefined || unavailable) return;
-    const timers: number[] = [];
-    if (sample !== "slow") {
-      for (let i = 1; i <= settingTotal; i++) {
-        timers.push(
-          window.setTimeout(
-            () => setSetting((s) => (s && s.started === settingKey ? { ...s, count: i } : s)),
-            FIRST_PARAGRAPH + (i - 1) * NEXT_PARAGRAPH,
-          ),
-        );
+    if (turnAt === undefined || unavailable) return;
+    const tick = () => {
+      const at = Date.now();
+      if (turnAt < 0) return setLocal((p) => ({ ...p, turnAt: at }));
+      setNow(at);
+      if (sample !== "slow" && setBy(at - turnAt, total) >= total) {
+        if (persist) saveEdition(t.slug, { turnAt: undefined });
+        else setLocal((p) => ({ ...p, turnAt: undefined }));
       }
-    }
-    timers.push(
-      window.setTimeout(() => setSetting((s) => (s && s.started === settingKey ? { ...s, long: true } : s)), LONG_WAIT),
-    );
-    return () => timers.forEach(window.clearTimeout);
-  }, [settingKey, settingTotal, sample, unavailable]);
+    };
+    const first = window.setTimeout(tick, 0);
+    const every = window.setInterval(tick, 250);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [turnAt, unavailable, sample, total, persist, t.slug]);
 
   // What a choice changed shows once, beside the choice, then goes to the journal.
-  const noteKey = note && !note.leaving ? note.chapter : null;
+  const noteKey = note?.chapter ?? null;
   useEffect(() => {
     if (noteKey === null) return;
     const out = window.setTimeout(() => setNote((n) => (n ? { ...n, leaving: true } : n)), NOTE_FOR);
@@ -266,6 +296,18 @@ function Book({
     }
   }, [newest, reduced]);
 
+  // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
+  // whatever took its place instead of falling back to the page.
+  useEffect(() => {
+    if (!followFocusRef.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const next = finished ? boundRef.current : followRef.current;
+    if (!next?.isConnected) return;
+    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("button") : next;
+    target?.focus({ preventScroll: true });
+  }, [shown, blank, choosing, finished, canContinue]);
+
   // A returning reader lands at the kept place.
   useEffect(() => {
     if (!ready || landedRef.current) return;
@@ -275,25 +317,25 @@ function Book({
       return;
     }
     if (!persist || !current || (progress.made.length === 0 && progress.beat <= 1)) return;
-    const last = seq[Math.min(progress.beat, set) - 1];
+    const last = seq[Math.min(progress.beat, seq.length) - 1];
     if (last) document.getElementById(`beat-${last.id}`)?.scrollIntoView({ block: "center" });
   });
 
-  const advance = useCallback(() => {
+  function advance() {
     if (!canContinue) return;
     setLive(true);
     apply({ beat: shown + 1 });
-  }, [canContinue, apply, shown]);
+  }
 
-  function choose(id: string) {
+  function choose(id: string, at: number) {
     if (!story || !current) return;
-    const made = [...progress.made, id];
+    // Only the choices this page walked count; anything stored after them is dropped.
+    const made = [...progress.made.slice(0, ci), id];
     const chosen = compile(story, made).chapters[ci]?.chosen;
     if (!chosen) return;
     setLive(true);
-    apply({ made, beat: 1, chapter: made.length + 1 });
-    turnRef.current += 1;
-    setSetting({ chapter: made.length, count: 0, long: false, started: turnRef.current });
+    followFocusRef.current = false;
+    apply({ made, beat: 1, chapter: made.length + 1, turnAt: at });
     setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
@@ -350,12 +392,12 @@ function Book({
         openJournal();
       } else if (e.key === " " && canContinue && !el.closest("button, a")) {
         e.preventDefault();
-        advance();
+        document.getElementById("continue")?.click();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [advance, journalOpen, closeJournal, openJournal, canContinue]);
+  }, [journalOpen, closeJournal, openJournal, canContinue]);
 
   const places = PLACES[t.world];
   const seenPlaces = new Set<string>();
@@ -390,7 +432,7 @@ function Book({
     const isCurrent = i === ci;
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
-    const beingSet = isCurrent && !unavailable && set < seq.length;
+    const beingSet = isCurrent && !unavailable && !allSet;
     return (
       <section key={ch.number} className={styles.chapter} aria-labelledby={`chapter-${ch.number}`}>
         {i === 0 ? <div className={styles.band} aria-hidden="true" /> : null}
@@ -410,7 +452,7 @@ function Book({
         </div>
         {i === 0 ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
-        <div className={styles.beats} aria-live={isCurrent ? "polite" : undefined} aria-relevant="additions">
+        <div className={styles.beats}>
           {paragraphs.map((b, j) => (
             <div key={b.id}>
               {renderBeat(b)}
@@ -428,30 +470,19 @@ function Book({
         {epilogue.length ? (
           <div className={styles.epilogue}>
             <h2 className={styles.epilogueHeading}>Epilogue</h2>
-            <div className={styles.beats} aria-live="polite" aria-relevant="additions">
-              {epilogue.map(renderBeat)}
-            </div>
+            <div className={styles.beats}>{epilogue.map(renderBeat)}</div>
           </div>
         ) : null}
 
         {isCurrent && blank ? (
-          <div className={styles.blank} ref={(el) => void (followRef.current = el)}>
+          <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {setting?.long ? (
-              <p className={styles.waiting} role="status">
-                This chapter is taking longer than usual. Your place is kept, so you can close the book and come
-                back to it.
-              </p>
-            ) : (
-              <p className="visually-hidden" role="status">
-                The next paragraph is being set.
-              </p>
-            )}
+            <p className={longWait ? styles.waiting : "visually-hidden"}>{longWait ? LONG_WAIT_TEXT : SETTING_TEXT}</p>
           </div>
         ) : null}
 
         {isCurrent && unavailable && shown >= set ? (
-          <div className={styles.unavailable} ref={(el) => void (followRef.current = el)}>
+          <div className={styles.unavailable} ref={follow} tabIndex={-1}>
             <p className={styles.waiting}>
               This chapter can’t be set right now. Everything you have read stays here, and your place is kept.
             </p>
@@ -464,21 +495,26 @@ function Book({
         {isCurrent && canContinue ? (
           <button
             type="button"
-            ref={(el) => void (followRef.current = el)}
+            id="continue"
+            ref={follow}
             className={styles.continue}
-            onClick={advance}
+            onClick={(e) => {
+              followFocusRef.current = document.activeElement === e.currentTarget;
+              advance();
+            }}
           >
             Continue <span className={styles.key}>Space</span>
           </button>
         ) : null}
 
         {isCurrent && choosing ? (
-          <fieldset className={styles.choices} ref={(el) => void (followRef.current = el)}>
+          <fieldset className={styles.choices} ref={follow}>
             <legend className={styles.choicesLegend}>{fill("What does {first} do?", name)}</legend>
             <ol>
               {ch.choices.map((c, k) => (
                 <li key={c.id}>
-                  <button type="button" className={styles.choice} onClick={() => choose(c.id)}>
+                  <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp))}
+                  >
                     <span className={styles.marker} aria-hidden="true">
                       {look.marks.choice === "ledger" ? ROMAN[k] : null}
                     </span>
@@ -576,6 +612,7 @@ function Book({
             look={look}
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
+            headingRef={boundRef}
           />
         ) : null}
 
@@ -598,11 +635,21 @@ function Book({
         ) : null}
       </article>
 
-      {note ? (
-        <p className="visually-hidden" role="status">
-          {fill(note.text, name)}
-        </p>
-      ) : null}
+      {/* One live region, always in the page, so each new paragraph, wait or change is read
+          once, whatever part of the page it appears in. */}
+      <p className="visually-hidden" role="status">
+        {note && !note.leaving
+          ? fill(note.text, name)
+          : blank
+            ? longWait
+              ? LONG_WAIT_TEXT
+              : SETTING_TEXT
+            : newest
+              ? fill(seq.find((b) => b.id === newest)?.text ?? "", name)
+              : finished
+                ? "The end. The bound edition follows."
+                : ""}
+      </p>
 
       <Journal
         open={journalOpen}
@@ -618,6 +665,7 @@ function Book({
         })()}
         name={name}
         wholeChapter={Boolean(wholeChapter)}
+        onWholeChapter={persist ? setWholeChapter : setLocalWhole}
         reduced={reduced}
       />
     </main>
@@ -648,6 +696,7 @@ function BoundEdition({
   look,
   endedOn,
   onNewEdition,
+  headingRef,
 }: {
   title: Title;
   view: StoryView;
@@ -657,6 +706,7 @@ function BoundEdition({
   look: Look;
   endedOn?: string;
   onNewEdition?: () => void;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const chapters = view.chapters.length;
   const made = view.chapters.filter((c) => c.chosen);
@@ -677,7 +727,7 @@ function BoundEdition({
         <span className={styles.boundMark} style={step()}>
           <Mark />
         </span>
-        <h2 className={styles.boundTitle} id="bound-heading" style={step()}>
+        <h2 className={styles.boundTitle} id="bound-heading" style={step()} ref={headingRef} tabIndex={-1}>
           {t.title}
         </h2>
         <p className={styles.boundOutcome} style={step()}>

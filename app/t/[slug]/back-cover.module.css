@@ -1,0 +1,130 @@
+.page {
+  --cover-w: min(calc(min(64svh, 46rem) / var(--cover-ratio)), 30vw);
+  padding: clamp(0.5rem, 2.5vh, 2rem) var(--pad) 4rem;
+}
+
+.spread {
+  display: grid;
+  grid-template-columns: var(--cover-w) minmax(0, 40rem);
+  justify-content: center;
+  align-items: start;
+  gap: 0;
+}
+
+.front {
+  position: relative;
+  z-index: 1;
+}
+
+/* The back of the book: one flat field in the genre colour. */
+.back {
+  container-type: inline-size;
+  min-height: calc(var(--cover-w) * var(--cover-ratio));
+  padding: clamp(1.5rem, 3vw, 2.75rem);
+  background: var(--band);
+  color: var(--band-ink);
+  box-shadow:
+    0 1px 1px rgb(17 17 17 / 0.16),
+    0 24px 40px -22px rgb(17 17 17 / 0.55);
+}
+
+.question {
+  font-size: clamp(1.75rem, 6.2cqw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.stakes {
+  margin-top: 1.25rem;
+  font-size: 1.1875rem;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.blurb {
+  margin-top: 1rem;
+  max-width: 62ch;
+  line-height: 1.55;
+}
+
+.castHeading {
+  margin-top: 2rem;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.cast {
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.name {
+  font-weight: 700;
+}
+
+.part {
+  opacity: 0.86;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 2rem;
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 2px solid currentColor;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.facts dt {
+  font-weight: 800;
+}
+
+.sample {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+  opacity: 0.86;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem 2rem;
+  margin-top: 2.5rem;
+}
+
+@media (max-width: 760px) {
+  .page {
+    --cover-w: min(64vw, 18rem);
+  }
+
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .front {
+    width: var(--cover-w);
+    margin-bottom: -2.5rem;
+  }
+
+  .back {
+    min-height: 0;
+    width: 100%;
+    padding-top: 4rem;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}

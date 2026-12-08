@@ -1,0 +1,190 @@
+.cover {
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  aspect-ratio: 1 / var(--cover-ratio);
+  width: 100%;
+  overflow: hidden;
+  background: var(--band);
+  color: var(--band-ink);
+  box-shadow:
+    0 1px 1px rgb(17 17 17 / 0.16),
+    0 24px 40px -22px rgb(17 17 17 / 0.55);
+}
+
+/* Top band: the series line. */
+.top {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 3.2cqw;
+  height: 18.5cqw;
+  padding: 0 6cqw;
+}
+
+.mark {
+  height: 9.5cqw;
+  width: auto;
+  flex: none;
+}
+
+.series {
+  font-size: 3.7cqw;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.number {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1.2cqw;
+  font-size: 3.7cqw;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The edition number is left blank until a reader opens the title. */
+.blank {
+  display: inline-block;
+  width: 11cqw;
+  border-bottom: max(1px, 0.45cqw) solid currentColor;
+}
+
+.thread {
+  grid-row: 2;
+  height: 3.4cqw;
+  background: var(--thread);
+}
+
+/* Picture panel: the world's. */
+.picture {
+  grid-row: 3;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--band) 16%, #e2e3df);
+}
+
+.image {
+  object-fit: cover;
+}
+
+.pending {
+  position: absolute;
+  inset: 0;
+}
+
+/* The one live signal: the panel darkens slowly, like a print in the tray. */
+.cover[data-live] .pending {
+  background: color-mix(in oklab, var(--band) 40%, #6f716c);
+  opacity: 0;
+  animation: tray 5.5s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes tray {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.cover[data-stage="developing"] .image,
+.cover[data-stage="developing"] .typeCover {
+  animation: develop 2600ms var(--ease-out) both;
+}
+
+@keyframes develop {
+  from {
+    opacity: 0;
+    filter: saturate(0) contrast(0.3) brightness(1.5) blur(10px);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* Type-only cover, used when a picture fails. */
+.typeCover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 6cqw;
+  background: var(--ink);
+  color: var(--band);
+  font-size: 12.5cqw;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* Bottom band: title and hook. */
+.bottom {
+  grid-row: 4;
+  padding: 5cqw 6cqw 6cqw;
+}
+
+.title {
+  font-size: 8.8cqw;
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+}
+
+.hook {
+  margin-top: 2.6cqw;
+  font-size: 4.15cqw;
+  font-weight: 450;
+  line-height: 1.3;
+  letter-spacing: -0.003em;
+}
+
+.cover[data-stage="blank"] .title,
+.cover[data-stage="blank"] .hook {
+  opacity: 0;
+  transform: translateY(0.35em);
+}
+
+.title,
+.hook {
+  transition:
+    opacity 520ms var(--ease-out),
+    transform 720ms var(--ease-out);
+}
+
+.hook {
+  transition-delay: 90ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover[data-live] .pending {
+    animation: none;
+    opacity: 0.3;
+  }
+
+  .cover[data-stage="developing"] .image,
+  .cover[data-stage="developing"] .typeCover {
+    animation: fade 500ms linear both;
+  }
+
+  .cover[data-stage="blank"] .title,
+  .cover[data-stage="blank"] .hook {
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

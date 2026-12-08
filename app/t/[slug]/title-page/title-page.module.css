@@ -1,0 +1,165 @@
+.layout {
+  --cover-w: min(calc(min(64svh, 46rem) / var(--cover-ratio)), 32vw);
+  display: grid;
+  grid-template-columns: var(--cover-w) minmax(0, 40rem);
+  justify-content: center;
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+
+.reading {
+  min-height: 60svh;
+}
+
+.cover {
+  position: sticky;
+  top: 1.5rem;
+}
+
+.title {
+  font-size: clamp(2.25rem, min(4.6vw, 7svh), 4rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.terms {
+  margin-top: 1.25rem;
+  font-size: 1.1875rem;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.world {
+  margin-top: 0.35rem;
+  color: var(--ink-2);
+}
+
+.imprint {
+  margin-top: 1.75rem;
+  padding: 1.25rem 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+}
+
+.printedFor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 1.125rem;
+}
+
+.name {
+  font-size: clamp(1.75rem, 3.6vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.settingNote {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 1.5rem;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+  font-weight: 600;
+  color: color-mix(in oklab, var(--ink-2) 70%, var(--greyboard));
+}
+
+.tick {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  opacity: 0;
+}
+
+.step[data-state="done"] {
+  color: var(--ink);
+}
+
+.step[data-state="done"] .tick {
+  opacity: 1;
+}
+
+.step[data-state="current"] {
+  color: var(--ink);
+}
+
+/* The one live signal: a rule drawn under the step in hand. */
+.step[data-state="current"]::after {
+  content: "";
+  position: absolute;
+  left: 1.6rem;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+  transform-origin: left;
+  animation: draw var(--ms) linear both;
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  margin-top: 1.25rem;
+}
+
+.missing {
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+.missingHeading {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 760px) {
+  .layout {
+    --cover-w: min(44vw, 11rem);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .cover {
+    position: static;
+    width: var(--cover-w);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step[data-state="current"]::after {
+    animation: none;
+    opacity: 0.4;
+  }
+}

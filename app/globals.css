@@ -1,0 +1,171 @@
+:root {
+  --greyboard: #c6c8c3;
+  --greyboard-deep: #b3b5af;
+  --greyboard-lift: #d3d5d0;
+  --ink: #111111;
+  --ink-2: #363833;
+
+  /* Genre bands. Provisional mapping, see the surface brief. */
+  --mystery: #f2b705;
+  --mystery-ink: #111111;
+  --romance: #b3123a;
+  --romance-ink: #ffffff;
+  --adventure: #2337c6;
+  --adventure-ink: #ffffff;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --pad: clamp(1rem, 4vw, 3rem);
+  --cover-ratio: 1.55;
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--greyboard);
+  color: var(--ink);
+  font-family: var(--font-frame), system-ui, sans-serif;
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--ink-2) var(--greyboard-deep);
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  font-variant-numeric: lining-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+figure,
+ol,
+ul {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.22em;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--greyboard);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* An ink-filled rectangle: the imprint's one primary control. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--greyboard-lift);
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.button:hover {
+  background: #2a2a2a;
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  background: var(--greyboard-deep);
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.button:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Ink text with a ruled underline: the secondary control. */
+.textlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.textlink:hover {
+  text-decoration-thickness: 3px;
+}

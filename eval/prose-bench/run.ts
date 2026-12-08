@@ -173,8 +173,13 @@ export interface BenchOptions {
 /** Writes every scene with every writer, `samples` times each. Each sample is a fresh, independent call. */
 export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun> {
   const base = options.base;
+  if (base && options.sceneIds) throw new Error("An extended run keeps the base run's scenes; --scenes cannot be used with --extend");
+  // An extended run reuses what the base run's writers were given: brief, tone and narration.
   const scenes = SCENES.filter((s) => (base ? base.scenes.some((b) => b.id === s.id) : !options.sceneIds || options.sceneIds.includes(s.id))).map(
-    (s) => ({ ...s, brief: base?.scenes.find((b) => b.id === s.id)?.brief ?? s.brief }),
+    (s) => {
+      const saved = base?.scenes.find((b) => b.id === s.id);
+      return saved ? { ...s, brief: saved.brief, tone: saved.tone, narration: saved.narration } : s;
+    },
   );
   const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
@@ -183,8 +188,8 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
     if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a whole number of at least 1`);
   }
   if (!(options.capUsd > 0)) throw new Error("cap must be more than 0");
-  const perScene = writers.length * options.samples + (base ? base.outputs.length / base.scenes.length : 0);
-  if (perScene > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
+  const most = Math.max(...scenes.map((s) => (base?.outputs.filter((o) => o.sceneId === s.id).length ?? 0) + writers.length * options.samples));
+  if (most > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
   const contexts = new Map(await Promise.all(scenes.map(async (s) => [s.id, await sceneContext(db, s)] as const)));
   const run: BenchRun = {
     id: randomUUID(),

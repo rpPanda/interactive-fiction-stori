@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { WorldId } from "@/lib/catalogue";
 import {
   checkLook,
@@ -18,6 +18,7 @@ import {
   type Look,
 } from "@/lib/look";
 import { clearDraft, PUBLISHED, saveDraft, useDraft } from "@/lib/looks";
+import { Candidates, type DraftedLooks } from "./Candidates";
 import styles from "./looks.module.css";
 
 const COLOR_LABELS: Record<keyof Look["colors"], { label: string; detail: string }> = {
@@ -60,9 +61,78 @@ type Props = {
   sampleSlug: string;
   places: { name: string; subject: string }[];
   otherWorlds: { id: WorldId; name: string }[];
+  drafts: DraftedLooks | null;
+  canDraft: boolean;
 };
 
-export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }: Props) {
+// While a drafted look is previewed it is the draft, so the reading page shows it. The builder's
+// own draft is set aside in the browser, shared by the world's editor tabs: going back or leaving
+// the editor puts it back; starting from the drafted look, or any edit, drops it.
+const OWN = "eoo:look-own:";
+const OWN_CHANGE = "eoo:look-own-change";
+
+function subscribeAside(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(OWN_CHANGE, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(OWN_CHANGE, onChange);
+  };
+}
+
+function rawAside(world: WorldId) {
+  try {
+    return window.localStorage.getItem(OWN + world) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function setAside(world: WorldId): { stored: unknown } | null {
+  try {
+    const raw = rawAside(world);
+    return raw ? (JSON.parse(raw) as { stored: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function putAside(world: WorldId, stored: unknown): { stored: unknown } | null {
+  const existing = setAside(world);
+  if (existing) return existing;
+  try {
+    window.localStorage.setItem(OWN + world, JSON.stringify({ stored }));
+  } catch {}
+  window.dispatchEvent(new Event(OWN_CHANGE));
+  return setAside(world);
+}
+
+function dropAside(world: WorldId) {
+  try {
+    window.localStorage.removeItem(OWN + world);
+  } catch {}
+  window.dispatchEvent(new Event(OWN_CHANGE));
+}
+
+function putBack(world: WorldId) {
+  const own = setAside(world);
+  dropAside(world);
+  if (!own) return;
+  if (own.stored) saveDraft(world, own.stored);
+  else clearDraft(world);
+}
+
+/** The look a set-aside draft stands for: the draft if it is a look, else the published one. */
+function ownLook(world: WorldId, stored: unknown) {
+  const parsed = stored ? LookSchema.safeParse(stored) : null;
+  return parsed?.success ? { look: parsed.data, isDraft: true } : { look: PUBLISHED[world], isDraft: false };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+type Preview = { look: Look; own: { look: Look; isDraft: boolean } };
+
+export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
   const published = PUBLISHED[world];
   const parsed = stored ? LookSchema.safeParse(stored) : null;
@@ -71,10 +141,59 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
   const { problems } = checkLook(look);
   const [device, setDevice] = useState<"laptop" | "phone">("laptop");
   const [copied, setCopied] = useState(false);
+  const [started, setStarted] = useState<Preview | null>(null);
+  // A preview lasts while the draft is still the previewed look; a change from another tab ends it.
+  const preview = started && same(stored, started.look) ? started : null;
+  const previewing = useRef(false);
+  // Set aside by a preview this tab is not showing: one in another tab, or one a closed tab left open.
+  const asideRaw = useSyncExternalStore(subscribeAside, () => rawAside(world), () => "");
+  const strayAside = !preview && asideRaw ? ownLook(world, setAside(world)?.stored) : null;
+
+  useEffect(() => {
+    previewing.current = Boolean(preview);
+  }, [preview]);
+
+  useEffect(() => {
+    const leave = () => {
+      if (!previewing.current) return;
+      previewing.current = false;
+      putBack(world);
+    };
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [world]);
+
+  function show(candidate: Look) {
+    const own = putAside(world, stored ?? null);
+    if (!own) return;
+    setStarted({ look: candidate, own: ownLook(world, own.stored) });
+    setCopied(false);
+    saveDraft(world, candidate);
+  }
+
+  function back() {
+    setStarted(null);
+    putBack(world);
+  }
+
+  /** Keeps the draft as it is now. Editing does the same, so a previewed look becomes the draft. */
+  function keep() {
+    dropAside(world);
+    setStarted(null);
+  }
 
   function edit(change: (l: Look) => Look) {
+    keep();
     setCopied(false);
     saveDraft(world, change(structuredClone(look)));
+  }
+
+  function discard() {
+    keep();
+    clearDraft(world);
   }
 
   async function copy() {
@@ -96,7 +215,11 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
           readers cannot change it.
         </p>
         <p className={styles.status}>
-          {isDraft ? (
+          {preview ? (
+            <>
+              <strong>Previewing the drafted look “{look.name}”.</strong> Editing it starts your draft from it.
+            </>
+          ) : isDraft ? (
             <>
               <strong>Draft “{look.name}”.</strong> Published: “{published.name}”.
             </>
@@ -106,6 +229,35 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
             </>
           )}
         </p>
+
+        {strayAside ? (
+          <div className={styles.chosen} role="status">
+            <p>
+              <strong>A drafted look was left on preview,</strong> here or in another tab, so the draft is now “{look.name}”.
+              Your own {strayAside.isDraft ? `draft “${strayAside.look.name}”` : `look is the published “${strayAside.look.name}”`}.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" className="button" onClick={back}>
+                {strayAside.isDraft ? "Put back your draft" : "Go back to the published look"}
+              </button>
+              <button type="button" className="textlink" onClick={keep}>
+                Keep “{look.name}”
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <Candidates
+          world={world}
+          current={preview?.own.look ?? look}
+          ownIsDraft={preview?.own.isDraft ?? isDraft}
+          drafts={drafts}
+          previewing={preview?.look ?? null}
+          canDraft={canDraft}
+          onPreview={show}
+          onBack={back}
+          onStart={keep}
+        />
 
         <div className={styles.checks} role="status" aria-live="polite">
           {problems.length ? (
@@ -298,18 +450,15 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
               ))}
             </ul>
           </details>
-          <p className={styles.note}>
-            Plates are drawn again from these prompts when a look is published. A model will draft a world’s
-            first look from its profile once the world builder derives one.
-          </p>
+          <p className={styles.note}>Plates are drawn again from these prompts when a look is published.</p>
         </Section>
 
         <div className={styles.actions}>
           <button type="button" className="button" onClick={copy} disabled={problems.length > 0}>
             Copy the look record
           </button>
-          {isDraft ? (
-            <button type="button" className="textlink" onClick={() => clearDraft(world)}>
+          {isDraft && !preview ? (
+            <button type="button" className="textlink" onClick={discard}>
               Discard the draft
             </button>
           ) : null}

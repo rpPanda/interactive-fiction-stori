@@ -312,6 +312,122 @@ select.blank {
   margin-top: 0;
 }
 
+/* Drafted looks: the builder's own look and the candidates as small proofs, side by side. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.specimen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  aspect-ratio: 3 / 4;
+  padding: 0.6rem 0.55rem 1.4rem;
+  overflow: hidden;
+  border: 2px solid transparent;
+  outline: 1px solid var(--greyboard-deep);
+  background: var(--s-ground);
+  color: var(--s-ink);
+  transition: border-color 160ms var(--ease-out);
+}
+
+.tile:disabled {
+  cursor: progress;
+}
+
+.tile:hover:not(:disabled) .specimen {
+  border-color: var(--greyboard-deep);
+}
+
+.tile[aria-pressed="true"] .specimen {
+  border-color: var(--ink);
+  outline-color: var(--ink);
+}
+
+.specimenHead {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.specimenBody {
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--s-hair);
+  font-size: 0.75rem;
+  font-style: italic;
+  line-height: 1.2;
+  color: var(--s-ink2);
+}
+
+.specimenLeaf {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.85rem;
+  border-top: 1px solid var(--s-hair);
+  background: var(--s-leaf);
+}
+
+.tileName {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.tile[aria-pressed="true"] .tileName {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+@media (max-width: 30rem) {
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 0.5rem;
+  }
+
+  .specimen {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+.chosen {
+  margin-top: 1rem;
+  padding: 0.75rem 0 0;
+  border-top: 2px solid var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.chosen .actions {
+  margin-top: 1rem;
+}
+
+.draftForm {
+  margin-top: 1.5rem;
+}
+
+.draftForm .actions {
+  margin-top: 0.75rem;
+}
+
 /* The preview is the real reading page, in a frame that stays in view. */
 .preview {
   position: sticky;

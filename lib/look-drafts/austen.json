@@ -1,0 +1,113 @@
+{
+  "world": "austen",
+  "builderWorldId": "902907b5-edd4-463d-b188-05a1c6cf2e9c",
+  "runId": "6cfc54bc-6803-485f-9020-b7939a9938ab",
+  "drafted": "2026-12-08T22:24:11.162Z",
+  "steer": null,
+  "costUsd": 0.001389,
+  "candidates": [
+    {
+      "look": {
+        "name": "Longbourn Letterpress",
+        "colors": {
+          "ground": "#f4eedf",
+          "leaf": "#eee6d4",
+          "ink": "#29231d",
+          "ink2": "#51483d",
+          "hair": "#d1c6b2"
+        },
+        "heading": {
+          "family": "IM Fell English",
+          "weight": 400,
+          "tracking": 0.025
+        },
+        "body": {
+          "family": "EB Garamond",
+          "size": 1.125,
+          "leading": 1.65,
+          "measure": 32
+        },
+        "marks": {
+          "choice": "ledger",
+          "close": "double-rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "Hand-coloured Regency aquatint, using charcoal brown (#51483d), faded leaf green (#75806a), and muted brick red (#9a6352), depicting country-house grounds, village lanes, or a carriage approach with delicate tonal wash. Printed on paper the colour of ground (#f4eedf), with a fine laid-paper texture. Wide landscape format.",
+          "blend": "multiply"
+        }
+      },
+      "rationale": "Cream stock, old-style type, and ruled choices evoke a Regency circulating-library volume, while the aquatint suits the country houses and grounds where reputation and courtship play out. The measured setting leaves room for Austen’s balanced reflections and brisk social exchanges.",
+      "repaired": false
+    },
+    {
+      "look": {
+        "name": "The Assembly-Room Plate",
+        "colors": {
+          "ground": "#eef2f1",
+          "leaf": "#e5ebea",
+          "ink": "#172c3a",
+          "ink2": "#3f4a4d",
+          "hair": "#c5d0d0"
+        },
+        "heading": {
+          "family": "Bodoni Moda",
+          "weight": 600,
+          "tracking": 0.07
+        },
+        "body": {
+          "family": "Source Serif 4",
+          "size": 1.1,
+          "leading": 1.55,
+          "measure": 30
+        },
+        "marks": {
+          "choice": "cameo",
+          "close": "oval",
+          "plateFrame": "bare"
+        },
+        "plate": {
+          "direction": "Regency stipple engraving, hand-tinted with slate blue (#58738a), soft rose (#b77c78), and warm sepia (#77624f), like a fashionable print adapted to depict a new house, assembly room, or park vista. Printed on paper the colour of ground (#eef2f1), with a smooth, lightly sized surface. Wide landscape format.",
+          "blend": "normal"
+        }
+      },
+      "rationale": "Cool, letter-paper tones and elegant high-contrast headings recall invitations, fashionable prints, and the social circuits linking Hertfordshire, London, and Brighton. Cameo choices give the visits and balls a quietly formal air without losing the novel’s intimate, ironic voice.",
+      "repaired": false
+    },
+    {
+      "look": {
+        "name": "The Estate Book",
+        "colors": {
+          "ground": "#f1efe3",
+          "leaf": "#e8e7d8",
+          "ink": "#222b23",
+          "ink2": "#455044",
+          "hair": "#c6c9b8"
+        },
+        "heading": {
+          "family": "Zilla Slab",
+          "weight": 600,
+          "tracking": 0.015
+        },
+        "body": {
+          "family": "Cardo",
+          "size": 1.125,
+          "leading": 1.7,
+          "measure": 33
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "Regency mezzotint landscape, using charcoal (#343b34), warm umber (#806b52), and muted olive (#78806a) to give country estates, wooded approaches, and distant hills a rich, velvety tonal range. Printed on paper the colour of ground (#f1efe3), with a subtle toothy surface. Wide landscape format.",
+          "blend": "multiply"
+        }
+      },
+      "rationale": "The quiet sage paper and sturdy slab headings suggest an estate or parish record, fitting a world where land, inheritance, and church patronage shape family prospects. Restrained rules and mezzotint tonal depth temper that formality with the novel’s close attention to private feeling and mistaken judgment.",
+      "repaired": false
+    }
+  ],
+  "dropped": []
+}

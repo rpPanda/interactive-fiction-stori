@@ -1,0 +1,113 @@
+{
+  "world": "holmes",
+  "builderWorldId": "5350d4ee-c3fe-4d0b-bc58-1a95eecbb789",
+  "runId": "657525c2-ea63-4845-97de-df11cf29298b",
+  "drafted": "2026-12-08T22:17:43.453Z",
+  "steer": null,
+  "costUsd": 0.001721,
+  "candidates": [
+    {
+      "look": {
+        "name": "Baker Street Laid Stock",
+        "colors": {
+          "ground": "#f2eadb",
+          "leaf": "#e9ddc8",
+          "ink": "#28231e",
+          "ink2": "#514334",
+          "hair": "#c7b89e"
+        },
+        "heading": {
+          "family": "IM Fell English",
+          "weight": 400,
+          "tracking": 0.02
+        },
+        "body": {
+          "family": "EB Garamond",
+          "size": 1.125,
+          "leading": 1.65,
+          "measure": 31
+        },
+        "marks": {
+          "choice": "ledger",
+          "close": "double-rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "Victorian wood engraving, tightly cut black-brown linework and cross-hatching, gaslit silhouettes, hansom cabs, and dense London brickwork; two inks, black-brown #29231e and muted sepia #765b3e, printed on paper #f2eadb, then fine laid-paper tooth and slight press bite. Wide landscape format.",
+          "blend": "multiply"
+        }
+      },
+      "rationale": "The warm laid-paper ground and old-style type suit Watson’s retrospective case chronicle, while ledger-marked choices suggest the letters, observations, and clues that accumulate around Holmes’s Baker Street rooms. The wood-engraved plate evokes Victorian book illustration and gaslit London streets.",
+      "repaired": false
+    },
+    {
+      "look": {
+        "name": "Metropolitan Evidence File",
+        "colors": {
+          "ground": "#e8eceb",
+          "leaf": "#dde4e2",
+          "ink": "#17282d",
+          "ink2": "#40545a",
+          "hair": "#b9c8c7"
+        },
+        "heading": {
+          "family": "Oswald",
+          "weight": 500,
+          "tracking": 0.04
+        },
+        "body": {
+          "family": "Source Serif 4",
+          "size": 1.0625,
+          "leading": 1.6,
+          "measure": 34
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "bare"
+        },
+        "plate": {
+          "direction": "Late-Victorian photogravure with quiet tonal gradations, deep intaglio shadows, and the clarity of an evidence photograph; one blue-black ink #28363a, printed on paper #e8eceb, then fine aquatint grain and a subtle plate impression. Wide landscape format.",
+          "blend": "multiply"
+        }
+      },
+      "rationale": "The cool, restrained palette and brisk condensed headings give this look the air of a police file, grounded in the physical traces, testimony, and documentary evidence Holmes tests. Its photogravure plates lend streets, rooms, and objects the sober tonal character of an evidentiary record.",
+      "repaired": false
+    },
+    {
+      "look": {
+        "name": "Estate Chromolithograph",
+        "colors": {
+          "ground": "#f3e6df",
+          "leaf": "#ead9cf",
+          "ink": "#302027",
+          "ink2": "#60464a",
+          "hair": "#cfb5aa"
+        },
+        "heading": {
+          "family": "Gilda Display",
+          "weight": 400,
+          "tracking": 0.06
+        },
+        "body": {
+          "family": "Libre Caslon Text",
+          "size": 1.125,
+          "leading": 1.7,
+          "measure": 30
+        },
+        "marks": {
+          "choice": "cameo",
+          "close": "oval",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "Late-Victorian chromolithograph with carefully separated, restrained color: oxblood #8a3f35, muted verdigris #49665e, and ochre #c38b54; depict a country house or formal interior with poised detail and a faint Gothic shadow, printed on paper #f3e6df, then soft woven-rag texture. Wide landscape format.",
+          "blend": "normal"
+        }
+      },
+      "rationale": "The softly tinted stock, elegant display face, and cameo choices bring out the social polish of wealthy households and country estates, where inheritance, marriage, and reputation shape a case. Limited-color chromolithographic plates give those settings a genteel surface with a hint of Gothic unease.",
+      "repaired": false
+    }
+  ],
+  "dropped": []
+}

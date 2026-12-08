@@ -45,3 +45,4 @@ next-env.d.ts
 
 # OpenChamber browser screenshots
 /.openchamber/
+/.impeccable/questions/

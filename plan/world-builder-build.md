@@ -227,6 +227,16 @@ What the runs taught, now rules in code (each one general, with a unit test):
 
 Tasks 2 and 3 do not depend on each other; 4 needs 1; 5 needs 2, 3 and 4; 6 needs 5.
 
+## Next: editing, before extraction (decided 9 December 2026)
+
+The owner moved editing ahead of W2's extraction, so extracted facts later land in an editor that already works. Decisions:
+
+- **Manual edits first, for what exists now:** names, aliases, merges and splits, entity descriptions, and the world's own description and setting. Each form writes a typed operation to the curator layer; every edit is logged and reversible. The `curation/*.json` files stay as the batch form of the same operations.
+- **The world profile moves up:** period, setting, social order and how the world works are drafted by the model from the book, each line with its passages, then edited like anything else.
+- **Prompt-based edits: the model proposes, the builder approves.** An instruction ("Watson is also called John") becomes typed operations from one structured call; code validates them against the state; the builder sees each as a before-and-after and accepts or rejects it. Nothing applies without a yes. The instruction, the model call and the decisions are stored with the operations.
+- **Relationships** (W2): the plan's named axes per pair with their history; the builder gets a relationship view beside the presence map, and edits are typed operations like the rest.
+- **Style and literary devices:** the world holds the book's own voice (point of view, tense, rhythm, diction, and devices the book itself uses, such as letters or a first-person chronicler), each with sample passages and all editable (W3's voice profile). Story devices (foreshadowing, cliffhangers, red herrings) stay in Part 2's playbooks and story settings, so a world still carries any genre.
+
 ## W2 design
 
 Less detail than W1, because W1's numbers will change it.
@@ -284,6 +294,15 @@ W2 is done when, as the spec says, both books become browsable worlds with no bo
 ## W3 in outline
 
 Derive, in this order: character sheets with evidence (age and status required for major characters), places, the voice profile, entry seats, then tensions, canon dependencies and proposed invariants. Done when the owner recognises each major character from the sheet alone. Planned in detail once W2's numbers are in.
+
+**A world's look** (owner's decision, 9 December 2026): each world's look is generative data that only the builder edits; readers cannot restyle a world. The reading-page work (branch `feat/reading-page`, commit `00fef6d`) provides `lib/look.ts` with `LookSchema` (Zod 4), `checkLook()` (contrast at least 4.5:1, fonts from the curated list with the weights needed, bounded sizes) and `platePrompt(look, subject)`; `lib/font-catalog.json` with 42 self-hosted families; and the look editor at `/looks/[world]`. W3 adds:
+
+- one structured call that drafts a world's first look, ideally three candidates, from the world profile and a few source passages, with `LookSchema` as the strict output schema; any candidate `checkLook` fails is rejected;
+- an optional steer prompt from the builder;
+- look changes as logged operations (such as `look.set`), so a look versions and publishes with its world;
+- a plate per place, prompted with `platePrompt` from the place entity, with its provenance recorded.
+
+Builder routes stay clear of `/looks` and `/t`.
 
 ## Risks and open questions
 

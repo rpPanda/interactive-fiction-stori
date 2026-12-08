@@ -264,3 +264,39 @@ On Open, the picture panel grows to fill the screen while the top and bottom ban
 ### Not canonized (defects the build carries)
 - Several one-off literals sit outside the tokens (cover picture-panel tint #e2e3df, pending-panel tone #6f716c, the ink-hover #2a2a2a), as do some inline swatch colours on options; these are build detail, not rules.
 - No accessibility standard has been chosen by the owner; contrast and keyboard behaviour of the band pairs (notably white on Romance Crimson and Adventure Ultramarine, ink on Mystery Yellow) have not been audited against one.
+
+## The builder room
+
+This section belongs to the world builder (`/worlds`, `/works`), an Operate surface where the person building a world checks what was extracted from a book. It is the imprint's back office: the same face, ink, square corners and rules-not-boxes as the way in, on its own ground and at product density. Tokens below are recorded here rather than in the frontmatter, which belongs to the way-in record; values are evidenced in `app/worlds/viewer.module.css`.
+
+### Colors
+- **Proof** (#ebece8): the builder's ground, the greyboard family lightened so the builder never reads as the reader's shelf.
+- **Wash** (#dfe1dc): hover and the chosen row in the chart, empty cells in a world's thumbnail.
+- **Rule** (#b3b5af, the way-in's greyboard deep): hairlines between rows.
+- **Ink steps**: ink mixed into proof at 30%, 46%, 74% and 100%, for 1, 2–4, 5–14 and 15 or more mentions.
+- No hue anywhere. Status is never a colour.
+
+**The Ink Density Rule.** Amount is shown only as ink density in four fixed steps, always with a legend naming the steps. A cell never carries a number in the chart; the number is in its label and title.
+
+### Typography
+Schibsted Grotesk, at a fixed rem scale (not fluid), lining figures throughout and tabular figures only in number cells (the face's tabular feature also widens punctuation, so it is never set on running text).
+- **Page title** 1.75rem, 800, tracking -0.02em. **World name** in lists 1.25rem, 800. **Section heading** 1.125rem, 800.
+- **Body** 0.9375rem at 1.45. **Small** 0.8125rem for meta lines, legends and keys. **Chart numerals** 0.75rem, 600, tabular.
+- **Reader text** 1.0625rem at 1.65 within 40rem, wrapped plainly (no `text-wrap: pretty`).
+
+### Layout
+A thin masthead closed by a 2px ink rule, then the page at the shared side pad. The presence chart takes the full width: a sticky name column (15rem) and marks gutter, then one equal column per part of the book, never narrower than 24px, scrolling inside its frame. Pages of prose and record (entity, report) hold one right edge at 72rem. Below 700px the chart scrolls sideways only, bleeds to the screen edge so a cut column shows, and folds status marks into the name column.
+
+### Components
+- **Masthead:** the stacked "1/1" mark and "World builder" in 800; the world's name (the page heading on its map); Map and Report as text tabs marked by a 3px ink underline.
+- **Kind tabs:** Cast, Places, Factions, Items with counts, the current one underlined in ink.
+- **Presence chart:** a real table. Names down, parts across, an ink-step bar in each cell where the entity is named; the chosen cell gets a 2px ink outline and its row the wash. Arrow keys move between inked cells; Tab leaves the chart in one step.
+- **Status marks:** drawn 14px ink glyphs, never Unicode: two overlapping squares (shares a name), a joined pair (may be a duplicate), a half-inked square (same name as another kind), a dashed square (no mention found). They mark exceptions only.
+- **Passage rows:** the quoted paragraph (max 44rem) with the entity's names in bold and underlined, and a right-aligned link naming its place in words ("Section 2, paragraph 3").
+- **Ledger rows and disclosures:** ruled rows with hairlines; a disclosure is a ruled row with a drawn ink plus that loses its upright when open, and a count at the right.
+- **Reader:** the cited paragraph carries a 3px ink rule in the margin.
+
+### Named Rules
+**The Book's Own Words Rule.** The builder names a book's parts the way the book does ("chapter" when its headings say CHAPTER, otherwise "part") and never by internal addresses.
+
+**The Exceptions Only Rule.** Marks and emphasis appear only where something needs a decision; a normal entity carries none.

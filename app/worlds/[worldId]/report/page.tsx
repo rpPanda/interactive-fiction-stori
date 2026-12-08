@@ -1,32 +1,51 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import type { IngestReport } from "@/src/corpus/parse";
 import type { SurveyReport } from "@/src/builder/survey/run";
-import { getReports, getWorld, viewerDb } from "@/src/viewer/queries";
+import { KIND_PLURAL } from "@/src/viewer/map";
+import { getReports, getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
 export const metadata: Metadata = { title: "Build report" };
 
 type Props = { params: Promise<{ worldId: string }> };
 
+const n = (value: number) => value.toLocaleString("en-GB");
+
 export default function ReportPage({ params }: Props) {
   return (
-    <main className={s.page}>
-      <Suspense fallback={<p className={s.meta}>Loading report…</p>}>
-        <Report params={params} />
-      </Suspense>
-    </main>
+    <Suspense
+      fallback={
+        <>
+          <Masthead />
+          <main className={s.page}>
+            <p className={s.meta}>Loading the report…</p>
+          </main>
+        </>
+      }
+    >
+      <Report params={params} />
+    </Suspense>
   );
+}
+
+/** "12 parts, with 3 sections inside them": the book's structure, outermost level first. */
+function describeParts(byLevel: Record<string, number>): string {
+  const counts = Object.entries(byLevel)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([, count]) => count);
+  const names = ["parts", "sections inside them", "subsections inside those"];
+  return counts.map((count, i) => (i === 0 ? `${count} ${names[0]}` : `with ${count} ${names[i] ?? "more inside"}`)).join(", ");
 }
 
 function Listing({ title, items }: { title: string; items: string[] }) {
   return (
     <details className={s.details}>
       <summary>
-        {title} ({items.length})
+        {title} <span>{items.length}</span>
       </summary>
       {items.length ? (
         <ul className={s.list}>
@@ -35,7 +54,7 @@ function Listing({ title, items }: { title: string; items: string[] }) {
           ))}
         </ul>
       ) : (
-        <p className={s.meta}>None.</p>
+        <p className={`${s.meta} ${s.list}`}>None.</p>
       )}
     </details>
   );
@@ -44,103 +63,109 @@ function Listing({ title, items }: { title: string; items: string[] }) {
 async function Report({ params }: Props) {
   await connection();
   const { worldId } = await params;
+  if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId).catch(() => undefined);
+  const world = await getWorld(db, worldId);
   if (!world) notFound();
   const { runs, works, curatorEdits } = await getReports(db, worldId);
   const survey = runs.find((r) => r.stage === "survey" && r.report)?.report as unknown as SurveyReport | undefined;
 
   return (
     <>
-      <nav className={s.crumbs} aria-label="Breadcrumb">
-        <Link href="/worlds">Worlds</Link>
-        <span aria-hidden="true">/</span>
-        <Link href={`/worlds/${worldId}`}>{world.name}</Link>
-        <span aria-hidden="true">/</span>
-        <span>Build report</span>
-      </nav>
-      <h1 className={s.title}>Build report</h1>
+      <Masthead world={world} books={works.map((w) => w.title).join(", ")} current="report" />
+      <main className={`${s.page} ${s.narrow}`}>
+        <div>
+          <h1 className={s.title}>Build report</h1>
+          <p className={s.lede}>How this world was made from its books: what was cut, what the survey found, and what a reviewer changed.</p>
+        </div>
 
-      {works.map((w) => {
-        const r = w.report as unknown as IngestReport;
-        return (
-          <section key={w.slug} className={s.section} aria-label={`Ingest of ${w.title}`}>
-            <h2>Ingest: {w.title}</h2>
+        {works.map((w) => {
+          const r = w.report as unknown as IngestReport;
+          return (
+            <section key={w.slug} className={s.section} aria-label={`Ingest of ${w.title}`}>
+              <h2 className={s.heading}>Ingest: {w.title}</h2>
+              <dl className={s.facts}>
+                <dt>Source</dt>
+                <dd>{w.source_url ?? "Uploaded file"}</dd>
+                <dt>Parts</dt>
+                <dd>{describeParts(r.divisionsByLevel)}</dd>
+                <dt>Paragraphs</dt>
+                <dd>
+                  {n(r.paragraphs)}, {n(r.paragraphWords)} words ({(r.keptShare * 100).toFixed(1)}% of the file)
+                </dd>
+                <dt>Cut before the text</dt>
+                <dd>{n(r.frontMatter.words)} words</dd>
+                <dt>Cut after the text</dt>
+                <dd>{n(r.backMatter.words)} words</dd>
+                <dt>Flagged paragraphs</dt>
+                <dd>{r.flaggedBlocks.length}</dd>
+              </dl>
+              <Listing title="Cut before the text, first lines" items={r.frontMatter.preview} />
+              <Listing title="Cut after the text, first lines" items={r.backMatter.preview} />
+            </section>
+          );
+        })}
+
+        {survey ? (
+          <section className={s.section} aria-labelledby="survey">
+            <h2 id="survey" className={s.heading}>
+              Survey
+            </h2>
             <dl className={s.facts}>
-              <dt>Source</dt>
-              <dd>{w.source_url ?? "uploaded file"}</dd>
-              <dt>Divisions by level</dt>
-              <dd>{Object.entries(r.divisionsByLevel).map(([level, n]) => `level ${level}: ${n}`).join(", ")}</dd>
-              <dt>Paragraphs</dt>
+              <dt>Read in</dt>
+              <dd>{survey.windows} windows of the text, one model call each</dd>
+              <dt>Model calls</dt>
               <dd>
-                {r.paragraphs} ({r.paragraphWords.toLocaleString("en-GB")} words, {(r.keptShare * 100).toFixed(1)}% of the text)
+                {survey.calls.count}, {survey.calls.failed} failed
+                {survey.reusedRun ? ", reused from an earlier run" : ""}
               </dd>
-              <dt>Front matter cut</dt>
-              <dd>{r.frontMatter.words} words</dd>
-              <dt>Back matter cut</dt>
-              <dd>{r.backMatter.words} words</dd>
-              <dt>Flagged blocks</dt>
-              <dd>{r.flaggedBlocks.length}</dd>
+              <dt>Tokens</dt>
+              <dd>
+                {n(survey.calls.inputTokens)} in, {n(survey.calls.outputTokens)} out ({n(survey.calls.reasoningTokens)} reasoning)
+              </dd>
+              <dt>Cost</dt>
+              <dd>${survey.calls.costUsd.toFixed(4)}</dd>
+              <dt>Entities found</dt>
+              <dd>
+                {survey.entities}: {Object.entries(survey.entitiesByKind).map(([k, c]) => `${c} ${KIND_PLURAL[k] ?? k}`).join(", ")}
+              </dd>
+              <dt>Aliases</dt>
+              <dd>
+                {survey.aliases.proposed} proposed, {survey.aliases.dropped} dropped
+              </dd>
             </dl>
-            <Listing title="Front matter, first lines" items={r.frontMatter.preview} />
-            <Listing title="Back matter, first lines" items={r.backMatter.preview} />
           </section>
-        );
-      })}
+        ) : (
+          <p className={s.lede}>No survey has run for this world.</p>
+        )}
 
-      {survey ? (
-        <section className={s.section} aria-labelledby="survey">
-          <h2 id="survey">Survey</h2>
-          <dl className={s.facts}>
-            <dt>Windows</dt>
-            <dd>{survey.windows}</dd>
-            <dt>Model calls</dt>
-            <dd>
-              {survey.calls.count}, {survey.calls.failed} failed
-              {survey.reusedRun ? " (stored outputs reused, no new calls)" : ""}
-            </dd>
-            <dt>Tokens</dt>
-            <dd>
-              {survey.calls.inputTokens.toLocaleString("en-GB")} in, {survey.calls.outputTokens.toLocaleString("en-GB")} out (
-              {survey.calls.reasoningTokens.toLocaleString("en-GB")} reasoning)
-            </dd>
-            <dt>Cost</dt>
-            <dd>${survey.calls.costUsd.toFixed(4)}</dd>
-            <dt>Entities</dt>
-            <dd>
-              {survey.entities}: {Object.entries(survey.entitiesByKind).map(([k, n]) => `${n} ${k}`).join(", ")}
-            </dd>
-            <dt>Aliases</dt>
-            <dd>
-              {survey.aliases.proposed} proposed, {survey.aliases.dropped} dropped
-            </dd>
-            <dt>State hash</dt>
-            <dd>
-              <code>{survey.stateHash.slice(0, 16)}</code>
-            </dd>
-          </dl>
-          <p className={s.meta}>The lists below describe the survey before review. Reviewed changes are listed under curator edits.</p>
-          <Listing title="Curator edits" items={curatorEdits} />
-          <Listing title="Entities with no mention" items={survey.zeroMentionEntities} />
-          <Listing title="Possible merges" items={survey.possibleMerges.map((m) => `"${m.form}": ${m.entities.join(" / ")}`)} />
-          <Listing
-            title="One name, two kinds"
-            items={survey.kindConflicts.map((c) => `${c.name}: ${c.kinds.join(" / ")}${c.chosen ? `, settled as ${c.chosen}` : ", kept apart"}`)}
-          />
-          <Listing title="Shared aliases" items={survey.aliases.ambiguous.map((a) => `${a.alias} (${a.entity})`)} />
-          <Listing
-            title="Importance that disagrees with mentions"
-            items={survey.importanceDisagreements.map((d) => `${d.name}: ${d.importance}, ${d.mentionsInWindow} mentions in window ${d.window + 1}`)}
-          />
-          <Listing title="Rejected candidates" items={survey.rejectedCandidates.map((r) => `${r.kind}: ${r.name} (${r.reason})`)} />
-          <Listing
-            title="Dropped aliases"
-            items={survey.aliases.droppedList.map((d) => `${d.alias} for ${d.entity} (${d.reason})`)}
-          />
+        <section className={s.section} aria-labelledby="review">
+          <h2 id="review" className={s.heading}>
+            Review
+          </h2>
+          <p className={s.meta}>
+            The survey&rsquo;s questions as it left them. Edits made since are listed first.
+          </p>
+          <Listing title="Reviewer edits" items={curatorEdits} />
+          {survey ? (
+            <>
+              <Listing title="Possible duplicates" items={survey.possibleMerges.map((m) => `“${m.form}”: ${m.entities.join(" / ")}`)} />
+              <Listing
+                title="One name, two kinds"
+                items={survey.kindConflicts.map((c) => `${c.name}: ${c.kinds.join(" / ")}${c.chosen ? `, settled as ${c.chosen}` : ", kept apart"}`)}
+              />
+              <Listing title="Shared names" items={survey.aliases.ambiguous.map((a) => `${a.alias} (${a.entity})`)} />
+              <Listing title="No mention found" items={survey.zeroMentionEntities} />
+              <Listing
+                title="Importance that disagrees with mentions"
+                items={survey.importanceDisagreements.map((d) => `${d.name}: ${d.importance}, ${d.mentionsInWindow} mentions in window ${d.window + 1}`)}
+              />
+              <Listing title="Rejected candidates" items={survey.rejectedCandidates.map((r) => `${r.kind}: ${r.name} (${r.reason})`)} />
+              <Listing title="Dropped aliases" items={survey.aliases.droppedList.map((d) => `${d.alias} for ${d.entity} (${d.reason})`)} />
+            </>
+          ) : null}
         </section>
-      ) : (
-        <p>No survey has run for this world.</p>
-      )}
+      </main>
     </>
   );
 }

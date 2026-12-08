@@ -5,11 +5,15 @@ import { createDb, type Db } from "@/src/db";
 const globalForDb = globalThis as unknown as { viewerDb?: Db };
 export const viewerDb = () => (globalForDb.viewerDb ??= createDb());
 
-/** "work/3/p12" → the reader route for that paragraph. */
-export function passageHref(address: string): string {
+/** "work/3/p12" → the reader route for that paragraph, optionally marking one entity's names and linking back to its world. */
+export function passageHref(address: string, from?: { worldId: string; entityId: string }): string {
   const match = /^([^/]+)\/([^/]+)\/(p\d+)$/.exec(address);
-  return match ? `/works/${match[1]}/${match[2]}#${match[3]}` : "#";
+  if (!match) return "#";
+  const query = from ? `?world=${from.worldId}&entity=${from.entityId}` : "";
+  return `/works/${match[1]}/${match[2]}${query}#${match[3]}`;
 }
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export async function listWorlds(db: Db) {
   return db

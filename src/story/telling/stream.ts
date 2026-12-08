@@ -1,6 +1,6 @@
 import { streamText, type LanguageModelUsage } from "ai";
 import type { Db } from "@/src/db";
-import { estimateTokens, providerOptionsFor, recordCall } from "@/src/llm/call";
+import { providerOptionsFor, recordCall, tokenBound } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { PromptText } from "./prompt";
 
@@ -61,7 +61,7 @@ export async function streamProse(
     firstTextMs: null,
     error: null,
   };
-  if (meta.maxInputTokens !== undefined && estimateTokens(prompt.system + prompt.prompt) > meta.maxInputTokens) {
+  if (meta.maxInputTokens !== undefined && tokenBound(prompt.system, prompt.prompt) > meta.maxInputTokens) {
     return { callIds: [], text: "", attempts: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0, latencyMs: 0, firstTextMs: null, error: `request too long: over ${meta.maxInputTokens} input tokens` };
   }
   const firstStarted = performance.now();

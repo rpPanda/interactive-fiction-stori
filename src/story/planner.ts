@@ -113,8 +113,8 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
 
 /** Plans have used 9k to 15k output tokens, reasoning included. */
 export const PLAN_OUTPUT_CAP = 24_000;
-/** Planning requests have run to 7k input tokens, the repair with the previous plan included. */
-export const PLAN_INPUT_CAP = 30_000;
+/** In bytes, the bound tokenBound measures: planning requests have run to about 7k tokens (30 KB), the repair included. */
+export const PLAN_INPUT_CAP = 60_000;
 
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 

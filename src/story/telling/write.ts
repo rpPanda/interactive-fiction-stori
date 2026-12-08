@@ -24,8 +24,8 @@ const ATTEMPT_MS = 4 * 60_000;
 const ATTEMPTS = 2;
 /** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
 export const CHAPTER_OUTPUT_CAP = 10_000;
-/** Chapter requests have run to 6k input tokens; the third chapter's, with two chapters before it, stays far under this. */
-export const CHAPTER_INPUT_CAP = 30_000;
+/** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
+export const CHAPTER_INPUT_CAP = 80_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
 

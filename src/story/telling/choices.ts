@@ -10,6 +10,8 @@ import { applyStory, legalActions, takeAction, type StoryOperationBody, type Sto
 import { asData } from "@/src/story/untrusted";
 
 const MAX_CHOICES = 4;
+/** In bytes, as tokenBound measures, for choice wording and titles. */
+export const SMALL_INPUT_CAP = 20_000;
 const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 /** Shortens text to a limit at a word boundary. */
@@ -115,7 +117,7 @@ export async function wordChoices(db: Db, state: StoryState, unit: string, useMo
   const hero = state.settings!.protagonist.name;
   const count = Math.min(MAX_CHOICES, legal.length);
   const result = useModel
-    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 4_000, maxInputTokens: 10_000 }, choicesPrompt, {
+    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 4_000, maxInputTokens: SMALL_INPUT_CAP }, choicesPrompt, {
         hero,
         tone: state.settings!.tone,
         count,
@@ -152,6 +154,6 @@ const titlePrompt: PromptModule<{ brief: Brief }, z.infer<typeof TitleOutput>> =
 
 /** A title for the first chapter, which no choice leads to. */
 export async function titleChapter(db: Db, brief: Brief, unit: string): Promise<{ title: string; callIds: string[] }> {
-  const result = await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 2_000, maxInputTokens: 10_000 }, titlePrompt, { brief });
+  const result = await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 2_000, maxInputTokens: SMALL_INPUT_CAP }, titlePrompt, { brief });
   return { title: result.ok ? result.output.title.trim() : `Chapter ${brief.chapter.number}`, callIds: result.attemptIds };
 }

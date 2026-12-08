@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Db } from "@/src/db";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
@@ -95,8 +95,11 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
   return { id, costUsd };
 }
 
-/** A generous estimate of a text's tokens (about three characters each), for refusing requests above a ceiling. */
-export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
+/**
+ * An upper bound on a request's input tokens: its UTF-8 bytes, since no token is shorter than a byte, plus a margin
+ * for message framing. English runs about four bytes a token, so this overstates on purpose.
+ */
+export const tokenBound = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p, "utf8"), 0) + 200;
 
 /** OpenAI's reasoning models take max_completion_tokens (passed through provider options), not max_tokens. */
 function capped(choice: ModelChoice, cap: number | undefined) {
@@ -128,7 +131,7 @@ export async function callStructured<I, O>(
         ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
       ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
-  if (ctx.maxInputTokens !== undefined && estimateTokens(request.system + request.prompt) > ctx.maxInputTokens) {
+  if (ctx.maxInputTokens !== undefined && tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) > ctx.maxInputTokens) {
     return { ok: false, error: `request too long: over ${ctx.maxInputTokens} input tokens`, callId: "", attemptIds: [] };
   }
   let lastError = "no attempt made";

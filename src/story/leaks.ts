@@ -65,6 +65,9 @@ ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b, null, 1
 Check every brief.`,
 };
 
+/** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
+export const LEAK_INPUT_CAP = 60_000;
+
 /** Problems for every early brief the leak check flags, or the call's error. */
 export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string): Promise<{ problems: string[]; callIds: string[] }> {
   const seen = new Set<string>();
@@ -76,7 +79,7 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   });
   const culprit = plan.cast.find((c) => c.key === plan.secrets.culprit)?.name ?? plan.secrets.culprit;
   const result = await callStructured(
-    { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: 30_000 },
+    { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
     leakPrompt,
     { secrets: { ...plan.secrets, culprit }, briefs },
   );

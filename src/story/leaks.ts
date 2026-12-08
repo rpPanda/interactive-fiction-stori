@@ -34,7 +34,9 @@ A brief leaks when the chapter written from it would tell the reader, or make it
 
 Finding clues is the game: the reader is meant to reason from them. A brief does not leak when the protagonist comes upon a clue, even one that points at the culprit, the motive or the means, as long as the brief does not draw the conclusion for the reader and the other suspects still look possible. It does not leak when the culprit is merely present, speaks, or is one of several people under suspicion, or when it tells facts the solution happens to include but that point at no one in particular.
 
-Judge only what the brief itself says: it leaks when it states the conclusion (who did it, why, how), explains what a clue means, or hands over one clue so complete (a signed confession, the stolen thing in someone's pocket) that no reasoning is left and no other suspect remains credible.
+Judge only what the brief itself says: it leaks when it states the conclusion (who did it, why, how), explains what a clue means, or hands over one clue so complete (a signed confession, the stolen thing in someone's pocket) that no reasoning is left.
+
+Fair play means a careful reader can work the answer out before the last chapter: by the end of the chapter before it, the clues found may together point firmly at the culprit. That is not a leak, so long as the brief leaves the reasoning to the reader, does not say what the clues add up to, and the false suspect still has something against them. Chapter 1 is stricter: it must not single anyone out.
 
 Examples:
 - "Mr. Grey looks uneasy when the safe is mentioned" while two others also have reasons to look uneasy: no leak.
@@ -46,7 +48,7 @@ For every brief, reason first, then decide. Quote the words that give it away.`;
 
 const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
-  version: 2,
+  version: 3,
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,

@@ -25,16 +25,18 @@ const KIND: Record<Length, string> = {
 // The name is printed in full at every width. On a narrow phone, when it would push Open the book
 // below the screen, it is set a step smaller (down to the label size), then the sheet is tightened.
 const NAME_SIZES = Array.from({ length: 11 }, (_, i) => 1.5 - i * 0.0625);
+const FIT_STAGES = ["name", "tight", "tightest"];
 
-function fitName(imprint: HTMLElement, button: HTMLElement) {
-  const fits = () => button.getBoundingClientRect().bottom <= window.innerHeight;
-  imprint.removeAttribute("data-fit");
-  imprint.style.removeProperty("--name-fit");
+function fitName(layout: HTMLElement, button: HTMLElement) {
+  // Measured from the top of the page, so the result does not depend on how far it is scrolled.
+  const fits = () => button.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight;
+  layout.removeAttribute("data-fit");
+  layout.style.removeProperty("--name-fit");
   if (!window.matchMedia("(max-width: 389px)").matches || fits()) return;
-  for (const fit of ["name", "tight"]) {
-    imprint.dataset.fit = fit;
+  for (const stage of FIT_STAGES) {
+    layout.dataset.fit = stage;
     for (const size of NAME_SIZES) {
-      imprint.style.setProperty("--name-fit", `${size}rem`);
+      layout.style.setProperty("--name-fit", `${size}rem`);
       if (fits()) return;
     }
   }
@@ -44,7 +46,7 @@ export function TitlePage({ title: t }: { title: Title }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
   const coverRef = useRef<HTMLDivElement>(null);
-  const imprintRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const [step, setStep] = useState(0);
@@ -55,15 +57,21 @@ export function TitlePage({ title: t }: { title: Title }) {
   const name = edition?.name;
 
   useLayoutEffect(() => {
-    const imprint = imprintRef.current;
+    const layout = layoutRef.current;
     const button = openRef.current;
-    if (!imprint || !button) return;
-    const fit = () => fitName(imprint, button);
+    if (!layout || !button) return;
+    let live = true;
+    const fit = () => {
+      if (live) fitName(layout, button);
+    };
     fit();
     document.fonts?.ready.then(fit);
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [name, isSet]);
+    return () => {
+      live = false;
+      window.removeEventListener("resize", fit);
+    };
+  }, [name, isSet, step]);
 
   useEffect(() => {
     if (!needsSetting) return;
@@ -124,7 +132,7 @@ export function TitlePage({ title: t }: { title: Title }) {
   }
 
   return (
-    <div className={styles.layout}>
+    <div className={styles.layout} ref={layoutRef}>
       <div className={styles.cover} ref={coverRef}>
         <Cover title={t} number={edition.number} heading="p" priority sizes="(max-width: 760px) 70vw, 30vw" />
       </div>
@@ -137,7 +145,7 @@ export function TitlePage({ title: t }: { title: Title }) {
         </p>
         <p className={styles.world}>Set in the world of {WORLDS[t.world].name}.</p>
 
-        <div className={styles.imprint} ref={imprintRef}>
+        <div className={styles.imprint}>
           <p className={styles.printedFor}>
             Printed for <span className={styles.name}>{edition.name}</span>
           </p>

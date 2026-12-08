@@ -1,0 +1,91 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Stack
+
+delegated: Next.js with React, TypeScript throughout. The owner asked for a recommendation and this is it: one codebase serves the pages and the API, and the plan's LLM library (Vercel AI SDK) is commonly used with React. Book extraction runs as a separate long-running worker, not inside a page request.
+
+Also fixed by the plan: any OpenAI-compatible model provider, Postgres with pgvector. Hosting is undecided. Library versions are not verified yet.
+
+## Users
+
+**Primary: a fiction reader who wants a fresh story on demand.** They arrive with no attachment to a particular world, wanting something good to read. They read on a phone and on a laptop about equally, so a story has to continue from one to the other.
+
+**Second: the world builder.** The person who feeds books in, reviews what was extracted and publishes a world. At first this is the product owner. Later it is friends with their own manuscripts, then other authors.
+
+Named by the owner but not chosen as the first audience: fans who want to live in a book they already love, and players of text-heavy narrative games.
+
+The first readers are the owner and a few friends, then a private beta within a few months.
+
+## Product Purpose
+
+A book that reacts to you. The reader picks a world and the kind of story they want, reads a chapter, picks one of a few choices, and the next chapter is written for them. Every story ends.
+
+It exists because, in the owner's words, products like this usually fail on the experience, and because each interaction should hold meaning instead of the model agreeing to anything.
+
+Success, as the plan defines it: a reader finishes a short story and wants to start another.
+
+## Positioning
+
+Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
+
+- **Worlds are built from books and checked against them.** Every fact in a world traces to a passage, the world can be viewed at any point in the book, and it changes only through logged operations.
+- **The setting and the plot are chosen separately.** A world built from detective stories can carry a romance.
+- **Code owns the truth and the pacing.** The model writes prose from a plan it cannot change, so the world can say no, a choice has a cost, and a story can be lost.
+- **Stories are planned to end,** at a length the reader chose.
+
+## Operating Context
+
+- **Reading:** a chapter, then three or four choices. Lengths are short story (about 3 chapters), medium (about 10) and novel (about 20). Chapters are generated, so the reader sometimes waits for one.
+- **Starting a story:** settings for world, plot genre, tone, length and protagonist, then a premise picked from three.
+- **Building a world:** feed in one or more books, work through a review queue, publish a version. The builder browses a world by cast, places and timeline, and opens the source passage behind any fact.
+- **Text only.** No voice. Sound, if added, is off until the reader turns it on.
+- **Working documents:** `PLAN.md`, `plan/world-creator.md`, `plan/story-creator.md`.
+
+## Capabilities and Constraints
+
+**State:** planning only, as of 8 December 2026. No code, no screens, no users.
+
+**Constraints the plan fixes:**
+
+- Choices only at first. Typed actions come last.
+- Uploaded books are private by default, and the uploader confirms the rights.
+- Each world has a content rating.
+- A minor, or a character of unknown age, is never cast in a romantic role.
+- Copyrighted worlds such as Harry Potter cannot be launched publicly without a licence.
+
+**Terms the product uses,** to keep copy consistent: world, world creator, viewer, operation, fact, claim, tension, entry seat, story settings, playbook, premise, plot, telling, brief, director, spine, gate, thread.
+
+**Undecided:**
+
+- the product's name
+- hosting
+- whether a reader can rewind after a failed story
+- the range around each story length
+- an accessibility standard
+- the visual direction, which is chosen later and not recorded here
+
+## Brand Commitments
+
+- No name, logo or voice exists yet.
+- The owner's one stated commitment: it must not look or feel like a generic AI product.
+- The owner named Telltale's games, Suzerain, Roadwarden and Disco Elysium as text-heavy work that succeeds. These were given as examples to learn from, not as a look to copy.
+
+## Evidence on Hand
+
+- **The plan:** `PLAN.md` and the two files under `plan/`, with the research and sources behind them.
+- **Test books:** the Sherlock Holmes books, which are public domain, and Pride and Prejudice as a proposed second. Passages from these are real content that design work can use.
+- **Absent, and not to be invented:** generated chapters, built worlds, screenshots, readers, testimonials, usage numbers, pricing. Any sample chapter or world shown in design work is synthetic and must be labelled as such.
+
+## Product Principles
+
+1. **Reading comes first.** It is a book that reacts, not a chat and not a game interface with text in it.
+2. **Every choice carries weight.** Consequences come from rules, and the reader can see what a choice risks before making it.
+3. **A good first page, quickly.** The primary reader arrives with no world in mind, so the way in has to be short.
+4. **Stories end.** A reader always knows roughly how far in they are, and the ending is planned.
+5. **The builder can see and correct everything.** Nothing about a world is hidden from the person responsible for it.

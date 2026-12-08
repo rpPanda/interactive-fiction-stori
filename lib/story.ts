@@ -114,3 +114,32 @@ export function compile(story: SampleStory, made: string[]): StoryView {
 
   return { target: story.target, chapters, ending, people: story.people };
 }
+
+const PASSAGE_WORDS = 70;
+
+/**
+ * Where each passage ends, as a count of paragraphs. A passage closes once it holds about
+ * seventy words; a new place and the epilogue always open a new one. Boundaries depend only
+ * on what comes before them, so they hold still while the rest of the chapter streams in.
+ * The last, short passage counts only once the chapter is wholly set.
+ */
+export function passageEnds(paras: Paragraph[], set: number, epilogueAt: number, allSet: boolean) {
+  const ends: number[] = [];
+  let start = 0;
+  let words = 0;
+  for (let i = 0; i < set; i++) {
+    if (i > start && (paras[i].place || i === epilogueAt)) {
+      ends.push(i);
+      start = i;
+      words = 0;
+    }
+    words += paras[i].text.split(/\s+/).length;
+    if (words >= PASSAGE_WORDS) {
+      ends.push(i + 1);
+      start = i + 1;
+      words = 0;
+    }
+  }
+  if (allSet && start < set) ends.push(set);
+  return ends;
+}

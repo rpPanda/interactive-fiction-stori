@@ -36,14 +36,32 @@ export const PLACES: Record<WorldId, Record<string, Place>> = {
     "hanway-street": {
       name: "Hanway Street",
       subject: "A narrow Fitzrovia side street at night, a public house with its blinds drawn and a thin line of light at the edge of one blind.",
+      plate: {
+        src: "/plates/hanway-street.webp",
+        alt: "A narrow street at night in fog, a public house on the corner with its blinds drawn and a thin line of light at the edge of one.",
+        width: 1536,
+        height: 1024,
+      },
     },
     "horseferry-road": {
       name: "The gas company’s office, Horseferry Road",
       subject: "A Victorian gasworks office at night seen from its yard, coke carts and a chained gate, one sash window in the brick office wall, the black bulk of a gasholder behind.",
+      plate: {
+        src: "/plates/horseferry-road.webp",
+        alt: "A gasworks yard at night: a brick office with one lit window, coke carts behind a chained gate, a gasholder looming in the fog.",
+        width: 1536,
+        height: 1024,
+      },
     },
     "mount-street": {
       name: "Mount Street, Mayfair",
       subject: "A wide Mayfair street of tall red-brick houses at night with every gas lamp out, fog lying in the road, one lantern carried up out of an area by an unseen figure.",
+      plate: {
+        src: "/plates/mount-street.webp",
+        alt: "A terrace of tall houses at night with every lamp dark and fog lying in the road; one figure climbs the area steps with a lantern.",
+        width: 1536,
+        height: 1024,
+      },
     },
   },
   austen: {

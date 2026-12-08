@@ -22,7 +22,7 @@ import {
 import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
-import { compile, type ChapterView, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
+import { compile, passageEnds, type ChapterView, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
 import { Journal } from "./Journal";
 import styles from "./read.module.css";
 
@@ -70,6 +70,17 @@ function sampleProgress(state: SampleState | undefined, slug: string): Progress 
   if (state === "resume" || state === "elsewhere") return { made: [], beat: KEPT_AT };
   if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 1, turnAt: -1 };
   return { made: paths[state] ?? paths.lost, beat: ALL };
+}
+
+/**
+ * Writes only if the stored edition is still the one this page rendered: the same number
+ * and the same choices. Otherwise another tab has moved on, and this page follows it.
+ */
+function saveIfCurrent(slug: string, basis: string, patch: Edition) {
+  const stored = readEdition(slug);
+  if (`${stored?.number ?? ""}|${readProgress(stored).made.join(">")}` !== basis) return false;
+  saveEdition(slug, patch);
+  return true;
 }
 
 /** Paragraphs the writer has finished by a moment, in the sample's timing. */
@@ -188,15 +199,23 @@ function Book({
   const longWait = turnAt !== undefined && turnAt >= 0 && now > 0 && now - turnAt > LONG_WAIT && set === 0;
   const allSet = set >= seq.length && (current?.complete ?? true);
   const showAll = Boolean(wholeChapter || reduced || preview);
-  const shown = showAll ? set : Math.min(progress.beat, set);
-  const blank = !unavailable && !allSet && (showAll || progress.beat > set);
-  // Continue asks for the next paragraph even before it is set; the reader then waits at a blank.
+  // A reveal is a passage, not a paragraph: real chapters run to a hundred paragraphs, many a
+  // line of dialogue, so a quick exchange arrives together. `beat` counts paragraphs asked for.
+  const ends = passageEnds(seq, set, current?.paragraphs.length ?? 0, allSet);
+  const reached = ends.find((e) => e >= progress.beat);
+  const shown = showAll ? set : (reached ?? ends.at(-1) ?? 0);
+  const waiting = !showAll && reached === undefined; // the reader asked for what is not set yet
+  const blank = !unavailable && !allSet && (showAll || waiting);
+  const passageStart = ends[ends.indexOf(shown) - 1] ?? 0;
+  // Continue asks for the next passage even before it is set; the reader then waits at a blank.
   const canContinue =
-    Boolean(current) && !showAll && !blank && (shown < set || (!allSet && !unavailable));
+    Boolean(current) && !showAll && !blank && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
   const choosing = chapterRead && current !== null && !current.last && !current.chosen;
-  const newest = current && live && shown > 0 ? seq[shown - 1]?.id : undefined;
+  // The passage that has just appeared, by the reader's Continue or by the writer.
+  const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
+  const newest = fresh[0]?.id;
 
   useEffect(() => {
     if (persist && edition?.name && edition.set) markOpened(t.slug);
@@ -222,30 +241,29 @@ function Book({
 
   // A write is made against the choices this page was showing. If another tab has moved the
   // story on since, the write is dropped and this page follows the other tab instead.
-  const basis = progress.made.join(">");
+  const basis = `${number ?? ""}|${progress.made.join(">")}`;
   function apply(patch: Partial<Progress> & { chapter?: number }) {
     if (!persist) {
       setLocal((p) => ({ ...p, ...patch }));
-      return;
+      return true;
     }
-    if (readProgress(readEdition(t.slug)).made.join(">") !== basis) return;
-    saveEdition(t.slug, patch as Edition);
+    return saveIfCurrent(t.slug, basis, { made: progress.made, ...patch });
   }
 
   // Text once shown stays shown: whole-chapter reading raises the kept place, so turning it
   // off later hides nothing.
   useEffect(() => {
     if (!persist || !showAll || !ready || !current) return;
-    if (progress.beat < set) saveEdition(t.slug, { beat: set });
-  }, [persist, showAll, ready, current, progress.beat, set, t.slug]);
+    if (progress.beat < set) saveIfCurrent(t.slug, basis, { beat: set });
+  }, [persist, showAll, ready, current, progress.beat, set, t.slug, basis]);
 
   // A finished book is passed for press once, and stays finished.
   useEffect(() => {
     if (!persist || !finished || !ending || edition?.ended) return;
     const d = new Date();
     const on = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-    saveEdition(t.slug, { ended: ending.outcome, endedOn: on });
-  }, [persist, finished, ending, edition?.ended, t.slug]);
+    saveIfCurrent(t.slug, basis, { ended: ending.outcome, endedOn: on });
+  }, [persist, finished, ending, edition?.ended, t.slug, basis]);
 
   // The sample's writer: while a chapter is being set, read the clock; once it is all set,
   // the turn is over. The turn's start is kept, so a reload mid-turn carries on from there.
@@ -257,7 +275,7 @@ function Book({
       if (turnAt < 0) return setLocal((p) => ({ ...p, turnAt: at }));
       setNow(at);
       if (sample !== "slow" && setBy(at - turnAt, total) >= total) {
-        if (persist) saveEdition(t.slug, { turnAt: undefined });
+        if (persist) saveIfCurrent(t.slug, basis, { turnAt: undefined });
         else setLocal((p) => ({ ...p, turnAt: undefined }));
       }
     };
@@ -267,7 +285,7 @@ function Book({
       window.clearTimeout(first);
       window.clearInterval(every);
     };
-  }, [turnAt, unavailable, sample, total, persist, t.slug]);
+  }, [turnAt, unavailable, sample, total, persist, t.slug, basis]);
 
   // What a choice changed shows once, beside the choice, then goes to the journal.
   const noteKey = note?.chapter ?? null;
@@ -281,20 +299,23 @@ function Book({
     };
   }, [noteKey]);
 
-  // Bring a new paragraph and what follows it into view; if both cannot fit, the paragraph's
-  // top wins, so a new plate is never half above the screen.
+  // Bring a new passage and what follows it into view; if both cannot fit, the passage's top
+  // wins, so a new plate is never half above the screen.
+  const newestLast = fresh.at(-1)?.id;
   useEffect(() => {
-    if (!newest) return;
-    const beat = document.getElementById(`beat-${newest}`);
-    if (!beat) return;
-    const follow = followRef.current;
+    if (!newest || !newestLast) return;
+    const first = document.getElementById(`beat-${newest}`);
+    const last = document.getElementById(`beat-${newestLast}`);
+    if (!first || !last) return;
+    const height = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+    const follow = followRef.current?.isConnected ? followRef.current : null;
     const behavior = reduced ? "auto" : "smooth";
-    if (beat.offsetHeight + (follow?.offsetHeight ?? 0) + 64 > window.innerHeight) {
-      beat.scrollIntoView({ block: "start", behavior });
+    if (height + (follow?.offsetHeight ?? 0) + 64 > window.innerHeight) {
+      first.scrollIntoView({ block: "start", behavior });
     } else {
-      (follow ?? beat).scrollIntoView({ block: "nearest", behavior });
+      (follow ?? last).scrollIntoView({ block: "nearest", behavior });
     }
-  }, [newest, reduced]);
+  }, [newest, newestLast, reduced]);
 
   // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
   // whatever took its place instead of falling back to the page.
@@ -311,20 +332,23 @@ function Book({
   // A returning reader lands at the kept place.
   useEffect(() => {
     if (!ready || landedRef.current) return;
+    // Mid-turn, wait for the clock, so the paragraphs already set are on the page to land on.
+    if (persist && turnAt !== undefined && !now && !unavailable) return;
     landedRef.current = true;
     if (sample === "resume" || sample === "elsewhere") {
       keptRef.current?.scrollIntoView({ block: "center" });
       return;
     }
     if (!persist || !current || (progress.made.length === 0 && progress.beat <= 1)) return;
-    const last = seq[Math.min(progress.beat, seq.length) - 1];
-    if (last) document.getElementById(`beat-${last.id}`)?.scrollIntoView({ block: "center" });
+    const last = seq[shown - 1];
+    const at = last ? document.getElementById(`beat-${last.id}`) : document.getElementById(`chapter-${ci + 1}`);
+    at?.scrollIntoView({ block: last ? "center" : "start" });
   });
 
   function advance() {
     if (!canContinue) return;
     setLive(true);
-    apply({ beat: shown + 1 });
+    apply({ beat: ends.find((e) => e > shown) ?? shown + 1 });
   }
 
   function choose(id: string, at: number) {
@@ -335,7 +359,7 @@ function Book({
     if (!chosen) return;
     setLive(true);
     followFocusRef.current = false;
-    apply({ made, beat: 1, chapter: made.length + 1, turnAt: at });
+    if (!apply({ made, beat: 1, chapter: made.length + 1, turnAt: at })) return;
     setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
@@ -410,7 +434,7 @@ function Book({
     const firstHere = b.place && !seenPlaces.has(b.place);
     if (b.place) seenPlaces.add(b.place);
     return (
-      <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={newest === b.id || undefined}>
+      <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
         {firstHere && place?.plate ? (
           <figure className={styles.plate}>
             <Image
@@ -433,6 +457,13 @@ function Book({
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
     const beingSet = isCurrent && !unavailable && !allSet;
+    // The place of the paragraph being written is known from the brief, so its plate can be
+    // set before the prose; the paragraph then arrives under it. Read after the paragraphs
+    // above have marked their places seen.
+    const upcoming = () => {
+      const next = seq[shown]?.place;
+      return next && !seenPlaces.has(next) && places[next]?.plate ? places[next] : undefined;
+    };
     return (
       <section key={ch.number} className={styles.chapter} aria-labelledby={`chapter-${ch.number}`}>
         {i === 0 ? <div className={styles.band} aria-hidden="true" /> : null}
@@ -474,9 +505,32 @@ function Book({
           </div>
         ) : null}
 
+        {isCurrent && blank
+          ? (() => {
+              const place = upcoming();
+              return place?.plate ? (
+                <figure className={styles.plate}>
+                  <Image
+                    src={place.plate.src}
+                    alt={place.plate.alt}
+                    width={place.plate.width}
+                    height={place.plate.height}
+                    sizes="(max-width: 700px) 100vw, 40rem"
+                  />
+                  <figcaption>{place.name}</figcaption>
+                </figure>
+              ) : null;
+            })()
+          : null}
+
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
+            {longWait ? null : (
+              <span className={styles.blankCue} aria-hidden="true">
+                Being set
+              </span>
+            )}
             <p className={longWait ? styles.waiting : "visually-hidden"}>{longWait ? LONG_WAIT_TEXT : SETTING_TEXT}</p>
           </div>
         ) : null}
@@ -539,7 +593,6 @@ function Book({
               ref={i === ci - 1 ? (el) => void (toldRef.current = el) : undefined}
               tabIndex={-1}
             >
-              <span className={styles.toldMark} aria-hidden="true" />
               {fill(ch.chosen.told, name)}
             </p>
             {note && note.chapter === i + 1 ? <MarginNote text={fill(note.text, name)} leaving={note.leaving} /> : null}
@@ -617,8 +670,9 @@ function Book({
         ) : null}
 
         {view ? (
-          <nav className={styles.samples} aria-labelledby="sample-states">
-            <p id="sample-states">Other states of this page, as samples:</p>
+          <nav className={styles.samples} aria-label="Demonstration states">
+            <details open={Boolean(sample || preview)}>
+            <summary>Other states of this page, as samples</summary>
             <ul>
               {SAMPLE_LINKS.filter((s) => s.state !== "caught" || SAMPLE_PATHS[t.slug]?.caught).map((s) => (
                 <li key={s.label}>
@@ -631,6 +685,7 @@ function Book({
                 </li>
               ))}
             </ul>
+            </details>
           </nav>
         ) : null}
       </article>
@@ -640,15 +695,17 @@ function Book({
       <p className="visually-hidden" role="status">
         {note && !note.leaving
           ? fill(note.text, name)
-          : blank
-            ? longWait
-              ? LONG_WAIT_TEXT
-              : SETTING_TEXT
-            : newest
-              ? fill(seq.find((b) => b.id === newest)?.text ?? "", name)
-              : finished
-                ? "The end. The bound edition follows."
-                : ""}
+          : finished
+            ? "The end. The bound edition follows."
+            : blank && !showAll
+              ? longWait
+                ? LONG_WAIT_TEXT
+                : SETTING_TEXT
+              : fresh.length
+                ? fill(fresh.map((x) => x.text).join(" "), name)
+                : blank
+                  ? SETTING_TEXT
+                  : ""}
       </p>
 
       <Journal
@@ -771,6 +828,9 @@ function BoundEdition({
               <Link href={`/t/${x.slug}`} className={styles.afterLink} aria-label={`${x.title}. ${x.hook} Read the back cover.`}>
                 <Cover title={x} heading="p" sizes="(max-width: 700px) 42vw, 12rem" />
               </Link>
+              <p className={styles.afterCaption}>
+                {SAMPLE_PATHS[x.slug] ? "Sample story, synthetic" : "First page only, synthetic"}
+              </p>
             </li>
           ))}
         </ul>

@@ -40,10 +40,12 @@ const PRICES: Record<string, Price> = {
   },
 };
 
-/** Cost in USD, or null when the model has no price entry. */
+/** Cost in USD, or null when the model has no price entry or the usage lacks token counts. */
 export function costOf(model: string, usage: LanguageModelUsage): number | null {
   const price = PRICES[model];
   if (!price) return null;
+  // A usage report without token counts is not a price of zero: the cost is unknown.
+  if (usage.inputTokens == null || usage.outputTokens == null) return null;
   const inputTokens = usage.inputTokens ?? 0;
   const rate = price.long && price.longContextFrom && inputTokens > price.longContextFrom ? price.long : price;
   const cached = usage.inputTokenDetails.cacheReadTokens ?? 0;

@@ -19,10 +19,12 @@ export type Choice = {
   told: string; // the choice, once made, as one line of the story
   beats: Beat[];
   next: string; // the next chapter's title
+  nextOpening?: string; // the next chapter's first paragraph, where a sample has one
 };
 
 export type Place = {
   name: string;
+  subject: string; // what a plate of this place shows, after the world's art direction
   plate?: { src: string; alt: string; width: number; height: number };
 };
 
@@ -40,6 +42,7 @@ export const PLACES: Record<WorldId, Record<string, Place>> = {
   holmes: {
     "brook-street": {
       name: "Brook Street, Mayfair",
+      subject: "A narrow Victorian Mayfair street at dusk in thick fog, a row of iron gas lamps receding along the railings, every lamp dark except one at the far end that burns white outside a black-painted door standing slightly ajar. A lamplighter's ladder leans on the nearest post. No people.",
       plate: {
         src: "/plates/brook-street.webp",
         alt: "A foggy Mayfair street of railings and iron lamp posts, all dark but one far off outside an open door. A lamplighter’s ladder leans on the nearest post.",
@@ -49,6 +52,7 @@ export const PLACES: Record<WorldId, Record<string, Place>> = {
     },
     "baker-street": {
       name: "221B Baker Street",
+      subject: "A Georgian London terrace at night in fog, a first-floor bay window lit from inside, a street door held half open on a chain, wet pavement and area railings in front. No readable numbers or signs.",
       plate: {
         src: "/plates/baker-street.webp",
         alt: "A lit bay window in a London terrace at night, the street door beside it open on its chain, rain on the pavement.",
@@ -56,11 +60,15 @@ export const PLACES: Record<WorldId, Record<string, Place>> = {
         height: 1024,
       },
     },
-    "hanway-street": { name: "Hanway Street" },
+    "hanway-street": {
+      name: "Hanway Street",
+      subject: "A narrow Fitzrovia side street at night, a public house with its blinds drawn and a thin line of light at the edge of one blind.",
+    },
   },
   austen: {
     "purvis-lodge": {
       name: "The breakfast room, Purvis Lodge",
+      subject: "The inside of a plain Regency breakfast room on a frosty morning, a tall sash window with bare winter trees beyond, a round table with a teapot, a toast rack and a folded letter, two empty chairs. No people.",
       plate: {
         src: "/plates/purvis-lodge.webp",
         alt: "Cut-paper silhouette of a breakfast table by a tall window, a teapot, a toast rack and a folded letter between two empty chairs, frost and bare trees outside.",
@@ -70,6 +78,7 @@ export const PLACES: Record<WorldId, Record<string, Place>> = {
     },
     meryton: {
       name: "Meryton",
+      subject: "A small English market-town street in winter, a coaching inn with a hanging sign shaped as a blank oval, bow-fronted shop windows, two militia officers in silhouette and a lady in a bonnet and pelisse crossing the muddy road.",
       plate: {
         src: "/plates/meryton.webp",
         alt: "Cut-paper silhouette of a snowy market-town street: two officers talking, a lady in a bonnet crossing the muddy road, a carriage at the inn.",
@@ -135,6 +144,8 @@ const chapters: Chapter[] = [
         risk: "He may listen. He may also wonder how you know so much about Hardy’s hand.",
         told: "{first} told Lestrade about the sevens, in front of his men.",
         next: "A Name in a Notebook",
+        nextOpening:
+          "Jem Hardy was taken from his bed in Lambeth at a quarter to six, in his nightshirt and one boot, and {first} heard of it from the milkman before the fog had lifted. By eight there was a constable on the corner of the street where {first} lodged, studying a lamp post with great attention, and by nine he had been joined by a second.",
         beats: [
           {
             id: "lt1",
@@ -169,7 +180,7 @@ const chapters: Chapter[] = [
       {
         id: "holmes",
         label: "Go to Baker Street tonight, with your own ledger.",
-        risk: "Mr. Holmes may not see you, and leaving before the police dismiss you looks like running.",
+        risk: "Mr. Holmes may refuse you, and leaving before you are dismissed looks like running.",
         told: "{first} left Brook Street for Baker Street, with the ledger buttoned inside a coat.",
         next: "Plain Sevens",
         beats: [
@@ -261,13 +272,15 @@ const chapters: Chapter[] = [
       {
         id: "receive",
         label: "Receive Mr. Collins at three, and hear him out.",
-        risk: "Charlotte will know you listened, and his quarter of an hour is rarely a quarter of an hour.",
+        risk: "Charlotte will know you listened, and his quarters of an hour run long.",
         told: "{first} sent word that Mr. Collins would be received at three.",
         next: "A Quarter of an Hour",
+        nextOpening:
+          "Mr. Collins’s first reason was the example of his patroness, and it took eleven minutes. His second was his own happiness, which he dealt with more briefly, as a man touches on a subject he does not consider his strongest. It was during the third, which concerned the entail, that {first} saw Charlotte Lucas walk past the window for the second time, very slowly, without looking in.",
         beats: [
           {
             id: "wr1",
-            text: "Charlotte stayed for the rest of the morning and talked about bonnets, which she had never been known to do. At half past two she remembered an errand in Lucas Lodge, and at the door she pressed {first}’s hand with more feeling than the errand seemed to call for.",
+            text: "Charlotte stayed through luncheon and talked about bonnets, which she had never been known to do. At half past two she remembered an errand in Lucas Lodge, and at the door she pressed {first}’s hand with more feeling than the errand seemed to call for.",
           },
           {
             id: "wr2",
@@ -298,7 +311,7 @@ const chapters: Chapter[] = [
       {
         id: "meryton",
         label: "Walk to Meryton, where Mr. Ashby is staying at the inn.",
-        risk: "A young lady who seeks out a gentleman is talked of, and he has insulted you once already.",
+        risk: "A lady who seeks out a gentleman is talked of, and he insulted you once.",
         told: "{first} put on a bonnet and walked to Meryton, where Mr. Ashby was said to be staying.",
         next: "The Inn at Meryton",
         beats: [

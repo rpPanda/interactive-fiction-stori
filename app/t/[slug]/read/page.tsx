@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 import { Suspense } from "react";
 import { allTitles, getTitle } from "@/lib/catalogue";
-import { kitFor } from "@/lib/kits";
+import { lookFontFiles } from "@/lib/look";
+import { PUBLISHED } from "@/lib/published-looks";
 import { getChapter } from "@/lib/reading";
-import { Reader, type SampleState } from "./Reader";
+import { Reader, ReaderShell } from "./Reader";
+import "@/lib/font-faces.css";
 
 // The whole page depends on the title, and every title is prerendered, so navigation may wait for it.
 export const instant = false;
-
-const STATES: SampleState[] = ["resume", "waiting", "offline", "won", "lost"];
 
 export function generateStaticParams() {
   return allTitles().map((t) => ({ slug: t.slug }));
@@ -20,26 +21,16 @@ export async function generateMetadata({ params }: PageProps<"/t/[slug]/read">):
   return { title: t ? t.title : "Not found" };
 }
 
-export default async function ReadPage({ params, searchParams }: PageProps<"/t/[slug]/read">) {
+export default async function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
   const t = getTitle((await params).slug);
   if (!t) notFound();
   const chapter = getChapter(t.slug);
-  const fallback = <Reader title={t} chapter={chapter} kit={kitFor(t.world)} />;
+  const look = PUBLISHED[t.world];
+  for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
-    <Suspense fallback={fallback}>
-      {searchParams.then(({ state }) => {
-        const sample = STATES.find((s) => s === state);
-        return (
-          <Reader
-            key={sample ?? "reading"}
-            title={t}
-            chapter={chapter}
-            kit={kitFor(t.world)}
-            sample={sample}
-          />
-        );
-      })}
+    <Suspense fallback={<ReaderShell look={look} />}>
+      <Reader title={t} chapter={chapter} look={look} />
     </Suspense>
   );
 }

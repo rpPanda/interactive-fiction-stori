@@ -2,7 +2,7 @@
 version: 1
 slug: "app-t-slug-read-page-tsx"
 primary_target: "app/t/[slug]/read/page.tsx"
-related_targets: ["app/t/[slug]/opening/page.tsx","app/t/[slug]/read/Reader.tsx","app/t/[slug]/read/Journal.tsx","lib/kits.ts","lib/reading.ts"]
+related_targets: ["app/t/[slug]/opening/page.tsx","app/t/[slug]/read/Reader.tsx","app/t/[slug]/read/Journal.tsx","lib/look.ts","lib/published-looks.ts","lib/reading.ts","app/looks/[world]/page.tsx"]
 ---
 
 # The reading page
@@ -40,6 +40,9 @@ Arriving from the opening, mid-reveal, choice pending, choice made, waiting, pro
 Chosen by the owner on 9 December 2026 from two rendered candidates per world.
 - Holmes's London, "Fog proof": lamp-black ink (#18212e) on fog-green stock (#dde1d6), Zilla Slab headings, Literata body. Choices are numbered blocks printed in the band colour; chapter ends on a thick-and-thin rule; plates sit in a ruled frame. Declined: "Gaslight", a dark soot kit.
 - Pride and Prejudice, "Silhouette": black ink (#1c1316) on rose paper (#e9d3cc), Gilda Display headings, EB Garamond body. Choices are marked with a small cut oval in the band colour, labels in italic; the chapter closes on an ink oval. Declined: "Cut paper", duck-egg with Bodoni and Caslon.
+
+## Looks are data
+Decided by the owner on 9 December 2026. A world's look is a record of tokens (lib/look.ts): paper and inks, a heading and a body face from a curated self-hosted list of 42 families, size, leading and line length, how a choice is marked, how a chapter closes, the plate frame, and the art direction every plate prompt starts with. Code checks the readability floor (contrast of 4.5:1 or more for both inks on the page and the journal, fonts from the list with the weight they need, bounded sizes); a look that fails is never shown to readers. Only a world builder edits a look, in the look editor at /looks/[world], which previews the real reading page; readers cannot restyle a world at all. A model drafts a world's first look from its profile during world derivation (W3), using the same schema; the builder then edits it. Publishing waits for world storage; until then the published looks are in lib/published-looks.ts.
 
 ## Direction contract
 THESIS: The reading page is a book that each world prints in its own inks, on one fixed skeleton. It refuses the chat thread, the game HUD, and the reading-app default of one neutral theme for every story.

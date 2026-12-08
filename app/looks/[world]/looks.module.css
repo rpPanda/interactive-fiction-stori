@@ -1,0 +1,383 @@
+/* The look editor: a working tool in the imprint's own greyboard and ink. Controls on the
+   left, the real reading page on the right. */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr);
+  gap: 2.5rem;
+  padding: 1rem var(--pad) 4rem;
+  min-height: calc(100svh - 4.5rem);
+}
+
+.controls {
+  min-width: 0;
+}
+
+.heading {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  margin-top: 0.75rem;
+  color: var(--ink-2);
+}
+
+.status {
+  margin-top: 1rem;
+}
+
+.checks {
+  margin-top: 1.5rem;
+  padding: 0.75rem 0;
+  border-block: 2px solid var(--ink);
+}
+
+.checks ul {
+  margin-top: 0.4rem;
+}
+
+.checks li + li {
+  margin-top: 0.35rem;
+}
+
+.checksHeading {
+  font-weight: 700;
+}
+
+.section {
+  padding: 1.5rem 0 1.75rem;
+  border-bottom: 1px solid var(--greyboard-deep);
+}
+
+.sectionHeading {
+  margin-bottom: 0.85rem;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.field + .field,
+.field + details,
+.choiceGroup + .choiceGroup {
+  margin-top: 1.1rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.detail {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.note {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.note a + a {
+  margin-left: 0.75rem;
+}
+
+/* Printed blanks: no box, a ruled line to write on. */
+.blank {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.35rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+  appearance: none;
+}
+
+select.blank {
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 0.75rem) 55%,
+    calc(100% - 0.4rem) 55%;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  padding-right: 1.5rem;
+}
+
+.blank:focus-visible,
+.area:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.area {
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.5rem 0;
+  border: 0;
+  border-block: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.colors li + li {
+  margin-top: 0.5rem;
+}
+
+.colorRow {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.swatch {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: 0;
+}
+
+.swatch::-moz-color-swatch {
+  border: 0;
+  border-radius: 0;
+}
+
+.colorRow .label {
+  display: block;
+}
+
+.contrast {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.contrast th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.contrast :is(th, td) {
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.contrast td {
+  text-align: right;
+  padding-left: 0.75rem;
+  white-space: nowrap;
+}
+
+.sliderHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.value {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.range {
+  width: 100%;
+  min-height: 2rem;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.choiceGroup {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+/* The chosen option is inked in, as on the commission form. */
+.option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.8rem;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.option:hover {
+  background: var(--greyboard-lift);
+}
+
+.option:has(:checked) {
+  background: var(--ink);
+  color: var(--greyboard-lift);
+}
+
+.option:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.prompts {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.prompts summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.prompts li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.prompts li p {
+  margin-top: 0.25rem;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.actions .note {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+/* The preview is the real reading page, in a frame that stays in view. */
+.preview {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - 2rem);
+  min-width: 0;
+}
+
+.previewBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.segmented {
+  display: inline-flex;
+}
+
+.segmented button {
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--greyboard-lift);
+}
+
+.previewBar :global(.textlink) {
+  margin-left: auto;
+}
+
+.frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 2px solid var(--ink);
+  background: var(--greyboard-lift);
+}
+
+.frame[data-device="phone"] {
+  flex: none;
+  width: 390px;
+  max-width: 100%;
+  height: min(100%, 844px);
+  align-self: center;
+}
+
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .preview {
+    position: static;
+    height: 80svh;
+    order: -1;
+  }
+}

@@ -10,10 +10,10 @@ type Props = {
   open: boolean;
   onClose: () => void;
   title: Title;
+  ended: boolean; // the story is over
   chapterNumber: number;
   chapterTitle: string;
   of: number;
-  imprint: string;
   read: Beat[];
   told: string | null;
   place: string | null;
@@ -30,10 +30,10 @@ export function Journal({
   open,
   onClose,
   title: t,
+  ended,
   chapterNumber,
   chapterTitle,
   of,
-  imprint,
   read,
   told,
   place,
@@ -42,17 +42,29 @@ export function Journal({
   reduced,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const switching = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    const wide = window.matchMedia(WIDE);
+    const present = () => (wide.matches ? dialog.show() : dialog.showModal());
     if (open && !dialog.open) {
-      if (window.matchMedia(WIDE).matches) dialog.show();
-      else dialog.showModal();
-      dialog.querySelector<HTMLElement>("h2")?.focus();
+      present();
+      dialog.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     } else if (!open && dialog.open) {
       dialog.close();
     }
+    // Crossing the breakpoint while open swaps a sheet for a leaf, or back.
+    const onChange = () => {
+      if (!dialog.open) return;
+      switching.current = true;
+      dialog.close();
+      present();
+      switching.current = false;
+    };
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
   }, [open]);
 
   useEffect(() => {
@@ -64,10 +76,13 @@ export function Journal({
         onClose();
       }
     };
-    dialog.addEventListener("close", onClose);
+    const onCloseEvent = () => {
+      if (!switching.current) onClose();
+    };
+    dialog.addEventListener("close", onCloseEvent);
     dialog.addEventListener("keydown", onEscape);
     return () => {
-      dialog.removeEventListener("close", onClose);
+      dialog.removeEventListener("close", onCloseEvent);
       dialog.removeEventListener("keydown", onEscape);
     };
   }, [onClose]);
@@ -97,13 +112,20 @@ export function Journal({
 
         <section className={styles.journalSection} aria-labelledby="j-where">
           <h3 id="j-where">Where you are</h3>
-          <p>
-            Chapter {numberWord(chapterNumber)} of {numberWord(of)}, {chapterTitle}.
-            {place ? ` ${place}.` : null}
-          </p>
-          <ol className={styles.marks} aria-label={`Chapter ${chapterNumber} of ${of}`}>
+          {ended ? (
+            <p>The epilogue. The story is over.</p>
+          ) : (
+            <p>
+              Chapter {numberWord(chapterNumber)} of {numberWord(of)}, {chapterTitle}.
+              {place ? ` ${place}.` : null}
+            </p>
+          )}
+          <ol className={styles.marks} aria-label={ended ? `All ${of} chapters read` : `Chapter ${chapterNumber} of ${of}`}>
             {Array.from({ length: of }, (_, i) => (
-              <li key={i} data-state={i + 1 < chapterNumber ? "done" : i + 1 === chapterNumber ? "current" : undefined} />
+              <li
+                key={i}
+                data-state={ended || i + 1 < chapterNumber ? "done" : i + 1 === chapterNumber ? "current" : undefined}
+              />
             ))}
           </ol>
         </section>
@@ -143,7 +165,9 @@ export function Journal({
               <span className={styles.journalChapter}>Chapter {numberWord(chapterNumber)}.</span> {told}
             </p>
           ) : (
-            <p className={styles.journalEmpty}>None yet. Each choice is kept here, by chapter.</p>
+            <p className={styles.journalEmpty}>
+              {ended ? "This sample keeps no earlier choices." : "None yet. Each choice is kept here, by chapter."}
+            </p>
           )}
         </section>
 
@@ -163,7 +187,6 @@ export function Journal({
           ) : null}
         </section>
 
-        <p className={styles.journalImprint}>{imprint}</p>
       </div>
     </dialog>
   );

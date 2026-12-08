@@ -1,4 +1,4 @@
-/* The world's page. Layout and behaviour are fixed here; the kit's variables
+/* The world's page. Layout and behaviour are fixed here; the look's variables
    (--ground, --leaf, --ink, --ink-2, --rule, --hair, --head, --body, ...) dress it. */
 
 .page {
@@ -34,10 +34,12 @@
   color: var(--band);
 }
 
+/* The ground eases across; the ink changes at the midpoint, where the new ink reads best,
+   so text never passes through a colour that matches its ground. */
 .page[data-arrive="settle"] {
   transition:
-    background-color 1500ms var(--ease-out) 400ms,
-    color 1500ms var(--ease-out) 400ms;
+    background-color 1500ms var(--ease-in-out) 400ms,
+    color 0ms linear 1150ms;
 }
 
 .page[data-arrive="flood"] :is(.running, .samples, .continue, .band) {
@@ -124,6 +126,10 @@
 
 /* With the leaf open beside it, the column moves left to make room. */
 @media (min-width: 1100px) {
+  .page[data-journal] .running {
+    padding-right: calc(var(--leaf-width) + var(--pad));
+  }
+
   .page[data-journal] .column {
     transform: translateX(
       calc(-1 * min(var(--leaf-width) / 2, (100vw - var(--column) - 2 * var(--pad)) / 2))
@@ -135,6 +141,15 @@
       opacity 300ms var(--ease-out),
       transform 500ms var(--ease-out);
   }
+}
+
+.previewNote {
+  margin-bottom: 2rem;
+  padding: 0.6rem 0;
+  border-block: 1px solid var(--hair);
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
 }
 
 /* The cover's bar, the one place the band shows above the prose. */
@@ -172,8 +187,27 @@
 }
 
 .prose {
-  max-width: 64ch;
+  max-width: var(--measure);
   hyphens: auto;
+}
+
+.beat {
+  scroll-margin-top: 1.5rem;
+}
+
+.lone {
+  margin-top: 2.5rem;
+}
+
+.sampleLabel {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.page[data-arrive] .sampleLabel {
+  color: inherit;
 }
 
 .beat[data-new] {
@@ -316,7 +350,7 @@
 }
 
 /* Ledger: a numbered block printed in the second colour, as on a lithographed bill. */
-.page[data-marker="ledger"] .marker {
+.page[data-choice="ledger"] .marker {
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -330,7 +364,7 @@
 }
 
 /* Cameo: a small oval cut from the second colour. */
-.page[data-marker="cameo"] .marker {
+.page[data-choice="cameo"] .marker {
   justify-self: center;
   width: 0.9rem;
   height: 1.3rem;
@@ -339,8 +373,18 @@
   background: var(--band);
 }
 
-.page[data-marker="cameo"] .choiceLabel {
+.page[data-choice="cameo"] .choiceLabel {
   font-style: italic;
+}
+
+/* Rule: no mark, the choices are set off by their rules alone. */
+.page[data-choice="rule"] .choice {
+  grid-template-columns: 1fr;
+  padding-left: 0;
+}
+
+.page[data-choice="rule"] :is(.marker, .toldMark) {
+  display: none;
 }
 
 /* A made choice, as one line of the story. */
@@ -371,13 +415,13 @@
   background: var(--band);
 }
 
-.page[data-marker="cameo"] .toldMark {
+.page[data-choice="cameo"] .toldMark {
   width: 0.6rem;
   height: 0.85rem;
   border-radius: 50%;
 }
 
-.page[data-marker="cameo"] .told {
+.page[data-choice="cameo"] .told {
   font-style: italic;
 }
 
@@ -390,23 +434,23 @@
   animation: beat 700ms var(--ease-out) both;
 }
 
-/* Ledger: a printed bill's thick-and-thin rule, and a plate printed inside a ruled frame. */
-.page[data-marker="ledger"] :is(.next, .colophon) {
+/* Chapter close and plate frame, as the look sets them. */
+.page[data-close="double-rule"] :is(.next, .colophon) {
   border-top: 5px double var(--rule);
 }
 
-.page[data-marker="ledger"] .plate img {
+.page[data-frame="ruled"] .plate img {
   padding: 5px;
   border: 2px solid var(--rule);
 }
 
-/* Cameo: the chapter closes on a small cut oval instead of a rule. */
-.page[data-marker="cameo"] :is(.next, .colophon) {
+
+.page[data-close="oval"] :is(.next, .colophon) {
   border-top: 0;
   padding-top: 0;
 }
 
-.page[data-marker="cameo"] :is(.next, .colophon)::before {
+.page[data-close="oval"] :is(.next, .colophon)::before {
   content: "";
   display: block;
   width: 0.7rem;
@@ -615,12 +659,6 @@
   font-style: italic;
 }
 
-.journalImprint {
-  margin-top: 1rem;
-  font-size: 0.875rem;
-  color: var(--ink-2);
-}
-
 .marks {
   display: flex;
   flex-wrap: wrap;
@@ -660,20 +698,35 @@
   accent-color: var(--ink);
 }
 
+/* On a phone the book's title takes its own line under the way out and the journal. */
 @media (max-width: 640px) {
   .running {
-    grid-template-columns: auto auto;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "out journal"
+      "title title";
+    row-gap: 0;
+  }
+
+  .wayOut {
+    grid-area: out;
+  }
+
+  .journalButton {
+    grid-area: journal;
   }
 
   .runningTitle {
-    display: none;
+    grid-area: title;
+    text-align: left;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .page[data-arrive="settle"] {
-    transition-duration: 450ms;
-    transition-delay: 0ms;
+    transition:
+      background-color 450ms linear,
+      color 0ms linear 225ms;
   }
 
   .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {

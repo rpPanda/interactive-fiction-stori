@@ -131,7 +131,7 @@ function Continue({ slug, number, chapter, elsewhere, sample }: InProgress) {
   return (
     <div className={styles.continueItem}>
       <Link
-        href={sample ? `/t/${slug}/read?state=resume` : `/t/${slug}/read`}
+        href={sample ? `/t/${slug}/read?state=${elsewhere ? "elsewhere" : "resume"}` : `/t/${slug}/read`}
         className={styles.spine}
         style={bandStyle(t)}
         aria-label={`Continue ${t.title}, ${formatNumber(number)}, chapter ${chapter} of ${of}. ${where}`}

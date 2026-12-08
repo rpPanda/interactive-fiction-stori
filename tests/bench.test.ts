@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Brief } from "@/src/story/brief";
-import { CHARACTER_SHEETS, SCENES } from "@/src/story/bench/fixtures";
+import { CHARACTER_SHEETS, SCENES } from "@/eval/prose-bench/fixtures";
 import { findStockPhrases } from "@/src/story/telling/stock-phrases";
 
 describe("bench scenes", () => {

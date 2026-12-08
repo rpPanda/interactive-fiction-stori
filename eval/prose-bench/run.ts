@@ -5,7 +5,7 @@ import { findStockPhrases } from "@/src/story/telling/stock-phrases";
 import { plannerPrompt, polishPrompt, writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { streamProse, type StreamedCall } from "@/src/story/telling/stream";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME, type BenchScene } from "./fixtures";
-import type { BenchCall, BenchOutput, BenchRun } from "./results";
+import type { BenchCall, BenchOutput, BenchRun } from "@/src/story/bench";
 
 const STAGE = "prose-bench";
 const MAX_OUTPUT_TOKENS = 16_000;

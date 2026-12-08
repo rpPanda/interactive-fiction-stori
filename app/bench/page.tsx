@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import type { BenchRun } from "@/src/story/bench/results";
+import type { BenchRun } from "@/src/story/bench";
 import { Bench, type BlindScene } from "./bench";
 import s from "./bench.module.css";
 
@@ -34,7 +34,7 @@ export default function BenchPage() {
   );
 }
 
-const BENCH_DIR = path.join(process.cwd(), "eval/bench");
+const BENCH_DIR = path.join(process.cwd(), "eval/prose-bench/runs");
 
 async function latestRun(): Promise<BenchRun | null> {
   const files = (await readdir(BENCH_DIR).catch(() => [] as string[])).filter((f) => f.endsWith(".json"));
@@ -73,7 +73,7 @@ async function LatestRun() {
         <h1 className={s.title}>No bench run yet</h1>
         <p className={s.lede}>
           Run <code>npm run bench</code> to write every test scene with every candidate writer. The result is saved under{" "}
-          <code>eval/bench/</code> and shows here.
+          <code>eval/prose-bench/runs/</code> and shows here.
         </p>
       </main>
     );

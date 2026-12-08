@@ -3,8 +3,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { runBench, sceneContext } from "@/src/story/bench/run";
-import { SCENES } from "@/src/story/bench/fixtures";
+import { runBench, sceneContext } from "@/eval/prose-bench/run";
+import { SCENES } from "@/eval/prose-bench/fixtures";
 import { writerPrompt } from "@/src/story/telling/prompt";
 import { startTelemetry } from "@/src/telemetry";
 
@@ -41,8 +41,8 @@ async function main() {
           `${String(done).padStart(3)}/${total}  ${o.sceneId}/${o.writerId}/${o.sample}  ${o.error ?? `${o.words} words`}  $${o.costUsd.toFixed(4)}  ${(o.latencyMs / 1000).toFixed(1)}s  (spent $${spent.toFixed(3)})`,
         ),
     });
-    await mkdir("eval/bench", { recursive: true });
-    const file = `eval/bench/${run.createdAt.slice(0, 10)}-${run.id.slice(0, 8)}.json`;
+    await mkdir("eval/prose-bench/runs", { recursive: true });
+    const file = `eval/prose-bench/runs/${run.createdAt.slice(0, 10)}-${run.id.slice(0, 8)}.json`;
     await writeFile(file, `${JSON.stringify(run, null, 2)}\n`);
     console.log(`\n${run.outputs.length} chapters, $${run.totalCostUsd.toFixed(3)}, saved to ${file}`);
   } finally {

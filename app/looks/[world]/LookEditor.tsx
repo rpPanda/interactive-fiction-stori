@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { WorldId } from "@/lib/catalogue";
 import {
   checkLook,
@@ -18,6 +18,7 @@ import {
   type Look,
 } from "@/lib/look";
 import { clearDraft, PUBLISHED, saveDraft, useDraft } from "@/lib/looks";
+import { Candidates, type DraftedLooks } from "./Candidates";
 import styles from "./looks.module.css";
 
 const COLOR_LABELS: Record<keyof Look["colors"], { label: string; detail: string }> = {
@@ -60,9 +61,44 @@ type Props = {
   sampleSlug: string;
   places: { name: string; subject: string }[];
   otherWorlds: { id: WorldId; name: string }[];
+  drafts: DraftedLooks | null;
+  canDraft: boolean;
 };
 
-export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }: Props) {
+// While a drafted look is previewed it is the draft, so the reading page shows it; the builder's
+// own draft waits here and comes back if they go back, or if the tab closed mid-preview.
+const STASH = "eoo:look-stash:";
+
+function readStash(world: WorldId): { own: unknown } | null {
+  try {
+    const raw = window.localStorage.getItem(STASH + world);
+    return raw ? (JSON.parse(raw) as { own: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStash(world: WorldId, own: unknown) {
+  try {
+    window.localStorage.setItem(STASH + world, JSON.stringify({ own }));
+  } catch {}
+}
+
+function dropStash(world: WorldId) {
+  try {
+    window.localStorage.removeItem(STASH + world);
+  } catch {}
+}
+
+function restoreOwn(world: WorldId) {
+  const stash = readStash(world);
+  dropStash(world);
+  if (!stash) return;
+  if (stash.own) saveDraft(world, stash.own);
+  else clearDraft(world);
+}
+
+export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
   const published = PUBLISHED[world];
   const parsed = stored ? LookSchema.safeParse(stored) : null;
@@ -71,8 +107,39 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
   const { problems } = checkLook(look);
   const [device, setDevice] = useState<"laptop" | "phone">("laptop");
   const [copied, setCopied] = useState(false);
+  const [previewing, setPreviewing] = useState<number | null>(null);
+  const [own, setOwn] = useState<{ look: Look; isDraft: boolean } | null>(null);
+
+  useEffect(() => restoreOwn(world), [world]);
+
+  function preview(index: number) {
+    const candidate = drafts?.candidates[index];
+    if (!candidate) return;
+    if (previewing === null) {
+      writeStash(world, stored ?? null);
+      setOwn({ look, isDraft });
+    }
+    setPreviewing(index);
+    setCopied(false);
+    saveDraft(world, candidate.look);
+  }
+
+  function back() {
+    if (previewing === null) return;
+    setPreviewing(null);
+    setOwn(null);
+    restoreOwn(world);
+  }
+
+  /** Keeps the previewed look as the draft. Editing a previewed look does the same. */
+  function keep() {
+    dropStash(world);
+    setPreviewing(null);
+    setOwn(null);
+  }
 
   function edit(change: (l: Look) => Look) {
+    if (previewing !== null) keep();
     setCopied(false);
     saveDraft(world, change(structuredClone(look)));
   }
@@ -96,7 +163,11 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
           readers cannot change it.
         </p>
         <p className={styles.status}>
-          {isDraft ? (
+          {previewing !== null ? (
+            <>
+              <strong>Previewing the drafted look “{look.name}”.</strong> Editing it starts your draft from it.
+            </>
+          ) : isDraft ? (
             <>
               <strong>Draft “{look.name}”.</strong> Published: “{published.name}”.
             </>
@@ -106,6 +177,18 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
             </>
           )}
         </p>
+
+        <Candidates
+          world={world}
+          current={own?.look ?? look}
+          ownIsDraft={own?.isDraft ?? isDraft}
+          drafts={drafts}
+          previewing={previewing}
+          canDraft={canDraft}
+          onPreview={preview}
+          onBack={back}
+          onStart={keep}
+        />
 
         <div className={styles.checks} role="status" aria-live="polite">
           {problems.length ? (
@@ -298,17 +381,14 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds }
               ))}
             </ul>
           </details>
-          <p className={styles.note}>
-            Plates are drawn again from these prompts when a look is published. A model will draft a world’s
-            first look from its profile once the world builder derives one.
-          </p>
+          <p className={styles.note}>Plates are drawn again from these prompts when a look is published.</p>
         </Section>
 
         <div className={styles.actions}>
           <button type="button" className="button" onClick={copy} disabled={problems.length > 0}>
             Copy the look record
           </button>
-          {isDraft ? (
+          {isDraft && previewing === null ? (
             <button type="button" className="textlink" onClick={() => clearDraft(world)}>
               Discard the draft
             </button>

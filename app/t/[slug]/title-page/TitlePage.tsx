@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Cover } from "@/components/Cover";
 import { CANON, formatNumber, LENGTHS, WORLDS, type Length, type Title } from "@/lib/catalogue";
 import { ARRIVE_KEY, saveEdition, useEdition } from "@/lib/edition";
@@ -22,16 +22,48 @@ const KIND: Record<Length, string> = {
   novel: "A novel",
 };
 
+// The name is printed in full at every width. On a narrow phone, when it would push Open the book
+// below the screen, it is set a step smaller (down to the label size), then the sheet is tightened.
+const NAME_SIZES = Array.from({ length: 11 }, (_, i) => 1.5 - i * 0.0625);
+
+function fitName(imprint: HTMLElement, button: HTMLElement) {
+  const fits = () => button.getBoundingClientRect().bottom <= window.innerHeight;
+  imprint.removeAttribute("data-fit");
+  imprint.style.removeProperty("--name-fit");
+  if (!window.matchMedia("(max-width: 389px)").matches || fits()) return;
+  for (const fit of ["name", "tight"]) {
+    imprint.dataset.fit = fit;
+    for (const size of NAME_SIZES) {
+      imprint.style.setProperty("--name-fit", `${size}rem`);
+      if (fits()) return;
+    }
+  }
+}
+
 export function TitlePage({ title: t }: { title: Title }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
   const coverRef = useRef<HTMLDivElement>(null);
+  const imprintRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const [step, setStep] = useState(0);
   const [opening, setOpening] = useState(false);
 
   const isSet = Boolean(edition?.set);
   const needsSetting = edition?.name && !isSet;
+  const name = edition?.name;
+
+  useLayoutEffect(() => {
+    const imprint = imprintRef.current;
+    const button = openRef.current;
+    if (!imprint || !button) return;
+    const fit = () => fitName(imprint, button);
+    fit();
+    document.fonts?.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [name, isSet]);
 
   useEffect(() => {
     if (!needsSetting) return;
@@ -105,7 +137,7 @@ export function TitlePage({ title: t }: { title: Title }) {
         </p>
         <p className={styles.world}>Set in the world of {WORLDS[t.world].name}.</p>
 
-        <div className={styles.imprint}>
+        <div className={styles.imprint} ref={imprintRef}>
           <p className={styles.printedFor}>
             Printed for <span className={styles.name}>{edition.name}</span>
           </p>
@@ -121,7 +153,7 @@ export function TitlePage({ title: t }: { title: Title }) {
         </p>
 
         <div className={styles.actions}>
-          <button type="button" className="button" disabled={!isSet || opening} onClick={open}>
+          <button type="button" className="button" disabled={!isSet || opening} onClick={open} ref={openRef}>
             Open the book
           </button>
           <Link href={`/t/${t.slug}/note`} className="textlink">

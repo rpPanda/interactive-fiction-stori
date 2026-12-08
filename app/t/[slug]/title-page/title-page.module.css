@@ -211,6 +211,27 @@
   .settingNote + .actions {
     margin-top: 0.875rem;
   }
+
+  /* A long name is set smaller and tighter, never cut, so the button stays on screen (see fitName). */
+  .imprint[data-fit] .name {
+    font-size: var(--name-fit);
+    line-height: 1.05;
+  }
+
+  .imprint[data-fit="tight"] {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  .imprint[data-fit="tight"] .printedFor {
+    gap: 0 0.5rem;
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+
+  .imprint[data-fit="tight"] .number {
+    margin-top: 0.125rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

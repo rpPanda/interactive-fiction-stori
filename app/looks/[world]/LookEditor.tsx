@@ -66,35 +66,13 @@ type Props = {
 };
 
 // While a drafted look is previewed it is the draft, so the reading page shows it; the builder's
-// own draft waits here and comes back if they go back, or if the tab closed mid-preview.
-const STASH = "eoo:look-stash:";
+// own draft waits in memory and comes back when they go back or leave the page.
+type Preview = { look: Look; own: { stored: unknown; look: Look; isDraft: boolean } };
 
-function readStash(world: WorldId): { own: unknown } | null {
-  try {
-    const raw = window.localStorage.getItem(STASH + world);
-    return raw ? (JSON.parse(raw) as { own: unknown }) : null;
-  } catch {
-    return null;
-  }
-}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function writeStash(world: WorldId, own: unknown) {
-  try {
-    window.localStorage.setItem(STASH + world, JSON.stringify({ own }));
-  } catch {}
-}
-
-function dropStash(world: WorldId) {
-  try {
-    window.localStorage.removeItem(STASH + world);
-  } catch {}
-}
-
-function restoreOwn(world: WorldId) {
-  const stash = readStash(world);
-  dropStash(world);
-  if (!stash) return;
-  if (stash.own) saveDraft(world, stash.own);
+function restore(world: WorldId, own: Preview["own"]) {
+  if (own.stored) saveDraft(world, own.stored);
   else clearDraft(world);
 }
 
@@ -107,39 +85,36 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   const { problems } = checkLook(look);
   const [device, setDevice] = useState<"laptop" | "phone">("laptop");
   const [copied, setCopied] = useState(false);
-  const [previewing, setPreviewing] = useState<number | null>(null);
-  const [own, setOwn] = useState<{ look: Look; isDraft: boolean } | null>(null);
+  const [started, setStarted] = useState<Preview | null>(null);
+  // A preview lasts while the draft is still the previewed look; a change from another tab ends it.
+  const preview = started && same(stored, started.look) ? started : null;
 
-  useEffect(() => restoreOwn(world), [world]);
+  useEffect(() => {
+    if (!preview) return;
+    const leave = () => restore(world, preview.own);
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [preview, world]);
 
-  function preview(index: number) {
-    const candidate = drafts?.candidates[index];
-    if (!candidate) return;
-    if (previewing === null) {
-      writeStash(world, stored ?? null);
-      setOwn({ look, isDraft });
-    }
-    setPreviewing(index);
+  function show(candidate: Look) {
+    setStarted({ look: candidate, own: preview?.own ?? { stored: stored ?? null, look, isDraft } });
     setCopied(false);
-    saveDraft(world, candidate.look);
+    saveDraft(world, candidate);
   }
 
   function back() {
-    if (previewing === null) return;
-    setPreviewing(null);
-    setOwn(null);
-    restoreOwn(world);
+    if (!preview) return;
+    setStarted(null);
+    restore(world, preview.own);
   }
 
   /** Keeps the previewed look as the draft. Editing a previewed look does the same. */
   function keep() {
-    dropStash(world);
-    setPreviewing(null);
-    setOwn(null);
+    setStarted(null);
   }
 
   function edit(change: (l: Look) => Look) {
-    if (previewing !== null) keep();
+    keep();
     setCopied(false);
     saveDraft(world, change(structuredClone(look)));
   }
@@ -163,7 +138,7 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
           readers cannot change it.
         </p>
         <p className={styles.status}>
-          {previewing !== null ? (
+          {preview ? (
             <>
               <strong>Previewing the drafted look “{look.name}”.</strong> Editing it starts your draft from it.
             </>
@@ -180,12 +155,12 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
 
         <Candidates
           world={world}
-          current={own?.look ?? look}
-          ownIsDraft={own?.isDraft ?? isDraft}
+          current={preview?.own.look ?? look}
+          ownIsDraft={preview?.own.isDraft ?? isDraft}
           drafts={drafts}
-          previewing={previewing}
+          previewing={preview?.look ?? null}
           canDraft={canDraft}
-          onPreview={preview}
+          onPreview={show}
           onBack={back}
           onStart={keep}
         />
@@ -388,7 +363,7 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
           <button type="button" className="button" onClick={copy} disabled={problems.length > 0}>
             Copy the look record
           </button>
-          {isDraft && previewing === null ? (
+          {isDraft && !preview ? (
             <button type="button" className="textlink" onClick={() => clearDraft(world)}>
               Discard the draft
             </button>

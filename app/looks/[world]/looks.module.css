@@ -348,7 +348,11 @@ select.blank {
   transition: border-color 160ms var(--ease-out);
 }
 
-.tile:hover .specimen {
+.tile:disabled {
+  cursor: progress;
+}
+
+.tile:hover:not(:disabled) .specimen {
   border-color: var(--greyboard-deep);
 }
 

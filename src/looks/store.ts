@@ -1,6 +1,7 @@
 // Drafted looks, one file per world beside the published look records: lib/look-drafts/<world>.json.
 // Each candidate is a look record as the editor copies it, with the model's rationale.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
@@ -51,7 +52,12 @@ export async function readLookDrafts(world: WorldId): Promise<LookDrafts | null>
 export async function writeLookDrafts(world: WorldId, drafts: LookDrafts) {
   const file = fileFor(world);
   await mkdir(DRAFTS_DIR, { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  await writeFile(temp, `${JSON.stringify(drafts, null, 2)}\n`);
-  await rename(temp, file);
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(drafts, null, 2)}\n`);
+    await rename(temp, file);
+  } catch (e) {
+    await rm(temp, { force: true });
+    throw e;
+  }
 }

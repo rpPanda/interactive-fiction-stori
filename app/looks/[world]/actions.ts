@@ -12,16 +12,19 @@ import { editingEnabled } from "@/src/world/edits";
 
 export type DraftState = { ok: true; message: string } | { ok: false; error: string } | null;
 
-const Steer = z.string().trim().max(STEER_MAX, `Keep the direction under ${STEER_MAX} characters.`);
+const Input = z.object({
+  world: z.string(),
+  steer: z.string().trim().max(STEER_MAX, `Keep the direction under ${STEER_MAX} characters.`).default(""),
+});
 
 export async function draftLooksAction(_prev: DraftState, form: FormData): Promise<DraftState> {
   if (!editingEnabled()) return { ok: false, error: "Drafting is switched off on this server." };
-  const world = String(form.get("world") ?? "");
+  const input = Input.safeParse({ world: form.get("world") ?? undefined, steer: form.get("steer") ?? undefined });
+  if (!input.success) return { ok: false, error: input.error.issues[0].message };
+  const { world, steer } = input.data;
   if (!isWorldId(world)) return { ok: false, error: "Unknown world." };
-  const steer = Steer.safeParse(String(form.get("steer") ?? ""));
-  if (!steer.success) return { ok: false, error: steer.error.issues[0].message };
   try {
-    const { drafts } = await draftLooks(viewerDb(), { world, steer: steer.data });
+    const { drafts } = await draftLooks(viewerDb(), { world, steer });
     await writeLookDrafts(world, drafts);
     refresh();
     const dropped = drafts.dropped.length ? ` ${drafts.dropped.length} failed the reading checks and ${drafts.dropped.length === 1 ? "was" : "were"} dropped.` : "";

@@ -20,16 +20,18 @@ type Props = {
   /** Whether the builder's own look is a draft rather than the published look. */
   ownIsDraft: boolean;
   drafts: DraftedLooks | null;
-  previewing: number | null;
+  /** The drafted look on preview, if any. */
+  previewing: Look | null;
   canDraft: boolean;
-  onPreview: (index: number) => void;
+  onPreview: (look: Look) => void;
   onBack: () => void;
-  onStart: (index: number) => void;
+  onStart: () => void;
 };
 
 export function Candidates({ world, current, ownIsDraft, drafts, previewing, canDraft, onPreview, onBack, onStart }: Props) {
   const [state, action, pending] = useActionState(draftLooksAction, null);
-  const chosen = previewing === null ? null : drafts?.candidates[previewing];
+  const isPreviewed = (look: Look) => previewing !== null && JSON.stringify(look) === JSON.stringify(previewing);
+  const chosen = drafts?.candidates.find((c) => isPreviewed(c.look));
 
   return (
     <section className={styles.section} aria-labelledby="drafted">
@@ -46,28 +48,28 @@ export function Candidates({ world, current, ownIsDraft, drafts, previewing, can
           {drafts.steer ? <p className={styles.detail}>Direction given: “{drafts.steer}”</p> : null}
           <ul className={styles.strip}>
             <li>
-              <button type="button" className={styles.tile} aria-pressed={previewing === null} onClick={onBack}>
+              <button type="button" className={styles.tile} aria-pressed={previewing === null} onClick={onBack} disabled={pending}>
                 <Specimen look={current} />
                 <span className={styles.tileName}>{ownIsDraft ? "Your draft" : "Published"}</span>
               </button>
             </li>
             {drafts.candidates.map((c, i) => (
               <li key={c.look.name + i}>
-                <button type="button" className={styles.tile} aria-pressed={previewing === i} onClick={() => onPreview(i)}>
+                <button type="button" className={styles.tile} aria-pressed={isPreviewed(c.look)} onClick={() => onPreview(c.look)} disabled={pending}>
                   <Specimen look={c.look} />
                   <span className={styles.tileName}>{c.look.name}</span>
                 </button>
               </li>
             ))}
           </ul>
-          {chosen && previewing !== null ? (
+          {chosen ? (
             <div className={styles.chosen} role="status">
               <p>
                 <strong>{chosen.look.name}.</strong> {chosen.rationale}
               </p>
               {chosen.repaired ? <p className={styles.note}>Repaired once by the model to pass the reading checks.</p> : null}
               <div className={styles.actions}>
-                <button type="button" className="button" onClick={() => onStart(previewing)}>
+                <button type="button" className="button" onClick={onStart}>
                   Start from this look
                 </button>
                 <button type="button" className="textlink" onClick={onBack}>
@@ -82,7 +84,7 @@ export function Candidates({ world, current, ownIsDraft, drafts, previewing, can
       )}
 
       {canDraft ? (
-        <form action={action} className={styles.draftForm} onSubmit={() => previewing !== null && onBack()}>
+        <form action={action} className={styles.draftForm} onSubmit={onBack}>
           <input type="hidden" name="world" value={world} />
           <label className={styles.field}>
             <span className={styles.label}>Direction for the model (optional)</span>

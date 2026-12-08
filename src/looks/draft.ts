@@ -19,21 +19,23 @@ const RATIONALE_CHARS = 400;
 type Line = { text: string; passages: string[] };
 
 /**
- * The live builder world a catalogue world is made from. A world the catalogue entry names wins
- * over one built from a book it names; then the oldest, since later worlds on the same book are copies.
+ * The live builder world a catalogue world is made from, among worlds with a profile: one named
+ * exactly as the catalogue names it, else one built from a book whose full title the catalogue
+ * entry gives; the oldest first, since later worlds on the same book are copies.
  */
 export async function builderWorldFor(db: Db, world: WorldId): Promise<{ id: string; name: string } | null> {
+  const name = WORLDS[world].name.toLowerCase();
   const entry = `${WORLDS[world].name} ${WORLDS[world].source}`.toLowerCase();
   const rows = await db
     .selectFrom("world")
+    .innerJoin("world_profile", "world_profile.world_id", "world.id")
     .innerJoin("world_source", "world_source.world_id", "world.id")
     .innerJoin("work", "work.id", "world_source.work_id")
     .select(["world.id", "world.name", "work.title"])
     .where("world.archived_at", "is", null)
     .orderBy("world.created_at")
     .execute();
-  const match =
-    rows.find((r) => entry.includes(r.name.toLowerCase())) ?? rows.find((r) => entry.includes(r.title.toLowerCase()));
+  const match = rows.find((r) => r.name.toLowerCase() === name) ?? rows.find((r) => entry.includes(r.title.toLowerCase()));
   return match ? { id: match.id, name: match.name } : null;
 }
 
@@ -106,7 +108,7 @@ export async function draftLooks(db: Db, options: DraftOptions): Promise<{ draft
   const log = options.log ?? (() => {});
   const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
   const source = options.builderWorldId
-    ? await db.selectFrom("world").select(["id", "name"]).where("id", "=", options.builderWorldId).executeTakeFirst()
+    ? await db.selectFrom("world").select(["id", "name"]).where("id", "=", options.builderWorldId).where("archived_at", "is", null).executeTakeFirst()
     : await builderWorldFor(db, options.world);
   if (!source) throw new Error(`No built world found for ${WORLDS[options.world].name}.`);
   const brief = await worldBrief(db, source.id, source.name);
@@ -129,7 +131,8 @@ export async function draftLooks(db: Db, options: DraftOptions): Promise<{ draft
   const drafted = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: "draft" }, draftPrompt, { ...brief, steer });
   if (!drafted.ok) throw new Error(`The draft call failed: ${drafted.error}`);
   const raw = drafted.output.candidates.slice(0, CANDIDATES);
-  log(`  ${raw.length} candidates drafted`);
+  if (!raw.length) throw new Error("The model drafted no looks.");
+  log(`  ${raw.length} of ${CANDIDATES} candidates drafted`);
 
   const { kept, dropped } = await settleCandidates(raw, async (candidate, problems) => {
     log(`  repairing ${candidate.name}: ${problems.join(" ")}`);

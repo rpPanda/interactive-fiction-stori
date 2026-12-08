@@ -44,6 +44,7 @@ Rules the plan is checked against (a plan that breaks one is rejected):
 - endings: for each kind (solved, unproven, wrong, escaped, caught), what happens in the last chapter, written as story in two or three sentences with no conditions or rules in it. Endings are earned: a failure costs the protagonist something real.
 - Keep to the world's period, places and social order, and to its canon: do not kill, marry or reform the world's own characters unless its books do, and do not resolve its own cases.
 - The rating of the world sets how dark it may be.
+- When the protagonist's name is {{protagonist}}, the plan is made ahead for a reader not yet known: write {{protagonist}} exactly, braces included, wherever the protagonist is named, and give them no trait the reader has not chosen.
 
 Borderline cases, decided by the rules above:
 - proofNeeded is 2 and the reader found a clue pointing at the false suspect and one pointing at the motive, then accuses the culprit: only one clue counts, so the ending is unproven.
@@ -82,7 +83,7 @@ Tone: ${asData(s.tone)}
 
 export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
   id: "story.plan",
-  version: 3,
+  version: 4,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
@@ -91,7 +92,7 @@ export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
 
 export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
   id: "story.plan.repair",
-  version: 3,
+  version: 4,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,

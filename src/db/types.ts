@@ -203,6 +203,15 @@ export interface StoryOperation {
   story_id: string;
 }
 
+export interface StoryPlanPool {
+  created_at: Generated<Timestamp>;
+  id: string;
+  plan: Json;
+  story_id: string | null;
+  taken_at: Timestamp | null;
+  world_id: string;
+}
+
 export interface Work {
   author: string | null;
   created_at: Generated<Timestamp>;
@@ -253,6 +262,7 @@ export interface DB {
   story: Story;
   story_chapter: StoryChapter;
   story_operation: StoryOperation;
+  story_plan_pool: StoryPlanPool;
   work: Work;
   world: World;
   world_profile: WorldProfile;

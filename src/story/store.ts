@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import type { Db } from "@/src/db";
+import {
+  applyStory,
+  replayStory,
+  STORY_OPERATION_SCHEMA_VERSION,
+  StoryOperationRejected,
+  type StoryOperation,
+  type StoryOperationBody,
+  type StoryState,
+} from "./state";
+
+export async function loadStoryOperations(db: Db, storyId: string): Promise<StoryOperation[]> {
+  const rows = await db
+    .selectFrom("story_operation")
+    .select(["id", "seq", "payload", "actor"])
+    .where("story_id", "=", storyId)
+    .orderBy("seq")
+    .execute();
+  return rows.map((r) => ({ id: r.id, seq: Number(r.seq), body: r.payload as StoryOperationBody, actor: r.actor }));
+}
+
+export async function loadStory(db: Db, storyId: string): Promise<StoryState> {
+  return replayStory(await loadStoryOperations(db, storyId));
+}
+
+/** Creates a story with its first operation. The plan must already have passed validatePlan. */
+export async function createStory(db: Db, worldId: string, start: Extract<StoryOperationBody, { kind: "story.start" }>, actor: string) {
+  const id = randomUUID();
+  await db.transaction().execute(async (trx) => {
+    await trx.insertInto("story").values({ id, world_id: worldId }).execute();
+    await appendInTransaction(trx, id, [start], actor);
+  });
+  return id;
+}
+
+/**
+ * Validates each operation against the current state and appends them all, or none: one rejected operation
+ * rejects the batch. The story row is locked, so appends to one story are serial.
+ */
+export async function appendStoryOperations(db: Db, storyId: string, ops: StoryOperationBody[], actor: string): Promise<StoryState> {
+  return db.transaction().execute((trx) => appendInTransaction(trx, storyId, ops, actor));
+}
+
+async function appendInTransaction(trx: Db, storyId: string, ops: StoryOperationBody[], actor: string): Promise<StoryState> {
+  await trx.selectFrom("story").select("id").where("id", "=", storyId).forUpdate().executeTakeFirstOrThrow();
+  let state = replayStory(await loadStoryOperations(trx, storyId));
+  const applied: StoryOperation[] = [];
+  for (const body of ops) {
+    const op: StoryOperation = { id: randomUUID(), seq: state.seq + 1, body, actor };
+    state = applyStory(state, op);
+    applied.push(op);
+  }
+  for (const op of applied) {
+    await trx
+      .insertInto("story_operation")
+      .values({
+        story_id: storyId,
+        seq: op.seq,
+        id: op.id,
+        kind: op.body.kind,
+        schema_version: STORY_OPERATION_SCHEMA_VERSION,
+        payload: JSON.stringify(op.body),
+        actor: op.actor,
+      })
+      .execute();
+  }
+  return state;
+}
+
+export { StoryOperationRejected };

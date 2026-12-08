@@ -211,6 +211,50 @@
   .settingNote + .actions {
     margin-top: 0.875rem;
   }
+
+  /* A long name is set smaller and tighter, never cut, so the button stays on screen (see fitName). */
+  .layout[data-fit] .name {
+    font-size: var(--name-fit);
+    line-height: 1.05;
+  }
+
+  .layout[data-fit="tight"] .imprint,
+  .layout[data-fit="tightest"] .imprint {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  .layout[data-fit="tight"] .printedFor,
+  .layout[data-fit="tightest"] .printedFor {
+    gap: 0 0.5rem;
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+
+  .layout[data-fit="tight"] .number,
+  .layout[data-fit="tightest"] .number {
+    margin-top: 0.125rem;
+  }
+
+  .layout[data-fit="tightest"] .terms {
+    margin-top: 0.5rem;
+    line-height: 1.25;
+  }
+
+  .layout[data-fit="tightest"] .world {
+    margin-top: 0.125rem;
+    line-height: 1.25;
+  }
+
+  .layout[data-fit="tightest"] .settingNote {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+
+  .layout[data-fit="tightest"] .settingNote + .actions {
+    margin-top: 0.625rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

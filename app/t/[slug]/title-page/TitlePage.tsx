@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Cover } from "@/components/Cover";
 import { CANON, formatNumber, LENGTHS, WORLDS, type Length, type Title } from "@/lib/catalogue";
 import { ARRIVE_KEY, saveEdition, useEdition } from "@/lib/edition";
@@ -22,16 +22,56 @@ const KIND: Record<Length, string> = {
   novel: "A novel",
 };
 
+// The name is printed in full at every width. On a narrow phone, when it would push Open the book
+// below the screen, it is set a step smaller (down to the label size), then the sheet is tightened.
+const NAME_SIZES = Array.from({ length: 11 }, (_, i) => 1.5 - i * 0.0625);
+const FIT_STAGES = ["name", "tight", "tightest"];
+
+function fitName(layout: HTMLElement, button: HTMLElement) {
+  // Measured from the top of the page, so the result does not depend on how far it is scrolled.
+  const fits = () => button.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight;
+  layout.removeAttribute("data-fit");
+  layout.style.removeProperty("--name-fit");
+  if (!window.matchMedia("(max-width: 389px)").matches || fits()) return;
+  for (const stage of FIT_STAGES) {
+    layout.dataset.fit = stage;
+    for (const size of NAME_SIZES) {
+      layout.style.setProperty("--name-fit", `${size}rem`);
+      if (fits()) return;
+    }
+  }
+}
+
 export function TitlePage({ title: t }: { title: Title }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
   const coverRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const [step, setStep] = useState(0);
   const [opening, setOpening] = useState(false);
 
   const isSet = Boolean(edition?.set);
   const needsSetting = edition?.name && !isSet;
+  const name = edition?.name;
+
+  useLayoutEffect(() => {
+    const layout = layoutRef.current;
+    const button = openRef.current;
+    if (!layout || !button) return;
+    let live = true;
+    const fit = () => {
+      if (live) fitName(layout, button);
+    };
+    fit();
+    document.fonts?.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      live = false;
+      window.removeEventListener("resize", fit);
+    };
+  }, [name, isSet, step]);
 
   useEffect(() => {
     if (!needsSetting) return;
@@ -92,7 +132,7 @@ export function TitlePage({ title: t }: { title: Title }) {
   }
 
   return (
-    <div className={styles.layout}>
+    <div className={styles.layout} ref={layoutRef}>
       <div className={styles.cover} ref={coverRef}>
         <Cover title={t} number={edition.number} heading="p" priority sizes="(max-width: 760px) 70vw, 30vw" />
       </div>
@@ -121,7 +161,7 @@ export function TitlePage({ title: t }: { title: Title }) {
         </p>
 
         <div className={styles.actions}>
-          <button type="button" className="button" disabled={!isSet || opening} onClick={open}>
+          <button type="button" className="button" disabled={!isSet || opening} onClick={open} ref={openRef}>
             Open the book
           </button>
           <Link href={`/t/${t.slug}/note`} className="textlink">

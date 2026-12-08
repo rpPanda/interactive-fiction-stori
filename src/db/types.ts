@@ -161,9 +161,11 @@ export interface StoryChapter {
   complete: Generated<boolean>;
   created_at: Generated<Timestamp>;
   error: string | null;
+  lease_until: Timestamp | null;
   number: number;
   paragraphs: Generated<Json>;
   story_id: string;
+  title: string;
 }
 
 export interface StoryOperation {

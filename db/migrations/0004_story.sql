@@ -33,9 +33,12 @@ create table story_chapter (
   number integer not null check (number > 0),
   branch text not null,
   brief jsonb not null,
+  title text not null,
   paragraphs jsonb not null default '[]',
   complete boolean not null default false,
   error text,
+  -- A writer holds the chapter until this time and extends it as it writes; an expired lease means the writer died.
+  lease_until timestamptz,
   created_at timestamptz not null default now(),
   primary key (story_id, number, branch)
 );

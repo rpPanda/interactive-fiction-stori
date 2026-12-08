@@ -59,7 +59,7 @@ export const WRITERS: { id: string; label: string; description: string; write: W
 
 const trim = (text: string) => (text.length > PASSAGE_CHARS ? `${text.slice(0, PASSAGE_CHARS).replace(/\s+\S*$/, "")} …` : text);
 
-/** Builds a scene's context: hand-written fixtures plus the W1 world's descriptions and source passages. */
+/** Builds a scene's context: hand-written fixtures, plus the W1 world's place descriptions and hand-picked source passages. */
 export async function sceneContext(db: Db, scene: BenchScene): Promise<ChapterContext> {
   const world = await db
     .selectFrom("world")
@@ -70,42 +70,28 @@ export async function sceneContext(db: Db, scene: BenchScene): Promise<ChapterCo
     .executeTakeFirst();
   if (!world) throw new Error(`World "${WORLD_NAME}" not found: build it with the world builder first`);
 
-  const entities = await db
-    .selectFrom("entity")
-    .leftJoin("block", "block.id", "entity.first_block_id")
-    .select(["entity.id", "entity.kind", "entity.name", "entity.description", "block.text as first_text"])
-    .where("entity.world_id", "=", world.id)
-    .where("entity.status", "=", "active")
-    .where("entity.name", "in", [...new Set([...scene.worldEntities, ...scene.brief.present])])
-    .execute();
-  const byName = new Map(entities.map((e) => [e.name, e]));
-  for (const name of scene.worldEntities) if (!byName.has(name)) throw new Error(`World has no entity "${name}"`);
+  const found = scene.worldPlaces.length
+    ? await db
+        .selectFrom("entity")
+        .select(["name", "description"])
+        .where("world_id", "=", world.id)
+        .where("status", "=", "active")
+        .where("kind", "=", "place")
+        .where("name", "in", scene.worldPlaces)
+        .execute()
+    : [];
+  const places: ChapterContext["places"] = scene.worldPlaces.map((name) => {
+    const place = found.find((p) => p.name === name);
+    if (!place) throw new Error(`World has no place "${name}"`);
+    return { name, description: place.description, passages: [] };
+  });
 
-  const places: ChapterContext["places"] = [];
-  for (const e of entities.filter((x) => x.kind === "place" && scene.worldEntities.includes(x.name))) {
-    const more = await db
-      .selectFrom("entity_mention")
-      .innerJoin("block", "block.id", "entity_mention.block_id")
-      .select("block.text")
-      .where("entity_mention.world_id", "=", world.id)
-      .where("entity_mention.entity_id", "=", e.id)
-      .where("block.kind", "=", "paragraph")
-      .orderBy("entity_mention.count", "desc")
-      .orderBy("block.position")
-      .limit(2)
-      .execute();
-    const passages = [...new Set([e.first_text, ...more.map((m) => m.text)].filter((t): t is string => Boolean(t)))].slice(0, 2);
-    places.push({ name: e.name, description: e.description, passages: passages.map(trim) });
-  }
-
+  // Only the fixture sheets: W1's one-line descriptions come from whole cases and can give away a scene's secrets.
   const characters: ChapterContext["characters"] = scene.brief.present.map((name) => {
     const sheet = CHARACTER_SHEETS[name];
     if (!sheet) throw new Error(`No character sheet for "${name}"`);
-    return { name, sheet, worldNote: byName.get(name)?.description };
+    return { name, sheet };
   });
-  for (const e of entities.filter((x) => x.kind === "character" && !scene.brief.present.includes(x.name))) {
-    characters.push({ name: e.name, sheet: "Not on stage in this chapter; may be mentioned.", worldNote: e.description });
-  }
 
   const blocks = await db.selectFrom("block").select(["address", "text"]).where("address", "in", scene.voicePassages).execute();
   const text = new Map(blocks.map((b) => [b.address, b.text]));
@@ -169,6 +155,8 @@ export interface BenchOptions {
   capUsd: number;
   concurrency: number;
   onProgress?: (done: number, total: number, spentUsd: number, output: BenchOutput) => void;
+  /** Called with the run so far after every chapter, so a crash loses nothing already paid for. */
+  onSave?: (run: BenchRun) => Promise<void>;
 }
 
 /** Writes every scene with every writer, `samples` times each. Each sample is a fresh, independent call. */
@@ -176,39 +164,49 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
   const scenes = SCENES.filter((s) => !options.sceneIds || options.sceneIds.includes(s.id));
   const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
-  const runId = randomUUID();
   const contexts = new Map(await Promise.all(scenes.map(async (s) => [s.id, await sceneContext(db, s)] as const)));
-
-  const jobs = scenes.flatMap((scene) =>
-    writers.flatMap((writer) => Array.from({ length: options.samples }, (_, i) => ({ scene, writer, sample: i + 1 }))),
-  );
-  const outputs: BenchOutput[] = [];
-  let spent = 0;
-  let next = 0;
-  const worker = async () => {
-    while (next < jobs.length && spent < options.capUsd) {
-      const { scene, writer, sample } = jobs[next++];
-      const unit = `bench/${runId}/${scene.id}/${writer.id}/${sample}`;
-      const output = toOutput(scene.id, writer.id, sample, await writer.write(contexts.get(scene.id)!, unit, db));
-      spent += output.costUsd;
-      outputs.push(output);
-      options.onProgress?.(outputs.length, jobs.length, spent, output);
-    }
-  };
-  await Promise.all(Array.from({ length: options.concurrency }, worker));
-
-  const order = (o: BenchOutput) => [scenes.findIndex((s) => s.id === o.sceneId), writers.findIndex((w) => w.id === o.writerId), o.sample];
-  outputs.sort((a, b) => {
-    const [x, y] = [order(a), order(b)];
-    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-  });
-  return {
-    id: runId,
+  const run: BenchRun = {
+    id: randomUUID(),
     createdAt: new Date().toISOString(),
     world: WORLD_NAME,
     scenes: scenes.map((s) => ({ id: s.id, title: s.title, tests: s.tests, tone: s.tone, narration: s.narration, brief: s.brief })),
     writers: writers.map(({ id, label, description }) => ({ id, label, description })),
-    outputs,
-    totalCostUsd: spent,
+    outputs: [],
+    totalCostUsd: 0,
   };
+  const order = (o: BenchOutput) => [scenes.findIndex((s) => s.id === o.sceneId), writers.findIndex((w) => w.id === o.writerId), o.sample];
+  const byOrder = (a: BenchOutput, b: BenchOutput) => {
+    const [x, y] = [order(a), order(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  };
+
+  const jobs = scenes.flatMap((scene) =>
+    writers.flatMap((writer) => Array.from({ length: options.samples }, (_, i) => ({ scene, writer, sample: i + 1 }))),
+  );
+  let next = 0;
+  let saving = Promise.resolve();
+  const worker = async () => {
+    while (next < jobs.length && run.totalCostUsd < options.capUsd) {
+      const { scene, writer, sample } = jobs[next++];
+      const unit = `bench/${run.id}/${scene.id}/${writer.id}/${sample}`;
+      let output: BenchOutput;
+      try {
+        output = toOutput(scene.id, writer.id, sample, await writer.write(contexts.get(scene.id)!, unit, db));
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        output = { sceneId: scene.id, writerId: writer.id, sample, text: null, words: 0, stockPhrases: 0, costUsd: 0, latencyMs: 0, firstWordsMs: null, calls: [], error };
+      }
+      run.totalCostUsd += output.costUsd;
+      run.outputs.push(output);
+      run.outputs.sort(byOrder);
+      options.onProgress?.(run.outputs.length, jobs.length, run.totalCostUsd, output);
+      if (options.onSave) {
+        const snapshot = structuredClone(run);
+        saving = saving.then(() => options.onSave!(snapshot));
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: options.concurrency }, worker));
+  await saving;
+  return run;
 }

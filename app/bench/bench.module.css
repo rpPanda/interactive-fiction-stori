@@ -348,6 +348,11 @@
   color: var(--proof);
 }
 
+/* A separate mark from the verdict: a chapter can read well and still break its brief. */
+.broke {
+  margin-left: auto;
+}
+
 /* Results */
 
 .results {

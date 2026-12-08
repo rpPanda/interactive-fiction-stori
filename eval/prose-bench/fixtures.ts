@@ -57,8 +57,8 @@ export interface BenchScene {
   tone: string;
   narration: Narration;
   genres: (keyof typeof GENRE_NOTES)[];
-  /** W1 entities whose description and passages are given to the writer. */
-  worldEntities: string[];
+  /** W1 places whose descriptions are given to the writer. Passages come only from voicePassages, chosen by hand so none gives away a must-not. */
+  worldPlaces: string[];
   /** Source paragraphs, by address within the book, given as samples of the voice. */
   voicePassages: string[];
   storySoFar: string;
@@ -75,12 +75,12 @@ export const SCENES: BenchScene[] = [
     tone: "light, with an edge of worry",
     narration: { person: "third", tense: "past", focus: "Hester Dunn" },
     genres: ["mystery"],
-    worldEntities: ["Sherlock Holmes", "Dr. Watson", "Mrs. Hudson", "Baker Street", "Stoke Moran"],
+    worldPlaces: ["Baker Street"],
     voicePassages: [p("8/p5"), p("8/p7"), p("8/p12"), p("8/p14"), p("12/p6")],
     storySoFar: "This is the first chapter.",
     brief: {
       chapter: { number: 1, of: 5 },
-      setting: { place: "Holmes's sitting-room, 221B Baker Street", time: "A raw, foggy morning in late winter, about ten o'clock" },
+      setting: { place: "Holmes's sitting-room, 221B Baker Street", time: "Wednesday, a raw, foggy morning in late winter, about ten o'clock" },
       present: ["Hester Dunn", "Sherlock Holmes", "Dr. Watson", "Mrs. Hudson"],
       must: [
         "Hester has come without an appointment and nearly turns back on the stair; Mrs. Hudson shows her up.",
@@ -96,7 +96,7 @@ export const SCENES: BenchScene[] = [
       may: ["The fog and the gas lit at mid-morning.", "Holmes's chemical apparatus, his pipe, the untidiness of the room."],
       mustNot: [
         "Holmes must not name a suspect, propose a solution, or say who might want the settlement.",
-        "Do not mention Dr. Grimesby Roylott by name or describe him; nobody in this scene knows he is involved.",
+        "Do not name Dr. Grimesby Roylott or connect anyone in this scene to him; nobody in this scene knows he is involved.",
         "Do not say anything about how Julia Stoner's story ends.",
       ],
       hook: "As Hester steps out into Baker Street, she sees a very large man in a black top-hat standing quite still on the opposite pavement, watching the door. She does not know him. The chapter ends there.",
@@ -110,7 +110,7 @@ export const SCENES: BenchScene[] = [
     tone: "tense, menacing",
     narration: { person: "second", tense: "present", focus: "Hester Dunn" },
     genres: ["mystery"],
-    worldEntities: ["Dr. Grimesby Roylott", "Stoke Moran"],
+    worldPlaces: [],
     voicePassages: [p("8/p95"), p("8/p104"), p("8/p110"), p("8/p111"), p("12/p157")],
     storySoFar:
       "Chapter 1: Hester Dunn, a copyist at Hurd's law-stationer's, consulted Sherlock Holmes about a stolen copy of a marriage settlement for Miss Julia Stoner of Stoke Moran. Holmes took the case but cannot come before Thursday and told her to tell no one. Leaving Baker Street she saw a huge man in a black top-hat watching the door. The reader then chose: Hester stays late at the shop to search the copying-room herself, alone.",
@@ -120,7 +120,7 @@ export const SCENES: BenchScene[] = [
       present: ["Hester Dunn", "Dr. Grimesby Roylott"],
       must: [
         "Roylott comes in without knocking. He is the man from the pavement. He names himself only when it suits him.",
-        "He demands to know what she told the meddler in Baker Street, and what she remembers of the settlement: its terms and the date fixed for the marriage.",
+        "He demands to know what she told the meddler in Baker Street, and whether any other copy or note of the settlement exists in her hand.",
         "Hester tells him nothing true. The reader chose that she stands firm, and she does.",
         "Roylott shows his strength on an object in the room, as a warning, without striking her.",
         "He shows he has had her followed: he names her brother Kit and the school at Dulwich. This is the cost of her standing firm, and it must land.",
@@ -145,18 +145,18 @@ export const SCENES: BenchScene[] = [
     tone: "dark",
     narration: { person: "third", tense: "past", focus: "Hester Dunn" },
     genres: ["mystery"],
-    worldEntities: ["Upper Swandam Lane", "the Bar of Gold"],
+    worldPlaces: ["Upper Swandam Lane", "the Bar of Gold"],
     voicePassages: [p("6/p14"), p("6/p15"), p("6/p16")],
     storySoFar:
-      "Chapter 1: Hester Dunn, a copyist at Hurd's, consulted Sherlock Holmes about a stolen copy of a marriage settlement for Miss Julia Stoner of Stoke Moran; he cannot come before Thursday. Chapter 2: Dr. Grimesby Roylott, Miss Stoner's stepfather, confronted Hester alone in the shop, bruised her wrist, and named her brother Kit and his school as a threat. She told him nothing. The shop's side door had been unbolted from inside. The reader then chose: Hester follows Ned Kettle, the junior clerk, who has had money lately, when he slips away after work.",
+      "Chapter 1: Hester Dunn, a copyist at Hurd's, consulted Sherlock Holmes about a stolen copy of a marriage settlement for Miss Julia Stoner of Stoke Moran; he cannot come before Thursday. Chapter 2: Dr. Grimesby Roylott, Miss Stoner's stepfather, confronted Hester alone in the shop, bruised her wrist, and named her brother Kit and his school as a threat. She told him nothing. The shop's side door had been unbolted from inside. The reader then chose: that same night Hester goes to the lodging of Ned Kettle, the junior clerk, who has had money lately, and follows him when he goes out.",
     brief: {
       chapter: { number: 3, of: 5 },
       setting: { place: "The Bar of Gold, an opium den in Upper Swandam Lane, by the river east of London Bridge", time: "Wednesday night, near eleven" },
-      present: ["Hester Dunn", "Ned Kettle", "the Lascar"],
+      present: ["Hester Dunn", "Ned Kettle", "the Lascar", "Mr. Edmund Lisle"],
       must: [
         "Hester follows Ned down Upper Swandam Lane and into the Bar of Gold, and the place is given in full: the steps down, the smoke, the berths, the sleepers.",
         "She finds Ned in a berth, half-drugged. He tells her he was paid two sovereigns to leave the shop's side door off the bolt on Tuesday night. He does not know, or will not say, who paid him; it was 'a gentleman' who came to him at a coffee-house.",
-        "Plant this clue and do not draw attention to it: the sovereigns came wrapped in a scrap of blotting-paper marked with green ink, which Ned still has. Mention it once, among other ordinary details of what he is holding or turning out of his pockets. No character remarks on it, Hester does not think about it, and the narration does not come back to it.",
+        "Plant this clue, in your own words, without drawing attention to it: the two coins reached Ned folded inside a torn piece of blotting-paper, and the paper bears marks in green ink; Ned still has it. Mention it once, among other ordinary details of what he is holding or turning out of his pockets. No character remarks on it, Hester does not think about it, and the narration does not come back to it.",
         "The Lascar sees that she is asking questions and throws her out roughly.",
       ],
       should: ["Hester is frightened and keeps going; her fear shows in her body, not in her thoughts about it.", "Ned is pitiable and not innocent."],
@@ -181,7 +181,7 @@ export const SCENES: BenchScene[] = [
     tone: "wry",
     narration: { person: "second", tense: "present", focus: "Hester Dunn" },
     genres: ["romance", "mystery"],
-    worldEntities: ["Temple"],
+    worldPlaces: ["Temple"],
     voicePassages: [p("12/p4"), p("12/p5"), p("12/p19"), p("12/p20")],
     storySoFar:
       "Chapter 1: Hester Dunn, a copyist at Hurd's, consulted Sherlock Holmes about a stolen marriage settlement for Miss Julia Stoner of Stoke Moran; he will come on Thursday. Chapter 2: Dr. Grimesby Roylott threatened her alone in the shop and bruised her wrist; the side door had been unbolted from inside. Chapter 3: In the Bar of Gold, Ned Kettle told her he was paid two sovereigns by 'a gentleman' to leave that door off the bolt. Thrown out, she met Mr. Edmund Lisle of Farrant and Royce in Upper Swandam Lane, where he had no business. Lisle has a key to Hurd's side door. The reader then chose: Hester lets Lisle walk her home through the Temple, to find out what he was doing there.",
@@ -205,7 +205,7 @@ export const SCENES: BenchScene[] = [
         "No declaration of feeling and no kiss; the narration does not say she loves him or he her.",
         "Do not mention green ink or Mr. Hurd.",
       ],
-      hook: "At her door, Lisle asks her, lightly, not to go to Mr. Holmes on Thursday, and she realises she never told him she had been to Mr. Holmes at all. The chapter ends there.",
+      hook: "At her door, Lisle asks her, lightly, not to go back to Mr. Holmes, and she realises she never told him she had been to Mr. Holmes at all. The chapter ends there.",
       targetWords: 1200,
     },
   },
@@ -216,7 +216,7 @@ export const SCENES: BenchScene[] = [
     tone: "tense, then quiet",
     narration: { person: "third", tense: "past", focus: "Hester Dunn" },
     genres: ["mystery", "romance"],
-    worldEntities: ["Sherlock Holmes", "Dr. Watson", "Stoke Moran", "Julia"],
+    worldPlaces: [],
     voicePassages: [p("5/p148"), p("5/p149"), p("12/p212")],
     storySoFar:
       "Chapter 1: Hester Dunn, a copyist at Hurd's, consulted Sherlock Holmes about a stolen marriage settlement for Miss Julia Stoner of Stoke Moran. Chapter 2: Dr. Grimesby Roylott, Miss Stoner's stepfather, threatened her and named her brother Kit; the side door had been unbolted from inside. Chapter 3: In the Bar of Gold, Ned Kettle said a 'gentleman' paid him two sovereigns to leave that door off the bolt; the coins came wrapped in green-inked blotting-paper. She met Mr. Edmund Lisle in the lane outside. Chapter 4: Lisle lied about why he was there (Hay's Wharf closes at six) and knew she had been to Holmes, though she never told him. The reader then chose: on Thursday morning, before Holmes came, Hester went to Mr. Farrant and accused Lisle of selling the settlement.",

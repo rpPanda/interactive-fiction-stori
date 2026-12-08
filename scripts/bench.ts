@@ -30,6 +30,8 @@ async function main() {
       console.log(`\n~${Math.round((prompt.system.length + prompt.prompt.length) / 4)} tokens`);
       return;
     }
+    await mkdir("eval/prose-bench/runs", { recursive: true });
+    let file = "";
     const run = await runBench(db, {
       samples: Number(values.samples),
       sceneIds: values.scenes?.split(","),
@@ -40,10 +42,11 @@ async function main() {
         console.log(
           `${String(done).padStart(3)}/${total}  ${o.sceneId}/${o.writerId}/${o.sample}  ${o.error ?? `${o.words} words`}  $${o.costUsd.toFixed(4)}  ${(o.latencyMs / 1000).toFixed(1)}s  (spent $${spent.toFixed(3)})`,
         ),
+      onSave: async (r) => {
+        file = `eval/prose-bench/runs/${r.createdAt.slice(0, 10)}-${r.id.slice(0, 8)}.json`;
+        await writeFile(file, `${JSON.stringify(r, null, 2)}\n`);
+      },
     });
-    await mkdir("eval/prose-bench/runs", { recursive: true });
-    const file = `eval/prose-bench/runs/${run.createdAt.slice(0, 10)}-${run.id.slice(0, 8)}.json`;
-    await writeFile(file, `${JSON.stringify(run, null, 2)}\n`);
     console.log(`\n${run.outputs.length} chapters, $${run.totalCostUsd.toFixed(3)}, saved to ${file}`);
   } finally {
     await db.destroy();

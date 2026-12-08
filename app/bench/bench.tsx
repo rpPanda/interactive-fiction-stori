@@ -1,33 +1,9 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
-import type { Brief, Narration } from "@/src/story/brief";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { revealRun } from "./actions";
 import s from "./bench.module.css";
-
-export interface BlindEntry {
-  key: string;
-  letter: string;
-  writerId: string;
-  writer: string;
-  sample: number;
-  paragraphs: string[];
-  error: string | null;
-  words: number;
-  costUsd: number;
-  latencyMs: number;
-  firstWordsMs: number | null;
-  stockPhrases: number;
-}
-
-export interface BlindScene {
-  id: string;
-  title: string;
-  tests: string;
-  tone: string;
-  narration: Narration;
-  brief: Brief;
-  entries: BlindEntry[];
-}
+import type { BlindScene, Revealed } from "./types";
 
 type Verdict = "print" | "work" | "reject";
 const VERDICTS: { id: Verdict; label: string }[] = [
@@ -39,6 +15,8 @@ const VERDICT_LABEL = Object.fromEntries(VERDICTS.map((v) => [v.id, v.label])) a
 
 interface Saved {
   verdicts: Record<string, Verdict>;
+  /** Chapters that broke the brief: a must missed, or a must-not on the page. */
+  broke?: Record<string, true>;
   revealed: boolean;
 }
 
@@ -79,16 +57,31 @@ const secs = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixe
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 interface Props {
-  run: { id: string; createdAt: string; world: string; totalCostUsd: number; chapters: number };
-  writers: { id: string; label: string; description: string }[];
+  run: { id: string; createdAt: string; world: string; totalCostUsd: number; writerCount: number };
   scenes: BlindScene[];
 }
 
-export function Bench({ run, writers, scenes }: Props) {
+export function Bench({ run, scenes }: Props) {
   const [saved, save] = useSaved(run.id);
   const [sceneIndex, setSceneIndex] = useState(0);
   const [picked, setPicked] = useState<Record<string, [string, string]>>({});
   const [copied, setCopied] = useState(false);
+  const [reveal, setReveal] = useState<Revealed | null>(null);
+  const [revealFailed, setRevealFailed] = useState(false);
+
+  // The writers are fetched only once the owner has asked to see them.
+  useEffect(() => {
+    if (!saved.revealed || reveal) return;
+    let live = true;
+    revealRun(run.id).then(
+      (r) => live && (r ? setReveal(r) : setRevealFailed(true)),
+      () => live && setRevealFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [saved.revealed, reveal, run.id]);
+  const shown = saved.revealed ? reveal : null;
 
   const scene = scenes[sceneIndex];
   const [left, right] = picked[scene.id] ?? [scene.entries[0]?.letter ?? "A", scene.entries[1]?.letter ?? "A"];
@@ -99,47 +92,63 @@ export function Bench({ run, writers, scenes }: Props) {
     if (pane && pane.getBoundingClientRect().top < 0) pane.scrollIntoView({ block: "start" });
   };
 
-  const verdictOf = (sceneId: string, key: string) => saved.verdicts[`${sceneId}/${key}`];
-  const setVerdict = (sceneId: string, key: string, v: Verdict) => {
-    const id = `${sceneId}/${key}`;
+  const verdictOf = (entryId: string) => saved.verdicts[entryId];
+  const brokeBrief = (entryId: string) => Boolean(saved.broke?.[entryId]);
+  const toggleBroke = (entryId: string) => {
+    const broke = { ...saved.broke };
+    if (broke[entryId]) delete broke[entryId];
+    else broke[entryId] = true;
+    save({ ...saved, broke });
+  };
+  const setVerdict = (entryId: string, v: Verdict) => {
     const verdicts = { ...saved.verdicts };
-    if (verdicts[id] === v) delete verdicts[id];
-    else verdicts[id] = v;
+    if (verdicts[entryId] === v) delete verdicts[entryId];
+    else verdicts[entryId] = v;
     save({ ...saved, verdicts });
   };
 
-  const total = scenes.reduce((n, sc) => n + sc.entries.length, 0);
-  const marked = scenes.reduce((n, sc) => n + sc.entries.filter((e) => verdictOf(sc.id, e.key)).length, 0);
+  const all = scenes.flatMap((sc) => sc.entries.map((e) => ({ scene: sc, entry: e })));
+  const total = all.length;
+  const marked = all.filter(({ entry }) => verdictOf(entry.id)).length;
 
-  const tally = writers.map((w) => {
-    const entries = scenes.flatMap((sc) => sc.entries.filter((e) => e.writerId === w.id).map((e) => ({ e, v: verdictOf(sc.id, e.key) })));
-    const ok = entries.filter(({ e }) => !e.error).map(({ e }) => e);
+  const tally = (shown?.writers ?? []).map((w) => {
+    const mine = all.flatMap(({ entry }) => {
+      const r = shown!.entries[entry.id];
+      return r && r.writerId === w.id ? [{ r, v: verdictOf(entry.id), broke: brokeBrief(entry.id) }] : [];
+    });
+    const ok = mine.filter(({ r }) => !r.error).map(({ r }) => r);
     return {
       ...w,
-      print: entries.filter((x) => x.v === "print").length,
-      work: entries.filter((x) => x.v === "work").length,
-      reject: entries.filter((x) => x.v === "reject").length,
-      chapters: entries.length,
-      failed: entries.length - ok.length,
-      cost: mean(ok.map((e) => e.costUsd)),
-      firstWords: mean(ok.flatMap((e) => (e.firstWordsMs === null ? [] : [e.firstWordsMs]))),
-      latency: mean(ok.map((e) => e.latencyMs)),
-      words: Math.round(mean(ok.map((e) => e.words))),
-      stock: ok.reduce((n, e) => n + e.stockPhrases, 0),
+      print: mine.filter((x) => x.v === "print").length,
+      work: mine.filter((x) => x.v === "work").length,
+      reject: mine.filter((x) => x.v === "reject").length,
+      broke: mine.filter((x) => x.broke).length,
+      chapters: mine.length,
+      failed: mine.length - ok.length,
+      cost: mean(ok.map((r) => r.costUsd)),
+      firstWords: mean(ok.flatMap((r) => (r.firstWordsMs === null ? [] : [r.firstWordsMs]))),
+      latency: mean(ok.map((r) => r.latencyMs)),
+      words: Math.round(mean(ok.map((r) => r.words))),
+      offTarget: Math.round(100 * mean(ok.map((r) => Math.abs(r.words - r.targetWords) / r.targetWords))),
     };
   });
 
   const copyVerdict = async () => {
+    if (!shown) return;
     const lines = [
       `Prose bench ${run.id.slice(0, 8)} (${run.createdAt.slice(0, 10)}): ${marked} of ${total} chapters marked.`,
       ...tally.map(
         (t) =>
-          `${t.label}: ${t.print} would print, ${t.work} need work, ${t.reject} rejected; ${usd(t.cost)} a chapter, first words after ${secs(t.firstWords)}.`,
+          `${t.label}: ${t.print} would print, ${t.work} need work, ${t.reject} rejected, ${t.broke} broke the brief; ${usd(t.cost)} a chapter, first words after ${secs(t.firstWords)}.`,
       ),
       "",
       ...scenes.flatMap((sc) => [
         `${sc.title}:`,
-        ...sc.entries.map((e) => `  ${e.letter} ${e.writer} #${e.sample}: ${verdictOf(sc.id, e.key) ? VERDICT_LABEL[verdictOf(sc.id, e.key)] : "not marked"}`),
+        ...sc.entries.map((e) => {
+          const r = shown.entries[e.id];
+          const v = verdictOf(e.id);
+          return `  ${e.letter} ${r?.writer ?? "?"} #${r?.sample ?? "?"}: ${v ? VERDICT_LABEL[v] : "not marked"}${brokeBrief(e.id) ? ", broke the brief" : ""}`;
+        }),
       ]),
     ];
     await navigator.clipboard.writeText(lines.join("\n"));
@@ -150,15 +159,16 @@ export function Bench({ run, writers, scenes }: Props) {
     const letter = side === 0 ? left : right;
     const entry = scene.entries.find((e) => e.letter === letter) ?? scene.entries[0];
     if (!entry) return null;
-    const verdict = verdictOf(scene.id, entry.key);
+    const verdict = verdictOf(entry.id);
+    const who = shown?.entries[entry.id];
     return (
       <section className={s.pane} data-side={side} aria-label={`Chapter ${entry.letter}`}>
         <div className={s.letters} role="group" aria-label="Choose a chapter">
           {scene.entries.map((e) => {
-            const v = verdictOf(scene.id, e.key);
+            const v = verdictOf(e.id);
             return (
               <button
-                key={e.key}
+                key={e.id}
                 type="button"
                 className={s.letter}
                 aria-pressed={e.letter === entry.letter}
@@ -173,17 +183,18 @@ export function Bench({ run, writers, scenes }: Props) {
         </div>
         <header className={s.paneHead}>
           <h3 className={s.paneTitle}>Chapter {entry.letter}</h3>
-          {saved.revealed ? (
+          {who ? (
             <p className={s.reveal}>
-              <strong>{entry.writer}</strong>, sample {entry.sample}
+              <strong>{who.writer}</strong>, sample {who.sample}
               <br />
-              {entry.words} words · {usd(entry.costUsd)} · first words after {secs(entry.firstWordsMs)} · done in {secs(entry.latencyMs)}
-              {entry.stockPhrases ? ` · ${entry.stockPhrases} stock phrase${entry.stockPhrases > 1 ? "s" : ""}` : ""}
+              {who.words} words · {usd(who.costUsd)} · first words after {secs(who.firstWordsMs)} · done in {secs(who.latencyMs)}
+              {who.stockPhrases ? ` · ${who.stockPhrases} stock phrase${who.stockPhrases > 1 ? "s" : ""}` : ""}
+              {who.error ? ` · failed: ${who.error}` : ""}
             </p>
           ) : null}
         </header>
-        {entry.error ? (
-          <p className={s.failed}>This writer failed on this scene: {entry.error}</p>
+        {entry.failed ? (
+          <p className={s.failed}>This chapter could not be written.</p>
         ) : (
           <article className={s.prose}>
             {entry.paragraphs.map((p, i) => (
@@ -198,17 +209,20 @@ export function Bench({ run, writers, scenes }: Props) {
               type="button"
               className={s.verdict}
               aria-pressed={verdict === v.id}
-              onClick={() => setVerdict(scene.id, entry.key, v.id)}
+              onClick={() => setVerdict(entry.id, v.id)}
             >
               {v.label}
             </button>
           ))}
+          <button type="button" className={`${s.verdict} ${s.broke}`} aria-pressed={brokeBrief(entry.id)} onClick={() => toggleBroke(entry.id)}>
+            Broke the brief
+          </button>
         </div>
       </section>
     );
   };
 
-  const samples = Math.round(total / scenes.length / writers.length);
+  const samples = Math.round(total / scenes.length / run.writerCount);
   const times = samples === 1 ? "once" : samples === 2 ? "twice" : `${samples} times`;
   const b = scene.brief;
   return (
@@ -220,14 +234,14 @@ export function Bench({ run, writers, scenes }: Props) {
           side, mark each one, and reveal the writers when you are done.
         </p>
         <p className={s.meta}>
-          Sample chapters, model-written. Run of {run.createdAt.slice(0, 10)}, {run.chapters} chapters, {usd(run.totalCostUsd)} in all. {marked} of {total}{" "}
+          Sample chapters, model-written. Run of {run.createdAt.slice(0, 10)}, {total} chapters, {usd(run.totalCostUsd)} in all. {marked} of {total}{" "}
           marked.
         </p>
       </div>
 
       <nav className={s.scenes} aria-label="Scenes">
         {scenes.map((sc, i) => {
-          const done = sc.entries.filter((e) => verdictOf(sc.id, e.key)).length;
+          const done = sc.entries.filter((e) => verdictOf(e.id)).length;
           return (
             <button key={sc.id} type="button" className={s.sceneTab} aria-current={i === sceneIndex ? "true" : undefined} onClick={() => setSceneIndex(i)}>
               <span className={s.sceneNumber}>{i + 1}</span>
@@ -249,7 +263,7 @@ export function Bench({ run, writers, scenes }: Props) {
             Tests: {scene.tests}. Chapter {b.chapter.number} of {b.chapter.of}; {scene.narration.person} person, {scene.narration.tense} tense; tone {scene.tone}.
           </p>
         </div>
-        <details className={s.brief}>
+        <details className={s.brief} open>
           <summary>The brief each writer was given</summary>
           <dl>
             {(
@@ -297,7 +311,7 @@ export function Bench({ run, writers, scenes }: Props) {
           <div className={s.actions}>
             {saved.revealed ? (
               <>
-                <button type="button" className={s.button} onClick={copyVerdict}>
+                <button type="button" className={s.button} onClick={copyVerdict} disabled={!shown}>
                   {copied ? "Copied" : "Copy my verdict"}
                 </button>
                 <button type="button" className={s.textButton} onClick={() => save({ ...saved, revealed: false })}>
@@ -311,7 +325,7 @@ export function Bench({ run, writers, scenes }: Props) {
             )}
           </div>
         </div>
-        {saved.revealed ? (
+        {shown ? (
           <div className={s.tableScroll}>
             <table className={s.table}>
               <thead>
@@ -320,11 +334,12 @@ export function Bench({ run, writers, scenes }: Props) {
                   <th scope="col" className={s.num}>Would print</th>
                   <th scope="col" className={s.num}>Needs work</th>
                   <th scope="col" className={s.num}>Reject</th>
+                  <th scope="col" className={s.num}>Broke the brief</th>
                   <th scope="col" className={s.num}>A chapter</th>
                   <th scope="col" className={s.num}>First words</th>
                   <th scope="col" className={s.num}>Done in</th>
                   <th scope="col" className={s.num}>Words</th>
-                  <th scope="col" className={s.num}>Stock phrases</th>
+                  <th scope="col" className={s.num}>Off target</th>
                 </tr>
               </thead>
               <tbody>
@@ -340,22 +355,25 @@ export function Bench({ run, writers, scenes }: Props) {
                     <td className={s.num}>{t.print}</td>
                     <td className={s.num}>{t.work}</td>
                     <td className={s.num}>{t.reject}</td>
+                    <td className={s.num}>{t.broke}</td>
                     <td className={s.num}>{usd(t.cost)}</td>
                     <td className={s.num}>{secs(t.firstWords)}</td>
                     <td className={s.num}>{secs(t.latency)}</td>
                     <td className={s.num}>{t.words}</td>
-                    <td className={s.num}>{t.stock}</td>
+                    <td className={s.num}>{t.offTarget}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : null}
-        {saved.revealed ? (
+        {shown ? (
           <p className={s.meta}>
-            Averages per chapter. First words is how long a reader would wait for the first paragraph: earlier steps in full, then the last call until
+            Averages per chapter. Off target is how far the length strayed from the brief’s, either way. First words is how long a reader would wait for the first paragraph: earlier steps in full, then the last call until
             its first text. Your marks are kept in this browser only; Copy my verdict puts them on the clipboard to send on.
           </p>
+        ) : saved.revealed ? (
+          <p className={s.lede}>{revealFailed ? "The writers could not be loaded. Reload the page to try again." : "Looking up the writers."}</p>
         ) : (
           <p className={s.lede}>
             Revealing shows which writer wrote each chapter, what it cost and how long a reader would wait. Your marks stay; you can hide the names again.

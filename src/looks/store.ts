@@ -1,5 +1,6 @@
 // Drafted looks, one file per world beside the published look records: lib/look-drafts/<world>.json.
 // Each candidate is a look record as the editor copies it, with the model's rationale.
+// sources.json beside them names each world's source book by work slug.
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";

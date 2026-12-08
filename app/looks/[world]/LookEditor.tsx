@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { WorldId } from "@/lib/catalogue";
 import {
   checkLook,
@@ -69,10 +69,28 @@ type Props = {
 // own draft is set aside in the browser, shared by the world's editor tabs: going back or leaving
 // the editor puts it back; starting from the drafted look, or any edit, drops it.
 const OWN = "eoo:look-own:";
+const OWN_CHANGE = "eoo:look-own-change";
+
+function subscribeAside(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(OWN_CHANGE, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(OWN_CHANGE, onChange);
+  };
+}
+
+function rawAside(world: WorldId) {
+  try {
+    return window.localStorage.getItem(OWN + world) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 function setAside(world: WorldId): { stored: unknown } | null {
   try {
-    const raw = window.localStorage.getItem(OWN + world);
+    const raw = rawAside(world);
     return raw ? (JSON.parse(raw) as { stored: unknown }) : null;
   } catch {
     return null;
@@ -85,6 +103,7 @@ function putAside(world: WorldId, stored: unknown): { stored: unknown } | null {
   try {
     window.localStorage.setItem(OWN + world, JSON.stringify({ stored }));
   } catch {}
+  window.dispatchEvent(new Event(OWN_CHANGE));
   return setAside(world);
 }
 
@@ -92,6 +111,7 @@ function dropAside(world: WorldId) {
   try {
     window.localStorage.removeItem(OWN + world);
   } catch {}
+  window.dispatchEvent(new Event(OWN_CHANGE));
 }
 
 function putBack(world: WorldId) {
@@ -100,6 +120,12 @@ function putBack(world: WorldId) {
   if (!own) return;
   if (own.stored) saveDraft(world, own.stored);
   else clearDraft(world);
+}
+
+/** The look a set-aside draft stands for: the draft if it is a look, else the published one. */
+function ownLook(world: WorldId, stored: unknown) {
+  const parsed = stored ? LookSchema.safeParse(stored) : null;
+  return parsed?.success ? { look: parsed.data, isDraft: true } : { look: PUBLISHED[world], isDraft: false };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -119,6 +145,9 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   // A preview lasts while the draft is still the previewed look; a change from another tab ends it.
   const preview = started && same(stored, started.look) ? started : null;
   const previewing = useRef(false);
+  // Set aside by a preview this tab is not showing: one in another tab, or one a closed tab left open.
+  const asideRaw = useSyncExternalStore(subscribeAside, () => rawAside(world), () => "");
+  const strayAside = !preview && asideRaw ? ownLook(world, setAside(world)?.stored) : null;
 
   useEffect(() => {
     previewing.current = Boolean(preview);
@@ -140,14 +169,12 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   function show(candidate: Look) {
     const own = putAside(world, stored ?? null);
     if (!own) return;
-    const ownLook = own.stored ? LookSchema.safeParse(own.stored) : null;
-    setStarted({ look: candidate, own: { look: ownLook?.success ? ownLook.data : published, isDraft: Boolean(ownLook?.success) } });
+    setStarted({ look: candidate, own: ownLook(world, own.stored) });
     setCopied(false);
     saveDraft(world, candidate);
   }
 
   function back() {
-    if (!preview) return;
     setStarted(null);
     putBack(world);
   }
@@ -202,6 +229,23 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
             </>
           )}
         </p>
+
+        {strayAside ? (
+          <div className={styles.chosen} role="status">
+            <p>
+              <strong>A drafted look was left on preview,</strong> here or in another tab, so the draft is now “{look.name}”.
+              Your own {strayAside.isDraft ? `draft “${strayAside.look.name}”` : `look is the published “${strayAside.look.name}”`}.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" className="button" onClick={back}>
+                {strayAside.isDraft ? "Put back your draft" : "Go back to the published look"}
+              </button>
+              <button type="button" className="textlink" onClick={keep}>
+                Keep “{look.name}”
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <Candidates
           world={world}

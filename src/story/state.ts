@@ -31,11 +31,46 @@ export const OfferedChoice = z.object({
 });
 export type OfferedChoice = z.infer<typeof OfferedChoice>;
 
+/**
+ * A fact the story has established, recorded from its prose (plan/story-creator.md, "Context and memory").
+ * A belief is a character's conclusion, held by them and resting on the facts it cites; it is never strengthened,
+ * only recorded again from new events. A fact the protagonist does not know is kept out of what the writer recalls.
+ */
+export const Fact = z.object({
+  id: z.string().regex(/^f\d+$/),
+  subject: z.string().trim().min(1).max(80),
+  text: z.string().trim().min(1).max(300),
+  kind: z.enum(["detail", "event", "status", "belief"]),
+  /** For a belief: who holds it. */
+  holder: z.string().trim().min(1).max(80).nullable(),
+  /** The facts a belief rests on, or an event follows from. */
+  cites: z.array(z.string().regex(/^f\d+$/)),
+  knownToProtagonist: z.boolean(),
+  importance: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+export type Fact = z.infer<typeof Fact>;
+
+/** Something a check found wrong with a chapter, kept with the story so it can be read back and graded. */
+export const Finding = z.object({
+  kind: z.enum(["contradiction"]),
+  /** The recorded fact the chapter goes against. */
+  factId: z.string().regex(/^f\d+$/),
+  quote: z.string().trim().max(400),
+  explanation: z.string().trim().max(600),
+});
+export type Finding = z.infer<typeof Finding>;
+
 export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("story.start"), plan: StoryPlan, settings: Settings }),
   /** The choices shown at the end of a chapter. Offered once per chapter, from legal actions only. */
   z.object({ kind: z.literal("choice.offer"), after: z.number().int().positive(), choices: z.array(OfferedChoice).min(2).max(4) }),
   z.object({ kind: z.literal("choice.make"), after: z.number().int().positive(), action: z.string() }),
+  /** What a chapter established. Recorded once per chapter, from the chapter the reader actually read. */
+  z.object({ kind: z.literal("fact.record"), chapter: z.number().int().positive(), facts: z.array(Fact).max(40) }),
+  /** A fact no longer true from this chapter on, replaced by another (a status changes, a belief is given up). */
+  z.object({ kind: z.literal("fact.retire"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
+  /** What the checks found in a chapter. Recorded once per chapter, even when empty, so a checked chapter is known. */
+  z.object({ kind: z.literal("finding.record"), chapter: z.number().int().positive(), findings: z.array(Finding).max(40) }),
 ]);
 export type StoryOperationBody = z.infer<typeof StoryOperationBody>;
 
@@ -59,6 +94,12 @@ export interface StoryState {
   danger: number;
   /** Set once the final chapter is decided; the final chapter is then `chapter`. */
   ending: EndingKind | null;
+  /** The ledger: every fact recorded, by id, with the chapter it was recorded in and the chapter it was retired in. */
+  facts: Record<string, Fact & { chapter: number; retiredIn: number | null }>;
+  /** Chapters whose facts have been recorded. */
+  recorded: number[];
+  /** Findings by chapter; a chapter is here once it has been checked. */
+  findings: Record<number, Finding[]>;
 }
 
 export class StoryOperationRejected extends Error {}
@@ -74,6 +115,9 @@ export const emptyStory = (): StoryState => ({
   flags: [],
   danger: 0,
   ending: null,
+  facts: {},
+  recorded: [],
+  findings: {},
 });
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
@@ -167,6 +211,28 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       checkFairOffer(state, body.choices.map((c) => c.action));
       return next({ offered: { ...state.offered, [body.after]: body.choices } });
     }
+    case "fact.record": {
+      if (state.recorded.includes(body.chapter)) throw new StoryOperationRejected(`chapter ${body.chapter} is already recorded`);
+      const facts = { ...state.facts };
+      for (const f of body.facts) {
+        if (facts[f.id]) throw new StoryOperationRejected(`fact ${f.id} exists`);
+        for (const c of f.cites) if (!facts[c]) throw new StoryOperationRejected(`fact ${f.id} cites unknown ${c}`);
+        if (f.kind === "belief" && (!f.holder || !f.cites.length)) throw new StoryOperationRejected(`belief ${f.id} needs a holder and the facts it rests on`);
+        facts[f.id] = { ...f, chapter: body.chapter, retiredIn: null };
+      }
+      return next({ facts, recorded: [...state.recorded, body.chapter] });
+    }
+    case "fact.retire": {
+      const fact = state.facts[body.id];
+      if (!fact || fact.retiredIn !== null) throw new StoryOperationRejected(`fact ${body.id} is not current`);
+      if (body.by !== null && !state.facts[body.by]) throw new StoryOperationRejected(`fact ${body.by} does not exist`);
+      return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter } } });
+    }
+    case "finding.record": {
+      if (state.findings[body.chapter]) throw new StoryOperationRejected(`chapter ${body.chapter} is already checked`);
+      for (const f of body.findings) if (!state.facts[f.factId]) throw new StoryOperationRejected(`finding cites unknown ${f.factId}`);
+      return next({ findings: { ...state.findings, [body.chapter]: body.findings } });
+    }
     case "choice.make": {
       if (body.after !== state.chapter) throw new StoryOperationRejected(`the choice now is after chapter ${state.chapter}, not ${body.after}`);
       if (!state.offered[body.after]?.some((c) => c.action === body.action)) throw new StoryOperationRejected(`"${body.action}" was not offered`);
@@ -178,3 +244,9 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
 export function replayStory(ops: StoryOperation[]): StoryState {
   return ops.reduce(applyStory, emptyStory());
 }
+
+/** The next free fact id. */
+export const nextFactId = (state: StoryState, offset = 0) => `f${Object.keys(state.facts).length + 1 + offset}`;
+
+/** Facts true now (not retired). */
+export const currentFacts = (state: StoryState) => Object.values(state.facts).filter((f) => f.retiredIn === null);

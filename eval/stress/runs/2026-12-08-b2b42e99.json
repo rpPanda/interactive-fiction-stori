@@ -1,0 +1,50 @@
+{
+  "storyId": "b2b42e99-e2c2-4598-afa7-40ef56cb0e15",
+  "chapters": 5,
+  "contradictions": [],
+  "facts": 34,
+  "costUsd": 0.017536125,
+  "minutes": 2,
+  "results": [
+    {
+      "number": 1,
+      "words": 854,
+      "facts": 7,
+      "findings": [],
+      "costUsd": 0.0026328,
+      "error": null
+    },
+    {
+      "number": 2,
+      "words": 878,
+      "facts": 8,
+      "findings": [],
+      "costUsd": 0.0037378,
+      "error": null
+    },
+    {
+      "number": 3,
+      "words": 707,
+      "facts": 4,
+      "findings": [],
+      "costUsd": 0.00342205,
+      "error": null
+    },
+    {
+      "number": 4,
+      "words": 852,
+      "facts": 7,
+      "findings": [],
+      "costUsd": 0.00398655,
+      "error": null
+    },
+    {
+      "number": 5,
+      "words": 801,
+      "facts": 8,
+      "findings": [],
+      "costUsd": 0.0037569250000000004,
+      "error": null
+    }
+  ]
+}

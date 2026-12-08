@@ -23,6 +23,7 @@
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
+    "stress": "tsx scripts/stress.ts",
     "profile": "tsx scripts/profile.ts"
   },
   "dependencies": {

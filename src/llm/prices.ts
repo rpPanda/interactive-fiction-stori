@@ -30,6 +30,7 @@ const PRICES: Record<string, Price> = {
     longContextFrom: 272_000,
     long: { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 7.5 },
   },
+  "text-embedding-3-small": { input: 0.02, cachedInput: 0.02, cacheWrite: 0.02, output: 0 },
   "gpt-6-luna": {
     input: 0.1,
     cachedInput: 0.01,

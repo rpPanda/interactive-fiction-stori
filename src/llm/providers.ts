@@ -73,6 +73,14 @@ export function namedChoice(provider: "openai" | "anthropic", model: string, rea
   return toChoice(config, "strong");
 }
 
+/** OpenAI's small embedding model, for ranking story memories by relevance. */
+export const EMBEDDING_MODEL = "text-embedding-3-small";
+export function embeddingModel() {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("No key for openai: set OPENAI_API_KEY");
+  return createOpenAICompatible({ name: "openai", baseURL: DEFAULTS.LLM_PRIMARY.baseURL, apiKey }).embeddingModel(EMBEDDING_MODEL);
+}
+
 /** The primary model for a tier, then the fallback if one is configured. */
 export function modelsFor(tier: Tier): { primary: ModelChoice; fallback: ModelChoice | null } {
   const primary = readProvider("LLM_PRIMARY");

@@ -12,12 +12,15 @@ import { namedChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
+import { factLine, recall } from "@/src/story/memory/recall";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
 import { typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
+/** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). */
+const VERBATIM = 2;
 const HEARTBEAT_MS = 20_000;
 /** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
 const ATTEMPT_MS = 4 * 60_000;
@@ -35,6 +38,9 @@ export interface ChapterKey {
   /** The action that leads to this chapter, or "" for the first. */
   branch: string;
 }
+
+/** A brief's words, for recalling the facts most relevant to it. */
+const briefText = (b: Brief) => [b.setting.place, b.setting.time, ...b.present, ...b.must, ...b.should, b.hook].join("\n");
 
 /** Whole paragraphs in text so far: all but the last, unless the text is finished. */
 export function wholeParagraphs(text: string, finished: boolean): string[] {
@@ -91,7 +97,8 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
     .where("number", "<", upTo)
     .execute();
   const chapters: string[] = [];
-  for (let i = 0; i < upTo - 1; i++) {
+  // The last two chapters verbatim; earlier ones reach the writer through recalled facts.
+  for (let i = Math.max(0, upTo - 1 - VERBATIM); i < upTo - 1; i++) {
     const r = rows.find((x) => x.number === i + 1 && x.branch === branches[i]);
     if (!r?.complete) return null;
     chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${(r.paragraphs as string[]).join("\n\n")}`);
@@ -121,7 +128,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const brief = Brief.parse(current.brief);
   const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
   const world = await loadWorldMaterial(db, story.world_id);
-  const ctx = chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar);
+  const recalled = await recall(db, k.storyId, state, briefText(brief), { unit: `story/${k.storyId}/recall/${k.number}` }).catch(() => []);
+  const ctx = { ...chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar), memory: recalled.map(factLine) };
   let written = current.paragraphs as string[];
 
   let abort = new AbortController();

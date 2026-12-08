@@ -25,7 +25,7 @@ const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.
 
 /** Free plans kept ready per world. */
 const POOL_TARGET = 2;
-const STAGES = ["story-plan", "story-chapter", "story-choices"];
+const STAGES = ["story-plan", "story-chapter", "story-choices", "story-memory"];
 export const LIMITS = {
   /** Model spend on stories in the last 24 hours, in US dollars. */
   dailyUsd: Number(process.env.STORY_DAILY_USD ?? 5),
@@ -38,10 +38,12 @@ export const LIMITS = {
  * The most each kind of paid work can cost, from its enforced caps, reserved before it starts. Measured costs are a
  * fraction of these (a chapter about $0.02, a plan about $0.05).
  */
+/** Checking and recording the current chapter on Luna (two calls, two attempts each, at their caps), and embeddings. */
+const MEMORY_USD = 2 * 2 * ((120_000 * 0.1 + 8_000 * 0.5) / 1e6) + 0.01;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
 const COST = {
   /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million), and any preparation keepWriting has to redo. */
-  write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD,
+  write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD + MEMORY_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
   /** Choice wording and a title on Luna, two attempts each, at their caps. */

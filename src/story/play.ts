@@ -11,6 +11,7 @@ import { StoryOperationRejected, takeAction, type Settings, type StoryState } fr
 import { appendStoryOperations, createStory, loadStory } from "./store";
 import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
+import { remember } from "./memory/record";
 
 async function planChapter(db: Db, storyId: string, number: number, branch: string, state: StoryState, title: string) {
   await db
@@ -93,6 +94,8 @@ export async function keepWriting(db: Db, storyId: string): Promise<void> {
   await writeChapter(db, current);
   // Another writer may hold the current chapter; the chapters after it need its text, so wait for it.
   if (!(await waitForChapter(db, current))) return;
+  // Check what it established against the ledger and record it, before the next chapters are written from the ledger.
+  await rememberChapter(db, storyId, current);
   const offered = state.offered[state.chapter] ?? [];
   // Every branch settles before this returns, so the caller's budget reservation covers all of them.
   const results = await Promise.allSettled(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
@@ -119,4 +122,17 @@ async function waitForChapter(db: Db, k: { storyId: string; number: number; bran
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   return false;
+}
+
+/** Checks and records a written chapter once; a chapter written ahead is remembered only once it is the one read. */
+async function rememberChapter(db: Db, storyId: string, k: { number: number; branch: string }) {
+  const row = await db
+    .selectFrom("story_chapter")
+    .select(["paragraphs"])
+    .where("story_id", "=", storyId)
+    .where("number", "=", k.number)
+    .where("branch", "=", k.branch)
+    .where("complete", "=", true)
+    .executeTakeFirst();
+  if (row) await remember(db, storyId, k.number, (row.paragraphs as string[]).join("\n\n"));
 }

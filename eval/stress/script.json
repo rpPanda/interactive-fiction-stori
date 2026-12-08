@@ -1,0 +1,1404 @@
+{
+  "protagonist": {
+    "name": "Agnes Marlowe",
+    "about": "a pawnbroker's clerk who has taken the second-floor back room at 221 Baker Street"
+  },
+  "cast": [
+    {
+      "name": "Sherlock Holmes",
+      "sheet": "Tall, thin, hawk-nosed; reads strangers at a glance; courteous, impatient of vagueness, dry."
+    },
+    {
+      "name": "Dr. Watson",
+      "sheet": "Warm, practical army doctor with a stiff shoulder; kindly, plain-spoken."
+    },
+    {
+      "name": "Mrs. Hudson",
+      "sheet": "The landlady; long-suffering, brisk, keeps a ledger of rents in a blue book."
+    },
+    {
+      "name": "Mr. Silas Tench",
+      "sheet": "The pawnbroker Agnes works for, in Holborn; stooped, grey-whiskered, mean with coal, honest with pledges."
+    },
+    {
+      "name": "Bessie Croft",
+      "sheet": "Mrs. Hudson's maid, sixteen, freckled, sharp-tongued, saving for a passage to Canada."
+    },
+    {
+      "name": "Inspector Lestrade",
+      "sheet": "Sallow, rat-faced Scotland Yard man; quick, jealous of his credit."
+    },
+    {
+      "name": "Mr. Arthur Penrose",
+      "sheet": "A young organist at St. Marylebone, shy, with a stammer; courts Agnes slowly."
+    },
+    {
+      "name": "Mrs. Leah Vane",
+      "sheet": "A widow who pawns her late husband's things one by one; proud, with a cough."
+    }
+  ],
+  "beats": [
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "January, Chapter 1",
+      "present": [
+        "Mrs. Hudson",
+        "Sherlock Holmes"
+      ],
+      "events": [
+        "Agnes settles into the second-floor back room; Mrs. Hudson records her rent in the blue book.",
+        "Holmes notices the ink on Agnes’s thumb and guesses she has come straight from a pawnbroker’s counter."
+      ],
+      "callback": "none",
+      "hook": "Agnes starts her first week in Baker Street."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "January, Chapter 2",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Tench gives Agnes the shop’s brass key and tells her to lock up after him.",
+        "Agnes copies a pledge number neatly, though Tench complains that ink is dear."
+      ],
+      "callback": "Holmes’s observation of Agnes’s ink-stained thumb in Chapter 1.",
+      "hook": "The key becomes part of Agnes’s daily routine."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "February, Chapter 3",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur drops a folded music leaf while carrying a stack of hymn sheets.",
+        "Agnes returns it, and he thanks her through a shy stammer."
+      ],
+      "callback": "Agnes carries the brass shop key from Chapter 2, which knocks against her pocket as she bends to pick up the music.",
+      "hook": "Arthur asks if Agnes ever attends the afternoon service."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "February, Chapter 4",
+      "present": [
+        "Dr. Watson",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Watson’s stiff shoulder catches as he lifts a coal scuttle; Agnes helps set it down.",
+        "He shows her a simple stretch and asks her to remind him not to overreach."
+      ],
+      "callback": "Arthur’s folded music leaf from Chapter 3 lies safely inside Agnes’s rent book.",
+      "hook": "Watson promises to try the stretch each morning."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "March, Chapter 5",
+      "present": [
+        "Mr. Silas Tench",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah pawns her late husband’s silver watch, wrapped in a velvet case she keeps for herself.",
+        "Her cough interrupts her attempt to bargain, but Tench makes an honest entry and gives her the pledge ticket."
+      ],
+      "callback": "Watson’s shoulder stretch from Chapter 4 gives Agnes a reason to pause and help him carry the heavy shop ledger later that day.",
+      "hook": "Leah tucks the pledge ticket into her glove."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "March, Chapter 6",
+      "present": [
+        "Bessie Croft"
+      ],
+      "events": [
+        "Bessie counts the coins in her blue envelope toward a passage to Canada.",
+        "Agnes helps her sort the coins by value, and Bessie insists she will not spend the fund on sweets."
+      ],
+      "callback": "Leah’s watch pledge ticket from Chapter 5 reminds Agnes how carefully a small paper can guard a larger hope.",
+      "hook": "Bessie keeps the envelope in her apron pocket."
+    },
+    {
+      "place": "River stair",
+      "time": "April, Chapter 7",
+      "present": [
+        "Sherlock Holmes"
+      ],
+      "events": [
+        "Agnes finds a brass button on the wet steps and hands it to Holmes rather than let it wash into the river.",
+        "Holmes spots a matching empty buttonhole on his own cuff and thanks her with dry formality."
+      ],
+      "callback": "Bessie’s blue passage envelope from Chapter 6 is the reason Agnes has brought a little tin of saved coins to return to her after work.",
+      "hook": "Holmes keeps the recovered button in his waistcoat pocket."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "April, Chapter 8",
+      "present": [
+        "Mrs. Hudson",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes comes up half a crown short on rent and asks Mrs. Hudson to let her pay it next month.",
+        "Mrs. Hudson marks the debt in the blue book; Watson offers to lend the coin, but Agnes declines."
+      ],
+      "callback": "Holmes’s recovered brass button from Chapter 7 is now sewn back onto his cuff when he visits the sitting room.",
+      "hook": "Agnes promises to clear the half-crown before autumn."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "May, Chapter 9",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur asks Agnes to stay for a hymn after the afternoon service.",
+        "He promises to play her favourite tune the next Sunday, despite admitting he is nervous about performing it."
+      ],
+      "callback": "Agnes still carries the music leaf she returned to Arthur in Chapter 3.",
+      "hook": "Arthur writes the hymn’s title on the back of the leaf."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "May, Chapter 10",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Tench rations the shop coal so closely that Agnes’s fingers go stiff over the ledger.",
+        "She finishes the day’s pledge tally accurately, and Tench reluctantly lets her use the last coal scuttle."
+      ],
+      "callback": "Agnes remembers her promise from Chapter 8 to pay the half-crown rent debt before autumn and sets aside part of her wages.",
+      "hook": "Tench says he will not advance her pay."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "June, Chapter 11",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes lends Agnes a short pencil to mark an address on a parcel wrapper.",
+        "Watson reminds Holmes that a borrowed thing should be returned; Holmes says he will remember."
+      ],
+      "callback": "Agnes brings up Tench’s coal tally from Chapter 10, still smudged where her cold fingers slipped.",
+      "hook": "The pencil remains in Agnes’s pocket."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "June, Chapter 12",
+      "present": [
+        "Bessie Croft"
+      ],
+      "events": [
+        "Bessie finds that her boots have split and spends two shillings from her passage fund on a repair.",
+        "Agnes lends her two shillings to restore the envelope, and Bessie promises to repay the debt before buying her ticket."
+      ],
+      "callback": "Bessie’s blue envelope from Chapter 6 is now short by exactly two shillings until Agnes’s loan replaces them.",
+      "hook": "Bessie writes the debt on the envelope’s flap."
+    },
+    {
+      "place": "River stair",
+      "time": "July, Chapter 13",
+      "present": [
+        "Mrs. Leah Vane",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Leah’s cough worsens on the damp steps, and Watson guides her to sit and breathe slowly.",
+        "Agnes walks Leah back toward Baker Street while Watson warns her to keep warm and rest."
+      ],
+      "callback": "Holmes’s brass cuff button from Chapter 7 is still on his coat when he passes them on the stair.",
+      "hook": "Leah admits she has been working despite the cough."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "July, Chapter 14",
+      "present": [
+        "Mrs. Leah Vane",
+        "Dr. Watson",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Watson checks Leah and says the cough has eased after several days of rest.",
+        "Mrs. Hudson brings her broth, and Leah agrees to stop taking extra sewing until she is fully recovered."
+      ],
+      "callback": "Watson’s advice at the river stair in Chapter 13 is the reason Leah has rested instead of working.",
+      "hook": "Leah thanks Watson in a voice no longer broken by coughing."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "August, Chapter 15",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes discovers she has lost the shop’s brass key somewhere on her walk from Baker Street.",
+        "Tench gives her the spare key and tells her to have another cut from it; the original is never found."
+      ],
+      "callback": "The brass key Tench gave Agnes in Chapter 2 is now permanently lost.",
+      "hook": "Agnes carries the spare as her everyday key."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "August, Chapter 16",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the hymn he promised Agnes, missing one note but finishing without stopping.",
+        "Agnes tells him she was glad he kept his word, and he blushes."
+      ],
+      "callback": "Arthur’s promise and the hymn title written on the music leaf in Chapter 9.",
+      "hook": "Arthur asks Agnes if she would walk with him after another Sunday service."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "September, Chapter 17",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes brings Holmes’s borrowed pencil to the club, where he has been making notes.",
+        "Holmes accepts it, then uses the returned pencil to correct a date in his notebook."
+      ],
+      "callback": "Holmes’s short pencil from Chapter 11, which Agnes has carried in her pocket since June.",
+      "hook": "Watson remarks that Holmes has finally remembered a borrowed object."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "September, Chapter 18",
+      "present": [
+        "Mr. Silas Tench",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah brings the money to redeem her husband’s silver watch.",
+        "Tench checks the pledge ticket, returns the watch, and charges only the agreed amount."
+      ],
+      "callback": "Leah’s pledge ticket and watch from Chapter 5; she had kept the ticket safe through her illness.",
+      "hook": "Leah wears the watch home, though it has stopped."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "October, Chapter 19",
+      "present": [
+        "Mrs. Hudson",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Agnes pays Mrs. Hudson the half-crown she owed, and Mrs. Hudson marks the debt cleared in the blue book.",
+        "Leah shows Agnes the redeemed watch and says she will have its hands set when she can spare the money."
+      ],
+      "callback": "Agnes’s half-crown rent debt from Chapter 8 is now paid in full.",
+      "hook": "Mrs. Hudson closes the blue book with a satisfied snap."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "October, Chapter 20",
+      "present": [
+        "Bessie Croft"
+      ],
+      "events": [
+        "Bessie repays Agnes the two shillings and buys her passage ticket to Canada.",
+        "She puts the ticket inside the blue envelope and says she will sail as soon as she has saved for the journey to the port."
+      ],
+      "callback": "Bessie’s two-shilling debt from Chapter 12 is paid, and the repaired passage fund now holds her ticket.",
+      "hook": "Bessie keeps the ticket close and starts counting the weeks."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "November, Chapter 21",
+      "present": [
+        "Mr. Arthur Penrose",
+        "Bessie Croft"
+      ],
+      "events": [
+        "Arthur asks Agnes to walk with him after the service; Agnes accepts, and he manages a quiet, halting conversation.",
+        "Bessie shows Agnes the passage ticket in her blue envelope before heading back to Baker Street."
+      ],
+      "callback": "Arthur’s invitation to a Sunday walk from Chapter 16 and Bessie’s ticket from Chapter 20.",
+      "hook": "Arthur asks if they may walk together again next Sunday."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "November, Chapter 22",
+      "present": [
+        "Mrs. Hudson",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah moves from her cramped rented room into a small front room at 221 Baker Street.",
+        "Mrs. Hudson changes the address beside Leah’s name in the blue book and carries her sewing basket upstairs."
+      ],
+      "callback": "The cleared rent entry from Chapter 19 gives Mrs. Hudson room in her ledger to record Leah’s new address.",
+      "hook": "Leah settles in near Agnes rather than returning to her old room."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "December, Chapter 23",
+      "present": [
+        "Mr. Silas Tench",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah brings the velvet watch case to Agnes and says she has no further use for it now that she wears the watch.",
+        "Agnes accepts the case, and Tench sets the watch’s hands while Leah waits."
+      ],
+      "callback": "The velvet case Leah kept when she pawned the watch in Chapter 5, and the watch she redeemed in Chapter 18.",
+      "hook": "Agnes carries the empty case back to Baker Street."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "December, Chapter 24",
+      "present": [
+        "Bessie Croft",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Bessie leaves for Canada with her passage ticket and a small case.",
+        "Mrs. Hudson sees her off; Bessie promises to write, then boards without asking Agnes to repay or lend another coin."
+      ],
+      "callback": "The ticket Bessie bought in Chapter 20 with the restored blue-envelope fund.",
+      "hook": "Bessie’s room at 221 is left vacant."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "December, Chapter 25",
+      "present": [
+        "Mrs. Hudson",
+        "Sherlock Holmes",
+        "Dr. Watson",
+        "Mr. Arthur Penrose",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Mrs. Hudson enters Agnes’s rent as paid in the blue book; Agnes places Leah’s empty velvet watch case on her shelf.",
+        "Arthur visits after church, and Agnes agrees to another Sunday walk; Holmes dryly observes that she has kept more promises this year than most people keep in a lifetime."
+      ],
+      "callback": "The blue rent book from Chapter 1, Leah’s given-away watch case from Chapter 23, and Bessie’s now-vacant room after her departure in Chapter 24.",
+      "hook": "Agnes turns the calendar toward a new year in Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "January, Chapter 26",
+      "present": [
+        "Mrs. Hudson",
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Mrs. Hudson enters Agnes’s rent in the blue book, beside the cleared half-crown debt from Chapter 19.",
+        "Arthur brings the hymn leaf he marked in Chapter 9 and asks Agnes to keep it until their next Sunday walk."
+      ],
+      "callback": "The blue book and cleared half-crown from Chapter 19; Arthur’s marked hymn leaf from Chapter 9.",
+      "hook": "Agnes tucks the leaf into the velvet watch case."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "January, Chapter 27",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes locks up with the spare brass key she has carried since losing the original in Chapter 15.",
+        "Tench checks her closing tally and lets her warm her hands at the coal scuttle without complaint."
+      ],
+      "callback": "Agnes’s everyday spare key from Chapter 15, and Tench’s grudging coal from Chapter 10.",
+      "hook": "Agnes asks Tench whether she may have a duplicate key cut from the spare."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "February, Chapter 28",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the hymn from Chapter 9 again, this time without missing the note he stumbled over in Chapter 16.",
+        "After the service, Agnes and Arthur take their promised Sunday walk and agree to meet again the following week."
+      ],
+      "callback": "Arthur’s hymn promise from Chapter 9 and his missed note in Chapter 16.",
+      "hook": "Arthur asks Agnes to hear him practise before the next service."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "February, Chapter 29",
+      "present": [
+        "Dr. Watson"
+      ],
+      "events": [
+        "Watson completes the morning shoulder stretch he taught Agnes in Chapter 4, then reaches too high for a book and winces.",
+        "Agnes reminds him of his own promise not to overreach; he accepts the book from her instead."
+      ],
+      "callback": "Watson’s shoulder and morning-stretch promise from Chapter 4.",
+      "hook": "Watson says he will try the stretch before lifting anything tomorrow."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "March, Chapter 30",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes takes the brass button from his waistcoat pocket, where he has kept it since Chapter 7, and fastens it back onto his cuff.",
+        "Watson remarks that the recovered button has at last earned its keep; Holmes replies that it has been a more reliable servant than most."
+      ],
+      "callback": "The brass button Agnes rescued at the river stair in Chapter 7.",
+      "hook": "Holmes leaves the button on his cuff rather than putting it away again."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "March, Chapter 31",
+      "present": [
+        "Mr. Silas Tench",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah brings her silver watch in for a quick check; it is still running since Tench set its hands in Chapter 23.",
+        "Tench wipes the case, returns it without charge, and Leah thanks him before leaving for her room at Baker Street."
+      ],
+      "callback": "Leah’s redeemed watch, set by Tench in Chapter 23, and her move to Baker Street in Chapter 22.",
+      "hook": "Leah says she will keep the watch wound every Sunday."
+    },
+    {
+      "place": "River stair",
+      "time": "April, Chapter 32",
+      "present": [
+        "Sherlock Holmes"
+      ],
+      "events": [
+        "Holmes shows Agnes the button sewn onto his cuff and says it has survived a wet walk better than his coat has.",
+        "Agnes points out a loose thread; Holmes permits her to trim it, then pockets the snipped thread as if it were evidence."
+      ],
+      "callback": "The river-stair button from Chapter 7, now restored to Holmes’s cuff in Chapter 30.",
+      "hook": "Holmes promises not to put the button back in his pocket."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "April, Chapter 33",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Mrs. Hudson brings Agnes a letter from Bessie, whose promise to write was made when she left in Chapter 24.",
+        "Bessie says she has reached Canada and still keeps the blue envelope that once held her passage ticket and Agnes’s repaid loan."
+      ],
+      "callback": "Bessie’s promise to write and her blue envelope from Chapters 20 and 24.",
+      "hook": "Agnes asks Mrs. Hudson to keep the letter safe in the blue book until evening."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "May, Chapter 34",
+      "present": [
+        "Mrs. Hudson",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Mrs. Hudson records Leah’s rent for her small front room in the blue book, keeping Leah’s new address from Chapter 22 current.",
+        "Leah offers Agnes a piece of mended linen for the velvet watch case, but Agnes declines and says the case is useful as it is."
+      ],
+      "callback": "Leah’s move into the front room in Chapter 22 and Agnes’s velvet watch case from Chapter 23.",
+      "hook": "Leah says she will mend the loose hem on her own sleeve instead."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "May, Chapter 35",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes uses the short pencil Agnes returned in Chapter 17 to correct a date in his notebook.",
+        "Watson points out that Holmes has now kept both the pencil and the button in order; Holmes says he sees no reason to make a habit of it."
+      ],
+      "callback": "The returned pencil from Chapter 17 and Holmes’s restored cuff button from Chapter 30.",
+      "hook": "Holmes asks Agnes to bring the corrected address to him at Baker Street."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "June, Chapter 36",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Agnes hears Arthur practise before the service, as he asked in Chapter 28, and he plays the hymn cleanly from beginning to end.",
+        "Arthur admits he was nervous; Agnes tells him the first Sunday’s imperfect note in Chapter 16 mattered less than his keeping his promise."
+      ],
+      "callback": "Arthur’s request to practise together from Chapter 28 and his first imperfect performance in Chapter 16.",
+      "hook": "Arthur asks Agnes to attend a longer practice next Sunday."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "June, Chapter 37",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes brings Tench a newly cut duplicate of the spare key from Chapter 15 and keeps the spare as her everyday key.",
+        "Tench checks the duplicate in the lock himself and says the copying cost less than replacing another lost key."
+      ],
+      "callback": "The lost original and spare key from Chapter 15, and Agnes’s request in Chapter 27 to cut a duplicate.",
+      "hook": "Agnes hangs the duplicate inside her work apron for emergencies."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "July, Chapter 38",
+      "present": [
+        "Mrs. Hudson",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Watson stretches his stiff shoulder before lifting the coal scuttle, following the routine Agnes reminded him of in Chapter 29.",
+        "Mrs. Hudson complains that the scuttle is nearly empty; Watson offers to fetch coal, and Agnes takes it instead."
+      ],
+      "callback": "Watson’s shoulder stretch from Chapters 4 and 29, and the coal scuttle Agnes earned permission to use in Chapter 10.",
+      "hook": "Watson promises he will not carry the next full scuttle alone."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "July, Chapter 39",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Mrs. Hudson and Agnes read Bessie’s second letter on a bench; Bessie says the blue envelope is still safe and she has found steady work.",
+        "Mrs. Hudson folds the letter carefully and says Bessie’s old room will remain vacant until Bessie chooses to return."
+      ],
+      "callback": "Bessie’s first letter and safe blue envelope from Chapter 33, and the vacant room after Chapter 24.",
+      "hook": "Agnes offers to keep the letters together for Bessie."
+    },
+    {
+      "place": "River stair",
+      "time": "August, Chapter 40",
+      "present": [
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Leah walks with Agnes to the river stair and pauses to wind her husband’s watch, keeping the Sunday habit she began in Chapter 31.",
+        "Her cough does not trouble her; she says she has kept to Watson’s advice to rest when it returns, recalling her illness in Chapter 13."
+      ],
+      "callback": "Leah’s weekly watch-winding habit from Chapter 31 and her recovered cough from Chapters 13–14.",
+      "hook": "Leah invites Agnes to visit the river stair again when the weather turns."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "September, Chapter 41",
+      "present": [
+        "Mrs. Hudson",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Agnes places the hymn leaf in the velvet watch case, which has held the leaf since Chapter 26.",
+        "Leah notices the case and says she is glad Agnes gave the empty case a use rather than leave it idle."
+      ],
+      "callback": "The hymn leaf from Chapter 9 and the velvet watch case Leah gave Agnes in Chapter 23.",
+      "hook": "Agnes leaves the case on her shelf with the leaf inside."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "September, Chapter 42",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur gives Agnes the longer practice she agreed to hear in Chapter 36, stopping once to correct a page turn.",
+        "Afterward, he asks whether she would like to come to the next practice as his guest; Agnes accepts."
+      ],
+      "callback": "Agnes’s acceptance of Arthur’s longer practice in Chapter 36.",
+      "hook": "Arthur marks the practice date on the back of the hymn leaf."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "October, Chapter 43",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Tench asks Agnes to show him both keys; she demonstrates the duplicate and the everyday spare from Chapter 37.",
+        "He puts the duplicate in the shop drawer and tells her to keep the spare, conceding that her careful tally has made her trustworthy with the lock."
+      ],
+      "callback": "The spare and duplicate keys established in Chapters 15 and 37.",
+      "hook": "Agnes leaves with the spare key and the shop’s closing ledger balanced."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "October, Chapter 44",
+      "present": [
+        "Mrs. Hudson",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Agnes pays her rent early, and Mrs. Hudson enters it in the blue book beside Leah’s current front-room address.",
+        "Leah shows Agnes that her watch has kept time all month, then winds it before putting it away."
+      ],
+      "callback": "The blue book from Chapter 1, Leah’s changed address from Chapter 22, and her Sunday winding habit from Chapter 31.",
+      "hook": "Mrs. Hudson says she will have no rent arithmetic to chase this month."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "November, Chapter 45",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes reads the address Agnes has brought from Baker Street and corrects one smudged figure with the short pencil returned in Chapter 17.",
+        "Watson notes that Agnes’s steady hand has saved Holmes a second journey; Holmes agrees, impatiently but courteously."
+      ],
+      "callback": "Holmes’s borrowed pencil from Chapter 11, returned in Chapter 17, and Agnes’s neat copying from Chapter 2.",
+      "hook": "Holmes asks Agnes to bring the corrected wrapper back to Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "November, Chapter 46",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes places Bessie’s two letters together in an envelope, fulfilling the offer she made at Paddington in Chapter 39.",
+        "Mrs. Hudson says she will keep them in the vacant room’s drawer until Bessie writes again."
+      ],
+      "callback": "Agnes’s offer to keep Bessie’s letters together in Chapter 39 and Bessie’s departure in Chapter 24.",
+      "hook": "The letters remain in the drawer, ready for Bessie’s next visit."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "November, Chapter 47",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur performs at the practice Agnes attended in Chapter 42, and she stays through the final hymn despite the service running late.",
+        "He thanks her afterward for coming; Agnes says she will hear him again, and he walks with her toward Baker Street."
+      ],
+      "callback": "Agnes attending Arthur’s practice in Chapter 42 and his kept hymn promise from Chapter 16.",
+      "hook": "Arthur asks whether they may call their Sunday walks a courtship."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "December, Chapter 48",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Tench finds Agnes’s closing ledger exact for the month and gives her a small rise in pay, changing his earlier refusal in Chapter 10.",
+        "Agnes thanks him and says she will continue to keep the pledge entries as carefully as the keys."
+      ],
+      "callback": "Tench’s refusal to advance Agnes’s pay in Chapter 10 and her accurate tally in Chapter 15.",
+      "hook": "Agnes plans to put the extra coins toward next month’s rent."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "December, Chapter 49",
+      "present": [
+        "Mrs. Hudson",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes pays her rent with part of the extra pay Tench gave her in Chapter 48; Mrs. Hudson records it in the blue book.",
+        "Watson lifts the coal scuttle with his shoulder held carefully, then thanks Agnes for keeping him to the stretch from Chapter 4."
+      ],
+      "callback": "Agnes’s rent entries in the blue book and Tench’s new pay from Chapter 48; Watson’s shoulder routine from Chapter 4.",
+      "hook": "Mrs. Hudson says the year’s account is square."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "December, Chapter 50",
+      "present": [
+        "Sherlock Holmes",
+        "Arthur Penrose",
+        "Mrs. Leah Vane"
+      ],
+      "events": [
+        "Arthur tells Agnes he meant his question about courtship in Chapter 47; she says yes, and he walks with her after the church service.",
+        "Leah winds her now-reliable watch, while Agnes sets the velvet case and the preserved hymn leaf back on her shelf.",
+        "Holmes observes that the spare key, the letters for Bessie, and the paid rent are all where Agnes left them; Agnes replies that she intends to keep them so."
+      ],
+      "callback": "Arthur’s courtship question from Chapter 47, Leah’s watch habit from Chapter 31, the case and leaf from Chapters 23 and 26, and Bessie’s letters from Chapter 46.",
+      "hook": "Agnes turns the calendar toward another year at Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "January, Chapter 51",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane",
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Agnes puts the two letters for Bessie back in the vacant room’s drawer after checking that their envelope is dry.",
+        "Arthur asks Agnes to walk with him after church next Sunday; she agrees, and Leah winds her watch before going upstairs."
+      ],
+      "callback": "The letters in the vacant room’s drawer, arranged in Chapter 46, and the Sunday winding of Leah’s watch, begun in Chapter 31.",
+      "hook": "Mrs. Hudson says the drawer will be ready when Bessie writes again."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "January, Chapter 52",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes uses her everyday spare key to open the shop, then checks that Tench’s duplicate remains in the shop drawer.",
+        "Tench counts the extra coins from Agnes’s recent rise with her and confirms that her wage will stay at the new rate."
+      ],
+      "callback": "The everyday spare and shop-stored duplicate from Chapter 43, and the rise in pay from Chapter 48.",
+      "hook": "Tench asks Agnes to check the lock again at closing."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "February, Chapter 53",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur turns to the hymn leaf Agnes keeps in Leah’s velvet case and asks her to choose a hymn for the service.",
+        "Agnes chooses the tune he once promised to play; after the service, they take their agreed Sunday walk."
+      ],
+      "callback": "The hymn leaf kept in the velvet watch case since Chapter 26 and Arthur’s repeated hymn from Chapters 28 and 36.",
+      "hook": "Arthur asks Agnes to bring the leaf to his next practice."
+    },
+    {
+      "place": "River stair",
+      "time": "February, Chapter 54",
+      "present": [
+        "Leah Vane",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Leah winds her husband’s watch at the river stair, as she has made a Sunday habit of doing.",
+        "Watson asks after her cough; Leah says it has not returned, and she shows him that she has brought a warm shawl."
+      ],
+      "callback": "Leah’s watch-winding habit from Chapter 40 and Watson’s advice during her cough in Chapter 13.",
+      "hook": "Watson says he will bring his own shoulder shawl next time."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "March, Chapter 55",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes uses the short pencil Agnes returned in Chapter 17 to mark a fresh note in his book.",
+        "Watson notices the brass button still sewn on Holmes’s cuff; Holmes says it has survived another winter without needing his pocket."
+      ],
+      "callback": "Holmes’s returned pencil from Chapter 17 and his promise to keep the button on his cuff in Chapter 32.",
+      "hook": "Holmes asks Agnes to bring him a legible address at Baker Street."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "March, Chapter 56",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes and Mrs. Hudson take Bessie’s two letters from the envelope to reread them on the station bench, then put them back together.",
+        "Mrs. Hudson leaves Bessie’s old place on the bench empty rather than lay her parcel there."
+      ],
+      "callback": "Bessie’s letters, kept together in Chapter 46, and Mrs. Hudson’s decision to leave Bessie’s room vacant in Chapter 39.",
+      "hook": "Agnes offers to write Bessie a reply that evening."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "April, Chapter 57",
+      "present": [
+        "Mrs. Hudson",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes pays her rent from her increased wages, and Mrs. Hudson records it in the blue book.",
+        "Watson completes his shoulder stretch before lifting the coal scuttle and lets Agnes take the heavier end."
+      ],
+      "callback": "Agnes’s new pay from Chapter 48, the blue-book rent entries, and Watson’s stretch from Chapter 4.",
+      "hook": "Mrs. Hudson says the blue book has had a quiet month."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "April, Chapter 58",
+      "present": [
+        "Mr. Silas Tench",
+        "Leah Vane"
+      ],
+      "events": [
+        "Leah brings her watch for a quick check; Tench finds it running and returns it without charge, as he did in Chapter 31.",
+        "Agnes enters the check in the ledger, and Leah winds the watch before putting it away."
+      ],
+      "callback": "Tench’s free watch check in Chapter 31 and Leah’s Sunday winding habit from Chapter 40.",
+      "hook": "Leah says the watch will mark the hour of her next visit."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "May, Chapter 59",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur gives Agnes the hymn leaf back after using it to rehearse the tune she chose in Chapter 53.",
+        "Agnes listens through the practice and tells him where his page turn came too early; he corrects it and plays the passage again."
+      ],
+      "callback": "Arthur’s request to bring the hymn leaf to practice in Chapter 53 and his corrected page turn in Chapter 42.",
+      "hook": "Arthur asks Agnes to hear the whole service music next time."
+    },
+    {
+      "place": "River stair",
+      "time": "May, Chapter 60",
+      "present": [
+        "Leah Vane",
+        "Agnes Marlowe"
+      ],
+      "events": [
+        "Leah and Agnes revisit the river stair, keeping Leah’s invitation from Chapter 40.",
+        "Leah winds her watch there and says the damp air no longer troubles her breathing."
+      ],
+      "callback": "Leah’s invitation to return to the river stair in Chapter 40 and her recovered cough from Chapter 54.",
+      "hook": "Leah asks Agnes to walk with her again when the evenings grow long."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "June, Chapter 61",
+      "present": [
+        "Dr. Watson",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Watson stretches his stiff shoulder before lifting the coal scuttle, then asks Agnes to check that he has not raised his arm too high.",
+        "Mrs. Hudson brings the scuttle nearer the hearth so Watson can set it down without reaching."
+      ],
+      "callback": "Watson’s morning stretch and promise not to overreach from Chapters 4 and 29.",
+      "hook": "Watson says he will use the nearer scuttle tomorrow as well."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "June, Chapter 62",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes brings Holmes a carefully copied address, and he checks its figures with the short pencil she returned in Chapter 17.",
+        "Watson observes that Holmes has saved himself a second journey; Holmes thanks Agnes without disputing him."
+      ],
+      "callback": "Holmes’s request for a legible address in Chapter 55 and the corrected address that saved a journey in Chapter 45.",
+      "hook": "Holmes asks Agnes to carry the wrapper back to Baker Street."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "July, Chapter 63",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes checks the shop lock with her everyday spare key, then confirms that the duplicate is still in Tench’s drawer.",
+        "Tench lets her make the closing entry in the ledger before he checks the final tally."
+      ],
+      "callback": "The spare and duplicate keys from Chapter 43 and Tench’s trust in Agnes’s closing work from Chapter 48.",
+      "hook": "Tench says he will leave the closing tally to her again next month."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "July, Chapter 64",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes opens Bessie’s letters on the station bench and finds a new note saying Bessie’s steady work in Canada continues.",
+        "Mrs. Hudson returns the note to the envelope and says she will keep the whole bundle in the vacant room’s drawer."
+      ],
+      "callback": "Bessie’s steady work and blue envelope from Chapter 39, and the letters stored together in Chapter 46.",
+      "hook": "Agnes begins a reply before they leave the bench."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "August, Chapter 65",
+      "present": [
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays through the service music for Agnes, including the hymn he first promised her in Chapter 9.",
+        "He turns the pages at the right moments, and Agnes stays until he has put the music away."
+      ],
+      "callback": "Arthur’s hymn promise from Chapter 9 and the page-turn correction from Chapter 59.",
+      "hook": "Arthur asks Agnes to hear one final rehearsal before the autumn services."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "August, Chapter 66",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane"
+      ],
+      "events": [
+        "Mrs. Hudson enters Leah’s rent beside her current front-room address in the blue book.",
+        "Leah shows Agnes that her watch has kept time since its last check and winds it before setting it on her table."
+      ],
+      "callback": "Leah’s front-room address entered in Chapter 22 and the reliable watch she showed in Chapter 44.",
+      "hook": "Leah says she will bring the watch to Tench’s shop only if it stops."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "September, Chapter 67",
+      "present": [
+        "Mr. Silas Tench",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes arrives with a sore throat and tries to finish the day’s pledge entries; Watson advises her to go home and rest.",
+        "Tench closes the ledger himself rather than ask Agnes to stay, and Watson walks her back toward Baker Street."
+      ],
+      "callback": "Tench’s earlier refusal to advance Agnes’s pay in Chapter 10 has changed: he now relies on her work, but lets her leave when ill.",
+      "hook": "Agnes leaves the shop before closing for the first time."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "September, Chapter 68",
+      "present": [
+        "Dr. Watson",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Watson checks Agnes’s throat and prescribes a day indoors with warm broth; Mrs. Hudson brings the broth and keeps the rent book closed.",
+        "Agnes rests instead of going to the shop, and Watson says the soreness is already easing."
+      ],
+      "callback": "Agnes’s illness and Watson’s advice from Chapter 67, alongside Mrs. Hudson’s broth for Leah in Chapter 14.",
+      "hook": "Agnes expects to return to work when the soreness has passed."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "October, Chapter 69",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes returns to work recovered and balances the pledge tally without needing Tench to correct a line.",
+        "Tench gives her the closing key as usual and tells her not to make up for her lost day by staying late."
+      ],
+      "callback": "Agnes’s brief illness and Tench’s decision to close the shop himself in Chapter 67.",
+      "hook": "Agnes locks up at the proper hour."
+    },
+    {
+      "place": "River stair",
+      "time": "October, Chapter 70",
+      "present": [
+        "Leah Vane"
+      ],
+      "events": [
+        "Leah and Agnes take the walk Leah requested in Chapter 60, choosing the river stair on a dry afternoon.",
+        "Leah winds her watch and tells Agnes it has continued to run since Tench checked it in Chapter 58."
+      ],
+      "callback": "Leah’s invitation in Chapter 60 and the watch check in Chapter 58.",
+      "hook": "Leah asks Agnes to keep the next Sunday free for their walk."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "November, Chapter 71",
+      "present": [
+        "Mrs. Hudson",
+        "Arthur Penrose"
+      ],
+      "events": [
+        "Agnes takes the hymn leaf from the velvet watch case so Arthur can see the tune title before church.",
+        "Arthur returns it to her after reading it, and Agnes places it back in the case on her shelf."
+      ],
+      "callback": "The hymn leaf’s place in the velvet watch case, established in Chapter 26 and reaffirmed in Chapter 41.",
+      "hook": "Arthur says he will play that hymn at the next service."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "November, Chapter 72",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes makes a note with the short pencil and taps the brass button sewn to his cuff while he considers the wording.",
+        "Watson says the button has lasted longer on the cuff than Holmes expected; Holmes replies that it is not to be touched."
+      ],
+      "callback": "Holmes’s pencil from Chapter 17 and his cuff-button promise from Chapter 32.",
+      "hook": "Holmes asks Watson to remind him of the address Agnes copied."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "December, Chapter 73",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes and Mrs. Hudson read Bessie’s latest letter, which says she is still working in Canada and has kept the old blue envelope.",
+        "Mrs. Hudson places the letter with the others rather than moving it into Bessie’s still-vacant room alone."
+      ],
+      "callback": "Bessie’s blue envelope and steady work from Chapters 39 and 64, and the letters kept together since Chapter 46.",
+      "hook": "Agnes says she will add this letter to the bundle at Baker Street."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "December, Chapter 74",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes closes the ledger for the month with an exact tally, then locks the shop with her everyday spare key.",
+        "Tench confirms the duplicate remains in his drawer and pays Agnes her established higher wage."
+      ],
+      "callback": "The two-key arrangement from Chapter 43 and Agnes’s increased pay from Chapter 48.",
+      "hook": "Agnes counts out the rent money before leaving Holborn."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "December, Chapter 75",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane",
+        "Arthur Penrose",
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes pays her rent from her wages, and Mrs. Hudson records it in the blue book; Leah winds her still-running watch beside her front-room door.",
+        "Arthur walks with Agnes after church and calls her his sweetheart; she accepts the name, then returns the hymn leaf to the velvet case.",
+        "Holmes sees the Bessie letters safely bundled for the vacant room, while Watson stretches his shoulder before lifting the coal scuttle."
+      ],
+      "callback": "The blue-book rent, Leah’s reliable watch, Arthur and Agnes’s courtship, the velvet case and hymn leaf, Bessie’s letters, and Watson’s shoulder routine from earlier chapters.",
+      "hook": "Agnes turns the calendar toward another year at Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "January",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane"
+      ],
+      "events": [
+        "Agnes checks that Bessie’s latest letter is still with the earlier letters in the vacant room’s drawer.",
+        "Mrs. Hudson asks Agnes to read the bundle aloud; Leah listens while winding her watch."
+      ],
+      "callback": "The Bessie letters kept in the vacant room’s drawer (Chapter 73), and Leah’s watch-winding habit (Chapter 70).",
+      "hook": "Agnes decides to write Bessie a reply."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "January",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes opens the shop with her everyday spare key and sees Tench’s duplicate still in the drawer.",
+        "Tench asks her to check the lock after closing, then accepts her tally without recounting it."
+      ],
+      "callback": "The everyday spare and shop duplicate confirmed at closing (Chapter 74).",
+      "hook": "Tench says Agnes may take charge of the closing check again."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "February",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the hymn from Agnes’s leaf, turning the pages at the right moments.",
+        "After the service, he calls Agnes his sweetheart again, and they take their Sunday walk."
+      ],
+      "callback": "Arthur’s promise to play the hymn and the leaf Agnes keeps in the velvet case (Chapter 71); their courtship (Chapter 75).",
+      "hook": "Arthur asks Agnes to choose the next hymn they practise."
+    },
+    {
+      "place": "River stair",
+      "time": "February",
+      "present": [
+        "Leah Vane",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Leah wears the warm shawl she brought on their last river visit and winds her watch at the stair.",
+        "Watson asks after her cough; Leah says it has not troubled her and shows him the shawl is keeping the chill off."
+      ],
+      "callback": "Leah’s shawl and the cough that has not returned (Chapter 54).",
+      "hook": "Watson says he will remember his own shoulder shawl next time."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "March",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes uses Agnes’s short pencil to correct a figure on an address wrapper.",
+        "Watson notices the brass button still sewn to Holmes’s cuff; Holmes brushes the cuff away from Watson’s hand."
+      ],
+      "callback": "The returned pencil and the button Holmes keeps on his cuff (Chapters 17 and 72).",
+      "hook": "Holmes asks Agnes to bring the corrected wrapper to Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "March",
+      "present": [
+        "Dr. Watson",
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Watson does his shoulder stretch before lifting the coal scuttle, then uses the nearer hearth position Mrs. Hudson set for him.",
+        "Agnes steadies the scuttle’s far handle while Watson lowers it without reaching too high."
+      ],
+      "callback": "The nearer scuttle and Watson’s shoulder routine (Chapter 61).",
+      "hook": "Watson says he will keep using the nearer position."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "March",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes writes a reply to Bessie on the station bench, answering the latest letter from Canada.",
+        "Mrs. Hudson reads it over and Agnes posts it in the station postbox before they leave."
+      ],
+      "callback": "Agnes’s offer to reply to Bessie’s letter (Chapter 56) and Bessie’s latest letter (Chapter 73).",
+      "hook": "Mrs. Hudson says they can watch for Bessie’s answer."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "April",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes balances the month’s pledge entries and checks the shop lock with her everyday spare key.",
+        "Tench checks the duplicate in his drawer, then lets Agnes make the final closing entry."
+      ],
+      "callback": "Tench’s promise to leave the closing tally to Agnes (Chapter 63) and the two-key arrangement (Chapter 74).",
+      "hook": "Tench says he will trust her with the closing entry next month too."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "April",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur asks Agnes to choose a hymn for practice; she selects the tune written on the leaf in her velvet case.",
+        "He plays it through once, then repeats the passage where he used to turn the page too early."
+      ],
+      "callback": "The hymn leaf and Arthur’s corrected page turn (Chapters 53 and 59).",
+      "hook": "Arthur asks Agnes to hear the hymn again at the next service."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "May",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane"
+      ],
+      "events": [
+        "Mrs. Hudson enters Leah’s rent beside her front-room address in the blue book.",
+        "Leah winds her watch and sets it down; it keeps time while Agnes reads Bessie’s reply aloud."
+      ],
+      "callback": "Leah’s front-room address in the blue book (Chapter 34) and Bessie’s letters kept together (Chapter 46).",
+      "hook": "Leah asks Agnes to tell her if Bessie writes again."
+    },
+    {
+      "place": "River stair",
+      "time": "May",
+      "present": [
+        "Leah Vane"
+      ],
+      "events": [
+        "Agnes walks with Leah as Leah requested when the evenings grew long.",
+        "Leah winds her watch at the stair and says the damp air has not brought back her cough."
+      ],
+      "callback": "Leah’s invitation to walk again as the evenings lengthened (Chapter 60) and her recovered health (Chapter 14).",
+      "hook": "Leah suggests they return after the next rent day."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "June",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes brings Holmes a legible address, and he checks its figures with the short pencil.",
+        "Watson remarks that Holmes did not have to make the second journey he once expected; Holmes gives Agnes a courteous nod."
+      ],
+      "callback": "Holmes’s request for a legible address (Chapter 55) and Agnes’s copied address saving him a journey (Chapter 62).",
+      "hook": "Holmes asks her to keep the wrapper until he has finished with it."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "June",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Tench pays Agnes her established higher wage and asks her to enter the amount in her own wage account.",
+        "Agnes checks the closing lock with her spare key; Tench confirms the duplicate remains in the drawer."
+      ],
+      "callback": "Agnes’s higher wage and the two keys (Chapters 48 and 74).",
+      "hook": "Agnes sets aside part of the extra coins for rent."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "July",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes and Mrs. Hudson reread Bessie’s reply on the bench, then return it to the bundle of letters.",
+        "Mrs. Hudson keeps the seat beside them clear of her parcel, recalling Bessie’s old place there."
+      ],
+      "callback": "The station-bench letters and the empty place kept for Bessie (Chapter 56).",
+      "hook": "Agnes offers to keep Bessie’s reply with the other letters."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "August",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the whole service music for Agnes, including the hymn they chose together.",
+        "Agnes notices his page turn is clean this time, and he thanks her for staying through the last piece."
+      ],
+      "callback": "Arthur’s request that Agnes hear the service music (Chapter 59) and their chosen hymn (Chapter 84).",
+      "hook": "Arthur asks Agnes to hear one more rehearsal before autumn."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "September",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane"
+      ],
+      "events": [
+        "Agnes pays her rent, and Mrs. Hudson enters it in the blue book without needing to chase her.",
+        "Leah winds her watch beside her front-room door and tells Agnes it has kept time since the spring."
+      ],
+      "callback": "Agnes’s rent recorded in the blue book (Chapter 57) and Leah’s reliable watch (Chapter 66).",
+      "hook": "Mrs. Hudson says the blue book is square for another month."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "October",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes closes the ledger at the proper hour, careful not to stay late after her recovered illness.",
+        "Tench checks her tally and hands her the everyday spare key for the walk home."
+      ],
+      "callback": "Agnes’s timely return to work after her sore throat (Chapter 69) and the closing key (Chapter 74).",
+      "hook": "Tench says she can leave the ledger ready for him tomorrow."
+    },
+    {
+      "place": "River stair",
+      "time": "October",
+      "present": [
+        "Leah Vane"
+      ],
+      "events": [
+        "Leah and Agnes make the walk Leah requested after their spring visit.",
+        "Leah winds her husband’s watch at the stair and says it is still running without another check at Tench’s."
+      ],
+      "callback": "Leah’s invitation to return after the rent day (Chapter 85) and the watch’s last shop check (Chapter 58).",
+      "hook": "Leah asks Agnes to walk with her again before winter."
+    },
+    {
+      "place": "Diogenes Club",
+      "time": "November",
+      "present": [
+        "Sherlock Holmes",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Holmes taps the button sewn to his cuff while reading Agnes’s address wrapper, then marks a correction with the short pencil.",
+        "Watson reminds him the button has survived another year on the cuff; Holmes says it has no need of further discussion."
+      ],
+      "callback": "Holmes’s button and pencil, both kept in use (Chapters 55 and 72).",
+      "hook": "Holmes asks Watson to bring the corrected wrapper back to Baker Street."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "November",
+      "present": [
+        "Mrs. Hudson",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes places Bessie’s reply with the other letters in the vacant room’s drawer.",
+        "Watson completes his shoulder stretch before lifting the coal scuttle, and Mrs. Hudson puts the nearer scuttle within reach."
+      ],
+      "callback": "The letters in the vacant room’s drawer (Chapter 76) and the nearer scuttle (Chapter 81).",
+      "hook": "Mrs. Hudson says the letters will be ready if Bessie visits."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "November",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the hymn from Agnes’s leaf at the service, and she stays until he has put the music away.",
+        "He walks with her toward Baker Street and says he is glad she chose the tune."
+      ],
+      "callback": "Arthur’s promise to play their chosen hymn (Chapter 78) and the leaf Agnes keeps in the velvet case (Chapter 79).",
+      "hook": "Arthur asks Agnes to hear him practise again next Sunday."
+    },
+    {
+      "place": "Paddington Station",
+      "time": "December",
+      "present": [
+        "Mrs. Hudson"
+      ],
+      "events": [
+        "Agnes and Mrs. Hudson read Bessie’s newest letter, which says her work in Canada continues.",
+        "They add it to the bundle rather than separating it from the earlier letters, then fold the envelope shut."
+      ],
+      "callback": "The bundle of Bessie’s letters and Agnes’s posted reply (Chapters 76 and 82).",
+      "hook": "Agnes says she will keep the whole bundle together at Baker Street."
+    },
+    {
+      "place": "Tench’s pawnbroker’s shop, Holborn",
+      "time": "December",
+      "present": [
+        "Mr. Silas Tench"
+      ],
+      "events": [
+        "Agnes finishes the month’s ledger with an exact tally and locks the shop with her everyday spare key.",
+        "Tench confirms the duplicate is still in his drawer and pays her the established higher wage."
+      ],
+      "callback": "The exact closing ledger and higher wage (Chapters 74 and 88).",
+      "hook": "Agnes counts out her rent before she leaves Holborn."
+    },
+    {
+      "place": "221 Baker Street, lodgings",
+      "time": "December",
+      "present": [
+        "Mrs. Hudson",
+        "Leah Vane",
+        "Dr. Watson"
+      ],
+      "events": [
+        "Agnes pays her rent from her wages, and Mrs. Hudson records it in the blue book beside Leah’s front-room address.",
+        "Leah winds her watch, while Watson stretches his shoulder before lifting the coal scuttle."
+      ],
+      "callback": "Agnes’s rent and Leah’s address in the blue book (Chapter 75), Leah’s watch habit (Chapter 70), and Watson’s stretch (Chapter 57).",
+      "hook": "Mrs. Hudson says the year’s accounts are settled."
+    },
+    {
+      "place": "St. Marylebone Church",
+      "time": "December",
+      "present": [
+        "Mr. Arthur Penrose"
+      ],
+      "events": [
+        "Arthur plays the hymn Agnes chose earlier in the year, and she listens through the final service music.",
+        "They walk together afterward; Agnes tells him she will keep the hymn leaf safe in Leah’s velvet case."
+      ],
+      "callback": "The chosen hymn and Arthur’s request for another Sunday rehearsal (Chapters 84 and 95), and the leaf kept in the velvet case (Chapter 71).",
+      "hook": "Agnes and Arthur agree on their next Sunday walk."
+    }
+  ]
+}

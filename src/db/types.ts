@@ -192,6 +192,23 @@ export interface StoryChapter {
   title: string;
 }
 
+export interface StoryFactEmbedding {
+  embedding: string;
+  fact_id: string;
+  model: string;
+  story_id: string;
+}
+
+export interface StoryGrade {
+  branch: string;
+  created_at: Generated<Timestamp>;
+  grader: string;
+  id: string;
+  number: number;
+  story_id: string;
+  verdict: Json;
+}
+
 export interface StoryOperation {
   actor: string;
   created_at: Generated<Timestamp>;
@@ -262,6 +279,8 @@ export interface DB {
   sample_check: SampleCheck;
   story: Story;
   story_chapter: StoryChapter;
+  story_fact_embedding: StoryFactEmbedding;
+  story_grade: StoryGrade;
   story_operation: StoryOperation;
   story_plan_pool: StoryPlanPool;
   work: Work;

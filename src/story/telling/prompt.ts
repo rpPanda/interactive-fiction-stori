@@ -14,6 +14,8 @@ export interface ChapterContext {
   /** Source paragraphs that show the voice. */
   voicePassages: string[];
   storySoFar: string;
+  /** Facts the story has established, recalled for this chapter. They win over the story so far where the two differ. */
+  memory?: string[];
   brief: Brief;
 }
 
@@ -135,7 +137,16 @@ ${worldMaterial(c)}
 <story_so_far>
 ${data(c.storySoFar)}
 </story_so_far>
-
+${
+  c.memory?.length
+    ? `
+<established_facts>
+${c.memory.map((m) => `- ${data(m)}`).join("\n")}
+</established_facts>
+These facts are the story's record and win over anything else, the story so far included. Stay consistent with them; do not restate them unless the chapter needs them.
+`
+    : ""
+}
 ${briefText(c.brief)}`;
 }
 
@@ -150,7 +161,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  return { id: "telling.chapter", version: 4, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+  return { id: "telling.chapter", version: 5, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {

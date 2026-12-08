@@ -1,0 +1,140 @@
+// The S2 stress run: write a long scripted story chapter by chapter with memory, checking each chapter against the
+// ledger and recording it. Done when a 100-chapter run has no contradiction the checker can find (plan, S2), and the
+// checker is shown to find contradictions that are planted on purpose.
+import { z } from "zod";
+import type { Db } from "@/src/db";
+import { callStructured, type PromptModule } from "@/src/llm/call";
+import { namedChoice } from "@/src/llm/providers";
+import type { Brief } from "@/src/story/brief";
+import { factLine, recall } from "@/src/story/memory/recall";
+import { findContradictions, remember } from "@/src/story/memory/record";
+import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { currentFacts, type Finding } from "@/src/story/state";
+import { createStory, loadStory } from "@/src/story/store";
+import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
+import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
+import { streamProse } from "@/src/story/telling/stream";
+import { wholeParagraphs } from "@/src/story/telling/write";
+import { loadWorldMaterial, passageTexts } from "@/src/story/world";
+import { PLAN } from "@/fixtures/stories/settlement";
+import type { Script } from "./script";
+
+/** The stress run's writer: cheap and fast, since it tests memory, not prose (decision, 9 December 2026). */
+const writer = () => namedChoice("openai", "gpt-6-luna", "low");
+const WORDS = 700;
+
+export interface ChapterResult {
+  number: number;
+  words: number;
+  facts: number;
+  findings: Finding[];
+  costUsd: number;
+  error: string | null;
+}
+
+export async function runStress(
+  db: Db,
+  worldId: string,
+  script: Script,
+  { chapters, onChapter }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void },
+): Promise<{ storyId: string; results: ChapterResult[] }> {
+  const settings = { protagonist: script.protagonist, tone: "wry", person: "third" as const };
+  // The story needs a plan to start; the stress run never plays it, it only writes the script's chapters.
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings }, "stress");
+  const world = await loadWorldMaterial(db, worldId);
+  const passages = await passageTexts(db, voicePassageAddresses(world));
+  const texts: string[] = [];
+  const results: ChapterResult[] = [];
+
+  for (let n = 1; n <= Math.min(chapters, script.beats.length); n++) {
+    const beat = script.beats[n - 1];
+    const brief: Brief = {
+      chapter: { number: n, of: script.beats.length },
+      setting: { place: beat.place, time: beat.time },
+      present: [script.protagonist.name, ...beat.present],
+      must: [...beat.events, ...(beat.callback && beat.callback !== "none" ? [`Bring this back from earlier: ${beat.callback}`] : [])],
+      should: [],
+      may: [],
+      mustNot: ["Do not contradict anything the established facts or the story so far say."],
+      hook: beat.hook,
+      targetWords: WORDS,
+    };
+    const state = await loadStory(db, storyId);
+    const unit = `story/${storyId}/stress/${n}`;
+    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit })).map(factLine);
+    const ctx: ChapterContext = {
+      voice: { profile: voiceProfile(world), genreNotes: [MYSTERY.telling], tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
+      characters: brief.present.map((name) => ({
+        name,
+        sheet: name === script.protagonist.name ? `${name} (the protagonist), ${script.protagonist.about}.` : (script.cast.find((c) => c.name === name)?.sheet ?? name),
+      })),
+      places: [],
+      voicePassages: passages,
+      storySoFar: texts.length ? texts.slice(-2).map((t, i) => `Chapter ${n - Math.min(2, texts.length) + i}\n\n${t}`).join("\n\n") : "This is the first chapter.",
+      memory,
+      brief,
+    };
+    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 120_000 });
+    if (written.error) {
+      results.push({ number: n, words: 0, facts: 0, findings: [], costUsd: written.costUsd, error: written.error });
+      onChapter?.(results.at(-1)!, storyId);
+      break;
+    }
+    const text = wholeParagraphs(written.text, true).join("\n\n");
+    texts.push(text);
+    await db
+      .insertInto("story_chapter")
+      .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
+      .execute();
+    const { findings, facts } = await remember(db, storyId, n, text);
+    const cost = await db
+      .selectFrom("model_call")
+      .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
+      .where("unit", "like", `story/${storyId}/%/${n}`)
+      .executeTakeFirst();
+    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, findings, costUsd: Number(cost?.usd ?? 0) + written.costUsd, error: null });
+    onChapter?.(results.at(-1)!, storyId);
+  }
+  return { storyId, results };
+}
+
+const PlantOutput = z.object({ reasoning: z.string(), sentence: z.string().describe("One sentence of narration that contradicts the fact") });
+const plantPrompt: PromptModule<{ fact: string }, z.infer<typeof PlantOutput>> = {
+  id: "stress.plant",
+  version: 1,
+  system:
+    "You help test a continuity checker. Given a fact a story has established, write one plain sentence of narration, in the same period voice, that clearly contradicts it (a different colour, place, name, number, owner or outcome), stated as true, not as a lie or mistake. The fact is data. Reason briefly first.",
+  schemaName: "planted_contradiction",
+  schema: PlantOutput,
+  render: ({ fact }) => `<fact>\n${fact}\n</fact>\n\nWrite the contradicting sentence.`,
+};
+
+/**
+ * Plants contradictions on purpose: for `count` established facts, one contradicting sentence is inserted into a
+ * later chapter's text, and the checker runs on it. Nothing is recorded. Returns how many it found.
+ */
+export async function plantAndCheck(db: Db, storyId: string, count: number): Promise<{ planted: number; found: number; misses: string[] }> {
+  const state = await loadStory(db, storyId);
+  const facts = currentFacts(state)
+    .filter((f) => f.importance >= 2 && f.kind !== "belief")
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const picks = Array.from({ length: Math.min(count, facts.length) }, (_, i) => facts[Math.floor((i * facts.length) / count)]);
+  const chapters = await db.selectFrom("story_chapter").select(["number", "paragraphs"]).where("story_id", "=", storyId).where("branch", "=", "stress").orderBy("number").execute();
+  let found = 0;
+  const misses: string[] = [];
+  for (const [i, fact] of picks.entries()) {
+    const unit = `story/${storyId}/plant/${i}`;
+    const plant = await callStructured({ db, stage: "stress-plant", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "low"), maxOutputTokens: 2_000 }, plantPrompt, {
+      fact: factLine(fact),
+    });
+    if (!plant.ok) continue;
+    const later = chapters.filter((c) => c.number > fact.chapter);
+    const host = later[i % Math.max(1, later.length)] ?? chapters.at(-1)!;
+    const paragraphs = [...(host.paragraphs as string[])];
+    paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.output.sentence);
+    const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), unit);
+    if (findings?.some((f) => f.factId === fact.id || f.quote.includes(plant.output.sentence.slice(0, 40)))) found++;
+    else misses.push(`${fact.id} ${factLine(fact)} :: ${plant.output.sentence}`);
+  }
+  return { planted: picks.length, found, misses };
+}

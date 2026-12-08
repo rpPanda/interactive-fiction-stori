@@ -67,13 +67,13 @@ export async function streamProse(
           text += part.text;
         } else if (part.type === "error") {
           // Keep reading: the stream may still report usage for what was billed.
-          streamError ??= part.error;
+          streamError ??= part.error ?? "stream error without a reason";
         }
       }
       usage = await Promise.resolve(result.usage).catch(() => undefined);
       // A stream that cannot say how it finished is not trusted as complete.
       finishReason = await Promise.resolve(result.finishReason).catch((e: unknown) => {
-        streamError ??= e;
+        streamError ??= e ?? "finish status unavailable";
         return null;
       });
       if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);

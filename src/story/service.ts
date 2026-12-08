@@ -48,10 +48,16 @@ const COST = {
   prepare: PREPARE_USD,
 };
 
+/**
+ * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but
+ * never reported its usage (a timeout, a dropped connection) is charged this, since it may still have been billed.
+ */
+const UNKNOWN_CALL_USD = 0.2;
+
 async function spentToday(db: Db): Promise<number> {
   const row = await db
     .selectFrom("model_call")
-    .select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd"))
+    .select(sql<string>`coalesce(sum(coalesce(cost_usd, ${UNKNOWN_CALL_USD})), 0)`.as("usd"))
     .where("stage", "in", STAGES)
     .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
     .executeTakeFirstOrThrow();

@@ -58,6 +58,7 @@ async function Editor({ world }: { world: WorldId }) {
   const drafts = await readLookDrafts(world);
   return (
     <LookEditor
+      key={world}
       world={world}
       worldName={WORLDS[world].name}
       sampleSlug={SAMPLE_TITLE[world]}

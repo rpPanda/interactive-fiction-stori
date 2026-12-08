@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorldId } from "@/lib/catalogue";
 import {
   checkLook,
@@ -65,16 +65,46 @@ type Props = {
   canDraft: boolean;
 };
 
-// While a drafted look is previewed it is the draft, so the reading page shows it; the builder's
-// own draft waits in memory and comes back when they go back or leave the page.
-type Preview = { look: Look; own: { stored: unknown; look: Look; isDraft: boolean } };
+// While a drafted look is previewed it is the draft, so the reading page shows it. The builder's
+// own draft is set aside in the browser, shared by the world's editor tabs: going back or leaving
+// the editor puts it back; starting from the drafted look, or any edit, drops it.
+const OWN = "eoo:look-own:";
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+function setAside(world: WorldId): { stored: unknown } | null {
+  try {
+    const raw = window.localStorage.getItem(OWN + world);
+    return raw ? (JSON.parse(raw) as { stored: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
 
-function restore(world: WorldId, own: Preview["own"]) {
+function putAside(world: WorldId, stored: unknown): { stored: unknown } | null {
+  const existing = setAside(world);
+  if (existing) return existing;
+  try {
+    window.localStorage.setItem(OWN + world, JSON.stringify({ stored }));
+  } catch {}
+  return setAside(world);
+}
+
+function dropAside(world: WorldId) {
+  try {
+    window.localStorage.removeItem(OWN + world);
+  } catch {}
+}
+
+function putBack(world: WorldId) {
+  const own = setAside(world);
+  dropAside(world);
+  if (!own) return;
   if (own.stored) saveDraft(world, own.stored);
   else clearDraft(world);
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+type Preview = { look: Look; own: { look: Look; isDraft: boolean } };
 
 export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
@@ -88,16 +118,30 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   const [started, setStarted] = useState<Preview | null>(null);
   // A preview lasts while the draft is still the previewed look; a change from another tab ends it.
   const preview = started && same(stored, started.look) ? started : null;
+  const previewing = useRef(false);
 
   useEffect(() => {
-    if (!preview) return;
-    const leave = () => restore(world, preview.own);
+    previewing.current = Boolean(preview);
+  }, [preview]);
+
+  useEffect(() => {
+    const leave = () => {
+      if (!previewing.current) return;
+      previewing.current = false;
+      putBack(world);
+    };
     window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
-  }, [preview, world]);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [world]);
 
   function show(candidate: Look) {
-    setStarted({ look: candidate, own: preview?.own ?? { stored: stored ?? null, look, isDraft } });
+    const own = putAside(world, stored ?? null);
+    if (!own) return;
+    const ownLook = own.stored ? LookSchema.safeParse(own.stored) : null;
+    setStarted({ look: candidate, own: { look: ownLook?.success ? ownLook.data : published, isDraft: Boolean(ownLook?.success) } });
     setCopied(false);
     saveDraft(world, candidate);
   }
@@ -105,11 +149,12 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   function back() {
     if (!preview) return;
     setStarted(null);
-    restore(world, preview.own);
+    putBack(world);
   }
 
-  /** Keeps the previewed look as the draft. Editing a previewed look does the same. */
+  /** Keeps the draft as it is now. Editing does the same, so a previewed look becomes the draft. */
   function keep() {
+    dropAside(world);
     setStarted(null);
   }
 
@@ -117,6 +162,11 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
     keep();
     setCopied(false);
     saveDraft(world, change(structuredClone(look)));
+  }
+
+  function discard() {
+    keep();
+    clearDraft(world);
   }
 
   async function copy() {
@@ -364,7 +414,7 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
             Copy the look record
           </button>
           {isDraft && !preview ? (
-            <button type="button" className="textlink" onClick={() => clearDraft(world)}>
+            <button type="button" className="textlink" onClick={discard}>
               Discard the draft
             </button>
           ) : null}

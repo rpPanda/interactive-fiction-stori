@@ -8,7 +8,9 @@
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { keepWriting, makeChoice, prepare } from "./play";
-import { freePlans, planAhead, startFromPool } from "./pool";
+import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
+import { PLAN_OUTPUT_CAP } from "./planner";
+import { CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { loadStory } from "./store";
 import type { Settings } from "./state";
 import { storyView, type ReaderStory } from "./view";
@@ -30,13 +32,16 @@ export const LIMITS = {
   /** Stories being written at once in this process. */
   writing: Number(process.env.STORY_WRITING_AT_ONCE ?? 4),
 };
-/** What each kind of paid work may cost at most, reserved before it starts (measured costs are well under these). */
+/**
+ * The most each kind of paid work can cost, from its enforced caps, reserved before it starts. Measured costs are a
+ * fraction of these (a chapter about $0.02, a plan about $0.05).
+ */
 const COST = {
-  /** The current chapter and up to four written ahead, at about $0.02 to $0.04 each. */
-  write: 0.25,
-  /** One plan with its checks and one repair, about $0.10. */
-  plan: 0.15,
-  /** Choice wording and a title. */
+  /** Five chapters (the current one and four ahead), two attempts each, 8k tokens in and CHAPTER_OUTPUT_CAP out on Terra ($1 and $5 per million). */
+  write: 5 * 2 * ((8_000 * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6),
+  /** Two planning requests at PLAN_OUTPUT_CAP, with their spoiler checks. */
+  plan: 2 * ((8_000 * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 0.02,
+  /** Choice wording and a title on Luna, two attempts each. */
   prepare: 0.01,
 };
 
@@ -63,9 +68,13 @@ async function reserve(usd: number): Promise<(() => void) | null> {
     if (spent + b.reserved + usd > LIMITS.dailyUsd) return null;
     b.reserved += usd;
     let released = false;
+    // A release waits its turn like an admission, so no admission reads the spend between a release and the cost it covered.
     return () => {
-      if (!released) b.reserved -= usd;
+      if (released) return;
       released = true;
+      b.queue = b.queue.then(() => {
+        b.reserved -= usd;
+      });
     };
   });
   b.queue = turn.catch(() => undefined);
@@ -96,19 +105,27 @@ async function paid(key: string, usd: number, work: () => Promise<unknown>, slot
 export const writeOn = (storyId: string) =>
   paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
 
-/** Tops a world's pool up, one reserved plan at a time; extra makes room for a reader no free plan fits. */
-export const refillPool = (worldId: string, extra = 0) =>
+/**
+ * Tops a world's pool up to its target, one reserved plan at a time. Given a reader no free plan fits, it also makes
+ * up to two plans until one fits them, whatever the pool holds.
+ */
+export const refillPool = (worldId: string, forReader?: Settings) =>
   paid(`pool/${worldId}`, 0, async () => {
     const db = storyDb();
-    for (let tries = 0; tries < (POOL_TARGET + extra) * 2 && (await freePlans(db, worldId)) < POOL_TARGET + extra; tries++) {
+    const planOne = async () => {
       const release = await reserve(COST.plan);
-      if (!release) return;
+      if (!release) return false;
       try {
         await planAhead(db, worldId);
       } finally {
         release();
       }
+      return true;
+    };
+    if (forReader) {
+      for (let tries = 0; tries < 2 && !(await fitsSomeFreePlan(db, worldId, forReader)); tries++) if (!(await planOne())) return;
     }
+    for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) if (!(await planOne())) return;
   });
 
 /** Runs choice wording and titles with models when the budget allows, and with code's own wording when not. */
@@ -124,6 +141,7 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
 export type Begun =
   | { ok: true; storyId: string; worldId: string }
   | { ok: false; reason: "no-world" | "no-plan" | "busy"; worldId?: string; noneFit?: boolean };
+
 
 /** Starts a story on a plan made ahead; the same begin key always gives the same story. */
 export async function begin(worldName: string, settings: Settings, beginKey: string): Promise<Begun> {

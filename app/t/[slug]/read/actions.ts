@@ -29,9 +29,10 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
   const live = getTitle(parsed.data.slug)?.live;
   if (!live) return { error: "This title is not written live." };
   const { name, about, tone, beginKey } = parsed.data;
-  const begun = await begin(live.world, { protagonist: { name, about }, tone, person: "third" }, beginKey);
+  const settings = { protagonist: { name, about }, tone, person: "third" as const };
+  const begun = await begin(live.world, settings, beginKey);
   if (!begun.ok) {
-    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!, begun.noneFit ? 1 : 0));
+    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!, begun.noneFit ? settings : undefined));
     if (begun.reason === "no-plan") return { waiting: true };
     if (begun.reason === "busy") return { busy: true };
     return { error: "This world is not built yet." };

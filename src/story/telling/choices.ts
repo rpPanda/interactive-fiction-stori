@@ -115,7 +115,7 @@ export async function wordChoices(db: Db, state: StoryState, unit: string, useMo
   const hero = state.settings!.protagonist.name;
   const count = Math.min(MAX_CHOICES, legal.length);
   const result = useModel
-    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL() }, choicesPrompt, {
+    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 4_000 }, choicesPrompt, {
         hero,
         tone: state.settings!.tone,
         count,
@@ -152,6 +152,6 @@ const titlePrompt: PromptModule<{ brief: Brief }, z.infer<typeof TitleOutput>> =
 
 /** A title for the first chapter, which no choice leads to. */
 export async function titleChapter(db: Db, brief: Brief, unit: string): Promise<{ title: string; callIds: string[] }> {
-  const result = await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL() }, titlePrompt, { brief });
+  const result = await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 2_000 }, titlePrompt, { brief });
   return { title: result.ok ? result.output.title.trim() : `Chapter ${brief.chapter.number}`, callIds: result.attemptIds };
 }

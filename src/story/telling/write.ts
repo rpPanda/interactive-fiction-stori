@@ -22,7 +22,8 @@ const HEARTBEAT_MS = 20_000;
 /** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
 const ATTEMPT_MS = 4 * 60_000;
 const ATTEMPTS = 2;
-const MAX_OUTPUT_TOKENS = 16_000;
+/** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
+export const CHAPTER_OUTPUT_CAP = 10_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
 
@@ -152,7 +153,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const result = await streamProse(db, proseModel(), writerPrompt(ctx, undefined, prefix), {
         stage: "story-chapter",
         unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens: CHAPTER_OUTPUT_CAP,
         noRetry: true,
         attempt,
         signal: abort.signal,

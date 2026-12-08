@@ -96,3 +96,12 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
     return { none: "none-fit" as const };
   });
 }
+
+/** Whether some free plan would fit this reader, without taking it. */
+export async function fitsSomeFreePlan(db: Db, worldId: string, settings: Settings): Promise<boolean> {
+  const free = await db.selectFrom("story_plan_pool").select("plan").where("world_id", "=", worldId).where("taken_at", "is", null).execute();
+  return free.some((row) => {
+    const plan = personalise(row.plan, settings.protagonist.name);
+    return plan !== null && validatePlan(plan, settings).length === 0;
+  });
+}

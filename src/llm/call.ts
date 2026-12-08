@@ -26,6 +26,8 @@ export interface CallContext {
   choice?: ModelChoice;
   /** One attempt only, for a caller that keeps its own retry budget across several calls. */
   noRetry?: boolean;
+  /** An output cap, so the call's cost has a ceiling (sent as max_completion_tokens to OpenAI). */
+  maxOutputTokens?: number;
 }
 
 /** callId is the last attempt; attemptIds lists every attempt, failed ones included, for cost reports. */
@@ -91,6 +93,14 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
   return { id, costUsd };
 }
 
+/** OpenAI's reasoning models take max_completion_tokens (passed through provider options), not max_tokens. */
+function capped(choice: ModelChoice, cap: number | undefined) {
+  const providerOptions = providerOptionsFor(choice);
+  if (cap === undefined) return { providerOptions };
+  if (choice.provider !== "openai") return { providerOptions, maxOutputTokens: cap };
+  return { providerOptions: { ...providerOptions, openai: { ...(providerOptions?.openai ?? {}), max_completion_tokens: cap } } };
+}
+
 export function providerOptionsFor(choice: ModelChoice) {
   return choice.reasoningEffort ? { [choice.provider]: { reasoningEffort: choice.reasoningEffort } } : undefined;
 }
@@ -131,7 +141,7 @@ export async function callStructured<I, O>(
         system: request.system,
         prompt: request.prompt,
         output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
-        providerOptions: providerOptionsFor(choice),
+        ...capped(choice, ctx.maxOutputTokens),
         maxRetries: 0,
         // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },

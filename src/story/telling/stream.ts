@@ -4,6 +4,12 @@ import { providerOptionsFor, recordCall } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { PromptText } from "./prompt";
 
+function withOutputCap(choice: ModelChoice, cap: number) {
+  const base = providerOptionsFor(choice) ?? {};
+  if (choice.provider !== "openai") return base;
+  return { ...base, openai: { ...(base.openai ?? {}), max_completion_tokens: cap } };
+}
+
 /** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
 export interface StreamedCall {
   callIds: string[];
@@ -67,9 +73,10 @@ export async function streamProse(
         model: choice.languageModel,
         system: prompt.system,
         prompt: prompt.prompt,
-        // OpenAI's reasoning models reject the max_tokens the compatible adapter sends; they stop on their own.
+        // OpenAI's reasoning models reject the max_tokens the compatible adapter sends; they take max_completion_tokens,
+        // which the adapter passes through from provider options. Either way every call has a cap, so its cost has one.
         maxOutputTokens: choice.provider === "openai" ? undefined : meta.maxOutputTokens,
-        providerOptions: providerOptionsFor(choice),
+        providerOptions: withOutputCap(choice, meta.maxOutputTokens),
         maxRetries: 0,
         abortSignal: meta.signal,
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },

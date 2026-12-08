@@ -41,6 +41,7 @@ export async function streamProse(
     firstTextMs: null,
     error: null,
   };
+  const firstStarted = performance.now();
   for (const attempt of [1, 2]) {
     const started = performance.now();
     let firstTextMs: number | null = null;
@@ -59,17 +60,20 @@ export async function streamProse(
         maxRetries: 0,
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
       });
+      let streamError: unknown;
       for await (const part of result.fullStream) {
         if (part.type === "text-delta") {
           if (firstTextMs === null && part.text.trim()) firstTextMs = Math.round(performance.now() - started);
           text += part.text;
         } else if (part.type === "error") {
-          throw part.error;
+          // Keep reading: the stream may still report usage for what was billed.
+          streamError ??= part.error;
         }
       }
-      usage = await result.usage;
-      finishReason = await result.finishReason;
-      if (finishReason === "length") error = "truncated: finish reason length";
+      usage = await Promise.resolve(result.usage).catch(() => undefined);
+      finishReason = await Promise.resolve(result.finishReason).catch(() => null);
+      if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);
+      else if (finishReason === "length") error = "truncated: finish reason length";
       else if (!text.trim()) error = "empty output";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -97,8 +101,9 @@ export async function streamProse(
     total.outputTokens += usage?.outputTokens ?? 0;
     total.reasoningTokens += usage?.outputTokenDetails.reasoningTokens ?? 0;
     total.costUsd += costUsd ?? 0;
-    total.firstTextMs = firstTextMs === null ? null : total.latencyMs + firstTextMs;
-    total.latencyMs += latencyMs;
+    // Measured from the first attempt's start, so a retry's whole wait counts, logging included.
+    total.firstTextMs = firstTextMs === null ? null : Math.round(started - firstStarted) + firstTextMs;
+    total.latencyMs = Math.round(started - firstStarted) + latencyMs;
     total.text = text.trim();
     total.error = error;
     if (!error) return total;

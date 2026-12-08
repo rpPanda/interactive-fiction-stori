@@ -164,6 +164,10 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
   const scenes = SCENES.filter((s) => !options.sceneIds || options.sceneIds.includes(s.id));
   const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
+  for (const [name, value] of [["samples", options.samples], ["concurrency", options.concurrency]] as const) {
+    if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a whole number of at least 1`);
+  }
+  if (!(options.capUsd > 0)) throw new Error("cap must be more than 0");
   if (writers.length * options.samples > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
   const contexts = new Map(await Promise.all(scenes.map(async (s) => [s.id, await sceneContext(db, s)] as const)));
   const run: BenchRun = {

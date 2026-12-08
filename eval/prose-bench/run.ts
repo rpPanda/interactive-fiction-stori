@@ -50,6 +50,12 @@ export const WRITERS: { id: string; label: string; description: string; write: W
     },
   },
   {
+    id: "terra-medium",
+    label: "Terra, medium reasoning",
+    description: "gpt-6.1-terra at medium reasoning effort, one call",
+    write: async (ctx, unit, db) => [await step(db, unit, "write", namedChoice("openai", "gpt-6.1-terra", "medium"), writerPrompt(ctx))],
+  },
+  {
     id: "sonnet",
     label: "Sonnet 5.5 (reference)",
     description: "claude-sonnet-5-5 at low reasoning effort, one call",
@@ -157,30 +163,40 @@ export interface BenchOptions {
   onProgress?: (done: number, total: number, spentUsd: number, output: BenchOutput) => void;
   /** Called with the run so far after every chapter, so a crash loses nothing already paid for. */
   onSave?: (run: BenchRun) => Promise<void>;
+  /**
+   * Add writers to an earlier run instead of starting fresh: its chapters are kept and its briefs reused, so every writer
+   * answers the same brief. The result is a new run, so marks made on the old one do not land on reshuffled letters.
+   */
+  base?: BenchRun;
 }
 
 /** Writes every scene with every writer, `samples` times each. Each sample is a fresh, independent call. */
 export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun> {
-  const scenes = SCENES.filter((s) => !options.sceneIds || options.sceneIds.includes(s.id));
+  const base = options.base;
+  const scenes = SCENES.filter((s) => (base ? base.scenes.some((b) => b.id === s.id) : !options.sceneIds || options.sceneIds.includes(s.id))).map(
+    (s) => ({ ...s, brief: base?.scenes.find((b) => b.id === s.id)?.brief ?? s.brief }),
+  );
   const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
+  if (base && writers.some((w) => base.writers.some((b) => b.id === w.id))) throw new Error("A writer is already in the base run");
   for (const [name, value] of [["samples", options.samples], ["concurrency", options.concurrency]] as const) {
     if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a whole number of at least 1`);
   }
   if (!(options.capUsd > 0)) throw new Error("cap must be more than 0");
-  if (writers.length * options.samples > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
+  const perScene = writers.length * options.samples + (base ? base.outputs.length / base.scenes.length : 0);
+  if (perScene > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
   const contexts = new Map(await Promise.all(scenes.map(async (s) => [s.id, await sceneContext(db, s)] as const)));
   const run: BenchRun = {
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     world: WORLD_NAME,
-    scenes: scenes.map((s) => ({ id: s.id, title: s.title, tests: s.tests, tone: s.tone, narration: s.narration, brief: s.brief })),
-    writers: writers.map(({ id, label, description }) => ({ id, label, description })),
-    outputs: [],
-    totalCostUsd: 0,
+    scenes: base?.scenes ?? scenes.map((s) => ({ id: s.id, title: s.title, tests: s.tests, tone: s.tone, narration: s.narration, brief: s.brief })),
+    writers: [...(base?.writers ?? []), ...writers.map(({ id, label, description }) => ({ id, label, description }))],
+    outputs: structuredClone(base?.outputs ?? []),
+    totalCostUsd: base?.totalCostUsd ?? 0,
     complete: false,
   };
-  const order = (o: BenchOutput) => [scenes.findIndex((s) => s.id === o.sceneId), writers.findIndex((w) => w.id === o.writerId), o.sample];
+  const order = (o: BenchOutput) => [run.scenes.findIndex((s) => s.id === o.sceneId), run.writers.findIndex((w) => w.id === o.writerId), o.sample];
   const byOrder = (a: BenchOutput, b: BenchOutput) => {
     const [x, y] = [order(a), order(b)];
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
@@ -190,9 +206,11 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
     writers.flatMap((writer) => Array.from({ length: options.samples }, (_, i) => ({ scene, writer, sample: i + 1 }))),
   );
   let next = 0;
+  let spent = 0;
+  let done = 0;
   let saving = Promise.resolve();
   const worker = async () => {
-    while (next < jobs.length && run.totalCostUsd < options.capUsd) {
+    while (next < jobs.length && spent < options.capUsd) {
       const { scene, writer, sample } = jobs[next++];
       const unit = `bench/${run.id}/${scene.id}/${writer.id}/${sample}`;
       let output: BenchOutput;
@@ -202,10 +220,11 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
         const error = e instanceof Error ? e.message : String(e);
         output = { sceneId: scene.id, writerId: writer.id, sample, text: null, words: 0, stockPhrases: 0, costUsd: 0, latencyMs: 0, firstWordsMs: null, calls: [], error };
       }
+      spent += output.costUsd;
       run.totalCostUsd += output.costUsd;
       run.outputs.push(output);
       run.outputs.sort(byOrder);
-      options.onProgress?.(run.outputs.length, jobs.length, run.totalCostUsd, output);
+      options.onProgress?.(++done, jobs.length, spent, output);
       if (options.onSave) {
         const snapshot = structuredClone(run);
         saving = saving.then(() => options.onSave!(snapshot));

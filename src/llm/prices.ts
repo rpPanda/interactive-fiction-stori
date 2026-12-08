@@ -22,6 +22,14 @@ const PRICES: Record<string, Price> = {
     long: { input: 0.5, cachedInput: 0.05, cacheWrite: 0.625, output: 2.5 },
   },
   "claude-sonnet-5-5": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },
+  "gpt-6.1-terra": {
+    input: 1,
+    cachedInput: 0.05,
+    cacheWrite: 1.25,
+    output: 5,
+    longContextFrom: 272_000,
+    long: { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 7.5 },
+  },
   "gpt-6-luna": {
     input: 0.1,
     cachedInput: 0.01,

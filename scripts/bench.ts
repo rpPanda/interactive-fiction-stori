@@ -1,11 +1,13 @@
 // The prose bench: every test scene written by every candidate writer, saved for blind reading at /bench.
 // npm run bench -- [--samples 2] [--scenes client,roylott] [--writers luna-high,sonnet] [--cap 3] [--show client]
-import { mkdir, rename, writeFile } from "node:fs/promises";
+//   [--extend eval/prose-bench/runs/<run>.json]  adds the chosen writers to an earlier run, as a new run
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { runBench, sceneContext } from "@/eval/prose-bench/run";
 import { SCENES } from "@/eval/prose-bench/fixtures";
 import { writerPrompt } from "@/src/story/telling/prompt";
+import type { BenchRun } from "@/src/story/bench";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
@@ -17,6 +19,7 @@ async function main() {
       cap: { type: "string", default: "3" },
       concurrency: { type: "string", default: "4" },
       show: { type: "string" },
+      extend: { type: "string" },
     },
   });
   const stopTelemetry = startTelemetry("edition-of-one-bench");
@@ -31,6 +34,7 @@ async function main() {
       return;
     }
     await mkdir("eval/prose-bench/runs", { recursive: true });
+    const base = values.extend ? (JSON.parse(await readFile(values.extend, "utf8")) as BenchRun) : undefined;
     let file = "";
     const run = await runBench(db, {
       samples: Number(values.samples),
@@ -38,6 +42,7 @@ async function main() {
       writerIds: values.writers?.split(","),
       capUsd: Number(values.cap),
       concurrency: Number(values.concurrency),
+      base,
       onProgress: (done, total, spent, o) =>
         console.log(
           `${String(done).padStart(3)}/${total}  ${o.sceneId}/${o.writerId}/${o.sample}  ${o.error ?? `${o.words} words`}  $${o.costUsd.toFixed(4)}  ${(o.latencyMs / 1000).toFixed(1)}s  (spent $${spent.toFixed(3)})`,

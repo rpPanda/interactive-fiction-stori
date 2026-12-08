@@ -125,17 +125,18 @@ describe("plan pool", () => {
     expect(await freePlans(db, worldId)).toBe(1);
 
     const clash = { ...SETTINGS, protagonist: { name: "Ned Kettle", about: "" } };
-    expect(await startFromPool(db, worldId, clash, randomUUID())).toBeNull();
+    expect(await startFromPool(db, worldId, clash, randomUUID())).toEqual({ none: "none-fit" });
 
     const reader = { ...SETTINGS, protagonist: { name: "Ada Quill", about: "a typist" } };
     const key = randomUUID();
-    const first = (await startFromPool(db, worldId, reader, key))!;
+    const first = (await startFromPool(db, worldId, reader, key)) as { storyId: string; fresh: boolean };
     expect(first.fresh).toBe(true);
     const plan = (await loadStory(db, first.storyId)).plan!;
     expect(JSON.stringify(plan)).toContain("Ada Quill");
     expect(JSON.stringify(plan)).not.toContain(PROTAGONIST);
     expect(await startFromPool(db, worldId, reader, key)).toEqual({ storyId: first.storyId, fresh: false });
-    expect(await startFromPool(db, worldId, reader, randomUUID())).toBeNull();
+    expect(await startFromPool(db, worldId, reader, randomUUID())).toEqual({ none: "empty" });
+    expect(await startFromPool(db, worldId, reader, randomUUID(), 1)).toEqual({ none: "busy" });
     expect(await freePlans(db, worldId)).toBe(0);
   });
 });

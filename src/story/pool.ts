@@ -51,16 +51,25 @@ export async function fillPool(db: Db, worldId: string, target: number, allowed:
   return made;
 }
 
-export type Started = { storyId: string; fresh: boolean } | null;
+export type Started = { storyId: string; fresh: boolean } | { none: "empty" | "none-fit" | "busy" };
 
 /**
  * Starts a story for a reader on a free plan, all in one transaction: the plan is claimed, the story created and the
- * two linked, or nothing happens. The same begin key always gives the same story. Null when no free plan fits.
+ * two linked, or nothing happens. The same begin key always gives the same story. Otherwise says why not: the pool is
+ * empty, no free plan fits this reader, or the hourly limit on begins is reached.
  */
-export async function startFromPool(db: Db, worldId: string, settings: Settings, beginKey: string): Promise<Started> {
+export async function startFromPool(db: Db, worldId: string, settings: Settings, beginKey: string, beginsPerHour = Infinity): Promise<Started> {
   return db.transaction().execute(async (trx) => {
+    // Begins go one at a time, so the hourly limit below holds under concurrent requests.
+    await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     const before = await trx.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
     if (before?.story_id) return { storyId: before.story_id, fresh: false };
+    const lastHour = await trx
+      .selectFrom("story_plan_pool")
+      .select((eb) => eb.fn.countAll<string>().as("n"))
+      .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
+      .executeTakeFirstOrThrow();
+    if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
     const tried: string[] = [];
     for (let i = 0; i < 5; i++) {
       // One candidate at a time, so other readers can take the rest meanwhile.
@@ -75,7 +84,7 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
         .skipLocked()
         .limit(1)
         .executeTakeFirst();
-      if (!row) return null;
+      if (!row) return { none: tried.length ? ("none-fit" as const) : ("empty" as const) };
       tried.push(row.id);
       const plan = personalise(row.plan, settings.protagonist.name);
       // A plan that does not fit this reader (a cast member already has their name) is left for another reader.
@@ -84,6 +93,6 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
       await trx.updateTable("story_plan_pool").set({ taken_at: sql`now()`, story_id: storyId, begin_key: beginKey }).where("id", "=", row.id).execute();
       return { storyId, fresh: true };
     }
-    return null;
+    return { none: "none-fit" as const };
   });
 }

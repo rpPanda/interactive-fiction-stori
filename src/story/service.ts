@@ -8,15 +8,16 @@
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { keepWriting, makeChoice, prepare } from "./play";
-import { fillPool, startFromPool } from "./pool";
+import { freePlans, planAhead, startFromPool } from "./pool";
 import { loadStory } from "./store";
 import type { Settings } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
-const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string> };
+const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
 export const storyDb = () => (globalForDb.storyDb ??= createDb());
 /** Work already running in this process, so a poll does not start the same writing twice. */
 const running = () => (globalForDb.storyWork ??= new Set());
+const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.resolve() });
 
 /** Free plans kept ready per world. */
 const POOL_TARGET = 2;
@@ -29,6 +30,15 @@ export const LIMITS = {
   /** Stories being written at once in this process. */
   writing: Number(process.env.STORY_WRITING_AT_ONCE ?? 4),
 };
+/** What each kind of paid work may cost at most, reserved before it starts (measured costs are well under these). */
+const COST = {
+  /** The current chapter and up to four written ahead, at about $0.02 to $0.04 each. */
+  write: 0.25,
+  /** One plan with its checks and one repair, about $0.10. */
+  plan: 0.15,
+  /** Choice wording and a title. */
+  prepare: 0.01,
+};
 
 async function spentToday(db: Db): Promise<number> {
   const row = await db
@@ -40,16 +50,42 @@ async function spentToday(db: Db): Promise<number> {
   return Number(row.usd);
 }
 
-/** Whether paid work may start now. */
-export async function withinBudget(): Promise<boolean> {
-  return (await spentToday(storyDb())) < LIMITS.dailyUsd;
+/**
+ * Reserves the most a piece of paid work may cost, against the day's limit, before it starts. Reservations are made
+ * one at a time, so concurrent work cannot all pass the check. Returns a release to call when the work has ended (its
+ * real cost is then in model_call), or null when the limit would be passed. In-process: one server in S1; several
+ * servers need the reservation in the database (S4).
+ */
+async function reserve(usd: number): Promise<(() => void) | null> {
+  const b = budget();
+  const turn = b.queue.then(async () => {
+    const spent = await spentToday(storyDb());
+    if (spent + b.reserved + usd > LIMITS.dailyUsd) return null;
+    b.reserved += usd;
+    let released = false;
+    return () => {
+      if (!released) b.reserved -= usd;
+      released = true;
+    };
+  });
+  b.queue = turn.catch(() => undefined);
+  return turn;
 }
 
-async function once(key: string, work: () => Promise<unknown>) {
-  if (running().has(key)) return;
+const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).length;
+
+/** Runs paid work under a slot (taken before any await, so the count holds) and a budget reservation. */
+async function paid(key: string, usd: number, work: () => Promise<unknown>, slotFree = () => true) {
+  if (running().has(key) || !slotFree()) return;
   running().add(key);
   try {
-    await work();
+    const release = await reserve(usd);
+    if (!release) return;
+    try {
+      await work();
+    } finally {
+      release();
+    }
   } catch (e) {
     console.error(`story work ${key} failed`, e);
   } finally {
@@ -57,42 +93,58 @@ async function once(key: string, work: () => Promise<unknown>) {
   }
 }
 
-const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).length;
+export const writeOn = (storyId: string) =>
+  paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
 
-export const refillPool = (worldId: string) => once(`pool/${worldId}`, () => fillPool(storyDb(), worldId, POOL_TARGET, withinBudget));
-export async function writeOn(storyId: string) {
-  if (running().has(`write/${storyId}`) || writingNow() >= LIMITS.writing || !(await withinBudget())) return;
-  await once(`write/${storyId}`, () => keepWriting(storyDb(), storyId));
+/** Tops a world's pool up, one reserved plan at a time; extra makes room for a reader no free plan fits. */
+export const refillPool = (worldId: string, extra = 0) =>
+  paid(`pool/${worldId}`, 0, async () => {
+    const db = storyDb();
+    for (let tries = 0; tries < (POOL_TARGET + extra) * 2 && (await freePlans(db, worldId)) < POOL_TARGET + extra; tries++) {
+      const release = await reserve(COST.plan);
+      if (!release) return;
+      try {
+        await planAhead(db, worldId);
+      } finally {
+        release();
+      }
+    }
+  });
+
+/** Runs choice wording and titles with models when the budget allows, and with code's own wording when not. */
+async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
+  const release = await reserve(COST.prepare);
+  try {
+    return await work(Boolean(release));
+  } finally {
+    release?.();
+  }
 }
 
-export type Begun = { ok: true; storyId: string; worldId: string } | { ok: false; reason: "no-world" | "no-plan" | "busy"; worldId?: string };
+export type Begun =
+  | { ok: true; storyId: string; worldId: string }
+  | { ok: false; reason: "no-world" | "no-plan" | "busy"; worldId?: string; noneFit?: boolean };
 
 /** Starts a story on a plan made ahead; the same begin key always gives the same story. */
 export async function begin(worldName: string, settings: Settings, beginKey: string): Promise<Begun> {
   const db = storyDb();
   const world = await db.selectFrom("world").select("id").where("name", "=", worldName).where("archived_at", "is", null).executeTakeFirst();
   if (!world) return { ok: false, reason: "no-world" };
-  const known = await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
-  if (known?.story_id) return { ok: true, storyId: known.story_id, worldId: world.id };
-
-  const begunLastHour = await db
-    .selectFrom("story_plan_pool")
-    .select((eb) => eb.fn.countAll<string>().as("n"))
-    .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
-    .executeTakeFirstOrThrow();
-  if (Number(begunLastHour.n) >= LIMITS.beginsPerHour || !(await withinBudget())) return { ok: false, reason: "busy", worldId: world.id };
 
   let started;
   try {
-    started = await startFromPool(db, world.id, settings, beginKey);
+    started = await startFromPool(db, world.id, settings, beginKey, LIMITS.beginsPerHour);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
     if (raced?.story_id) return { ok: true, storyId: raced.story_id, worldId: world.id };
     throw e;
   }
-  if (!started) return { ok: false, reason: "no-plan", worldId: world.id };
-  await prepare(db, started.storyId);
+  if ("none" in started) {
+    if (started.none === "busy") return { ok: false, reason: "busy", worldId: world.id };
+    return { ok: false, reason: "no-plan", worldId: world.id, noneFit: started.none === "none-fit" };
+  }
+  await preparing((models) => prepare(db, started.storyId, { models }));
   return { ok: true, storyId: started.storyId, worldId: world.id };
 }
 
@@ -109,6 +161,8 @@ export async function needsWriting(storyId: string): Promise<boolean> {
     .where("number", ">=", state.chapter)
     .execute();
   const have = new Map(rows.map((r) => [`${r.number}/${r.branch}`, r]));
+  // A chapter that is not the last needs its offer: a failed preparation after a choice leaves it to be made again.
+  if (!state.ending && !state.offered[state.chapter]) return true;
   return wanted.some((k) => {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
@@ -133,7 +187,7 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     .where("error", "is not", null)
     .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
     .executeTakeFirstOrThrow();
-  if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2 || !(await withinBudget())) return false;
+  if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2 || (await spentToday(db)) >= LIMITS.dailyUsd) return false;
   const cleared = await db
     .updateTable("story_chapter")
     .set({ error: null })
@@ -151,6 +205,6 @@ export async function read(storyId: string): Promise<ReaderStory | null> {
 }
 
 export async function choose(storyId: string, action: string): Promise<ReaderStory | null> {
-  await makeChoice(storyDb(), storyId, action);
+  await preparing((models) => makeChoice(storyDb(), storyId, action, { models }));
   return storyView(storyDb(), storyId);
 }

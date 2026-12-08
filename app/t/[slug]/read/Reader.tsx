@@ -495,10 +495,14 @@ function Book({
       setRefresh((n) => n + 1);
       return;
     }
+    // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
+    const now = readEdition(t.slug);
+    if (now?.storyId !== storyId) return;
     setLiveNote(null);
-    const chosen = result.story.chapters[ci]?.chosen;
-    const made = [...progress.made.slice(0, ci), id];
     setLiveRead({ storyId, view: result.story });
+    const chosen = result.story.chapters[ci]?.chosen;
+    const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
+    if (made.length <= readProgress(now).made.length) return;
     saveEdition(t.slug, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
     setAsked(null);
     if (chosen) setNote({ chapter: made.length, text: chosen.changed, leaving: false });

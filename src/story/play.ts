@@ -21,7 +21,8 @@ async function planChapter(db: Db, storyId: string, number: number, branch: stri
 }
 
 /** Makes whatever the story needs next and does not have yet: the current chapter's row, the offer after it, and the chapter behind each offered choice. */
-export async function prepare(db: Db, storyId: string): Promise<StoryState> {
+/** models: false makes everything without a model call (code's own choices and titles), for when the budget is spent. */
+export async function prepare(db: Db, storyId: string, { models = true }: { models?: boolean } = {}): Promise<StoryState> {
   let state = await loadStory(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
   const rows = await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute();
@@ -31,12 +32,16 @@ export async function prepare(db: Db, storyId: string): Promise<StoryState> {
     // offered; if a crash lost that, it takes the title logged with the offer, and its brief never goes to a model here.
     const offeredTitle = state.offered[state.chapter - 1]?.find((c) => c.action === branch)?.title;
     const title =
-      state.chapter === 1 ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`)).title : (offeredTitle ?? `Chapter ${state.chapter}`);
+      state.chapter === 1
+        ? models
+          ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`)).title
+          : "Chapter one"
+        : (offeredTitle ?? `Chapter ${state.chapter}`);
     await planChapter(db, storyId, state.chapter, branch, state, title);
   }
   if (state.ending) return state;
   if (!state.offered[state.chapter]) {
-    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`);
+    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`, models);
     try {
       state = await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: state.chapter, choices }], "director");
     } catch (e) {
@@ -61,7 +66,7 @@ export async function startStory(db: Db, worldId: string, plan: StoryPlan, setti
 }
 
 /** The reader's choice after the current chapter, accepted only once that chapter is wholly written. */
-export async function makeChoice(db: Db, storyId: string, action: string): Promise<StoryState> {
+export async function makeChoice(db: Db, storyId: string, action: string, opts: { models?: boolean } = {}): Promise<StoryState> {
   const before = await loadStory(db, storyId);
   await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: before.chapter, action }], "reader", async (trx, state) => {
     const branch = state.chosen.at(-1)?.action ?? "";
@@ -74,7 +79,7 @@ export async function makeChoice(db: Db, storyId: string, action: string): Promi
       .executeTakeFirst();
     if (!current?.complete) throw new StoryOperationRejected(`chapter ${state.chapter} is not written yet`);
   });
-  return prepare(db, storyId);
+  return prepare(db, storyId, opts);
 }
 
 /**

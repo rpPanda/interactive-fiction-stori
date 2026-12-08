@@ -110,17 +110,19 @@ export function fallbackPick(state: StoryState): Action[] {
 }
 
 /** Words the choices after the current chapter. One model call (with its retry); the plan's wording if it fails. */
-export async function wordChoices(db: Db, state: StoryState, unit: string): Promise<{ choices: WordedChoice[]; callIds: string[] }> {
+export async function wordChoices(db: Db, state: StoryState, unit: string, useModel = true): Promise<{ choices: WordedChoice[]; callIds: string[] }> {
   const legal = legalActions(state);
   const hero = state.settings!.protagonist.name;
   const count = Math.min(MAX_CHOICES, legal.length);
-  const result = await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL() }, choicesPrompt, {
-    hero,
-    tone: state.settings!.tone,
-    count,
-    actions: legal,
-  });
-  if (result.ok) {
+  const result = useModel
+    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL() }, choicesPrompt, {
+        hero,
+        tone: state.settings!.tone,
+        count,
+        actions: legal,
+      })
+    : null;
+  if (result?.ok) {
     const worded = result.output.choices.map((c) => ({ ...c }));
     // The whole offer is checked as it will be logged: wording within its limits, actions legal and fair.
     if (!offerProblem(state, worded)) return { choices: worded, callIds: result.attemptIds };
@@ -133,7 +135,7 @@ export async function wordChoices(db: Db, state: StoryState, unit: string): Prom
     changed: clip(a.risk, 300),
     title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
   }));
-  return { choices, callIds: result.attemptIds };
+  return { choices, callIds: result?.attemptIds ?? [] };
 }
 
 const TitleOutput = z.object({ reasoning: z.string(), title: z.string().describe("Two to five words") });

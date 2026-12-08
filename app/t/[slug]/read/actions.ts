@@ -31,7 +31,7 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
   const { name, about, tone, beginKey } = parsed.data;
   const begun = await begin(live.world, { protagonist: { name, about }, tone, person: "third" }, beginKey);
   if (!begun.ok) {
-    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!));
+    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!, begun.noneFit ? 1 : 0));
     if (begun.reason === "no-plan") return { waiting: true };
     if (begun.reason === "busy") return { busy: true };
     return { error: "This world is not built yet." };

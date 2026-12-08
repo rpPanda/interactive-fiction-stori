@@ -1,0 +1,54 @@
+// The director: turns the plan and the state into the brief for a chapter. Pure code in S1.
+// Fixed secrets (culprit, motive, means, what clues mean) reach the brief only in the final chapter.
+import type { Brief } from "./brief";
+import type { StoryPlan } from "./plan";
+import type { StoryState } from "./state";
+
+const WORDS = { chapter: 1200, final: 1400 };
+
+const names = (plan: StoryPlan, keys: string[]) => keys.map((k) => plan.cast.find((c) => c.key === k)?.name ?? k);
+
+/** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. */
+export function briefFor(state: StoryState): Brief {
+  const { plan, settings } = state;
+  if (!plan || !settings) throw new Error("the story has not started");
+  const number = state.chapter;
+  const final = state.ending !== null;
+  const act = plan.acts[final ? 2 : number - 1];
+  const last = state.chosen.at(-1);
+  const action = last ? plan.actions.find((a) => a.key === last.action) : undefined;
+  const earlier = state.chosen.slice(0, -1).map((c) => plan.actions.find((a) => a.key === c.action)!);
+  const hero = settings.protagonist.name;
+
+  const newClues = action ? plan.clues.filter((c) => action.effects.clues.includes(c.key)) : [];
+  const knownClues = plan.clues.filter((c) => state.clues.includes(c.key) && !newClues.includes(c));
+  const present = [...new Set([...act.present, ...(action?.present ?? [])])];
+
+  const must = [
+    ...(action ? [action.outcome] : []),
+    ...newClues.map((c) => `${hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: ${c.text}`),
+    ...act.beats,
+  ];
+  const mustNot = [...act.mustNot];
+  if (final) {
+    const ending = plan.endings[state.ending!];
+    must.unshift(ending);
+    must.push(`The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`);
+    must.push(`Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them.`);
+  } else {
+    mustNot.push("Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.");
+    mustNot.push("Do not resolve the central question.");
+  }
+
+  return {
+    chapter: { number, of: final ? number : plan.acts.length },
+    setting: { place: action?.place ?? act.place, time: act.time },
+    present: [hero, ...names(plan, present)],
+    must,
+    should: earlier.map((a) => `A callback to what ${hero} chose earlier: ${a.label}`),
+    may: knownClues.map((c) => `${hero} may recall: ${c.text}`),
+    mustNot,
+    hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
+    targetWords: final ? WORDS.final : WORDS.chapter,
+  };
+}

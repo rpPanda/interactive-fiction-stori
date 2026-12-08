@@ -163,7 +163,9 @@ function Book({
   const [journalOpen, setJournalOpen] = useState(false);
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
-  const [askedFrom, setAskedFrom] = useState<number | null>(null); // Continue pressed past this point
+  // Continue pressed past this point, in this chapter of this edition; a reload or another
+  // tab's turn simply drops it, and the reader presses Continue again.
+  const [asked, setAsked] = useState<{ path: string; from: number } | null>(null);
   const [note, setNote] = useState<Note | null>(() => {
     if (!story || sample !== "turn") return null;
     const chosen = compile(story, local.made).chapters.at(-2)?.chosen;
@@ -193,6 +195,8 @@ function Book({
   const progress: Progress = persist
     ? { ...readProgress(edition), turnAt: edition?.turnAt, arrivedAt: edition?.arrivedAt }
     : local;
+  // The edition and choice path this page is showing; writes and requests are made against it.
+  const basis = `${number ?? ""}|${progress.made.join(">")}`;
   const view: StoryView | null = story ? compile(story, progress.made) : null;
   const ci = view ? view.chapters.length - 1 : 0;
   const current = view?.chapters[ci] ?? null;
@@ -218,6 +222,7 @@ function Book({
   // after a point. A new chapter asks for its first passage. The answer is the first passage
   // to close after that point, never a single paragraph of one still being written.
   const revealed = Math.min(progress.beat, set);
+  const askedFrom = asked && asked.path === basis ? asked.from : null;
   const askedAfter = askedFrom ?? (progress.beat === 0 ? 0 : null);
   const answer = askedAfter === null ? undefined : ends.find((e) => e > askedAfter);
   const shown = showAll ? set : Math.max(revealed, answer ?? 0);
@@ -258,7 +263,6 @@ function Book({
 
   // A write is made against the choices this page was showing. If another tab has moved the
   // story on since, the write is dropped and this page follows the other tab instead.
-  const basis = `${number ?? ""}|${progress.made.join(">")}`;
   function apply(patch: Partial<Progress> & { chapter?: number }) {
     if (!persist) {
       setLocal((p) => ({ ...p, ...patch }));
@@ -383,10 +387,10 @@ function Book({
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
-      setAskedFrom(null);
+      setAsked(null);
       apply({ beat: next });
     } else {
-      setAskedFrom(shown); // wait for the next passage to close
+      setAsked({ path: basis, from: shown }); // wait for the next passage to close
     }
   }
 
@@ -402,7 +406,7 @@ function Book({
     // chapter arrived; usually it is ready, and only a quick reader meets the wait.
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
     setNow(at);
-    setAskedFrom(null);
+    setAsked(null);
     setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;

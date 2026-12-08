@@ -149,6 +149,30 @@ export interface Proposal {
   world_id: string;
 }
 
+export interface RelationshipInteraction {
+  block_id: string | null;
+  certainty: string;
+  division_id: string;
+  from_id: string;
+  id: string;
+  passages: string[];
+  quote: string;
+  standings: Json;
+  summary: string;
+  toward_id: string;
+  world_id: string;
+}
+
+export interface SampleCheck {
+  checked_at: Generated<Timestamp>;
+  holds: boolean;
+  item_id: string;
+  item_kind: string;
+  note: string | null;
+  snapshot: Json;
+  world_id: string;
+}
+
 export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
@@ -224,6 +248,8 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  relationship_interaction: RelationshipInteraction;
+  sample_check: SampleCheck;
   story: Story;
   story_chapter: StoryChapter;
   story_operation: StoryOperation;

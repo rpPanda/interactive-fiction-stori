@@ -92,7 +92,7 @@ const titles: Title[] = [
       { name: "Inspector Lestrade", part: "Scotland Yard, and already certain" },
       { name: "Abel Pryor", part: "clerk at the gas office", invented: true },
     ],
-    length: "novel",
+    length: "short",
     rating: "12+: a death, menace, no gore",
     defaults: { tone: "tense", canon: "depart" },
     suggestion: {

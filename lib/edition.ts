@@ -15,11 +15,24 @@ export type Edition = {
   canon?: Canon;
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
-  chapter?: number; // set once the book is opened
-  beat?: number; // paragraphs of the current chapter revealed so far
-  choice?: string; // the choice made at the end of the current chapter
-  beatAfter?: number; // paragraphs after the choice revealed so far
+  chapter?: number; // set once the book is opened; the chapter the reader is in
+  made?: string[]; // the choice made at the end of each chapter, in order
+  beat?: number; // paragraphs of the current chapter revealed to the reader
+  turnAt?: number; // when the current chapter began to be written (ms since 1970); cleared once set
+  arrivedAt?: number; // when the current chapter reached the reader; the next is written ahead from then
+  ended?: "won" | "lost"; // the book is finished and passed for press
+  endedOn?: string; // ISO date the book was finished
+  choice?: string; // before 9 December 2026: the one choice made; read as made[0]
+  beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
+
+/** The choices made and the place in the current chapter, from either storage format. */
+export function readProgress(e: Edition | null | undefined) {
+  // beat 0: nothing of the chapter revealed yet; the page asks for its first passage.
+  if (e?.made) return { made: e.made, beat: Math.max(0, e.beat ?? 0) };
+  if (e?.choice) return { made: [e.choice], beat: Math.max(0, e.beatAfter ?? 0) };
+  return { made: [], beat: Math.max(0, e?.beat ?? 0) };
+}
 
 const PREFIX = "eoo:edition:";
 const CURRENT = "eoo:current";
@@ -81,6 +94,18 @@ export function issueNumber(slug: string) {
   const number = Number(read(COUNTER)) || FIRST_NUMBER;
   write(COUNTER, String(number + 1));
   saveEdition(slug, { number });
+  return number;
+}
+
+/**
+ * A finished book cannot be rewound. A new edition of the same title keeps the reader and
+ * their terms, takes the next number, and starts again from chapter one.
+ */
+export function beginNewEdition(slug: string) {
+  const { name, background, want, flaw, tone, length, canon, number: old } = readEdition(slug) ?? {};
+  const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
+  write(COUNTER, String(number + 1));
+  write(PREFIX + slug, JSON.stringify({ name, background, want, flaw, tone, length, canon, number, set: true }));
   return number;
 }
 

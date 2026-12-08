@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { allTitles, getTitle } from "@/lib/catalogue";
 import { lookFontFiles } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
-import { getChapter } from "@/lib/reading";
+import { getStory } from "@/lib/reading";
 import { Reader, ReaderShell } from "./Reader";
 import "@/lib/font-faces.css";
 
@@ -24,13 +24,13 @@ export async function generateMetadata({ params }: PageProps<"/t/[slug]/read">):
 export default async function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
   const t = getTitle((await params).slug);
   if (!t) notFound();
-  const chapter = getChapter(t.slug);
+  const story = getStory(t.slug);
   const look = PUBLISHED[t.world];
   for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
     <Suspense fallback={<ReaderShell look={look} />}>
-      <Reader title={t} chapter={chapter} look={look} />
+      <Reader title={t} story={story} look={look} />
     </Suspense>
   );
 }

@@ -124,7 +124,7 @@ The way in looks like a small press's series, not a streaming shelf. A cool grey
 
 One typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.
 
-This record describes the way-in surface only (shelf, back cover, cast, note, title page, commission). The chapter reading page is not yet part of the system and will be styled per world later.
+The frontmatter and the sections through Do's and Don'ts describe the way-in surface (shelf, back cover, cast, note, title page, commission). The chapter reading page is recorded in "The reading page" below: one skeleton, dressed per world by a kit.
 
 **Key Characteristics:**
 - Greyboard ground, ink text, colour only in genre bands.
@@ -259,7 +259,7 @@ On Open, the picture panel grows to fill the screen while the top and bottom ban
 - **Don't** show a spinner or a progress bar; titles develop in place.
 - **Don't** hard-code a genre colour on a page; read it from the cover's band variables.
 - **Don't** treat the genre colours as final; the mapping is provisional and the owner may change it.
-- **Don't** extend this system to the chapter reading page; it will be styled per world later.
+- **Don't** apply the way-in's ground, single face or square forms inside a book; the reading page follows "The reading page" below, dressed by its world's kit.
 
 ### Not canonized (defects the build carries)
 - Several one-off literals sit outside the tokens (cover picture-panel tint #e2e3df, pending-panel tone #6f716c, the ink-hover #2a2a2a), as do some inline swatch colours on options; these are build detail, not rules.
@@ -308,3 +308,59 @@ A thin masthead closed by a 2px ink rule, then the page at the shared side pad. 
 **The Exceptions Only Rule.** Marks and emphasis appear only where something needs a decision; a normal entity carries none.
 
 **The Visible Undo Rule.** Every edit leaves a line that names what changed and offers Undo where the edit was made; History keeps every edit after that.
+
+## The reading page
+
+This section belongs to the reading page (`/t/[slug]/read`), where a reader reads their own edition chapter by chapter, chooses, and at the end sees the book bound. It is one skeleton with a kit per world. The skeleton fixes layout, control order, behaviour and the readability floor; a world's look, a record of tokens (`lib/look.ts`, published per world in `lib/published-looks.ts`), dresses it through CSS variables. Inside a book the way-in's greyboard, single face and square forms give way to the kit; the imprint returns only in the bound edition at the end. Tokens below are recorded here rather than in the frontmatter, which belongs to the way-in record; values are evidenced in `app/t/[slug]/read/read.module.css`, `Reader.tsx` and `Journal.tsx`.
+
+### Colors
+- **Ground** (`--ground`): the page, and the browser's own overscroll and scrollbar track.
+- **Leaf** (`--leaf`): the journal, the phone slip, and the hover wash on a choice.
+- **Ink** (`--ink`, also `--rule`): text, strong rules, chapter closes, the focus ring (3px at 3px offset) and the selection.
+- **Ink 2** (`--ink-2`): secondary text (running title, captions, risk lines, hints, the slug) and the scrollbar thumb.
+- **Hair** (`--hair`): hairlines above Continue, between choices, over the margin note and between journal sections.
+- **Band** (`--band` with `--band-ink`, taken from the title's cover through the way-in's band variables): the story's one accent. It marks small things only: the 3.5rem by 0.5rem band bar above chapter one, the proof caret, the ledger and cameo choice marks, the current chapter's mark in the journal. It fills the page only during the arrival flood, with band ink text.
+- **Published kits** (proofs, chosen by the owner): Holmes's London, "Fog proof": ground #dde1d6, leaf #cdd3c6, ink #18212e, ink 2 #3f4a55, hair #b4bcaf. Pride and Prejudice, "Silhouette": ground #e9d3cc, leaf #dfc2b9, ink #1c1316, ink 2 #5b4247, hair #cfaea6.
+
+**The Readability Floor Rule.** Code checks every look before readers see it: ink and ink 2 each at 4.5:1 or more on both ground and leaf; heading and body faces from the curated self-hosted list, the heading in a weight the face has; body size 1 to 1.375rem, leading 1.4 to 1.85, measure 24 to 36em. A look that fails is never published, and a published look that fails throws when loaded.
+
+**The One Accent Rule.** Inside a book the band colour is the only hue beside the kit's inks, and it marks rather than fills.
+
+### Typography
+Two faces per kit: a heading face (`--head` at `--head-weight` and `--head-tracking`) and a body face (`--body` at `--body-size` and `--leading`, line length `--measure`). Running text uses old-style proportional figures and hyphenates. Fog proof sets Zilla Slab 700 (tracking -0.015em) over Literata 1.1875rem at 1.62 within 32em; Silhouette sets Gilda Display 400 over EB Garamond 1.25rem at 1.62 within 26em.
+- **Chapter heading** clamp(2.25rem, 6vw, 3.5rem) at 1.04, balanced, in the heading face; the chapter number sits above it in body italic 400 ("Chapter two", "Chapter three, the last").
+- **Bound title** clamp(2rem, 5vw, 3rem); **Epilogue** clamp(1.75rem, 4vw, 2.25rem); **Journal** 1.75rem; **choice legend** and **onward heading** 1.375rem; **choice label** 1.1875rem; **Continue** 1.125rem. All in the heading face.
+- **Body** in the body face at the kit's size; **small** 0.9375rem for the running head, captions, the slug, the margin note and sample labels; **risk line** 1rem.
+- Italic is the page's second voice: the running title, the told line, risks, captions, the margin note, the ending line.
+
+**The Kit's Two Faces Rule.** Inside a book, type is the kit's two faces. The imprint's face appears only on the onward covers, which are the imprint's own objects.
+
+### Layout
+A running head of three parts: the way out ("Tonight's titles") at the left, the book's title in italic ink 2 at the centre, "Journal" at the right; both controls are underlined body text, 2.75rem tall. Below 640px the title takes its own line. Then one centred column (38rem plus the side pad), starting clamp(2.5rem, 12vh, 7rem) down, with prose held to the kit's measure.
+
+The edition is one page that grows. Chapters already read stay above; each new chapter is set below the last after the kit's chapter close (3.5rem above, 3rem below). Text once shown is never hidden again.
+
+From 1180px the column has a proof margin: the "Being set" slug stands 2.5rem left of the chapter heading (9rem, right-aligned, under a hairline) and the margin note 2.5rem right of the told line (14rem). Below 1180px the slug sits under the heading and the note becomes a slip fixed at the foot of the screen. From 1100px the journal is a 24rem leaf at the right edge and the column slides left to make room; below that it is a sheet from the bottom (up to 85svh) over a 40% ink backdrop.
+
+### Components
+- **Passages and Continue:** a passage is whole paragraphs, closing once it holds about 70 words; a new place and the epilogue always start a new one. Continue is a full-width row under a hairline, in the heading face, with "Space" in italic ink 2 beside it (hidden on touch screens). Space presses it; J opens the journal. "Show each chapter whole" in the journal, or reduced motion, shows all that is set.
+- **Choices:** after the chapter, a legend ("What does [the reader's first name] do?") and three or four rows between hairlines, the label in the heading face and its risk beneath in italic ink 2; hover washes to leaf. The mark is the kit's: **ledger**, a 2.75rem block in the band colour with a Roman numeral in band ink; **cameo**, a small band-coloured oval, labels in italic; **rule**, no mark.
+- **Told line:** a made choice becomes one line of story, in the prose, in italic, with no mark, box or rule.
+- **Margin note and phone slip:** what the choice changed, once: the proof caret (a drawn 16px chevron in the band colour) and one italic line. In the proof margin on a wide screen; on a phone a leaf slip at the foot of the screen with a 2px ink rule above. It stays 6.5s, fades over 650ms, and the journal keeps it.
+- **Chapter close, per kit:** a 2px ink rule (**rule**), a 5px double rule (**double-rule**), or a centred ink oval 0.7rem by 1rem (**oval**). The bound page's rules follow the same kit.
+- **Being set:** the next heading is set at once, then the plate if the place is new, then whole paragraphs as each is written. A paragraph not yet set is a **ruled blank**: three lines at the body's leading, the last 58% long, darkening slowly from hair to ink 2 (5.5s, alternating), the page's one live signal. While a chapter is being set its proof margin carries "Being set" in italic ink 2; once set the margin is empty. A long wait adds one plain sentence; a failed write keeps everything set, says so in one sentence, and offers "Try again".
+- **Place plates:** inline on first arrival in a place, and at a chapter turn set before the prose. Column width, multiplied onto the ground so the paper shows through, captioned with the place name in italic ink 2. The frame is the kit's: **ruled** (2px ink at 5px inset) or **bare**. Each look carries the art direction every plate prompt starts with: Fog proof is a two-colour lithograph (lamp-black and a fog tint on fog-green paper, crayon grain); Silhouette is layered Regency cut paper (near-black, dusty rose and mid rose on pale rose).
+- **Bound edition:** after the epilogue, "The end.", then a centred page between 2px ink rules (double in a double-rule kit): the imprint's stacked "1/1" mark at 1.5rem in ink, the title, how it ended in italic 1.1875rem, "Ended well" or "Ended badly" with the chapter in ink 2, "Made by two choices" with each told line by chapter, and a colophon in ink 2 ("Edition of One" and the number in ink, printed for the reader, set in the kit's faces, the date finished). Below, tonight's other titles as covers (two columns up to 11rem) in the imprint's face, rising 0.375rem on hover, and "Begin a new edition of …" as an underlined text control.
+- **Journal:** closed by default; a leaf beside the column on a wide screen, a sheet on a phone, in the leaf colour, with heading-face section heads between hairlines: Where you are (with chapter marks: 0.75rem squares outlined in ink 2, read ones filled ink, the current one filled band), What you chose (each told line with what it changed in italic ink 2), What you know (hidden when empty), People (bold name, public part), Reading (the whole-chapter setting). Close is underlined text; Escape closes and focus returns to the opener.
+- **Arrival:** the opening's band flood holds, then the ground eases to the kit's over 1500ms after 400ms; the ink switches at the midpoint (1150ms) so text never matches its ground; the running head and Continue fade in at 1300ms; the column rises 1.25rem over 900ms.
+- **Motion:** exponential ease-out throughout. A new passage or chapter rises 0.5rem over 700ms; the margin note slides in over 520ms; the journal leaf or sheet slides in over 420ms; the bound edition prints line by line, each line rising 0.35rem out of a 2px blur over 800ms, 150ms apart.
+- **Reduced motion:** chapters show whole; every rise and slide becomes a 300ms linear fade; the settle takes 450ms; the ruled blank holds at ink 2 without pulsing; the bound lines fade 60ms apart; covers do not lift.
+
+### Named Rules
+**The Skeleton Holds Rule.** A kit may change faces, inks, ground, chapter close, choice mark, plate frame and art direction; never layout, control order, the stated risk or the floor.
+
+**The Set As You Read Rule.** The machinery shows only as print at the edges: the ruled blank, the "Being set" slug, the proof caret, the bound edition. No spinner, progress bar or the word "generating".
+
+**The Told Not Tracked Rule.** A choice leaves one italic line of story; what it changed shows once, then lives in the journal. No persistent markers, banners or stat bars in the text.
+
+**The Imprint At The End Rule.** The imprint's mark, name and face appear inside a book only in the bound edition and its onward covers.

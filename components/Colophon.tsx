@@ -6,6 +6,8 @@ const states = [
   { href: "/?state=returning", label: "Reader in progress" },
   { href: "/?state=other-device", label: "Continuing from another device" },
   { href: "/?state=generating", label: "Titles still printing" },
+  { href: "/t/lamplighters-ledger/read?state=turn", label: "Reading: a chapter being set" },
+  { href: "/t/lamplighters-ledger/read?state=won", label: "Reading: the bound edition" },
 ];
 
 export function Colophon() {

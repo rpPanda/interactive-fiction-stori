@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T12:00:00Z",
+  "generatedAt": "2026-12-09T12:00:00Z",
   "title": "Design System: Edition of One",
   "extensions": {
     "colorMeta": {
@@ -33,12 +33,21 @@
       { "name": "ease-in-out", "value": "cubic-bezier(0.65, 0, 0.35, 1)", "purpose": "The slow darkening of a pending picture panel (5.5s alternate), the one live signal." },
       { "name": "control-state", "value": "160ms ease-out", "purpose": "Background and colour change on buttons and options." },
       { "name": "develop", "value": "2600ms ease-out", "purpose": "A cover picture coming up in place from flat tone." },
-      { "name": "open-book", "value": "950ms grow, band colour flood from 700ms over 600ms, ease-out", "purpose": "Signature opening of a book; reduced motion is a 450ms cross-fade." }
+      { "name": "open-book", "value": "950ms grow, band colour flood from 700ms over 600ms, ease-out", "purpose": "Signature opening of a book; reduced motion is a 450ms cross-fade." },
+      { "name": "reading-settle", "value": "ground 1500ms ease-in-out after 400ms, ink switch at 1150ms, chrome fade 900ms from 1300ms", "purpose": "Reading page: the opening's flood settles into the kit's ground; reduced motion settles in 450ms." },
+      { "name": "reading-passage", "value": "700ms ease-out, rise 0.5rem", "purpose": "Reading page: a new passage, the choices or a new chapter arriving; reduced motion is a 300ms linear fade." },
+      { "name": "reading-blank", "value": "5.5s ease-in-out alternate, hair to ink 2", "purpose": "Reading page: the ruled blank darkening while a paragraph is set, the one live signal; still at ink 2 under reduced motion." },
+      { "name": "reading-note", "value": "520ms ease-out in, held 6.5s, 650ms fade", "purpose": "Reading page: the margin note or phone slip of what a choice changed." },
+      { "name": "reading-press", "value": "800ms ease-out, rise 0.35rem from a 2px blur, 150ms per line", "purpose": "Reading page: the bound edition printing line by line; reduced motion fades lines 60ms apart." },
+      { "name": "reading-journal", "value": "420ms ease-out", "purpose": "Reading page: the journal leaf sliding in from the right or the sheet from the bottom." }
     ],
     "breakpoints": [
       { "name": "form-stack", "value": "640px" },
       { "name": "shelf-snap", "value": "700px" },
-      { "name": "spread-stack", "value": "760px" }
+      { "name": "spread-stack", "value": "760px" },
+      { "name": "reading-running-head-stack", "value": "640px" },
+      { "name": "reading-journal-leaf", "value": "1100px" },
+      { "name": "reading-proof-margin", "value": "1180px" }
     ],
     "spacing": [
       { "name": "pad", "value": "clamp(1rem, 4vw, 3rem)" },
@@ -104,7 +113,7 @@
   ],
   "narrative": {
     "northStar": "The Numbered Imprint",
-    "overview": "The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.\n\nOne typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.\n\nThis record describes the way-in surface only (shelf, back cover, cast, note, title page, commission). The chapter reading page is not yet part of the system and will be styled per world later.",
+    "overview": "The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.\n\nOne typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.\n\nThe frontmatter and the sections through Do's and Don'ts describe the way-in surface (shelf, back cover, cast, note, title page, commission). The chapter reading page is recorded in \"The reading page\" below: one skeleton, dressed per world by a kit.",
     "keyCharacteristics": [
       "Greyboard ground, ink text, colour only in genre bands.",
       "A fixed cover frame at a fixed proportion (1 : 1.55) reused wherever a title appears.",
@@ -120,7 +129,18 @@
       { "name": "The One Face Rule", "body": "One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.", "section": "typography" },
       { "name": "The Cover Scales Together Rule", "body": "Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size.", "section": "typography" },
       { "name": "The Rules Not Boxes Rule", "body": "Group content with a ruled line (2px ink for strong, 1px greyboard-deep for hairline) and space. Do not wrap content in bordered or tinted containers.", "section": "layout" },
-      { "name": "The One Lift Rule", "body": "The book lift is the only shadow, and it is only on things that are books.", "section": "elevation" }
+      { "name": "The One Lift Rule", "body": "The book lift is the only shadow, and it is only on things that are books.", "section": "elevation" },
+      { "name": "The Ink Density Rule", "body": "Amount is shown only as ink density in four fixed steps, always with a legend naming the steps. A cell never carries a number in the chart; the number is in its label and title.", "section": "builder-room" },
+      { "name": "The Book's Own Words Rule", "body": "The builder names a book's parts the way the book does (\"chapter\" when its headings say CHAPTER, otherwise \"part\") and never by internal addresses.", "section": "builder-room" },
+      { "name": "The Exceptions Only Rule", "body": "Marks and emphasis appear only where something needs a decision; a normal entity carries none.", "section": "builder-room" },
+      { "name": "The Visible Undo Rule", "body": "Every edit leaves a line that names what changed and offers Undo where the edit was made; History keeps every edit after that.", "section": "builder-room" },
+      { "name": "The Readability Floor Rule", "body": "Code checks every look before readers see it: ink and ink 2 each at 4.5:1 or more on both ground and leaf; heading and body faces from the curated self-hosted list, the heading in a weight the face has; body size 1 to 1.375rem, leading 1.4 to 1.85, measure 24 to 36em. A look that fails is never published, and a published look that fails throws when loaded.", "section": "reading-page" },
+      { "name": "The One Accent Rule", "body": "Inside a book the band colour is the only hue beside the kit's inks, and it marks rather than fills.", "section": "reading-page" },
+      { "name": "The Kit's Two Faces Rule", "body": "Inside a book, type is the kit's two faces. The imprint's face appears only on the onward covers, which are the imprint's own objects.", "section": "reading-page" },
+      { "name": "The Skeleton Holds Rule", "body": "A kit may change faces, inks, ground, chapter close, choice mark, plate frame and art direction; never layout, control order, the stated risk or the floor.", "section": "reading-page" },
+      { "name": "The Set As You Read Rule", "body": "The machinery shows only as print at the edges: the ruled blank, the \"Being set\" slug, the proof caret, the bound edition. No spinner, progress bar or the word \"generating\".", "section": "reading-page" },
+      { "name": "The Told Not Tracked Rule", "body": "A choice leaves one italic line of story; what it changed shows once, then lives in the journal. No persistent markers, banners or stat bars in the text.", "section": "reading-page" },
+      { "name": "The Imprint At The End Rule", "body": "The imprint's mark, name and face appear inside a book only in the bound edition and its onward covers.", "section": "reading-page" }
     ],
     "dos": [
       "Do keep greyboard (#c6c8c3) as the ground and ink (#111111) as the only interface colour.",
@@ -139,7 +159,7 @@
       "Don't show a spinner or a progress bar; titles develop in place.",
       "Don't hard-code a genre colour on a page; read it from the cover's band variables.",
       "Don't treat the genre colours as final; the mapping is provisional and the owner may change it.",
-      "Don't extend this system to the chapter reading page; it will be styled per world later."
+      "Don't apply the way-in's ground, single face or square forms inside a book; the reading page follows \"The reading page\" below, dressed by its world's kit."
     ]
   }
 }

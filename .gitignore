@@ -42,3 +42,6 @@ next-env.d.ts
 
 # impeccable review captures (regenerated per review)
 /.impeccable/review/
+
+# Master images behind the shipped webp files; kept on disk, never committed
+/.impeccable/assets/

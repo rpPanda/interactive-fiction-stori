@@ -176,6 +176,43 @@
   }
 }
 
+/* On the narrowest phones the sheet is tightened so Open the book still sits inside a 640px screen. */
+@media (max-width: 389px) {
+  .terms {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .world {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  .imprint {
+    margin-top: 1rem;
+    padding: 0.75rem 0;
+  }
+
+  .name {
+    font-size: 1.5rem;
+  }
+
+  .number {
+    margin-top: 0.25rem;
+  }
+
+  .settingNote {
+    margin-top: 0.625rem;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  .actions {
+    margin-top: 0.875rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .step[data-state="current"]::after {
     animation: none;

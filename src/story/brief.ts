@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+/**
+ * The brief is the only thing that crosses from plot to telling (plan/story-creator.md, "The brief is the contract").
+ * must: has to land. should: a callback or character moment. may: colour. mustNot: never on the page, not even hinted.
+ */
+export const Brief = z.object({
+  chapter: z.object({ number: z.number().int().positive(), of: z.number().int().positive() }),
+  setting: z.object({ place: z.string(), time: z.string() }),
+  /** Names as the character sheets give them. Only these characters are on stage. */
+  present: z.array(z.string()).min(1),
+  must: z.array(z.string()).min(1),
+  should: z.array(z.string()),
+  may: z.array(z.string()),
+  mustNot: z.array(z.string()),
+  /** What the last paragraph lands on. */
+  hook: z.string(),
+  targetWords: z.number().int().positive(),
+});
+export type Brief = z.infer<typeof Brief>;
+
+export const Narration = z.object({
+  person: z.enum(["second", "third"]),
+  tense: z.enum(["past", "present"]),
+  /** Whose head the telling stays in. */
+  focus: z.string(),
+});
+export type Narration = z.infer<typeof Narration>;

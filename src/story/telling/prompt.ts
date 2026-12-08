@@ -133,7 +133,7 @@ function chapterInput(c: ChapterContext): string {
 ${worldMaterial(c)}
 
 <story_so_far>
-${c.storySoFar}
+${data(c.storySoFar)}
 </story_so_far>
 
 ${briefText(c.brief)}`;

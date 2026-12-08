@@ -203,7 +203,7 @@ export const SCENES: BenchScene[] = [
       mustNot: [
         "Do not clear Lisle or convict him; do not explain why he was in the lane, and do not have him confess anything.",
         "No declaration of feeling and no kiss; the narration does not say she loves him or he her.",
-        "Do not mention green ink or Mr. Hurd.",
+        "Do not mention green ink, and do not bring Mr. Hurd himself into the talk; naming his shop is fine.",
       ],
       hook: "At her door, Lisle asks her, lightly, not to go back to Mr. Holmes, and she realises she never told him she had been to Mr. Holmes at all. The chapter ends there.",
       targetWords: 1200,

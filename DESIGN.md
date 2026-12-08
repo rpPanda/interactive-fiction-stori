@@ -1,0 +1,266 @@
+---
+name: Edition of One
+description: A publisher's numbered series on greyboard. Every story is one title in one imprint, set in a single typeface, with colour carried only by the cover bands.
+colors:
+  greyboard: "#c6c8c3"
+  greyboard-deep: "#b3b5af"
+  greyboard-lift: "#d3d5d0"
+  ink: "#111111"
+  ink-2: "#363833"
+  ink-hover: "#2a2a2a"
+  mystery-yellow: "#f2b705"
+  romance-crimson: "#b3123a"
+  adventure-ultramarine: "#2337c6"
+  band-ink-light: "#ffffff"
+typography:
+  display:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "clamp(2.5rem, 7vw, 4.75rem)"
+    fontWeight: 800
+    lineHeight: 0.95
+    letterSpacing: "-0.035em"
+  headline:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "clamp(2rem, 4.5vw, 3.25rem)"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.03em"
+  title:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "1.375rem"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
+  body:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "normal"
+  label:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "normal"
+  cover-title:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "8.8cqw"
+    fontWeight: 800
+    lineHeight: 0.98
+    letterSpacing: "-0.025em"
+  cover-hook:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "4.15cqw"
+    fontWeight: 450
+    lineHeight: 1.3
+    letterSpacing: "-0.003em"
+  cover-series:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "3.7cqw"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "0.09em"
+rounded:
+  none: "0"
+spacing:
+  pad: "clamp(1rem, 4vw, 3rem)"
+  option-gap: "0.5rem"
+  group-gap: "2.5rem"
+  action-gap: "2rem"
+  action-top: "3rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.greyboard-lift}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: "0.75rem 1.5rem"
+    height: "3rem"
+  button-primary-hover:
+    backgroundColor: "{colors.ink-hover}"
+  button-primary-disabled:
+    backgroundColor: "{colors.greyboard-deep}"
+    textColor: "{colors.ink-2}"
+  textlink:
+    backgroundColor: "{colors.greyboard}"
+    textColor: "{colors.ink}"
+    height: "2.75rem"
+  option:
+    backgroundColor: "{colors.greyboard}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "0.7rem 0.9rem"
+    height: "3.25rem"
+  option-hover:
+    backgroundColor: "{colors.greyboard-lift}"
+  option-chosen:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.greyboard-lift}"
+  cover-mystery:
+    backgroundColor: "{colors.mystery-yellow}"
+    textColor: "{colors.ink}"
+    typography: "{typography.cover-title}"
+    rounded: "{rounded.none}"
+  cover-romance:
+    backgroundColor: "{colors.romance-crimson}"
+    textColor: "{colors.band-ink-light}"
+    typography: "{typography.cover-title}"
+    rounded: "{rounded.none}"
+  cover-adventure:
+    backgroundColor: "{colors.adventure-ultramarine}"
+    textColor: "{colors.band-ink-light}"
+    typography: "{typography.cover-title}"
+    rounded: "{rounded.none}"
+---
+
+# Design System: Edition of One
+
+## Overview
+
+**Creative North Star: "The Numbered Imprint"**
+
+The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.
+
+One typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.
+
+This record describes the way-in surface only (shelf, back cover, cast, note, title page, commission). The chapter reading page is not yet part of the system and will be styled per world later.
+
+**Key Characteristics:**
+- Greyboard ground, ink text, colour only in genre bands.
+- A fixed cover frame at a fixed proportion (1 : 1.55) reused wherever a title appears.
+- One typeface, hierarchy by weight and size; tight negative tracking on Extra Bold.
+- Square corners everywhere; no gradients; one soft lift under covers.
+- Printed controls: ink rectangles, ruled underlines, ruled blanks, ink-filled chosen options.
+- Motion is slow, exponential ease-out, one live signal at a time; reduced motion becomes cross-fades.
+
+## Colors
+
+A grey board and black ink, with three loud printed band colours that belong to the books and never to the interface.
+
+### Primary
+- **Ink** (#111111): All text, the filled button, rules, the focus ring, the chosen option, the mark on dark. It is the only interface colour.
+
+### Secondary
+Genre bands. **These are provisional**: the owner may change the genre-to-colour mapping, and the colours may be revised. Treat the band colours and their paired inks as a set that can be swapped as a unit; always apply them through the cover's own band variables, never by hard-coding a colour on a page.
+- **Mystery Yellow** (#f2b705), ink text (#111111): Mystery covers and, for a blended title, the thin thread band if the thread is mystery.
+- **Romance Crimson** (#b3123a), white text (#ffffff): Romance covers and the romance thread.
+- **Adventure Ultramarine** (#2337c6), white text (#ffffff): Adventure covers and the adventure thread.
+
+### Neutral
+- **Greyboard** (#c6c8c3): The page ground and the browser theme colour; the cool mid-grey of book board.
+- **Greyboard Lift** (#d3d5d0): Text on the ink button, hover wash on an option; the lighter face of the board.
+- **Greyboard Deep** (#b3b5af): Hairline dividers, scrollbar track, disabled button fill.
+- **Ink 2** (#363833): Secondary text, hints, captions, the scrollbar thumb.
+- **Ink Hover** (#2a2a2a): The ink button on hover.
+
+### Named Rules
+**The Bands Own The Colour Rule.** Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only.
+
+**The Pair Rule.** A band colour is always used with its own ink (`--{genre}-ink`). Never put ink text on a band that has a white pair, or the reverse.
+
+**The One Ink Rule.** There is one interface colour. Emphasis is weight, size, an underline, or inverting to ink-filled, never a second hue.
+
+## Typography
+
+**Display Font:** Schibsted Grotesk (loaded via next/font as `--font-frame`, with system-ui, sans-serif)
+**Body Font:** the same face
+**Label/Mono Font:** none; the label role is the same face in semibold
+
+**Character:** A grotesque with a printed-series feel, set tight and heavy for names and plain for sentences. Because there is only one family, weight contrast and line breaks do what a second face usually does. Lining figures and tabular numerals are used wherever a number is printed.
+
+### Hierarchy
+- **Display** (800, clamp(2.5rem, 7vw, 4.75rem), 0.95, tracking -0.035em): The page-level heading of a front-matter step.
+- **Headline** (800, clamp(2rem, 4.5vw, 3.25rem), 1, tracking -0.03em): The commission summary heading.
+- **Title** (800, 1.375rem, 1.2, tracking -0.015em): Option-group legends, section names, spine titles.
+- **Body** (400, 1.0625rem, 1.5): Running text and controls; lede paragraphs step up to 1.1875rem at 1.45 in ink-2, held to about 34rem.
+- **Label** (600, 0.875rem, 1.3): Captions beneath covers, option details, the "Sample title, synthetic" line.
+- **Cover title** (800, 8.8cqw, 0.98, tracking -0.025em), **cover hook** (450, 4.15cqw, 1.3), **cover series line** (800, 3.7cqw, uppercase, tracking 0.09em): Sized in container units of the cover so the frame scales as one object.
+
+### Named Rules
+**The One Face Rule.** One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.
+
+**The Cover Scales Together Rule.** Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size.
+
+## Layout
+
+Pages are either a centred single column (max 46rem plus the side pad) for front-matter steps, or a wide measure (max 76rem plus pad). The side pad is one fluid token (clamp(1rem, 4vw, 3rem)) used by the masthead, shelf, columns and colophon alike.
+
+The shelf is a row of three covers at near-paperback scale, each sized from the smaller of about 64 percent of viewport height or a third of the width, with a fluid gap (clamp(1.5rem, 3.2vw, 3.5rem)). A returning reader's book in progress stands before them as a spine-width strip. Captions sit below each cover. A hairline-topped colophon closes the page.
+
+Below 700px the shelf becomes one cover at about 80 percent of the width in a horizontal scroll-snap row, with the next cover peeking in; the spine strip turns into a horizontal bar. The back cover spread stacks, with the front cover overlapping the back panel's top edge. Option groups drop from four columns to two below 640px. Vertical rhythm is generous and separated by rules rather than boxes: 2.5rem between option groups, 3rem above action rows, 1rem by 2rem gaps between actions.
+
+Touch targets are at least 2.75rem tall (text links) and 3rem (button).
+
+### Named Rules
+**The Rules Not Boxes Rule.** Group content with a ruled line (2px ink for strong, 1px greyboard-deep for hairline) and space. Do not wrap content in bordered or tinted containers.
+
+## Elevation & Depth
+
+Flat. Depth is one device: a soft lift under physical objects (covers, spines, the back cover panel).
+
+### Shadow Vocabulary
+- **Book lift** (`box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55)`): Under a cover, a spine and the back-cover panel only; it lifts a book off the board.
+
+On hover a cover rises 0.375rem (transform, 420ms ease-out); there is no change of shadow. Focus is an outline, never a glow: 3px ink at 3px offset (6px on covers), and on a band the outline takes the band's ink. Form fields show focus as a thicker ruled line (an extra 3px ink underline), not a ring.
+
+### Named Rules
+**The One Lift Rule.** The book lift is the only shadow, and it is only on things that are books.
+
+## Shapes
+
+Square. Every corner is 0: covers, bands, buttons, options, fields. There are no pills, no rounded cards and no circular controls. Edges are hard and colour fields are flat. Rules are the form language: 2px ink for strong divisions and the bottom edge of every option and field, 1px greyboard-deep for hairlines. The one recurring silhouette is the cover frame; the other is the stacked "1/1" mark (a numeral one over a bar over a numeral one), which in a cover is a flat fill in the band's ink.
+
+## Components
+
+### Cover (signature)
+A fixed frame at ratio 1 : 1.55 in four stacked parts. A top band in the genre colour holds the mark, "EDITION OF ONE" in uppercase and the edition number, which is left as a blank ruled line ("No. ____") until the reader opens the title. A thin thread band (about 3.4cqw) appears only when the genre is blended. A dominant picture panel fills the middle. A bottom band in the genre colour holds the title in Extra Bold and a one-line hook.
+
+Stages: **blank** (bands printed, title and hook hidden), **titled** (title and hook arrive on the band colour, rising 0.35em), **developing** (the picture comes up in place from flat desaturated tone over 2.6s, like a print in the developer), **ready**. While a picture is pending the panel darkens slowly (the one live signal, 5.5s alternate). If a picture fails, a type-only cover shows the cover line large in the band colour on ink. Reduced motion turns every stage into a short fade.
+
+### Buttons
+- **Shape:** Square-cornered ink rectangle (0 radius), 3rem tall, padding 0.75rem 1.5rem.
+- **Primary:** Ink fill, greyboard-lift text, bold 1.0625rem. The imprint's one primary control.
+- **Hover / Focus:** Fill steps to ink-hover over 160ms; focus is the 3px ink outline.
+- **Disabled:** Greyboard-deep fill with ink-2 text.
+- **Secondary (text link):** Ink semibold text with a 2px underline at 0.3em offset, thickening to 3px on hover; 2.75rem tall.
+
+### Options (printed choice groups)
+Radio groups in a four-column grid (two on a phone), each choice a rectangle on the board with a 2px ink bottom rule. Hover washes to greyboard-lift. The chosen option is inked in: ink fill, greyboard-lift text. A choice may carry a narrow colour swatch flush to its left edge. The group's title is a Title-weight legend with an ink-2 hint beneath.
+
+### Inputs / Fields
+Printed blanks: transparent, no box, a 2px ink bottom rule, semibold text, placeholder in a faded ink-2. Focus thickens the rule with an extra 3px ink underline; an invalid field's rule goes to 3px and its message is bold ink. A large variant sets the field in Extra Bold at up to 2.5rem (the reader's name).
+
+### Navigation (masthead)
+A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line.
+
+### Cast list and back cover
+The back cover is one flat field in the genre colour at cover size, holding the question in Extra Bold, the stakes, a blurb, the cast and a ruled facts list. The cast list is rows with a bold name and an ink-2 part, divided by hairlines; the reader's own entry is set off by a 2px ink rule and filled in with printed blanks.
+
+### Opening (signature motion)
+On Open, the picture panel grows to fill the screen while the top and bottom bands slide away, then the page floods with the cover's band colour (about 950ms grow, flood from 700ms, exponential ease-out) and the opening continues in that colour with ink-on-band text. Reduced motion is a 450ms cross-fade to the band colour.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep greyboard (#c6c8c3) as the ground and ink (#111111) as the only interface colour.
+- **Do** reuse the cover frame (ratio 1 : 1.55, four parts) for every appearance of a title, scaled by container.
+- **Do** pair each band with its own ink via the cover's band variables, so the genre mapping stays swappable.
+- **Do** build controls from ink-filled rectangles, underlined ink text and ruled blanks, all square.
+- **Do** carry hierarchy with weight (800 names, 400 to 600 prose), size and line breaks in Schibsted Grotesk.
+- **Do** group with rules and space, and show choice by inking it in.
+- **Do** keep one live signal on the page at a time, with exponential ease-out, and give every moving thing a cross-fade for reduced motion.
+- **Do** label demo content honestly ("Sample title, synthetic").
+
+### Don't:
+- **Don't** use a second typeface, pills, rounded corners, bordered or tinted card containers, or gradients.
+- **Don't** use colour outside a book: no coloured buttons, links, badges or backgrounds on the board.
+- **Don't** add a shadow other than the book lift, or put it under something that is not a book.
+- **Don't** show a spinner or a progress bar; titles develop in place.
+- **Don't** hard-code a genre colour on a page; read it from the cover's band variables.
+- **Don't** treat the genre colours as final; the mapping is provisional and the owner may change it.
+- **Don't** extend this system to the chapter reading page; it will be styled per world later.
+
+### Not canonized (defects the build carries)
+- Several one-off literals sit outside the tokens (cover picture-panel tint #e2e3df, pending-panel tone #6f716c, the ink-hover #2a2a2a), as do some inline swatch colours on options; these are build detail, not rules.
+- No accessibility standard has been chosen by the owner; contrast and keyboard behaviour of the band pairs (notably white on Romance Crimson and Adventure Ultramarine, ink on Mystery Yellow) have not been audited against one.

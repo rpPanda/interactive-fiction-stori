@@ -4,6 +4,7 @@
   --proof: #ebece8;
   --wash: #dfe1dc;
   --rule: #b3b5af;
+  --ink-hover: #2a2a2a;
   --ink-step-1: color-mix(in srgb, var(--ink) 30%, var(--proof));
   --ink-step-2: color-mix(in srgb, var(--ink) 46%, var(--proof));
   --ink-step-3: color-mix(in srgb, var(--ink) 74%, var(--proof));
@@ -711,6 +712,387 @@
   border-top: 2px solid var(--ink);
 }
 
+/* Editing: forms are ruled rows, the main action in ink, everything else words. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border: 0;
+  background: var(--ink);
+  color: var(--proof);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--ink-hover);
+}
+
+.button:disabled {
+  background: var(--ink-2);
+  cursor: progress;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  text-decoration-thickness: 2px;
+}
+
+.button:focus-visible,
+.textButton:focus-visible,
+.input:focus-visible,
+.choices input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.plain {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--wash);
+  color: var(--ink);
+  font: inherit;
+}
+
+textarea.input {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.input::placeholder {
+  color: var(--ink-2);
+  opacity: 0.8;
+}
+
+.fields {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 44rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.editable {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.viewRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.viewRow > div {
+  min-width: 0;
+}
+
+.viewRow > .textButton {
+  flex: none;
+}
+
+.head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.status {
+  font-size: 0.875rem;
+}
+
+.preview {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.effects {
+  display: grid;
+  max-width: 28rem;
+  font-size: 0.875rem;
+}
+
+.effects li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--wash);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.choices input,
+.choices input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--ink);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+
+.addRow .field {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.namesForm {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rowEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.names .textButton {
+  min-height: 2rem;
+  font-size: 0.875rem;
+}
+
+.ledgerEdit {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* The instruction line under the masthead */
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem var(--pad);
+  border-bottom: 1px solid var(--rule);
+}
+
+.askField {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 24rem;
+  max-width: 48rem;
+}
+
+.askField > span {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ask > p {
+  align-self: center;
+}
+
+/* Proposals and history */
+
+.working {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--ink);
+  font-weight: 600;
+}
+
+.proposal,
+.historyRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 2rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.historyRow {
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.proposal[data-status="rejected"],
+.proposal[data-status="flagged"],
+.historyRow[data-undone] {
+  color: var(--ink-2);
+}
+
+.proposalBody {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.diff {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 44rem;
+}
+
+.diff del {
+  color: var(--ink-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.diff ins {
+  text-decoration: none;
+}
+
+.decision {
+  justify-self: end;
+  text-align: right;
+  font-size: 0.875rem;
+}
+
+.historyRow .num {
+  padding-top: 0.125rem;
+  text-align: left;
+}
+
+/* Profile lines and their passages */
+
+.lines {
+  display: grid;
+  border-top: 1px solid var(--rule);
+}
+
+.line {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.lineLabel {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.lineText {
+  max-width: 44rem;
+  line-height: 1.55;
+}
+
+.samples {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.samples li {
+  display: grid;
+  grid-template-columns: minmax(0, 44rem) minmax(max-content, 1fr);
+  gap: 0.25rem 2rem;
+  align-items: start;
+}
+
+.samples blockquote {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.samples li > :last-child {
+  justify-self: end;
+  font-size: 0.8125rem;
+}
+
+.uncited {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.lastEdit p {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--ink);
+  background: var(--wash);
+}
+
+.finder {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--wash);
+}
+
 /* Narrow screens */
 
 @media (max-width: 700px) {
@@ -727,8 +1109,28 @@
     grid-template-columns: 1fr;
   }
 
-  .passage {
+  .passage,
+  .samples li,
+  .proposal {
     grid-template-columns: 1fr;
+  }
+
+  .historyRow {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+  }
+
+  .historyRow .decision {
+    grid-column: 2;
+  }
+
+  .decision,
+  .samples li > :last-child {
+    justify-self: start;
+    text-align: left;
+  }
+
+  .viewRow {
+    flex-wrap: wrap;
   }
 
   /* On a phone the chart scrolls sideways only, bleeds to the screen edge so a cut column shows, and folds the marks into the name. */

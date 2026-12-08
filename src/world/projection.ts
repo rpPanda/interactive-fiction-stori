@@ -1,6 +1,6 @@
 import type { Db } from "@/src/db";
 import { loadOperations } from "./log";
-import { attributeMentions, type MentionBlock } from "./mentions";
+import { attributeMentions, type MentionBlock, type MentionResult } from "./mentions";
 import { replay, stateHash, type WorldState } from "./reducer";
 
 /** Paragraphs of a world's works, each with the addresses of its division and the divisions above it. */
@@ -29,72 +29,87 @@ export async function loadMentionBlocks(db: Db, worldId: string): Promise<Mentio
   return blocks.map((b, i) => ({ id: b.id, position: i, text: b.text, divisionAddresses: chain(b.division_id) }));
 }
 
+/** Where each active entity of a state is mentioned. Reads the corpus; writes nothing. */
+export async function mentionsFor(db: Db, worldId: string, state: WorldState): Promise<MentionResult> {
+  const active = Object.values(state.entities).filter((e) => e.status === "active");
+  return attributeMentions(
+    await loadMentionBlocks(db, worldId),
+    active.map((e) => ({ id: e.id, names: [e.name, ...e.aliases], sourceDivisions: e.sourceDivisions })),
+  );
+}
+
 /** Replays the log and rewrites the world's projections in one transaction. */
 export async function writeProjections(db: Db, worldId: string): Promise<{ state: WorldState; hash: string }> {
-  return db.transaction().execute(async (trx) => {
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const state = replay(await loadOperations(trx, worldId));
-    const hash = stateHash(state);
-    const entities = Object.values(state.entities).sort((a, b) => (a.id < b.id ? -1 : 1));
-    const active = entities.filter((e) => e.status === "active");
-    const mentions = attributeMentions(
-      await loadMentionBlocks(trx, worldId),
-      active.map((e) => ({ id: e.id, names: [e.name, ...e.aliases], sourceDivisions: e.sourceDivisions })),
-    );
+  return db.transaction().execute((trx) => projectInTransaction(trx, worldId));
+}
 
-    await trx.deleteFrom("entity_mention").where("world_id", "=", worldId).execute();
-    await trx.deleteFrom("entity_alias").where("world_id", "=", worldId).execute();
-    await trx.deleteFrom("entity").where("world_id", "=", worldId).execute();
+/** The same, inside a transaction the caller owns. */
+export async function projectInTransaction(trx: Db, worldId: string): Promise<{ state: WorldState; hash: string }> {
+  await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+  const state = replay(await loadOperations(trx, worldId));
+  const hash = stateHash(state);
+  const entities = Object.values(state.entities).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const active = entities.filter((e) => e.status === "active");
+  const mentions = await mentionsFor(trx, worldId, state);
 
-    if (entities.length) {
-      await trx
-        .insertInto("entity")
-        .values(
-          entities.map((e) => {
-            const m = mentions.byEntity.get(e.id);
-            return {
-              world_id: worldId,
-              id: e.id,
-              kind: e.kind,
-              name: e.name,
-              description: e.description,
-              status: e.status,
-              merged_into: e.mergedInto,
-              first_block_id: m?.firstBlockId ?? null,
-              mention_count: m?.count ?? 0,
-            };
-          }),
-        )
-        .execute();
-    }
-    const aliasRows = active.flatMap((e) =>
-      e.aliases.map((alias) => ({
-        world_id: worldId,
-        entity_id: e.id,
-        alias,
-        ambiguous: mentions.ambiguousAliases.has(alias),
-        mention_count: mentions.byEntity.get(e.id)?.byAlias.get(alias) ?? 0,
-      })),
-    );
-    for (let i = 0; i < aliasRows.length; i += 500) {
-      await trx.insertInto("entity_alias").values(aliasRows.slice(i, i + 500)).execute();
-    }
-    const mentionRows = active.flatMap((e) =>
-      [...(mentions.byEntity.get(e.id)?.byBlock ?? [])].map(([blockId, count]) => ({
-        world_id: worldId,
-        entity_id: e.id,
-        block_id: blockId,
-        count,
-      })),
-    );
-    for (let i = 0; i < mentionRows.length; i += 1000) {
-      await trx.insertInto("entity_mention").values(mentionRows.slice(i, i + 1000)).execute();
-    }
+  await trx.deleteFrom("entity_mention").where("world_id", "=", worldId).execute();
+  await trx.deleteFrom("entity_alias").where("world_id", "=", worldId).execute();
+  await trx.deleteFrom("entity").where("world_id", "=", worldId).execute();
+
+  if (entities.length) {
     await trx
-      .insertInto("projection_state")
-      .values({ world_id: worldId, seq: state.seq, state_sha256: hash })
-      .onConflict((oc) => oc.column("world_id").doUpdateSet({ seq: state.seq, state_sha256: hash, updated_at: new Date() }))
+      .insertInto("entity")
+      .values(
+        entities.map((e) => {
+          const m = mentions.byEntity.get(e.id);
+          return {
+            world_id: worldId,
+            id: e.id,
+            kind: e.kind,
+            name: e.name,
+            description: e.description,
+            status: e.status,
+            merged_into: e.mergedInto,
+            first_block_id: m?.firstBlockId ?? null,
+            mention_count: m?.count ?? 0,
+          };
+        }),
+      )
       .execute();
-    return { state, hash };
-  });
+  }
+  const aliasRows = active.flatMap((e) =>
+    e.aliases.map((alias) => ({
+      world_id: worldId,
+      entity_id: e.id,
+      alias,
+      ambiguous: mentions.ambiguousAliases.has(alias),
+      mention_count: mentions.byEntity.get(e.id)?.byAlias.get(alias) ?? 0,
+    })),
+  );
+  for (let i = 0; i < aliasRows.length; i += 500) {
+    await trx.insertInto("entity_alias").values(aliasRows.slice(i, i + 500)).execute();
+  }
+  const mentionRows = active.flatMap((e) =>
+    [...(mentions.byEntity.get(e.id)?.byBlock ?? [])].map(([blockId, count]) => ({
+      world_id: worldId,
+      entity_id: e.id,
+      block_id: blockId,
+      count,
+    })),
+  );
+  for (let i = 0; i < mentionRows.length; i += 1000) {
+    await trx.insertInto("entity_mention").values(mentionRows.slice(i, i + 1000)).execute();
+  }
+  const profile = { profile: JSON.stringify(state.profile), voice: JSON.stringify(state.voice), devices: JSON.stringify(state.devices) };
+  await trx
+    .insertInto("world_profile")
+    .values({ world_id: worldId, ...profile })
+    .onConflict((oc) => oc.column("world_id").doUpdateSet(profile))
+    .execute();
+  await trx
+    .insertInto("projection_state")
+    .values({ world_id: worldId, seq: state.seq, state_sha256: hash })
+    .onConflict((oc) => oc.column("world_id").doUpdateSet({ seq: state.seq, state_sha256: hash, updated_at: new Date() }))
+    .execute();
+  return { state, hash };
 }

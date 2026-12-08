@@ -295,8 +295,16 @@ A thin masthead closed by a 2px ink rule, then the page at the shared side pad. 
 - **Passage rows:** the quoted paragraph (max 44rem) with the entity's names in bold and underlined, and a right-aligned link naming its place in words ("Section 2, paragraph 3").
 - **Ledger rows and disclosures:** ruled rows with hairlines; a disclosure is a ruled row with a drawn ink plus that loses its upright when open, and a count at the right.
 - **Reader:** the cited paragraph carries a 3px ink rule in the margin.
+- **Buttons:** one ink-filled square button per form for the main action (Save, Add, Propose, Accept, Confirm), 2.75rem tall; everything else is an underlined text button (Edit, Cancel, Remove, Reject, Undo).
+- **Fields:** wash-filled with a 2px ink rule beneath and a small ink-2 label above; never boxed.
+- **Edit in place:** a ruled row shows its value and an Edit text button at the right; Edit turns the row into its fields with Save and Cancel, and saving leaves one line saying what changed, with Undo.
+- **Instruction line:** under the masthead on every world page when editing is on: one wide field, Propose in ink, and a note that nothing changes until accepted.
+- **Before and after:** two lines, the old struck through in ink-2, the new plain; mention effects as "239 → 245 mentions" in tabular figures. Accepted, Rejected and Refused are words, never colours.
+- **Profile lines:** a bold label, the text at reading measure, and up to three cited passages as small ink-2 quotes behind a 2px rule, each with its place in words at the right.
 
 ### Named Rules
 **The Book's Own Words Rule.** The builder names a book's parts the way the book does ("chapter" when its headings say CHAPTER, otherwise "part") and never by internal addresses.
 
 **The Exceptions Only Rule.** Marks and emphasis appear only where something needs a decision; a normal entity carries none.
+
+**The Visible Undo Rule.** Every edit leaves a line that names what changed and offers Undo where the edit was made; History keeps every edit after that.

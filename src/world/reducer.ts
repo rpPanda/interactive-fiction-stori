@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { scanText } from "@/src/safety/scan";
-import { OperationBody, type Operation } from "./operations";
+import { OperationBody, type Operation, type StateChange } from "./operations";
 
 export interface EntityState {
   id: string;
@@ -15,15 +15,28 @@ export interface EntityState {
   sourceDivisions: string[];
 }
 
+/** A line of the world profile or voice: what it says and the passages behind it. */
+export interface Passaged {
+  text: string;
+  passages: string[];
+}
+
+export interface Device extends Passaged {
+  name: string;
+}
+
 export interface WorldState {
   seq: number;
   entities: Record<string, EntityState>;
+  profile: Record<string, Passaged>;
+  voice: Record<string, Passaged>;
+  devices: Record<string, Device>;
   versions: { label: string; seq: number }[];
 }
 
 export class OperationRejected extends Error {}
 
-export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, versions: [] });
+export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, profile: {}, voice: {}, devices: {}, versions: [] });
 
 const sortedUnique = (values: string[]) => [...new Set(values)].sort();
 
@@ -50,6 +63,12 @@ export function apply(state: WorldState, op: Operation): WorldState {
   const entities = { ...state.entities };
   const versions = state.versions;
   const next = (changes: Partial<WorldState>): WorldState => ({ ...state, entities, versions, ...changes, seq: op.seq });
+  const passaged = (text: string, passages: string[], was?: Passaged): Passaged => {
+    checkText(text);
+    const line = { text, passages: [...new Set(passages)] };
+    if (was && same(was, line)) throw new OperationRejected("nothing changed");
+    return line;
+  };
 
   switch (body.kind) {
     case "entity.add": {
@@ -106,15 +125,124 @@ export function apply(state: WorldState, op: Operation): WorldState {
       entities[from.id] = { ...from, status: "merged", mergedInto: into.id };
       return next({});
     }
+    case "entity.describe": {
+      const entity = activeEntity(state, body.entityId);
+      if (body.description === entity.description) throw new OperationRejected("description unchanged");
+      checkText(body.description);
+      entities[entity.id] = { ...entity, description: body.description };
+      return next({});
+    }
+    case "entity.split": {
+      const from = activeEntity(state, body.fromId);
+      if (entities[body.newEntityId]) throw new OperationRejected(`entity ${body.newEntityId} exists`);
+      const missing = body.aliases.filter((a) => !from.aliases.includes(a));
+      if (missing.length) throw new OperationRejected(`not names of ${from.name}: ${missing.join(", ")}`);
+      if (body.name === from.name || body.aliases.includes(from.name)) {
+        throw new OperationRejected(`${from.name} keeps its own name; rename it first`);
+      }
+      checkText(body.name, body.description, ...body.aliases);
+      const moved = new Set([body.name, ...body.aliases]);
+      entities[from.id] = { ...from, aliases: from.aliases.filter((a) => !moved.has(a)) };
+      entities[body.newEntityId] = {
+        id: body.newEntityId,
+        kind: from.kind,
+        name: body.name,
+        description: body.description,
+        aliases: sortedUnique(body.aliases.filter((a) => a !== body.name)),
+        status: "active",
+        mergedInto: null,
+        sourceDivisions: from.sourceDivisions,
+      };
+      return next({});
+    }
     case "entity.retire": {
       const entity = activeEntity(state, body.entityId);
       checkText(body.reason);
       entities[entity.id] = { ...entity, status: "retired" };
       return next({});
     }
+    case "entity.restore": {
+      const entity = entities[body.entityId];
+      if (!entity) throw new OperationRejected(`unknown entity ${body.entityId}`);
+      if (entity.status !== "retired") throw new OperationRejected(`entity ${entity.id} is ${entity.status}, not retired`);
+      entities[entity.id] = { ...entity, status: "active" };
+      return next({});
+    }
+    case "world.profile.set":
+      return next({ profile: { ...state.profile, [body.field]: passaged(body.text, body.passages, state.profile[body.field]) } });
+    case "world.voice.set":
+      return next({ voice: { ...state.voice, [body.aspect]: passaged(body.text, body.passages, state.voice[body.aspect]) } });
+    case "world.device.set": {
+      checkText(body.name);
+      const was = state.devices[body.deviceId];
+      const line = passaged(body.text, body.passages, was?.name === body.name ? was : undefined);
+      return next({ devices: { ...state.devices, [body.deviceId]: { name: body.name, ...line } } });
+    }
+    case "world.device.remove": {
+      if (!state.devices[body.deviceId]) throw new OperationRejected(`unknown device ${body.deviceId}`);
+      const devices = { ...state.devices };
+      delete devices[body.deviceId];
+      return next({ devices });
+    }
+    case "undo":
+      return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":
       return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
   }
+}
+
+type Part = StateChange["part"];
+const PARTS: Record<Part, "entities" | "profile" | "voice" | "devices"> = { entity: "entities", profile: "profile", voice: "voice", device: "devices" };
+const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+
+/** Puts each piece back as it was before operation `seq`, if it is still as that operation left it. */
+function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Partial<WorldState> {
+  if (seq >= state.seq + 1) throw new OperationRejected(`operation ${seq} has not happened`);
+  const out: Partial<WorldState> = {};
+  for (const change of changes) {
+    const name = PARTS[change.part];
+    const record = { ...((out[name] ?? state[name]) as Record<string, unknown>) };
+    if (!same(record[change.key], change.after)) {
+      throw new OperationRejected(`${change.part} ${change.key} changed after operation ${seq}`);
+    }
+    if (change.part === "entity" && change.before && change.before.id !== change.key) throw new OperationRejected("snapshot does not match its key");
+    if (change.before === null) delete record[change.key];
+    else record[change.key] = change.before;
+    (out as Record<string, unknown>)[name] = record;
+  }
+  // An entity others are merged into cannot disappear from under them.
+  const entities = out.entities ?? state.entities;
+  for (const e of Object.values(entities)) {
+    if (e.mergedInto && !entities[e.mergedInto]) {
+      throw new OperationRejected(`entity ${e.id} is merged into it; undo that merge first`);
+    }
+  }
+  return out;
+}
+
+/** What a later check expects to find unchanged: each piece as it was before an edit. */
+export type Expected = Pick<StateChange, "part" | "key" | "before">;
+
+/** The first piece that no longer matches what was expected, as "entity <id>" or "profile period"; null when all match. */
+export function firstChanged(state: WorldState, expected: Expected[]): string | null {
+  for (const e of expected) {
+    const record = state[PARTS[e.part]] as Record<string, unknown>;
+    if (!same(record[e.key], e.before)) return `${e.part} ${e.key}`;
+  }
+  return null;
+}
+
+/** What changed between two states, piece by piece: the material for an undo. */
+export function diffStates(before: WorldState, after: WorldState): StateChange[] {
+  const changes: StateChange[] = [];
+  for (const [part, name] of Object.entries(PARTS) as [Part, (typeof PARTS)[Part]][]) {
+    const a = before[name] as Record<string, unknown>;
+    const b = after[name] as Record<string, unknown>;
+    for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+      if (!same(a[key], b[key])) changes.push({ part, key, before: a[key] ?? null, after: b[key] ?? null } as StateChange);
+    }
+  }
+  return changes;
 }
 
 export function replay(ops: Operation[]): WorldState {

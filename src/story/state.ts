@@ -106,19 +106,26 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   };
 }
 
+/** Whether some sequence of legal actions from here solves the mystery. */
+function canSolve(state: StoryState): boolean {
+  if (state.ending) return state.ending === "solved";
+  return legalActions(state).some((a) => canSolve(takeAction(state, a.key)));
+}
+
 /**
- * A menu may not quietly take the truth away: when accusing the culprit is legal, the offer must include an accusation
- * of the culprit and, if one is legal, an accusation of someone else, so the right answer is never the only accusation.
+ * A menu may not quietly take the truth away or give it away. When some legal action can still lead to solving the
+ * mystery, the offer must keep one such action; and when accusing someone other than the culprit is legal, the offer
+ * must keep such an accusation, so the culprit is never the only one to accuse.
  */
 function checkFairOffer(state: StoryState, offered: string[]) {
   const plan = state.plan!;
   const legal = legalActions(state);
-  const accuses = (keys: string[], who: (k: string) => boolean) => legal.some((a) => keys.includes(a.key) && a.accuses !== null && who(a.accuses));
-  const all = legal.map((a) => a.key);
-  const culprit = (k: string) => k === plan.secrets.culprit;
-  const other = (k: string) => k !== plan.secrets.culprit;
-  if (accuses(all, culprit) && !accuses(offered, culprit)) throw new StoryOperationRejected("the offer leaves out every accusation of the culprit");
-  if (accuses(all, other) && !accuses(offered, other)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
+  const winning = legal.filter((a) => canSolve(takeAction(state, a.key))).map((a) => a.key);
+  if (winning.length && !offered.some((k) => winning.includes(k))) throw new StoryOperationRejected("the offer leaves out every way to solve the mystery");
+  const accusesOther = (a: Action) => a.accuses !== null && a.accuses !== plan.secrets.culprit;
+  if (legal.some(accusesOther) && !legal.some((a) => offered.includes(a.key) && accusesOther(a))) {
+    throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
+  }
 }
 
 /** Applies one operation. Throws StoryOperationRejected when it is invalid in this state. Does not mutate its input. */

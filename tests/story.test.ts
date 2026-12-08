@@ -40,6 +40,8 @@ describe("story plan", () => {
   it("rejects a plan whose early chapters would hand the writer a fixed secret", () => {
     const leaky: StoryPlan = { ...PLAN, acts: [{ ...PLAN.acts[0], mustNot: [PLAN.secrets.truth] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(leaky, SETTINGS).some((p) => p.startsWith("the brief for chapter 1 repeats a fixed secret"))).toBe(true);
+    const short: StoryPlan = { ...PLAN, secrets: { ...PLAN.secrets, motive: "Hurd did it to repay debts" }, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it to repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
+    expect(validatePlan(short, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
     expect(() => replayStory(ops({ kind: "story.start", plan: leaky, settings: SETTINGS }))).toThrow(/fails its checks/);
   });
 });
@@ -58,9 +60,12 @@ describe("story state", () => {
     expect(() => replayStory(ops(log[0].body, offer(1, ["green-ink-to-holmes", "ask-lisle"])))).toThrow(/not a legal action/);
   });
 
-  it("never offers a menu that hides the culprit, or leaves the culprit the only one to accuse", () => {
+  it("never offers a menu that hides the way to solve it, or leaves the culprit the only one to accuse", () => {
+    // Having only asked Lisle, nothing can solve it any more, so the menu need not keep an accusation of the culprit.
+    const viaLisle = [log[0].body, offer(1, ["ask-lisle", "follow-ned"]), { kind: "choice.make", after: 1, action: "ask-lisle" } as StoryOperationBody];
+    expect(replayStory(ops(...viaLisle, offer(2, ["accuse-lisle", "wait-holmes"]))).offered[2]).toHaveLength(2);
     const toTwo = [...log.map((o) => o.body)];
-    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-lisle", "wait-holmes"])))).toThrow(/leaves out every accusation of the culprit/);
+    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-lisle", "wait-holmes"])))).toThrow(/leaves out every way to solve/);
     expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "wait-holmes"])))).toThrow(/the only one to accuse/);
     expect(replayStory(ops(...toTwo, offer(2, ["green-ink-to-holmes", "accuse-ned", "wait-holmes"]))).offered[2]).toHaveLength(3);
   });

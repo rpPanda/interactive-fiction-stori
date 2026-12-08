@@ -51,20 +51,32 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   return problems;
 }
 
+const SHINGLE = 8;
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
 /**
  * Code's share of the spoiler check: a brief before the last chapter may not repeat eight words in a row from a
- * fixed secret or a clue's meaning. Paraphrase is the model leak check's job (planner.ts).
+ * fixed secret or a clue's meaning, or a whole secret shorter than that. Paraphrase is the model leak check's job (planner.ts).
  */
 export function copiedSecrets(plan: StoryPlan, briefs: Brief[]): string[] {
   const secrets = [plan.secrets.truth, plan.secrets.motive, plan.secrets.means, ...plan.clues.map((c) => c.meaning)];
-  const shingles = new Set(secrets.flatMap((t) => { const w = words(t); return w.slice(0, Math.max(0, w.length - 7)).map((_, i) => w.slice(i, i + 8).join(" ")); }));
+  // Eight words in a row, or the whole secret when it is shorter than that.
+  const shingles = new Set(
+    secrets.flatMap((t) => {
+      const w = words(t);
+      const n = Math.min(SHINGLE, w.length);
+      return w.slice(0, w.length - n + 1).map((_, i) => w.slice(i, i + n).join(" "));
+    }),
+  );
+  const sizes = [...new Set([...shingles].map((x) => x.split(" ").length))];
   const problems = new Set<string>();
   for (const b of briefs) {
     const w = words(JSON.stringify(b));
-    for (let i = 0; i + 8 <= w.length; i++) {
-      if (shingles.has(w.slice(i, i + 8).join(" "))) problems.add(`the brief for chapter ${b.chapter.number} repeats a fixed secret: "${w.slice(i, i + 8).join(" ")}"`);
+    for (const n of sizes) {
+      for (let i = 0; i + n <= w.length; i++) {
+        const run = w.slice(i, i + n).join(" ");
+        if (shingles.has(run)) problems.add(`the brief for chapter ${b.chapter.number} repeats a fixed secret: "${run}"`);
+      }
     }
   }
   return [...problems];

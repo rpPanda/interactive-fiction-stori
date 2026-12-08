@@ -31,7 +31,8 @@ export function briefFor(state: StoryState): Brief {
     ...(action ? [action.outcome] : []),
     ...newClues.map((c) => `${hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: ${c.text}`),
   ];
-  const mustNot = final ? [...new Set([...act.mustNot, ...lastAct.mustNot])] : [...act.mustNot];
+  // The last chapter tells the truth, so it takes only the planned last act's restrictions, even when it comes early.
+  const mustNot = final ? [...lastAct.mustNot] : [...act.mustNot];
   if (final) {
     must.push(`Then, because of it: ${plan.endings[state.ending!]}`);
     if (!early) must.push(...act.beats);

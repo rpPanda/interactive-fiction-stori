@@ -28,9 +28,10 @@ export interface CallContext {
   noRetry?: boolean;
 }
 
+/** callId is the last attempt; attemptIds lists every attempt, failed ones included, for cost reports. */
 export type CallResult<O> =
-  | { ok: true; output: O; callId: string; costUsd: number | null }
-  | { ok: false; error: string; callId: string };
+  | { ok: true; output: O; callId: string; costUsd: number | null; attemptIds: string[] }
+  | { ok: false; error: string; callId: string; attemptIds: string[] };
 
 export interface CallRecord {
   runId?: string;
@@ -114,6 +115,7 @@ export async function callStructured<I, O>(
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
   let lastError = "no attempt made";
   let lastCallId = "";
+  const attemptIds: string[] = [];
 
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     const started = performance.now();
@@ -168,9 +170,10 @@ export async function callStructured<I, O>(
       fallbackUsed,
       error,
     });
-    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd };
+    attemptIds.push(id);
+    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };
     lastError = error;
     lastCallId = id;
   }
-  return { ok: false, error: lastError, callId: lastCallId };
+  return { ok: false, error: lastError, callId: lastCallId, attemptIds };
 }

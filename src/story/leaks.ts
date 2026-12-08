@@ -60,7 +60,7 @@ Check every brief.`,
 };
 
 /** Problems for every early brief the leak check flags, or the call's error. */
-export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string): Promise<{ problems: string[]; callId: string }> {
+export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string): Promise<{ problems: string[]; callIds: string[] }> {
   const seen = new Set<string>();
   const briefs = allRoutes(plan, settings).briefs.filter((b) => {
     const key = JSON.stringify(b);
@@ -74,9 +74,14 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
     leakPrompt,
     { secrets: { ...plan.secrets, culprit }, briefs },
   );
-  if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callId: result.callId };
+  if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds: result.attemptIds };
+  // The check fails closed: every brief needs exactly one verdict.
+  const indexes = result.output.briefs.map((b) => b.index).sort((x, y) => x - y);
+  if (indexes.join() !== briefs.map((_, i) => i).join()) {
+    return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds: result.attemptIds };
+  }
   const problems = result.output.briefs
-    .filter((b) => b.leaks && briefs[b.index])
+    .filter((b) => b.leaks)
     .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
-  return { problems, callId: result.callId };
+  return { problems, callIds: result.attemptIds };
 }

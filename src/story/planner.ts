@@ -123,19 +123,19 @@ export async function planStory(db: Db, input: PlannerInput, unit: string): Prom
     const problems = validatePlan(plan, input.settings);
     if (problems.length) return problems;
     const leaks = await modelLeaks(db, plan, input.settings, unit);
-    callIds.push(leaks.callId);
+    callIds.push(...leaks.callIds);
     return leaks.problems;
   };
 
   const first = await callStructured(ctx, plannerPrompt, input);
-  callIds.push(first.callId);
+  callIds.push(...first.attemptIds);
   let problems = first.ok ? await check(first.output.plan) : [first.error];
   if (first.ok && !problems.length) return { ok: true, plan: first.output.plan, callIds };
 
   const second = first.ok
     ? await callStructured(ctx, repairPrompt, { ...input, previous: first.output.plan, problems })
     : await callStructured(ctx, plannerPrompt, input);
-  callIds.push(second.callId);
+  callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
   problems = await check(second.output.plan);
   return problems.length ? { ok: false, problems, callIds } : { ok: true, plan: second.output.plan, callIds };

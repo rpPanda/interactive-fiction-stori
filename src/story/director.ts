@@ -14,7 +14,10 @@ export function briefFor(state: StoryState): Brief {
   if (!plan || !settings) throw new Error("the story has not started");
   const number = state.chapter;
   const final = state.ending !== null;
-  const act = plan.acts[final ? 2 : number - 1];
+  // An early ending stays in the chapter the reader is in: its place and time, not the planned last act's.
+  const early = final && number < plan.acts.length;
+  const act = plan.acts[number - 1] ?? plan.acts[plan.acts.length - 1];
+  const lastAct = plan.acts[plan.acts.length - 1];
   const last = state.chosen.at(-1);
   const action = last ? plan.actions.find((a) => a.key === last.action) : undefined;
   const earlier = state.chosen.slice(0, -1).map((c) => plan.actions.find((a) => a.key === c.action)!);
@@ -22,20 +25,20 @@ export function briefFor(state: StoryState): Brief {
 
   const newClues = action ? plan.clues.filter((c) => action.effects.clues.includes(c.key)) : [];
   const knownClues = plan.clues.filter((c) => state.clues.includes(c.key) && !newClues.includes(c));
-  const present = [...new Set([...act.present, ...(action?.present ?? [])])];
+  const present = [...new Set([...(early ? [] : act.present), ...(action?.present ?? [])])];
 
   const must = [
     ...(action ? [action.outcome] : []),
     ...newClues.map((c) => `${hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: ${c.text}`),
-    ...act.beats,
   ];
-  const mustNot = [...act.mustNot];
+  const mustNot = final ? [...new Set([...act.mustNot, ...lastAct.mustNot])] : [...act.mustNot];
   if (final) {
-    const ending = plan.endings[state.ending!];
-    must.unshift(ending);
+    must.push(`Then, because of it: ${plan.endings[state.ending!]}`);
+    if (!early) must.push(...act.beats);
     must.push(`The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`);
     must.push(`Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them.`);
   } else {
+    must.push(...act.beats);
     mustNot.push("Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.");
     mustNot.push("Do not resolve the central question.");
   }

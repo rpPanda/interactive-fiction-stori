@@ -1,5 +1,6 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
+import { validatePlan } from "./headless";
 import { StoryPlan, type Action, type EndingKind } from "./plan";
 
 export const STORY_OPERATION_SCHEMA_VERSION = 1;
@@ -105,6 +106,21 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   };
 }
 
+/**
+ * A menu may not quietly take the truth away: when accusing the culprit is legal, the offer must include an accusation
+ * of the culprit and, if one is legal, an accusation of someone else, so the right answer is never the only accusation.
+ */
+function checkFairOffer(state: StoryState, offered: string[]) {
+  const plan = state.plan!;
+  const legal = legalActions(state);
+  const accuses = (keys: string[], who: (k: string) => boolean) => legal.some((a) => keys.includes(a.key) && a.accuses !== null && who(a.accuses));
+  const all = legal.map((a) => a.key);
+  const culprit = (k: string) => k === plan.secrets.culprit;
+  const other = (k: string) => k !== plan.secrets.culprit;
+  if (accuses(all, culprit) && !accuses(offered, culprit)) throw new StoryOperationRejected("the offer leaves out every accusation of the culprit");
+  if (accuses(all, other) && !accuses(offered, other)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
+}
+
 /** Applies one operation. Throws StoryOperationRejected when it is invalid in this state. Does not mutate its input. */
 export function applyStory(state: StoryState, op: StoryOperation): StoryState {
   if (op.seq !== state.seq + 1) throw new StoryOperationRejected(`expected seq ${state.seq + 1}, got ${op.seq}`);
@@ -114,15 +130,19 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
   const next = (changes: Partial<StoryState>): StoryState => ({ ...state, ...changes, seq: op.seq });
 
   switch (body.kind) {
-    case "story.start":
+    case "story.start": {
       if (state.plan) throw new StoryOperationRejected("the story has already started");
+      const problems = validatePlan(body.plan, body.settings);
+      if (problems.length) throw new StoryOperationRejected(`the plan fails its checks: ${problems.join("; ")}`);
       return next({ plan: body.plan, settings: body.settings });
+    }
     case "choice.offer": {
       if (body.after !== state.chapter) throw new StoryOperationRejected(`choices are offered after chapter ${state.chapter}, not ${body.after}`);
       if (state.offered[body.after]) throw new StoryOperationRejected(`choices after chapter ${body.after} were already offered`);
       const legal = new Set(legalActions(state).map((a) => a.key));
       for (const c of body.choices) if (!legal.has(c.action)) throw new StoryOperationRejected(`"${c.action}" is not a legal action`);
       if (new Set(body.choices.map((c) => c.action)).size !== body.choices.length) throw new StoryOperationRejected("an action is offered twice");
+      checkFairOffer(state, body.choices.map((c) => c.action));
       return next({ offered: { ...state.offered, [body.after]: body.choices } });
     }
     case "choice.make": {

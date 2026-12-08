@@ -159,6 +159,10 @@ export function checkPlan(plan: StoryPlan): string[] {
   const required = new Set(plan.actions.flatMap((a) => a.requires.flags));
   for (const f of new Set(plan.actions.flatMap((a) => a.effects.flags))) if (!required.has(f)) problems.push(`flag "${f}" is set but nothing requires it`);
 
+  for (const part of ["culprit", "motive", "means"] as const) {
+    if (!plan.clues.some((c) => c.pointsTo === part)) problems.push(`no clue points at the ${part}`);
+  }
+
   const proof = plan.clues.filter((c) => c.pointsTo !== "false-suspect").length;
   if (proof < plan.proofNeeded) problems.push(`proofNeeded is ${plan.proofNeeded} but only ${proof} clues point at the truth`);
   const found = new Set(plan.actions.flatMap((a) => a.effects.clues));

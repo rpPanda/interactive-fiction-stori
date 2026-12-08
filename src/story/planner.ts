@@ -5,6 +5,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import { validatePlan } from "./headless";
+import { modelLeaks } from "./leaks";
 import { StoryPlan } from "./plan";
 import { MYSTERY } from "./playbooks/mystery";
 import type { Settings } from "./state";
@@ -44,6 +45,11 @@ Rules the plan is checked against (a plan that breaks one is rejected):
 - Keep to the world's period, places and social order, and to its canon: do not kill, marry or reform the world's own characters unless its books do, and do not resolve its own cases.
 - The rating of the world sets how dark it may be.
 
+Borderline cases, decided by the rules above:
+- proofNeeded is 2 and the reader found a clue pointing at the false suspect and one pointing at the motive, then accuses the culprit: only one clue counts, so the ending is unproven.
+- The reader reaches dangerLimit with the same choice that accuses the culprit with enough proof: caught wins. So keep risky actions after chapter 2 separate from accusations.
+- A chapter 1 hook like "the clerk is seen burning papers" singles out a suspect before the reader has chosen anything: too strong. "Someone has been burning papers in the grate" keeps every suspect open.
+
 Write the reasoning first, briefly, then the plan.`;
 
 export interface PlannerInput {
@@ -67,16 +73,16 @@ ${list(w.places)}
 }
 
 function protagonistText(s: Settings): string {
-  return `<protagonist>
-Name: ${asData(s.protagonist.name)}
-About: ${asData(s.protagonist.about || "(nothing given)")}
-</protagonist>
-Tone: ${asData(s.tone)}.`;
+  return `<reader_settings>
+Protagonist's name: ${asData(s.protagonist.name)}
+About the protagonist: ${asData(s.protagonist.about || "(nothing given)")}
+Tone: ${asData(s.tone)}
+</reader_settings>`;
 }
 
 export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
   id: "story.plan",
-  version: 2,
+  version: 3,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
@@ -85,7 +91,7 @@ export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
 
 export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
   id: "story.plan.repair",
-  version: 2,
+  version: 3,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
@@ -106,17 +112,31 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
 
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 
-/** Plans a story with the planning model, then checks it; one repair attempt if the checks fail. */
+/**
+ * Plans a story, then checks it in code and for spoilers. Two planning requests at most, shared between a failed
+ * response and a failed check: the second is either the same request again or a repair with the problems listed.
+ */
 export async function planStory(db: Db, input: PlannerInput, unit: string): Promise<PlanResult> {
-  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high") };
-  const first = await callStructured(ctx, plannerPrompt, input);
-  if (!first.ok) return { ok: false, problems: [first.error], callIds: [first.callId] };
-  const problems = validatePlan(first.output.plan, input.settings);
-  if (!problems.length) return { ok: true, plan: first.output.plan, callIds: [first.callId] };
+  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high"), noRetry: true };
+  const callIds: string[] = [];
+  const check = async (plan: StoryPlan) => {
+    const problems = validatePlan(plan, input.settings);
+    if (problems.length) return problems;
+    const leaks = await modelLeaks(db, plan, input.settings, unit);
+    callIds.push(leaks.callId);
+    return leaks.problems;
+  };
 
-  const second = await callStructured(ctx, repairPrompt, { ...input, previous: first.output.plan, problems });
-  const callIds = [first.callId, second.callId];
+  const first = await callStructured(ctx, plannerPrompt, input);
+  callIds.push(first.callId);
+  let problems = first.ok ? await check(first.output.plan) : [first.error];
+  if (first.ok && !problems.length) return { ok: true, plan: first.output.plan, callIds };
+
+  const second = first.ok
+    ? await callStructured(ctx, repairPrompt, { ...input, previous: first.output.plan, problems })
+    : await callStructured(ctx, plannerPrompt, input);
+  callIds.push(second.callId);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
-  const left = validatePlan(second.output.plan, input.settings);
-  return left.length ? { ok: false, problems: left, callIds } : { ok: true, plan: second.output.plan, callIds };
+  problems = await check(second.output.plan);
+  return problems.length ? { ok: false, problems, callIds } : { ok: true, plan: second.output.plan, callIds };
 }

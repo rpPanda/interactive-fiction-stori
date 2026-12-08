@@ -24,6 +24,8 @@ export interface CallContext {
   unit?: string;
   /** A named model instead of the tier's configured ones, with no fallback: for a model chosen on evidence, such as the story planner. */
   choice?: ModelChoice;
+  /** One attempt only, for a caller that keeps its own retry budget across several calls. */
+  noRetry?: boolean;
 }
 
 export type CallResult<O> =
@@ -102,11 +104,13 @@ export async function callStructured<I, O>(
   input: I,
 ): Promise<CallResult<O>> {
   const { primary, fallback } = ctx.choice ? { primary: ctx.choice, fallback: null } : modelsFor(ctx.tier);
-  const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = [
-    { choice: primary, fallbackUsed: false },
-    { choice: primary, fallbackUsed: false },
-    ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
-  ];
+  const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = ctx.noRetry
+    ? [{ choice: primary, fallbackUsed: false }]
+    : [
+        { choice: primary, fallbackUsed: false },
+        { choice: primary, fallbackUsed: false },
+        ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
+      ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
   let lastError = "no attempt made";
   let lastCallId = "";

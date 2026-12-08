@@ -2,11 +2,13 @@
 import { readFile } from "node:fs/promises";
 import { streamText } from "ai";
 import { createDb } from "@/src/db";
+import { startTelemetry } from "@/src/telemetry";
 import { callStructured, providerOptionsFor, recordCall } from "@/src/llm/call";
 import { modelsFor } from "@/src/llm/providers";
 import { SurveyOutput, surveyPrompt } from "@/src/builder/survey/prompt";
 
 async function main() {
+  const stopTelemetry = startTelemetry("edition-of-one-spike");
   const db = createDb();
   try {
     const raw = (await readFile("fixtures/books/gutenberg-1661.txt", "utf8")).replace(/\r\n/g, "\n");
@@ -70,6 +72,7 @@ async function main() {
     console.table(rows);
   } finally {
     await db.destroy();
+    await stopTelemetry();
   }
 }
 

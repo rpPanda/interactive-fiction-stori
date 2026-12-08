@@ -47,7 +47,7 @@ async function Report({ params }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId).catch(() => undefined);
   if (!world) notFound();
-  const { runs, works } = await getReports(db, worldId);
+  const { runs, works, curatorEdits } = await getReports(db, worldId);
   const survey = runs.find((r) => r.stage === "survey" && r.report)?.report as unknown as SurveyReport | undefined;
 
   return (
@@ -119,6 +119,8 @@ async function Report({ params }: Props) {
               <code>{survey.stateHash.slice(0, 16)}</code>
             </dd>
           </dl>
+          <p className={s.meta}>The lists below describe the survey before review. Reviewed changes are listed under curator edits.</p>
+          <Listing title="Curator edits" items={curatorEdits} />
           <Listing title="Entities with no mention" items={survey.zeroMentionEntities} />
           <Listing title="Possible merges" items={survey.possibleMerges.map((m) => `"${m.form}": ${m.entities.join(" / ")}`)} />
           <Listing

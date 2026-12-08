@@ -4,9 +4,11 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
+import { startTelemetry } from "@/src/telemetry";
 import { runSurvey } from "@/src/builder/survey/run";
 
 async function main() {
+  const stopTelemetry = startTelemetry("edition-of-one-survey");
   const { values } = parseArgs({
     options: {
       work: { type: "string" },
@@ -39,6 +41,7 @@ async function main() {
     console.log(`dropped aliases: ${droppedList.length} (full list in the report)`);
   } finally {
     await db.destroy();
+    await stopTelemetry();
   }
 }
 

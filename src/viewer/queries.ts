@@ -33,6 +33,7 @@ export async function listWorlds(db: Db) {
         .whereRef("world_source.world_id", "=", "world.id")
         .as("works"),
     ])
+    .where("world.archived_at", "is", null)
     .orderBy("world.created_at", "desc")
     .execute();
 }
@@ -165,5 +166,27 @@ export async function getReports(db: Db, worldId: string) {
     .where("world_source.world_id", "=", worldId)
     .orderBy("world_source.in_world_order")
     .execute();
-  return { runs, works };
+  const curatorEdits = await db
+    .selectFrom("operation")
+    .select(["seq", "kind", "actor", "payload"])
+    .where("world_id", "=", worldId)
+    .where("layer", "=", "curator")
+    .orderBy("seq")
+    .execute();
+  const names = new Map(
+    (await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).execute()).map((e) => [e.id, e.name]),
+  );
+  const describe = (p: Record<string, string>) => {
+    const name = (id: string) => names.get(id) ?? id;
+    if (p.kind === "entity.merge") return `merged ${name(p.fromId)} into ${name(p.intoId)}`;
+    if (p.kind === "entity.rename") return `renamed to ${p.name}`;
+    if (p.kind === "entity.alias.remove") return `removed alias "${p.alias}" from ${name(p.entityId)}`;
+    if (p.kind === "entity.alias.add") return `added alias "${p.alias}" to ${name(p.entityId)}`;
+    return p.kind;
+  };
+  return {
+    runs,
+    works,
+    curatorEdits: curatorEdits.map((o) => `#${o.seq} ${describe(o.payload as Record<string, string>)} (${o.actor})`),
+  };
 }

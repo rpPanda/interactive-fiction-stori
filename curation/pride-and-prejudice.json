@@ -1,0 +1,25 @@
+{
+  "work": "pride-and-prejudice",
+  "reviewer": "agent-review-2026-12-09",
+  "decisions": [
+    { "action": "merge", "from": { "kind": "character", "name": "Jane Bennet" }, "into": { "kind": "character", "name": "Jane" }, "why": "The eldest Bennet daughter, surveyed under two names." },
+    { "action": "merge", "from": { "kind": "character", "name": "Miss Bennet" }, "into": { "kind": "character", "name": "Jane" }, "why": "In this book Miss Bennet is Jane, the eldest daughter; the description says so." },
+    { "action": "rename", "entity": { "kind": "character", "name": "Jane" }, "to": "Jane Bennet", "why": "Her full name reads better in the cast list." },
+    { "action": "merge", "from": { "kind": "character", "name": "Bingley" }, "into": { "kind": "character", "name": "Mr. Bingley" }, "why": "Same man: Darcy's friend who admires Jane." },
+    { "action": "merge", "from": { "kind": "character", "name": "Wickham" }, "into": { "kind": "character", "name": "Mr. Wickham" }, "why": "Lydia's husband is George Wickham. Old Mr. Wickham, the steward, is a separate entity and stays." },
+    { "action": "merge", "from": { "kind": "character", "name": "Catherine" }, "into": { "kind": "character", "name": "Kitty" }, "why": "Kitty is Catherine Bennet." },
+    { "action": "merge", "from": { "kind": "character", "name": "Charlotte" }, "into": { "kind": "character", "name": "Charlotte Lucas" }, "why": "Same woman." },
+    { "action": "merge", "from": { "kind": "character", "name": "Miss Lucas" }, "into": { "kind": "character", "name": "Charlotte Lucas" }, "why": "Miss Lucas is Charlotte, the eldest Lucas daughter; the description says so." },
+    { "action": "merge", "from": { "kind": "character", "name": "Mrs. Collins" }, "into": { "kind": "character", "name": "Charlotte Lucas" }, "why": "Charlotte Lucas becomes Mrs. Collins on marriage. Her name change over time is a fact for W2." },
+    { "action": "merge", "from": { "kind": "character", "name": "Maria" }, "into": { "kind": "character", "name": "Maria Lucas" }, "why": "Charlotte's younger sister under two names." },
+    { "action": "merge", "from": { "kind": "character", "name": "Sir William" }, "into": { "kind": "character", "name": "Sir William Lucas" }, "why": "Same man, Charlotte's father." },
+    { "action": "merge", "from": { "kind": "character", "name": "Georgiana" }, "into": { "kind": "character", "name": "Miss Darcy" }, "why": "Darcy's sister." },
+    { "action": "merge", "from": { "kind": "character", "name": "Georgiana Darcy" }, "into": { "kind": "character", "name": "Miss Darcy" }, "why": "Darcy's sister." },
+    { "action": "merge", "from": { "kind": "character", "name": "Gardiner" }, "into": { "kind": "character", "name": "Mr. Gardiner" }, "why": "Mrs. Bennet's brother, Elizabeth's uncle." },
+    { "action": "merge", "from": { "kind": "character", "name": "Miss King" }, "into": { "kind": "character", "name": "Mary King" }, "why": "The heiress Wickham courts, under two names." },
+    { "action": "merge", "from": { "kind": "character", "name": "Lady Anne" }, "into": { "kind": "character", "name": "Lady Anne Darcy" }, "why": "Darcy's late mother, Lady Catherine's sister." },
+    { "action": "merge", "from": { "kind": "place", "name": "Netherfield Park" }, "into": { "kind": "place", "name": "Netherfield" }, "why": "The estate Bingley rents." },
+    { "action": "merge", "from": { "kind": "place", "name": "Rosings Park" }, "into": { "kind": "place", "name": "Rosings" }, "why": "Lady Catherine's estate." },
+    { "action": "merge", "from": { "kind": "place", "name": "Pemberley House" }, "into": { "kind": "place", "name": "Pemberley" }, "why": "Darcy's house and estate." }
+  ]
+}

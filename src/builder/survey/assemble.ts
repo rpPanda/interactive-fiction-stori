@@ -7,6 +7,9 @@ import type { SurveyEntity, SurveyOutput } from "./prompt";
 import type { SurveyWindow } from "./windows";
 
 const IMPORTANCE_RANK = { major: 3, minor: 2, mentioned: 1 } as const;
+const PRONOUNS = new Set(
+  "i me my mine myself we us our ours you your yours he him his she her hers it its they them their theirs".split(" "),
+);
 const HONORIFICS = new Set(
   "mr mrs ms miss master dr doctor sir lady lord captain capt colonel col major general inspector sergeant professor prof rev reverend st saint king queen prince princess duke duchess count countess baron baroness".split(" "),
 );
@@ -35,7 +38,7 @@ export interface DroppedAlias {
   windowIndex: number;
   entity: string;
   alias: string;
-  reason: "not in text" | "single common word" | "description, not a name" | "too long";
+  reason: "not in text" | "single common word" | "description, not a name" | "possessive form" | "pronoun" | "too long";
 }
 
 export interface MergedEntity {
@@ -94,11 +97,23 @@ function verifyWindow(window: SurveyWindow, output: SurveyOutput, dropped: Dropp
   const text = normalizeForMatch(window.text);
   const out: Candidate[] = [];
   output.entities.forEach((e, i) => {
-    const forms = [...new Set([e.name, ...e.aliases].map((f) => f.trim()).filter(Boolean))];
+    // Italics marks copied from the text are not part of a name.
+    const clean = (f: string) => f.replace(/_/g, "").trim();
+    e = { ...e, name: clean(e.name), aliases: e.aliases.map(clean) };
+    const forms = [...new Set([e.name, ...e.aliases].filter(Boolean))];
     const found: { form: string; count: number }[] = [];
     for (const form of forms) {
       if (form.length > NAME_MAX) {
         dropped.push({ windowIndex: window.index, entity: e.name, alias: form, reason: "too long" });
+        continue;
+      }
+      if (PRONOUNS.has(form.toLowerCase())) {
+        dropped.push({ windowIndex: window.index, entity: e.name, alias: form, reason: "pronoun" });
+        continue;
+      }
+      // "Ashby's" is already counted as a mention of "Ashby"; as an alias it only adds noise.
+      if (form !== e.name && /['\u2019]s$/.test(form)) {
+        dropped.push({ windowIndex: window.index, entity: e.name, alias: form, reason: "possessive form" });
         continue;
       }
       const count = occurrences(text, form);
@@ -175,10 +190,12 @@ export function assembleSurvey(windows: SurveyWindow[], outputs: (SurveyOutput |
   const parent = candidates.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const members = (root: number) => candidates.filter((_, i) => find(i) === root);
+  // Two groups stay apart when given names differ, or when one window listed them as different entities.
   const conflicts = (a: number, b: number) => {
     const given = (c: Candidate) => givenName(c.name);
     for (const x of members(find(a))) {
       for (const y of members(find(b))) {
+        if (x.windowIndex === y.windowIndex && x.name !== y.name) return true;
         const gx = given(x);
         const gy = given(y);
         if (gx && gy && gx !== gy) return true;
@@ -192,10 +209,12 @@ export function assembleSurvey(windows: SurveyWindow[], outputs: (SurveyOutput |
     if (a !== b && !conflicts(a, b)) parent[Math.max(a, b)] = Math.min(a, b);
   };
   const formKey = (kind: string, form: string) => `${kind}\u0000${significantWords(form).join(" ")}`;
+  // Equal names always join. An alias joins only when it is a full name: "Miss Pell" or "the Captain" may be several people.
+  const fullName = (form: string) => significantWords(form).filter((w) => !HONORIFICS.has(w.toLowerCase())).length >= 2;
   const byForm = new Map<string, number[]>();
   candidates.forEach((c, i) => {
     for (const form of [c.name, ...c.aliases]) {
-      if (form !== c.name && significantWords(form).length < 2) continue;
+      if (form !== c.name && !fullName(form)) continue;
       const key = formKey(c.kind, form);
       byForm.set(key, [...(byForm.get(key) ?? []), i]);
     }

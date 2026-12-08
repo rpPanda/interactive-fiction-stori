@@ -128,7 +128,7 @@ All model calls go through one function in `src/llm`:
 
 Configuration comes from the environment: primary and fallback base URL, key, and model per tier (`strong`, `small`). Keys are asked for through the secret tool and kept in `.env.local`, which is never committed.
 
-**Provider:** OpenAI, `gpt-6-luna` with reasoning effort `high`, through the OpenAI-compatible adapter (decided 9 December 2026). It accepts strict JSON schema over chat completions and reports cached and reasoning tokens. Price on 8 December 2026: $0.10 input, $0.01 cached, $0.50 output per million tokens up to 272k input. No fallback provider is configured yet; the wrapper retries once and then fails the unit.
+**Provider:** OpenAI, `gpt-6-luna` with reasoning effort `high`, through the OpenAI-compatible adapter (decided 9 December 2026). It accepts strict JSON schema over chat completions and reports cached and reasoning tokens. Price on 8 December 2026: $0.10 input, $0.01 cached, $0.50 output per million tokens up to 272k input. Fallback: Anthropic's `claude-haiku-5-5` through its OpenAI-compatible endpoint, which accepts strict JSON schema and `reasoning_effort` ($0.10 input, $0.50 output per million tokens up to 100k, checked 9 December 2026). The wrapper retries the primary once, then tries the fallback once.
 
 ## Ingest (stage 1)
 
@@ -176,31 +176,42 @@ Next.js server components read the projections through Kysely. Read-only; typed 
 | `/works/[slug]/[division]` | The chapter, with the cited paragraph highlighted by its address |
 | `/worlds/[id]/report` | The ingest and survey report |
 
-## W1 progress (9 December 2026)
+## W1 progress: done (9 December 2026)
 
-The Adventures of Sherlock Holmes first, as the owner asked. Pride and Prejudice is ingested in tests only.
+Both books are surveyed, reviewed and browsable. Final worlds: The Adventures of Sherlock Holmes (`5350d4ee`) and Pride and Prejudice (`902907b5`). Superseded practice worlds are archived, not deleted.
 
-| # | Task | State |
+| # | Task | Result |
 |---|---|---|
-| 1 | Scaffold | Done. Compose database on port 54391 (`npm run db:up`), `npm run db:migrate`, `npm run typecheck`, `npm test` |
-| 2 | Provider spike | Done. One story: 12k tokens in, 10.8k out (8.8k reasoning), $0.0069, 91 s. Streamed text: first text after 1.5 s, usage present |
-| 3 | World format | Done. Replay twice gives the same hash; UPDATE, DELETE and TRUNCATE on `operation` fail |
-| 4 | Ingest | Done. Adventures: 12 stories, plus 3 sections in the first. Pride and Prejudice: 61 chapters, preface and colophon cut |
-| 5 | Survey | Done for the Adventures, prompt v3: 386 entities (117 characters, 209 places, 35 factions, 25 items), none with zero mentions, every first passage names its entity. Answer key: 69 of 69 found, including all 33 major. $0.075, 144 s |
-| 6 | Viewer | Built: `/worlds`, a world's cast and places, an entity with its passages, the chapter reader, the build report. The owner has not browsed it yet |
-| 7 | End to end | Done for the Adventures: two rebuilds from stored outputs give the same state hash with no model calls |
+| 1 | Scaffold | Compose database on port 54391 (`npm run db:up`), `npm run db:migrate`, `npm run typecheck`, `npm run lint`, `npm test` |
+| 2 | Provider spike | One story: 12k tokens in, 10.8k out (8.8k reasoning), $0.0069, 91 s. Streamed text: first text after 1.5 s, usage present. Fallback to Anthropic checked end to end |
+| 3 | World format | Replaying a log twice gives the same hash; UPDATE, DELETE and TRUNCATE on `operation` fail; invalid operations are rejected with a reason |
+| 4 | Ingest | Adventures: 12 stories, plus 3 sections in the first. Pride and Prejudice: 61 chapters, preface and colophon cut |
+| 5 | Survey | See the table below. Every first passage names its entity; answer keys fully found |
+| 6 | Viewer | `/worlds`, cast and places, entity with passages, chapter reader that scrolls to the cited paragraph, build report with curator edits |
+| 7 | End to end | For both books, a fresh world from stored outputs plus the curation file reaches the same state hash with no model calls |
 
-What the first runs taught, now rules in code (each one general, with a unit test):
+| | Adventures | Pride and Prejudice |
+|---|---|---|
+| Windows, cost, time | 12, $0.075, 144 s | 13, $0.079, 151 s |
+| Entities after review | 389 (119 characters, 209 places) | 144 (67 characters, 64 places) |
+| Entities with no mention | 1 (Bengal, inside "Bengal Artillery") | 1 (Harriet Harrington, only ever "Harriet", shared with Mrs. Forster) |
+| Answer key | 69 of 69, 33 of 33 major | 45 of 45, 18 of 18 major |
+| Curator edits | 2 | 19 |
 
-- A one-word name joins the single fuller name ending in it ("Watson" into "Dr. Watson"); a full name beats a one-word name as the entity's name.
-- Merge keys ignore a leading article ("the King of Bohemia").
-- People whose given names differ never merge, whatever titled form they share.
+**Review.** Decisions live in `curation/<work>.json`, each with a reason, and `npm run curate` applies them as curator-layer operations. The Pride and Prejudice review was mostly one person under two names ("Bingley" and "Mr. Bingley", "Catherine" and "Kitty", "Charlotte Lucas" and "Mrs. Collins"). The code leaves these to a person on purpose, because a shared one-word name or title can be two people ("Wickham" is also the steward; "Harriet" is two women). The reviewer for W1 was the agent; the owner's own skim is still worth doing.
+
+What the runs taught, now rules in code (each one general, with a unit test):
+
+- Pronouns are never names; italics marks are stripped from names; possessive forms are not aliases.
 - An alias with no capitalised word is a description, except for items; a minor entity known only by common nouns is rejected.
+- Equal names join across windows. An alias joins entities only when it is a full name (two words besides titles): "Miss Bennet" may be any of five sisters.
+- A one-word name joins the single fuller name ending in it ("Watson" into "Dr. Watson"), unless one window listed both separately ("Toller" and "Mrs. Toller").
+- People whose given names differ never merge. Merge keys ignore a leading article ("the King of Bohemia"). A full name beats a one-word name as the entity's name.
 - A shared name is credited to the one entity found in that part of the book ("Alice" in two stories).
-- A name inside a longer name still counts when it is several words, a possessive, or an entity's own name.
+- A name inside a longer name still counts when it is several words, a possessive, or an entity's own name after "of"; not the head word ("Star" in "Lone Star").
 - One name with two kinds is settled only when one window gave both; across windows both stay ("Lee" the general and "Lee" the town).
 
-Still open for W1: run Pride and Prejudice through the survey; the owner's skim of both lists.
+**Operations.** Model calls trace through OpenTelemetry when `OTEL_TRACES_EXPORTER` or `OTEL_EXPORTER_OTLP_ENDPOINT` is set; spans carry usage and timing, never book text. A world that is not found still answers 200 with a `noindex` not-found page, because the page shell has already streamed (documented Next.js behaviour with Cache Components); a true 404 would need a database check in Proxy, not worth it for an internal tool.
 
 ## W1 tasks
 
@@ -276,7 +287,6 @@ Derive, in this order: character sheets with evidence (age and status required f
 
 ## Risks and open questions
 
-- **One provider only.** A second provider for fallback is not configured.
 - **Two sessions share this repo.** The reader pages and the builder both touch `package.json` and `app/`. Builder routes stay under `/worlds` and `/works`; dependency changes are made in one place at a time.
 - **Heading detection** will fail on books without headings. For W4 that needs a way for a person to mark divisions, kept as ingest settings, not operations.
 - **Survey recall for minor characters**, and whether parallel windows name the same person differently, are unmeasured. The merge rules and the report are built to show it.

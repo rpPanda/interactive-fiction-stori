@@ -11,8 +11,16 @@ interface Price {
   long?: Omit<Price, "longContextFrom" | "long">;
 }
 
-/** Entered by hand from the provider's pricing page. Checked 8 December 2026 (OpenAI, Standard). */
+/** Entered by hand from the providers' pricing pages, Standard tier: OpenAI checked 8 December 2026, Anthropic 9 December 2026. */
 const PRICES: Record<string, Price> = {
+  "claude-haiku-5-5": {
+    input: 0.1,
+    cachedInput: 0.01,
+    cacheWrite: 0.125,
+    output: 0.5,
+    longContextFrom: 100_000,
+    long: { input: 0.5, cachedInput: 0.05, cacheWrite: 0.625, output: 2.5 },
+  },
   "gpt-6-luna": {
     input: 0.1,
     cachedInput: 0.01,

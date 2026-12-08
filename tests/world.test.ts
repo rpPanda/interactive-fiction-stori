@@ -74,6 +74,18 @@ describe("mentions", () => {
     for (const id of ["woods", "ashby", "mill", "kemp", "duke", "quell"]) expect(result.byEntity.get(id)!.count, id).toBe(1);
   });
 
+  it("does not credit the head word of a longer name", () => {
+    const result = attributeMentions(
+      [{ id: "b1", position: 0, text: "The Lone Star sailed; the Star printed it.", divisionAddresses: ["w/1"] }],
+      [
+        { id: "ship", names: ["Lone Star"], sourceDivisions: ["w/1"] },
+        { id: "paper", names: ["Star"], sourceDivisions: ["w/1"] },
+      ],
+    );
+    expect(result.byEntity.get("ship")!.count).toBe(1);
+    expect(result.byEntity.get("paper")!.count).toBe(1);
+  });
+
   it("gives a shared name to the one entity found in that part of the book", () => {
     const result = attributeMentions(
       [

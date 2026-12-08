@@ -97,7 +97,8 @@ const significantWordCount = (form: string) => form.split(" ").filter((w, i) => 
 /**
  * Keeps the longest match at each place. A shorter match inside a longer one also counts when it names
  * a different entity and is several words ("Lord Ashby" in "Lord Ashby's woods"), a possessive
- * ("Pell's" in "Pell's ledger") or an entity's own name ("Quell" in "the Duke of Quell").
+ * ("Pell's" in "Pell's ledger") or an entity's own name after "of" ("Quell" in "the Duke of Quell",
+ * but not "Star" in "Lone Star").
  * A single-word alias inside a longer name ("Pell" in "Mrs Pell") does not.
  */
 function resolveOverlaps(text: string, matches: Match[], owners: Map<string, Owner[]>): Match[] {
@@ -112,7 +113,7 @@ function resolveOverlaps(text: string, matches: Match[], owners: Map<string, Own
       const own = new Set(mine.map((o) => o.entityId));
       const sameEntity = containers.some((c) => (owners.get(c.form) ?? []).some((o) => own.has(o.entityId)));
       const possessive = text.startsWith("'s", m.end);
-      const ownName = mine.length === 1 && mine[0].isName;
+      const ownName = mine.length === 1 && mine[0].isName && text.slice(Math.max(0, m.start - 3), m.start) === "of ";
       if (sameEntity || (significantWordCount(m.form) < 2 && !possessive && !ownName)) continue;
     }
     kept.push(m);

@@ -18,15 +18,21 @@ interface ProviderConfig {
   reasoningEffort: Record<Tier, string | null>;
 }
 
-function readProvider(prefix: string): ProviderConfig | null {
+/** Defaults when only the providers' own keys are set: OpenAI first, Anthropic's OpenAI-compatible endpoint as fallback. */
+const DEFAULTS = {
+  LLM_PRIMARY: { name: "openai", baseURL: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY", model: "gpt-6-luna" },
+  LLM_FALLBACK: { name: "anthropic", baseURL: "https://api.anthropic.com/v1", keyEnv: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5" },
+} as const;
+
+function readProvider(prefix: keyof typeof DEFAULTS): ProviderConfig | null {
   const env = process.env;
-  const apiKey = env[`${prefix}_API_KEY`] ?? (prefix === "LLM_PRIMARY" ? env.OPENAI_API_KEY : undefined);
+  const defaults = DEFAULTS[prefix];
+  const apiKey = env[`${prefix}_API_KEY`] ?? env[defaults.keyEnv];
   if (!apiKey) return null;
-  const strong = env[`${prefix}_MODEL_STRONG`] ?? (prefix === "LLM_PRIMARY" ? "gpt-6-luna" : undefined);
-  if (!strong) return null;
+  const strong = env[`${prefix}_MODEL_STRONG`] ?? defaults.model;
   return {
-    name: env[`${prefix}_NAME`] ?? "openai",
-    baseURL: env[`${prefix}_BASE_URL`] ?? "https://api.openai.com/v1",
+    name: env[`${prefix}_NAME`] ?? defaults.name,
+    baseURL: env[`${prefix}_BASE_URL`] ?? defaults.baseURL,
     apiKey,
     models: { strong, small: env[`${prefix}_MODEL_SMALL`] ?? strong },
     reasoningEffort: {

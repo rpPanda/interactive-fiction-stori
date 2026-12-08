@@ -65,6 +65,33 @@ describe("assembleSurvey", () => {
     expect(names).toContain("item: the ledger");
   });
 
+  it("keeps apart what one window listed separately, strips italics marks and drops possessive aliases", () => {
+    const own = assembleSurvey(
+      [window(0, "Toller and Mrs. Toller kept the gate. Toller\u2019s lamp went out near the _Gull_.")],
+      [
+        output(
+          entity({ name: "Toller", aliases: ["Toller\u2019s"] }),
+          entity({ name: "Mrs. Toller" }),
+          entity({ name: "the _Gull_", kind: "item", importance: "major" }),
+        ),
+      ],
+    );
+    expect(own.entities.map((e) => e.name).sort()).toEqual(["Mrs. Toller", "Toller", "the Gull"]);
+    expect(own.droppedAliases).toContainEqual(expect.objectContaining({ alias: "Toller\u2019s", reason: "possessive form" }));
+  });
+
+  it("never merges on a shared title and surname, and never takes a pronoun as a name", () => {
+    const sisters = assembleSurvey(
+      [window(0, "Jane, Miss Pell, smiled. I wrote it."), window(1, "Agnes, whom they called Miss Pell, laughed.")],
+      [
+        output(entity({ name: "Jane", aliases: ["Miss Pell"] }), entity({ name: "I", importance: "major" })),
+        output(entity({ name: "Agnes", aliases: ["Miss Pell"] })),
+      ],
+    );
+    expect(sisters.entities.map((e) => e.name).sort()).toEqual(["Agnes", "Jane"]);
+    expect(sisters.droppedAliases).toContainEqual(expect.objectContaining({ alias: "I", reason: "pronoun" }));
+  });
+
   it("settles two kinds for one name only when one window gave both", () => {
     expect(names.filter((n) => n.endsWith(": the Yard"))).toEqual(["faction: the Yard"]);
     expect(names).toEqual(expect.arrayContaining(["character: Lee", "place: Lee"]));

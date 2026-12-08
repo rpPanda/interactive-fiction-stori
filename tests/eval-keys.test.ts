@@ -6,6 +6,7 @@ import type { AnswerKey } from "@/eval/key-recall";
 
 const BOOK_FILES: Record<string, string> = {
   "the-adventures-of-sherlock-holmes": "fixtures/books/gutenberg-1661.txt",
+  "pride-and-prejudice": "fixtures/books/gutenberg-1342.txt",
 };
 
 describe("answer keys", () => {

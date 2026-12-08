@@ -16,10 +16,14 @@
     "survey": "tsx scripts/survey.ts",
     "rebuild": "tsx scripts/rebuild.ts",
     "spike:llm": "tsx scripts/spike-llm.ts",
-    "key-recall": "tsx scripts/key-recall.ts"
+    "key-recall": "tsx scripts/key-recall.ts",
+    "world:archive": "tsx scripts/archive-world.ts",
+    "curate": "tsx scripts/curate.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",
+    "@ai-sdk/otel": "^1.0.191",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "ai": "^7.1.1",
     "kysely": "^0.29.9",
     "next": "16.5.1",

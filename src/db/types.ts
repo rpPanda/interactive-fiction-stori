@@ -163,6 +163,7 @@ export interface Work {
 }
 
 export interface World {
+  archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   id: string;
   name: string;

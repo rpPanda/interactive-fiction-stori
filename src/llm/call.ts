@@ -125,6 +125,8 @@ export async function callStructured<I, O>(
         output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
         providerOptions: providerOptionsFor(choice),
         maxRetries: 0,
+        // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
+        telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
       });
       rawOutput = result.text;
       finishReason = result.finishReason;

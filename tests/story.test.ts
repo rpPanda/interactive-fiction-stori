@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getStory, SAMPLE_PATHS } from "@/lib/reading";
-import { compile, type SampleStory } from "@/lib/story";
+import { compile, passageEnds, type SampleStory } from "@/lib/story";
+import { typeset } from "@/src/story/telling/typeset";
 
 const ledger = getStory("lamplighters-ledger") as SampleStory;
 
@@ -29,6 +31,33 @@ describe("compile", () => {
     expect(compile(ledger, ["nonsense"]).chapters).toHaveLength(1);
     expect(compile(ledger, []).ending).toBeNull();
     expect(compile(ledger, ["tell", "yard", "holmes"])).toEqual(compile(ledger, ["tell", "yard"]));
+  });
+});
+
+describe("passages", () => {
+  // Real chapters from the S1 prose bench: 28 to 100 paragraphs, many a single line of speech.
+  const run = JSON.parse(readFileSync("eval/prose-bench/runs/2026-12-08-d0cbf169.json", "utf8")) as {
+    outputs: { sceneId: string; text: string | null }[];
+  };
+  const chapters = run.outputs
+    .filter((o) => o.text)
+    .map((o) => typeset(o.text!).split(/\n\s*\n/).map((text, i) => ({ id: `${o.sceneId}-${i}`, text: text.trim() })))
+    .map((ps) => ps.filter((p) => p.text));
+
+  it("turns a real chapter into a reader's handful of reveals, each of whole paragraphs", () => {
+    for (const ps of chapters) {
+      const ends = passageEnds(ps, ps.length, ps.length, true);
+      expect(ends.at(-1)).toBe(ps.length);
+      expect(ends.length).toBeGreaterThanOrEqual(8);
+      expect(ends.length).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("holds its boundaries still while the rest of the chapter streams in", () => {
+    const ps = chapters[0];
+    const whole = passageEnds(ps, ps.length, ps.length, true);
+    const half = passageEnds(ps, Math.floor(ps.length / 2), ps.length, false);
+    expect(whole.slice(0, half.length)).toEqual(half);
   });
 });
 

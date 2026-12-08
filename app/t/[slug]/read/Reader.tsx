@@ -52,7 +52,7 @@ const NEXT_PARAGRAPH = 1800;
 const LONG_WAIT = 12000;
 const NOTE_FOR = 6500;
 
-const SETTING_TEXT = "The next paragraph is being set.";
+const SETTING_TEXT = "The rest of the chapter is being set.";
 const LONG_WAIT_TEXT =
   "This chapter is taking longer than usual. Your place is kept, so you can close the book and come back to it.";
 

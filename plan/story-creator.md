@@ -259,7 +259,7 @@ Settings: the world built from the Holmes books, romance as the main genre with 
 
 ## Open questions
 
-- **Prose quality** decides whether this works, and no plan guarantees it. Step S1 exists to find out. The prose bench (9 December 2026, `eval/prose-bench/verdict-2026-12-09.md`) chose gpt-6.1-terra at medium reasoning to write chapters, with gpt-6-luna for the small calls (choices, recording). Decided by the owner on a blind Sol 6.2 judgement; still open is how it holds over a whole story.
+- **Prose quality** decides whether this works, and no plan guarantees it. Step S1 exists to find out. The prose bench (9 December 2026, `eval/prose-bench/verdict-2026-12-09.md`) chose gpt-6.1-terra at high reasoning to write chapters, with gpt-6-luna for the small calls (choices, recording). Because high reasoning keeps a reader waiting about 50 seconds for the first words, the chapter for each offered choice is written ahead while the reader reads, and the unchosen chapters are discarded. Decided by the owner on blind Sol 6.2 judgements; still open is how the choice holds up over a whole story.
 - **Blending** two playbooks with knots is untested. It may need hand-written rules per pair of genres.
 - **Playbooks are hand work.** How long a good one takes to write is unknown, and the first three set the quality of everything.
 - **Casting canon characters into new roles** may not sit well with every author, which is why the world carries character limits.

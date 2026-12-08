@@ -3,7 +3,7 @@
 // recency. The weights are tuning knobs; they start by favouring importance and relevance over recency.
 import type { Db } from "@/src/db";
 import { currentFacts, type Fact, type StoryState } from "@/src/story/state";
-import { embedTexts, nearestFacts, storeFactEmbeddings } from "./embed";
+import { EMBED_LIMITS, embedTexts, nearestFacts, storeFactEmbeddings } from "./embed";
 
 export const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 export const RECALL_LIMIT = 15;
@@ -18,7 +18,9 @@ export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit:
   const have = new Set(
     (await db.selectFrom("story_fact_embedding").select("fact_id").where("story_id", "=", storyId).execute()).map((r) => r.fact_id),
   );
-  const missing = facts.filter((f) => !have.has(f.id));
+  // One request per chapter at most: facts are recorded at most MAX_NEW_FACTS a chapter, so any backlog is small,
+  // and what does not fit now is embedded on the next call.
+  const missing = facts.filter((f) => !have.has(f.id)).slice(0, EMBED_LIMITS.texts);
   const vectors = await embedTexts(db, missing.map(factLine), unit);
   if (vectors) await storeFactEmbeddings(db, storyId, missing.map((f, i) => ({ factId: f.id, embedding: vectors[i] })));
 }

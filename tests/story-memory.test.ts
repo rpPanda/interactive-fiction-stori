@@ -26,6 +26,7 @@ describe("the ledger", () => {
       ops(
         start,
         { kind: "fact.record", chapter: 1, facts: [fact("f1"), fact("f2", { subject: "Ned Kettle", text: "Works at Hurd's.", kind: "status" })] },
+        { kind: "chapter.open", number: 2 },
         { kind: "fact.retire", chapter: 2, id: "f2", by: null },
         { kind: "fact.record", chapter: 2, facts: [fact("f3", { kind: "belief", holder: "Hester Dunn", text: "Ned let the thief in.", cites: ["f1"] })] },
         { kind: "finding.record", chapter: 2, findings: [] },
@@ -40,6 +41,11 @@ describe("the ledger", () => {
     expect(again).toThrow(/already recorded/);
     const looseBelief = () => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1", { kind: "belief", holder: "Hester Dunn" })] }));
     expect(looseBelief).toThrow(StoryOperationRejected);
+    const future = () => replayStory(ops(start, { kind: "fact.record", chapter: 2, facts: [] }));
+    expect(future).toThrow(/not been reached/);
+    const early = () =>
+      replayStory(ops(start, { kind: "chapter.open", number: 2 }, { kind: "fact.record", chapter: 2, facts: [fact("f1")] }, { kind: "fact.retire", chapter: 1, id: "f1", by: null }));
+    expect(early).toThrow(/cannot be retired/);
     const badCite = () => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1", { cites: ["f9"] })] }));
     expect(badCite).toThrow(/unknown f9/);
   });
@@ -48,13 +54,15 @@ describe("the ledger", () => {
 describe("code's checks on what the recorder and checker propose", () => {
   const names = [SETTINGS.protagonist.name, ...PLAN.cast.map((c) => c.name)];
   const chapter = "Hurd closed the day-book. Outside, the lamplighter Tom Pike went by.";
-  const proposed = { subject: "Hurd", text: "Closed his day-book at six.", kind: "event" as const, holder: null, cites: ["f1", "f99"], knownToProtagonist: true, importance: 5 };
+  const proposed = { quote: "Hurd closed the day-book.", subject: "Hurd", text: "Closed his day-book at six.", kind: "event" as const, holder: null, cites: ["f1", "f99"], knownToProtagonist: true, importance: 5 };
 
   it("keeps facts about people the story or the chapter names, with real citations only", () => {
     expect(acceptFact(proposed, "f2", new Set(["f1"]), names, chapter)).toEqual({ ...fact("f2"), subject: "Hurd", text: "Closed his day-book at six.", kind: "event", cites: ["f1"], importance: 3 });
     expect(acceptFact({ ...proposed, subject: "Tom Pike" }, "f2", new Set(), names, chapter)?.subject).toBe("Tom Pike");
     expect(acceptFact({ ...proposed, subject: "Lady Vane" }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, kind: "belief", holder: "Hester Dunn", cites: ["f99"] }, "f2", new Set(["f1"]), names, chapter)).toBeNull();
+    expect(acceptFact({ ...proposed, quote: "Hurd burned the day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    expect(acceptFact(proposed, "f2", new Set(), names, chapter, (t) => t.includes("day-book"))).toBeNull();
   });
 
   it("keeps a contradiction only when its fact is current and its quote is in the chapter", () => {

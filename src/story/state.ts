@@ -65,6 +65,11 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
   /** The choices shown at the end of a chapter. Offered once per chapter, from legal actions only. */
   z.object({ kind: z.literal("choice.offer"), after: z.number().int().positive(), choices: z.array(OfferedChoice).min(2).max(4) }),
   z.object({ kind: z.literal("choice.make"), after: z.number().int().positive(), action: z.string() }),
+  /**
+   * The next chapter of a scripted story, one that has no choices (the stress run). A played story moves on only by
+   * its reader's choices.
+   */
+  z.object({ kind: z.literal("chapter.open"), number: z.number().int().positive() }),
   /** What a chapter established. Recorded once per chapter, from the chapter the reader actually read. */
   z.object({ kind: z.literal("fact.record"), chapter: z.number().int().positive(), facts: z.array(Fact).max(40) }),
   /** A fact no longer true from this chapter on, replaced by another (a status changes, a belief is given up). */
@@ -211,7 +216,13 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       checkFairOffer(state, body.choices.map((c) => c.action));
       return next({ offered: { ...state.offered, [body.after]: body.choices } });
     }
+    case "chapter.open": {
+      if (Object.keys(state.offered).length || state.chosen.length) throw new StoryOperationRejected("a played story moves on by its reader's choices");
+      if (body.number !== state.chapter + 1) throw new StoryOperationRejected(`the next chapter is ${state.chapter + 1}, not ${body.number}`);
+      return next({ chapter: body.number });
+    }
     case "fact.record": {
+      if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);
       if (state.recorded.includes(body.chapter)) throw new StoryOperationRejected(`chapter ${body.chapter} is already recorded`);
       const facts = { ...state.facts };
       for (const f of body.facts) {
@@ -225,10 +236,12 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
     case "fact.retire": {
       const fact = state.facts[body.id];
       if (!fact || fact.retiredIn !== null) throw new StoryOperationRejected(`fact ${body.id} is not current`);
+      if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`fact ${body.id} cannot be retired in chapter ${body.chapter}`);
       if (body.by !== null && !state.facts[body.by]) throw new StoryOperationRejected(`fact ${body.by} does not exist`);
       return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter } } });
     }
     case "finding.record": {
+      if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);
       if (state.findings[body.chapter]) throw new StoryOperationRejected(`chapter ${body.chapter} is already checked`);
       for (const f of body.findings) if (!state.facts[f.factId]) throw new StoryOperationRejected(`finding cites unknown ${f.factId}`);
       return next({ findings: { ...state.findings, [body.chapter]: body.findings } });

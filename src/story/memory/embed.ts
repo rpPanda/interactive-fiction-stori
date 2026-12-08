@@ -4,46 +4,56 @@ import type { Db } from "@/src/db";
 import { recordCall } from "@/src/llm/call";
 import { EMBEDDING_MODEL, embeddingModel } from "@/src/llm/providers";
 
-/** Embeds texts in one request, logged in model_call like every other call. Null if the request failed. */
+/** Limits per embedding request: texts, and characters per text (longer texts are cut). */
+export const EMBED_LIMITS = { texts: 200, chars: 2_000, attempts: 2 };
+/** The most one embedTexts call can cost: every text at its character limit, a token at least a character, both attempts. */
+export const EMBED_MAX_USD = (EMBED_LIMITS.attempts * EMBED_LIMITS.texts * EMBED_LIMITS.chars * 0.02) / 1e6;
+
+/** Embeds texts in one request, each attempt logged in model_call like every other call. Null if both attempts failed. */
 export async function embedTexts(db: Db, texts: string[], unit: string): Promise<number[][] | null> {
   if (!texts.length) return [];
-  const started = performance.now();
-  let embeddings: number[][] | null = null;
-  let tokens: number | undefined;
-  let error: string | null = null;
-  try {
-    const result = await embedMany({ model: embeddingModel(), values: texts, maxRetries: 1 });
-    embeddings = result.embeddings;
-    tokens = result.usage.tokens;
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+  if (texts.length > EMBED_LIMITS.texts) throw new Error(`at most ${EMBED_LIMITS.texts} texts per embedding request`);
+  const values = texts.map((t) => t.slice(0, EMBED_LIMITS.chars));
+  for (let attempt = 1; attempt <= EMBED_LIMITS.attempts; attempt++) {
+    const started = performance.now();
+    let embeddings: number[][] | null = null;
+    let tokens: number | undefined;
+    let error: string | null = null;
+    try {
+      const result = await embedMany({ model: embeddingModel(), values, maxRetries: 0 });
+      embeddings = result.embeddings;
+      tokens = result.usage.tokens;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    await recordCall(db, {
+      stage: "story-memory",
+      unit,
+      promptId: "story.embed",
+      promptVersion: 1,
+      choice: { provider: "openai", model: EMBEDDING_MODEL, reasoningEffort: null, languageModel: null as never },
+      request: { system: "", prompt: `${values.length} texts` },
+      rawOutput: null,
+      parsed: undefined,
+      finishReason: embeddings ? "stop" : null,
+      usage:
+        tokens === undefined
+          ? undefined
+          : {
+              inputTokens: tokens,
+              outputTokens: 0,
+              totalTokens: tokens,
+              inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
+              outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
+            },
+      latencyMs: Math.round(performance.now() - started),
+      attempt,
+      fallbackUsed: false,
+      error,
+    });
+    if (embeddings) return embeddings;
   }
-  await recordCall(db, {
-    stage: "story-memory",
-    unit,
-    promptId: "story.embed",
-    promptVersion: 1,
-    choice: { provider: "openai", model: EMBEDDING_MODEL, reasoningEffort: null, languageModel: null as never },
-    request: { system: "", prompt: `${texts.length} texts` },
-    rawOutput: null,
-    parsed: undefined,
-    finishReason: embeddings ? "stop" : null,
-    usage:
-      tokens === undefined
-        ? undefined
-        : {
-            inputTokens: tokens,
-            outputTokens: 0,
-            totalTokens: tokens,
-            inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
-            outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
-          },
-    latencyMs: Math.round(performance.now() - started),
-    attempt: 1,
-    fallbackUsed: false,
-    error,
-  });
-  return embeddings;
+  return null;
 }
 
 /** Stores fact embeddings, keeping any already stored. */

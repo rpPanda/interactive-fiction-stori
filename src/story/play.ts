@@ -94,8 +94,10 @@ export async function keepWriting(db: Db, storyId: string): Promise<void> {
   await writeChapter(db, current);
   // Another writer may hold the current chapter; the chapters after it need its text, so wait for it.
   if (!(await waitForChapter(db, current))) return;
-  // Check what it established against the ledger and record it, before the next chapters are written from the ledger.
-  await rememberChapter(db, storyId, current);
+  // Check what the chapters read so far established and record it, in order, before the next chapters are written
+  // from the ledger. A chapter left unremembered (a failed call, a stopped worker) is picked up here next time; if
+  // one still fails, later ones wait for it, and writing ahead goes on with the chapters it has verbatim.
+  await rememberRead(db, storyId, state);
   const offered = state.offered[state.chapter] ?? [];
   // Every branch settles before this returns, so the caller's budget reservation covers all of them.
   const results = await Promise.allSettled(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
@@ -124,15 +126,26 @@ async function waitForChapter(db: Db, k: { storyId: string; number: number; bran
   return false;
 }
 
-/** Checks and records a written chapter once; a chapter written ahead is remembered only once it is the one read. */
-async function rememberChapter(db: Db, storyId: string, k: { number: number; branch: string }) {
-  const row = await db
-    .selectFrom("story_chapter")
-    .select(["paragraphs"])
-    .where("story_id", "=", storyId)
-    .where("number", "=", k.number)
-    .where("branch", "=", k.branch)
-    .where("complete", "=", true)
-    .executeTakeFirst();
-  if (row) await remember(db, storyId, k.number, (row.paragraphs as string[]).join("\n\n"));
+/** Chapters one keepWriting remembers at most: normally the current one, or the one before it as well. */
+export const MEMORY_BACKLOG = 2;
+
+/** Checks and records each chapter the reader has read or is reading, in order, up to MEMORY_BACKLOG of them. */
+async function rememberRead(db: Db, storyId: string, state: StoryState) {
+  const branches = ["", ...state.chosen.map((c) => c.action)];
+  let done = 0;
+  for (let number = 1; number <= state.chapter && done < MEMORY_BACKLOG; number++) {
+    if (state.recorded.includes(number) && state.findings[number]) continue;
+    const row = await db
+      .selectFrom("story_chapter")
+      .select(["paragraphs"])
+      .where("story_id", "=", storyId)
+      .where("number", "=", number)
+      .where("branch", "=", branches[number - 1])
+      .where("complete", "=", true)
+      .executeTakeFirst();
+    if (!row) return;
+    done++;
+    const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n"));
+    if (!result.done) return;
+  }
 }

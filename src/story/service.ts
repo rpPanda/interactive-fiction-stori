@@ -7,7 +7,9 @@
 // already written stays readable, and writing resumes on a later read once there is room.
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
-import { keepWriting, makeChoice, prepare } from "./play";
+import { EMBED_MAX_USD } from "./memory/embed";
+import { MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
+import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
@@ -38,8 +40,13 @@ export const LIMITS = {
  * The most each kind of paid work can cost, from its enforced caps, reserved before it starts. Measured costs are a
  * fraction of these (a chapter about $0.02, a plan about $0.05).
  */
-/** Checking and recording the current chapter on Luna (two calls, two attempts each, at their caps), and embeddings. */
-const MEMORY_USD = 2 * 2 * ((120_000 * 0.1 + 8_000 * 0.5) / 1e6) + 0.01;
+/**
+ * Remembering up to MEMORY_BACKLOG chapters (each a check and a recording on Luna, two attempts each, at their caps,
+ * and its embedding requests), and the five writers' recalls (two embedding requests each).
+ */
+const MEMORY_USD =
+  MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
+  5 * 2 * EMBED_MAX_USD;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
 const COST = {
   /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million), and any preparation keepWriting has to redo. */

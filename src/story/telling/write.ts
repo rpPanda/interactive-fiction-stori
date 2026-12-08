@@ -21,6 +21,7 @@ import { typeset } from "./typeset";
 const LEASE_SECONDS = 90;
 /** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). */
 const VERBATIM = 2;
+const RECALL_MS = 20_000;
 const HEARTBEAT_MS = 20_000;
 /** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
 const ATTEMPT_MS = 4 * 60_000;
@@ -128,8 +129,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const brief = Brief.parse(current.brief);
   const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
   const world = await loadWorldMaterial(db, story.world_id);
-  const recalled = await recall(db, k.storyId, state, briefText(brief), { unit: `story/${k.storyId}/recall/${k.number}` }).catch(() => []);
-  const ctx = { ...chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar), memory: recalled.map(factLine) };
+  const passages = await passageTexts(db, voicePassageAddresses(world));
   let written = current.paragraphs as string[];
 
   let abort = new AbortController();
@@ -153,6 +153,13 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
 
   try {
+    // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
+    const recalled = await Promise.race([
+      recall(db, k.storyId, state, briefText(brief), { unit: `story/${k.storyId}/recall/${k.number}` }).catch(() => []),
+      new Promise<[]>((resolve) => setTimeout(() => resolve([]), RECALL_MS)),
+    ]);
+    if (!held) return;
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar), memory: recalled.map(factLine) };
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;

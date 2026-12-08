@@ -68,7 +68,7 @@ export async function writeScript(db: Db, total: number, per = 25): Promise<Scri
   const beats: z.infer<typeof ScriptBeat>[] = [];
   for (let from = 1; from <= total; from += per) {
     const result = await callStructured(
-      { db, stage: "stress-script", tier: "small", unit: `stress/script/${from}`, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 30_000 },
+      { db, stage: "stress-script", tier: "small", unit: `stress/script/${from}`, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 30_000, maxInputTokens: 60_000 },
       partPrompt,
       { protagonist: STRESS_PROTAGONIST, cast: STRESS_CAST, from, count: Math.min(per, total - from + 1), before: beats },
     );

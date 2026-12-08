@@ -8,9 +8,10 @@ import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { factLine, recall } from "@/src/story/memory/recall";
 import { findContradictions, remember } from "@/src/story/memory/record";
+import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
 import { currentFacts, type Finding } from "@/src/story/state";
-import { createStory, loadStory } from "@/src/story/store";
+import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { streamProse } from "@/src/story/telling/stream";
@@ -27,10 +28,18 @@ export interface ChapterResult {
   number: number;
   words: number;
   facts: number;
+  /** Contradictions found and repaired before the chapter was recorded. */
+  repaired: number;
+  /** Contradictions in the chapter as recorded: what the checker still finds. */
   findings: Finding[];
+  /** The chapter was checked and recorded. */
+  remembered: boolean;
   costUsd: number;
   error: string | null;
 }
+
+/** Repairs per chapter before it is recorded as it stands. */
+const REPAIRS = 2;
 
 export async function runStress(
   db: Db,
@@ -59,6 +68,7 @@ export async function runStress(
       hook: beat.hook,
       targetWords: WORDS,
     };
+    if (n > 1) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
     const state = await loadStory(db, storyId);
     const unit = `story/${storyId}/stress/${n}`;
     const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit })).map(factLine);
@@ -74,25 +84,36 @@ export async function runStress(
       memory,
       brief,
     };
-    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 120_000 });
+    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000 });
     if (written.error) {
-      results.push({ number: n, words: 0, facts: 0, findings: [], costUsd: written.costUsd, error: written.error });
+      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], remembered: false, costUsd: written.costUsd, error: written.error });
       onChapter?.(results.at(-1)!, storyId);
       break;
     }
-    const text = wholeParagraphs(written.text, true).join("\n\n");
+    let paragraphs = wholeParagraphs(written.text, true);
+    // Checked against the ledger and repaired before it is recorded, as a chapter is before a reader sees it.
+    let repaired = 0;
+    for (let i = 0; i < REPAIRS; i++) {
+      const found = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`);
+      if (!found?.length) break;
+      const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`);
+      if (!fixed) break;
+      paragraphs = fixed;
+      repaired += found.length;
+    }
+    const text = paragraphs.join("\n\n");
     texts.push(text);
     await db
       .insertInto("story_chapter")
       .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
       .execute();
-    const { findings, facts } = await remember(db, storyId, n, text);
+    const { findings, facts, done } = await remember(db, storyId, n, text);
     const cost = await db
       .selectFrom("model_call")
       .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
-      .where("unit", "like", `story/${storyId}/%/${n}`)
+      .where((eb) => eb.or([eb("unit", "like", `story/${storyId}/%/${n}`), eb("unit", "like", `story/${storyId}/%/${n}/%`)]))
       .executeTakeFirst();
-    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, findings, costUsd: Number(cost?.usd ?? 0) + written.costUsd, error: null });
+    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
     onChapter?.(results.at(-1)!, storyId);
   }
   return { storyId, results };
@@ -124,7 +145,7 @@ export async function plantAndCheck(db: Db, storyId: string, count: number): Pro
   const misses: string[] = [];
   for (const [i, fact] of picks.entries()) {
     const unit = `story/${storyId}/plant/${i}`;
-    const plant = await callStructured({ db, stage: "stress-plant", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "low"), maxOutputTokens: 2_000 }, plantPrompt, {
+    const plant = await callStructured({ db, stage: "stress-plant", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "low"), maxOutputTokens: 2_000, maxInputTokens: 4_000 }, plantPrompt, {
       fact: factLine(fact),
     });
     if (!plant.ok) continue;
@@ -133,7 +154,10 @@ export async function plantAndCheck(db: Db, storyId: string, count: number): Pro
     const paragraphs = [...(host.paragraphs as string[])];
     paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.output.sentence);
     const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), unit);
-    if (findings?.some((f) => f.factId === fact.id || f.quote.includes(plant.output.sentence.slice(0, 40)))) found++;
+    // Found only if the checker quotes the planted sentence. It may cite a different fact than the one planted against
+    // when the ledger holds the same detail twice (a week's rent recorded in chapter 1 and again in chapter 2).
+    const sentence = plant.output.sentence.trim();
+    if (findings?.some((f) => f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)))) found++;
     else misses.push(`${fact.id} ${factLine(fact)} :: ${plant.output.sentence}`);
   }
   return { planted: picks.length, found, misses };

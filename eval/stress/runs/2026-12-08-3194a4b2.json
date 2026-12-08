@@ -1,0 +1,80 @@
+{
+  "pass": false,
+  "storyId": "3194a4b2-acc1-4b24-b9ef-8d8229551a68",
+  "chapters": 6,
+  "complete": 6,
+  "repaired": 2,
+  "contradictions": [],
+  "facts": 71,
+  "planted": {
+    "planted": 3,
+    "found": 2,
+    "misses": [
+      "f1 Agnes Marlowe: Mrs. Hudson entered Agnes’s first rent payment in her blue book, where the rent is recorded by the week. :: Mrs. Hudson entered Agnes’s first rent payment in her red book, where she recorded the rent by the month."
+    ]
+  },
+  "costUsd": 0.019754,
+  "minutes": 4,
+  "results": [
+    {
+      "number": 1,
+      "words": 938,
+      "facts": 11,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.001893,
+      "error": null
+    },
+    {
+      "number": 2,
+      "words": 876,
+      "facts": 10,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.002704,
+      "error": null
+    },
+    {
+      "number": 3,
+      "words": 763,
+      "facts": 13,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.002903,
+      "error": null
+    },
+    {
+      "number": 4,
+      "words": 853,
+      "facts": 8,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005336,
+      "error": null
+    },
+    {
+      "number": 5,
+      "words": 841,
+      "facts": 18,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003545,
+      "error": null
+    },
+    {
+      "number": 6,
+      "words": 761,
+      "facts": 11,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003373,
+      "error": null
+    }
+  ]
+}

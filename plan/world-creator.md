@@ -71,7 +71,7 @@ Addresses and hashes matter later. Evidence points at addresses, and when a manu
 ### 2. Survey
 
 - **Does:** builds the frame before any detail is extracted, so that later stages agree on who and what exists.
-- **How:** one long-context pass per book produces:
+- **How:** one pass per window, cut at chapter or story boundaries and merged by code, produces the items below. A whole book is one window when it fits. The registry comes first (W1); the rest follows at the start of W2:
   - an entity registry: characters, places, factions and significant items, each with a stable ID, a main name, aliases, a one-line description and a first appearance
   - a world profile: period, setting, social order, how the world works, the native genre, a content rating
   - the world's own vocabulary
@@ -206,13 +206,13 @@ All three produce the same operations and pass the same validation:
 
 | Step | What gets added | Done when |
 |---|---|---|
-| W1 | The format and operation log; ingest; survey with the registry; a viewer that browses entities with their sources | Two unlike books each give a cast and place list you recognise, every entry linked to a passage |
-| W2 | Extract, verify evidence and merge; the time slider, review queue and typed edits; the quality report and answer keys | Both books become browsable worlds with no book-specific code, and you accept the measured precision and recall |
+| W1 | The format and operation log; ingest; the survey's entity registry; a viewer that browses entities with their sources | Two unlike books each give a cast and place list you recognise, every entry linked to a passage |
+| W2 | The rest of the survey (profile, vocabulary, timeline outline, rules); extract, verify evidence and merge; the time slider, review queue and typed edits; the quality report and answer keys | Both books become browsable worlds with no book-specific code, and you accept the measured precision and recall |
 | W3 | Derive: character sheets, places, voice profile, entry seats, then tensions, canon dependencies and invariants | You would recognise each major character from their sheet alone |
 | W4 | Other people's books: an upload flow, rebuilding only changed chapters, a review queue a non-developer can use, rights confirmation | A friend builds a world from their own book without your help |
 | W5 | Generated worlds, hand-built worlds and variants | A generated world passes the same validation as a built one |
 
-The two test books are the Sherlock Holmes books and, as a proposal, Pride and Prejudice: many short cases against one relationship-driven novel.
+The two test books are The Adventures of Sherlock Holmes and Pride and Prejudice: many short cases against one relationship-driven novel. How W1 and W2 get built, task by task, is in [world-builder-build.md](world-builder-build.md).
 
 ## Open questions
 

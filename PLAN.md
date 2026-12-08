@@ -5,7 +5,7 @@ Written 8 December 2026 and revised the same day. This is the direction and buil
 The plan is in three files:
 
 - **This file:** what the product is, the decisions, what the two parts share, and the build order.
-- **[Part 1: World creator](plan/world-creator.md):** books in, a world out.
+- **[Part 1: World creator](plan/world-creator.md):** books in, a world out. Its build plan for W1 and W2 is [world-builder-build.md](plan/world-builder-build.md).
 - **[Part 2: Story creator](plan/story-creator.md):** a world and a reader's settings in, a story out. Plot and telling are separate layers.
 
 ## What this is

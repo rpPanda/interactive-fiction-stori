@@ -145,15 +145,71 @@
 }
 
 @media (max-width: 760px) {
+  /* The cover stands beside the title so the book can be opened without scrolling. */
   .layout {
-    --cover-w: min(44vw, 11rem);
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    --cover-w: min(30vw, 8rem);
+    grid-template-columns: var(--cover-w) minmax(0, 1fr);
+    gap: 0 1.25rem;
+  }
+
+  .sheet {
+    display: contents;
   }
 
   .cover {
     position: static;
-    width: var(--cover-w);
+  }
+
+  .title {
+    align-self: end;
+    font-size: 1.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .terms,
+  .world,
+  .imprint,
+  .settingNote,
+  .actions,
+  .steps {
+    grid-column: 1 / -1;
+  }
+}
+
+/* On the narrowest phones the sheet is tightened so Open the book still sits inside a 640px screen. */
+@media (max-width: 389px) {
+  .terms {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .world {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  .imprint {
+    margin-top: 1rem;
+    padding: 0.75rem 0;
+  }
+
+  .name {
+    font-size: 1.5rem;
+  }
+
+  .number {
+    margin-top: 0.25rem;
+  }
+
+  .settingNote {
+    margin-top: 0.625rem;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  .settingNote + .actions {
+    margin-top: 0.875rem;
   }
 }
 

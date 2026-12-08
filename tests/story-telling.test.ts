@@ -10,6 +10,7 @@ import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
 import { makeChoice } from "@/src/story/play";
 import { sql } from "kysely";
 import { storyView } from "@/src/story/view";
+import { freePlans, PROTAGONIST, takePlan } from "@/src/story/pool";
 import { createTestDb } from "./test-db";
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
@@ -107,5 +108,30 @@ describe("story view", () => {
     await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T" }).execute();
     await expect(makeChoice(db, storyId, "follow-ned")).rejects.toThrow(/not written yet/);
     expect((await loadStory(db, storyId)).chosen).toEqual([]);
+  });
+});
+
+describe("plan pool", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await createTestDb()));
+  afterAll(async () => drop());
+
+  it("gives each free plan to one reader, with the reader's name in it, and skips a plan that clashes with the name", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Pool world" }).execute();
+    const ahead = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(ahead) }).execute();
+    expect(await freePlans(db, worldId)).toBe(1);
+
+    const clash = { ...SETTINGS, protagonist: { name: "Ned Kettle", about: "" } };
+    expect(await takePlan(db, worldId, clash)).toBeNull();
+
+    const reader = { ...SETTINGS, protagonist: { name: "Ada Quill", about: "a typist" } };
+    const taken = (await takePlan(db, worldId, reader))!;
+    expect(JSON.stringify(taken.plan)).toContain("Ada Quill");
+    expect(JSON.stringify(taken.plan)).not.toContain(PROTAGONIST);
+    expect(await takePlan(db, worldId, reader)).toBeNull();
+    expect(await freePlans(db, worldId)).toBe(0);
   });
 });

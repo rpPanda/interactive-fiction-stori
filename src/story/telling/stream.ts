@@ -37,6 +37,8 @@ export async function streamProse(
     noRetry?: boolean;
     /** Stops the stream, for a writer that has lost its claim on the chapter. */
     signal?: AbortSignal;
+    /** The attempt number to log, for a caller that counts its own attempts. */
+    attempt?: number;
   },
 ): Promise<StreamedCall> {
   const total: StreamedCall = {
@@ -108,7 +110,7 @@ export async function streamProse(
       finishReason,
       usage,
       latencyMs,
-      attempt,
+      attempt: meta.attempt ?? attempt,
       fallbackUsed: false,
       error,
     });

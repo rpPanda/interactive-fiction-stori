@@ -27,8 +27,11 @@ export async function prepare(db: Db, storyId: string): Promise<StoryState> {
   const rows = await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute();
   const has = (number: number, b: string) => rows.some((r) => r.number === number && r.branch === b);
   if (!has(state.chapter, branch)) {
-    // Only the first chapter can be missing here: later ones are planned when their choice is offered.
-    const { title } = await titleChapter(db, briefFor(state), `story/${storyId}/title/${state.chapter}`);
+    // The first chapter is titled from its brief, which holds no secrets. A later chapter is planned when its choice is
+    // offered; if a crash lost that, it takes the title logged with the offer, and its brief never goes to a model here.
+    const offeredTitle = state.offered[state.chapter - 1]?.find((c) => c.action === branch)?.title;
+    const title =
+      state.chapter === 1 ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`)).title : (offeredTitle ?? `Chapter ${state.chapter}`);
     await planChapter(db, storyId, state.chapter, branch, state, title);
   }
   if (state.ending) return state;

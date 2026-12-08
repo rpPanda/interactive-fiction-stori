@@ -22,11 +22,14 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const plan = state.plan!;
   const rows = await db
     .selectFrom("story_chapter")
-    .select(["number", "branch", "title", "paragraphs", "complete", "error", "brief"])
+    .select(["number", "branch", "title", "paragraphs", "complete", "error"])
     .where("story_id", "=", storyId)
     .where("number", "<=", state.chapter)
     .execute();
   const branches = ["", ...state.chosen.map((c) => c.action)];
+  const planned = new Set(
+    (await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute()).map((r) => `${r.number}/${r.branch}`),
+  );
 
   let ending: EndingView | null = null;
   let failed = false;
@@ -52,7 +55,8 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       last,
       paragraphs: texts.map((t, i) => para(t, i)),
       complete: row.complete,
-      choices: row.complete ? offered.map((c) => ({ id: c.action, label: c.label, risk: c.risk })) : [],
+      // Choices show once the chapter is written and every chapter behind them is planned.
+      choices: row.complete && offered.every((c) => planned.has(`${number + 1}/${c.action}`)) ? offered.map((c) => ({ id: c.action, label: c.label, risk: c.risk })) : [],
       chosen: madeChoice ? { id: madeChoice.action, told: madeChoice.told ?? madeChoice.label, changed: madeChoice.changed ?? madeChoice.risk } : null,
     });
     if (last && row.complete) {
@@ -64,12 +68,9 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
     }
   }
 
-  // Only people the reader has met: those on stage in a chapter that has begun to reach the page.
-  const met = new Set(
-    rows
-      .filter((r) => r.number <= chapters.length && r.branch === branches[r.number - 1] && (r.paragraphs as string[]).length)
-      .flatMap((r) => (r.brief as { present?: string[] }).present ?? []),
-  );
-  const people = Object.fromEntries(plan.cast.filter((c) => met.has(c.name)).map((c) => [c.name, c.part]));
+  // Only people the reader has met: those the prose on the page has named, by their surname or full name.
+  const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
+  const named = (name: string) => shown.includes(name) || shown.includes(name.split(" ").at(-1)!);
+  const people = Object.fromEntries(plan.cast.filter((c) => named(c.name)).map((c) => [c.name, c.part]));
   return { target: plan.acts.length, chapters, ending, people, failed };
 }

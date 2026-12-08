@@ -19,6 +19,8 @@ import { typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
 const HEARTBEAT_MS = 20_000;
+/** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
+const ATTEMPT_MS = 4 * 60_000;
 const ATTEMPTS = 2;
 const MAX_OUTPUT_TOKENS = 16_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
@@ -119,7 +121,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const ctx = chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar);
   let written = current.paragraphs as string[];
 
-  const abort = new AbortController();
+  let abort = new AbortController();
   let held = true;
   // Fenced writes go one at a time: two at once would race on the token, and the loser would think the lease lost.
   let queue: Promise<unknown> = Promise.resolve();
@@ -143,23 +145,27 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;
-      let stored = 0;
+      // The paragraphs this attempt has stored, from the raw stream, so a failure cannot take any of them back.
+      let seen: string[] = [];
+      abort = new AbortController();
+      const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
       const result = await streamProse(db, proseModel(), writerPrompt(ctx, undefined, prefix), {
         stage: "story-chapter",
         unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         noRetry: true,
+        attempt,
         signal: abort.signal,
         onText: async (text) => {
           const fresh = wholeParagraphs(text, false);
-          if (fresh.length === stored || !held) return;
-          stored = fresh.length;
+          if (fresh.length === seen.length || !held) return;
+          seen = fresh;
           await write({ paragraphs: [...prefix, ...fresh] });
         },
-      });
+      }).finally(() => clearTimeout(deadline));
       // Whatever whole paragraphs came, even from a failed attempt, are kept, and the next attempt continues after them.
-      const fresh = wholeParagraphs(result.text, !result.error);
-      written = [...prefix, ...fresh];
+      const fresh = result.error ? seen : wholeParagraphs(result.text, true);
+      written = [...prefix, ...(fresh.length >= seen.length ? fresh : seen)];
       if (!held) return;
       if (!result.error) {
         await write({ paragraphs: written, complete: true });

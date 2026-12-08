@@ -130,7 +130,7 @@ Builds the higher-level material from the merged facts. Everything here is neutr
 - **Places:** how each feels, what it contains, what it connects to.
 - **The canon timeline** with dependencies, so the engine knows which events a reader's actions could prevent.
 - **Entry seats.**
-- **A voice profile** of the source, described in words.
+- **A voice profile** of the source, described in words: point of view, tense, rhythm, diction and the devices the book itself uses, each with sample passages, editable by the builder. Story devices (foreshadowing, cliffhangers) belong to Part 2.
 - **Native situations:** scenes the books keep returning to, tagged by genre. Part 2 may use them or ignore them.
 - **Proposed invariants and rules** for the author to confirm.
 

@@ -45,3 +45,7 @@ next-env.d.ts
 
 # Master images behind the shipped webp files; kept on disk, never committed
 /.impeccable/assets/
+
+# OpenChamber browser screenshots
+/.openchamber/
+/.impeccable/questions/

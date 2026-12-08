@@ -128,7 +128,7 @@ All model calls go through one function in `src/llm`:
 
 Configuration comes from the environment: primary and fallback base URL, key, and model per tier (`strong`, `small`). Keys are asked for through the secret tool and kept in `.env.local`, which is never committed.
 
-**Choosing a provider** (still open): it must support strict JSON-schema output through chat completions, report usage on streams, and cache prompt prefixes. Windowed survey removes the need for a context window above about 64k tokens.
+**Provider:** OpenAI, `gpt-6-luna` with reasoning effort `high`, through the OpenAI-compatible adapter (decided 9 December 2026). It accepts strict JSON schema over chat completions and reports cached and reasoning tokens. Price on 8 December 2026: $0.10 input, $0.01 cached, $0.50 output per million tokens up to 272k input. Fallback: Anthropic's `claude-haiku-5-5` through its OpenAI-compatible endpoint, which accepts strict JSON schema and `reasoning_effort` ($0.10 input, $0.50 output per million tokens up to 100k, checked 9 December 2026). The wrapper retries the primary once, then tries the fallback once.
 
 ## Ingest (stage 1)
 
@@ -150,7 +150,7 @@ Each step is a general rule:
 
 ## Survey (stage 2, W1 part)
 
-1. **Windows:** consecutive level-1 divisions packed up to a budget, starting at 30k tokens. A division over budget is split at its sections, or else at paragraph boundaries. Roughly 5 windows for the Adventures and 6 for Pride and Prejudice. Front matter, captions and back matter are left out.
+1. **Windows:** consecutive level-1 divisions packed up to a budget of 16k tokens. A division over budget is split at its sections, or else at paragraph boundaries. This gives the Adventures one story per window (12 windows). Front matter, captions and back matter are left out.
 2. **One structured call per window,** in parallel. Output: `notes`, then entities, each with kind, name as most often written, aliases exactly as they appear, a one-line description, and importance (`major`, `minor`, `mentioned`). The prompt excludes people outside the story (author, editor, printer), includes titles used as names ("the King of Bohemia"), and admits an item only if events turn on it. Windows do not see each other's results, so the outcome does not depend on order.
 3. **Check every name and alias in code** against its window's text: case-sensitive, at word boundaries, treating curly and straight quotes alike, `Mr` and `Mr.` alike, and a possessive `'s` as a match. An alias that is not found is dropped and counted. A candidate whose name is not found keeps its most frequent found alias as its name, or is rejected if none is found.
 4. **Merge across windows in code:** candidates of the same kind merge when their names match, or when they share an alias of two or more words, or one's name is the other's alias. A shared single-word alias (`Bennet`, `Lucas`) never merges; the alias is marked ambiguous and the pair is listed as a possible merge for review. No model call merges entities in W1.
@@ -176,6 +176,43 @@ Next.js server components read the projections through Kysely. Read-only; typed 
 | `/works/[slug]/[division]` | The chapter, with the cited paragraph highlighted by its address |
 | `/worlds/[id]/report` | The ingest and survey report |
 
+## W1 progress: done (9 December 2026)
+
+Both books are surveyed, reviewed and browsable. Final worlds: The Adventures of Sherlock Holmes (`5350d4ee`) and Pride and Prejudice (`902907b5`). Superseded practice worlds are archived, not deleted.
+
+| # | Task | Result |
+|---|---|---|
+| 1 | Scaffold | Compose database on port 54391 (`npm run db:up`), `npm run db:migrate`, `npm run typecheck`, `npm run lint`, `npm test` |
+| 2 | Provider spike | One story: 12k tokens in, 10.8k out (8.8k reasoning), $0.0069, 91 s. Streamed text: first text after 1.5 s, usage present. Fallback to Anthropic checked end to end |
+| 3 | World format | Replaying a log twice gives the same hash; UPDATE, DELETE and TRUNCATE on `operation` fail; invalid operations are rejected with a reason |
+| 4 | Ingest | Adventures: 12 stories, plus 3 sections in the first. Pride and Prejudice: 61 chapters, preface and colophon cut |
+| 5 | Survey | See the table below. Every first passage names its entity; answer keys fully found |
+| 6 | Viewer | `/worlds`, cast and places, entity with passages, chapter reader that scrolls to the cited paragraph, build report with curator edits |
+| 7 | End to end | For both books, a fresh world from stored outputs plus the curation file reaches the same state hash with no model calls |
+
+| | Adventures | Pride and Prejudice |
+|---|---|---|
+| Windows, cost, time | 12, $0.075, 144 s | 13, $0.079, 151 s |
+| Entities after review | 389 (119 characters, 209 places) | 144 (67 characters, 64 places) |
+| Entities with no mention | 1 (Bengal, inside "Bengal Artillery") | 1 (Harriet Harrington, only ever "Harriet", shared with Mrs. Forster) |
+| Answer key | 69 of 69, 33 of 33 major | 45 of 45, 18 of 18 major |
+| Curator edits | 2 | 19 |
+
+**Review.** Decisions live in `curation/<work>.json`, each with a reason, and `npm run curate` applies them as curator-layer operations. The Pride and Prejudice review was mostly one person under two names ("Bingley" and "Mr. Bingley", "Catherine" and "Kitty", "Charlotte Lucas" and "Mrs. Collins"). The code leaves these to a person on purpose, because a shared one-word name or title can be two people ("Wickham" is also the steward; "Harriet" is two women). The reviewer for W1 was the agent; the owner's own skim is still worth doing.
+
+What the runs taught, now rules in code (each one general, with a unit test):
+
+- Pronouns are never names; italics marks are stripped from names; possessive forms are not aliases.
+- An alias with no capitalised word is a description, except for items; a minor entity known only by common nouns is rejected.
+- Equal names join across windows. An alias joins entities only when it is a full name (two words besides titles): "Miss Bennet" may be any of five sisters.
+- A one-word name joins the single fuller name ending in it ("Watson" into "Dr. Watson"), unless one window listed both separately ("Toller" and "Mrs. Toller").
+- People whose given names differ never merge. Merge keys ignore a leading article ("the King of Bohemia"). A full name beats a one-word name as the entity's name.
+- A shared name is credited to the one entity found in that part of the book ("Alice" in two stories).
+- A name inside a longer name still counts when it is several words, a possessive, or an entity's own name after "of"; not the head word ("Star" in "Lone Star").
+- One name with two kinds is settled only when one window gave both; across windows both stay ("Lee" the general and "Lee" the town).
+
+**Operations.** Model calls trace through OpenTelemetry when `OTEL_TRACES_EXPORTER` or `OTEL_EXPORTER_OTLP_ENDPOINT` is set; spans carry usage and timing, never book text. A world that is not found still answers 200 with a `noindex` not-found page, because the page shell has already streamed (documented Next.js behaviour with Cache Components); a true 404 would need a database check in Proxy, not worth it for an internal tool.
+
 ## W1 tasks
 
 | # | Task | Done when |
@@ -189,6 +226,16 @@ Next.js server components read the projections through Kysely. Read-only; typed 
 | 7 | End to end | From an empty database, both books build with stored proposals and no model calls, and give the same state hashes as the first build |
 
 Tasks 2 and 3 do not depend on each other; 4 needs 1; 5 needs 2, 3 and 4; 6 needs 5.
+
+## Next: editing, before extraction (decided 9 December 2026)
+
+The owner moved editing ahead of W2's extraction, so extracted facts later land in an editor that already works. Decisions:
+
+- **Manual edits first, for what exists now:** names, aliases, merges and splits, entity descriptions, and the world's own description and setting. Each form writes a typed operation to the curator layer; every edit is logged and reversible. The `curation/*.json` files stay as the batch form of the same operations.
+- **The world profile moves up:** period, setting, social order and how the world works are drafted by the model from the book, each line with its passages, then edited like anything else.
+- **Prompt-based edits: the model proposes, the builder approves.** An instruction ("Watson is also called John") becomes typed operations from one structured call; code validates them against the state; the builder sees each as a before-and-after and accepts or rejects it. Nothing applies without a yes. The instruction, the model call and the decisions are stored with the operations.
+- **Relationships** (W2): the plan's named axes per pair with their history; the builder gets a relationship view beside the presence map, and edits are typed operations like the rest.
+- **Style and literary devices:** the world holds the book's own voice (point of view, tense, rhythm, diction, and devices the book itself uses, such as letters or a first-person chronicler), each with sample passages and all editable (W3's voice profile). Story devices (foreshadowing, cliffhangers, red herrings) stay in Part 2's playbooks and story settings, so a world still carries any genre.
 
 ## W2 design
 
@@ -248,9 +295,17 @@ W2 is done when, as the spec says, both books become browsable worlds with no bo
 
 Derive, in this order: character sheets with evidence (age and status required for major characters), places, the voice profile, entry seats, then tensions, canon dependencies and proposed invariants. Done when the owner recognises each major character from the sheet alone. Planned in detail once W2's numbers are in.
 
+**A world's look** (owner's decision, 9 December 2026): each world's look is generative data that only the builder edits; readers cannot restyle a world. The reading-page work (branch `feat/reading-page`, commit `00fef6d`) provides `lib/look.ts` with `LookSchema` (Zod 4), `checkLook()` (contrast at least 4.5:1, fonts from the curated list with the weights needed, bounded sizes) and `platePrompt(look, subject)`; `lib/font-catalog.json` with 42 self-hosted families; and the look editor at `/looks/[world]`. W3 adds:
+
+- one structured call that drafts a world's first look, ideally three candidates, from the world profile and a few source passages, with `LookSchema` as the strict output schema; any candidate `checkLook` fails is rejected;
+- an optional steer prompt from the builder;
+- look changes as logged operations (such as `look.set`), so a look versions and publishes with its world;
+- a plate per place, prompted with `platePrompt` from the place entity, with its provenance recorded.
+
+Builder routes stay clear of `/looks` and `/t`.
+
 ## Risks and open questions
 
-- **Provider and models** are not chosen, and the spike (task 2) cannot run without a key.
 - **Two sessions share this repo.** The reader pages and the builder both touch `package.json` and `app/`. Builder routes stay under `/worlds` and `/works`; dependency changes are made in one place at a time.
 - **Heading detection** will fail on books without headings. For W4 that needs a way for a person to mark divisions, kept as ingest settings, not operations.
 - **Survey recall for minor characters**, and whether parallel windows name the same person differently, are unmeasured. The merge rules and the report are built to show it.

@@ -1,0 +1,8 @@
+{
+  "work": "the-adventures-of-sherlock-holmes",
+  "reviewer": "agent-review-2026-12-09",
+  "decisions": [
+    { "action": "merge", "from": { "kind": "place", "name": "U.S.A." }, "into": { "kind": "place", "name": "America" }, "why": "The same country." },
+    { "action": "removeAlias", "entity": { "kind": "character", "name": "Sherlock Holmes" }, "alias": "amiable and simple-minded Nonconformist clergyman", "why": "A description of one of his disguises, not a name." }
+  ]
+}

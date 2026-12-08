@@ -1,0 +1,188 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
+import { namesPattern } from "@/src/viewer/highlight";
+import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { ChartSkeleton, PresenceChart } from "../chart";
+import { Legend } from "../marks";
+import { Prose } from "../prose";
+import { Masthead } from "../room";
+import s from "../viewer.module.css";
+
+export const metadata: Metadata = { title: "World map" };
+
+type Props = {
+  params: Promise<{ worldId: string }>;
+  searchParams: Promise<{ kind?: string; cell?: string; once?: string }>;
+};
+
+export default function WorldPage(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Masthead />
+          <main className={s.page}>
+            <ChartSkeleton />
+          </main>
+        </>
+      }
+    >
+      <World {...props} />
+    </Suspense>
+  );
+}
+
+async function World({ params, searchParams }: Props) {
+  await connection();
+  const { worldId } = await params;
+  const query = await searchParams;
+  if (!UUID.test(worldId)) notFound();
+  const kind: Kind = isKind(query.kind) ? query.kind : "character";
+  const kindLabel = KINDS.find((k) => k.kind === kind)!.label;
+  const [entityId, columnId] = (query.cell ?? "").split(".");
+  const selected = UUID.test(entityId ?? "") && UUID.test(columnId ?? "") ? { entityId, columnId } : undefined;
+  const showOnce = query.once === "1";
+
+  const db = viewerDb();
+  const map = await getWorldMap(db, worldId, kind);
+  if (!map) notFound();
+  const books = map.works.map((w) => w.title).join(", ");
+  const href = (next: { kind?: Kind; cell?: string | null; once?: boolean }) => {
+    const p = new URLSearchParams();
+    const k = next.kind ?? kind;
+    if (k !== "character") p.set("kind", k);
+    const cell = next.cell === undefined ? query.cell : next.cell;
+    if (cell) p.set("cell", cell);
+    if (next.once ?? showOnce) p.set("once", "1");
+    const qs = p.toString();
+    return `/worlds/${worldId}${qs ? `?${qs}` : ""}`;
+  };
+  const total = [...map.kindCounts.values()].reduce((a, b) => a + b, 0);
+  const statuses = [...new Set([...map.rows, ...(showOnce ? map.namedOnce : [])].flatMap((r) => r.status))].sort() as Status[];
+  const titled = map.columns.some((c) => c.title);
+  const unit = unitWord(map.columns.map((c) => c.label));
+
+  return (
+    <>
+      <Masthead world={map.world} books={books} current="map" />
+      <main className={s.page}>
+        {total === 0 ? (
+          <section className={s.section}>
+            <h2 className={s.heading}>No entities yet</h2>
+            <p className={s.lede}>
+              The survey has not run for this world. Run <code>npm run survey -- --work {map.works[0]?.slug ?? "<work>"}</code> to build its
+              cast and places from the book.
+            </p>
+          </section>
+        ) : (
+          <>
+            <div className={s.toolbar}>
+              <nav className={s.tabs} aria-label="Kinds">
+                {KINDS.map((k) => (
+                  <Link key={k.kind} href={href({ kind: k.kind, cell: null, once: false })} aria-current={k.kind === kind ? "page" : undefined}>
+                    {k.label}
+                    <span>{map.kindCounts.get(k.kind) ?? 0}</span>
+                  </Link>
+                ))}
+              </nav>
+              <Legend statuses={statuses} unit={unit} />
+            </div>
+            {titled ? (
+              <div className={s.keyTop}>
+                <Key columns={map.columns} unit={unit} />
+              </div>
+            ) : (
+              <p className={s.meta}>
+                {map.columns.length} {unit}s, numbered across the top.
+              </p>
+            )}
+            {map.rows.length + map.namedOnce.length === 0 ? (
+              <p className={s.lede}>No {kindLabel.toLowerCase()} in this world.</p>
+            ) : (
+              <PresenceChart
+                worldId={worldId}
+                kindLabel={kindLabel}
+                columns={map.columns}
+                rows={map.rows}
+                namedOnce={map.namedOnce}
+                showOnce={showOnce}
+                selected={selected}
+                cellHref={(e, c) => `${href({ cell: `${e}.${c}` })}#passages`}
+                onceHref={href({ once: !showOnce })}
+              />
+            )}
+            {titled ? (
+              <details className={`${s.details} ${s.keyBelow}`}>
+                <summary>
+                  Titles of the {map.columns.length} {unit}s
+                </summary>
+                <Key columns={map.columns} unit={unit} />
+              </details>
+            ) : null}
+            {selected ? (
+              <Suspense fallback={<p className={s.meta}>Finding the passages…</p>}>
+                <CellPassages worldId={worldId} entityId={selected.entityId} columnId={selected.columnId} unit={unit} closeHref={href({ cell: null })} />
+              </Suspense>
+            ) : null}
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+
+function Key({ columns, unit }: { columns: WorldMap["columns"]; unit: string }) {
+  return (
+    <ol className={s.key} aria-label={`The ${columns.length} ${unit}s`}>
+      {columns.map((c) => (
+        <li key={c.id}>
+          <b>{c.index}</b>
+          {c.title ?? c.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+async function CellPassages({ worldId, entityId, columnId, unit, closeHref }: { worldId: string; entityId: string; columnId: string; unit: string; closeHref: string }) {
+  const found = await getCellPassages(viewerDb(), worldId, entityId, columnId);
+  if (!found) return null;
+  const { entity, forms, column, passages } = found;
+  const names = namesPattern(forms);
+  const mentions = passages.reduce((n, p) => n + p.count, 0);
+  return (
+    <section id="passages" className={s.panel} aria-labelledby="passages-heading">
+      <div className={s.panelHead}>
+        <div>
+          <h2 id="passages-heading" className={s.heading}>
+            <Link href={`/worlds/${worldId}/entities/${entity.id}`}>{entity.name}</Link> in {column.label}
+          </h2>
+          <p className={s.meta}>
+            {mentions} {mentions === 1 ? "mention" : "mentions"} in {passages.length} {passages.length === 1 ? "passage" : "passages"}
+          </p>
+        </div>
+        <Link href={closeHref} scroll={false} className={s.link}>
+          Close passages
+        </Link>
+      </div>
+      <ol className={s.passages}>
+        {passages.map((p) => (
+          <li key={p.id} className={s.passage}>
+            <blockquote>
+              <Prose text={p.text} names={names} />
+            </blockquote>
+            {p.address ? (
+              <Link href={passageHref(p.address, { worldId, entityId })} className={s.link}>
+                {passageLabel(p.address, unit, true)}
+              </Link>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

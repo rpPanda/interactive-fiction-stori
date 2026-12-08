@@ -1,0 +1,785 @@
+/* The world builder: the imprint's back office. Same face, ink and rules as the way in, on a lighter proof sheet. */
+
+.room {
+  --proof: #ebece8;
+  --wash: #dfe1dc;
+  --rule: #b3b5af;
+  --ink-step-1: color-mix(in srgb, var(--ink) 30%, var(--proof));
+  --ink-step-2: color-mix(in srgb, var(--ink) 46%, var(--proof));
+  --ink-step-3: color-mix(in srgb, var(--ink) 74%, var(--proof));
+  --ink-step-4: var(--ink);
+  --name-col: 15rem;
+  --gutter-col: 3.25rem;
+
+  min-height: 100svh;
+  background: var(--proof);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums;
+  scrollbar-color: var(--ink-2) var(--wash);
+}
+
+.room ::selection {
+  background: var(--ink);
+  color: var(--proof);
+}
+
+/* Masthead */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.5rem;
+  row-gap: 0.25rem;
+  min-height: 3.5rem;
+  padding: 0.5rem var(--pad);
+  border-bottom: 2px solid var(--ink);
+}
+
+.house {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.house svg {
+  width: auto;
+  height: 1.5rem;
+}
+
+.where {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.where h1 {
+  min-width: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.where strong {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.where span {
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav {
+  display: flex;
+  gap: 1.25rem;
+  margin-left: auto;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+
+.nav a:hover {
+  border-bottom-color: var(--rule);
+}
+
+.nav a[aria-current="page"] {
+  border-bottom-color: var(--ink);
+}
+
+/* Page */
+
+.page {
+  padding: 1.5rem var(--pad) 4rem;
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+}
+
+.page > * {
+  min-width: 0;
+}
+
+.narrow {
+  max-width: 56rem;
+}
+
+/* One right edge for a page whose sections are prose and record, not a chart of the whole book. */
+.measure {
+  max-width: calc(72rem + 2 * var(--pad));
+}
+
+.title {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  max-width: 44rem;
+  color: var(--ink-2);
+}
+
+.heading {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.section {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.link:hover {
+  text-decoration-thickness: 3px;
+}
+
+/* Kind tabs and the legend */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.tabs a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding-top: 0.5rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+
+.tabs a span {
+  color: var(--ink-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs a:hover {
+  border-bottom-color: var(--rule);
+}
+
+.tabs a[aria-current="page"] {
+  border-bottom-color: var(--ink);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0.75rem;
+}
+
+.swatch[data-step="1"] { background: var(--ink-step-1); }
+.swatch[data-step="2"] { background: var(--ink-step-2); }
+.swatch[data-step="3"] { background: var(--ink-step-3); }
+.swatch[data-step="4"] { background: var(--ink-step-4); }
+
+.mark {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--ink);
+}
+
+/* The presence chart */
+
+.chartFrame {
+  container-type: inline-size;
+  border-top: 2px solid var(--ink);
+}
+
+.chartScroll {
+  overflow: auto;
+  max-height: calc(100svh - 13rem);
+}
+
+.chart {
+  --col-w: max(1.5rem, calc((100cqw - var(--name-col) - var(--gutter-col) - 1px) / var(--cols)));
+
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: max-content;
+}
+
+.chart col.nameCol { width: var(--name-col); }
+.chart col.gutterCol { width: var(--gutter-col); }
+.chart col.dataCol { width: var(--col-w); }
+
+.chart th,
+.chart td {
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--proof);
+}
+
+.chart thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 2.25rem;
+  vertical-align: bottom;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.chart thead th[data-current] {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.chart th.nameHead,
+.chart th.gutterHead {
+  text-align: left;
+}
+
+.bare {
+  --name-col: 0rem;
+  --gutter-col: 0rem;
+}
+
+.inlineMarks {
+  display: none;
+}
+
+.chart .nameCell,
+.chart .nameHead {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.chart .gutterCell,
+.chart .gutterHead {
+  position: sticky;
+  left: var(--name-col);
+  z-index: 1;
+  border-right: 1px solid var(--rule);
+}
+
+.chart thead .nameHead,
+.chart thead .gutterHead {
+  z-index: 3;
+}
+
+.chart .nameCell {
+  height: 1.75rem;
+  padding-right: 0.5rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.nameCell a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.nameCell a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.chart .gutterCell {
+  padding: 0 0.25rem;
+}
+
+.marks {
+  display: flex;
+  gap: 0.125rem;
+  align-items: center;
+  height: 100%;
+}
+
+.chart tbody tr:hover > * {
+  background: var(--wash);
+}
+
+.chart tbody tr[data-current] > * {
+  background: var(--wash);
+}
+
+.cell {
+  position: relative;
+  display: block;
+  height: 1.75rem;
+  outline-offset: -2px;
+}
+
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: 0.3125rem 1px;
+}
+
+.cell[data-step="1"]::before { background: var(--ink-step-1); }
+.cell[data-step="2"]::before { background: var(--ink-step-2); }
+.cell[data-step="3"]::before { background: var(--ink-step-3); }
+.cell[data-step="4"]::before { background: var(--ink-step-4); }
+
+.cell:hover::before {
+  inset: 0.1875rem 0;
+}
+
+.cell:focus-visible {
+  outline: 3px solid var(--ink);
+}
+
+.cell[aria-current="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.workHead {
+  font-weight: 700;
+  color: var(--ink);
+  border-left: 2px solid var(--ink);
+}
+
+.onceToggle {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.onceToggle summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.onceToggle summary span {
+  margin-left: 0.5rem;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.key {
+  columns: 16rem auto;
+  column-gap: 2rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.keyBelow {
+  display: none;
+}
+
+.keyBelow .key {
+  padding-bottom: 0.75rem;
+}
+
+.key li {
+  display: flex;
+  gap: 0.5rem;
+  break-inside: avoid;
+  padding: 0.125rem 0;
+}
+
+.key b {
+  min-width: 1.5rem;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Skeleton: the ruled grid before the ink arrives */
+
+.skeleton {
+  border-top: 2px solid var(--ink);
+}
+
+.skeleton div {
+  height: 1.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Passages */
+
+.panel {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+  scroll-margin-top: 1rem;
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.passages {
+  display: grid;
+}
+
+.passage {
+  display: grid;
+  grid-template-columns: minmax(0, 44rem) minmax(max-content, 1fr);
+  gap: 0.25rem 2rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.passage blockquote {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.passage a {
+  align-self: start;
+  justify-self: end;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+.room mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+/* Ledger rows: worlds list, facts, report lists */
+
+.ledger {
+  display: grid;
+  border-top: 2px solid var(--ink);
+}
+
+.ledgerRow {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1.2fr) minmax(0, 1fr) auto;
+  gap: 0.5rem 2rem;
+  align-items: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.worldName {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.worldName a {
+  text-decoration: none;
+}
+
+.worldName a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.thumb {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0.25rem, 0.75rem));
+  gap: 1px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.thumb span {
+  height: 0.375rem;
+  background: var(--wash);
+}
+
+.thumb span[data-step="1"] { background: var(--ink-step-1); }
+.thumb span[data-step="2"] { background: var(--ink-step-2); }
+.thumb span[data-step="3"] { background: var(--ink-step-3); }
+.thumb span[data-step="4"] { background: var(--ink-step-4); }
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.facts dt,
+.facts dd {
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.facts dt {
+  padding-right: 2rem;
+  color: var(--ink-2);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.names {
+  display: grid;
+  border-top: 1px solid var(--rule);
+}
+
+.names li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.names li span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.details {
+  border-bottom: 1px solid var(--rule);
+}
+
+.details summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding-left: 1.5rem;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+
+.details summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A drawn plus that loses its upright when open. */
+.details summary::before,
+.details summary::after {
+  content: "";
+  position: absolute;
+  left: 0.125rem;
+  top: 50%;
+  width: 0.75rem;
+  height: 2px;
+  background: var(--ink);
+  transition: transform 160ms var(--ease-out);
+}
+
+.details summary::after {
+  transform: rotate(90deg);
+}
+
+.details[open] summary::after {
+  transform: rotate(90deg) scaleX(0);
+}
+
+.details summary span {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.list {
+  display: grid;
+  padding-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.list li {
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--wash);
+}
+
+/* The chapter reader */
+
+.reader {
+  max-width: 40rem;
+  display: grid;
+  gap: 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.reader p {
+  position: relative;
+  scroll-margin-top: 30vh;
+  text-wrap: wrap;
+}
+
+.reader p:target::before {
+  content: "";
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: -1.25rem;
+  width: 3px;
+  background: var(--ink);
+}
+
+.reader .headingLine {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin-top: 1rem;
+}
+
+.reader .caption {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 40rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+/* Narrow screens */
+
+@media (max-width: 700px) {
+  .room {
+    --name-col: calc(9.5rem + var(--pad));
+    --gutter-col: 0rem;
+  }
+
+  .nav {
+    margin-left: 0;
+  }
+
+  .ledgerRow {
+    grid-template-columns: 1fr;
+  }
+
+  .passage {
+    grid-template-columns: 1fr;
+  }
+
+  /* On a phone the chart scrolls sideways only, bleeds to the screen edge so a cut column shows, and folds the marks into the name. */
+  .chartFrame {
+    margin-inline: calc(var(--pad) * -1);
+  }
+
+  .chartScroll {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .chart .nameCell,
+  .chart .nameHead {
+    padding-left: var(--pad);
+  }
+
+  /* The gutter stays as a zero-width column so every data cell keeps its column. */
+  .chart .gutterCell,
+  .chart .gutterHead {
+    padding: 0;
+    border-right: 0;
+    overflow: hidden;
+  }
+
+  .chart .gutterCell .marks {
+    display: none;
+  }
+
+  .inlineMarks {
+    display: inline-flex;
+    gap: 0.125rem;
+    margin-left: 0.25rem;
+    vertical-align: -0.0625rem;
+  }
+
+  .nameCell a {
+    display: inline-block;
+    max-width: calc(100% - 2.5rem);
+    vertical-align: bottom;
+  }
+
+  .keyTop {
+    display: none;
+  }
+
+  .keyBelow {
+    display: block;
+  }
+
+  .reader p:target::before {
+    left: -0.75rem;
+  }
+}

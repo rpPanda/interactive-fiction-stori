@@ -1,0 +1,44 @@
+.runningTitle {
+  color: var(--ink);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.column,
+.wide {
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vh, 3.5rem) var(--pad) 5rem;
+}
+
+.column {
+  max-width: calc(46rem + 2 * var(--pad));
+}
+
+.wide {
+  max-width: calc(76rem + 2 * var(--pad));
+}
+
+/* Shared front-matter type. */
+.heading {
+  font-size: clamp(2.5rem, 7vw, 4.75rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  margin-top: 1.25rem;
+  max-width: 34rem;
+  font-size: 1.1875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  margin-top: 3rem;
+}

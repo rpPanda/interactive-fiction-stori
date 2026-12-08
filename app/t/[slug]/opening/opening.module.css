@@ -1,0 +1,84 @@
+/* The world's page. The cover's band floods it, so the opening continues the cover. */
+.opening {
+  min-height: 100svh;
+  padding: clamp(3rem, 16vh, 10rem) var(--pad) 5rem;
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+.opening ::selection {
+  background: var(--band-ink);
+  color: var(--band);
+}
+
+.opening :focus-visible {
+  outline-color: var(--band-ink);
+}
+
+.column {
+  max-width: 36rem;
+  margin: 0 auto;
+  opacity: 0;
+}
+
+.opening[data-ready] .column {
+  animation: arrive 900ms var(--ease-out) 120ms forwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* One heading, broken over two lines: the chapter, then its title. */
+.heading {
+  font-size: clamp(2.5rem, 7vw, 4rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+}
+
+.chapterNo {
+  display: block;
+  font-weight: 500;
+}
+
+.prose {
+  margin-top: 2.25rem;
+  font-size: 1.1875rem;
+  line-height: 1.65;
+  max-width: 60ch;
+}
+
+.end {
+  margin-top: 3.5rem;
+  padding-top: 1.25rem;
+  border-top: 2px solid currentColor;
+  font-size: 0.9375rem;
+}
+
+.imprint {
+  font-weight: 700;
+}
+
+.end p {
+  margin-bottom: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening[data-ready] .column {
+    animation-name: fade;
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 1;
+  }
+}

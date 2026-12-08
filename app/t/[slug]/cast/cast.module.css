@@ -1,0 +1,135 @@
+.list {
+  margin-top: 2.5rem;
+  border-top: 2px solid var(--ink);
+}
+
+.row,
+.legend {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+}
+
+.row {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--greyboard-deep);
+}
+
+.name {
+  font-size: 1.1875rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.part {
+  color: var(--ink-2);
+}
+
+.invented {
+  font-size: 0.9375rem;
+}
+
+/* The reader's own entry, printed with blanks to fill in. */
+.you {
+  padding: 1.25rem 0 1.5rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  width: 100%;
+  padding: 0;
+}
+
+.legend .name {
+  font-weight: 800;
+}
+
+.blanks {
+  display: grid;
+  gap: 1.5rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.blank {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 0 0.35rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  caret-color: var(--ink);
+  transition: border-color 160ms var(--ease-out);
+}
+
+textarea.input {
+  resize: none;
+  field-sizing: content;
+}
+
+@supports not (field-sizing: content) {
+  textarea.input {
+    min-height: 4.25rem;
+  }
+}
+
+.blank[data-size="large"] .input {
+  font-size: clamp(1.75rem, 4.5vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.input::placeholder {
+  color: color-mix(in oklab, var(--ink-2) 72%, var(--greyboard));
+  font-weight: 500;
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 0 var(--ink);
+}
+
+.input[aria-invalid="true"] {
+  border-bottom-width: 3px;
+}
+
+.caption {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.error {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.note {
+  margin-top: 1.25rem;
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .row,
+  .legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

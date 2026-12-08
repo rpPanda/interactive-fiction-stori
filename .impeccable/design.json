@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T12:00:00Z",
+  "title": "Design System: Edition of One",
+  "extensions": {
+    "colorMeta": {
+      "greyboard": { "role": "neutral", "displayName": "Greyboard", "canonical": "#c6c8c3", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
+      "greyboard-lift": { "role": "neutral", "displayName": "Greyboard Lift", "canonical": "#d3d5d0", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
+      "greyboard-deep": { "role": "neutral", "displayName": "Greyboard Deep", "canonical": "#b3b5af", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
+      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#111111", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"] },
+      "ink-2": { "role": "neutral", "displayName": "Ink 2", "canonical": "#363833", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
+      "ink-hover": { "role": "neutral", "displayName": "Ink Hover", "canonical": "#2a2a2a", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"] },
+      "mystery-yellow": { "role": "secondary", "displayName": "Mystery Yellow (provisional genre band)", "canonical": "#f2b705", "tonalRamp": ["#260000", "#4c1600", "#6f3900", "#945c00", "#ba8100", "#e1a600", "#ffc72e", "#ffe557"] },
+      "romance-crimson": { "role": "secondary", "displayName": "Romance Crimson (provisional genre band)", "canonical": "#b3123a", "tonalRamp": ["#3c0000", "#690002", "#920021", "#bd2141", "#e74e63", "#ff7687", "#ff97a6", "#ffb5c2"] },
+      "adventure-ultramarine": { "role": "secondary", "displayName": "Adventure Ultramarine (provisional genre band)", "canonical": "#2337c6", "tonalRamp": ["#160067", "#120092", "#1d2aba", "#3655e4", "#557dff", "#76a4ff", "#94c6ff", "#b0e4ff"] },
+      "band-ink-light": { "role": "neutral", "displayName": "Band Ink (white)", "canonical": "#ffffff", "tonalRamp": ["#111111", "#333333", "#555555", "#777777", "#999999", "#bbbbbb", "#dddddd", "#ffffff"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page-level heading of a front-matter step." },
+      "headline": { "displayName": "Headline", "purpose": "Commission summary heading." },
+      "title": { "displayName": "Title", "purpose": "Option-group legends, section names, spine titles." },
+      "body": { "displayName": "Body", "purpose": "Running text and controls." },
+      "label": { "displayName": "Label", "purpose": "Captions, option details, sample-title line." },
+      "cover-title": { "displayName": "Cover Title", "purpose": "Title on the cover's bottom band, sized in cqw." },
+      "cover-hook": { "displayName": "Cover Hook", "purpose": "One-line hook under the cover title." },
+      "cover-series": { "displayName": "Cover Series Line", "purpose": "EDITION OF ONE and edition number on the top band." }
+    },
+    "shadows": [
+      { "name": "book-lift", "value": "0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55)", "purpose": "The only shadow: under covers, spines and the back-cover panel." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Default easing: control state, cover lift (420ms), title and hook arrival, develop." },
+      { "name": "ease-in-out", "value": "cubic-bezier(0.65, 0, 0.35, 1)", "purpose": "The slow darkening of a pending picture panel (5.5s alternate), the one live signal." },
+      { "name": "control-state", "value": "160ms ease-out", "purpose": "Background and colour change on buttons and options." },
+      { "name": "develop", "value": "2600ms ease-out", "purpose": "A cover picture coming up in place from flat tone." },
+      { "name": "open-book", "value": "950ms grow, band colour flood from 700ms over 600ms, ease-out", "purpose": "Signature opening of a book; reduced motion is a 450ms cross-fade." }
+    ],
+    "breakpoints": [
+      { "name": "form-stack", "value": "640px" },
+      { "name": "shelf-snap", "value": "700px" },
+      { "name": "spread-stack", "value": "760px" }
+    ],
+    "spacing": [
+      { "name": "pad", "value": "clamp(1rem, 4vw, 3rem)" },
+      { "name": "cover-ratio", "value": "1 / 1.55" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The imprint's one primary control: an ink-filled square rectangle.",
+      "html": "<button class=\"ds-button\">Open the book</button> <button class=\"ds-button\" disabled>Not yet</button>",
+      "css": ".ds-button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0; background: #111111; color: #d3d5d0; font: 700 1.0625rem/1.5 inherit; letter-spacing: -0.005em; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-button:hover { background: #2a2a2a; } .ds-button:focus-visible { outline: 3px solid #111111; outline-offset: 3px; } .ds-button:disabled { background: #b3b5af; color: #363833; cursor: default; }"
+    },
+    {
+      "name": "Text Link",
+      "kind": "button",
+      "refersTo": "textlink",
+      "description": "The secondary control: ink text with a ruled underline.",
+      "html": "<a class=\"ds-textlink\" href=\"#\">Commission a title</a>",
+      "css": ".ds-textlink { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: #111111; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; } .ds-textlink:hover { text-decoration-thickness: 3px; } .ds-textlink:focus-visible { outline: 3px solid #111111; outline-offset: 3px; }"
+    },
+    {
+      "name": "Option Group",
+      "kind": "chip",
+      "refersTo": "option",
+      "description": "Printed choices on a 2px ink rule; the chosen one is inked in.",
+      "html": "<div class=\"ds-options\"><label class=\"ds-option\"><span class=\"ds-label\">Mystery</span></label><label class=\"ds-option ds-chosen\"><span class=\"ds-label\">Romance</span></label><label class=\"ds-option\"><span class=\"ds-label\">Adventure</span></label></div>",
+      "css": ".ds-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; width: 24rem; } .ds-option { display: flex; align-items: center; min-height: 3.25rem; padding: 0.7rem 0.9rem; border-bottom: 2px solid #111111; background: #c6c8c3; color: #111111; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-option:hover { background: #d3d5d0; } .ds-option.ds-chosen { background: #111111; color: #d3d5d0; } .ds-label { font-size: 1.125rem; font-weight: 700; line-height: 1.2; }"
+    },
+    {
+      "name": "Printed Blank (field)",
+      "kind": "input",
+      "refersTo": "option",
+      "description": "A ruled line to write on: no box, 2px ink bottom rule, thicker underline on focus.",
+      "html": "<label class=\"ds-blank\"><span class=\"ds-caption\">Your name</span><input class=\"ds-input\" placeholder=\"Written here\" /></label>",
+      "css": ".ds-blank { display: flex; flex-direction: column; gap: 0.35rem; width: 18rem; } .ds-caption { font-size: 0.875rem; color: #363833; } .ds-input { width: 100%; min-height: 2.75rem; padding: 0.25rem 0 0.35rem; border: 0; border-bottom: 2px solid #111111; border-radius: 0; background: transparent; font: 600 1.1875rem/1.35 inherit; color: #111111; caret-color: #111111; } .ds-input::placeholder { color: #6a6c67; font-weight: 500; } .ds-input:focus, .ds-input:focus-visible { outline: none; box-shadow: 0 3px 0 0 #111111; }"
+    },
+    {
+      "name": "Masthead",
+      "kind": "nav",
+      "description": "One thin row: wordmark, page name and date, one underlined link.",
+      "html": "<header class=\"ds-masthead\"><span class=\"ds-logo\">Edition of One</span><span class=\"ds-middle\"><strong>Tonight's titles</strong><span>Tuesday 8 December</span></span><a class=\"ds-aside\" href=\"#\">Commission a title</a></header>",
+      "css": ".ds-masthead { display: flex; align-items: center; column-gap: 2rem; min-height: 4.5rem; padding: 0.75rem 2rem; background: #c6c8c3; color: #111111; } .ds-logo { font-weight: 800; letter-spacing: -0.01em; } .ds-middle { display: flex; align-items: baseline; gap: 0.75rem; font-weight: 600; } .ds-middle span { color: #363833; font-weight: 500; } .ds-aside { margin-left: auto; font-weight: 600; color: #111111; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; }"
+    },
+    {
+      "name": "Cover (Mystery, blended with a romance thread)",
+      "kind": "card",
+      "refersTo": "cover-mystery",
+      "description": "The fixed cover frame: top band with mark, series line and blank edition number; optional thread band; picture panel; bottom band with title and hook.",
+      "html": "<figure class=\"ds-cover\"><div class=\"ds-top\"><svg class=\"ds-mark\" viewBox=\"0 0 60 100\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z\"/></svg><span class=\"ds-series\">Edition of One</span><span class=\"ds-number\">No.<span class=\"ds-rule\"></span></span></div><div class=\"ds-thread\"></div><div class=\"ds-picture\"></div><figcaption class=\"ds-bottom\"><div class=\"ds-title\">The Lamplighter's Ledger</div><div class=\"ds-hook\">Every lamp on Brook Street went out at once, except the one outside a dead man's door.</div></figcaption></figure>",
+      "css": ".ds-cover { --band: #f2b705; --band-ink: #111111; --thread: #b3123a; container-type: inline-size; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-mark { height: 9.5cqw; width: auto; flex: none; } .ds-series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; white-space: nowrap; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-thread { height: 3.4cqw; background: var(--thread); } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; }"
+    },
+    {
+      "name": "Cover (Romance)",
+      "kind": "card",
+      "refersTo": "cover-romance",
+      "description": "The same frame in the romance band with white ink and no thread.",
+      "html": "<figure class=\"ds-cover\"><div class=\"ds-top\"><span class=\"ds-series\">Edition of One</span><span class=\"ds-number\">No.<span class=\"ds-rule\"></span></span></div><div class=\"ds-picture\"></div><figcaption class=\"ds-bottom\"><div class=\"ds-title\">A Winter Engagement</div><div class=\"ds-hook\">Three proposals before Lady Day, and your mother has already chosen which one you will accept.</div></figcaption></figure>",
+      "css": ".ds-cover { --band: #b3123a; --band-ink: #ffffff; container-type: inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Numbered Imprint",
+    "overview": "The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.\n\nOne typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.\n\nThis record describes the way-in surface only (shelf, back cover, cast, note, title page, commission). The chapter reading page is not yet part of the system and will be styled per world later.",
+    "keyCharacteristics": [
+      "Greyboard ground, ink text, colour only in genre bands.",
+      "A fixed cover frame at a fixed proportion (1 : 1.55) reused wherever a title appears.",
+      "One typeface, hierarchy by weight and size; tight negative tracking on Extra Bold.",
+      "Square corners everywhere; no gradients; one soft lift under covers.",
+      "Printed controls: ink rectangles, ruled underlines, ruled blanks, ink-filled chosen options.",
+      "Motion is slow, exponential ease-out, one live signal at a time; reduced motion becomes cross-fades."
+    ],
+    "rules": [
+      { "name": "The Bands Own The Colour Rule", "body": "Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only.", "section": "colors" },
+      { "name": "The Pair Rule", "body": "A band colour is always used with its own ink (`--{genre}-ink`). Never put ink text on a band that has a white pair, or the reverse.", "section": "colors" },
+      { "name": "The One Ink Rule", "body": "There is one interface colour. Emphasis is weight, size, an underline, or inverting to ink-filled, never a second hue.", "section": "colors" },
+      { "name": "The One Face Rule", "body": "One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.", "section": "typography" },
+      { "name": "The Cover Scales Together Rule", "body": "Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size.", "section": "typography" },
+      { "name": "The Rules Not Boxes Rule", "body": "Group content with a ruled line (2px ink for strong, 1px greyboard-deep for hairline) and space. Do not wrap content in bordered or tinted containers.", "section": "layout" },
+      { "name": "The One Lift Rule", "body": "The book lift is the only shadow, and it is only on things that are books.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep greyboard (#c6c8c3) as the ground and ink (#111111) as the only interface colour.",
+      "Do reuse the cover frame (ratio 1 : 1.55, four parts) for every appearance of a title, scaled by container.",
+      "Do pair each band with its own ink via the cover's band variables, so the genre mapping stays swappable.",
+      "Do build controls from ink-filled rectangles, underlined ink text and ruled blanks, all square.",
+      "Do carry hierarchy with weight (800 names, 400 to 600 prose), size and line breaks in Schibsted Grotesk.",
+      "Do group with rules and space, and show choice by inking it in.",
+      "Do keep one live signal on the page at a time, with exponential ease-out, and give every moving thing a cross-fade for reduced motion.",
+      "Do label demo content honestly (\"Sample title, synthetic\")."
+    ],
+    "donts": [
+      "Don't use a second typeface, pills, rounded corners, bordered or tinted card containers, or gradients.",
+      "Don't use colour outside a book: no coloured buttons, links, badges or backgrounds on the board.",
+      "Don't add a shadow other than the book lift, or put it under something that is not a book.",
+      "Don't show a spinner or a progress bar; titles develop in place.",
+      "Don't hard-code a genre colour on a page; read it from the cover's band variables.",
+      "Don't treat the genre colours as final; the mapping is provisional and the owner may change it.",
+      "Don't extend this system to the chapter reading page; it will be styled per world later."
+    ]
+  }
+}

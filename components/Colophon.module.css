@@ -1,0 +1,47 @@
+.colophon {
+  display: grid;
+  grid-template-columns: minmax(0, 38rem) minmax(0, 1fr);
+  gap: 1rem 3rem;
+  padding: 1.5rem var(--pad) 2.5rem;
+  border-top: 1px solid var(--greyboard-deep);
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+
+.note {
+  max-width: 60ch;
+}
+
+.demo {
+  justify-self: end;
+  max-width: 34rem;
+}
+
+.demoLabel {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.states a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .colophon {
+    grid-template-columns: 1fr;
+  }
+
+  .demo {
+    justify-self: start;
+  }
+}

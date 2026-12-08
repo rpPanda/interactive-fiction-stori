@@ -1,0 +1,49 @@
+.form {
+  margin-top: 2.75rem;
+  padding-top: 2rem;
+  border-top: 2px solid var(--ink);
+}
+
+.summary {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vh, 2rem) var(--pad) 0;
+  text-align: center;
+}
+
+.summaryHeading {
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.terms {
+  margin-top: 0.85rem;
+  font-size: 1.125rem;
+  font-weight: 550;
+}
+
+.sampleNote {
+  margin-top: 0.35rem;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.again {
+  display: flex;
+  justify-content: center;
+  gap: 1rem 2rem;
+  flex-wrap: wrap;
+  padding: 0 var(--pad) 4rem;
+}
+
+@media (max-width: 700px) {
+  .summary {
+    text-align: left;
+  }
+
+  .again {
+    justify-content: flex-start;
+  }
+}

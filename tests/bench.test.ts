@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { Brief } from "@/src/story/brief";
+import { CHARACTER_SHEETS, SCENES } from "@/src/story/bench/fixtures";
+import { findStockPhrases } from "@/src/story/telling/stock-phrases";
+
+describe("bench scenes", () => {
+  it.each(SCENES.map((s) => [s.id, s] as const))("%s has a valid brief and a sheet for everyone on stage", (_, scene) => {
+    expect(() => Brief.parse(scene.brief)).not.toThrow();
+    for (const name of scene.brief.present) expect(CHARACTER_SHEETS[name], name).toBeTruthy();
+  });
+});
+
+describe("findStockPhrases", () => {
+  it("finds machine-fiction stock phrases and leaves period prose alone", () => {
+    const hits = findStockPhrases("The silence stretched between them. It was a testament to her nerve, and a shiver ran down her spine.");
+    expect(hits.map((h) => h.label)).toEqual(["a testament to", "a shiver ran down …", "the silence stretched"]);
+    expect(findStockPhrases("He stepped swiftly forward, seized the poker, and bent it into a curve with his huge brown hands.")).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 .colophon {
   display: grid;
-  grid-template-columns: minmax(0, 38rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem 3rem;
   padding: 1.5rem var(--pad) 2.5rem;
   border-top: 1px solid var(--greyboard-deep);
@@ -12,20 +12,15 @@
   max-width: 60ch;
 }
 
-.demo {
-  justify-self: end;
-  max-width: 34rem;
-}
-
 .demoLabel {
   font-weight: 700;
   color: var(--ink);
 }
 
+/* A phone gets one state per line; wider screens get them in a single row. */
 .states {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.25rem;
+  flex-direction: column;
 }
 
 .states a {
@@ -36,12 +31,24 @@
   font-weight: 500;
 }
 
-@media (max-width: 760px) {
+@media (min-width: 761px) {
+  .states {
+    flex-direction: row;
+    gap: 0 1.25rem;
+  }
+
+  .states a {
+    white-space: nowrap;
+  }
+}
+
+/* Only where the row of states still fits beside the note. */
+@media (min-width: 1360px) {
   .colophon {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 38rem) minmax(0, 1fr);
   }
 
   .demo {
-    justify-self: start;
+    justify-self: end;
   }
 }

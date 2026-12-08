@@ -14,7 +14,7 @@ function shelfFor(state: SampleState | undefined) {
   if (state === "generating") return <Shelf titles={titles} label={label} emerge />;
   if (state === "first") return <Shelf titles={titles} label={label} />;
   if (state === "returning" || state === "other-device") {
-    const inProgress: InProgress = { ...SAMPLE_IN_PROGRESS, elsewhere: state === "other-device" };
+    const inProgress: InProgress = { ...SAMPLE_IN_PROGRESS, elsewhere: state === "other-device", sample: true };
     return <Shelf titles={titles} label={label} inProgress={inProgress} />;
   }
   return <Shelf titles={titles} label={label} inProgress="browser" />;

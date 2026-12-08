@@ -339,5 +339,5 @@ export function formatNumber(n: number) {
 export const SAMPLE_IN_PROGRESS = {
   slug: "winter-engagement",
   number: 412,
-  chapter: 4,
+  chapter: 1,
 };

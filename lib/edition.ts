@@ -16,13 +16,19 @@ export type Edition = {
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
   chapter?: number; // set once the book is opened
+  beat?: number; // paragraphs of the current chapter revealed so far
+  choice?: string; // the choice made at the end of the current chapter
+  beatAfter?: number; // paragraphs after the choice revealed so far
 };
 
 const PREFIX = "eoo:edition:";
 const CURRENT = "eoo:current";
 const COUNTER = "eoo:next-number";
 const CHANGE = "eoo:change";
-const FIRST_NUMBER = 413; // the sample reader in progress holds No. 0412
+const FIRST_NUMBER = 413;
+
+/** Set by the title page as it opens a book, so the reading page can take over its flood. */
+export const ARRIVE_KEY = "eoo:arrive"; // the sample reader in progress holds No. 0412
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -92,6 +98,22 @@ export function useEdition(slug: string): Edition | null | undefined {
     () => undefined,
   );
   return useMemo(() => (raw === undefined ? undefined : parse(raw)), [raw]);
+}
+
+const WHOLE_CHAPTER = "eoo:whole-chapter";
+
+export function setWholeChapter(on: boolean) {
+  write(WHOLE_CHAPTER, on ? "1" : "");
+}
+
+/** The reader's setting to show a chapter at once instead of a paragraph at a time. */
+export function useWholeChapter(): boolean | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(WHOLE_CHAPTER) ?? "",
+    () => undefined,
+  );
+  return raw === undefined ? undefined : raw === "1";
 }
 
 export function useCurrentSlug(): string | null | undefined {

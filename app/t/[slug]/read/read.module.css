@@ -1,0 +1,701 @@
+/* The world's page. Layout and behaviour are fixed here; the kit's variables
+   (--ground, --leaf, --ink, --ink-2, --rule, --hair, --head, --body, ...) dress it. */
+
+.page {
+  --column: 38rem;
+  --leaf-width: 24rem;
+  min-height: 100svh;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: var(--body-size);
+  line-height: var(--leading);
+  font-variant-numeric: oldstyle-nums proportional-nums;
+}
+
+.page ::selection {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.page :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Arrival: the opening's flood holds for a moment, then settles into the world's ground. */
+.page[data-arrive="flood"] {
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+.page[data-arrive="flood"] ::selection {
+  background: var(--band-ink);
+  color: var(--band);
+}
+
+.page[data-arrive="settle"] {
+  transition:
+    background-color 1500ms var(--ease-out) 400ms,
+    color 1500ms var(--ease-out) 400ms;
+}
+
+.page[data-arrive="flood"] :is(.running, .samples, .continue, .band) {
+  opacity: 0;
+}
+
+.page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
+  transition: opacity 900ms var(--ease-out) 1300ms;
+}
+
+/* Running head: the way out, the book's title, the journal. */
+.running {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem var(--pad);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.wayOut,
+.journalButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.wayOut {
+  justify-self: start;
+}
+
+.journalButton {
+  justify-self: end;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wayOut:hover,
+.journalButton:hover {
+  text-decoration-thickness: 2px;
+}
+
+.runningTitle {
+  font-style: italic;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.page[data-arrive] .runningTitle {
+  color: inherit;
+}
+
+/* The column */
+.column {
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: clamp(2.5rem, 12vh, 7rem) var(--pad) 4rem;
+  box-sizing: content-box;
+  opacity: 0;
+}
+
+.page[data-ready] .column {
+  opacity: 1;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.page[data-ready][data-arrive] .column {
+  animation: arrive 900ms var(--ease-out) 120ms backwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+
+/* With the leaf open beside it, the column moves left to make room. */
+@media (min-width: 1100px) {
+  .page[data-journal] .column {
+    transform: translateX(
+      calc(-1 * min(var(--leaf-width) / 2, (100vw - var(--column) - 2 * var(--pad)) / 2))
+    );
+  }
+
+  .page[data-ready] .column {
+    transition:
+      opacity 300ms var(--ease-out),
+      transform 500ms var(--ease-out);
+  }
+}
+
+/* The cover's bar, the one place the band shows above the prose. */
+.band {
+  width: 3.5rem;
+  height: 0.5rem;
+  margin-bottom: 2rem;
+  background: var(--band);
+}
+
+.heading {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  line-height: 1.04;
+  letter-spacing: var(--head-tracking);
+  text-wrap: balance;
+}
+
+.chapterNo {
+  display: block;
+  font-family: var(--body);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.beats {
+  margin-top: 2.5rem;
+}
+
+.beat + .beat,
+.beats > div + div {
+  margin-top: 1.1em;
+}
+
+.prose {
+  max-width: 64ch;
+  hyphens: auto;
+}
+
+.beat[data-new] {
+  animation: beat 700ms var(--ease-out) both;
+}
+
+@keyframes beat {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.plate {
+  margin: 0.5rem 0 2rem;
+}
+
+.plate img {
+  width: 100%;
+  height: auto;
+  mix-blend-mode: var(--plate-blend);
+}
+
+.plate figcaption {
+  margin-top: 0.6rem;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.kept {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+/* Continue */
+.continue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.5rem;
+  margin-top: 2rem;
+  padding: 0.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.125rem;
+  letter-spacing: var(--head-tracking);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.continue:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.key {
+  font-family: var(--body);
+  font-weight: 400;
+  font-size: 0.875rem;
+  font-style: italic;
+  color: var(--ink-2);
+  letter-spacing: 0;
+}
+
+@media (hover: none) {
+  .key {
+    display: none;
+  }
+}
+
+/* Choices */
+.choices {
+  margin: 2.5rem 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  animation: beat 700ms var(--ease-out) both;
+}
+
+.choicesLegend {
+  padding: 0;
+  margin-bottom: 1rem;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.375rem;
+  letter-spacing: var(--head-tracking);
+  line-height: 1.2;
+}
+
+.choices li:last-child .choice {
+  border-bottom: 1px solid var(--hair);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr;
+  gap: 1rem;
+  align-items: start;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 1rem 0.75rem 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.choice:hover {
+  background: var(--leaf);
+}
+
+.choiceLabel {
+  display: block;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  letter-spacing: var(--head-tracking);
+}
+
+.risk {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1rem;
+  line-height: 1.45;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+/* Ledger: a numbered block printed in the second colour, as on a lithographed bill. */
+.page[data-marker="ledger"] .marker {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--band);
+  color: var(--band-ink);
+  font-family: var(--head);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+}
+
+/* Cameo: a small oval cut from the second colour. */
+.page[data-marker="cameo"] .marker {
+  justify-self: center;
+  width: 0.9rem;
+  height: 1.3rem;
+  margin-top: 0.2rem;
+  border-radius: 50%;
+  background: var(--band);
+}
+
+.page[data-marker="cameo"] .choiceLabel {
+  font-style: italic;
+}
+
+/* A made choice, as one line of the story. */
+.told {
+  display: flex;
+  gap: 0.85rem;
+  align-items: baseline;
+  margin-top: 2.5rem;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.1875rem;
+  line-height: 1.35;
+  letter-spacing: var(--head-tracking);
+}
+
+.told:focus {
+  outline: none;
+}
+
+.told:focus-visible {
+  outline: 3px solid var(--ink);
+}
+
+.toldMark {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--band);
+}
+
+.page[data-marker="cameo"] .toldMark {
+  width: 0.6rem;
+  height: 0.85rem;
+  border-radius: 50%;
+}
+
+.page[data-marker="cameo"] .told {
+  font-style: italic;
+}
+
+/* The end of a chapter, and what comes next. */
+.next,
+.colophon {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--rule);
+  animation: beat 700ms var(--ease-out) both;
+}
+
+/* Ledger: a printed bill's thick-and-thin rule, and a plate printed inside a ruled frame. */
+.page[data-marker="ledger"] :is(.next, .colophon) {
+  border-top: 5px double var(--rule);
+}
+
+.page[data-marker="ledger"] .plate img {
+  padding: 5px;
+  border: 2px solid var(--rule);
+}
+
+/* Cameo: the chapter closes on a small cut oval instead of a rule. */
+.page[data-marker="cameo"] :is(.next, .colophon) {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.page[data-marker="cameo"] :is(.next, .colophon)::before {
+  content: "";
+  display: block;
+  width: 0.7rem;
+  height: 1rem;
+  margin: 0 auto 2rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.nextHeading {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  line-height: 1.08;
+  letter-spacing: var(--head-tracking);
+  text-wrap: balance;
+}
+
+.endLine {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.1875rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.waiting {
+  margin-top: 1rem;
+  max-width: 52ch;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.colophon > * + * {
+  margin-top: 0.75rem;
+}
+
+.imprint {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.textControl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.textControl:hover {
+  text-decoration-thickness: 3px;
+}
+
+/* Labelled samples, at the foot of the page. */
+.samples {
+  margin-top: 5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--hair);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.samples ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 0.25rem;
+}
+
+.samples a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+}
+
+.samples a[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Journal: a sheet over the page on a phone, a leaf beside the column on a wide screen. */
+.journal {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85svh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 2px solid var(--rule);
+  background: var(--leaf);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.journal[open] {
+  animation: sheet 420ms var(--ease-out);
+}
+
+.journal::backdrop {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (min-width: 1100px) {
+  .journal {
+    inset: 0 0 0 auto;
+    width: var(--leaf-width);
+    height: 100svh;
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--hair);
+    z-index: 10;
+  }
+
+  .journal[open] {
+    animation-name: leaf;
+  }
+}
+
+@keyframes leaf {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.journalInner {
+  padding: 0.75rem var(--pad) 2.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (min-width: 1100px) {
+  .journalInner {
+    padding-inline: 1.75rem;
+  }
+}
+
+.journalHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.journalHead h2 {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.75rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.journalHead h2:focus {
+  outline: none;
+}
+
+.journalHead .textControl {
+  margin-top: 0;
+}
+
+.journalSection {
+  padding: 1rem 0 1.25rem;
+  border-top: 1px solid var(--hair);
+}
+
+.journalSection h3 {
+  margin-bottom: 0.4rem;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.journalList li + li {
+  margin-top: 0.5rem;
+}
+
+.journalEmpty {
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.journalChapter {
+  font-style: italic;
+}
+
+.journalImprint {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+}
+
+.marks li {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--ink-2);
+}
+
+.marks li[data-state="done"] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.marks li[data-state="current"] {
+  background: var(--band);
+  border-color: var(--ink);
+}
+
+.setting {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.setting input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .running {
+    grid-template-columns: auto auto;
+  }
+
+  .runningTitle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page[data-arrive="settle"] {
+    transition-duration: 450ms;
+    transition-delay: 0ms;
+  }
+
+  .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
+    transition-delay: 0ms;
+  }
+
+  .page[data-ready][data-arrive] .column,
+  .beat[data-new],
+  .choices,
+  .next,
+  .colophon,
+  .journal[open] {
+    animation: fade 300ms linear both;
+  }
+
+  .page .column {
+    transition: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

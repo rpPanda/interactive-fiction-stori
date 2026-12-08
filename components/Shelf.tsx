@@ -13,6 +13,7 @@ export type InProgress = {
   number: number;
   chapter: number;
   elsewhere?: boolean; // last read on another device
+  sample?: boolean; // a demonstration reader, shown at the reading page's resume sample
 };
 
 type Props = {
@@ -122,7 +123,7 @@ function BrowserInProgress() {
   return <Continue slug={slug} number={edition.number} chapter={edition.chapter} />;
 }
 
-function Continue({ slug, number, chapter, elsewhere }: InProgress) {
+function Continue({ slug, number, chapter, elsewhere, sample }: InProgress) {
   const t = getTitle(slug);
   if (!t) return null;
   const of = LENGTHS[t.length].chapters;
@@ -130,7 +131,7 @@ function Continue({ slug, number, chapter, elsewhere }: InProgress) {
   return (
     <div className={styles.continueItem}>
       <Link
-        href={`/t/${slug}/opening`}
+        href={sample ? `/t/${slug}/read?state=resume` : `/t/${slug}/read`}
         className={styles.spine}
         style={bandStyle(t)}
         aria-label={`Continue ${t.title}, ${formatNumber(number)}, chapter ${chapter} of ${of}. ${where}`}

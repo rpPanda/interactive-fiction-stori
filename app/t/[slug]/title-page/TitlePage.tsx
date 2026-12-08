@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Cover } from "@/components/Cover";
 import { CANON, formatNumber, LENGTHS, WORLDS, type Length, type Title } from "@/lib/catalogue";
-import { saveEdition, useEdition } from "@/lib/edition";
+import { ARRIVE_KEY, saveEdition, useEdition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import styles from "./title-page.module.css";
 
@@ -85,7 +85,10 @@ export function TitlePage({ title: t }: { title: Title }) {
     const { done: finished, undo } = openBook(figure);
     undoRef.current = undo;
     await finished;
-    router.push(`/t/${t.slug}/opening`);
+    try {
+      window.sessionStorage.setItem(ARRIVE_KEY, t.slug);
+    } catch {}
+    router.push(`/t/${t.slug}/read`);
   }
 
   return (

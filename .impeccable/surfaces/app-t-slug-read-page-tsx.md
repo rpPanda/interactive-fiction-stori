@@ -2,7 +2,7 @@
 version: 1
 slug: "app-t-slug-read-page-tsx"
 primary_target: "app/t/[slug]/read/page.tsx"
-related_targets: ["app/t/[slug]/opening/page.tsx"]
+related_targets: ["app/t/[slug]/opening/page.tsx","app/t/[slug]/read/Reader.tsx","app/t/[slug]/read/Journal.tsx","lib/kits.ts","lib/reading.ts"]
 ---
 
 # The reading page
@@ -35,3 +35,21 @@ Arriving from the opening, mid-reveal, choice pending, choice made, waiting, pro
 - Accessibility standard (deferred by the owner); the floor above is a working baseline.
 - Hosting.
 - Final art direction per world is set when each world is built; these kits are proofs.
+
+## Kits chosen
+Chosen by the owner on 9 December 2026 from two rendered candidates per world.
+- Holmes's London, "Fog proof": lamp-black ink (#18212e) on fog-green stock (#dde1d6), Zilla Slab headings, Literata body. Choices are numbered blocks printed in the band colour; chapter ends on a thick-and-thin rule; plates sit in a ruled frame. Declined: "Gaslight", a dark soot kit.
+- Pride and Prejudice, "Silhouette": black ink (#1c1316) on rose paper (#e9d3cc), Gilda Display headings, EB Garamond body. Choices are marked with a small cut oval in the band colour, labels in italic; the chapter closes on an ink oval. Declined: "Cut paper", duck-egg with Bodoni and Caslon.
+
+## Direction contract
+THESIS: The reading page is a book that each world prints in its own inks, on one fixed skeleton. It refuses the chat thread, the game HUD, and the reading-app default of one neutral theme for every story.
+
+OWN-WORLD: No frame chrome but a way out. The world's ground and ink, its two faces, its rules and its choice mark; the title's band colour appears only as fills with its own ink: the cover's bar above the heading, the choice marks, the current chapter in the journal.
+
+STORY: The reader carries on from the opening flood into the world's page, reads a paragraph at a time, sees what each choice risks, chooses, and reads the consequence as prose. The journal remembers what they learned and whom they met.
+
+FIRST VIEWPORT: A thin running head: "Tonight's titles" at left, the book's title in italic at centre, "Journal" at right. Below, a 38rem column: the band bar, a two-line heading (chapter number in the body face italic, then the chapter title in the heading face), then the first paragraph. Arriving from the title page, the page is still the band colour and settles into the kit's ground over about 1.5s. Signature interaction: reader-paced reveal (Continue, Space, or a tap) with each paragraph rising in. Motion grammar: exponential ease-out, one move at a time; reduced motion shows the chapter whole.
+
+FORM: One skeleton with a kit per world, the structure fixed by the shape round rather than a concept roll (no seed key; concept-seed was not run because the brief fixed the structure). Code-led.
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

@@ -56,6 +56,12 @@ export const WRITERS: { id: string; label: string; description: string; write: W
     write: async (ctx, unit, db) => [await step(db, unit, "write", namedChoice("openai", "gpt-6.1-terra", "medium"), writerPrompt(ctx))],
   },
   {
+    id: "terra-high",
+    label: "Terra, high reasoning",
+    description: "gpt-6.1-terra at high reasoning effort, one call",
+    write: async (ctx, unit, db) => [await step(db, unit, "write", namedChoice("openai", "gpt-6.1-terra", "high"), writerPrompt(ctx))],
+  },
+  {
     id: "sonnet",
     label: "Sonnet 5.5 (reference)",
     description: "claude-sonnet-5-5 at low reasoning effort, one call",

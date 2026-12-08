@@ -71,7 +71,11 @@ export async function streamProse(
         }
       }
       usage = await Promise.resolve(result.usage).catch(() => undefined);
-      finishReason = await Promise.resolve(result.finishReason).catch(() => null);
+      // A stream that cannot say how it finished is not trusted as complete.
+      finishReason = await Promise.resolve(result.finishReason).catch((e: unknown) => {
+        streamError ??= e;
+        return null;
+      });
       if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);
       else if (finishReason === "length") error = "truncated: finish reason length";
       else if (!text.trim()) error = "empty output";

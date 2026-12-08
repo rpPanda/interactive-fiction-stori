@@ -7,7 +7,10 @@ import type { Db } from "@/src/db";
 import { appendOperations, loadOperations, type NewOperation } from "@/src/world/log";
 import { attributeMentions } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
-import { apply, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
+import { acceptProposal } from "@/src/builder/edit/run";
+import { applyEdits, editHistory, previewEdits, undoBody } from "@/src/world/edits";
+import type { StateChange } from "@/src/world/operations";
+import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -35,6 +38,43 @@ describe("reducer", () => {
         },
       }),
     ).toThrow(/flagged/);
+  });
+});
+
+describe("edits", () => {
+  const at = (seq: number) => ({ id: randomUUID(), seq, layer: "curator" as const, actor: "t", proposalId: null });
+  const base = replay([
+    {
+      ...at(1),
+      body: { kind: "entity.add", entityId: pell, entityKind: "character", name: "Mrs. Pell", description: "", aliases: ["Pell", "Old Pell", "Agnes"], sourceDivisions: ["w/1"] },
+    },
+  ]);
+
+  it("splits names off into a new entity of the same kind", () => {
+    const state = apply(base, { ...at(2), body: { kind: "entity.split", fromId: pell, newEntityId: gull, name: "Old Pell", aliases: [], description: "Her father-in-law." } });
+    expect(state.entities[pell].aliases).toEqual(["Agnes", "Pell"]);
+    expect(state.entities[gull]).toMatchObject({ kind: "character", name: "Old Pell", aliases: [], status: "active" });
+    expect(() => apply(base, { ...at(2), body: { kind: "entity.split", fromId: pell, newEntityId: gull, name: "Pell Jr.", aliases: ["Harrow"], description: "" } })).toThrow(/not names/);
+  });
+
+  it("refuses a profile line that changes nothing, so the log holds only real edits", () => {
+    const set = apply(base, { ...at(2), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } });
+    expect(() => apply(set, { ...at(3), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } })).toThrow(/nothing changed/);
+  });
+
+  it("will not undo an entity's addition while another entity is merged into it", () => {
+    const added = apply(base, { ...at(2), body: { kind: "entity.add", entityId: gull, entityKind: "character", name: "Agnes Pell", description: "", aliases: ["Pell"], sourceDivisions: [] } });
+    const merged = apply(added, { ...at(3), body: { kind: "entity.merge", fromId: pell, intoId: gull } });
+    const undoAdd = { kind: "undo" as const, seq: 2, changes: diffStates(base, added) };
+    // The merge left the target's snapshot unchanged only if it already had every name; force that case.
+    const changes = undoAdd.changes.map((c) => ({ ...c, after: merged.entities[c.key] }) as StateChange);
+    expect(() => apply(merged, { ...at(4), body: { ...undoAdd, changes } })).toThrow(/merged into it/);
+  });
+
+  it("undoes a profile line back to nothing", () => {
+    const set = apply(base, { ...at(2), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } });
+    const undone = apply(set, { ...at(3), body: { kind: "undo", seq: 2, changes: diffStates(base, set) } });
+    expect(undone.profile).toEqual({});
   });
 });
 
@@ -72,6 +112,11 @@ describe("mentions", () => {
       ],
     );
     for (const id of ["woods", "ashby", "mill", "kemp", "duke", "quell"]) expect(result.byEntity.get(id)!.count, id).toBe(1);
+  });
+
+  it("finishes on a name that is only punctuation, crediting it nothing", () => {
+    const result = attributeMentions([{ id: "b1", position: 0, text: "_A_ line.", divisionAddresses: ["w/1"] }], [{ id: "x", names: ["_"], sourceDivisions: [] }]);
+    expect(result.byEntity.get("x")?.count ?? 0).toBe(0);
   });
 
   it("does not credit the head word of a longer name", () => {
@@ -170,6 +215,65 @@ describe("operation log", () => {
     expect(harrowRow.mention_count).toBe(5);
     const firstBlock = await db.selectFrom("block").select("address").where("id", "=", harrowRow.first_block_id!).executeTakeFirstOrThrow();
     expect(firstBlock.address).toBe("the-lantern-keepers/1/p1");
+  });
+
+  it("undoes a builder's merge exactly, and refuses once a later edit changed the same entity", async () => {
+    const before = replay(await loadOperations(db, worldId));
+    const merge = await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: pell, intoId: harrow }], "builder:test");
+    const rename = await applyEdits(db, worldId, [{ kind: "entity.rename", entityId: harrow, name: "Captain Jonas Harrow" }], "builder:test");
+
+    const { entries } = await editHistory(db, worldId);
+    expect(entries.map((e) => e.op.seq)).toEqual([rename.applied[0].seq, merge.applied[0].seq]);
+    expect(entries[1].blocked).toMatch(new RegExp(`operation ${rename.applied[0].seq}`));
+    await expect(applyEdits(db, worldId, [await undoBody(db, worldId, merge.applied[0].seq)], "builder:test")).resolves.toMatchObject({
+      applied: [],
+      rejected: [{ index: 0, reason: expect.stringMatching(/changed after operation/) }],
+    });
+
+    await applyEdits(db, worldId, [await undoBody(db, worldId, rename.applied[0].seq)], "builder:test");
+    // With the rename undone, History offers the merge's Undo again, as the write would allow.
+    expect((await editHistory(db, worldId)).entries.find((e) => e.op.seq === merge.applied[0].seq)?.blocked).toBeNull();
+    await applyEdits(db, worldId, [await undoBody(db, worldId, merge.applied[0].seq)], "builder:test");
+    const after = replay(await loadOperations(db, worldId));
+    expect(diffStates(before, after)).toEqual([]);
+    expect((await editHistory(db, worldId)).entries.find((e) => e.op.seq === merge.applied[0].seq)?.undoneBy).not.toBeNull();
+  });
+
+  it("previews an edit's effect on mentions without saving it, and refuses passages outside the books", async () => {
+    const seq = replay(await loadOperations(db, worldId)).seq;
+    const preview = await previewEdits(db, worldId, [{ kind: "entity.alias.remove", entityId: harrow, alias: "Harrow" }]);
+    expect(preview.ok && preview.effects[0].after).toBeLessThan(preview.ok ? preview.effects[0].before : 0);
+    expect(await previewEdits(db, worldId, [{ kind: "world.profile.set", field: "period", text: "Then.", passages: ["the-lantern-keepers/1/p999"] }])).toEqual({
+      ok: false,
+      reason: "no such paragraph: the-lantern-keepers/1/p999",
+    });
+    expect(replay(await loadOperations(db, worldId)).seq).toBe(seq);
+  });
+
+  it("refuses a proposal whose target changed after it was proposed, and records why", async () => {
+    const run = randomUUID();
+    const proposalId = randomUUID();
+    await db.insertInto("builder_run").values({ id: run, world_id: worldId, stage: "edit", params: JSON.stringify({ instruction: "t" }) }).execute();
+    const state = replay(await loadOperations(db, worldId));
+    const body = { kind: "entity.describe" as const, entityId: harrow, description: "From the model." };
+    await db
+      .insertInto("proposal")
+      .values({
+        id: proposalId,
+        run_id: run,
+        world_id: worldId,
+        stage: "edit",
+        unit: "change:0",
+        payload: JSON.stringify({ body, expected: [{ part: "entity", key: harrow, before: state.entities[harrow] }] }),
+        status: "pending",
+      })
+      .execute();
+    await applyEdits(db, worldId, [{ kind: "entity.describe", entityId: harrow, description: "By hand, later." }], "builder:test");
+
+    expect(await acceptProposal(db, worldId, proposalId)).toMatchObject({ ok: false, error: expect.stringMatching(/changed after this was proposed/) });
+    expect(replay(await loadOperations(db, worldId)).entities[harrow].description).toBe("By hand, later.");
+    const row = await db.selectFrom("proposal").select(["status", "reason"]).where("id", "=", proposalId).executeTakeFirstOrThrow();
+    expect(row.status).toBe("flagged");
   });
 
   it("refuses to update or delete an operation", async () => {

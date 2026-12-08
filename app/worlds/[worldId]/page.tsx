@@ -6,7 +6,10 @@ import { Suspense } from "react";
 import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
 import { namesPattern } from "@/src/viewer/highlight";
 import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { editingEnabled } from "@/src/world/edits";
+import { AskBar } from "../ask";
 import { ChartSkeleton, PresenceChart } from "../chart";
+import { Editable } from "../edit-form";
 import { Legend } from "../marks";
 import { Prose } from "../prose";
 import { Masthead } from "../room";
@@ -69,6 +72,7 @@ async function World({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={map.world} books={books} current="map" />
+      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
       <main className={s.page}>
         {total === 0 ? (
           <section className={s.section}>
@@ -115,6 +119,30 @@ async function World({ params, searchParams }: Props) {
                 onceHref={href({ once: !showOnce })}
               />
             )}
+            {editingEnabled() ? (
+              <Editable
+                key={kind}
+                fields={{ worldId, kind }}
+                intent="add"
+                label={`Add to ${kindLabel.toLowerCase()}…`}
+                save="Add"
+                className={s.ledgerEdit}
+                view={<p className={s.meta}>Missing someone or something? Add it; its mentions are found from its names.</p>}
+              >
+                <label className={s.field}>
+                  <span>Name, as the book prints it</span>
+                  <input name="name" required maxLength={120} className={s.input} autoComplete="off" />
+                </label>
+                <label className={s.field}>
+                  <span>Other names, separated by commas</span>
+                  <input name="aliases" className={s.input} autoComplete="off" />
+                </label>
+                <label className={s.field}>
+                  <span>Description, one line</span>
+                  <input name="description" maxLength={200} className={s.input} autoComplete="off" />
+                </label>
+              </Editable>
+            ) : null}
             {titled ? (
               <details className={`${s.details} ${s.keyBelow}`}>
                 <summary>

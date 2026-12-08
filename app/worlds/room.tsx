@@ -18,8 +18,18 @@ export function Room({ children }: { children: ReactNode }) {
 type Props = {
   world?: { id: string; name: string };
   books?: string;
-  current?: "map" | "report";
+  current?: Tab;
 };
+
+type Tab = "map" | "profile" | "proposals" | "history" | "report";
+
+const TABS: [Tab, string, string][] = [
+  ["map", "Map", ""],
+  ["profile", "Profile", "/profile"],
+  ["proposals", "Proposals", "/proposals"],
+  ["history", "History", "/history"],
+  ["report", "Report", "/report"],
+];
 
 /** On a world's map the world's name is the page heading; elsewhere it links back to the map. */
 export function Masthead({ world, books, current }: Props) {
@@ -45,12 +55,11 @@ export function Masthead({ world, books, current }: Props) {
       ) : null}
       {world ? (
         <nav className={s.nav} aria-label="World">
-          <Link href={`/worlds/${world.id}`} aria-current={current === "map" ? "page" : undefined}>
-            Map
-          </Link>
-          <Link href={`/worlds/${world.id}/report`} aria-current={current === "report" ? "page" : undefined}>
-            Report
-          </Link>
+          {TABS.map(([key, label, path]) => (
+            <Link key={key} href={`/worlds/${world.id}${path}`} aria-current={current === key ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
         </nav>
       ) : null}
     </header>

@@ -169,6 +169,13 @@ export interface World {
   name: string;
 }
 
+export interface WorldProfile {
+  devices: Json;
+  profile: Json;
+  voice: Json;
+  world_id: string;
+}
+
 export interface WorldSource {
   in_world_order: number;
   publication_order: number;
@@ -189,5 +196,6 @@ export interface DB {
   proposal: Proposal;
   work: Work;
   world: World;
+  world_profile: WorldProfile;
   world_source: WorldSource;
 }

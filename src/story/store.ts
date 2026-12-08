@@ -38,13 +38,27 @@ export async function createStory(db: Db, worldId: string, start: Extract<StoryO
  * Validates each operation against the current state and appends them all, or none: one rejected operation
  * rejects the batch. The story row is locked, so appends to one story are serial.
  */
-export async function appendStoryOperations(db: Db, storyId: string, ops: StoryOperationBody[], actor: string): Promise<StoryState> {
-  return db.transaction().execute((trx) => appendInTransaction(trx, storyId, ops, actor));
+export async function appendStoryOperations(
+  db: Db,
+  storyId: string,
+  ops: StoryOperationBody[],
+  actor: string,
+  /** Checked under the story's lock before anything is appended; throw StoryOperationRejected to refuse. */
+  precondition?: (trx: Db, state: StoryState) => Promise<void>,
+): Promise<StoryState> {
+  return db.transaction().execute((trx) => appendInTransaction(trx, storyId, ops, actor, precondition));
 }
 
-async function appendInTransaction(trx: Db, storyId: string, ops: StoryOperationBody[], actor: string): Promise<StoryState> {
+async function appendInTransaction(
+  trx: Db,
+  storyId: string,
+  ops: StoryOperationBody[],
+  actor: string,
+  precondition?: (trx: Db, state: StoryState) => Promise<void>,
+): Promise<StoryState> {
   await trx.selectFrom("story").select("id").where("id", "=", storyId).forUpdate().executeTakeFirstOrThrow();
   let state = replayStory(await loadStoryOperations(trx, storyId));
+  await precondition?.(trx, state);
   const applied: StoryOperation[] = [];
   for (const body of ops) {
     const op: StoryOperation = { id: randomUUID(), seq: state.seq + 1, body, actor };

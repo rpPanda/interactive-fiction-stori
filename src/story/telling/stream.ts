@@ -33,6 +33,10 @@ export async function streamProse(
     maxOutputTokens: number;
     /** Called with the attempt's whole text so far, after each piece arrives. A retry starts again from "". */
     onText?: (text: string) => void | Promise<void>;
+    /** One attempt only, for a caller that resumes from what was written instead of starting again. */
+    noRetry?: boolean;
+    /** Stops the stream, for a writer that has lost its claim on the chapter. */
+    signal?: AbortSignal;
   },
 ): Promise<StreamedCall> {
   const total: StreamedCall = {
@@ -48,7 +52,7 @@ export async function streamProse(
     error: null,
   };
   const firstStarted = performance.now();
-  for (const attempt of [1, 2]) {
+  for (const attempt of meta.noRetry ? [1] : [1, 2]) {
     const started = performance.now();
     let firstTextMs: number | null = null;
     let text = "";
@@ -65,6 +69,7 @@ export async function streamProse(
         maxOutputTokens: choice.provider === "openai" ? undefined : meta.maxOutputTokens,
         providerOptions: providerOptionsFor(choice),
         maxRetries: 0,
+        abortSignal: meta.signal,
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
       });
       let streamError: unknown;

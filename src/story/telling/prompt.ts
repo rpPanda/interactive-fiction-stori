@@ -72,23 +72,23 @@ Output only the revised chapter: paragraphs separated by a blank line, with no n
 
 const data = asData;
 
-const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join("\n") : "- (none)");
+const list = (items: string[]) => (items.length ? items.map((i) => `- ${data(i)}`).join("\n") : "- (none)");
 
 function voiceSheet(c: ChapterContext): string {
   const n = c.voice.narration;
   return `<voice_sheet>
-${c.voice.profile}
+${data(c.voice.profile)}
 
 ${c.voice.genreNotes.join("\n\n")}
 
-Tone: ${c.voice.tone}.
-Narration: ${n.person} person, ${n.tense} tense, staying with ${n.focus}.${n.person === "second" ? ` "You" is ${n.focus}.` : ""}
+Tone: ${data(c.voice.tone)}.
+Narration: ${n.person} person, ${n.tense} tense, staying with ${data(n.focus)}.${n.person === "second" ? ` "You" is ${data(n.focus)}.` : ""}
 </voice_sheet>`;
 }
 
 function worldMaterial(c: ChapterContext): string {
   const characters = c.characters
-    .map((ch) => `<character name="${data(ch.name)}">\n${ch.sheet}${ch.worldNote ? `\nIn the book: ${data(ch.worldNote)}` : ""}\n</character>`)
+    .map((ch) => `<character name="${data(ch.name)}">\n${data(ch.sheet)}${ch.worldNote ? `\nIn the book: ${data(ch.worldNote)}` : ""}\n</character>`)
     .join("\n");
   const places = c.places
     .map((pl) => `<place name="${data(pl.name)}">\n${data(pl.description)}${pl.passages.map((t) => `\n<passage>${data(t)}</passage>`).join("")}\n</place>`)
@@ -106,9 +106,9 @@ ${c.voicePassages.map((t) => `<passage>${data(t)}</passage>`).join("\n")}
 function briefText(b: Brief): string {
   return `<brief>
 Chapter ${b.chapter.number} of ${b.chapter.of}.
-Place: ${b.setting.place}
-Time: ${b.setting.time}
-Present: ${b.present.join(", ")}
+Place: ${data(b.setting.place)}
+Time: ${data(b.setting.time)}
+Present: ${data(b.present.join(", "))}
 
 Must:
 ${list(b.must)}
@@ -122,7 +122,7 @@ ${list(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-Hook: ${b.hook}
+Hook: ${data(b.hook)}
 Target length: about ${b.targetWords} words.
 </brief>`;
 }
@@ -139,15 +139,22 @@ ${data(c.storySoFar)}
 ${briefText(c.brief)}`;
 }
 
-export function writerPrompt(c: ChapterContext, plan?: string): PromptText {
+/**
+ * The writer's prompt. With a plan, the writer follows it. With paragraphs already written (a write that was cut off
+ * and is being resumed), the writer continues from where they stop, so nothing the reader has seen changes.
+ */
+export function writerPrompt(c: ChapterContext, plan?: string, written: string[] = []): PromptText {
   const planned = plan
     ? `\n\n<chapter_plan>\n${data(plan)}\n</chapter_plan>\n\nFollow the chapter plan where it agrees with the brief. Where they differ, the brief wins.`
     : "";
-  return { id: "telling.chapter", version: 3, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}\n\nWrite the chapter.` };
+  const begun = written.length
+    ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
+    : "\n\nWrite the chapter.";
+  return { id: "telling.chapter", version: 4, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {
-  return { id: "telling.plan", version: 3, system: PLANNER_SYSTEM, prompt: `${chapterInput(c)}\n\nPlan the chapter.` };
+  return { id: "telling.plan", version: 4, system: PLANNER_SYSTEM, prompt: `${chapterInput(c)}\n\nPlan the chapter.` };
 }
 
 export function polishPrompt(c: ChapterContext, draft: string, hits: StockHit[]): PromptText {
@@ -156,7 +163,7 @@ export function polishPrompt(c: ChapterContext, draft: string, hits: StockHit[])
     : "- None found by the checker. Still apply the other rules.";
   return {
     id: "telling.polish",
-    version: 3,
+    version: 4,
     system: POLISH_SYSTEM,
     prompt: `${voiceSheet(c)}
 

@@ -1,5 +1,11 @@
-// Writes one chapter into storage, whole paragraph by whole paragraph, as the stream completes them. A lease on the
-// row lets one writer at a time hold it, and lets a chapter whose writer died be written again.
+// Writes one chapter into storage, whole paragraph by whole paragraph, as the stream completes them.
+//
+// A writer claims the row by setting lease_until; the exact timestamp it set is its token, and every later write is
+// fenced on it, so a writer that stalled and lost its lease can never overwrite the one that took over. A heartbeat
+// renews the lease while the model thinks; if a renewal finds the token gone, the stream is aborted.
+//
+// Paragraphs once stored are never taken back: the reader may have seen them. A write that is cut off (a failed
+// attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { namedChoice } from "@/src/llm/providers";
@@ -11,7 +17,9 @@ import { writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
 import { typeset } from "./typeset";
 
-const LEASE = "3 minutes";
+const LEASE_SECONDS = 90;
+const HEARTBEAT_MS = 20_000;
+const ATTEMPTS = 2;
 const MAX_OUTPUT_TOKENS = 16_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
@@ -29,75 +37,139 @@ export function wholeParagraphs(text: string, finished: boolean): string[] {
   return (finished ? parts : parts.slice(0, -1)).filter(Boolean).map(typeset);
 }
 
-const where = (db: Db, k: ChapterKey) =>
+/** Milliseconds only, so the token survives the round trip through a JavaScript Date exactly. */
+const newLease = () => sql<Date>`date_trunc('milliseconds', clock_timestamp() + make_interval(secs => ${LEASE_SECONDS}))`;
+
+const row = (db: Db, k: ChapterKey) =>
   db.updateTable("story_chapter").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch);
 
-/** Takes the chapter if nobody holds it and it is not done. False when another writer has it or it is finished. */
-async function claim(db: Db, k: ChapterKey): Promise<boolean> {
-  const row = await where(db, k)
-    .set({ lease_until: sql`now() + ${LEASE}::interval`, paragraphs: JSON.stringify([]), error: null })
+/** Takes the chapter if nobody holds it and it is not done. Returns the lease token, or null. */
+export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
+  const taken = await row(db, k)
+    .set({ lease_until: newLease(), error: null })
     .where("complete", "=", false)
-    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`now()`)]))
-    .returning("number")
+    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
+    .returning("lease_until")
     .executeTakeFirst();
-  return Boolean(row);
+  return taken?.lease_until ?? null;
+}
+
+/** A fenced update: applies only while this writer still holds the lease. Returns the new token, or null if lost. */
+export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; complete?: boolean; error?: string }) {
+  const done = changes.complete || changes.error !== undefined;
+  const updated = await row(db, k)
+    .set({
+      ...(changes.paragraphs ? { paragraphs: JSON.stringify(changes.paragraphs) } : {}),
+      ...(changes.complete ? { complete: true } : {}),
+      ...(changes.error !== undefined ? { error: changes.error } : {}),
+      lease_until: done ? null : newLease(),
+    })
+    .where("lease_until", "=", token)
+    .returning("lease_until")
+    .executeTakeFirst();
+  if (!updated) return null;
+  return updated.lease_until ?? token;
 }
 
 /**
- * The text of the chapters before this one, in order, for the writer's story so far. Chapter n was reached by the
- * (n-1)th choice, so chosen must hold the choices up to the chapter before; a chapter written ahead is never among them.
+ * The chapters before this one, in order, for the writer's story so far. Chapter n was reached by the (n-1)th choice,
+ * so chosen must hold the choices up to the chapter before. Null if any of them is not yet complete.
  */
-async function storySoFar(db: Db, storyId: string, chosen: { after: number; action: string }[], upTo: number): Promise<string> {
+async function storySoFar(db: Db, storyId: string, chosen: { after: number; action: string }[], upTo: number): Promise<string | null> {
   if (upTo <= 1) return "This is the first chapter.";
   const branches = ["", ...chosen.map((c) => c.action)];
+  if (branches.length < upTo - 1) return null;
   const rows = await db
     .selectFrom("story_chapter")
-    .select(["number", "branch", "title", "paragraphs"])
+    .select(["number", "branch", "title", "paragraphs", "complete"])
     .where("story_id", "=", storyId)
     .where("number", "<", upTo)
     .execute();
-  return Array.from({ length: upTo - 1 }, (_, i) => {
-    const row = rows.find((r) => r.number === i + 1 && r.branch === branches[i]);
-    return row ? `Chapter ${i + 1}: ${row.title}\n\n${(row.paragraphs as string[]).join("\n\n")}` : "";
-  })
-    .filter(Boolean)
-    .join("\n\n");
+  const chapters: string[] = [];
+  for (let i = 0; i < upTo - 1; i++) {
+    const r = rows.find((x) => x.number === i + 1 && x.branch === branches[i]);
+    if (!r?.complete) return null;
+    chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${(r.paragraphs as string[]).join("\n\n")}`);
+  }
+  return chapters.join("\n\n");
 }
 
 /**
- * Writes a chapter that has been planned (its row and brief exist). Returns quietly if another writer holds it or
- * it is already complete. On a failed write the row keeps the error and the lease is let go.
+ * Writes a chapter that has been planned (its row and brief exist) once every chapter before it is written.
+ * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
+ * continuing from what the first stored; then the row keeps the error and is let go.
  */
 export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
-  if (!(await claim(db, k))) return;
-  const row = await db
+  const state = await loadStory(db, k.storyId);
+  const soFar = await storySoFar(db, k.storyId, state.chosen, k.number);
+  if (soFar === null) return;
+  let token = await claim(db, k);
+  if (!token) return;
+
+  const current = await db
     .selectFrom("story_chapter")
-    .select(["brief"])
+    .select(["brief", "paragraphs"])
     .where("story_id", "=", k.storyId)
     .where("number", "=", k.number)
     .where("branch", "=", k.branch)
     .executeTakeFirstOrThrow();
-  const brief = Brief.parse(row.brief);
-  const state = await loadStory(db, k.storyId);
+  const brief = Brief.parse(current.brief);
   const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
   const world = await loadWorldMaterial(db, story.world_id);
-  const ctx = chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), await storySoFar(db, k.storyId, state.chosen, k.number));
+  const ctx = chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar);
+  let written = current.paragraphs as string[];
 
-  let stored = 0;
-  const result = await streamProse(db, proseModel(), writerPrompt(ctx), {
-    stage: "story-chapter",
-    unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    onText: async (text) => {
-      const paragraphs = wholeParagraphs(text, false);
-      if (paragraphs.length === stored && text) return;
-      stored = paragraphs.length;
-      await where(db, k).set({ paragraphs: JSON.stringify(paragraphs), lease_until: sql`now() + ${LEASE}::interval` }).execute();
-    },
-  });
-  if (result.error) {
-    await where(db, k).set({ error: result.error, lease_until: null }).execute();
-    return;
+  const abort = new AbortController();
+  let held = true;
+  // Fenced writes go one at a time: two at once would race on the token, and the loser would think the lease lost.
+  let queue: Promise<unknown> = Promise.resolve();
+  const write = (changes: Parameters<typeof fenced>[3]) => {
+    const next = queue.then(async () => {
+      if (!held || !token) return false;
+      const renewed = await fenced(db, k, token, changes);
+      if (renewed) token = renewed;
+      else {
+        held = false;
+        abort.abort();
+      }
+      return Boolean(renewed);
+    });
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
+
+  try {
+    let error = "not attempted";
+    for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
+      const prefix = written;
+      let stored = 0;
+      const result = await streamProse(db, proseModel(), writerPrompt(ctx, undefined, prefix), {
+        stage: "story-chapter",
+        unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        noRetry: true,
+        signal: abort.signal,
+        onText: async (text) => {
+          const fresh = wholeParagraphs(text, false);
+          if (fresh.length === stored || !held) return;
+          stored = fresh.length;
+          await write({ paragraphs: [...prefix, ...fresh] });
+        },
+      });
+      // Whatever whole paragraphs came, even from a failed attempt, are kept, and the next attempt continues after them.
+      const fresh = wholeParagraphs(result.text, !result.error);
+      written = [...prefix, ...fresh];
+      if (!held) return;
+      if (!result.error) {
+        await write({ paragraphs: written, complete: true });
+        return;
+      }
+      error = result.error;
+      if (!(await write({ paragraphs: written }))) return;
+    }
+    if (held) await write({ error });
+  } finally {
+    clearInterval(heartbeat);
   }
-  await where(db, k).set({ paragraphs: JSON.stringify(wholeParagraphs(result.text, true)), complete: true, lease_until: null }).execute();
 }

@@ -18,13 +18,15 @@ export const OfferedChoice = z.object({
   action: z.string(),
   label: z.string().trim().min(1).max(200),
   risk: z.string().trim().min(1).max(300),
+  // Offers logged before 9 December 2026 have only action, label and risk; readers fall back on those.
   /** The choice once made, as one line of the story. */
-  told: z.string().trim().min(1).max(300),
+  told: z.string().trim().min(1).max(300).optional(),
   /** What is now true because of it, in one plain sentence. */
-  changed: z.string().trim().min(1).max(300),
+  changed: z.string().trim().min(1).max(300).optional(),
   /** The title of the chapter it leads to. */
-  title: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(80).optional(),
 });
+export type OfferedChoice = z.infer<typeof OfferedChoice>;
 
 export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("story.start"), plan: StoryPlan, settings: Settings }),

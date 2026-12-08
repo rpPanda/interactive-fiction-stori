@@ -1,10 +1,13 @@
 // Playing a story: start it, make choices, and keep the writing ahead of the reader. Every chapter that can follow
 // an offered choice is planned (brief and title) when the choice is offered, and written once the chapter before it
 // is written, so the next chapter is usually ready by the time the reader has chosen.
+//
+// Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
+// an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
 import type { Db } from "@/src/db";
 import { briefFor } from "./director";
 import type { StoryPlan } from "./plan";
-import { takeAction, type Settings, type StoryState } from "./state";
+import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
 import { appendStoryOperations, createStory, loadStory } from "./store";
 import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
@@ -17,30 +20,58 @@ async function planChapter(db: Db, storyId: string, number: number, branch: stri
     .execute();
 }
 
-/** Offers the choices after the current chapter and plans the chapter behind each. Nothing to do once the story has ended. */
-async function offerNext(db: Db, storyId: string, state: StoryState): Promise<StoryState> {
+/** Makes whatever the story needs next and does not have yet: the current chapter's row, the offer after it, and the chapter behind each offered choice. */
+export async function prepare(db: Db, storyId: string): Promise<StoryState> {
+  let state = await loadStory(db, storyId);
+  const branch = state.chosen.at(-1)?.action ?? "";
+  const rows = await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute();
+  const has = (number: number, b: string) => rows.some((r) => r.number === number && r.branch === b);
+  if (!has(state.chapter, branch)) {
+    // Only the first chapter can be missing here: later ones are planned when their choice is offered.
+    const { title } = await titleChapter(db, briefFor(state), `story/${storyId}/title/${state.chapter}`);
+    await planChapter(db, storyId, state.chapter, branch, state, title);
+  }
   if (state.ending) return state;
-  const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`);
-  const offered = await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: state.chapter, choices }], "director");
-  for (const c of choices) await planChapter(db, storyId, offered.chapter + 1, c.action, takeAction(offered, c.action), c.title);
-  return offered;
+  if (!state.offered[state.chapter]) {
+    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`);
+    try {
+      state = await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: state.chapter, choices }], "director");
+    } catch (e) {
+      // Another call offered first: use what it offered.
+      if (!(e instanceof StoryOperationRejected)) throw e;
+      state = await loadStory(db, storyId);
+    }
+  }
+  for (const c of state.offered[state.chapter] ?? []) {
+    if (!has(state.chapter + 1, c.action)) {
+      await planChapter(db, storyId, state.chapter + 1, c.action, takeAction(state, c.action), c.title ?? `Chapter ${state.chapter + 1}`);
+    }
+  }
+  return state;
 }
 
 /** Starts a story: the plan must already have passed validatePlan (story.start checks it again). */
 export async function startStory(db: Db, worldId: string, plan: StoryPlan, settings: Settings): Promise<string> {
   const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings }, "reader");
-  const state = await loadStory(db, storyId);
-  const { title } = await titleChapter(db, briefFor(state), `story/${storyId}/title/1`);
-  await planChapter(db, storyId, 1, "", state, title);
-  await offerNext(db, storyId, state);
+  await prepare(db, storyId);
   return storyId;
 }
 
-/** The reader's choice after the current chapter. The choices after the next chapter are offered and planned at once. */
+/** The reader's choice after the current chapter, accepted only once that chapter is wholly written. */
 export async function makeChoice(db: Db, storyId: string, action: string): Promise<StoryState> {
   const before = await loadStory(db, storyId);
-  const after = await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: before.chapter, action }], "reader");
-  return offerNext(db, storyId, after);
+  await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: before.chapter, action }], "reader", async (trx, state) => {
+    const branch = state.chosen.at(-1)?.action ?? "";
+    const current = await trx
+      .selectFrom("story_chapter")
+      .select("complete")
+      .where("story_id", "=", storyId)
+      .where("number", "=", state.chapter)
+      .where("branch", "=", branch)
+      .executeTakeFirst();
+    if (!current?.complete) throw new StoryOperationRejected(`chapter ${state.chapter} is not written yet`);
+  });
+  return prepare(db, storyId);
 }
 
 /**
@@ -48,7 +79,7 @@ export async function makeChoice(db: Db, storyId: string, action: string): Promi
  * again at any time (after a restart, from a second tab): chapters already written or being written are left alone.
  */
 export async function keepWriting(db: Db, storyId: string): Promise<void> {
-  const state = await loadStory(db, storyId);
+  const state = await prepare(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
   const current = { storyId, number: state.chapter, branch };
   await writeChapter(db, current);

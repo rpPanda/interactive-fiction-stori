@@ -10,6 +10,10 @@ import { applyStory, legalActions, takeAction, type StoryOperationBody, type Sto
 import { asData } from "@/src/story/untrusted";
 
 const MAX_CHOICES = 4;
+const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** Shortens text to a limit at a word boundary. */
+const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, "")}…`);
 const SMALL = () => namedChoice("openai", "gpt-6-luna", "low");
 
 /** A choice as the reader sees it, and as the story remembers it once made. */
@@ -62,26 +66,23 @@ Reason briefly first, then give the choices.`;
 
 const choicesPrompt: PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> = {
   id: "story.choices",
-  version: 1,
+  version: 2,
   system: SYSTEM,
   schemaName: "choices",
   schema: ChoicesOutput,
   render: ({ hero, tone, count, actions }) => `Protagonist: ${asData(hero)}. Tone: ${asData(tone)}.
 
 <actions>
-${actions.map((a) => `- ${a.key}: ${asData(a.label)}. Risk: ${asData(a.risk)}.${a.accuses ? " (an accusation)" : ""} What follows: ${asData(a.outcome)}`).join("\n")}
+${actions.map((a) => `- ${a.key}: ${asData(a.label)}. Risk: ${asData(a.risk)}.${a.accuses ? " (an accusation)" : ""}`).join("\n")}
 </actions>
 
 Pick ${count} and word them.`,
 };
 
-/** The reason an offer would be refused, or null when it would be accepted. */
-export function offerProblem(state: StoryState, actions: string[]): string | null {
-  const body: StoryOperationBody = {
-    kind: "choice.offer",
-    after: state.chapter,
-    choices: actions.map((action) => ({ action, label: action, risk: action, told: action, changed: action, title: action })),
-  };
+/** The reason an offer would be refused, or null when it would be accepted. Takes keys, or whole worded choices. */
+export function offerProblem(state: StoryState, offer: string[] | WordedChoice[]): string | null {
+  const choices = offer.map((c) => (typeof c === "string" ? { action: c, label: c, risk: c, told: c, changed: c, title: c } : c));
+  const body: StoryOperationBody = { kind: "choice.offer", after: state.chapter, choices };
   try {
     applyStory(state, { id: "check", seq: state.seq + 1, body, actor: "check" });
     return null;
@@ -119,19 +120,17 @@ export async function wordChoices(db: Db, state: StoryState, unit: string): Prom
     actions: legal,
   });
   if (result.ok) {
-    const keys = result.output.choices.map((c) => c.action);
-    const known = keys.every((k) => legal.some((a) => a.key === k));
-    if (known && keys.length >= Math.min(2, legal.length) && !offerProblem(state, keys)) {
-      return { choices: result.output.choices.map((c) => ({ ...c })), callIds: result.attemptIds };
-    }
+    const worded = result.output.choices.map((c) => ({ ...c }));
+    // The whole offer is checked as it will be logged: wording within its limits, actions legal and fair.
+    if (!offerProblem(state, worded)) return { choices: worded, callIds: result.attemptIds };
   }
-  const choices = fallbackPick(state).map((a, i) => ({
+  const choices = fallbackPick(state).map((a) => ({
     action: a.key,
-    label: a.label,
-    risk: a.risk,
-    told: `${hero} chose: ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}.`,
-    changed: a.risk,
-    title: `Chapter ${state.chapter + 1}${legal.length > 1 ? ` (${i + 1})` : ""}`,
+    label: clip(a.label, 200),
+    risk: clip(a.risk, 300),
+    told: clip(`${hero} chose to ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}.`, 300),
+    changed: clip(a.risk, 300),
+    title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
   }));
   return { choices, callIds: result.attemptIds };
 }

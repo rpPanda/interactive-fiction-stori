@@ -7,7 +7,7 @@ import { EPILOGUE_MARK } from "./director";
 import { loadStory } from "./store";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
-const firstSentence = (text: string) => text.match(/^.*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mme|Messrs|Capt|Col|Rev))[.!?](?=\s+[A-Z“"‘']|\s*$)/s)?.[0] ?? text;
+const firstSentence = (text: string) => text.match(/^[\s\S]*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mme|Messrs|Capt|Col|Rev))[.!?](?=\s+[A-Z“"‘']|\s*$)/)?.[0] ?? text;
 const isMark = (p: string) => p.replace(/\s/g, "") === EPILOGUE_MARK.replace(/\s/g, "");
 
 export interface ReaderStory extends StoryView {
@@ -22,7 +22,7 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const plan = state.plan!;
   const rows = await db
     .selectFrom("story_chapter")
-    .select(["number", "branch", "title", "paragraphs", "complete", "error"])
+    .select(["number", "branch", "title", "paragraphs", "complete", "error", "brief"])
     .where("story_id", "=", storyId)
     .where("number", "<=", state.chapter)
     .execute();
@@ -53,7 +53,7 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       paragraphs: texts.map((t, i) => para(t, i)),
       complete: row.complete,
       choices: row.complete ? offered.map((c) => ({ id: c.action, label: c.label, risk: c.risk })) : [],
-      chosen: madeChoice ? { id: madeChoice.action, told: madeChoice.told, changed: madeChoice.changed } : null,
+      chosen: madeChoice ? { id: madeChoice.action, told: madeChoice.told ?? madeChoice.label, changed: madeChoice.changed ?? madeChoice.risk } : null,
     });
     if (last && row.complete) {
       ending = {
@@ -64,7 +64,12 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
     }
   }
 
-  const hero = state.settings!.protagonist.name;
-  const people = Object.fromEntries(plan.cast.filter((c) => c.name !== hero).map((c) => [c.name, c.part]));
+  // Only people the reader has met: those on stage in a chapter that has begun to reach the page.
+  const met = new Set(
+    rows
+      .filter((r) => r.number <= chapters.length && r.branch === branches[r.number - 1] && (r.paragraphs as string[]).length)
+      .flatMap((r) => (r.brief as { present?: string[] }).present ?? []),
+  );
+  const people = Object.fromEntries(plan.cast.filter((c) => met.has(c.name)).map((c) => [c.name, c.part]));
   return { target: plan.acts.length, chapters, ending, people, failed };
 }

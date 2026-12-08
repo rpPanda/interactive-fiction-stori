@@ -6,7 +6,9 @@ import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { emptyStory, takeAction } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
-import { wholeParagraphs } from "@/src/story/telling/write";
+import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
+import { makeChoice } from "@/src/story/play";
+import { sql } from "kysely";
 import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
@@ -75,5 +77,35 @@ describe("story view", () => {
     expect(JSON.stringify(view)).not.toContain(PLAN.secrets.truth);
     expect((await loadStory(db, id)).ending).toBe("solved");
     expect(briefFor(await loadStory(db, id)).must.join(" ")).toContain(EPILOGUE_MARK);
+  });
+
+  it("fences every write on the lease, so a writer that lost it cannot touch the chapter", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Lease world" }).execute();
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T" }).execute();
+    const k = { storyId, number: 1, branch: "" };
+    const first = (await claim(db, k))!;
+    expect(first).toBeInstanceOf(Date);
+    expect(await claim(db, k)).toBeNull();
+    const renewed = (await fenced(db, k, first, { paragraphs: ["One."] }))!;
+    expect(renewed).toBeInstanceOf(Date);
+    // The lease runs out; a second writer takes over; the first can no longer write or finish.
+    await sql`update story_chapter set lease_until = now() - interval '1 second' where story_id = ${storyId}`.execute(db);
+    const second = (await claim(db, k))!;
+    expect(await fenced(db, k, renewed, { paragraphs: ["Stale."], complete: true })).toBeNull();
+    expect(await fenced(db, k, second, { paragraphs: ["One.", "Two."], complete: true })).toBeInstanceOf(Date);
+    const row = await db.selectFrom("story_chapter").select(["paragraphs", "complete", "lease_until"]).where("story_id", "=", storyId).executeTakeFirstOrThrow();
+    expect(row).toEqual({ paragraphs: ["One.", "Two."], complete: true, lease_until: null });
+  });
+
+  it("refuses a choice until the chapter it follows is written", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Choice world" }).execute();
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: ["follow-ned", "ask-lisle"].map(worded) }], "test");
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T" }).execute();
+    await expect(makeChoice(db, storyId, "follow-ned")).rejects.toThrow(/not written yet/);
+    expect((await loadStory(db, storyId)).chosen).toEqual([]);
   });
 });

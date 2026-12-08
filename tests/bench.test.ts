@@ -15,6 +15,7 @@ describe("typeset", () => {
   it("curls straight quotes and apostrophes the way curly-quoting writers already do", () => {
     expect(typeset(`"It's the clerks' copy," she said -- 'quite so.'`)).toBe("“It’s the clerks’ copy,” she said — ‘quite so.’");
     expect(typeset(`"I--" he began. She cried--"Go!" Give 'em time.`)).toBe("“I—” he began. She cried—“Go!” Give ’em time.");
+    expect(typeset(`"It was taken by a -- "\n\n"...by whom?"`)).toBe("“It was taken by a — ”\n\n“…by whom?”");
   });
 });
 

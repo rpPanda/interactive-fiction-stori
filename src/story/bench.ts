@@ -1,16 +1,17 @@
 // The saved result of one bench run: what the /bench page reads. Every call is also a model_call row.
 import type { Brief, Narration } from "@/src/story/brief";
 
+/** One step of a writer, over all its attempts. */
 export interface BenchCall {
-  callId: string;
+  callIds: string[];
   step: "write" | "plan" | "polish";
   model: string;
   reasoningEffort: string | null;
-  attempt: number;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  reasoningTokens: number | null;
-  costUsd: number | null;
+  attempts: number;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  costUsd: number;
   latencyMs: number;
   firstTextMs: number | null;
   error: string | null;
@@ -36,6 +37,8 @@ export interface BenchOutput {
 export interface BenchRun {
   id: string;
   createdAt: string;
+  /** False while the run is being written: letters are only fixed, and the page only shows a run, once it is complete. */
+  complete: boolean;
   world: string;
   scenes: { id: string; title: string; tests: string; tone: string; narration: Narration; brief: Brief }[];
   writers: { id: string; label: string; description: string }[];

@@ -4,13 +4,17 @@ import { providerOptionsFor, recordCall } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { PromptText } from "./prompt";
 
+/** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
 export interface StreamedCall {
-  callId: string;
+  callIds: string[];
   text: string;
-  attempt: number;
-  usage: LanguageModelUsage | undefined;
-  costUsd: number | null;
+  attempts: number;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  costUsd: number;
   latencyMs: number;
+  /** From the first attempt's start to the first text of the attempt that is kept. */
   firstTextMs: number | null;
   error: string | null;
 }
@@ -25,7 +29,18 @@ export async function streamProse(
   prompt: PromptText,
   meta: { stage: string; unit: string; maxOutputTokens: number },
 ): Promise<StreamedCall> {
-  let last: StreamedCall | null = null;
+  const total: StreamedCall = {
+    callIds: [],
+    text: "",
+    attempts: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    costUsd: 0,
+    latencyMs: 0,
+    firstTextMs: null,
+    error: null,
+  };
   for (const attempt of [1, 2]) {
     const started = performance.now();
     let firstTextMs: number | null = null;
@@ -76,8 +91,17 @@ export async function streamProse(
       fallbackUsed: false,
       error,
     });
-    last = { callId: id, text: text.trim(), attempt, usage, costUsd, latencyMs, firstTextMs, error };
-    if (!error) return last;
+    total.callIds.push(id);
+    total.attempts = attempt;
+    total.inputTokens += usage?.inputTokens ?? 0;
+    total.outputTokens += usage?.outputTokens ?? 0;
+    total.reasoningTokens += usage?.outputTokenDetails.reasoningTokens ?? 0;
+    total.costUsd += costUsd ?? 0;
+    total.firstTextMs = firstTextMs === null ? null : total.latencyMs + firstTextMs;
+    total.latencyMs += latencyMs;
+    total.text = text.trim();
+    total.error = error;
+    if (!error) return total;
   }
-  return last!;
+  return total;
 }

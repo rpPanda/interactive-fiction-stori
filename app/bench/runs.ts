@@ -7,10 +7,19 @@ import type { BlindScene, Revealed } from "./types";
 
 const RUNS_DIR = path.join(process.cwd(), "eval/prose-bench/runs");
 
+/** Complete runs only, newest first: a run still being written would reshuffle its letters under the owner's marks. */
 async function loadRuns(): Promise<BenchRun[]> {
   const files = (await readdir(RUNS_DIR).catch(() => [] as string[])).filter((f) => f.endsWith(".json"));
-  const runs = await Promise.all(files.map(async (f) => JSON.parse(await readFile(path.join(RUNS_DIR, f), "utf8")) as BenchRun));
-  return runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const runs = await Promise.all(
+    files.map(async (f) => {
+      try {
+        return JSON.parse(await readFile(path.join(RUNS_DIR, f), "utf8")) as BenchRun;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return runs.filter((r): r is BenchRun => r?.complete === true).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function latestRun(): Promise<BenchRun | null> {

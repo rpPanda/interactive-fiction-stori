@@ -1,6 +1,7 @@
 {
   "id": "bcb22376-d13c-4a86-beca-4b7dce96397d",
   "createdAt": "2026-12-08T21:09:56.590Z",
+  "complete": true,
   "world": "The Adventures of Sherlock Holmes",
   "scenes": [
     {
@@ -284,18 +285,20 @@
       "firstWordsMs": 21831,
       "calls": [
         {
-          "callId": "fe39ca35-9b84-4fed-9087-b64a021a9deb",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2479,
           "outputTokens": 3662,
           "reasoningTokens": 2227,
           "costUsd": 0.0021408,
           "latencyMs": 34354,
           "firstTextMs": 21831,
-          "error": null
+          "error": null,
+          "callIds": [
+            "fe39ca35-9b84-4fed-9087-b64a021a9deb"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -312,18 +315,20 @@
       "firstWordsMs": 29356,
       "calls": [
         {
-          "callId": "1292718a-e956-477e-8d6d-04b2ae10202e",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2479,
           "outputTokens": 4393,
           "reasoningTokens": 3069,
           "costUsd": 0.00222156,
           "latencyMs": 41122,
           "firstTextMs": 29356,
-          "error": null
+          "error": null,
+          "callIds": [
+            "1292718a-e956-477e-8d6d-04b2ae10202e"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -340,32 +345,36 @@
       "firstWordsMs": 40504,
       "calls": [
         {
-          "callId": "a498cfc9-6a52-4784-b35e-667dcd22de56",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2156,
           "outputTokens": 3937,
           "reasoningTokens": 3400,
           "costUsd": 0.00199033,
           "latencyMs": 39581,
           "firstTextMs": 35194,
-          "error": null
+          "error": null,
+          "callIds": [
+            "a498cfc9-6a52-4784-b35e-667dcd22de56"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "f43b99cd-8b6b-4b82-9c9f-f05956b1bad5",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2998,
           "outputTokens": 1563,
           "reasoningTokens": 0,
           "costUsd": 0.001156175,
           "latencyMs": 14192,
           "firstTextMs": 923,
-          "error": null
+          "error": null,
+          "callIds": [
+            "f43b99cd-8b6b-4b82-9c9f-f05956b1bad5"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -382,32 +391,36 @@
       "firstWordsMs": 31639,
       "calls": [
         {
-          "callId": "084b0a66-6003-465e-b26a-c42ef694f7c7",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2156,
           "outputTokens": 3071,
           "reasoningTokens": 2561,
           "costUsd": 0.001804925,
           "latencyMs": 30895,
           "firstTextMs": 26262,
-          "error": null
+          "error": null,
+          "callIds": [
+            "084b0a66-6003-465e-b26a-c42ef694f7c7"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "be4571c1-b081-42cd-995f-187f5f17ba00",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2984,
           "outputTokens": 1359,
           "reasoningTokens": 0,
           "costUsd": 0.001052425,
           "latencyMs": 12169,
           "firstTextMs": 744,
-          "error": null
+          "error": null,
+          "callIds": [
+            "be4571c1-b081-42cd-995f-187f5f17ba00"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -424,32 +437,36 @@
       "firstWordsMs": 19702,
       "calls": [
         {
-          "callId": "48ad07cb-7981-45f0-b833-cf242dcf6400",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2479,
           "outputTokens": 1784,
           "reasoningTokens": 197,
           "costUsd": 0.0012018,
           "latencyMs": 18338,
           "firstTextMs": 4144,
-          "error": null
+          "error": null,
+          "callIds": [
+            "48ad07cb-7981-45f0-b833-cf242dcf6400"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "f17d08a2-7e6b-4c2f-80a1-20bbd6f6cb3c",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2622,
           "outputTokens": 1539,
           "reasoningTokens": 0,
           "costUsd": 0.001097175,
           "latencyMs": 8324,
           "firstTextMs": 1364,
-          "error": null
+          "error": null,
+          "callIds": [
+            "f17d08a2-7e6b-4c2f-80a1-20bbd6f6cb3c"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -466,32 +483,36 @@
       "firstWordsMs": 22383,
       "calls": [
         {
-          "callId": "60581044-6d9b-4098-957d-945a96a649a0",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2479,
           "outputTokens": 1809,
           "reasoningTokens": 332,
           "costUsd": 0.00092956,
           "latencyMs": 19928,
           "firstTextMs": 7192,
-          "error": null
+          "error": null,
+          "callIds": [
+            "60581044-6d9b-4098-957d-945a96a649a0"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "2fb0e596-8878-4722-a917-0019a523d4a1",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2512,
           "outputTokens": 1672,
           "reasoningTokens": 201,
           "costUsd": 0.001149925,
           "latencyMs": 8714,
           "firstTextMs": 2455,
-          "error": null
+          "error": null,
+          "callIds": [
+            "2fb0e596-8878-4722-a917-0019a523d4a1"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -508,18 +529,20 @@
       "firstWordsMs": 16276,
       "calls": [
         {
-          "callId": "1c2e43a3-924b-467a-809c-71f72a9d57e5",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3755,
           "outputTokens": 3779,
           "reasoningTokens": 0,
           "costUsd": 0.0453,
           "latencyMs": 38585,
           "firstTextMs": 16276,
-          "error": null
+          "error": null,
+          "callIds": [
+            "1c2e43a3-924b-467a-809c-71f72a9d57e5"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -536,18 +559,20 @@
       "firstWordsMs": 14468,
       "calls": [
         {
-          "callId": "7a8df4e9-8190-4c7b-9c48-34ab03a47412",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3755,
           "outputTokens": 3537,
           "reasoningTokens": 0,
           "costUsd": 0.04288,
           "latencyMs": 35891,
           "firstTextMs": 14468,
-          "error": null
+          "error": null,
+          "callIds": [
+            "7a8df4e9-8190-4c7b-9c48-34ab03a47412"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -564,18 +589,20 @@
       "firstWordsMs": 49755,
       "calls": [
         {
-          "callId": "b4149079-1975-4697-a5d8-2fd254fff70a",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2389,
           "outputTokens": 6965,
           "reasoningTokens": 5843,
           "costUsd": 0.00378105,
           "latencyMs": 60709,
           "firstTextMs": 49755,
-          "error": null
+          "error": null,
+          "callIds": [
+            "b4149079-1975-4697-a5d8-2fd254fff70a"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -592,18 +619,20 @@
       "firstWordsMs": 59640,
       "calls": [
         {
-          "callId": "3dbf85cc-c302-479c-af7a-1c7cabfed1dd",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2389,
           "outputTokens": 8113,
           "reasoningTokens": 6997,
           "costUsd": 0.00408066,
           "latencyMs": 68206,
           "firstTextMs": 59640,
-          "error": null
+          "error": null,
+          "callIds": [
+            "3dbf85cc-c302-479c-af7a-1c7cabfed1dd"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -620,32 +649,36 @@
       "firstWordsMs": 15828,
       "calls": [
         {
-          "callId": "3ea537e2-7ecb-44fb-b3a3-244c060ebd3c",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2066,
           "outputTokens": 1606,
           "reasoningTokens": 1137,
           "costUsd": 0.001061175,
           "latencyMs": 14962,
           "firstTextMs": 10998,
-          "error": null
+          "error": null,
+          "callIds": [
+            "3ea537e2-7ecb-44fb-b3a3-244c060ebd3c"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "915d7e04-1f32-4ee4-8802-68f00e2acc13",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2864,
           "outputTokens": 1360,
           "reasoningTokens": 0,
           "costUsd": 0.0010379249999999999,
           "latencyMs": 12443,
           "firstTextMs": 866,
-          "error": null
+          "error": null,
+          "callIds": [
+            "915d7e04-1f32-4ee4-8802-68f00e2acc13"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -662,32 +695,36 @@
       "firstWordsMs": 13327,
       "calls": [
         {
-          "callId": "a00e6220-63c9-40a2-a7cb-949c377d26f2",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2066,
           "outputTokens": 973,
           "reasoningTokens": 512,
           "costUsd": 0.00050743,
           "latencyMs": 12462,
           "firstTextMs": 5958,
-          "error": null
+          "error": null,
+          "callIds": [
+            "a00e6220-63c9-40a2-a7cb-949c377d26f2"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "78121da9-77c0-4daa-b6c6-3e584023f483",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2868,
           "outputTokens": 1501,
           "reasoningTokens": 0,
           "costUsd": 0.001108925,
           "latencyMs": 13641,
           "firstTextMs": 865,
-          "error": null
+          "error": null,
+          "callIds": [
+            "78121da9-77c0-4daa-b6c6-3e584023f483"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -704,32 +741,36 @@
       "firstWordsMs": 19996,
       "calls": [
         {
-          "callId": "935b9104-a580-4a59-ba11-920bcd2fa30d",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2389,
           "outputTokens": 1801,
           "reasoningTokens": 0,
           "costUsd": 0.00119905,
           "latencyMs": 16998,
           "firstTextMs": 987,
-          "error": null
+          "error": null,
+          "callIds": [
+            "935b9104-a580-4a59-ba11-920bcd2fa30d"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "8a548aaf-3b76-41fa-8fd8-c8ad5328d511",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2780,
           "outputTokens": 1948,
           "reasoningTokens": 149,
           "costUsd": 0.001321425,
           "latencyMs": 10819,
           "firstTextMs": 2998,
-          "error": null
+          "error": null,
+          "callIds": [
+            "8a548aaf-3b76-41fa-8fd8-c8ad5328d511"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -746,32 +787,36 @@
       "firstWordsMs": 18027,
       "calls": [
         {
-          "callId": "01fd1b29-a6e0-4082-8ccc-e50d53fd40eb",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2389,
           "outputTokens": 1650,
           "reasoningTokens": 0,
           "costUsd": 0.00084916,
           "latencyMs": 14984,
           "firstTextMs": 1271,
-          "error": null
+          "error": null,
+          "callIds": [
+            "01fd1b29-a6e0-4082-8ccc-e50d53fd40eb"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "a17cbc15-d110-4faf-ba57-d56edfefc79e",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2629,
           "outputTokens": 1873,
           "reasoningTokens": 258,
           "costUsd": 0.00126505,
           "latencyMs": 10546,
           "firstTextMs": 3043,
-          "error": null
+          "error": null,
+          "callIds": [
+            "a17cbc15-d110-4faf-ba57-d56edfefc79e"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -788,18 +833,20 @@
       "firstWordsMs": 5480,
       "calls": [
         {
-          "callId": "e1982ec0-a127-40f1-b466-7f4eae3d2fd1",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3537,
           "outputTokens": 2638,
           "reasoningTokens": 0,
           "costUsd": 0.033454,
           "latencyMs": 29443,
           "firstTextMs": 5480,
-          "error": null
+          "error": null,
+          "callIds": [
+            "e1982ec0-a127-40f1-b466-7f4eae3d2fd1"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -816,18 +863,20 @@
       "firstWordsMs": 6713,
       "calls": [
         {
-          "callId": "e020fc43-c116-4a62-9693-a059bfb6f0bc",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3537,
           "outputTokens": 2725,
           "reasoningTokens": 0,
           "costUsd": 0.034324,
           "latencyMs": 29050,
           "firstTextMs": 6713,
-          "error": null
+          "error": null,
+          "callIds": [
+            "e020fc43-c116-4a62-9693-a059bfb6f0bc"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -844,18 +893,20 @@
       "firstWordsMs": 11654,
       "calls": [
         {
-          "callId": "20d962dc-8a1e-4db7-9469-87c2b1bbf5dc",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2627,
           "outputTokens": 3087,
           "reasoningTokens": 1440,
           "costUsd": 0.0018717999999999999,
           "latencyMs": 27102,
           "firstTextMs": 11654,
-          "error": null
+          "error": null,
+          "callIds": [
+            "20d962dc-8a1e-4db7-9469-87c2b1bbf5dc"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -872,18 +923,20 @@
       "firstWordsMs": 12949,
       "calls": [
         {
-          "callId": "12b7f8d1-907a-493c-8d18-d0d4e0dfd5b0",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2627,
           "outputTokens": 2943,
           "reasoningTokens": 1480,
           "costUsd": 0.00149804,
           "latencyMs": 25728,
           "firstTextMs": 12949,
-          "error": null
+          "error": null,
+          "callIds": [
+            "12b7f8d1-907a-493c-8d18-d0d4e0dfd5b0"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -900,32 +953,36 @@
       "firstWordsMs": 16933,
       "calls": [
         {
-          "callId": "7d20fa3f-1c58-4caa-be67-bfdbcd31fd97",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2304,
           "outputTokens": 1932,
           "reasoningTokens": 1442,
           "costUsd": 0.001253925,
           "latencyMs": 16111,
           "firstTextMs": 11651,
-          "error": null
+          "error": null,
+          "callIds": [
+            "7d20fa3f-1c58-4caa-be67-bfdbcd31fd97"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "7c2a453e-1d61-4149-a397-91c57f5564ec",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3123,
           "outputTokens": 1520,
           "reasoningTokens": 0,
           "costUsd": 0.0011503,
           "latencyMs": 14027,
           "firstTextMs": 822,
-          "error": null
+          "error": null,
+          "callIds": [
+            "7c2a453e-1d61-4149-a397-91c57f5564ec"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -942,32 +999,36 @@
       "firstWordsMs": 13830,
       "calls": [
         {
-          "callId": "9fd961c1-3e1a-4ba5-895f-7b55e0689c22",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2304,
           "outputTokens": 1491,
           "reasoningTokens": 1026,
           "costUsd": 0.00076881,
           "latencyMs": 13128,
           "firstTextMs": 9174,
-          "error": null
+          "error": null,
+          "callIds": [
+            "9fd961c1-3e1a-4ba5-895f-7b55e0689c22"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "ae990c2e-dfa8-47d6-8f63-6c087ea4355d",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3106,
           "outputTokens": 1737,
           "reasoningTokens": 0,
           "costUsd": 0.0012566749999999998,
           "latencyMs": 15106,
           "firstTextMs": 702,
-          "error": null
+          "error": null,
+          "callIds": [
+            "ae990c2e-dfa8-47d6-8f63-6c087ea4355d"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -984,32 +1045,36 @@
       "firstWordsMs": 18950,
       "calls": [
         {
-          "callId": "bcf2795f-d943-4216-956e-42ca48c279e5",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2627,
           "outputTokens": 1682,
           "reasoningTokens": 0,
           "costUsd": 0.0011692999999999999,
           "latencyMs": 16075,
           "firstTextMs": 765,
-          "error": null
+          "error": null,
+          "callIds": [
+            "bcf2795f-d943-4216-956e-42ca48c279e5"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "c804dc9c-5cde-461e-ba7c-de1f5a4b9527",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2731,
           "outputTokens": 1923,
           "reasoningTokens": 244,
           "costUsd": 0.0013028,
           "latencyMs": 10533,
           "firstTextMs": 2875,
-          "error": null
+          "error": null,
+          "callIds": [
+            "c804dc9c-5cde-461e-ba7c-de1f5a4b9527"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1026,32 +1091,36 @@
       "firstWordsMs": 16745,
       "calls": [
         {
-          "callId": "0202842e-0740-4bd1-a890-0f42fc4ec2a1",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2627,
           "outputTokens": 1558,
           "reasoningTokens": 0,
           "costUsd": 0.00080554,
           "latencyMs": 14303,
           "firstTextMs": 930,
-          "error": null
+          "error": null,
+          "callIds": [
+            "0202842e-0740-4bd1-a890-0f42fc4ec2a1"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "8586763a-33fd-4038-b612-8eb3eae83121",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2607,
           "outputTokens": 1765,
           "reasoningTokens": 223,
           "costUsd": 0.0012083,
           "latencyMs": 8604,
           "firstTextMs": 2442,
-          "error": null
+          "error": null,
+          "callIds": [
+            "8586763a-33fd-4038-b612-8eb3eae83121"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1068,18 +1137,20 @@
       "firstWordsMs": 4516,
       "calls": [
         {
-          "callId": "9ec21be4-31f5-41d7-81b7-a01623ad70e5",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3965,
           "outputTokens": 2751,
           "reasoningTokens": 0,
           "costUsd": 0.03544,
           "latencyMs": 27714,
           "firstTextMs": 4516,
-          "error": null
+          "error": null,
+          "callIds": [
+            "9ec21be4-31f5-41d7-81b7-a01623ad70e5"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1096,18 +1167,20 @@
       "firstWordsMs": 3619,
       "calls": [
         {
-          "callId": "c2a2faec-a780-4a79-af63-bf047f1d62d7",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3965,
           "outputTokens": 2782,
           "reasoningTokens": 0,
           "costUsd": 0.03575,
           "latencyMs": 30109,
           "firstTextMs": 3619,
-          "error": null
+          "error": null,
+          "callIds": [
+            "c2a2faec-a780-4a79-af63-bf047f1d62d7"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1124,18 +1197,20 @@
       "firstWordsMs": 25660,
       "calls": [
         {
-          "callId": "8a433707-8838-4a2d-85c6-8ec8f557dbea",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2300,
           "outputTokens": 4601,
           "reasoningTokens": 3195,
           "costUsd": 0.002587925,
           "latencyMs": 37803,
           "firstTextMs": 25660,
-          "error": null
+          "error": null,
+          "callIds": [
+            "8a433707-8838-4a2d-85c6-8ec8f557dbea"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1152,18 +1227,20 @@
       "firstWordsMs": 23050,
       "calls": [
         {
-          "callId": "4bec24e8-b98a-479d-866b-bfaaf79acb4c",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2300,
           "outputTokens": 4228,
           "reasoningTokens": 2756,
           "costUsd": 0.00213727,
           "latencyMs": 36445,
           "firstTextMs": 23050,
-          "error": null
+          "error": null,
+          "callIds": [
+            "4bec24e8-b98a-479d-866b-bfaaf79acb4c"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1180,32 +1257,36 @@
       "firstWordsMs": 20929,
       "calls": [
         {
-          "callId": "82059611-af73-4464-a525-727283cdcbba",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 1977,
           "outputTokens": 2251,
           "reasoningTokens": 1769,
           "costUsd": 0.00137255,
           "latencyMs": 20104,
           "firstTextMs": 16196,
-          "error": null
+          "error": null,
+          "callIds": [
+            "82059611-af73-4464-a525-727283cdcbba"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "63de3da7-9c19-4492-997a-76e7ef6d972e",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2782,
           "outputTokens": 1575,
           "reasoningTokens": 0,
           "costUsd": 0.001135175,
           "latencyMs": 14947,
           "firstTextMs": 825,
-          "error": null
+          "error": null,
+          "callIds": [
+            "63de3da7-9c19-4492-997a-76e7ef6d972e"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1222,32 +1303,36 @@
       "firstWordsMs": 21410,
       "calls": [
         {
-          "callId": "5429b87b-e4c4-4546-b7ee-7eb0b58b6457",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 1977,
           "outputTokens": 2406,
           "reasoningTokens": 1986,
           "costUsd": 0.0012230399999999999,
           "latencyMs": 20544,
           "firstTextMs": 17299,
-          "error": null
+          "error": null,
+          "callIds": [
+            "5429b87b-e4c4-4546-b7ee-7eb0b58b6457"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "8eeebed2-043e-44d3-8adf-242c4a2caa70",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2720,
           "outputTokens": 1671,
           "reasoningTokens": 0,
           "costUsd": 0.001175425,
           "latencyMs": 17425,
           "firstTextMs": 866,
-          "error": null
+          "error": null,
+          "callIds": [
+            "8eeebed2-043e-44d3-8adf-242c4a2caa70"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1264,32 +1349,36 @@
       "firstWordsMs": 17156,
       "calls": [
         {
-          "callId": "34e9ab70-43ed-452e-b6f3-a3d4ce9f250c",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2300,
           "outputTokens": 1670,
           "reasoningTokens": 0,
           "costUsd": 0.001122425,
           "latencyMs": 16316,
           "firstTextMs": 928,
-          "error": null
+          "error": null,
+          "callIds": [
+            "34e9ab70-43ed-452e-b6f3-a3d4ce9f250c"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "04833db0-0d0d-4b09-bada-57085f039afc",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2670,
           "outputTokens": 1586,
           "reasoningTokens": 0,
           "costUsd": 0.001126675,
           "latencyMs": 7693,
           "firstTextMs": 840,
-          "error": null
+          "error": null,
+          "callIds": [
+            "04833db0-0d0d-4b09-bada-57085f039afc"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1306,32 +1395,36 @@
       "firstWordsMs": 18459,
       "calls": [
         {
-          "callId": "afab4ae7-0cc2-4c1c-bda5-4a60ba7195b6",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2300,
           "outputTokens": 1795,
           "reasoningTokens": 0,
           "costUsd": 0.00092077,
           "latencyMs": 17582,
           "firstTextMs": 1149,
-          "error": null
+          "error": null,
+          "callIds": [
+            "afab4ae7-0cc2-4c1c-bda5-4a60ba7195b6"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "a058dbca-38d1-4cb3-8443-8a4ab107f0ac",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2795,
           "outputTokens": 1763,
           "reasoningTokens": 0,
           "costUsd": 0.0012308,
           "latencyMs": 8986,
           "firstTextMs": 877,
-          "error": null
+          "error": null,
+          "callIds": [
+            "a058dbca-38d1-4cb3-8443-8a4ab107f0ac"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1348,18 +1441,20 @@
       "firstWordsMs": 7071,
       "calls": [
         {
-          "callId": "8c11afd1-2f65-41a7-9a8a-6fa100b930db",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3442,
           "outputTokens": 2946,
           "reasoningTokens": 0,
           "costUsd": 0.036344,
           "latencyMs": 32388,
           "firstTextMs": 7071,
-          "error": null
+          "error": null,
+          "callIds": [
+            "8c11afd1-2f65-41a7-9a8a-6fa100b930db"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1376,18 +1471,20 @@
       "firstWordsMs": 11478,
       "calls": [
         {
-          "callId": "80ec7f76-e748-4648-81b5-e59ec231aada",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3442,
           "outputTokens": 3628,
           "reasoningTokens": 0,
           "costUsd": 0.043164,
           "latencyMs": 37677,
           "firstTextMs": 11478,
-          "error": null
+          "error": null,
+          "callIds": [
+            "80ec7f76-e748-4648-81b5-e59ec231aada"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1404,18 +1501,20 @@
       "firstWordsMs": 37259,
       "calls": [
         {
-          "callId": "388a34c4-8319-4409-94f2-5621ddf488db",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2992,
           "outputTokens": 6618,
           "reasoningTokens": 4892,
           "costUsd": 0.003682925,
           "latencyMs": 50523,
           "firstTextMs": 37259,
-          "error": null
+          "error": null,
+          "callIds": [
+            "388a34c4-8319-4409-94f2-5621ddf488db"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1432,18 +1531,20 @@
       "firstWordsMs": 54965,
       "calls": [
         {
-          "callId": "fc071550-0950-46df-9a1f-6eba726eb8fe",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2992,
           "outputTokens": 9157,
           "reasoningTokens": 7022,
           "costUsd": 0.0046086899999999995,
           "latencyMs": 71632,
           "firstTextMs": 54965,
-          "error": null
+          "error": null,
+          "callIds": [
+            "fc071550-0950-46df-9a1f-6eba726eb8fe"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1460,32 +1561,36 @@
       "firstWordsMs": 13869,
       "calls": [
         {
-          "callId": "ee43ebce-d345-4ddf-b21d-16caec183a09",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2669,
           "outputTokens": 1587,
           "reasoningTokens": 1078,
           "costUsd": 0.0011270499999999999,
           "latencyMs": 12933,
           "firstTextMs": 9182,
-          "error": null
+          "error": null,
+          "callIds": [
+            "ee43ebce-d345-4ddf-b21d-16caec183a09"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "d028b4c5-7d69-4959-84cb-3b255a2ea8c8",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3507,
           "outputTokens": 1646,
           "reasoningTokens": 0,
           "costUsd": 0.0012613,
           "latencyMs": 14697,
           "firstTextMs": 936,
-          "error": null
+          "error": null,
+          "callIds": [
+            "d028b4c5-7d69-4959-84cb-3b255a2ea8c8"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1502,32 +1607,36 @@
       "firstWordsMs": 18421,
       "calls": [
         {
-          "callId": "545a0404-33ac-4f55-81e2-a0c0ba4ae9c4",
           "step": "plan",
           "model": "gpt-6-luna",
           "reasoningEffort": "high",
-          "attempt": 1,
           "inputTokens": 2669,
           "outputTokens": 2131,
           "reasoningTokens": 1631,
           "costUsd": 0.00109246,
           "latencyMs": 17314,
           "firstTextMs": 13568,
-          "error": null
+          "error": null,
+          "callIds": [
+            "545a0404-33ac-4f55-81e2-a0c0ba4ae9c4"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "78a2b5af-f3d7-47d7-84ac-bc499256f355",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3492,
           "outputTokens": 2107,
           "reasoningTokens": 0,
           "costUsd": 0.001489925,
           "latencyMs": 18913,
           "firstTextMs": 1107,
-          "error": null
+          "error": null,
+          "callIds": [
+            "78a2b5af-f3d7-47d7-84ac-bc499256f355"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1544,32 +1653,36 @@
       "firstWordsMs": 18880,
       "calls": [
         {
-          "callId": "ecc3d4f4-4c85-4091-951e-32258565b013",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2992,
           "outputTokens": 2056,
           "reasoningTokens": 43,
           "costUsd": 0.001401925,
           "latencyMs": 16907,
           "firstTextMs": 1279,
-          "error": null
+          "error": null,
+          "callIds": [
+            "ecc3d4f4-4c85-4091-951e-32258565b013"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "3de20a28-792d-4bd0-9342-7108212cf68a",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3248,
           "outputTokens": 2099,
           "reasoningTokens": 162,
           "costUsd": 0.001455425,
           "latencyMs": 9921,
           "firstTextMs": 1973,
-          "error": null
+          "error": null,
+          "callIds": [
+            "3de20a28-792d-4bd0-9342-7108212cf68a"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1586,32 +1699,36 @@
       "firstWordsMs": 21324,
       "calls": [
         {
-          "callId": "88a94c13-3766-450d-a842-0d499eb81782",
           "step": "write",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 2992,
           "outputTokens": 2103,
           "reasoningTokens": 121,
           "costUsd": 0.00108169,
           "latencyMs": 17361,
           "firstTextMs": 1920,
-          "error": null
+          "error": null,
+          "callIds": [
+            "88a94c13-3766-450d-a842-0d499eb81782"
+          ],
+          "attempts": 1
         },
         {
-          "callId": "46050398-0df0-4da5-8d7a-4fd76145af7d",
           "step": "polish",
           "model": "gpt-6-luna",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 3217,
           "outputTokens": 2111,
           "reasoningTokens": 229,
           "costUsd": 0.00145755,
           "latencyMs": 15075,
           "firstTextMs": 3963,
-          "error": null
+          "error": null,
+          "callIds": [
+            "46050398-0df0-4da5-8d7a-4fd76145af7d"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1628,18 +1745,20 @@
       "firstWordsMs": 12282,
       "calls": [
         {
-          "callId": "7e8b0d2f-5496-47e1-9313-37d6174eb2db",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 4604,
           "outputTokens": 4165,
           "reasoningTokens": 0,
           "costUsd": 0.050858,
           "latencyMs": 40621,
           "firstTextMs": 12282,
-          "error": null
+          "error": null,
+          "callIds": [
+            "7e8b0d2f-5496-47e1-9313-37d6174eb2db"
+          ],
+          "attempts": 1
         }
       ],
       "error": null
@@ -1656,18 +1775,20 @@
       "firstWordsMs": 13939,
       "calls": [
         {
-          "callId": "066e8be6-5cb1-4f31-ae73-88d1bcfff2b3",
           "step": "write",
           "model": "claude-sonnet-5-5",
           "reasoningEffort": "low",
-          "attempt": 1,
           "inputTokens": 4604,
           "outputTokens": 4386,
           "reasoningTokens": 0,
           "costUsd": 0.053068,
           "latencyMs": 43302,
           "firstTextMs": 13939,
-          "error": null
+          "error": null,
+          "callIds": [
+            "066e8be6-5cb1-4f31-ae73-88d1bcfff2b3"
+          ],
+          "attempts": 1
         }
       ],
       "error": null

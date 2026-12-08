@@ -1,6 +1,6 @@
 // The prose bench: every test scene written by every candidate writer, saved for blind reading at /bench.
 // npm run bench -- [--samples 2] [--scenes client,roylott] [--writers luna-high,sonnet] [--cap 3] [--show client]
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { runBench, sceneContext } from "@/eval/prose-bench/run";
@@ -44,7 +44,9 @@ async function main() {
         ),
       onSave: async (r) => {
         file = `eval/prose-bench/runs/${r.createdAt.slice(0, 10)}-${r.id.slice(0, 8)}.json`;
-        await writeFile(file, `${JSON.stringify(r, null, 2)}\n`);
+        // Written whole, then renamed into place, so a reader never sees half a file.
+        await writeFile(`${file}.tmp`, `${JSON.stringify(r, null, 2)}\n`);
+        await rename(`${file}.tmp`, file);
       },
     });
     console.log(`\n${run.outputs.length} chapters, $${run.totalCostUsd.toFixed(3)}, saved to ${file}`);

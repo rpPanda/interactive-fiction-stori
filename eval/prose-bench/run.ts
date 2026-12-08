@@ -115,14 +115,14 @@ const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 function toOutput(sceneId: string, writerId: string, sample: number, steps: Step[]): BenchOutput {
   const calls: BenchCall[] = steps.map(({ step, call, choice }) => ({
-    callId: call.callId,
+    callIds: call.callIds,
     step,
     model: choice.model,
     reasoningEffort: choice.reasoningEffort,
-    attempt: call.attempt,
-    inputTokens: call.usage?.inputTokens ?? null,
-    outputTokens: call.usage?.outputTokens ?? null,
-    reasoningTokens: call.usage?.outputTokenDetails.reasoningTokens ?? null,
+    attempts: call.attempts,
+    inputTokens: call.inputTokens,
+    outputTokens: call.outputTokens,
+    reasoningTokens: call.reasoningTokens,
     costUsd: call.costUsd,
     latencyMs: call.latencyMs,
     firstTextMs: call.firstTextMs,
@@ -139,7 +139,7 @@ function toOutput(sceneId: string, writerId: string, sample: number, steps: Step
     text,
     words: text ? wordCount(text) : 0,
     stockPhrases: text ? findStockPhrases(text).reduce((n, h) => n + h.count, 0) : 0,
-    costUsd: calls.reduce((usd, c) => usd + (c.costUsd ?? 0), 0),
+    costUsd: calls.reduce((usd, c) => usd + c.costUsd, 0),
     latencyMs: steps.reduce((ms, s) => ms + s.call.latencyMs, 0),
     firstWordsMs: last.firstTextMs === null ? null : before + last.firstTextMs,
     calls,
@@ -164,6 +164,7 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
   const scenes = SCENES.filter((s) => !options.sceneIds || options.sceneIds.includes(s.id));
   const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
+  if (writers.length * options.samples > 26) throw new Error("At most 26 chapters per scene: they are lettered A to Z");
   const contexts = new Map(await Promise.all(scenes.map(async (s) => [s.id, await sceneContext(db, s)] as const)));
   const run: BenchRun = {
     id: randomUUID(),
@@ -173,6 +174,7 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
     writers: writers.map(({ id, label, description }) => ({ id, label, description })),
     outputs: [],
     totalCostUsd: 0,
+    complete: false,
   };
   const order = (o: BenchOutput) => [scenes.findIndex((s) => s.id === o.sceneId), writers.findIndex((w) => w.id === o.writerId), o.sample];
   const byOrder = (a: BenchOutput, b: BenchOutput) => {
@@ -207,6 +209,8 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
     }
   };
   await Promise.all(Array.from({ length: options.concurrency }, worker));
+  run.complete = true;
   await saving;
+  await options.onSave?.(run);
   return run;
 }

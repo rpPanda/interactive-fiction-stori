@@ -5,6 +5,8 @@ import type { StoryPlan } from "./plan";
 import type { StoryState } from "./state";
 
 const WORDS = { chapter: 1200, final: 1400 };
+/** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
+export const EPILOGUE_MARK = "* * *";
 
 const names = (plan: StoryPlan, keys: string[]) => keys.map((k) => plan.cast.find((c) => c.key === k)?.name ?? k);
 
@@ -37,7 +39,9 @@ export function briefFor(state: StoryState): Brief {
     must.push(`Then, because of it: ${plan.endings[state.ending!]}`);
     if (!early) must.push(...act.beats);
     must.push(`The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`);
-    must.push(`Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them.`);
+    must.push(
+      `Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
+    );
   } else {
     must.push(...act.beats);
     mustNot.push("Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.");

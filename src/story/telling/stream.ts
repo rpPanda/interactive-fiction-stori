@@ -27,7 +27,13 @@ export async function streamProse(
   db: Db,
   choice: ModelChoice,
   prompt: PromptText,
-  meta: { stage: string; unit: string; maxOutputTokens: number },
+  meta: {
+    stage: string;
+    unit: string;
+    maxOutputTokens: number;
+    /** Called with the attempt's whole text so far, after each piece arrives. A retry starts again from "". */
+    onText?: (text: string) => void | Promise<void>;
+  },
 ): Promise<StreamedCall> {
   const total: StreamedCall = {
     callIds: [],
@@ -46,6 +52,7 @@ export async function streamProse(
     const started = performance.now();
     let firstTextMs: number | null = null;
     let text = "";
+    if (attempt > 1) await meta.onText?.(text);
     let usage: LanguageModelUsage | undefined;
     let finishReason: string | null = null;
     let error: string | null = null;
@@ -65,6 +72,7 @@ export async function streamProse(
         if (part.type === "text-delta") {
           if (firstTextMs === null && part.text.trim()) firstTextMs = Math.round(performance.now() - started);
           text += part.text;
+          await meta.onText?.(text);
         } else if (part.type === "error") {
           // Keep reading: the stream may still report usage for what was billed.
           streamError ??= part.error ?? "stream error without a reason";

@@ -14,7 +14,17 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>;
 
 /** A choice as offered to the reader: a legal action, worded. */
-export const OfferedChoice = z.object({ action: z.string(), label: z.string().trim().min(1).max(200), risk: z.string().trim().min(1).max(200) });
+export const OfferedChoice = z.object({
+  action: z.string(),
+  label: z.string().trim().min(1).max(200),
+  risk: z.string().trim().min(1).max(300),
+  /** The choice once made, as one line of the story. */
+  told: z.string().trim().min(1).max(300),
+  /** What is now true because of it, in one plain sentence. */
+  changed: z.string().trim().min(1).max(300),
+  /** The title of the chapter it leads to. */
+  title: z.string().trim().min(1).max(80),
+});
 
 export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("story.start"), plan: StoryPlan, settings: Settings }),

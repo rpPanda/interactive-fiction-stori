@@ -21,6 +21,7 @@
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
     "plan-story": "tsx scripts/plan-story.ts",
+    "play": "tsx scripts/play.ts",
     "profile": "tsx scripts/profile.ts"
   },
   "dependencies": {

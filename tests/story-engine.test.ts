@@ -15,7 +15,7 @@ const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((b
 const offer = (after: number, actions: string[]): StoryOperationBody => ({
   kind: "choice.offer",
   after,
-  choices: actions.map((action) => ({ action, label: action, risk: "a risk" })),
+  choices: actions.map((action) => ({ action, label: action, risk: "a risk", told: action, changed: "a change", title: "A title" })),
 });
 
 describe("story plan", () => {

@@ -1,0 +1,475 @@
+{
+  "work": "the-adventures-of-sherlock-holmes",
+  "note": "Characters, places, factions and items a reader of the twelve stories would name. Written from knowledge of the book before any survey ran; every name is checked against the text by tests/eval-keys.test.ts.",
+  "entries": [
+    {
+      "kind": "character",
+      "name": "Sherlock Holmes",
+      "aliases": [
+        "Holmes"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Dr. Watson",
+      "aliases": [
+        "Watson"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Irene Adler",
+      "aliases": [
+        "Miss Adler"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "King of Bohemia",
+      "aliases": [
+        "Count Von Kramm"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Godfrey Norton",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Mrs. Hudson",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Jabez Wilson",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "John Clay",
+      "aliases": [
+        "Vincent Spaulding"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Duncan Ross",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Mr. Merryweather",
+      "aliases": [
+        "Merryweather"
+      ],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Peter Jones",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Mary Sutherland",
+      "aliases": [
+        "Miss Sutherland"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "James Windibank",
+      "aliases": [
+        "Windibank",
+        "Hosmer Angel"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "James McCarthy",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Charles McCarthy",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "John Turner",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Miss Turner",
+      "aliases": [
+        "Alice"
+      ],
+      "importance": "minor",
+      "note": "John Turner's daughter"
+    },
+    {
+      "kind": "character",
+      "name": "Lestrade",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "John Openshaw",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Elias",
+      "aliases": [],
+      "importance": "minor",
+      "note": "John Openshaw's uncle"
+    },
+    {
+      "kind": "character",
+      "name": "Joseph",
+      "aliases": [],
+      "importance": "minor",
+      "note": "John Openshaw's father"
+    },
+    {
+      "kind": "character",
+      "name": "James Calhoun",
+      "aliases": [
+        "Captain James Calhoun"
+      ],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Neville St. Clair",
+      "aliases": [
+        "Hugh Boone"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Mrs. St. Clair",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Isa Whitney",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Bradstreet",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Henry Baker",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "James Ryder",
+      "aliases": [
+        "Ryder"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Peterson",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "John Horner",
+      "aliases": [
+        "Horner"
+      ],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Breckinridge",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Helen Stoner",
+      "aliases": [
+        "Miss Stoner"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Julia",
+      "aliases": [],
+      "importance": "minor",
+      "note": "Helen Stoner's sister"
+    },
+    {
+      "kind": "character",
+      "name": "Grimesby Roylott",
+      "aliases": [
+        "Dr. Roylott"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Victor Hatherley",
+      "aliases": [
+        "Hatherley"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Lysander Stark",
+      "aliases": [
+        "Colonel Lysander Stark",
+        "Colonel Stark"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Lord Robert St. Simon",
+      "aliases": [
+        "Lord St. Simon"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Hatty Doran",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Francis Hay Moulton",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Flora Millar",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Alexander Holder",
+      "aliases": [
+        "Mr. Holder"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Arthur",
+      "aliases": [],
+      "importance": "major",
+      "note": "Alexander Holder's son"
+    },
+    {
+      "kind": "character",
+      "name": "Mary Holder",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Sir George Burnwell",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Violet Hunter",
+      "aliases": [
+        "Miss Hunter"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Jephro Rucastle",
+      "aliases": [
+        "Mr. Rucastle"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "character",
+      "name": "Alice Rucastle",
+      "aliases": [
+        "Miss Rucastle"
+      ],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Mr. Fowler",
+      "aliases": [
+        "Fowler"
+      ],
+      "importance": "minor"
+    },
+    {
+      "kind": "character",
+      "name": "Toller",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Baker Street",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "place",
+      "name": "London",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "place",
+      "name": "Briony Lodge",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Saxe-Coburg Square",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Boscombe Valley",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Boscombe Pool",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Horsham",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Bar of Gold",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "The Cedars",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Covent Garden",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Stoke Moran",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "place",
+      "name": "Eyford",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Streatham",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "place",
+      "name": "Copper Beeches",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "place",
+      "name": "Winchester",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "faction",
+      "name": "Red-headed League",
+      "aliases": [
+        "League of the Red-headed Men"
+      ],
+      "importance": "major"
+    },
+    {
+      "kind": "faction",
+      "name": "Ku Klux Klan",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "faction",
+      "name": "Scotland Yard",
+      "aliases": [],
+      "importance": "minor"
+    },
+    {
+      "kind": "item",
+      "name": "blue carbuncle",
+      "aliases": [],
+      "importance": "major"
+    },
+    {
+      "kind": "item",
+      "name": "beryl coronet",
+      "aliases": [],
+      "importance": "major"
+    }
+  ]
+}

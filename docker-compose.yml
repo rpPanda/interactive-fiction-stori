@@ -1,0 +1,21 @@
+name: edition-of-one
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: eoo
+      POSTGRES_PASSWORD: eoo
+      POSTGRES_DB: eoo
+    ports:
+      - "54391:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eoo -d eoo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

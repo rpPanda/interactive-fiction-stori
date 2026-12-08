@@ -6,19 +6,38 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:types": "kysely-codegen --dialect postgres --url postgres://eoo:eoo@localhost:54391/eoo --out-file src/db/types.ts",
+    "ingest": "tsx scripts/ingest.ts",
+    "survey": "tsx scripts/survey.ts",
+    "rebuild": "tsx scripts/rebuild.ts",
+    "spike:llm": "tsx scripts/spike-llm.ts",
+    "key-recall": "tsx scripts/key-recall.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.100",
+    "ai": "^7.1.1",
+    "kysely": "^0.29.9",
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "typescript": "^5"
+    "kysely-codegen": "^0.20.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

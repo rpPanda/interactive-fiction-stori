@@ -1,0 +1,168 @@
+import { createHash, randomUUID } from "node:crypto";
+import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
+import type { z } from "zod";
+import type { Db } from "@/src/db";
+import { costOf } from "./prices";
+import { modelsFor, type ModelChoice, type Tier } from "./providers";
+
+export interface PromptModule<I, O> {
+  id: string;
+  version: number;
+  /** Stable text: instructions and examples. Sent first so it caches. */
+  system: string;
+  schemaName: string;
+  schema: z.ZodType<O>;
+  /** The changing part: book text, labelled as data. */
+  render(input: I): string;
+}
+
+export interface CallContext {
+  db: Db;
+  stage: string;
+  tier: Tier;
+  runId?: string;
+  unit?: string;
+}
+
+export type CallResult<O> =
+  | { ok: true; output: O; callId: string; costUsd: number | null }
+  | { ok: false; error: string; callId: string };
+
+export interface CallRecord {
+  runId?: string;
+  stage: string;
+  unit?: string;
+  promptId: string;
+  promptVersion: number;
+  choice: ModelChoice;
+  request: { system: string; prompt: string; schemaName?: string };
+  rawOutput: string | null;
+  parsed: unknown;
+  finishReason: string | null;
+  usage: LanguageModelUsage | undefined;
+  latencyMs: number;
+  attempt: number;
+  fallbackUsed: boolean;
+  error: string | null;
+}
+
+/** Writes one model_call row. Every call is recorded, including failures. */
+export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; costUsd: number | null }> {
+  const id = randomUUID();
+  const costUsd = r.usage ? costOf(r.choice.model, r.usage) : null;
+  const settings = { reasoningEffort: r.choice.reasoningEffort };
+  const requestSha256 = createHash("sha256")
+    .update(JSON.stringify({ model: r.choice.model, settings, ...r.request }))
+    .digest("hex");
+  await db
+    .insertInto("model_call")
+    .values({
+      id,
+      run_id: r.runId ?? null,
+      stage: r.stage,
+      unit: r.unit ?? null,
+      prompt_id: r.promptId,
+      prompt_version: r.promptVersion,
+      provider: r.choice.provider,
+      model: r.choice.model,
+      settings: JSON.stringify(settings),
+      request_sha256: requestSha256,
+      request: JSON.stringify(r.request),
+      raw_output: r.rawOutput,
+      parsed: r.parsed === undefined ? null : JSON.stringify(r.parsed),
+      finish_reason: r.finishReason,
+      input_tokens: r.usage?.inputTokens ?? null,
+      cached_input_tokens: r.usage?.inputTokenDetails.cacheReadTokens ?? null,
+      cache_write_tokens: r.usage?.inputTokenDetails.cacheWriteTokens ?? null,
+      output_tokens: r.usage?.outputTokens ?? null,
+      reasoning_tokens: r.usage?.outputTokenDetails.reasoningTokens ?? null,
+      cost_usd: costUsd === null ? null : costUsd.toFixed(6),
+      latency_ms: r.latencyMs,
+      attempt: r.attempt,
+      fallback_used: r.fallbackUsed,
+      error: r.error,
+    })
+    .execute();
+  return { id, costUsd };
+}
+
+export function providerOptionsFor(choice: ModelChoice) {
+  return choice.reasoningEffort ? { [choice.provider]: { reasoningEffort: choice.reasoningEffort } } : undefined;
+}
+
+/**
+ * One structured call: strict schema, checked for truncation and empty output.
+ * One retry on the primary model, then one attempt on the fallback if configured.
+ */
+export async function callStructured<I, O>(
+  ctx: CallContext,
+  prompt: PromptModule<I, O>,
+  input: I,
+): Promise<CallResult<O>> {
+  const { primary, fallback } = modelsFor(ctx.tier);
+  const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = [
+    { choice: primary, fallbackUsed: false },
+    { choice: primary, fallbackUsed: false },
+    ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
+  ];
+  const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+  let lastError = "no attempt made";
+  let lastCallId = "";
+
+  for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
+    const started = performance.now();
+    let rawOutput: string | null = null;
+    let parsed: unknown;
+    let finishReason: string | null = null;
+    let usage: LanguageModelUsage | undefined;
+    let error: string | null = null;
+
+    try {
+      const result = await generateText({
+        model: choice.languageModel,
+        system: request.system,
+        prompt: request.prompt,
+        output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
+        providerOptions: providerOptionsFor(choice),
+        maxRetries: 0,
+      });
+      rawOutput = result.text;
+      finishReason = result.finishReason;
+      usage = result.usage;
+      if (finishReason === "length") error = "truncated: finish reason length";
+      else if (!rawOutput.trim()) error = "empty output";
+      else parsed = result.output;
+    } catch (e) {
+      if (NoObjectGeneratedError.isInstance(e)) {
+        rawOutput = e.text ?? null;
+        finishReason = e.finishReason ?? null;
+        usage = e.usage;
+        error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
+      } else {
+        error = e instanceof Error ? e.message : String(e);
+      }
+    }
+
+    const { id, costUsd } = await recordCall(ctx.db, {
+      runId: ctx.runId,
+      stage: ctx.stage,
+      unit: ctx.unit,
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      choice,
+      request,
+      rawOutput,
+      parsed,
+      finishReason,
+      usage,
+      latencyMs: Math.round(performance.now() - started),
+      attempt: index + 1,
+      fallbackUsed,
+      error,
+    });
+    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd };
+    lastError = error;
+    lastCallId = id;
+  }
+  return { ok: false, error: lastError, callId: lastCallId };
+}

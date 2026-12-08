@@ -1,0 +1,40 @@
+import type { LanguageModelUsage } from "ai";
+
+interface Price {
+  /** USD per million tokens. */
+  input: number;
+  cachedInput: number;
+  cacheWrite: number;
+  output: number;
+  /** Above this many input tokens the whole request is billed at the long-context rates. */
+  longContextFrom?: number;
+  long?: Omit<Price, "longContextFrom" | "long">;
+}
+
+/** Entered by hand from the provider's pricing page. Checked 8 December 2026 (OpenAI, Standard). */
+const PRICES: Record<string, Price> = {
+  "gpt-6-luna": {
+    input: 0.1,
+    cachedInput: 0.01,
+    cacheWrite: 0.125,
+    output: 0.5,
+    longContextFrom: 272_000,
+    long: { input: 0.2, cachedInput: 0.02, cacheWrite: 0.25, output: 0.75 },
+  },
+};
+
+/** Cost in USD, or null when the model has no price entry. */
+export function costOf(model: string, usage: LanguageModelUsage): number | null {
+  const price = PRICES[model];
+  if (!price) return null;
+  const inputTokens = usage.inputTokens ?? 0;
+  const rate = price.long && price.longContextFrom && inputTokens > price.longContextFrom ? price.long : price;
+  const cached = usage.inputTokenDetails.cacheReadTokens ?? 0;
+  const written = usage.inputTokenDetails.cacheWriteTokens ?? 0;
+  const uncached = usage.inputTokenDetails.noCacheTokens ?? Math.max(inputTokens - cached - written, 0);
+  const output = usage.outputTokens ?? 0;
+  return (
+    (uncached * rate.input + cached * rate.cachedInput + written * rate.cacheWrite + output * rate.output) /
+    1_000_000
+  );
+}

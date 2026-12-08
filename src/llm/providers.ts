@@ -1,0 +1,61 @@
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import type { LanguageModel } from "ai";
+
+export type Tier = "strong" | "small";
+
+export interface ModelChoice {
+  provider: string;
+  model: string;
+  reasoningEffort: string | null;
+  languageModel: LanguageModel;
+}
+
+interface ProviderConfig {
+  name: string;
+  baseURL: string;
+  apiKey: string;
+  models: Record<Tier, string>;
+  reasoningEffort: Record<Tier, string | null>;
+}
+
+function readProvider(prefix: string): ProviderConfig | null {
+  const env = process.env;
+  const apiKey = env[`${prefix}_API_KEY`] ?? (prefix === "LLM_PRIMARY" ? env.OPENAI_API_KEY : undefined);
+  if (!apiKey) return null;
+  const strong = env[`${prefix}_MODEL_STRONG`] ?? (prefix === "LLM_PRIMARY" ? "gpt-6-luna" : undefined);
+  if (!strong) return null;
+  return {
+    name: env[`${prefix}_NAME`] ?? "openai",
+    baseURL: env[`${prefix}_BASE_URL`] ?? "https://api.openai.com/v1",
+    apiKey,
+    models: { strong, small: env[`${prefix}_MODEL_SMALL`] ?? strong },
+    reasoningEffort: {
+      strong: env[`${prefix}_REASONING_STRONG`] ?? "high",
+      small: env[`${prefix}_REASONING_SMALL`] ?? "low",
+    },
+  };
+}
+
+function toChoice(config: ProviderConfig, tier: Tier): ModelChoice {
+  const provider = createOpenAICompatible({
+    name: config.name,
+    baseURL: config.baseURL,
+    apiKey: config.apiKey,
+    supportsStructuredOutputs: true,
+    includeUsage: true,
+  });
+  return {
+    provider: config.name,
+    model: config.models[tier],
+    reasoningEffort: config.reasoningEffort[tier],
+    languageModel: provider.chatModel(config.models[tier]),
+  };
+}
+
+/** The primary model for a tier, then the fallback if one is configured. */
+export function modelsFor(tier: Tier): { primary: ModelChoice; fallback: ModelChoice | null } {
+  const primary = readProvider("LLM_PRIMARY");
+  if (!primary) throw new Error("No model provider configured: set OPENAI_API_KEY or LLM_PRIMARY_API_KEY");
+  const fallback = readProvider("LLM_FALLBACK");
+  return { primary: toChoice(primary, tier), fallback: fallback ? toChoice(fallback, tier) : null };
+}

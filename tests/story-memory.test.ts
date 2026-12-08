@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { acceptFact, acceptFinding } from "@/src/story/memory/record";
+import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
+import { codeGrade } from "@/src/story/grade";
 import { currentFacts, replayStory, StoryOperationRejected, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
@@ -61,5 +63,29 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFinding(found, state, chapter)).toEqual({ kind: "contradiction", ...found });
     expect(acceptFinding({ ...found, quote: "Hurd wrote in blue." }, state, chapter)).toBeNull();
     expect(acceptFinding({ ...found, factId: "f7" }, state, chapter)).toBeNull();
+  });
+});
+
+describe("reader bots", () => {
+  it("every temperament plays the fixture to an ending within its length, and they do not all end alike", () => {
+    const runs = TEMPERAMENTS.map((t) => ({ t, ...headlessRun(PLAN, SETTINGS, t) }));
+    for (const r of runs) expect(r.chapters).toBeLessThanOrEqual(PLAN.acts.length);
+    expect(new Set(runs.map((r) => r.ending)).size).toBeGreaterThan(1);
+    expect(runs.find((r) => r.t === "staller")!.ending).toBe("escaped");
+    expect(runs.find((r) => r.t === "cruel")!.made[1]).toMatch(/^accuse|green-ink/);
+  });
+});
+
+describe("code's grading layer", () => {
+  const brief = { chapter: { number: 2, of: 3 }, setting: { place: "p", time: "t" }, present: ["Hester Dunn"], must: ["m"], should: [], may: [], mustNot: [], hook: "h", targetWords: 100 };
+  const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+
+  it("fails a chapter that is far off length, marks an epilogue early, leaves the placeholder or repeats a secret", () => {
+    expect(codeGrade(brief, [words(100)], PLAN)).toEqual({ pass: true, problems: [] });
+    expect(codeGrade(brief, [words(20)], PLAN).problems[0]).toMatch(/20 words/);
+    expect(codeGrade(brief, [words(100), "* * *"], PLAN).problems).toContain("an epilogue mark before the last chapter");
+    expect(codeGrade(brief, [words(100), "{{protagonist}} left."], PLAN).problems).toContain("the protagonist placeholder is in the prose");
+    expect(codeGrade(brief, [words(60), PLAN.secrets.means], PLAN).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
+    expect(codeGrade({ ...brief, chapter: { number: 3, of: 3 } }, [words(100)], PLAN).problems).toContain("the last chapter has 0 epilogue marks, not one");
   });
 });

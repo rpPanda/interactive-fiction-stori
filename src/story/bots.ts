@@ -1,0 +1,43 @@
+// Reader bots (plan/story-creator.md, "Testing stories"): scripted readers with temperaments, choosing among what is
+// offered. Headless they test the plot's shape for nothing; with prose they make full runs for grading.
+import type { Action, StoryPlan } from "./plan";
+import { legalActions, takeAction, type Settings, type StoryState, emptyStory } from "./state";
+import { fallbackPick } from "./telling/choices";
+
+export const TEMPERAMENTS = ["cautious", "reckless", "cruel", "completionist", "staller"] as const;
+export type Temperament = (typeof TEMPERAMENTS)[number];
+
+const byScore = (score: (a: Action) => number) => (offered: Action[]) => [...offered].sort((a, b) => score(b) - score(a))[0];
+
+/** How each temperament picks from the actions offered. Ties go to the first offered. */
+const PICK: Record<Temperament, (offered: Action[]) => Action> = {
+  // Least danger, and no accusation unless nothing else is safe.
+  cautious: byScore((a) => -a.effects.danger * 10 - (a.accuses ? 1 : 0)),
+  // Most danger, and an accusation if there is one.
+  reckless: byScore((a) => a.effects.danger * 10 + (a.accuses ? 1 : 0)),
+  // Accuses someone at the first chance, whoever it is.
+  cruel: byScore((a) => (a.accuses ? 10 : 0) + a.effects.danger),
+  // Whatever finds the most; then the accusation that names someone.
+  completionist: byScore((a) => a.effects.clues.length * 10 + (a.accuses ? 1 : 0)),
+  // Whatever commits to least: no accusation, no danger, no new requirement met.
+  staller: byScore((a) => -(a.accuses ? 10 : 0) - a.effects.danger - a.effects.clues.length),
+};
+
+export function botChoose(temperament: Temperament, state: StoryState, offered: string[]): string {
+  const actions = legalActions(state).filter((a) => offered.includes(a.key));
+  return PICK[temperament](actions).key;
+}
+
+/** A headless run: the bot plays the plot alone, offered code's own fair menus, to the end. */
+export function headlessRun(plan: StoryPlan, settings: Settings, temperament: Temperament) {
+  let state: StoryState = { ...emptyStory(), plan, settings };
+  const made: string[] = [];
+  while (!state.ending) {
+    const offered = fallbackPick(state).map((a) => a.key);
+    if (!offered.length) throw new Error(`no choice after chapter ${state.chapter}`);
+    const pick = botChoose(temperament, state, offered);
+    made.push(pick);
+    state = takeAction(state, pick);
+  }
+  return { made, ending: state.ending, chapters: state.chapter };
+}

@@ -106,7 +106,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label }: Prop
             </Link>
             <p className={styles.caption}>
               <span className={styles.genre}>{genreLine(t)}</span>
-              <span className={styles.sample}>Sample title, synthetic</span>
+              <span className={styles.sample}>{t.live ? "Written for you as you read" : "Sample title, synthetic"}</span>
             </p>
           </li>
         ))}

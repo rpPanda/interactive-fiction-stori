@@ -94,7 +94,10 @@ export async function keepWriting(db: Db, storyId: string): Promise<void> {
   // Another writer may hold the current chapter; the chapters after it need its text, so wait for it.
   if (!(await waitForChapter(db, current))) return;
   const offered = state.offered[state.chapter] ?? [];
-  await Promise.all(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
+  // Every branch settles before this returns, so the caller's budget reservation covers all of them.
+  const results = await Promise.allSettled(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
+  const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed.length) throw new AggregateError(failed.map((f) => f.reason), `${failed.length} chapter(s) written ahead failed`);
 }
 
 const POLL_MS = 2_000;

@@ -58,6 +58,7 @@ Rules:
 - Pick exactly the number of choices asked for, from the listed actions, each at most once. Keep the action keys exactly.
 - Keep every accusation the list contains if you can, and at least one action that accuses nobody. The reader must never be left with an obviously right answer.
 - label: what the protagonist does, in a few plain words. risk: what it puts at risk, honestly, in one short sentence, so no choice looks best.
+- Never imply who is guilty or innocent, in any field. "You may punish him while the real culprit goes free" gives the answer away; "If you are wrong, he pays for it" does not.
 - told: the choice once made, as one line of the story in past tense, using the protagonist's name.
 - changed: one plain sentence of what is now true because of the choice. Never say what will happen next or what anything means.
 - title: two to five words for the chapter the choice leads to, in the book's manner. Give nothing away.
@@ -66,7 +67,7 @@ Reason briefly first, then give the choices.`;
 
 const choicesPrompt: PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> = {
   id: "story.choices",
-  version: 2,
+  version: 3,
   system: SYSTEM,
   schemaName: "choices",
   schema: ChoicesOutput,

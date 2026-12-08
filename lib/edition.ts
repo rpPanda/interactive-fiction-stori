@@ -17,7 +17,7 @@ export type Edition = {
   set?: boolean; // the edition has been set up and can be opened
   chapter?: number; // set once the book is opened; the chapter the reader is in
   made?: string[]; // the choice made at the end of each chapter, in order
-  beat?: number; // paragraphs of the current chapter the reader has asked for
+  beat?: number; // paragraphs of the current chapter revealed to the reader
   turnAt?: number; // when the current chapter began to be written (ms since 1970); cleared once set
   arrivedAt?: number; // when the current chapter reached the reader; the next is written ahead from then
   ended?: "won" | "lost"; // the book is finished and passed for press
@@ -28,9 +28,10 @@ export type Edition = {
 
 /** The choices made and the place in the current chapter, from either storage format. */
 export function readProgress(e: Edition | null | undefined) {
-  if (e?.made) return { made: e.made, beat: Math.max(1, e.beat ?? 1) };
-  if (e?.choice) return { made: [e.choice], beat: Math.max(1, e.beatAfter ?? 1) };
-  return { made: [], beat: Math.max(1, e?.beat ?? 1) };
+  // beat 0: nothing of the chapter revealed yet; the page asks for its first passage.
+  if (e?.made) return { made: e.made, beat: Math.max(0, e.beat ?? 0) };
+  if (e?.choice) return { made: [e.choice], beat: Math.max(0, e.beatAfter ?? 0) };
+  return { made: [], beat: Math.max(0, e?.beat ?? 0) };
 }
 
 const PREFIX = "eoo:edition:";

@@ -68,9 +68,9 @@ const ALL = Number.MAX_SAFE_INTEGER;
 // What each sample state shows, fixed so the state reads the same for everyone.
 function sampleProgress(state: SampleState | undefined, slug: string): Progress {
   const paths = SAMPLE_PATHS[slug];
-  if (!state || !paths) return { made: [], beat: 1 };
+  if (!state || !paths) return { made: [], beat: 0 };
   if (state === "resume" || state === "elsewhere") return { made: [], beat: KEPT_AT };
-  if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 1, turnAt: -1 };
+  if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 0, turnAt: -1 };
   return { made: paths[state] ?? paths.lost, beat: ALL };
 }
 
@@ -82,10 +82,13 @@ function saveIfCurrent(slug: string, basis: string, patch: Edition) {
   const stored = readEdition(slug);
   const was = readProgress(stored);
   if (`${stored?.number ?? ""}|${was.made.join(">")}` !== basis) return false;
-  const sameChapter = !patch.made || patch.made.length === was.made.length;
-  const beat = patch.beat !== undefined && sameChapter && !patch.made ? Math.max(patch.beat, was.beat) : patch.beat;
-  // Every write carries the choices, so a record in the old format is migrated on its first.
-  saveEdition(slug, { ...patch, made: patch.made ?? was.made, ...(beat !== undefined ? { beat } : {}) });
+  const made = patch.made ?? was.made;
+  const samePath = made.join(">") === was.made.join(">");
+  // Never move the place back on the same path (a stale tab's Continue); a new choice starts
+  // its chapter afresh. Every write carries the choices and the place, so a record in the old
+  // format is migrated whole on its first write.
+  const beat = samePath ? Math.max(patch.beat ?? 0, was.beat) : (patch.beat ?? 0);
+  saveEdition(slug, { ...patch, made, beat, chapter: made.length + 1 });
   return true;
 }
 
@@ -160,6 +163,7 @@ function Book({
   const [journalOpen, setJournalOpen] = useState(false);
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
+  const [askedFrom, setAskedFrom] = useState<number | null>(null); // Continue pressed past this point
   const [note, setNote] = useState<Note | null>(() => {
     if (!story || sample !== "turn") return null;
     const chosen = compile(story, local.made).chapters.at(-2)?.chosen;
@@ -210,16 +214,19 @@ function Book({
   // A reveal is a passage, not a paragraph: real chapters run to a hundred paragraphs, many a
   // line of dialogue, so a quick exchange arrives together. `beat` counts paragraphs asked for.
   const ends = passageEnds(seq, set, current?.paragraphs.length ?? 0, allSet);
-  // The passage holding the place asked for; a place inside a passage not yet closed (a reader
-  // who left whole-chapter reading mid-turn) shows exactly what was already revealed.
-  const reached = ends.find((e) => e >= progress.beat);
-  const shown = showAll ? set : (reached ?? Math.min(progress.beat, set));
-  const waiting = !showAll && progress.beat > set; // the reader asked for what is not set yet
+  // What is revealed is kept (beat); what the reader has asked for is the next whole passage
+  // after a point. A new chapter asks for its first passage. The answer is the first passage
+  // to close after that point, never a single paragraph of one still being written.
+  const revealed = Math.min(progress.beat, set);
+  const askedAfter = askedFrom ?? (progress.beat === 0 ? 0 : null);
+  const answer = askedAfter === null ? undefined : ends.find((e) => e > askedAfter);
+  const shown = showAll ? set : Math.max(revealed, answer ?? 0);
+  const waiting = !showAll && askedAfter !== null && answer === undefined && revealed <= askedAfter;
   const blank = !unavailable && !allSet && (showAll || waiting);
   const passageStart = showAll ? Math.max(0, shown - 1) : (ends.filter((e) => e < shown).at(-1) ?? 0);
   // Continue asks for the next passage even before it is set; the reader then waits at a blank.
   const canContinue =
-    Boolean(current) && !showAll && !blank && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
+    Boolean(current) && !showAll && !waiting && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
   const choosing = chapterRead && current !== null && !current.last && !current.chosen;
@@ -266,6 +273,12 @@ function Book({
     if (!persist || !showAll || !ready || !current) return;
     if (progress.beat < set) saveIfCurrent(t.slug, basis, { beat: set });
   }, [persist, showAll, ready, current, progress.beat, set, t.slug, basis]);
+
+  // A passage that closed while the reader waited is revealed; keep it revealed.
+  useEffect(() => {
+    if (!persist || !ready || showAll || shown <= progress.beat) return;
+    saveIfCurrent(t.slug, basis, { beat: shown });
+  }, [persist, ready, showAll, shown, progress.beat, t.slug, basis]);
 
   // The first chapter's arrival starts the writing ahead of its choices.
   useEffect(() => {
@@ -359,7 +372,7 @@ function Book({
       keptRef.current?.scrollIntoView({ block: "center" });
       return;
     }
-    if (!persist || !current || (progress.made.length === 0 && progress.beat <= 1)) return;
+    if (!persist || !current || (progress.made.length === 0 && shown <= (ends[0] ?? 0))) return;
     const last = seq[shown - 1];
     const at = last ? document.getElementById(`beat-${last.id}`) : document.getElementById(`chapter-${ci + 1}`);
     at?.scrollIntoView({ block: last ? "center" : "start" });
@@ -368,7 +381,13 @@ function Book({
   function advance() {
     if (!canContinue) return;
     setLive(true);
-    apply({ beat: ends.find((e) => e > shown) ?? shown + 1 });
+    const next = ends.find((e) => e > shown);
+    if (next) {
+      setAskedFrom(null);
+      apply({ beat: next });
+    } else {
+      setAskedFrom(shown); // wait for the next passage to close
+    }
   }
 
   function choose(id: string, at: number) {
@@ -381,8 +400,9 @@ function Book({
     followFocusRef.current = false;
     // The chapter behind each choice is written while the reader reads, from the moment this
     // chapter arrived; usually it is ready, and only a quick reader meets the wait.
-    if (!apply({ made, beat: 1, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
+    if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
     setNow(at);
+    setAskedFrom(null);
     setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
@@ -688,10 +708,9 @@ function Book({
           />
         ) : null}
 
-        {view ? (
-          <nav className={styles.samples} aria-label="Demonstration states">
-            <details open={Boolean(sample || preview)}>
-            <summary>Other states of this page, as samples</summary>
+        {view && (sample || preview) ? (
+          <nav className={styles.samples} aria-labelledby="sample-states">
+            <p id="sample-states">Other states of this page, as samples:</p>
             <ul>
               {SAMPLE_LINKS.filter((s) => s.state !== "caught" || SAMPLE_PATHS[t.slug]?.caught).map((s) => (
                 <li key={s.label}>
@@ -704,27 +723,27 @@ function Book({
                 </li>
               ))}
             </ul>
-            </details>
           </nav>
         ) : null}
       </article>
 
-      {/* One live region, always in the page, so each new paragraph, wait or change is read
-          once, whatever part of the page it appears in. */}
+      {/* Two live regions, always in the page: what a choice changed, and the story itself
+          (each new passage, a wait, the end), so neither masks the other. */}
       <p className="visually-hidden" role="status">
-        {note && !note.leaving
-          ? fill(note.text, name)
-          : finished
-            ? `${fresh.length ? fill(fresh.map((x) => x.text).join(" "), name) + " " : ""}The end. The bound edition follows.`
-            : blank && !showAll
-              ? longWait
-                ? LONG_WAIT_TEXT
-                : SETTING_TEXT
-              : fresh.length
-                ? fill(fresh.map((x) => x.text).join(" "), name)
-                : blank
-                  ? SETTING_TEXT
-                  : ""}
+        {note && !note.leaving ? fill(note.text, name) : ""}
+      </p>
+      <p className="visually-hidden" role="status">
+        {finished
+          ? `${fresh.length ? fill(fresh.map((x) => x.text).join(" "), name) + " " : ""}The end. The bound edition follows.`
+          : waiting && blank
+            ? longWait
+              ? LONG_WAIT_TEXT
+              : SETTING_TEXT
+            : fresh.length
+              ? fill(fresh.map((x) => x.text).join(" "), name)
+              : blank
+                ? SETTING_TEXT
+                : ""}
       </p>
 
       <Journal
@@ -741,7 +760,14 @@ function Book({
         })()}
         name={name}
         wholeChapter={Boolean(wholeChapter)}
-        onWholeChapter={persist ? setWholeChapter : setLocalWhole}
+        onWholeChapter={
+          persist
+            ? setWholeChapter
+            : (on) => {
+                if (!on) setLocal((p) => ({ ...p, beat: Math.max(p.beat, set) }));
+                setLocalWhole(on);
+              }
+        }
         reduced={reduced}
       />
     </main>

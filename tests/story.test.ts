@@ -42,6 +42,8 @@ describe("story plan", () => {
     expect(validatePlan(leaky, SETTINGS).some((p) => p.startsWith("the brief for chapter 1 repeats a fixed secret"))).toBe(true);
     const short: StoryPlan = { ...PLAN, secrets: { ...PLAN.secrets, motive: "Hurd did it to repay debts" }, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it to repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(short, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
+    const broken: StoryPlan = { ...short, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it\nto repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
+    expect(validatePlan(broken, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
     expect(() => replayStory(ops({ kind: "story.start", plan: leaky, settings: SETTINGS }))).toThrow(/fails its checks/);
   });
 });

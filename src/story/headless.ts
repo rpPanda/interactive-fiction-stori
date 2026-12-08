@@ -52,6 +52,9 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
 }
 
 const SHINGLE = 8;
+/** Every string value inside a brief, so escapes in serialised JSON cannot split a word. */
+const strings = (v: unknown): string[] =>
+  typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
 /**
@@ -71,7 +74,7 @@ export function copiedSecrets(plan: StoryPlan, briefs: Brief[]): string[] {
   const sizes = [...new Set([...shingles].map((x) => x.split(" ").length))];
   const problems = new Set<string>();
   for (const b of briefs) {
-    const w = words(JSON.stringify(b));
+    const w = words(strings(b).join(" "));
     for (const n of sizes) {
       for (let i = 0; i + n <= w.length; i++) {
         const run = w.slice(i, i + n).join(" ");

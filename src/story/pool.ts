@@ -71,7 +71,8 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
     const tried: string[] = [];
-    for (let i = 0; i < 5; i++) {
+    // Every free plan is a candidate, as fitsSomeFreePlan sees them; the pool is a handful of plans per world.
+    for (;;) {
       // One candidate at a time, so other readers can take the rest meanwhile.
       const row = await trx
         .selectFrom("story_plan_pool")
@@ -93,7 +94,6 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
       await trx.updateTable("story_plan_pool").set({ taken_at: sql`now()`, story_id: storyId, begin_key: beginKey }).where("id", "=", row.id).execute();
       return { storyId, fresh: true };
     }
-    return { none: "none-fit" as const };
   });
 }
 

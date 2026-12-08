@@ -28,6 +28,8 @@ export interface CallContext {
   noRetry?: boolean;
   /** An output cap, so the call's cost has a ceiling (sent as max_completion_tokens to OpenAI). */
   maxOutputTokens?: number;
+  /** An input ceiling: a request whose text is estimated above it is refused without a call. */
+  maxInputTokens?: number;
 }
 
 /** callId is the last attempt; attemptIds lists every attempt, failed ones included, for cost reports. */
@@ -93,6 +95,9 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
   return { id, costUsd };
 }
 
+/** A generous estimate of a text's tokens (about three characters each), for refusing requests above a ceiling. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
+
 /** OpenAI's reasoning models take max_completion_tokens (passed through provider options), not max_tokens. */
 function capped(choice: ModelChoice, cap: number | undefined) {
   const providerOptions = providerOptionsFor(choice);
@@ -123,6 +128,9 @@ export async function callStructured<I, O>(
         ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
       ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+  if (ctx.maxInputTokens !== undefined && estimateTokens(request.system + request.prompt) > ctx.maxInputTokens) {
+    return { ok: false, error: `request too long: over ${ctx.maxInputTokens} input tokens`, callId: "", attemptIds: [] };
+  }
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];

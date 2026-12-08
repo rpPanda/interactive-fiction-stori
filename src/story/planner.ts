@@ -113,6 +113,8 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
 
 /** Plans have used 9k to 15k output tokens, reasoning included. */
 export const PLAN_OUTPUT_CAP = 24_000;
+/** Planning requests have run to 7k input tokens, the repair with the previous plan included. */
+export const PLAN_INPUT_CAP = 30_000;
 
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 
@@ -121,7 +123,7 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  * response and a failed check: the second is either the same request again or a repair with the problems listed.
  */
 export async function planStory(db: Db, input: PlannerInput, unit: string): Promise<PlanResult> {
-  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP };
+  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   const check = async (plan: StoryPlan) => {
     const problems = validatePlan(plan, input.settings);

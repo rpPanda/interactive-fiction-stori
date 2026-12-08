@@ -9,8 +9,8 @@ import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { keepWriting, makeChoice, prepare } from "./play";
 import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
-import { PLAN_OUTPUT_CAP } from "./planner";
-import { CHAPTER_OUTPUT_CAP } from "./telling/write";
+import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
+import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { loadStory } from "./store";
 import type { Settings } from "./state";
 import { storyView, type ReaderStory } from "./view";
@@ -37,12 +37,12 @@ export const LIMITS = {
  * fraction of these (a chapter about $0.02, a plan about $0.05).
  */
 const COST = {
-  /** Five chapters (the current one and four ahead), two attempts each, 8k tokens in and CHAPTER_OUTPUT_CAP out on Terra ($1 and $5 per million). */
-  write: 5 * 2 * ((8_000 * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6),
-  /** Two planning requests at PLAN_OUTPUT_CAP, with their spoiler checks. */
-  plan: 2 * ((8_000 * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 0.02,
-  /** Choice wording and a title on Luna, two attempts each. */
-  prepare: 0.01,
+  /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million). */
+  write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6),
+  /** Two planning requests at both caps, and their spoiler checks on Luna. */
+  plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((30_000 * 0.1 + 8_000 * 0.5) / 1e6),
+  /** Choice wording and a title on Luna, two attempts each, at their caps. */
+  prepare: 2 * 2 * ((10_000 * 0.1 + 4_000 * 0.5) / 1e6),
 };
 
 async function spentToday(db: Db): Promise<number> {

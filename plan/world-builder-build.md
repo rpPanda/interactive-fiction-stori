@@ -128,7 +128,7 @@ All model calls go through one function in `src/llm`:
 
 Configuration comes from the environment: primary and fallback base URL, key, and model per tier (`strong`, `small`). Keys are asked for through the secret tool and kept in `.env.local`, which is never committed.
 
-**Choosing a provider** (still open): it must support strict JSON-schema output through chat completions, report usage on streams, and cache prompt prefixes. Windowed survey removes the need for a context window above about 64k tokens.
+**Provider:** OpenAI, `gpt-6-luna` with reasoning effort `high`, through the OpenAI-compatible adapter (decided 9 December 2026). It accepts strict JSON schema over chat completions and reports cached and reasoning tokens. Price on 8 December 2026: $0.10 input, $0.01 cached, $0.50 output per million tokens up to 272k input. No fallback provider is configured yet; the wrapper retries once and then fails the unit.
 
 ## Ingest (stage 1)
 
@@ -150,7 +150,7 @@ Each step is a general rule:
 
 ## Survey (stage 2, W1 part)
 
-1. **Windows:** consecutive level-1 divisions packed up to a budget, starting at 30k tokens. A division over budget is split at its sections, or else at paragraph boundaries. Roughly 5 windows for the Adventures and 6 for Pride and Prejudice. Front matter, captions and back matter are left out.
+1. **Windows:** consecutive level-1 divisions packed up to a budget of 16k tokens. A division over budget is split at its sections, or else at paragraph boundaries. This gives the Adventures one story per window (12 windows). Front matter, captions and back matter are left out.
 2. **One structured call per window,** in parallel. Output: `notes`, then entities, each with kind, name as most often written, aliases exactly as they appear, a one-line description, and importance (`major`, `minor`, `mentioned`). The prompt excludes people outside the story (author, editor, printer), includes titles used as names ("the King of Bohemia"), and admits an item only if events turn on it. Windows do not see each other's results, so the outcome does not depend on order.
 3. **Check every name and alias in code** against its window's text: case-sensitive, at word boundaries, treating curly and straight quotes alike, `Mr` and `Mr.` alike, and a possessive `'s` as a match. An alias that is not found is dropped and counted. A candidate whose name is not found keeps its most frequent found alias as its name, or is rejected if none is found.
 4. **Merge across windows in code:** candidates of the same kind merge when their names match, or when they share an alias of two or more words, or one's name is the other's alias. A shared single-word alias (`Bennet`, `Lucas`) never merges; the alias is marked ambiguous and the pair is listed as a possible merge for review. No model call merges entities in W1.
@@ -175,6 +175,32 @@ Next.js server components read the projections through Kysely. Read-only; typed 
 | `/worlds/[id]/entities/[entityId]` | Name, aliases (ambiguous ones marked), description, the first-appearance passage, mentions by chapter, a few more passages |
 | `/works/[slug]/[division]` | The chapter, with the cited paragraph highlighted by its address |
 | `/worlds/[id]/report` | The ingest and survey report |
+
+## W1 progress (9 December 2026)
+
+The Adventures of Sherlock Holmes first, as the owner asked. Pride and Prejudice is ingested in tests only.
+
+| # | Task | State |
+|---|---|---|
+| 1 | Scaffold | Done. Compose database on port 54391 (`npm run db:up`), `npm run db:migrate`, `npm run typecheck`, `npm test` |
+| 2 | Provider spike | Done. One story: 12k tokens in, 10.8k out (8.8k reasoning), $0.0069, 91 s. Streamed text: first text after 1.5 s, usage present |
+| 3 | World format | Done. Replay twice gives the same hash; UPDATE, DELETE and TRUNCATE on `operation` fail |
+| 4 | Ingest | Done. Adventures: 12 stories, plus 3 sections in the first. Pride and Prejudice: 61 chapters, preface and colophon cut |
+| 5 | Survey | Done for the Adventures, prompt v3: 386 entities (117 characters, 209 places, 35 factions, 25 items), none with zero mentions, every first passage names its entity. Answer key: 69 of 69 found, including all 33 major. $0.075, 144 s |
+| 6 | Viewer | Built: `/worlds`, a world's cast and places, an entity with its passages, the chapter reader, the build report. The owner has not browsed it yet |
+| 7 | End to end | Done for the Adventures: two rebuilds from stored outputs give the same state hash with no model calls |
+
+What the first runs taught, now rules in code (each one general, with a unit test):
+
+- A one-word name joins the single fuller name ending in it ("Watson" into "Dr. Watson"); a full name beats a one-word name as the entity's name.
+- Merge keys ignore a leading article ("the King of Bohemia").
+- People whose given names differ never merge, whatever titled form they share.
+- An alias with no capitalised word is a description, except for items; a minor entity known only by common nouns is rejected.
+- A shared name is credited to the one entity found in that part of the book ("Alice" in two stories).
+- A name inside a longer name still counts when it is several words, a possessive, or an entity's own name.
+- One name with two kinds is settled only when one window gave both; across windows both stay ("Lee" the general and "Lee" the town).
+
+Still open for W1: run Pride and Prejudice through the survey; the owner's skim of both lists.
 
 ## W1 tasks
 
@@ -250,7 +276,7 @@ Derive, in this order: character sheets with evidence (age and status required f
 
 ## Risks and open questions
 
-- **Provider and models** are not chosen, and the spike (task 2) cannot run without a key.
+- **One provider only.** A second provider for fallback is not configured.
 - **Two sessions share this repo.** The reader pages and the builder both touch `package.json` and `app/`. Builder routes stay under `/worlds` and `/works`; dependency changes are made in one place at a time.
 - **Heading detection** will fail on books without headings. For W4 that needs a way for a person to mark divisions, kept as ingest settings, not operations.
 - **Survey recall for minor characters**, and whether parallel windows name the same person differently, are unmeasured. The merge rules and the report are built to show it.

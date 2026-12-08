@@ -35,7 +35,7 @@ export interface DroppedAlias {
   windowIndex: number;
   entity: string;
   alias: string;
-  reason: "not in text" | "single common word" | "too long";
+  reason: "not in text" | "single common word" | "description, not a name" | "too long";
 }
 
 export interface MergedEntity {
@@ -108,6 +108,11 @@ function verifyWindow(window: SurveyWindow, output: SurveyOutput, dropped: Dropp
       }
       if (form !== e.name && isCommonNoun(form) && significantWords(form).length < 2) {
         dropped.push({ windowIndex: window.index, entity: e.name, alias: form, reason: "single common word" });
+        continue;
+      }
+      // Only an item may be known by a common-noun phrase; for anyone or anywhere else it is a description.
+      if (form !== e.name && e.kind !== "item" && isCommonNoun(form)) {
+        dropped.push({ windowIndex: window.index, entity: e.name, alias: form, reason: "description, not a name" });
         continue;
       }
       found.push({ form, count });

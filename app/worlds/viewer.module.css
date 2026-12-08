@@ -1,0 +1,174 @@
+/* The world viewer: an internal tool for the person building a world. Plain and legible. */
+
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--pad);
+  display: grid;
+  gap: 2rem;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+
+.crumbs a {
+  color: var(--ink);
+}
+
+.title {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.meta {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.section {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.section h2 {
+  font-size: 1.25rem;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--greyboard-deep);
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .num {
+  text-align: right;
+}
+
+.passage {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  background: var(--greyboard-lift);
+  border-left: 4px solid var(--ink);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.passage blockquote {
+  margin: 0;
+  max-width: 65ch;
+  line-height: 1.6;
+}
+
+.passage figcaption {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tag {
+  padding: 0.125rem 0.5rem;
+  background: var(--greyboard-lift);
+  font-size: 0.875rem;
+}
+
+.tagShared {
+  composes: tag;
+  border: 1px dashed var(--ink-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.375rem 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.reader {
+  max-width: 42rem;
+  display: grid;
+  gap: 1rem;
+  line-height: 1.65;
+}
+
+.reader p {
+  scroll-margin-top: 30vh;
+}
+
+.reader p:target {
+  background: var(--greyboard-lift);
+  outline: 4px solid var(--greyboard-lift);
+  box-shadow: -1rem 0 0 0 var(--ink);
+}
+
+.heading {
+  font-weight: 700;
+  margin-top: 1rem;
+}
+
+.caption {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.list {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9375rem;
+  padding-top: 0.5rem;
+}

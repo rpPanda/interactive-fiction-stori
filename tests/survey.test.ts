@@ -21,13 +21,13 @@ const output = (...entities: SurveyEntity[]): SurveyOutput => ({ notes: "", enti
 
 describe("assembleSurvey", () => {
   const windows = [
-    window(0, "Captain Harrow met the Duke of Quell. Mrs. Pell, Agnes Pell, kept the ledger. A rocket went up. Lee shouted."),
+    window(0, "Captain Harrow, the old gentleman, met the Duke of Quell. Mrs. Pell, Agnes Pell, kept the ledger. A rocket went up. Lee shouted."),
     window(1, "Harrow sailed. The Duke of Quell wrote to Mary Pell, whom some called Mrs. Pell. The porter left. Near Lee, in Kent."),
     window(2, "The Yard sent a man. The Yard was busy."),
   ];
   const result = assembleSurvey(windows, [
     output(
-      entity({ name: "Captain Harrow", aliases: ["Harrow"], importance: "major" }),
+      entity({ name: "Captain Harrow", aliases: ["Harrow", "the old gentleman"], importance: "major" }),
       entity({ name: "the Duke of Quell" }),
       entity({ name: "Agnes Pell", aliases: ["Mrs. Pell", "Agnes"] }),
       entity({ name: "the ledger", kind: "item", aliases: ["rocket", "the blue ledger"], importance: "major" }),
@@ -58,6 +58,9 @@ describe("assembleSurvey", () => {
   it("drops aliases missing from the text or made of one common word, and rejects unnamed minor entities", () => {
     expect(result.droppedAliases).toContainEqual(expect.objectContaining({ alias: "rocket", reason: "single common word" }));
     expect(result.droppedAliases).toContainEqual(expect.objectContaining({ alias: "the blue ledger", reason: "not in text" }));
+    expect(result.droppedAliases).toContainEqual(
+      expect.objectContaining({ alias: "the old gentleman", reason: "description, not a name" }),
+    );
     expect(result.rejections).toContainEqual(expect.objectContaining({ name: "the porter", reason: "unnamed and not major" }));
     expect(names).toContain("item: the ledger");
   });

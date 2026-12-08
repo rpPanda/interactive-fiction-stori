@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { appendOperations, type NewOperation } from "@/src/world/log";
+import { normalizeForMatch } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
 import { assembleSurvey, type SurveyAssembly } from "./assemble";
 import { surveyPrompt, type SurveyInput, type SurveyOutput } from "./prompt";
@@ -226,15 +227,25 @@ async function buildReport(
 
   const entities = await db
     .selectFrom("entity")
-    .select(["id", "kind", "name", "mention_count"])
-    .where("world_id", "=", r.worldId)
-    .where("status", "=", "active")
+    .leftJoin("block", "block.id", "entity.first_block_id")
+    .select(["entity.id", "entity.kind", "entity.name", "entity.mention_count", "block.text as first_text"])
+    .where("entity.world_id", "=", r.worldId)
+    .where("entity.status", "=", "active")
     .execute();
   const aliases = await db
     .selectFrom("entity_alias")
     .select(["entity_id", "alias", "ambiguous"])
     .where("world_id", "=", r.worldId)
     .execute();
+  // The viewer shows each entity's first passage as its evidence: it must contain one of the entity's names.
+  const firstPassageMisses = entities
+    .filter((e) => {
+      if (!e.first_text) return false;
+      const text = normalizeForMatch(e.first_text).toLowerCase();
+      const forms = [e.name, ...aliases.filter((a) => a.entity_id === e.id).map((a) => a.alias)];
+      return !forms.some((f) => text.includes(normalizeForMatch(f).toLowerCase()));
+    })
+    .map((e) => `${e.kind}: ${e.name}`);
   const importance = new Map(r.assembly.entities.map((e) => [e.entityId, e.importance]));
   const characterRank = entities
     .filter((e) => e.kind === "character")
@@ -278,6 +289,7 @@ async function buildReport(
     entitiesByKind: kinds,
     operations: { applied: r.appliedOps, rejected: r.rejectedOps },
     zeroMentionEntities: entities.filter((e) => e.mention_count === 0).map((e) => `${e.kind}: ${e.name}`),
+    firstPassageMisses,
     possibleMerges: r.assembly.possibleMerges,
     kindConflicts: r.assembly.kindConflicts,
     // Judged per window, so a major character of one story in an anthology is not held to the whole book.

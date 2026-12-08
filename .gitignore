@@ -42,3 +42,6 @@ next-env.d.ts
 
 # impeccable review captures (regenerated per review)
 /.impeccable/review/
+
+# OpenChamber browser screenshots
+/.openchamber/

@@ -31,6 +31,8 @@ export function aliasPattern(aliases: string[]): RegExp | null {
 /** Forms to search for: the normalised name, plus a capitalised form when it starts in lower case. */
 function searchForms(alias: string): string[] {
   const normal = normalizeForMatch(alias);
+  // A name of only stripped characters ("_") would match everywhere and never advance.
+  if (!/[\p{L}\p{N}]/u.test(normal)) return [];
   const first = normal.charAt(0);
   return first !== first.toUpperCase() ? [normal, first.toUpperCase() + normal.slice(1)] : [normal];
 }
@@ -83,6 +85,7 @@ const isWordChar = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]
 function findAll(text: string, forms: string[]): Match[] {
   const matches: Match[] = [];
   for (const form of forms) {
+    if (!form) continue;
     for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
       if (!isWordChar(text[at - 1]) && !isWordChar(text[at + form.length])) {
         matches.push({ start: at, end: at + form.length, form });

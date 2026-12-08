@@ -1,0 +1,203 @@
+// The builder's edits: checked, previewed, applied, listed and undone. Server code only.
+import { randomUUID } from "node:crypto";
+import type { Db } from "@/src/db";
+import { entityIdFor } from "./ids";
+import { appendInTransaction, loadOperations, type AppendResult } from "./log";
+import type { Operation, OperationBody, StateChange } from "./operations";
+import { mentionsFor, projectInTransaction } from "./projection";
+import { apply, diffStates, OperationRejected, replay, type WorldState } from "./reducer";
+
+/** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
+export const editingEnabled = () => process.env.WORLD_EDITING === "on";
+
+export class EditingOff extends Error {
+  constructor() {
+    super("Editing is switched off on this server.");
+  }
+}
+
+export function assertEditing() {
+  if (!editingEnabled()) throw new EditingOff();
+}
+
+const dryRun = (state: WorldState, body: OperationBody): WorldState =>
+  apply(state, { id: "preview", seq: state.seq + 1, body, layer: "curator", actor: "preview", proposalId: null });
+
+/** A new entity's ID: derived from kind and name like the survey's, moved along when that ID is taken. */
+export function newEntityId(state: WorldState, kind: string, name: string): string {
+  for (let n = 1; ; n++) {
+    const id = entityIdFor(kind, n === 1 ? name : `${name}#${n}`);
+    if (!state.entities[id]) return id;
+  }
+}
+
+export const newDeviceId = () => randomUUID();
+
+/** Paragraph addresses named by the operations that are not paragraphs of this world's books. */
+export async function missingPassages(db: Db, worldId: string, bodies: OperationBody[]): Promise<string[]> {
+  const wanted = [...new Set(bodies.flatMap((b) => ("passages" in b ? b.passages : [])))];
+  if (!wanted.length) return [];
+  const found = await db
+    .selectFrom("block")
+    .innerJoin("world_source", "world_source.work_id", "block.work_id")
+    .select("block.address")
+    .where("world_source.world_id", "=", worldId)
+    .where("block.kind", "=", "paragraph")
+    .where("block.address", "in", wanted)
+    .execute();
+  const have = new Set(found.map((f) => f.address));
+  return wanted.filter((a) => !have.has(a));
+}
+
+export async function currentState(db: Db, worldId: string): Promise<WorldState> {
+  return replay(await loadOperations(db, worldId));
+}
+
+export interface Effect {
+  entityId: string;
+  name: string;
+  before: number;
+  after: number;
+}
+
+export type Preview = { ok: true; effects: Effect[]; after: WorldState } | { ok: false; reason: string };
+
+/** Applies the operations to the current state without saving, and counts mentions before and after for each entity they touch. */
+export async function previewEdits(db: Db, worldId: string, bodies: OperationBody[], state?: WorldState): Promise<Preview> {
+  const before = state ?? (await currentState(db, worldId));
+  let after = before;
+  try {
+    for (const body of bodies) after = dryRun(after, body);
+  } catch (e) {
+    if (e instanceof OperationRejected) return { ok: false, reason: e.message };
+    throw e;
+  }
+  const missing = await missingPassages(db, worldId, bodies);
+  if (missing.length) return { ok: false, reason: `no such paragraph: ${missing.join(", ")}` };
+  const touched = diffStates(before, after).filter((c) => c.part === "entity").map((c) => c.key);
+  if (!touched.length) return { ok: true, effects: [], after };
+  const [was, now] = await Promise.all([mentionsFor(db, worldId, before), mentionsFor(db, worldId, after)]);
+  const effects = touched.map((id) => ({
+    entityId: id,
+    name: (after.entities[id] ?? before.entities[id]).name,
+    before: was.byEntity.get(id)?.count ?? 0,
+    after: now.byEntity.get(id)?.count ?? 0,
+  }));
+  return { ok: true, effects, after };
+}
+
+/**
+ * Appends the operations as builder edits and rewrites the projections, in one transaction.
+ * Checks passages first; the reducer checks the rest.
+ */
+export async function applyEdits(
+  db: Db,
+  worldId: string,
+  bodies: OperationBody[],
+  actor: string,
+  proposalId: string | null = null,
+): Promise<AppendResult> {
+  return db.transaction().execute((trx) => applyEditsInTransaction(trx, worldId, bodies, actor, proposalId));
+}
+
+export async function applyEditsInTransaction(
+  trx: Db,
+  worldId: string,
+  bodies: OperationBody[],
+  actor: string,
+  proposalId: string | null = null,
+): Promise<AppendResult> {
+  const missing = await missingPassages(trx, worldId, bodies);
+  if (missing.length) throw new OperationRejected(`no such paragraph: ${missing.join(", ")}`);
+  const result = await appendInTransaction(
+    trx,
+    worldId,
+    bodies.map((body) => ({ body, layer: "curator", actor, proposalId })),
+  );
+  if (result.applied.length) await projectInTransaction(trx, worldId);
+  return result;
+}
+
+export interface HistoryEntry {
+  op: Operation;
+  at: Date;
+  /** Entity names as they were when the operation applied, for describing it. */
+  names: Record<string, string>;
+  /** Set when a later operation undid this one. */
+  undoneBy: number | null;
+  /** Why Undo is not possible now; null when it is. */
+  blocked: string | null;
+}
+
+/**
+ * The world's builder edits, newest first. Whether each can be undone is decided by trying its undo
+ * against the current state, the same check a real Undo meets.
+ */
+export async function editHistory(db: Db, worldId: string): Promise<{ entries: HistoryEntry[]; extracted: number }> {
+  const rows = await db
+    .selectFrom("operation")
+    .select(["id", "seq", "payload", "layer", "actor", "proposal_id", "created_at"])
+    .where("world_id", "=", worldId)
+    .orderBy("seq")
+    .execute();
+  const ops = rows.map((r) => ({
+    op: { id: r.id, seq: Number(r.seq), body: r.payload as OperationBody, layer: r.layer as Operation["layer"], actor: r.actor, proposalId: r.proposal_id },
+    at: r.created_at,
+  }));
+  let state = replay([]);
+  const changes = new Map<number, StateChange[]>();
+  const entries: HistoryEntry[] = [];
+  let extracted = 0;
+  for (const { op, at } of ops) {
+    const before = state;
+    state = apply(state, op);
+    changes.set(op.seq, diffStates(before, state));
+    if (op.layer !== "curator") {
+      extracted += 1;
+      continue;
+    }
+    const names = Object.fromEntries(
+      Object.values({ ...before.entities, ...state.entities }).map((e) => [e.id, before.entities[e.id]?.name ?? e.name]),
+    );
+    entries.push({ op, at, names, undoneBy: null, blocked: null });
+  }
+  const undone = new Map(ops.flatMap(({ op }) => (op.body.kind === "undo" ? [[op.body.seq, op.seq] as const] : [])));
+  const keysOf = (seq: number) => new Set(changes.get(seq)!.map((c) => `${c.part}:${c.key}`));
+  for (const entry of entries) {
+    const seq = entry.op.seq;
+    entry.undoneBy = undone.get(seq) ?? null;
+    if (entry.undoneBy) {
+      entry.blocked = "already undone";
+      continue;
+    }
+    const mine = changes.get(seq)!;
+    if (!mine.length) {
+      entry.blocked = "it changed nothing";
+      continue;
+    }
+    try {
+      dryRun(state, { kind: "undo", seq, changes: mine });
+    } catch (e) {
+      if (!(e instanceof OperationRejected)) throw e;
+      const keys = keysOf(seq);
+      // The latest later edit that still stands and touched the same things.
+      const blocker = [...ops]
+        .reverse()
+        .find(({ op }) => op.seq > seq && op.body.kind !== "undo" && !undone.has(op.seq) && [...keysOf(op.seq)].some((k) => keys.has(k)));
+      entry.blocked = blocker ? `operation ${blocker.op.seq} changed the same thing; undo that first` : e.message;
+    }
+  }
+  return { entries: entries.reverse(), extracted };
+}
+
+/** Builds the undo for operation `seq` from the log: what it changed, to be put back. */
+export async function undoBody(db: Db, worldId: string, seq: number): Promise<OperationBody> {
+  const ops = await loadOperations(db, worldId);
+  const target = ops.find((o) => o.seq === seq);
+  if (!target) throw new OperationRejected(`no operation ${seq}`);
+  if (target.layer !== "curator") throw new OperationRejected("only builder edits can be undone here");
+  const before = replay(ops.filter((o) => o.seq < seq));
+  const changes = diffStates(before, apply(before, target));
+  if (!changes.length) throw new OperationRejected(`operation ${seq} changed nothing`);
+  return { kind: "undo", seq, changes };
+}

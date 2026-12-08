@@ -65,6 +65,19 @@ export async function listEntities(db: Db, worldId: string) {
     .execute();
 }
 
+/** Names of a world's active entities of one kind, for choosing one by name. */
+export async function listNames(db: Db, worldId: string, kind: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom("entity")
+    .select("name")
+    .where("world_id", "=", worldId)
+    .where("kind", "=", kind)
+    .where("status", "=", "active")
+    .orderBy("name")
+    .execute();
+  return [...new Set(rows.map((r) => r.name))];
+}
+
 export async function getEntity(db: Db, worldId: string, entityId: string) {
   const entity = await db
     .selectFrom("entity")
@@ -193,4 +206,88 @@ export async function getReports(db: Db, worldId: string) {
     works,
     curatorEdits: curatorEdits.map((o) => `#${o.seq} ${describe(o.payload as Record<string, string>)} (${o.actor})`),
   };
+}
+
+export interface ProfileLine {
+  text: string;
+  passages: string[];
+}
+
+/** The world's profile, voice and devices as projected, with the text of every passage they cite. */
+export async function getProfile(db: Db, worldId: string) {
+  const row = await db.selectFrom("world_profile").selectAll().where("world_id", "=", worldId).executeTakeFirst();
+  const profile = (row?.profile ?? {}) as unknown as Record<string, ProfileLine>;
+  const voice = (row?.voice ?? {}) as unknown as Record<string, ProfileLine>;
+  const devices = (row?.devices ?? {}) as unknown as Record<string, ProfileLine & { name: string }>;
+  const addresses = [...new Set([...Object.values(profile), ...Object.values(voice), ...Object.values(devices)].flatMap((l) => l.passages))];
+  const blocks = addresses.length
+    ? await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute()
+    : [];
+  return { profile, voice, devices, texts: new Map(blocks.map((b) => [b.address!, b.text])) };
+}
+
+/** Paragraphs of the world's books containing all the words, in book order. */
+export async function searchPassages(db: Db, worldId: string, words: string, limit = 8) {
+  const terms = words.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!terms.length) return [];
+  let query = db
+    .selectFrom("block")
+    .innerJoin("world_source", "world_source.work_id", "block.work_id")
+    .select(["block.address", "block.text"])
+    .where("world_source.world_id", "=", worldId)
+    .where("block.kind", "=", "paragraph");
+  for (const term of terms) query = query.where("block.text", "ilike", `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  return query.orderBy("world_source.in_world_order").orderBy("block.position").limit(limit).execute();
+}
+
+/** A world's instruction runs, newest first, each with its proposed changes. */
+export async function listEditRuns(db: Db, worldId: string) {
+  const runs = await db
+    .selectFrom("builder_run")
+    .select(["id", "params", "report", "created_at"])
+    // A run with no report after five minutes lost its model call: the server stopped before it answered.
+    .select(sql<boolean>`report is null and created_at < now() - interval '5 minutes'`.as("lost"))
+    .where("world_id", "=", worldId)
+    .where("stage", "=", "edit")
+    .orderBy("created_at", "desc")
+    .limit(30)
+    .execute();
+  const proposals = runs.length
+    ? await db
+        .selectFrom("proposal")
+        .select(["id", "run_id", "unit", "payload", "status", "reason"])
+        .where("run_id", "in", runs.map((r) => r.id))
+        .execute()
+    : [];
+  const order = (unit: string) => Number(unit.split(":")[1] ?? 0);
+  return runs.map((r) => ({
+    ...r,
+    proposals: proposals.filter((p) => p.run_id === r.id).sort((a, b) => order(a.unit) - order(b.unit)),
+  }));
+}
+
+/** For each operation that came from an instruction, the instruction's words. */
+export async function instructionsFor(db: Db, worldId: string): Promise<Map<number, string>> {
+  const rows = await db
+    .selectFrom("operation")
+    .innerJoin("proposal", "proposal.id", "operation.proposal_id")
+    .innerJoin("builder_run", "builder_run.id", "proposal.run_id")
+    .select(["operation.seq", "builder_run.params"])
+    .where("operation.world_id", "=", worldId)
+    .where("builder_run.stage", "=", "edit")
+    .execute();
+  return new Map(rows.map((r) => [Number(r.seq), (r.params as { instruction: string }).instruction]));
+}
+
+/** The printed labels of the books' top-level parts, for naming them the way the book does. */
+export async function topLabels(db: Db, worldId: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom("division")
+    .innerJoin("world_source", "world_source.work_id", "division.work_id")
+    .select("division.label")
+    .where("world_source.world_id", "=", worldId)
+    .where("division.parent_id", "is", null)
+    .orderBy("division.position")
+    .execute();
+  return rows.map((r) => r.label);
 }

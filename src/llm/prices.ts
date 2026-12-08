@@ -21,6 +21,7 @@ const PRICES: Record<string, Price> = {
     longContextFrom: 100_000,
     long: { input: 0.5, cachedInput: 0.05, cacheWrite: 0.625, output: 2.5 },
   },
+  "claude-sonnet-5-5": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },
   "gpt-6-luna": {
     input: 0.1,
     cachedInput: 0.01,

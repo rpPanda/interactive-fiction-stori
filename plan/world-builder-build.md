@@ -237,6 +237,26 @@ The owner moved editing ahead of W2's extraction, so extracted facts later land 
 - **Relationships** (W2): the plan's named axes per pair with their history; the builder gets a relationship view beside the presence map, and edits are typed operations like the rest.
 - **Style and literary devices:** the world holds the book's own voice (point of view, tense, rhythm, diction, and devices the book itself uses, such as letters or a first-person chronicler), each with sample passages and all editable (W3's voice profile). Story devices (foreshadowing, cliffhangers, red herrings) stay in Part 2's playbooks and story settings, so a world still carries any genre.
 
+### The editing round, confirmed (owner, 9 December 2026)
+
+Confirmed as written, with all three recommended options:
+
+- **Entity edits on the entity page:** rename; add or remove a name; edit the one-line description; merge (pick by name, mention counts before and after); split names off into a new entity; add a missed entity; retire and restore. Sections edit in place; saving leaves an undo line.
+- **Profile tab:** the world's short description, period, setting, social order, how the world works, native genre, content rating, each line with one to three passages. **Voice** on the same tab: point of view, tense, rhythm, diction and the book's own devices, each with one to three sample passages; a sample is replaced by searching the book.
+- **Drafting:** the model drafts profile and voice from the whole book (one survey-like pass, about 12 calls and $0.08 a book), then the builder edits.
+- **Ask for a change** on every builder page, aware of the page (an entity page means that entity). One structured call per instruction; code checks every proposed change; the Proposals tab lists before and after with the model's reason, accepted or rejected one at a time and re-checked at acceptance.
+- **History tab:** every edit newest first, its source (form, instruction, review file), time and Undo. Undo appends the opposite operation and names any later edit that blocks it.
+- **Who can edit:** only where a server setting switches editing on (this machine). Elsewhere the builder is read-only and the server refuses edits. Accounts come later.
+- **Underneath:** new operations for descriptions, unmerge, restore, split, profile lines, voice aspects and voice devices; same reducer checks and safety scan, curator layer, append-only log. Each edit rewrites projections (0.6 s measured for Pride and Prejudice). Instructions, model calls and decisions use the existing proposal tables. Samples are paragraph addresses checked by code.
+- **Not in this round:** relationships (next, with W2), facts and timeline (W2), looks (W3), story devices (Part 2), changing an entity's kind, editing the book's text.
+
+**Built (9 December 2026).** All of the above, behind `WORLD_EDITING=on`. Notes for later work:
+
+- New operation kinds: `entity.describe`, `entity.split`, `entity.restore`, `world.profile.set`, `world.voice.set`, `world.device.set`, `world.device.remove`, `undo`. The world state gained `profile`, `voice` and `devices`, so every state hash changed once; projections were rewritten. A profile, voice or device line that changes nothing is refused, so the log holds only real edits.
+- Undo carries before-and-after snapshots of what an operation changed and applies only while the world still matches the "after"; History names the later operation that blocks it.
+- Profile drafting (`npm run profile -- --world <id>`): one call per 16k-token window noting evidence by paragraph number, then one combining call; citations resolve to paragraph addresses in code. Pride and Prejudice: 12 windows, 14 lines, about 1 minute, $0.02 to $0.03.
+- Instructions: one call (`edit.propose` v1) with short refs (`e12`, `d2`) instead of IDs; a flat output schema that both providers' strict modes accept. A typical instruction took 4 s and under $0.001. The call runs after the response (`after`), so it is lost if the server stops; Proposals shows such a run as lost after five minutes.
+
 ## W2 design
 
 Less detail than W1, because W1's numbers will change it.

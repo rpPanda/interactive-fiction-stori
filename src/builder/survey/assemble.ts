@@ -1,6 +1,6 @@
 // Survey, after the model: checks every name against the text, merges windows, and proposes entities. Pure.
 
-import { createHash } from "node:crypto";
+import { entityIdFor } from "@/src/world/ids";
 import { DESCRIPTION_MAX, NAME_MAX } from "@/src/world/operations";
 import { aliasPattern, isCommonNoun, normalizeForMatch } from "@/src/world/mentions";
 import type { SurveyEntity, SurveyOutput } from "./prompt";
@@ -84,13 +84,6 @@ function givenName(form: string): string | null {
   const words = significantWords(form).filter((w) => !HONORIFICS.has(w.toLowerCase()));
   if (words.some((w) => !/^\p{Lu}/u.test(w))) return null;
   return words.length >= 2 ? words[0] : null;
-}
-
-/** A deterministic entity ID from kind and name, so a rebuild gives the same world. */
-export function entityIdFor(kind: string, name: string): string {
-  const hex = createHash("sha256").update(`${kind}:${normalizeForMatch(name)}`).digest("hex");
-  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 function verifyWindow(window: SurveyWindow, output: SurveyOutput, dropped: DroppedAlias[], rejections: Rejection[]): Candidate[] {

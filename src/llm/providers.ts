@@ -58,6 +58,21 @@ function toChoice(config: ProviderConfig, tier: Tier): ModelChoice {
   };
 }
 
+/** A named model on one of the default providers, for comparing models side by side. */
+export function namedChoice(provider: "openai" | "anthropic", model: string, reasoningEffort: string | null): ModelChoice {
+  const defaults = Object.values(DEFAULTS).find((d) => d.name === provider)!;
+  const apiKey = process.env[defaults.keyEnv];
+  if (!apiKey) throw new Error(`No key for ${provider}: set ${defaults.keyEnv}`);
+  const config: ProviderConfig = {
+    name: provider,
+    baseURL: defaults.baseURL,
+    apiKey,
+    models: { strong: model, small: model },
+    reasoningEffort: { strong: reasoningEffort, small: reasoningEffort },
+  };
+  return toChoice(config, "strong");
+}
+
 /** The primary model for a tier, then the fallback if one is configured. */
 export function modelsFor(tier: Tier): { primary: ModelChoice; fallback: ModelChoice | null } {
   const primary = readProvider("LLM_PRIMARY");

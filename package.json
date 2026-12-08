@@ -18,7 +18,9 @@
     "spike:llm": "tsx scripts/spike-llm.ts",
     "key-recall": "tsx scripts/key-recall.ts",
     "world:archive": "tsx scripts/archive-world.ts",
-    "curate": "tsx scripts/curate.ts"
+    "curate": "tsx scripts/curate.ts",
+    "bench": "tsx scripts/bench.ts",
+    "profile": "tsx scripts/profile.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

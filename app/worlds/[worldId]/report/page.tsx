@@ -6,6 +6,8 @@ import type { IngestReport } from "@/src/corpus/parse";
 import type { SurveyReport } from "@/src/builder/survey/run";
 import { KIND_PLURAL } from "@/src/viewer/map";
 import { getReports, getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { editingEnabled } from "@/src/world/edits";
+import { AskBar } from "../../ask";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
@@ -73,6 +75,7 @@ async function Report({ params }: Props) {
   return (
     <>
       <Masthead world={world} books={works.map((w) => w.title).join(", ")} current="report" />
+      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.narrow}`}>
         <div>
           <h1 className={s.title}>Build report</h1>

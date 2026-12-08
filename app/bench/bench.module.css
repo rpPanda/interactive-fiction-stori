@@ -1,0 +1,482 @@
+/* The prose bench: a back-office page in the builder room's terms (DESIGN.md, "The builder room"). */
+
+.room {
+  --proof: #ebece8;
+  --wash: #dfe1dc;
+  --rule: #b3b5af;
+
+  min-height: 100svh;
+  background: var(--proof);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums;
+  scrollbar-color: var(--ink-2) var(--wash);
+}
+
+.room ::selection {
+  background: var(--ink);
+  color: var(--proof);
+}
+
+.room :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  min-height: 3.5rem;
+  padding: 0.5rem var(--pad);
+  border-bottom: 2px solid var(--ink);
+}
+
+.house {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.house svg {
+  width: auto;
+  height: 1.5rem;
+}
+
+.page {
+  display: grid;
+  gap: 2rem;
+  align-content: start;
+  padding: 1.5rem var(--pad) 4rem;
+  max-width: calc(80rem + 2 * var(--pad));
+  margin-inline: auto;
+}
+
+.intro {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.title {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  max-width: 44rem;
+  color: var(--ink-2);
+}
+
+.meta {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+/* Scene tabs: ruled rows, the current one underlined in ink. */
+
+.scenes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-top: 2px solid var(--ink);
+}
+
+.sceneTab {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.625rem 0.75rem 0.5rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sceneTab + .sceneTab {
+  border-left: 1px solid var(--rule);
+}
+
+.sceneTab:hover {
+  background: var(--wash);
+}
+
+.sceneTab[aria-current="true"] {
+  border-bottom-color: var(--ink);
+}
+
+.sceneNumber {
+  font-weight: 800;
+}
+
+.sceneName {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.sceneCount {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The scene */
+
+.scene {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.sceneHead {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sceneTitle {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.brief {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.brief summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.brief summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A drawn ink plus that loses its upright when open. */
+.brief summary::before {
+  content: "";
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  background:
+    linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat;
+}
+
+.brief[open] summary::before {
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
+}
+
+.brief dl {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 56rem;
+  padding: 0.25rem 0 1.25rem;
+}
+
+.briefRow {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 1rem;
+}
+
+.briefRow dt {
+  font-weight: 700;
+}
+
+.briefRow dd {
+  margin: 0;
+}
+
+.briefRow ul {
+  margin: 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* Two chapters side by side; one on a narrow screen. */
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.pane {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.pane[data-side="0"] {
+  padding-right: 1.5rem;
+}
+
+.pane[data-side="1"] {
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--rule);
+}
+
+/* Stays in reach while a long chapter is read. */
+.letters {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--proof);
+  border-bottom: 2px solid var(--ink);
+}
+
+.letter {
+  position: relative;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.letter:hover {
+  background: var(--wash);
+}
+
+.letter[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--proof);
+}
+
+/* A verdict shows as ink density under the letter: full for print, half for work, an outline for reject. */
+.letterMark {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.3rem;
+  height: 4px;
+}
+
+.letterMark[data-verdict="print"] {
+  background: currentColor;
+}
+
+.letterMark[data-verdict="work"] {
+  background: color-mix(in srgb, currentColor 46%, transparent);
+}
+
+.letterMark[data-verdict="reject"] {
+  border: 1px dashed currentColor;
+}
+
+.paneHead {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.paneTitle {
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.reveal {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.reveal strong {
+  color: var(--ink);
+}
+
+.prose {
+  max-width: 40rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.prose p + p {
+  margin-top: 0.9em;
+}
+
+.failed {
+  font-weight: 700;
+}
+
+.verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.verdict {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: var(--wash);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.verdict:hover {
+  background: var(--proof);
+}
+
+.verdict[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--proof);
+}
+
+/* A separate mark from the verdict: a chapter can read well and still break its brief. */
+.broke {
+  margin-left: auto;
+}
+
+/* Results */
+
+.results {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+}
+
+.resultsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.button {
+  min-height: 3rem;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  background: var(--ink);
+  color: var(--proof);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.button:hover {
+  background: #2a2a2a;
+}
+
+.textButton {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  text-decoration-thickness: 3px;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+}
+
+.table tbody th {
+  display: grid;
+  gap: 0.15rem;
+  font-weight: 400;
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 60rem) {
+  .scenes {
+    grid-template-columns: 1fr;
+  }
+
+  .sceneTab + .sceneTab {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One chapter at a time on a narrow screen; the letters switch between them. */
+  .pane[data-side="0"] {
+    padding-right: 0;
+  }
+
+  .pane[data-side="1"] {
+    display: none;
+  }
+
+  .briefRow {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

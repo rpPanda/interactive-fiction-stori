@@ -63,7 +63,6 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 **Undecided:**
 
-- the product's name
 - hosting
 - whether a reader can rewind after a failed story
 - the range around each story length
@@ -72,7 +71,12 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 ## Brand Commitments
 
-- No name, logo or voice exists yet.
+- **Name: Edition of One.** It is the name of the product and of its imprint, and it states the mechanism: every story is printed once, for one reader. Each story is a numbered title in the imprint (for example "Edition of One · No. 0412"). Chosen by the owner on 8 December 2026. A web search found no interactive fiction or reading product using it; the nearest are an art-scholarship project called Edition of One and a book printer called Edition One. Trademark and domain availability are not checked.
+- **Mark:** a numeral one over a bar over a numeral one, the printmaker's "1/1" stacked. The bar doubles as a cover band. Chosen by the owner on 8 December 2026 over a diagonal "1/1".
+- **Wordmark:** "Edition of One" in Schibsted Grotesk Extra Bold (SIL Open Font License), outlined in the SVG files so the font is not needed to display it.
+- **Icon:** the white mark on ink (#111111).
+- **Files:** `brand/` holds the mark, the logo in ink and white, `favicon.svg`, `favicon.ico` (16, 32, 48, drawn on the pixel grid) and `apple-touch-icon.png`.
+- No voice exists yet.
 - The owner's one stated commitment: it must not look or feel like a generic AI product.
 - The owner named Telltale's games, Suzerain, Roadwarden and Disco Elysium as text-heavy work that succeeds. These were given as examples to learn from, not as a look to copy.
 

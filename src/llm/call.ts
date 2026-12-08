@@ -22,6 +22,8 @@ export interface CallContext {
   tier: Tier;
   runId?: string;
   unit?: string;
+  /** A named model instead of the tier's configured ones, with no fallback: for a model chosen on evidence, such as the story planner. */
+  choice?: ModelChoice;
 }
 
 export type CallResult<O> =
@@ -99,7 +101,7 @@ export async function callStructured<I, O>(
   prompt: PromptModule<I, O>,
   input: I,
 ): Promise<CallResult<O>> {
-  const { primary, fallback } = modelsFor(ctx.tier);
+  const { primary, fallback } = ctx.choice ? { primary: ctx.choice, fallback: null } : modelsFor(ctx.tier);
   const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = [
     { choice: primary, fallbackUsed: false },
     { choice: primary, fallbackUsed: false },

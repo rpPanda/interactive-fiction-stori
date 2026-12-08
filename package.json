@@ -20,6 +20,7 @@
     "world:archive": "tsx scripts/archive-world.ts",
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
+    "plan-story": "tsx scripts/plan-story.ts",
     "profile": "tsx scripts/profile.ts"
   },
   "dependencies": {

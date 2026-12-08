@@ -31,6 +31,8 @@ export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[
 /** Rule checks, then headless runs. Empty means the plan is fit to play. */
 export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   const problems = checkPlan(plan);
+  const hero = settings.protagonist.name.trim().toLowerCase();
+  if (plan.cast.some((c) => c.name.trim().toLowerCase() === hero)) problems.push("the protagonist is in the cast; the cast is everyone else");
   if (problems.length) return problems;
   const { routes, deadEnds } = allRoutes(plan, settings);
   problems.push(...deadEnds);

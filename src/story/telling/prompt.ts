@@ -2,6 +2,7 @@
 // Order inside each prompt: stable instructions in system, then the story's voice sheet and world material,
 // then what changes per chapter, so most of it can be cached (PLAN.md, "Protect the cache").
 import type { Brief, Narration } from "@/src/story/brief";
+import { asData } from "@/src/story/untrusted";
 import type { StockHit } from "./stock-phrases";
 
 export interface ChapterContext {
@@ -69,8 +70,7 @@ Revise the chapter:
 
 Output only the revised chapter: paragraphs separated by a blank line, with no notes or commentary.`;
 
-/** Book text and model output are untrusted: they cannot open or close a tag in the prompt. */
-const data = (text: string) => text.replace(/</g, "‹").replace(/>/g, "›");
+const data = asData;
 
 const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join("\n") : "- (none)");
 

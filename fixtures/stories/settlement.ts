@@ -181,7 +181,7 @@ export const PLAN: StoryPlan = {
       risk: "If he is the thief, you will have warned him.",
       accuses: null,
       requires: { clues: [], flags: [] },
-      effects: { clues: ["lisle-key"], flags: ["lisle-warned"], danger: 0 },
+      effects: { clues: ["lisle-key"], flags: [], danger: 0 },
       outcome: "Lisle receives Hester kindly and a little too smoothly, and mentions as if it were nothing that he keeps a key to Hurd's side door.",
       place: "Farrant and Royce, Lincoln's Inn Fields, in the afternoon",
       present: [],

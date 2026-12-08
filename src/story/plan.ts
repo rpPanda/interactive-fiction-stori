@@ -153,6 +153,12 @@ export function checkPlan(plan: StoryPlan): string[] {
   if (!accusations.some((a) => a.accuses !== plan.secrets.culprit)) problems.push("no action makes a wrong accusation");
   if (!plan.actions.some((a) => a.after === 2 && a.accuses === null)) problems.push("after chapter 2 there must be a way not to accuse anyone");
 
+  for (const a of plan.actions.filter((x) => x.after === 2 && x.effects.clues.length)) {
+    problems.push(`action "${a.key}": clues found after chapter 2 come too late to count`);
+  }
+  const required = new Set(plan.actions.flatMap((a) => a.requires.flags));
+  for (const f of new Set(plan.actions.flatMap((a) => a.effects.flags))) if (!required.has(f)) problems.push(`flag "${f}" is set but nothing requires it`);
+
   const proof = plan.clues.filter((c) => c.pointsTo !== "false-suspect").length;
   if (proof < plan.proofNeeded) problems.push(`proofNeeded is ${plan.proofNeeded} but only ${proof} clues point at the truth`);
   const found = new Set(plan.actions.flatMap((a) => a.effects.clues));

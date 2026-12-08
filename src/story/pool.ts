@@ -7,6 +7,7 @@ import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
 import type { Settings } from "./state";
+import { createStoryIn } from "./store";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
@@ -14,11 +15,12 @@ export const PROTAGONIST = "{{protagonist}}";
 
 const AHEAD: Settings = { protagonist: { name: PROTAGONIST, about: "" }, tone: "tense", person: "third" };
 
-/** Puts the reader's name in place of the placeholder, everywhere in the plan. */
-export function personalise(plan: StoryPlan, name: string): StoryPlan {
+/** Puts the reader's name in place of the placeholder, everywhere in the plan. Null if the result does not fit the schema. */
+export function personalise(plan: unknown, name: string): StoryPlan | null {
   const swap = (v: unknown): unknown =>
     typeof v === "string" ? v.split(PROTAGONIST).join(name) : Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v;
-  return StoryPlan.parse(swap(plan));
+  const parsed = StoryPlan.safeParse(swap(plan));
+  return parsed.success ? parsed.data : null;
 }
 
 export async function freePlans(db: Db, worldId: string): Promise<number> {
@@ -40,41 +42,48 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
   return true;
 }
 
-/** Tops the pool up to `target` free plans, one plan at a time. */
-export async function fillPool(db: Db, worldId: string, target: number): Promise<number> {
+/** Tops the pool up to `target` free plans, one plan at a time, at most target × 2 attempts. */
+export async function fillPool(db: Db, worldId: string, target: number, allowed: () => Promise<boolean> = async () => true): Promise<number> {
   let made = 0;
-  for (let tries = 0; (await freePlans(db, worldId)) < target && tries < target * 2; tries++) {
+  for (let tries = 0; (await freePlans(db, worldId)) < target && tries < target * 2 && (await allowed()); tries++) {
     if (await planAhead(db, worldId)) made++;
   }
   return made;
 }
 
+export type Started = { storyId: string; fresh: boolean } | null;
+
 /**
- * Takes the oldest free plan that still passes its checks for this reader, or null when none is free. A plan that
- * fails for this reader's name (for instance, a cast member already has it) is left for another reader.
+ * Starts a story for a reader on a free plan, all in one transaction: the plan is claimed, the story created and the
+ * two linked, or nothing happens. The same begin key always gives the same story. Null when no free plan fits.
  */
-export async function takePlan(db: Db, worldId: string, settings: Settings): Promise<{ id: string; plan: StoryPlan } | null> {
+export async function startFromPool(db: Db, worldId: string, settings: Settings, beginKey: string): Promise<Started> {
   return db.transaction().execute(async (trx) => {
-    const free = await trx
-      .selectFrom("story_plan_pool")
-      .select(["id", "plan"])
-      .where("world_id", "=", worldId)
-      .where("taken_at", "is", null)
-      .orderBy("created_at")
-      .forUpdate()
-      .skipLocked()
-      .limit(5)
-      .execute();
-    for (const row of free) {
-      const plan = personalise(StoryPlan.parse(row.plan), settings.protagonist.name);
-      if (validatePlan(plan, settings).length) continue;
-      await trx.updateTable("story_plan_pool").set({ taken_at: sql`now()` }).where("id", "=", row.id).execute();
-      return { id: row.id, plan };
+    const before = await trx.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
+    if (before?.story_id) return { storyId: before.story_id, fresh: false };
+    const tried: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      // One candidate at a time, so other readers can take the rest meanwhile.
+      const row = await trx
+        .selectFrom("story_plan_pool")
+        .select(["id", "plan"])
+        .where("world_id", "=", worldId)
+        .where("taken_at", "is", null)
+        .$if(tried.length > 0, (q) => q.where("id", "not in", tried))
+        .orderBy("created_at")
+        .forUpdate()
+        .skipLocked()
+        .limit(1)
+        .executeTakeFirst();
+      if (!row) return null;
+      tried.push(row.id);
+      const plan = personalise(row.plan, settings.protagonist.name);
+      // A plan that does not fit this reader (a cast member already has their name) is left for another reader.
+      if (!plan || validatePlan(plan, settings).length) continue;
+      const storyId = await createStoryIn(trx, worldId, { kind: "story.start", plan, settings }, "reader");
+      await trx.updateTable("story_plan_pool").set({ taken_at: sql`now()`, story_id: storyId, begin_key: beginKey }).where("id", "=", row.id).execute();
+      return { storyId, fresh: true };
     }
     return null;
   });
-}
-
-export async function linkPlan(db: Db, poolId: string, storyId: string) {
-  await db.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", poolId).execute();
 }

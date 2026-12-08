@@ -5,20 +5,22 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { getTitle, TONES } from "@/lib/catalogue";
-import { StoryOperationRejected } from "@/src/story/state";
-import { begin, choose, needsWriting, read, refillPool, writeOn } from "@/src/story/service";
+import { ABOUT_MAX, StoryOperationRejected } from "@/src/story/state";
+import { begin, choose, needsWriting, read, refillPool, retryFailed, writeOn } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
 
 const StoryId = z.uuid();
 
 const BeginInput = z.object({
   slug: z.string().max(100),
+  /** One per edition, made by the reader's browser: beginning again with it gives the same story. */
+  beginKey: z.uuid(),
   name: z.string().trim().min(1).max(80),
-  about: z.string().trim().max(300),
+  about: z.string().trim().max(ABOUT_MAX),
   tone: z.enum(TONES as [string, ...string[]]),
 });
 
-export type BeginResult = { storyId: string } | { waiting: true } | { error: string };
+export type BeginResult = { storyId: string } | { waiting: true } | { busy: true } | { error: string };
 
 /** Starts the reader's story on a plan made ahead. While no plan is ready, says so and starts one being made. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
@@ -26,11 +28,13 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
   const live = getTitle(parsed.data.slug)?.live;
   if (!live) return { error: "This title is not written live." };
-  const { name, about, tone } = parsed.data;
-  const begun = await begin(live.world, { protagonist: { name, about }, tone, person: "third" });
+  const { name, about, tone, beginKey } = parsed.data;
+  const begun = await begin(live.world, { protagonist: { name, about }, tone, person: "third" }, beginKey);
   if (!begun.ok) {
-    if (begun.worldId) after(() => refillPool(begun.worldId!));
-    return begun.reason === "no-plan" ? { waiting: true } : { error: "This world is not built yet." };
+    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!));
+    if (begun.reason === "no-plan") return { waiting: true };
+    if (begun.reason === "busy") return { busy: true };
+    return { error: "This world is not built yet." };
   }
   after(async () => {
     await writeOn(begun.storyId);
@@ -61,4 +65,12 @@ export async function chooseLive(storyId: string, action: string): Promise<Choos
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };
     throw e;
   }
+}
+
+/** Writes a failed chapter again, after what was already written. False when the story may not retry now. */
+export async function retryLiveChapter(storyId: string): Promise<boolean> {
+  if (!StoryId.safeParse(storyId).success) return false;
+  const cleared = await retryFailed(storyId);
+  if (cleared) after(() => writeOn(storyId));
+  return cleared;
 }

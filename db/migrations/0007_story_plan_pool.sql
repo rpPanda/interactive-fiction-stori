@@ -7,7 +7,9 @@ create table story_plan_pool (
   plan jsonb not null,
   created_at timestamptz not null default now(),
   taken_at timestamptz,
-  story_id uuid references story (id)
+  story_id uuid references story (id),
+  -- The reader's browser sends one key per edition, so beginning twice (two tabs, a retry) gives the same story.
+  begin_key text unique
 );
 
 create index story_plan_pool_free_idx on story_plan_pool (world_id, created_at) where taken_at is null;

@@ -5,9 +5,12 @@ import { StoryPlan, type Action, type EndingKind } from "./plan";
 
 export const STORY_OPERATION_SCHEMA_VERSION = 1;
 
+/** Room for the reader's background, want and flaw together, as the edition's cast page allows them. */
+export const ABOUT_MAX = 400;
+
 /** Story settings from the reader (plan/story-creator.md, "Story settings"). S1 asks only these. */
 export const Settings = z.object({
-  protagonist: z.object({ name: z.string().trim().min(1).max(80), about: z.string().trim().max(300) }),
+  protagonist: z.object({ name: z.string().trim().min(1).max(80), about: z.string().trim().max(ABOUT_MAX) }),
   tone: z.string().trim().min(1).max(60),
   person: z.enum(["second", "third"]),
 });

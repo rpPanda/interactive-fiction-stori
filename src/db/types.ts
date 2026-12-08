@@ -204,6 +204,7 @@ export interface StoryOperation {
 }
 
 export interface StoryPlanPool {
+  begin_key: string | null;
   created_at: Generated<Timestamp>;
   id: string;
   plan: Json;

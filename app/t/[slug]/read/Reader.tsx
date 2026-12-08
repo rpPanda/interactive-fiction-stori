@@ -24,7 +24,7 @@ import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
 import { compile, passageEnds, type ChapterView, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
-import { beginLiveStory, chooseLive, readLiveStory } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal } from "./Journal";
 import styles from "./read.module.css";
 
@@ -171,7 +171,9 @@ function Book({
   // tab's turn simply drops it, and the reader presses Continue again.
   const [asked, setAsked] = useState<{ path: string; from: number } | null>(null);
   // A live title: the engine's story, read from the server, and what to say while it is being begun.
-  const [liveView, setLiveView] = useState<ReaderStory | null>(null);
+  // Kept with the story it belongs to, so a new edition's story never shows the last one's pages.
+  const [liveRead, setLiveRead] = useState<{ storyId: string; view: ReaderStory } | null>(null);
+  const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const beginning = useRef(false);
   const [note, setNote] = useState<Note | null>(() => {
@@ -196,6 +198,7 @@ function Book({
   const persist = !sample && !preview;
   const isLive = Boolean(t.live) && persist;
   const storyId = isLive ? edition?.storyId : undefined;
+  const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
   const ready = edition !== undefined;
   const name = edition?.name ?? t.suggestion.name;
   const number = edition?.number;
@@ -260,53 +263,73 @@ function Book({
   }, [persist, edition?.name, edition?.set, t.slug]);
 
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
+  // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
+  const beginKey = isLive ? edition?.beginKey : undefined;
   useEffect(() => {
-    if (!isLive || !ready || !edition?.set || storyId || beginning.current) return;
+    if (!isLive || !ready || !edition?.set || storyId) return;
+    if (!beginKey) {
+      saveEdition(t.slug, { beginKey: crypto.randomUUID() });
+      return;
+    }
+    if (beginning.current) return;
     beginning.current = true;
     let retry = 0;
+    let gone = false;
     const about = [edition.background, edition.want && `wants ${edition.want}`, edition.flaw].filter(Boolean).join("; ");
+    const terms = { slug: t.slug, beginKey, name: edition.name ?? t.suggestion.name, about, tone: edition.tone ?? t.defaults.tone };
     const attempt = async () => {
-      const result = await beginLiveStory({ slug: t.slug, name: edition.name ?? t.suggestion.name, about, tone: edition.tone ?? t.defaults.tone }).catch(
-        () => ({ error: "The story could not be begun. Try again in a moment." }),
-      );
+      const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
+      if (gone) return;
+      // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
+      if (readEdition(t.slug)?.beginKey !== beginKey) return;
       if ("storyId" in result) {
         saveEdition(t.slug, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
-      } else if ("waiting" in result) {
-        setLiveNote("Your story is being planned. This takes a few minutes the first time; the page will carry on by itself.");
+      } else if ("waiting" in result || "busy" in result) {
+        setLiveNote(
+          "waiting" in result
+            ? "Your story is being planned. This takes a few minutes the first time; the page will carry on by itself."
+            : "The press is busy just now. The page will try again in a minute.",
+        );
         retry = window.setTimeout(attempt, PLAN_RETRY);
       } else {
         setLiveNote(result.error);
-        beginning.current = false;
       }
     };
     void attempt();
-    return () => window.clearTimeout(retry);
-  }, [isLive, ready, edition, storyId, t.slug, t.suggestion.name, t.defaults.tone]);
+    return () => {
+      gone = true;
+      beginning.current = false;
+      window.clearTimeout(retry);
+    };
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.suggestion.name, t.defaults.tone]);
 
-  // A live story is read again while its current chapter is being set or its choices are still to come.
+  // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
+  // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
   const liveCurrent = liveView?.chapters.at(-1);
   const liveSettled = Boolean(liveView && liveCurrent?.complete && (liveView.ending || liveCurrent.choices.length || liveCurrent.chosen));
+  const storedMade = stored.made.join(">");
   useEffect(() => {
-    if (!storyId || liveSettled) return;
+    if (!storyId || liveView?.ending) return;
     let stop = false;
     const tick = async () => {
       const next = await readLiveStory(storyId).catch(() => null);
-      if (!stop && next) setLiveView(next);
+      if (!stop && next) setLiveRead({ storyId, view: next });
     };
     void tick();
-    const every = window.setInterval(tick, LIVE_POLL);
+    const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
     return () => {
       stop = true;
       window.clearInterval(every);
     };
-  }, [storyId, liveSettled]);
+  }, [storyId, liveSettled, liveView?.ending, storedMade, refresh]);
 
-  // The kept place follows the engine's choices: if another tab chose, this edition starts that chapter afresh.
+  // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
+  // When the store is ahead (another tab chose), the effect above reads the story again instead.
   useEffect(() => {
-    if (!isLive || !liveView || sameMade) return;
+    if (!isLive || !liveView || sameMade || liveMade.length <= stored.made.length) return;
     saveEdition(t.slug, { made: liveMade, beat: 0, chapter: liveMade.length + 1 });
-  }, [isLive, liveView, sameMade, liveMade, t.slug]);
+  }, [isLive, liveView, sameMade, liveMade, stored.made.length, t.slug]);
 
   // The opening's flood settles into the world's own ground.
   useEffect(() => {
@@ -436,6 +459,8 @@ function Book({
     if (!ready || landedRef.current) return;
     // Mid-turn, wait for the clock, so the paragraphs already set are on the page to land on.
     if (persist && turnAt !== undefined && !now && !unavailable) return;
+    // A live story lands once its pages have come from the engine.
+    if (isLive && storyId && !liveView) return;
     landedRef.current = true;
     if (sample === "resume" || sample === "elsewhere") {
       keptRef.current?.scrollIntoView({ block: "center" });
@@ -463,14 +488,17 @@ function Book({
     if (!storyId || !current) return;
     setLive(true);
     followFocusRef.current = false;
-    const result = await chooseLive(storyId, id);
+    const result = await chooseLive(storyId, id).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
     if ("error" in result) {
+      // Perhaps another tab chose first: say so beside the choices, and read the story again.
       setLiveNote(result.error);
+      setRefresh((n) => n + 1);
       return;
     }
+    setLiveNote(null);
     const chosen = result.story.chapters[ci]?.chosen;
     const made = [...progress.made.slice(0, ci), id];
-    setLiveView(result.story);
+    setLiveRead({ storyId, view: result.story });
     saveEdition(t.slug, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
     setAsked(null);
     if (chosen) setNote({ chapter: made.length, text: chosen.changed, leaving: false });
@@ -675,9 +703,26 @@ function Book({
             <p className={styles.waiting}>
               This chapter can’t be set right now. Everything you have read stays here, and your place is kept.
             </p>
-            <Link href={`/t/${t.slug}/read?state=turn`} className={styles.textControl}>
-              Try again
-            </Link>
+            {isLive ? (
+              <>
+                {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
+                <button
+                  type="button"
+                  className={styles.textControl}
+                  onClick={async () => {
+                    const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
+                    setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
+                    setRefresh((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <Link href={`/t/${t.slug}/read?state=turn`} className={styles.textControl}>
+                Try again
+              </Link>
+            )}
           </div>
         ) : null}
 
@@ -699,6 +744,11 @@ function Book({
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
             <legend className={styles.choicesLegend}>{fill("What does {first} do?", name)}</legend>
+            {isLive && liveNote ? (
+              <p className={styles.waiting} role="status">
+                {liveNote}
+              </p>
+            ) : null}
             <ol>
               {ch.choices.map((c, k) => (
                 <li key={c.id}>

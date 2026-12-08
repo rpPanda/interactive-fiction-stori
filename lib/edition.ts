@@ -21,6 +21,7 @@ export type Edition = {
   turnAt?: number; // when the current chapter began to be written (ms since 1970); cleared once set
   arrivedAt?: number; // when the current chapter reached the reader; the next is written ahead from then
   storyId?: string; // a live title's story in the engine; a new edition starts a new one
+  beginKey?: string; // sent when beginning a live story, so beginning twice gives the same story
   ended?: "won" | "lost"; // the book is finished and passed for press
   endedOn?: string; // ISO date the book was finished
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]

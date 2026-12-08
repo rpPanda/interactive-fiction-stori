@@ -110,6 +110,16 @@ function people(state: StoryState): string[] {
   return [state.settings!.protagonist.name, ...state.plan!.cast.map((c) => c.name)];
 }
 
+const TITLES = new Set(["mr", "mrs", "miss", "dr", "the", "sir", "lady", "lord", "inspector", "of"]);
+
+/** Whether a passage names the subject, by any distinctive word of its name. */
+const mentions = (passage: string, subject: string) =>
+  subject
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}'’-]/gu, ""))
+    .filter((w) => w.length >= 3 && !TITLES.has(w.toLowerCase()))
+    .some((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[-'’]/g, "\\$&")}([^\\p{L}]|$)`, "iu").test(passage));
+
 /**
  * Code's checks on a proposed fact: the chapter's words for it are really there, the subject is someone the story or
  * the chapter names, citations are real, a belief is whole, and (before the end) it does not carry a fixed secret.
@@ -123,11 +133,18 @@ export function acceptFact(
   secret: (text: string) => boolean = () => false,
 ): Fact | null {
   const quote = proposed.quote.trim();
-  if (quote.length < 8 || !chapter.includes(quote)) return null;
-  if (secret(proposed.text)) return null;
   const subject = proposed.subject.trim();
+  if (quote.length < 8 || !proposed.text.trim()) return null;
   const named = names.some((n) => n === subject || n.split(" ").at(-1) === subject) || chapter.includes(subject);
-  if (!named || !proposed.text.trim()) return null;
+  if (!named) return null;
+  // The quoted words must be in the chapter, and near the subject: in its paragraph or the one before, unless the
+  // fact is about the protagonist, whom every paragraph follows.
+  const paragraphs = chapter.split(/\n\n+/);
+  const at = paragraphs.findIndex((p) => p.includes(quote));
+  if (at < 0) return null;
+  const near = paragraphs.slice(Math.max(0, at - 1), at + 1).join("\n");
+  if (subject !== names[0] && !mentions(near, subject)) return null;
+  if (secret([subject, proposed.holder ?? "", proposed.text].join(" "))) return null;
   const cites = proposed.cites.filter((c) => known.has(c));
   if (proposed.kind === "belief" && (!proposed.holder?.trim() || !cites.length)) return null;
   const parsed = {
@@ -178,14 +195,17 @@ async function append(db: Db, storyId: string, ops: StoryOperationBody[]): Promi
   }
 }
 
-/** Holds a chapter's memory work for this process, across a pooled connection, so two workers never both pay for it. */
-async function claimed<T>(db: Db, storyId: string, number: number, work: () => Promise<T>): Promise<T | null> {
+/**
+ * Holds a chapter's memory work under a session advisory lock, so two workers never both pay for it. The work gets
+ * the locked connection and runs every query on it, so holding the lock never waits on a second pooled connection.
+ */
+async function claimed<T>(db: Db, storyId: string, number: number, work: (conn: Db) => Promise<T>): Promise<T | null> {
   return db.connection().execute(async (conn) => {
     const key = `edition-of-one:memory:${storyId}:${number}`;
     const got = await sql<{ ok: boolean }>`select pg_try_advisory_lock(hashtext(${key})) as ok`.execute(conn);
     if (!got.rows[0]?.ok) return null;
     try {
-      return await work();
+      return await work(conn);
     } finally {
       await sql`select pg_advisory_unlock(hashtext(${key}))`.execute(conn);
     }
@@ -205,7 +225,7 @@ export interface Remembered {
  * and done says whether both steps are now in the log.
  */
 export async function remember(db: Db, storyId: string, number: number, chapter: string): Promise<Remembered> {
-  const result = await claimed(db, storyId, number, () => rememberHeld(db, storyId, number, chapter));
+  const result = await claimed(db, storyId, number, (conn) => rememberHeld(conn, storyId, number, chapter));
   if (result) return result;
   const state = await loadStory(db, storyId);
   return { done: Boolean(state.findings[number]) && state.recorded.includes(number), findings: state.findings[number] ?? [], facts: [] };

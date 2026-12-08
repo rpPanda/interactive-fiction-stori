@@ -154,10 +154,11 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
 
   try {
     // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
-    const recalled = await Promise.race([
-      recall(db, k.storyId, state, briefText(brief), { unit: `story/${k.storyId}/recall/${k.number}` }).catch(() => []),
-      new Promise<[]>((resolve) => setTimeout(() => resolve([]), RECALL_MS)),
-    ]);
+    // Cancelled, not abandoned, at the deadline: no embedding request outlives this writer's reservation.
+    const recalled = await recall(db, k.storyId, state, briefText(brief), {
+      unit: `story/${k.storyId}/recall/${k.number}`,
+      signal: AbortSignal.timeout(RECALL_MS),
+    }).catch(() => []);
     if (!held) return;
     const ctx = { ...chapterContext(state, brief, world, passages, soFar), memory: recalled.map(factLine) };
     let error = "not attempted";

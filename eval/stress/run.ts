@@ -10,7 +10,7 @@ import { factLine, recall } from "@/src/story/memory/recall";
 import { findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
-import { currentFacts, type Finding } from "@/src/story/state";
+import { currentFacts, type Finding, type StoryState } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
@@ -130,6 +130,16 @@ const plantPrompt: PromptModule<{ fact: string }, z.infer<typeof PlantOutput>> =
   render: ({ fact }) => `<fact>\n${fact}\n</fact>\n\nWrite the contradicting sentence.`,
 };
 
+/** The story as it stood when a chapter was checked: only facts recorded before it, as they then were. */
+export function ledgerBefore(state: StoryState, chapter: number): StoryState {
+  const facts = Object.fromEntries(
+    Object.entries(state.facts)
+      .filter(([, f]) => f.chapter < chapter)
+      .map(([id, f]) => [id, { ...f, retiredIn: f.retiredIn !== null && f.retiredIn < chapter ? f.retiredIn : null }]),
+  );
+  return { ...state, chapter, facts };
+}
+
 /**
  * Plants contradictions on purpose: for `count` established facts, one contradicting sentence is inserted into a
  * later chapter's text, and the checker runs on it. Nothing is recorded. Returns how many it found.
@@ -137,7 +147,7 @@ const plantPrompt: PromptModule<{ fact: string }, z.infer<typeof PlantOutput>> =
 export async function plantAndCheck(db: Db, storyId: string, count: number): Promise<{ planted: number; found: number; misses: string[] }> {
   const state = await loadStory(db, storyId);
   const facts = currentFacts(state)
-    .filter((f) => f.importance >= 2 && f.kind !== "belief")
+    .filter((f) => f.importance >= 2 && f.kind !== "belief" && f.chapter < state.chapter)
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   const picks = Array.from({ length: Math.min(count, facts.length) }, (_, i) => facts[Math.floor((i * facts.length) / count)]);
   const chapters = await db.selectFrom("story_chapter").select(["number", "paragraphs"]).where("story_id", "=", storyId).where("branch", "=", "stress").orderBy("number").execute();
@@ -150,14 +160,22 @@ export async function plantAndCheck(db: Db, storyId: string, count: number): Pro
     });
     if (!plant.ok) continue;
     const later = chapters.filter((c) => c.number > fact.chapter);
-    const host = later[i % Math.max(1, later.length)] ?? chapters.at(-1)!;
+    const host = later[i % later.length];
     const paragraphs = [...(host.paragraphs as string[])];
     paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.output.sentence);
-    const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), unit);
-    // Found only if the checker quotes the planted sentence. It may cite a different fact than the one planted against
-    // when the ledger holds the same detail twice (a week's rent recorded in chapter 1 and again in chapter 2).
+    // Checked as the host chapter was: against the ledger as it stood before it.
+    const before = ledgerBefore(state, host.number);
+    const findings = await findContradictions(db, storyId, before, paragraphs.join("\n\n"), unit);
+    // Found only if the checker quotes the planted sentence and cites the planted fact, or an earlier fact about the
+    // same subject: the ledger can hold one detail twice (a week's rent recorded in chapter 1 and again in chapter 2).
     const sentence = plant.output.sentence.trim();
-    if (findings?.some((f) => f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)))) found++;
+    const hit = findings?.some(
+      (f) =>
+        f.quote.length >= 20 &&
+        (sentence.includes(f.quote) || f.quote.includes(sentence)) &&
+        (f.factId === fact.id || before.facts[f.factId]?.subject === fact.subject),
+    );
+    if (hit) found++;
     else misses.push(`${fact.id} ${factLine(fact)} :: ${plant.output.sentence}`);
   }
   return { planted: picks.length, found, misses };

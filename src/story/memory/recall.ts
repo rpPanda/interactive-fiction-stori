@@ -3,7 +3,7 @@
 // recency. The weights are tuning knobs; they start by favouring importance and relevance over recency.
 import type { Db } from "@/src/db";
 import { currentFacts, type Fact, type StoryState } from "@/src/story/state";
-import { EMBED_LIMITS, embedTexts, nearestFacts, storeFactEmbeddings } from "./embed";
+import { cutToBytes, EMBED_LIMITS, embedTexts, nearestFacts, storeFactEmbeddings } from "./embed";
 
 export const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 export const RECALL_LIMIT = 15;
@@ -14,14 +14,20 @@ export type RecalledFact = Fact & { chapter: number; score: number };
 export const factLine = (f: Fact) => (f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
 
 /** Embeds any current facts that have no embedding yet. */
-export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit: string) {
+export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit: string, signal?: AbortSignal) {
   const have = new Set(
     (await db.selectFrom("story_fact_embedding").select("fact_id").where("story_id", "=", storyId).execute()).map((r) => r.fact_id),
   );
   // One request per chapter at most: facts are recorded at most MAX_NEW_FACTS a chapter, so any backlog is small,
   // and what does not fit now is embedded on the next call.
-  const missing = facts.filter((f) => !have.has(f.id)).slice(0, EMBED_LIMITS.texts);
-  const vectors = await embedTexts(db, missing.map(factLine), unit);
+  const missing: Fact[] = [];
+  let bytes = 0;
+  for (const f of facts.filter((x) => !have.has(x.id))) {
+    bytes += Buffer.byteLength(cutToBytes(factLine(f), EMBED_LIMITS.textBytes), "utf8");
+    if (missing.length === EMBED_LIMITS.texts || bytes > EMBED_LIMITS.requestBytes) break;
+    missing.push(f);
+  }
+  const vectors = await embedTexts(db, missing.map(factLine), unit, signal);
   if (vectors) await storeFactEmbeddings(db, storyId, missing.map((f, i) => ({ factId: f.id, embedding: vectors[i] })));
 }
 
@@ -34,12 +40,14 @@ export async function recall(
   storyId: string,
   state: StoryState,
   text: string,
-  { limit = RECALL_LIMIT, known = true, unit }: { limit?: number; known?: boolean; unit: string },
+  { limit = RECALL_LIMIT, known = true, unit, signal }: { limit?: number; known?: boolean; unit: string; signal?: AbortSignal },
 ): Promise<RecalledFact[]> {
   const candidates = currentFacts(state).filter((f) => !known || f.knownToProtagonist);
   if (!candidates.length) return [];
-  await embedMissing(db, storyId, candidates, unit);
-  const [query] = (await embedTexts(db, [text.slice(0, 20_000)], unit)) ?? [];
+  await embedMissing(db, storyId, candidates, unit, signal);
+  signal?.throwIfAborted();
+  const [query] = (await embedTexts(db, [text], unit, signal)) ?? [];
+  signal?.throwIfAborted();
   const similarity = new Map<string, number>();
   if (query) for (const r of await nearestFacts(db, storyId, query, Object.keys(state.facts).length)) similarity.set(r.fact_id, Number(r.similarity));
   const now = Math.max(state.chapter, ...candidates.map((f) => f.chapter));

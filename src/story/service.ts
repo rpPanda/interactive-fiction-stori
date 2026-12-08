@@ -16,7 +16,7 @@ import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
 import { loadStory } from "./store";
-import type { Settings } from "./state";
+import type { Settings, StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
 const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
@@ -199,10 +199,34 @@ export async function needsWriting(storyId: string): Promise<boolean> {
   const have = new Map(rows.map((r) => [`${r.number}/${r.branch}`, r]));
   // A chapter that is not the last needs its offer: a failed preparation after a choice leaves it to be made again.
   if (!state.ending && !state.offered[state.chapter]) return true;
-  return wanted.some((k) => {
+  const unwritten = wanted.some((k) => {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
   });
+  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId));
+}
+
+/** Failed memory calls a story may make in a day before its unremembered chapters are left for a person. */
+const MEMORY_FAILURES_PER_DAY = 6;
+
+/**
+ * True when a chapter the reader has read, or the current one once written, is not yet checked and recorded, and
+ * the story's memory calls have not failed too often today. Polling then retries it, at the polling interval.
+ */
+async function needsRemembering(db: Db, state: StoryState, currentWritten: boolean, storyId: string): Promise<boolean> {
+  const last = currentWritten ? state.chapter : state.chapter - 1;
+  let pending = false;
+  for (let n = 1; n <= last && !pending; n++) pending = !state.recorded.includes(n) || !state.findings[n];
+  if (!pending) return false;
+  const failures = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("stage", "=", "story-memory")
+    .where("unit", "like", `story/${storyId}/%`)
+    .where("error", "is not", null)
+    .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
+    .executeTakeFirstOrThrow();
+  return Number(failures.n) < MEMORY_FAILURES_PER_DAY;
 }
 
 const MAX_RETRIES_PER_DAY = 3;

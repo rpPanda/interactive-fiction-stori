@@ -62,6 +62,9 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFact({ ...proposed, subject: "Lady Vane" }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, kind: "belief", holder: "Hester Dunn", cites: ["f99"] }, "f2", new Set(["f1"]), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, quote: "Hurd burned the day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    const apart = `${chapter}\n\nRain.\n\nIt was late, and the shop was shut for the night.`;
+    expect(acceptFact({ ...proposed, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).toBeNull();
+    expect(acceptFact({ ...proposed, subject: SETTINGS.protagonist.name, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).not.toBeNull();
     expect(acceptFact(proposed, "f2", new Set(), names, chapter, (t) => t.includes("day-book"))).toBeNull();
   });
 

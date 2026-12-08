@@ -11,6 +11,8 @@ import { startTelemetry } from "@/src/telemetry";
 const SCRIPT_FILE = "eval/stress/script.json";
 /** Planted contradictions the checker must find. */
 const PLANT_FIND_RATE = 0.8;
+const GATE_PLANTS = 10;
+const GATE_CHAPTERS = 100;
 
 async function main() {
   const { values } = parseArgs({
@@ -46,8 +48,11 @@ async function main() {
     const planted = plant > 0 ? await plantAndCheck(db, run.storyId, plant) : null;
     // The gate (plan, S2): every chapter written, checked and recorded with nothing the checker still finds, and the
     // checker shown to catch most contradictions planted on purpose.
-    const pass = complete === chapters && found.length === 0 && (!planted || (planted.planted === plant && planted.found >= PLANT_FIND_RATE * plant));
+    // Only the full script with the full set of plants can pass; anything shorter is a smoke run.
+    const gate = chapters >= GATE_CHAPTERS && chapters === script.beats.length && plant >= GATE_PLANTS;
+    const pass = gate && complete === chapters && found.length === 0 && planted !== null && planted.planted === plant && planted.found >= PLANT_FIND_RATE * plant;
     const report = {
+      gate,
       pass,
       storyId: run.storyId,
       chapters: run.results.length,
@@ -59,16 +64,17 @@ async function main() {
       costUsd: run.results.reduce((n, r) => n + r.costUsd, 0),
       minutes: Math.round((Date.now() - started) / 60_000),
     };
-    await mkdir("eval/stress/runs", { recursive: true });
-    await writeFile(`eval/stress/runs/${new Date().toISOString().slice(0, 10)}-${run.storyId.slice(0, 8)}.json`, `${JSON.stringify({ ...report, results: run.results }, null, 2)}\n`);
+    // Only gate runs are kept as reports.
+    if (gate) await mkdir("eval/stress/runs", { recursive: true });
+    if (gate) await writeFile(`eval/stress/runs/${new Date().toISOString().slice(0, 10)}-${run.storyId.slice(0, 8)}.json`, `${JSON.stringify({ ...report, results: run.results }, null, 2)}\n`);
     console.log(
-      `\n${pass ? "PASS" : "FAIL"}: ${complete} of ${chapters} chapters remembered, ${report.repaired} contradictions repaired, ${found.length} left, ${report.facts} facts, $${report.costUsd.toFixed(3)}, ${report.minutes} min`,
+      `\n${gate ? (pass ? "PASS" : "FAIL") : "SMOKE RUN, NOT THE GATE"}: ${complete} of ${chapters} chapters remembered, ${report.repaired} contradictions repaired, ${found.length} left, ${report.facts} facts, $${report.costUsd.toFixed(3)}, ${report.minutes} min`,
     );
     if (planted) {
       console.log(`planted ${planted.planted}, checker found ${planted.found}`);
       for (const m of planted.misses) console.log(`  missed: ${m}`);
     }
-    if (!pass) process.exitCode = 1;
+    if (gate && !pass) process.exitCode = 1;
   } finally {
     await db.destroy();
     await stopTelemetry();

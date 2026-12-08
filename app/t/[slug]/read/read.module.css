@@ -450,14 +450,19 @@
   position: relative;
 }
 
-/* While a chapter is being set, the proof margin says so; once set, the margin is empty. */
+/* While a chapter is being set, the proof margin says so; once set, the margin is empty. On a
+   narrow screen the cue sits under the heading, where the turn always shows it. */
 .slug {
-  display: none;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  font-style: italic;
+  line-height: 1.3;
+  color: var(--ink-2);
 }
 
 @media (min-width: 1180px) {
   .slug {
-    display: block;
+    margin-top: 0;
     position: absolute;
     top: 0.35rem;
     right: calc(100% + 2.5rem);
@@ -490,21 +495,6 @@
   margin-top: 1.1em;
   max-width: var(--measure);
   scroll-margin-bottom: 4rem;
-}
-
-.blankCue {
-  display: block;
-  margin-top: 0.5rem;
-  font-size: 0.9375rem;
-  font-style: italic;
-  color: var(--ink-2);
-}
-
-/* On a wide screen the proof margin carries the cue instead. */
-@media (min-width: 1180px) {
-  .blankCue {
-    display: none;
-  }
 }
 
 .blankRule {
@@ -809,7 +799,14 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
   cursor: pointer;
+}
+
+.samples details[open] summary {
+  text-decoration: none;
 }
 
 .samples ul {

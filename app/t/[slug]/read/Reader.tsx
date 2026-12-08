@@ -45,11 +45,13 @@ const SAMPLE_LINKS: { state: SampleState | null; label: string }[] = [
 const ROMAN = ["I", "II", "III", "IV"];
 const KEPT_AT = 5; // the resumed samples stopped after this many paragraphs
 
-// Timing of a chapter being written, after the S1 bench: the fastest writer's median wait
-// for first words, then paragraphs faster than anyone reads them.
-const FIRST_PARAGRAPH = 7000;
-const NEXT_PARAGRAPH = 1800;
-const LONG_WAIT = 12000;
+// Timing of a chapter being written, after the S1 bench for the chosen writer (Terra, high
+// reasoning): first words after a median 50 s, the whole chapter after a median 88 s. The
+// next chapter is written ahead while the reader reads, so most readers never meet this; the
+// long-wait sentence comes after the slowest first words the bench saw.
+const FIRST_PARAGRAPH = 50_000;
+const NEXT_PARAGRAPH = 6_000;
+const LONG_WAIT = 75_000;
 const NOTE_FOR = 6500;
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
@@ -58,7 +60,7 @@ const LONG_WAIT_TEXT =
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
-type Progress = { made: string[]; beat: number; turnAt?: number };
+type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: number };
 type Note = { chapter: number; text: string; leaving: boolean };
 
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -78,8 +80,12 @@ function sampleProgress(state: SampleState | undefined, slug: string): Progress 
  */
 function saveIfCurrent(slug: string, basis: string, patch: Edition) {
   const stored = readEdition(slug);
-  if (`${stored?.number ?? ""}|${readProgress(stored).made.join(">")}` !== basis) return false;
-  saveEdition(slug, patch);
+  const was = readProgress(stored);
+  if (`${stored?.number ?? ""}|${was.made.join(">")}` !== basis) return false;
+  const sameChapter = !patch.made || patch.made.length === was.made.length;
+  const beat = patch.beat !== undefined && sameChapter && !patch.made ? Math.max(patch.beat, was.beat) : patch.beat;
+  // Every write carries the choices, so a record in the old format is migrated on its first.
+  saveEdition(slug, { ...patch, made: patch.made ?? was.made, ...(beat !== undefined ? { beat } : {}) });
   return true;
 }
 
@@ -180,7 +186,9 @@ function Book({
   const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
 
   // The stored edition is the truth, so another tab's progress is never overwritten.
-  const progress: Progress = persist ? { ...readProgress(edition), turnAt: edition?.turnAt } : local;
+  const progress: Progress = persist
+    ? { ...readProgress(edition), turnAt: edition?.turnAt, arrivedAt: edition?.arrivedAt }
+    : local;
   const view: StoryView | null = story ? compile(story, progress.made) : null;
   const ci = view ? view.chapters.length - 1 : 0;
   const current = view?.chapters[ci] ?? null;
@@ -202,11 +210,13 @@ function Book({
   // A reveal is a passage, not a paragraph: real chapters run to a hundred paragraphs, many a
   // line of dialogue, so a quick exchange arrives together. `beat` counts paragraphs asked for.
   const ends = passageEnds(seq, set, current?.paragraphs.length ?? 0, allSet);
+  // The passage holding the place asked for; a place inside a passage not yet closed (a reader
+  // who left whole-chapter reading mid-turn) shows exactly what was already revealed.
   const reached = ends.find((e) => e >= progress.beat);
-  const shown = showAll ? set : (reached ?? ends.at(-1) ?? 0);
-  const waiting = !showAll && reached === undefined; // the reader asked for what is not set yet
+  const shown = showAll ? set : (reached ?? Math.min(progress.beat, set));
+  const waiting = !showAll && progress.beat > set; // the reader asked for what is not set yet
   const blank = !unavailable && !allSet && (showAll || waiting);
-  const passageStart = ends[ends.indexOf(shown) - 1] ?? 0;
+  const passageStart = showAll ? Math.max(0, shown - 1) : (ends.filter((e) => e < shown).at(-1) ?? 0);
   // Continue asks for the next passage even before it is set; the reader then waits at a blank.
   const canContinue =
     Boolean(current) && !showAll && !blank && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
@@ -257,6 +267,13 @@ function Book({
     if (progress.beat < set) saveIfCurrent(t.slug, basis, { beat: set });
   }, [persist, showAll, ready, current, progress.beat, set, t.slug, basis]);
 
+  // The first chapter's arrival starts the writing ahead of its choices.
+  useEffect(() => {
+    if (!persist || !ready || progress.arrivedAt !== undefined || !current) return;
+    const at = Date.now();
+    saveIfCurrent(t.slug, basis, { arrivedAt: at });
+  }, [persist, ready, progress.arrivedAt, current, t.slug, basis]);
+
   // A finished book is passed for press once, and stays finished.
   useEffect(() => {
     if (!persist || !finished || !ending || edition?.ended) return;
@@ -272,7 +289,10 @@ function Book({
     if (turnAt === undefined || unavailable) return;
     const tick = () => {
       const at = Date.now();
-      if (turnAt < 0) return setLocal((p) => ({ ...p, turnAt: at }));
+      // A sample turn opens partway through the write, so its first paragraph lands in a few
+      // seconds, or, for the long wait, just past the point where the sentence appears.
+      if (turnAt < 0)
+        return setLocal((p) => ({ ...p, turnAt: at - (sample === "slow" ? LONG_WAIT + 1000 : FIRST_PARAGRAPH - 4000) }));
       setNow(at);
       if (sample !== "slow" && setBy(at - turnAt, total) >= total) {
         if (persist) saveIfCurrent(t.slug, basis, { turnAt: undefined });
@@ -359,7 +379,10 @@ function Book({
     if (!chosen) return;
     setLive(true);
     followFocusRef.current = false;
-    if (!apply({ made, beat: 1, chapter: made.length + 1, turnAt: at })) return;
+    // The chapter behind each choice is written while the reader reads, from the moment this
+    // chapter arrived; usually it is ready, and only a quick reader meets the wait.
+    if (!apply({ made, beat: 1, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
+    setNow(at);
     setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
@@ -526,11 +549,7 @@ function Book({
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {longWait ? null : (
-              <span className={styles.blankCue} aria-hidden="true">
-                Being set
-              </span>
-            )}
+
             <p className={longWait ? styles.waiting : "visually-hidden"}>{longWait ? LONG_WAIT_TEXT : SETTING_TEXT}</p>
           </div>
         ) : null}
@@ -696,7 +715,7 @@ function Book({
         {note && !note.leaving
           ? fill(note.text, name)
           : finished
-            ? "The end. The bound edition follows."
+            ? `${fresh.length ? fill(fresh.map((x) => x.text).join(" "), name) + " " : ""}The end. The bound edition follows.`
             : blank && !showAll
               ? longWait
                 ? LONG_WAIT_TEXT

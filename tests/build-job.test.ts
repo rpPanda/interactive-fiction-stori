@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APICallError } from "ai";
@@ -12,6 +12,7 @@ import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS, withBudget } from "@/s
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
+import { saveReaderKey } from "@/src/keys/store";
 import { createTestDb } from "./test-db";
 
 // The provider is never reached: generateText answers with a usage that costs what the test says.
@@ -445,6 +446,43 @@ describe("who pays for a build", () => {
 
     expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 5, toCapUsd: 6 })).toMatchObject({ status: "queued" });
     expect(await row(job.id)).toMatchObject({ key_owner: "reader-gone" });
+  });
+
+  it("lets a paused or failed site-paid build go on the key of the reader it was started for, one way only", async () => {
+    vi.stubEnv("KEY_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+    try {
+      const settings = { preset: "balanced" as const, models: { strong: "m-strong", prose: "m-prose", small: "m-small" }, capUsd: null };
+      await saveReaderKey(db, "reader-own", { provider: "anthropic", apiKey: "sk-ant-api03-ABCDEFGHIJKLMNOP-WXYZ", ...settings });
+      await saveReaderKey(db, "reader-other", { provider: "anthropic", apiKey: "sk-ant-api03-ABCDEFGHIJKLMNOP-WXYZ", ...settings });
+      const { job } = await newJob(5);
+      await db.updateTable("build_job").set({ status: "paused", reader_id: "reader-own", error: SITE_NOT_OPEN }).where("id", "=", job.id).execute();
+
+      expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 5, toCapUsd: 6 }, "reader-other")).toMatchObject({ status: "queued" });
+      expect(await row(job.id)).toMatchObject({ key_owner: null });
+      await db.updateTable("build_job").set({ status: "paused" }).where("id", "=", job.id).execute();
+      expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 6, toCapUsd: 7 }, "reader-nokey")).toMatchObject({ status: "queued" });
+      expect(await row(job.id)).toMatchObject({ key_owner: null });
+
+      await db.updateTable("build_job").set({ status: "paused" }).where("id", "=", job.id).execute();
+      expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 7, toCapUsd: 8 }, "reader-own")).toMatchObject({ status: "queued" });
+      expect(await row(job.id)).toMatchObject({ key_owner: "reader-own" });
+
+      // An owner is never changed, by another reader's key or by none, and a failed job is switched the same way.
+      await db.updateTable("build_job").set({ status: "failed" }).where("id", "=", job.id).execute();
+      expect(await tryAgain(db, job.id, "reader-other")).toMatchObject({ status: "queued" });
+      expect(await row(job.id)).toMatchObject({ key_owner: "reader-own" });
+      await db.updateTable("build_job").set({ status: "failed", key_owner: "reader-other", reader_id: "reader-other" }).where("id", "=", job.id).execute();
+      expect(await tryAgain(db, job.id, "reader-own")).toMatchObject({ status: "queued" });
+      expect(await row(job.id)).toMatchObject({ key_owner: "reader-other" });
+
+      const failed = (await newJob(5)).job;
+      await db.updateTable("build_job").set({ status: "failed", reader_id: "reader-own" }).where("id", "=", failed.id).execute();
+      expect(await tryAgain(db, failed.id, "reader-own")).toMatchObject({ status: "queued" });
+      expect(await row(failed.id)).toMatchObject({ key_owner: "reader-own" });
+    } finally {
+      vi.unstubAllEnvs();
+      await db.deleteFrom("reader_key").execute();
+    }
   });
 
   it("pauses a site-paid build that the reader who started it may no longer run on the site's keys, and lets the owner and legacy jobs through", async () => {

@@ -99,10 +99,11 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
     const jobId = z.uuid().parse(form.get("jobId"));
     const intent = z.enum(["carry-on", "stop", "try-again"]).parse(form.get("intent"));
     const db = viewerDb();
+    const readerId = (await whoNow(db)).readerId;
     if (intent === "stop") {
       await stopHere(db, jobId);
     } else if (intent === "try-again") {
-      if (!(await tryAgain(db, jobId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
+      if (!(await tryAgain(db, jobId, readerId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
       after(() => resumeIfIdle(db, jobId));
     } else {
       // The form names the offer the page showed; it applies only if it is still the offer the server would make now.
@@ -114,7 +115,7 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       const offer = carryOnOffer(view.capUsd, view.moreUsd);
       const stale = { error: "This reading has already been answered, or its limit has changed: reload the page." };
       if (!offer || shown !== view.status || Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return stale;
-      if (!(await carryOn(db, jobId, { ...offer, status: shown }))) return stale;
+      if (!(await carryOn(db, jobId, { ...offer, status: shown }, readerId))) return stale;
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

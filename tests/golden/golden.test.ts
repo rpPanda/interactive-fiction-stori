@@ -6,6 +6,8 @@
 // routes is walked, the offer checks memoised by state signature.
 import { describe, expect, it } from "vitest";
 import type { Brief } from "@/src/story/brief";
+import { StoryPlan } from "@/src/story/plan";
+import { StoryPlanV2, toV2 } from "@/src/story/plan-v2";
 import type { Settings } from "@/src/story/state";
 import type { Engine } from "./engine";
 import { newEngine } from "./newEngine";
@@ -137,6 +139,17 @@ describe("the golden test: the engine in src/story against the frozen engine", (
       for (const [k, n] of Object.entries(tally.endings)) totals.endings[k] = (totals.endings[k] ?? 0) + n;
     });
   }
+
+  it("converts every plan to version 3 and back without losing a word of it", () => {
+    for (const { name, plan } of GOLDEN_PLANS) {
+      const v3 = StoryPlan.parse(plan);
+      expect(v3.genre, name).toEqual({ id: "mystery", version: 1 });
+      expect(v3.threads, name).toHaveLength(1);
+      expect(toV2(v3), name).toEqual(StoryPlanV2.parse(plan));
+      // A version-3 plan reads as itself.
+      expect(StoryPlan.parse(JSON.parse(JSON.stringify(v3))), name).toEqual(v3);
+    }
+  });
 
   it("covered every tone of ending, and a good many routes", () => {
     console.log(per.join("\n"));

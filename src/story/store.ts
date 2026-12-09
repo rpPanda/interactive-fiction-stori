@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { pinFor } from "@/src/world/snapshot";
+import { StoryPlan } from "./plan";
 import {
   applyStory,
   replayStory,
@@ -97,7 +98,8 @@ async function appendInTransaction(
         id: op.id,
         kind: op.body.kind,
         schema_version: STORY_OPERATION_SCHEMA_VERSION,
-        payload: JSON.stringify(op.body),
+        // A plan stored under version 2 (a pool row, a caller's own) is stored as version 3 for a new story; logs already stored are never touched.
+        payload: JSON.stringify(op.body.kind === "story.start" ? { ...op.body, plan: StoryPlan.parse(op.body.plan) } : op.body),
         actor: op.actor,
       })
       .execute();

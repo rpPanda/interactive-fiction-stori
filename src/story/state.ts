@@ -3,7 +3,7 @@ import { z } from "zod";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { validatePlan } from "./headless";
-import { consequence, genreOf, isProof, kindOf, lastChoice, namedBy, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
+import { consequence, genreOf, isProof, lastChoice, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
 import { evaluate, readsOf, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";

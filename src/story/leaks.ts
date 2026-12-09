@@ -92,7 +92,7 @@ ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b))}\n</br
 
 Check every brief, the cast sheets, the actions and the cover.`;
 
-const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
+export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
   version: 7,
   system: SYSTEM,
@@ -102,7 +102,7 @@ const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
 };
 
 /** The same check for a story of many chapters. */
-const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
+export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;

@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { getPack, type LoadedPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
-import { Key, Rule, readsOf, threadsRead } from "./rules";
+import { Rule, readsOf, threadsRead } from "./rules";
 import { StandingEffect } from "./stages";
 import {
   ACTION_KINDS,
@@ -53,9 +53,6 @@ export type { EndingKind, TellingMode } from "./plan-parts";
 /** The pack a plan was made in, so the story replays under the same rules. */
 export const PackRef = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), version: z.number().int().min(1) });
 export type PackRef = z.infer<typeof PackRef>;
-
-/** The genre a plan names: a mystery for every plan made before plans named one. */
-export const MYSTERY_REF: PackRef = { id: "mystery", version: 1 };
 
 /** A cast member, and the role the genre gave them (one of the pack's role keys), or null for someone with no part in the genre's shape. */
 export const CastMember = CastMemberBase.extend({ role: key.nullable().default(null) });
@@ -176,10 +173,6 @@ export const StoryPlanV3 = z.object({
 /** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */
 export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform(fromV2)]);
 export type StoryPlan = z.infer<typeof StoryPlanV3>;
-
-/** The hope a new plan keeps open, from its pack: the fewest routes to a hopeful ending, and the fewest first choices they start from. */
-export const HOPEFUL_ROUTES = 3;
-export const HOPEFUL_OPENINGS = 2;
 
 /** The pack a plan names, or undefined when this build does not have it (a story that records a pack it cannot find cannot be replayed). */
 export const packOf = (plan: Pick<StoryPlan, "genre">): LoadedPack<"genre"> | undefined => getPack("genre", plan.genre.id, plan.genre.version);

@@ -9,7 +9,7 @@ import { planningProblems } from "@/src/story/planner";
 import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { PlannedStoryV2 } from "@/src/story/plan-v2";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
-import { emptyStory, replayStory, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
@@ -121,6 +121,17 @@ describe("story plan", () => {
     expect(checkPlan(unfair)).toContain("no action accuses the culprit");
     const hidden: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a) => ({ ...a, effects: { ...a.effects, reveals: a.effects.reveals.filter((c) => c !== "debt-letter") } })) };
     expect(checkPlan(hidden)).toContain('clue "debt-letter" can never be found');
+  });
+
+  it("reads nothing nobody writes: a condition on a flag or a reveal that no earlier action sets is an error", () => {
+    const early = withActions((a) => (a.key === "search-room" ? { ...a, requires: { reveals: ["green-ink"], flags: [] } } : a));
+    expect(checkPlan(early)).toContain('action "search-room": requires a clue nothing earlier finds');
+    const flag = withActions((a) => (a.key === "follow-ned" ? { ...a, requires: { reveals: [], flags: ["met"] } } : a));
+    expect(checkPlan(flag)).toContain('action "follow-ned": requires a flag nothing earlier sets');
+    // A rule the plan itself writes reads the same way: here an outcome that waits on a flag nothing sets.
+    const outcome = withThread((t) => ({ ...t, outcomes: [{ ...t.outcomes[0], when: { kind: "flag", key: "never-set" } }, t.outcomes[1]] }));
+    expect(checkPlan(outcome)).toContain('a rule of the plan or its genre reads the flag "never-set", which no action sets');
+    expect(checkPlan(PLAN)).toEqual([]);
   });
 
   it("rejects a plan whose early chapters would hand the writer a fixed secret", () => {
@@ -318,6 +329,37 @@ describe("story store", () => {
     expect(state.chapter).toBe(2);
     expect(await loadStory(db, id)).toEqual(state);
     await expect(sql`delete from story_operation where story_id = ${id}`.execute(db)).rejects.toThrow(/append-only/);
+  });
+
+  it("reads a stored version-2 log through fromV2, continues it under version 3, and never rewrites what was stored", async () => {
+    const stored = [
+      { kind: "story.start", plan: PLAN_V2, settings: SETTINGS },
+      { kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map((action) => ({ action, label: action, told: action, title: "A title" })) },
+      { kind: "choice.make", after: 1, action: "follow-ned" },
+    ];
+    const id = randomUUID();
+    await db.insertInto("story").values({ id, world_id: worldId }).execute();
+    await db
+      .insertInto("story_operation")
+      .values(stored.map((body, i) => ({ story_id: id, seq: i + 1, id: randomUUID(), kind: body.kind, schema_version: 2, payload: JSON.stringify(body), actor: "test" })))
+      .execute();
+    const state = await loadStory(db, id);
+    expect(state.plan!.genre).toEqual({ id: "mystery", version: 1 });
+    expect(state.plan!.threads.map((t) => [t.key, t.answer.target])).toEqual([["whodunit", "hurd"]]);
+    expect([state.chapter, state.reveals.sort()]).toEqual([2, ["green-ink", "unbolted-door"]]);
+    const next = await appendStoryOperations(db, id, [offer(2, ["accuse-hurd", "wait-holmes", "accuse-lisle"])], "test");
+    expect(next.offered[2]).toHaveLength(3);
+    const rows = await db.selectFrom("story_operation").select(["seq", "schema_version", "payload"]).where("story_id", "=", id).orderBy("seq").execute();
+    expect(rows.map((r) => Number(r.schema_version))).toEqual([2, 2, 2, STORY_OPERATION_SCHEMA_VERSION]);
+    expect(STORY_OPERATION_SCHEMA_VERSION).toBe(3);
+    // The stored plan is still the version-2 plan, secrets and clues as it was written.
+    expect(rows[0].payload).toEqual(JSON.parse(JSON.stringify(stored[0])));
+    expect((await storyView(db, id))!.closed).toBe(false);
+    // A new story is stored as version 3, with threads and no culprit.
+    const fresh = await createStory(db, worldId, { kind: "story.start", plan: PLAN_V2 as unknown as StoryPlan, settings: SETTINGS }, "test");
+    const first = await db.selectFrom("story_operation").select(["schema_version", "payload"]).where("story_id", "=", fresh).executeTakeFirstOrThrow();
+    expect(Number(first.schema_version)).toBe(3);
+    expect(Object.keys((first.payload as { plan: object }).plan)).toContain("genre");
   });
 
   it("reads a story begun under the old rules as far as it was written, and never continues it", async () => {

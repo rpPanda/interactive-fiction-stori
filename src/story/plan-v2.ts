@@ -165,20 +165,38 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
   const means = thread.answer.details.find((d) => d.key === "means")?.text;
   const reveal = thread.outcomes.find((o) => o.key === "by-events")?.line;
   if (!thread.answer.target || !motive || !means || reveal === undefined) throw new Error("the whodunit thread lacks a culprit, motive, means or reveal");
-  const { genre: _genre, threads: _threads, cast, actions, ...rest } = plan;
+  // Built in the order the planner's schema has them, so what a planner is shown reads as what it wrote.
   return {
-    ...rest,
-    cast: cast.map(({ role: _role, ...c }) => c),
+    title: plan.title,
+    hook: plan.hook,
+    question: plan.question,
+    stakes: plan.stakes,
+    blurb: plan.blurb,
+    telling: plan.telling,
+    cast: plan.cast.map((c) => ({ key: c.key, name: c.name, part: c.part, sheet: c.sheet, worldName: c.worldName, age: c.age })),
     secrets: { culprit: thread.answer.target, motive, means, truth: thread.answer.text },
     suspects: thread.suspects,
     clues: thread.reveals.map((r) => ({ key: r.key, text: r.text, meaning: r.meaning, pointsTo: r.pointsTo as "culprit" | "motive" | "means" | "false-suspect" })),
+    acts: plan.acts,
+    ...(plan.parts ? { parts: plan.parts } : {}),
+    actions: plan.actions.map((a) => ({
+      key: a.key,
+      after: a.after,
+      kind: a.kind,
+      label: a.label,
+      accuses: a.effects.names?.target ?? null,
+      requires: { clues: a.requires.reveals, flags: a.requires.flags },
+      effects: { clues: a.effects.reveals, flags: a.effects.flags, cost: a.effects.cost },
+      outcome: a.outcome,
+      place: a.place,
+      present: a.present,
+    })),
     proofNeeded: thread.proofNeeded,
     reveal,
-    actions: actions.map(({ requires, effects, ...a }) => ({
-      ...a,
-      accuses: effects.names?.target ?? null,
-      requires: { clues: requires.reveals, flags: requires.flags },
-      effects: { clues: effects.reveals, flags: effects.flags, cost: effects.cost },
-    })),
+    endings: plan.endings,
+    signature: plan.signature,
+    ...(plan.book ? { book: plan.book } : {}),
+    ...(plan.length ? { length: plan.length } : {}),
+    ...(plan.canon ? { canon: plan.canon } : {}),
   };
 }

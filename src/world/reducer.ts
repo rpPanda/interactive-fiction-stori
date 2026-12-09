@@ -5,6 +5,7 @@ import { scanText } from "@/src/safety/scan";
 import {
   AXES,
   CORE_LINKS,
+  SHEET_FIELDS,
   OperationBody,
   type EventSnapshot,
   type FactSnapshot,
@@ -12,7 +13,11 @@ import {
   type KnowledgeSnapshot,
   type LinkTypeDef,
   type Operation,
+  type InvariantSnapshot,
   type RuleSnapshot,
+  type SeatSnapshot,
+  type SheetSnapshot,
+  type TensionSnapshot,
   type StateChange,
 } from "./operations";
 
@@ -50,6 +55,15 @@ export interface WorldState {
   events: Record<string, EventSnapshot>;
   knowledge: Record<string, KnowledgeSnapshot>;
   rules: Record<string, RuleSnapshot>;
+  /** Each entity's sheet, by entity ID: field to line. */
+  sheets: Record<string, SheetSnapshot>;
+  seats: Record<string, SeatSnapshot>;
+  tensions: Record<string, TensionSnapshot>;
+  /** For each event, the earlier events it depends on. */
+  dependencies: Record<string, string[]>;
+  invariants: Record<string, InvariantSnapshot>;
+  /** Disguises: persona ID to the ID of the character who wears it. */
+  personas: Record<string, string>;
   versions: { label: string; seq: number }[];
 }
 
@@ -69,6 +83,12 @@ export const emptyWorld = (): WorldState => ({
   events: {},
   knowledge: {},
   rules: {},
+  sheets: {},
+  seats: {},
+  tensions: {},
+  dependencies: {},
+  invariants: {},
+  personas: {},
   versions: [],
 });
 
@@ -286,6 +306,86 @@ export function apply(state: WorldState, op: Operation): WorldState {
       for (const part of body.bodies) inner = apply(inner, { ...op, seq: inner.seq + 1, body: part });
       return { ...inner, seq: op.seq };
     }
+    case "sheet.set": {
+      const entity = activeEntity(state, body.entityId);
+      if (!(SHEET_FIELDS[entity.kind as keyof typeof SHEET_FIELDS] as readonly string[]).includes(body.field)) {
+        throw new OperationRejected(`a ${entity.kind}'s sheet has no ${body.field}`);
+      }
+      const sheet = { ...(state.sheets[entity.id] ?? {}) };
+      if (!body.text) {
+        if (!sheet[body.field]) throw new OperationRejected("nothing changed");
+        delete sheet[body.field];
+      } else {
+        sheet[body.field] = passaged(body.text, body.passages, sheet[body.field]);
+      }
+      const sheets = { ...state.sheets };
+      if (Object.keys(sheet).length) sheets[entity.id] = sheet;
+      else delete sheets[entity.id];
+      return next({ sheets });
+    }
+    case "seat.set": {
+      const { seatId, role, at, text, meets, passages } = body;
+      const seat = { role, at, text, meets, passages };
+      seat.meets.forEach((m) => party(state, m, ["character"]));
+      checkText(seat.role, seat.text);
+      const value = { ...seat, meets: [...new Set(seat.meets)], passages: [...new Set(seat.passages)] };
+      return next({ seats: putRecord(state.seats, seatId, value, !!state.seats[seatId], "seat") });
+    }
+    case "seat.remove":
+      return next({ seats: dropRecord(state.seats, body.seatId, "seat") });
+    case "tension.set": {
+      const { tensionId, nature, parties, stake, trigger, from, passages } = body;
+      const tension = { nature, parties, stake, trigger, from, passages };
+      tension.parties.forEach((p) => party(state, p));
+      checkText(tension.stake, tension.trigger);
+      const value = { ...tension, parties: [...new Set(tension.parties)], passages: [...new Set(tension.passages)] };
+      return next({ tensions: putRecord(state.tensions, tensionId, value, !!state.tensions[tensionId], "tension") });
+    }
+    case "tension.remove":
+      return next({ tensions: dropRecord(state.tensions, body.tensionId, "tension") });
+    case "event.depend": {
+      if (!state.events[body.eventId]) throw new OperationRejected(`unknown event ${body.eventId}`);
+      const on = [...new Set(body.on)].sort();
+      for (const e of on) if (!state.events[e]) throw new OperationRejected(`unknown event ${e}`);
+      const dependencies = { ...state.dependencies };
+      if (on.length) dependencies[body.eventId] = on;
+      else delete dependencies[body.eventId];
+      // Dependencies must not loop.
+      const seen = new Set<string>();
+      const visit = (e: string, path: Set<string>): void => {
+        if (path.has(e)) throw new OperationRejected("those dependencies make a loop");
+        if (seen.has(e)) return;
+        seen.add(e);
+        for (const d of dependencies[e] ?? []) visit(d, new Set([...path, e]));
+      };
+      visit(body.eventId, new Set());
+      if (same(state.dependencies[body.eventId] ?? null, dependencies[body.eventId] ?? null)) throw new OperationRejected("nothing changed");
+      return next({ dependencies });
+    }
+    case "world.invariant.set": {
+      const { invariantId, text, confirmed, passages } = body;
+      const inv = { text, confirmed, passages };
+      checkText(inv.text);
+      const value = { ...inv, passages: [...new Set(inv.passages)] };
+      return next({ invariants: putRecord(state.invariants, invariantId, value, !!state.invariants[invariantId], "invariant") });
+    }
+    case "world.invariant.remove":
+      return next({ invariants: dropRecord(state.invariants, body.invariantId, "invariant") });
+    case "entity.persona": {
+      const personas = { ...state.personas };
+      if (body.wearerId === null) {
+        if (!personas[body.personaId]) throw new OperationRejected("nothing changed");
+        delete personas[body.personaId];
+        return next({ personas });
+      }
+      const persona = party(state, body.personaId, ["character"]);
+      const wearer = party(state, body.wearerId, ["character"]);
+      if (persona.id === wearer.id) throw new OperationRejected("a persona is worn by someone else");
+      if (personas[wearer.id] || Object.values(personas).includes(persona.id)) throw new OperationRejected("a persona cannot wear, or be, another persona");
+      if (personas[persona.id] === wearer.id) throw new OperationRejected("nothing changed");
+      personas[persona.id] = wearer.id;
+      return next({ personas });
+    }
     case "undo":
       return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":
@@ -406,7 +506,23 @@ function knowing(state: WorldState, k: KnowledgeSnapshot): KnowledgeSnapshot {
 }
 
 type Part = StateChange["part"];
-type RecordName = "entities" | "profile" | "voice" | "devices" | "interactions" | "links" | "facts" | "events" | "knowledge" | "rules";
+type RecordName =
+  | "entities"
+  | "profile"
+  | "voice"
+  | "devices"
+  | "interactions"
+  | "links"
+  | "facts"
+  | "events"
+  | "knowledge"
+  | "rules"
+  | "sheets"
+  | "seats"
+  | "tensions"
+  | "dependencies"
+  | "invariants"
+  | "personas";
 const PARTS: Record<Part, RecordName> = {
   entity: "entities",
   profile: "profile",
@@ -418,6 +534,12 @@ const PARTS: Record<Part, RecordName> = {
   event: "events",
   knowledge: "knowledge",
   rule: "rules",
+  sheet: "sheets",
+  seat: "seats",
+  tension: "tensions",
+  dependency: "dependencies",
+  invariant: "invariants",
+  persona: "personas",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
@@ -449,6 +571,10 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
     ...Object.values(out.facts ?? state.facts).flatMap((f) => [f.subjectId, f.objectId, ...(f.says ? [f.says] : [])]),
     ...Object.values(out.events ?? state.events).flatMap((e) => [...e.participants, ...(e.placeId ? [e.placeId] : [])]),
     ...Object.values(out.knowledge ?? state.knowledge).flatMap((k) => [k.whoId, ...(k.otherId ? [k.otherId] : [])]),
+    ...Object.keys(out.sheets ?? state.sheets),
+    ...Object.values(out.seats ?? state.seats).flatMap((s) => s.meets),
+    ...Object.values(out.tensions ?? state.tensions).flatMap((t) => t.parties),
+    ...Object.entries(out.personas ?? state.personas).flat(),
   ];
   if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
   const events = out.events ?? state.events;
@@ -459,6 +585,20 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
       if (cursor === id || hops > Object.keys(events).length) throw new OperationRejected("that would put events in a loop; change the later order first");
     }
   }
+  const dependencies = out.dependencies ?? state.dependencies;
+  if (Object.entries(dependencies).some(([e, on]) => !events[e] || on.some((d) => !events[d]))) throw new OperationRejected("an event depends on it; change that first");
+  // Putting dependencies back must not make a loop with ones set since.
+  const visiting = new Set<string>();
+  const done = new Set<string>();
+  const visit = (e: string): void => {
+    if (done.has(e)) return;
+    if (visiting.has(e)) throw new OperationRejected("that would make events depend on each other in a loop; change the later dependency first");
+    visiting.add(e);
+    for (const d of dependencies[e] ?? []) visit(d);
+    visiting.delete(e);
+    done.add(e);
+  };
+  Object.keys(dependencies).forEach(visit);
   const links = out.links ?? state.links;
   if (Object.values(out.facts ?? state.facts).some((f) => !Object.hasOwn(CORE_LINKS, f.link) && !Object.hasOwn(links, f.link))) throw new OperationRejected("a fact uses that link; remove it first");
   return out;
@@ -521,6 +661,12 @@ export function recordToken(state: WorldState, part: "fact" | "event" | "knowled
   const record = part === "fact" ? state.facts[id] : part === "event" ? state.events[id] : state.knowledge[id];
   const ids = !record ? [] : part === "fact" ? [state.facts[id].subjectId, state.facts[id].objectId, state.facts[id].says] : part === "event" ? state.events[id].participants : [state.knowledge[id].whoId, state.knowledge[id].otherId];
   return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolveEntity(state, x) : null)) } : null);
+}
+
+/** The character a fact is really about: an entity followed through merges, then from a persona to its wearer. */
+export function resolveForFacts(state: WorldState, id: string): string | null {
+  const resolved = resolveEntity(state, id);
+  return resolved && state.personas[resolved] ? resolveEntity(state, state.personas[resolved]) : resolved;
 }
 
 export function stateHash(state: WorldState): string {

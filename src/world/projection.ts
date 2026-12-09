@@ -3,7 +3,7 @@ import { quoteStart } from "@/src/builder/extract/check";
 import { loadColumns } from "@/src/viewer/map";
 import { appendInTransaction, loadOperations, type AppendResult, type NewOperation } from "./log";
 import { attributeMentions, type MentionBlock, type MentionResult } from "./mentions";
-import { replay, resolveEntity, stateHash, type WorldState } from "./reducer";
+import { replay, resolveEntity, resolveForFacts, stateHash, type WorldState } from "./reducer";
 
 /** Paragraphs of a world's works, each with the addresses of its division and the divisions above it. */
 export async function loadMentionBlocks(db: Db, worldId: string): Promise<MentionBlock[]> {
@@ -111,9 +111,11 @@ async function recordProjection(trx: Db, worldId: string, state: WorldState, fir
     if (!from || !toward || from === toward || !division) return [];
     return [{ world_id: worldId, id, from_id: from, toward_id: toward, division_id: division, block_id: place.block(i.passages), summary: i.summary, standings: JSON.stringify(i.standings), passages: i.passages, quote: i.quote, certainty: i.certainty, book_order: order.get(id)! }];
   });
+  // Facts about a persona are facts about whoever wears it; moments, events and knowledge keep the persona.
+  const rf = (id: string) => resolveForFacts(state, id);
   const facts = Object.entries(state.facts).flatMap(([id, f]) => {
-    const subject = r(f.subjectId);
-    const object = r(f.objectId);
+    const subject = rf(f.subjectId);
+    const object = rf(f.objectId);
     const says = f.says ? r(f.says) : null;
     const division = place.division(f.at);
     if (!subject || !object || subject === object || (f.says && !says) || !division) return [];
@@ -260,6 +262,19 @@ export async function projectInTransaction(trx: Db, worldId: string): Promise<{ 
   for (const rows of chunks(records.knowledge)) await trx.insertInto("world_knowledge").values(rows).execute();
   for (const rows of chunks(records.rules)) await trx.insertInto("world_rule").values(rows).execute();
   for (const rows of chunks(records.links)) await trx.insertInto("world_link").values(rows).execute();
+  const derived = {
+    sheets: JSON.stringify(state.sheets),
+    seats: JSON.stringify(state.seats),
+    tensions: JSON.stringify(state.tensions),
+    dependencies: JSON.stringify(state.dependencies),
+    invariants: JSON.stringify(state.invariants),
+    personas: JSON.stringify(state.personas),
+  };
+  await trx
+    .insertInto("world_derived")
+    .values({ world_id: worldId, ...derived })
+    .onConflict((oc) => oc.column("world_id").doUpdateSet(derived))
+    .execute();
   const profile = { profile: JSON.stringify(state.profile), voice: JSON.stringify(state.voice), devices: JSON.stringify(state.devices) };
   await trx
     .insertInto("world_profile")

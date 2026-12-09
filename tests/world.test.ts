@@ -10,7 +10,7 @@ import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
-import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
+import { apply, diffStates, emptyWorld, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
@@ -409,6 +409,46 @@ describe("fact merge", () => {
     mergeFacts([engaged, doubted], state, position);
     expect(doubted.proposal.op).toMatchObject({ kind: "fact.revise", factId: op(engaged).factId, until: "w/3" });
     expect(op(engaged).until).toBeNull();
+  });
+});
+
+describe("derived material", () => {
+  const at = (seq: number) => ({ id: randomUUID(), seq, layer: "curator" as const, actor: "t", proposalId: null });
+  const [ann, ben, mask, place] = Array.from({ length: 4 }, () => randomUUID());
+  const base = replay(
+    [
+      [ann, "character", "Ann"],
+      [ben, "character", "Ben"],
+      [mask, "character", "the Masked Man"],
+      [place, "place", "the mill"],
+    ].map(([entityId, entityKind, name], i) => ({ ...at(i + 1), body: { kind: "entity.add" as const, entityId, entityKind: entityKind as "character", name, description: "", aliases: [], sourceDivisions: [] } })),
+  );
+
+  it("keeps a sheet's fields to its entity's kind, and clears one with empty text", () => {
+    const set = apply(base, { ...at(5), body: { kind: "sheet.set", entityId: ann, field: "age", text: "About twenty.", passages: [] } });
+    expect(set.sheets[ann].age.text).toBe("About twenty.");
+    expect(() => apply(base, { ...at(5), body: { kind: "sheet.set", entityId: place, field: "age", text: "Old.", passages: [] } })).toThrow(/has no age/);
+    expect(apply(set, { ...at(6), body: { kind: "sheet.set", entityId: ann, field: "age", text: "", passages: [] } }).sheets).toEqual({});
+  });
+
+  it("refuses dependencies that loop, also when an undo would bring one back", () => {
+    const events = [randomUUID(), randomUUID()];
+    const withEvents = events.reduce(
+      (st, eventId, i) => apply(st, { ...at(st.seq + 1), body: { kind: "event.add", eventId, at: "w/1", summary: `e${i}`, participants: [ann], placeId: null, told: "now", after: null, placed: false, passages: [], quote: "" } }),
+      base,
+    );
+    const aOnB = apply(withEvents, { ...at(7), body: { kind: "event.depend", eventId: events[0], on: [events[1]] } });
+    expect(() => apply(aOnB, { ...at(8), body: { kind: "event.depend", eventId: events[1], on: [events[0]] } })).toThrow(/loop/);
+    const cleared = apply(aOnB, { ...at(8), body: { kind: "event.depend", eventId: events[0], on: [] } });
+    const bOnA = apply(cleared, { ...at(9), body: { kind: "event.depend", eventId: events[1], on: [events[0]] } });
+    expect(() => apply(bOnA, { ...at(10), body: { kind: "undo", seq: 8, changes: diffStates(aOnB, cleared) } })).toThrow(/loop/);
+  });
+
+  it("counts facts about a persona for its wearer, and refuses a persona of a persona", () => {
+    const worn = apply(base, { ...at(5), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    expect(resolveForFacts(worn, mask)).toBe(ben);
+    expect(resolveForFacts(worn, ann)).toBe(ann);
+    expect(() => apply(worn, { ...at(6), body: { kind: "entity.persona", personaId: ann, wearerId: mask } })).toThrow(/another persona/);
   });
 });
 

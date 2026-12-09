@@ -47,10 +47,14 @@ async function Timeline({ params, searchParams }: Props) {
   if (!world) notFound();
   const editing = editingEnabled();
   // Events and the tokens their forms carry come from one snapshot.
-  const { columns, events, state } = await db
+  const { columns, events, state, dependencies } = await db
     .transaction()
     .setIsolationLevel("repeatable read")
-    .execute(async (trx) => ({ ...(await loadEvents(trx, worldId)), state: editing ? await currentState(trx, worldId) : null }));
+    .execute(async (trx) => ({
+      ...(await loadEvents(trx, worldId)),
+      state: editing ? await currentState(trx, worldId) : null,
+      dependencies: ((await trx.selectFrom("world_derived").select("dependencies").where("world_id", "=", worldId).executeTakeFirst())?.dependencies ?? {}) as Record<string, string[]>,
+    }));
   const story = query.order === "story";
   const unit = unitWord(columns.map((c) => c.label));
   const t = columns.findIndex((c) => c.id === query.at);
@@ -74,6 +78,11 @@ async function Timeline({ params, searchParams }: Props) {
         ) : null}
         {withPart ? <span className={s.meta}> \u00b7 {title(e.column)}</span> : null}
       </p>
+      {dependencies[e.id]?.length ? (
+        <p className={s.meta}>
+          Could not happen without: {dependencies[e.id].map((d) => `\u201c${(summaryOf.get(d) ?? "an event").slice(0, 70)}\u201d`).join("; ")}
+        </p>
+      ) : null}
       <p className={s.meta}>
         {e.participants.map((p, k) => (
           <span key={p.id}>

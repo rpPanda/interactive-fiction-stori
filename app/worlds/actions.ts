@@ -22,7 +22,7 @@ import {
   undoBody,
   type Effect,
 } from "@/src/world/edits";
-import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
+import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
@@ -121,6 +121,12 @@ function bodyFor(intent: string, form: FormData, state: WorldState): OperationBo
         binding: z.enum(["hard", "lore"]).parse(get("binding")),
         passages: passages(),
       };
+    case "persona": {
+      const persona = state.entities[entityId()];
+      if (!persona) throw new OperationRejected("Unknown entity.");
+      const wearer = String(get("wearer") ?? "").trim();
+      return { kind: "entity.persona", personaId: persona.id, wearerId: wearer ? byName(state, "character", wearer) : null };
+    }
     case "rule.remove":
       return { kind: "world.rule.remove", ruleId: id.parse(get("ruleId")) };
     default:
@@ -217,6 +223,60 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
   return { kind: "fact.revise", factId: recordId, ...fact, until: until || null };
 }
 
+const DERIVED_EDITS = new Set(["sheet.set", "seat.set", "seat.remove", "tension.set", "tension.remove", "invariant.set", "invariant.confirm", "invariant.remove"]);
+
+/** A derived record's edit, and the record as it is now, whose fingerprint the form must carry. */
+function derivedBody(intent: string, form: FormData, state: WorldState): { body: OperationBody; record: unknown } {
+  const get = (key: string) => form.get(key);
+  const text = (key: string, what: string) => field(what).parse(get(key)).trim();
+  switch (intent) {
+    case "sheet.set": {
+      const entityId = id.parse(get("entityId"));
+      const sheetField = z.string().min(1).parse(get("field"));
+      const was = state.sheets[entityId]?.[sheetField];
+      return { body: { kind: "sheet.set", entityId, field: sheetField, text: String(get("text") ?? "").trim(), passages: was?.passages ?? [] }, record: was };
+    }
+    case "seat.set": {
+      const seatId = id.parse(get("seatId"));
+      const was = state.seats[seatId];
+      if (!was) throw new OperationRejected("No such entry seat.");
+      return { body: { kind: "seat.set", seatId, ...was, role: text("role", "Role"), text: text("text", "Text") }, record: was };
+    }
+    case "seat.remove": {
+      const seatId = id.parse(get("seatId"));
+      return { body: { kind: "seat.remove", seatId }, record: state.seats[seatId] };
+    }
+    case "tension.set": {
+      const tensionId = id.parse(get("tensionId"));
+      const was = state.tensions[tensionId];
+      if (!was) throw new OperationRejected("No such tension.");
+      return {
+        body: { kind: "tension.set", tensionId, ...was, nature: z.enum(TENSION_KINDS).parse(get("nature")), stake: text("stake", "Stake"), trigger: text("trigger", "Trigger") },
+        record: was,
+      };
+    }
+    case "tension.remove": {
+      const tensionId = id.parse(get("tensionId"));
+      return { body: { kind: "tension.remove", tensionId }, record: state.tensions[tensionId] };
+    }
+    case "invariant.set": {
+      const invariantId = get("invariantId") ? id.parse(get("invariantId")) : randomUUID();
+      const was = state.invariants[invariantId];
+      return { body: { kind: "world.invariant.set", invariantId, text: text("text", "Invariant"), confirmed: true, passages: was?.passages ?? [] }, record: was };
+    }
+    case "invariant.confirm": {
+      const invariantId = id.parse(get("invariantId"));
+      const was = state.invariants[invariantId];
+      if (!was) throw new OperationRejected("No such invariant.");
+      return { body: { kind: "world.invariant.set", invariantId, ...was, confirmed: !was.confirmed }, record: was };
+    }
+    default: {
+      const invariantId = id.parse(get("invariantId"));
+      return { body: { kind: "world.invariant.remove", invariantId }, record: state.invariants[invariantId] };
+    }
+  }
+}
+
 /** For a name the book never prints: a note that it adds no mentions. */
 async function unprintedNote(db: ReturnType<typeof viewerDb>, worldId: string, body: OperationBody): Promise<string> {
   if (body.kind === "entity.alias.add") {
@@ -305,6 +365,21 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (DERIVED_EDITS.has(intent)) {
+      // Sheets, seats, tensions and invariants: each edit made to the record as the form showed it, under the world lock.
+      const result = await db.transaction().execute(async (trx) => {
+        await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+        const now = replay(await loadOperations(trx, worldId));
+        const { body, record } = derivedBody(intent, form, now);
+        if (snapshotToken(record ?? null) !== form.get("token")) throw new OperationRejected("This changed since the page was opened; reload and try again.");
+        return applyEditsInTransaction(trx, worldId, [body], "builder:form");
+      });
+      if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
+      const back = String(form.get("back") ?? "");
+      if (back.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(back)) return { goTo: `${back}?edited=${result.applied[0].seq}` };
+      refresh();
+      return { ok: true, message: describeOperation(result.applied[0].body, names), undoSeq: result.applied[0].seq };
+    }
     if (intent === "sample.check") {
       // A verdict on one sampled item, given to the item as the page showed it.
       const kind = z.enum(SAMPLE_KINDS as [SampleKind, ...SampleKind[]]).parse(form.get("kind"));

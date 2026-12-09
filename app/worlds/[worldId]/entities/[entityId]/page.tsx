@@ -13,6 +13,7 @@ import { AskBar } from "../../../ask";
 import { ChartSkeleton, PresenceChart } from "../../../chart";
 import { ActionForm, Editable } from "../../../edit-form";
 import { EntityFacts } from "../../../entity-facts";
+import { EntitySheet } from "../../../entity-sheet";
 import { LastEdit } from "../../../last-edit";
 import { Legend, StatusMark } from "../../../marks";
 import { Prose } from "../../../prose";
@@ -61,6 +62,8 @@ async function Entity({ params, searchParams }: Props) {
   const editing = editingEnabled() && entity.status === "active";
   const ids = { worldId, entityId };
   const sameKind = editing ? (await listNames(db, worldId, entity.kind)).filter((n) => n !== entity.name) : [];
+  const personas = ((await db.selectFrom("world_derived").select("personas").where("world_id", "=", worldId).executeTakeFirst())?.personas ?? {}) as Record<string, string>;
+  const wornBy = personas[entityId] ? await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).where("id", "=", personas[entityId]).executeTakeFirst() : undefined;
   const relationships = entity.kind === "character" ? await getCharacterRelationships(db, worldId, entityId) : [];
   const words = (now: Standings) => standingWords(standingList(now)) || "shows nothing yet";
   const row = { id: entity.id, name: entity.name, kind: entity.kind, description: entity.description, mentions: entity.mention_count, cells, status: [] };
@@ -240,6 +243,27 @@ async function Entity({ params, searchParams }: Props) {
                   <input name="description" maxLength={200} className={s.input} autoComplete="off" />
                 </label>
               </Editable>
+              {entity.kind === "character" ? (
+                <Editable
+                  fields={ids}
+                  intent="persona"
+                  label={wornBy ? "Change…" : "A disguise…"}
+                  save="Save"
+                  className={s.ledgerEdit}
+                  view={
+                    <p>
+                      {wornBy
+                        ? `A persona worn by ${wornBy.name}: facts about it are facts about them, feelings stay with the persona.`
+                        : `Is this a disguise someone wears? Facts about it then count for them; feelings toward it stay with it.`}
+                    </p>
+                  }
+                >
+                  <label className={s.field}>
+                    <span>Worn by (empty ends the disguise)</span>
+                    <input name="wearer" list="same-kind" defaultValue={wornBy?.name ?? ""} className={s.input} autoComplete="off" />
+                  </label>
+                </Editable>
+              ) : null}
               <Editable
                 fields={ids}
                 intent="retire"
@@ -293,6 +317,10 @@ async function Entity({ params, searchParams }: Props) {
             </ol>
           </section>
         ) : null}
+
+        <Suspense fallback={<p className={s.meta}>Finding the sheet…</p>}>
+          <EntitySheet worldId={worldId} entityId={entityId} kind={entity.kind} unit={unit} editing={editing} />
+        </Suspense>
 
         <Suspense fallback={<p className={s.meta}>Finding facts…</p>}>
           <EntityFacts worldId={worldId} entityId={entityId} name={entity.name} unit={unit} editing={editing} />

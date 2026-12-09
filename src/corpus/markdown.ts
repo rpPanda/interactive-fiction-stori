@@ -108,15 +108,26 @@ export function markdownPieces(body: string): MarkdownPiece[] {
 }
 
 const wordsIn = (text: string) => (text.match(/\S+/g) ?? []).length;
-/** What may stand between a book's title and its first heading below it and still be front matter, not a chapter's prose. */
-const TITLE_MATTER_PARAGRAPHS = 2;
-const TITLE_MATTER_WORDS = 40;
+const TITLE_LINES = 3;
+const TITLE_LINE_WORDS = 12;
+const SENTENCE_PUNCTUATION = /[.!?;:…]/;
+
+/**
+ * Whether what stands between a heading and the next is title-page matter: no prose at all, or a few short lines (a
+ * byline, a subtitle) of under twelve words with no sentence punctuation. A line that reads as a sentence is prose.
+ */
+function isTitleMatter(pieces: MarkdownPiece[]): boolean {
+  return (
+    pieces.length <= TITLE_LINES &&
+    pieces.every((p) => p.kind === "paragraph" && wordsIn(p.text) < TITLE_LINE_WORDS && (/^by\s+\S/i.test(p.text) || !SENTENCE_PUNCTUATION.test(p.text)))
+  );
+}
 
 /**
  * Which depth is which level (0 a part or book, 1 a chapter, 2 a section within it), from the order of the headings and
  * the text between them, not from counts alone.
- *  - The first heading is the book's title when it is the only one at the shallowest depth and is followed, with at most
- *    a byline's worth of text between, by a deeper heading. A chapter heading with prose under it is a chapter.
+ *  - The first heading is the book's title when it is the only one at the shallowest depth and nothing but title-page
+ *    matter (see isTitleMatter) stands before the next heading. A chapter heading with prose under it is a chapter.
  *  - A depth is a part (level 0) when every heading at it is directly followed by a heading of the next depth; otherwise
  *    the shallowest depth is the chapter and the next is a section within it.
  * Depths beyond the levels left stay text.
@@ -133,8 +144,7 @@ export function markdownLevels(pieces: MarkdownPiece[]): Map<number, number | nu
     at.length > 1 &&
     pieces[first].depth === depths[0] &&
     at.filter((i) => pieces[i].depth === depths[0]).length === 1 &&
-    matter.length <= TITLE_MATTER_PARAGRAPHS &&
-    matter.reduce((n, p) => n + wordsIn(p.text), 0) <= TITLE_MATTER_WORDS;
+    isTitleMatter(matter);
   const divisions = isTitle ? depths.slice(1) : depths;
   if (!divisions.length) return levels;
 

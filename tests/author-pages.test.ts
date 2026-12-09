@@ -37,6 +37,9 @@ describe("carrying a paused build on", () => {
     expect(carryOnOffer(2, 0.3)).toEqual({ fromCapUsd: 2, toCapUsd: 2.5 });
     expect(carryOnOffer(2, 1.2)).toEqual({ fromCapUsd: 2, toCapUsd: 4 });
     expect(carryOnOffer(0.5, 0)).toEqual({ fromCapUsd: 0.5, toCapUsd: 1 });
+    // Never above the ceiling the action refuses past; nothing is offered at the ceiling.
+    expect(carryOnOffer(999.8, 1)).toEqual({ fromCapUsd: 999.8, toCapUsd: 1000 });
+    expect(carryOnOffer(1000, 1)).toBeNull();
   });
 });
 

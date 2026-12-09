@@ -13,7 +13,7 @@ author: A. Writer
 
 # The Lamp
 
-*A story in three chapters.*
+*A story in three chapters*
 
 ## Chapter 1: Dusk
 
@@ -55,7 +55,7 @@ describe("Markdown and plain text divide into chapters", () => {
     expect(text).not.toMatch(/[#*_`[\]]/);
     expect(text).toContain("The old man lit the lamp and said \"hello\".");
     expect(text).toContain("Second chapter with an emphasised word and a code word.");
-    expect(book.blocks.filter((b) => b.kind === "front_matter").map((b) => b.text)).toEqual(["The Lamp", "A story in three chapters."]);
+    expect(book.blocks.filter((b) => b.kind === "front_matter").map((b) => b.text)).toEqual(["The Lamp", "A story in three chapters"]);
     expect(book.blocks.filter((b) => b.kind === "paragraph" && b.divisionIndex === 1).map((b) => b.text)).toContain("first item");
   });
 
@@ -79,6 +79,16 @@ describe("Markdown and plain text divide into chapters", () => {
     expect(book.blocks.filter((b) => b.kind === "paragraph" && b.divisionIndex === 0)).toHaveLength(3);
     // A division's hash covers its own paragraphs and its children's.
     expect(book.divisions[0].sha256).toBe(sha256([...prose.split("\n\n"), para(7), para(8)].join("\n")));
+  });
+
+  it("keeps a short prose paragraph under a lone chapter heading, and drops a byline and subtitle before the chapters", () => {
+    const chapter = parseBook(`# Chapter One\n\nIt was a dark night.\n\n## Scene A\n\n${para(1)}\n\n## Scene B\n\n${para(2)}\n`, "markdown");
+    expect(chapter.divisions.map((d) => [d.level, d.label])).toEqual([[1, "Chapter One"], [2, "Scene A"], [2, "Scene B"]]);
+    expect(chapter.blocks.filter((b) => b.kind === "paragraph" && b.divisionIndex === 0).map((b) => b.text)).toEqual(["It was a dark night."]);
+
+    const titled = parseBook(`# The Lamp\n\nA novel in two parts\n\nby A. Writer\n\n## Part One\n\n${para(1)}\n\n## Part Two\n\n${para(2)}\n`, "markdown");
+    expect(titled.divisions.map((d) => d.label)).toEqual(["Part One", "Part Two"]);
+    expect(titled.blocks.filter((b) => b.kind === "front_matter").map((b) => b.text)).toEqual(["The Lamp", "A novel in two parts", "by A. Writer"]);
   });
 
   it("divides plain text by its chapter headings as before", () => {

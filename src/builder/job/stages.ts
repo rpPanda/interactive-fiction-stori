@@ -42,10 +42,14 @@ export interface StageDef {
   run: (ctx: StageContext) => Promise<StageResult>;
 }
 
-/** The runs a stage has made on this world, whether or not they finished: their stored calls are reused. */
-async function earlierRuns(ctx: StageContext, stage: string): Promise<string[]> {
-  const rows = await ctx.db.selectFrom("builder_run").select("id").where("world_id", "=", ctx.worldId).where("stage", "=", stage).execute();
-  return rows.map((r) => r.id);
+/**
+ * The runs a stage has made on this world, whether or not they finished: their stored calls are reused. With
+ * `interruptedOnly`, only runs that never wrote their report: a completed attempt that gave nothing usable is asked again.
+ */
+async function earlierRuns(ctx: StageContext, stage: string, interruptedOnly = false): Promise<string[]> {
+  let query = ctx.db.selectFrom("builder_run").select("id").where("world_id", "=", ctx.worldId).where("stage", "=", stage);
+  if (interruptedOnly) query = query.where("report", "is", null);
+  return (await query.execute()).map((r) => r.id);
 }
 
 const SECTION_WORD = /^(chapter|book|part|volume|stave|letter|section|episode)\b/i;
@@ -196,7 +200,7 @@ export const STAGE_DEFS: StageDef[] = [
     run: async (ctx) => {
       const kept = await ctx.db.selectFrom("build_job").select(sql<unknown>`report -> 'looks'`.as("looks")).where("id", "=", ctx.jobId).executeTakeFirst();
       if (kept?.looks && parseLookDrafts(kept.looks).candidates.length) return { unread: [] };
-      const { drafts } = await draftWorldLooks(ctx.db, ctx.worldId, { reuseRunIds: await earlierRuns(ctx, "look.draft"), log: ctx.log });
+      const { drafts } = await draftWorldLooks(ctx.db, ctx.worldId, { reuseRunIds: await earlierRuns(ctx, "look.draft", true), log: ctx.log });
       if (!drafts.candidates.length) {
         throw new Error(`none of the drafted looks passed the checks: ${drafts.dropped.map((d) => `${d.name}: ${d.problems.join(" ")}`).join("; ") || "none were drafted"}`);
       }

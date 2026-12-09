@@ -224,7 +224,7 @@ export function StartForm({ workId, rights, cap }: { workId: string; rights: str
 }
 
 /** The answers a paused, stopped or failed reading waits for. */
-export function AnswerForm({ jobId, carryOn, tryAgain, stop }: { jobId: string; carryOn: { fromCapUsd: number; toCapUsd: number; label: string } | null; tryAgain: boolean; stop: string | null }) {
+export function AnswerForm({ jobId, carryOn, tryAgain, stop }: { jobId: string; carryOn: { fromCapUsd: number; toCapUsd: number; status: "paused" | "stopped"; label: string } | null; tryAgain: boolean; stop: string | null }) {
   const [state, action, pending] = useActionState(answerBuild, null);
   return (
     <form action={action} aria-busy={pending} className={a.answer}>
@@ -233,6 +233,7 @@ export function AnswerForm({ jobId, carryOn, tryAgain, stop }: { jobId: string; 
         <>
           <input type="hidden" name="fromCap" value={carryOn.fromCapUsd} />
           <input type="hidden" name="toCap" value={carryOn.toCapUsd} />
+          <input type="hidden" name="status" value={carryOn.status} />
         </>
       ) : null}
       <div className={a.actions}>

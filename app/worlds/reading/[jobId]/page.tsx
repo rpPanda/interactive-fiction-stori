@@ -122,7 +122,7 @@ async function Reading({ params }: Props) {
             <p className={a.problemLine}>
               {view.status === "stopped" ? "You stopped here. Everything read so far is kept." : (view.message ?? "Reading is waiting for you.")}
             </p>
-            {view.status === "paused" ? (
+            {view.status === "paused" && offer ? (
               <p className={a.problemMore}>
                 Carrying on raises the limit to {usd(offer.toCapUsd)}: about {usd(view.moreUsd)} more is needed to finish the steps that are left. Stopping lets you check what we have, and you can carry on later.
               </p>
@@ -131,7 +131,7 @@ async function Reading({ params }: Props) {
             {view.status === "paused" || view.status === "failed" || view.status === "stopped" ? (
               <AnswerForm
                 jobId={view.id}
-                carryOn={view.status === "paused" || view.status === "stopped" ? { ...offer, label: `Carry on to ${usd(offer.toCapUsd)}` } : null}
+                carryOn={offer && (view.status === "paused" || view.status === "stopped") ? { ...offer, status: view.status, label: `Carry on to ${usd(offer.toCapUsd)}` } : null}
                 tryAgain={view.status === "failed"}
                 stop={view.status === "stopped" ? null : "Stop here and check what we have"}
               />

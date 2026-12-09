@@ -109,9 +109,11 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       const toCapUsd = money.parse(form.get("toCap"));
       const view = await jobProgress(db, jobId);
       if (!view) return { error: "We can't find this reading." };
+      const shown = z.enum(["paused", "stopped"]).parse(form.get("status"));
       const offer = carryOnOffer(view.capUsd, view.moreUsd);
-      if (Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
-      if (!(await carryOn(db, jobId, offer))) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
+      const stale = { error: "This reading has already been answered, or its limit has changed: reload the page." };
+      if (!offer || shown !== view.status || Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return stale;
+      if (!(await carryOn(db, jobId, { ...offer, status: shown }))) return stale;
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

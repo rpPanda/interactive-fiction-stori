@@ -217,9 +217,8 @@ async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | nul
   const ending = () => owned().where("status", "=", "running");
   const finished = (name: StageName) => ["done", "partial"].includes(progress[name]?.state ?? "");
   if (halted) {
-    const left = defs.filter((d) => !finished(d.name)).length;
     await ending()
-      .set({ status: "paused", error: `We've reached the $${limits.capUsd.toFixed(2)} you set for this book${left ? ` with ${left} of ${defs.length} steps left` : ""}. Everything read so far is kept.` })
+      .set({ status: "paused", error: `We've reached the $${limits.capUsd.toFixed(2)} you set for this book. Everything read so far is kept.` })
       .execute();
     return;
   }

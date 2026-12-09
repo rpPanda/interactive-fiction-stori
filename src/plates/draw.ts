@@ -171,6 +171,8 @@ interface Generated {
   bytes: Buffer | null;
   usage: { text: number; image: number; output: number } | null;
   error: string | null;
+  /** The API turned the request down before drawing: a 4xx (not 408) with an error body. Nothing was billed. */
+  refused: boolean;
   latencyMs: number;
 }
 
@@ -191,15 +193,18 @@ async function generate(prompt: string, key: string, doFetch: typeof fetch): Pro
     } | null;
     const u = body?.usage;
     const usage = u && u.output_tokens !== undefined ? { text: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, image: u.input_tokens_details?.image_tokens ?? 0, output: u.output_tokens } : null;
-    if (!res.ok) return { bytes: null, usage, error: `HTTP ${res.status}: ${body?.error?.message ?? "no message"}`.slice(0, 500), latencyMs: took() };
+    if (!res.ok) {
+      const refused = res.status >= 400 && res.status < 500 && res.status !== 408 && Boolean(body?.error?.message) && !usage;
+      return { bytes: null, usage, error: `HTTP ${res.status}: ${body?.error?.message ?? "no message"}`.slice(0, 500), refused, latencyMs: took() };
+    }
     const b64 = body?.data?.[0]?.b64_json;
     const bytes = b64 ? Buffer.from(b64, "base64") : null;
     if (!bytes || bytes.subarray(0, 4).toString("latin1") !== "RIFF" || bytes.subarray(8, 12).toString("latin1") !== "WEBP") {
-      return { bytes: null, usage, error: "the response held no webp picture", latencyMs: took() };
+      return { bytes: null, usage, error: "the response held no webp picture", refused: false, latencyMs: took() };
     }
-    return { bytes, usage, error: null, latencyMs: took() };
+    return { bytes, usage, error: null, refused: false, latencyMs: took() };
   } catch (e) {
-    return { bytes: null, usage: null, error: e instanceof Error ? e.message : String(e), latencyMs: took() };
+    return { bytes: null, usage: null, error: e instanceof Error ? e.message : String(e), refused: false, latencyMs: took() };
   }
 }
 
@@ -233,13 +238,12 @@ async function reserve(db: Db, want: Wanted): Promise<string> {
 }
 
 /**
- * Replaces the reservation with what happened. A measured cost replaces the ceiling; a refusal by the API (an HTTP
- * error, nothing drawn) releases it; anything else (a timeout, no usage reported) keeps the ceiling, since it may
- * have been billed.
+ * Replaces the reservation with what happened. A measured cost replaces the ceiling; a known refusal before drawing
+ * (a 4xx with an error body) releases it; every other outcome (a 5xx, a network error, a timeout, no usage reported)
+ * keeps the ceiling, since the picture may have been billed.
  */
 async function settle(db: Db, id: string, made: Generated, costUsd: number | null, error: string | null): Promise<void> {
-  const refused = error !== null && error.startsWith("HTTP ") && !made.usage;
-  const cost = costUsd ?? (refused ? 0 : PLATE_CEILING_USD);
+  const cost = costUsd ?? (made.refused ? 0 : PLATE_CEILING_USD);
   await db
     .updateTable("model_call")
     .set({
@@ -253,33 +257,44 @@ async function settle(db: Db, id: string, made: Generated, costUsd: number | nul
     .execute();
 }
 
+/** Draws wait their turn here, in this process, before they borrow a connection: waiting never holds one. */
+let turn: Promise<unknown> = Promise.resolve();
+
 /**
  * Draws one picture under the plates lock, which every draw in every process takes in turn, so that two draws never
  * make the same place and the cap is checked against all spend so far. Admitted only if the spend recorded so far plus
- * this request's ceiling fits under the cap. The lock is held by a transaction; the records are written on the pool
- * itself so they are committed before the request is sent.
+ * this request's ceiling fits under the cap. The whole draw uses one connection of its own: a session-level advisory
+ * lock, and records that commit at once (so a crash keeps the reservation), all on that connection, unlocked in finally.
  */
-async function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir: string; key: string; fetch: typeof fetch }) {
-  return db.transaction().execute(async (lock) => {
-    await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:plates'))`.execute(lock);
-    if (await isDrawn(want.worldId, want.placeKey, o.dir)) return { kind: "have" as const };
-    if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
-    if ((await spend(db)) + PLATE_CEILING_USD > o.capUsd) return { kind: "cap" as const };
-    const reservation = await reserve(db, want);
-    const made = await generate(want.prompt, o.key, o.fetch);
-    const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
-    let error = made.error;
-    let file = "";
-    if (made.bytes) {
+function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir: string; key: string; fetch: typeof fetch }) {
+  const run = () =>
+    db.connection().execute(async (conn) => {
+      await sql`select pg_advisory_lock(hashtext('edition-of-one:plates'))`.execute(conn);
       try {
-        file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir);
-      } catch (e) {
-        error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
+        if (await isDrawn(want.worldId, want.placeKey, o.dir)) return { kind: "have" as const };
+        if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
+        if ((await spend(conn)) + PLATE_CEILING_USD > o.capUsd) return { kind: "cap" as const };
+        const reservation = await reserve(conn, want);
+        const made = await generate(want.prompt, o.key, o.fetch);
+        const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
+        let error = made.error;
+        let file = "";
+        if (made.bytes) {
+          try {
+            file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir);
+          } catch (e) {
+            error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        }
+        await settle(conn, reservation, made, costUsd, error);
+        return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
+      } finally {
+        await sql`select pg_advisory_unlock(hashtext('edition-of-one:plates'))`.execute(conn);
       }
-    }
-    await settle(db, reservation, made, costUsd, error);
-    return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
-  });
+    });
+  const mine = turn.then(run, run);
+  turn = mine.catch(() => undefined);
+  return mine;
 }
 
 async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {

@@ -21,6 +21,7 @@ import { titleSlug, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { writeTemplate } from "./shelf-fixture";
+import { createDb } from "@/src/db";
 import { createTestDb } from "./test-db";
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
@@ -75,6 +76,7 @@ describe("cost", () => {
 describe("drawing place pictures", () => {
   let db: Db;
   let drop: () => Promise<void>;
+  let url: string;
   let workId: string;
   let dir: string;
   let worldId: string;
@@ -91,7 +93,7 @@ describe("drawing place pictures", () => {
     db.insertInto("entity").values({ world_id: worldId, id, kind: "place", name, description, status: "active", merged_into: null, first_block_id: null, mention_count: 5 }).execute();
 
   beforeAll(async () => {
-    ({ db, drop } = await createTestDb());
+    ({ db, drop, url } = await createTestDb());
     ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
     dir = await mkdtemp(path.join(tmpdir(), "plates-"));
     (globalThis as { storyDb?: Db }).storyDb = db;
@@ -289,31 +291,42 @@ describe("drawing place pictures", () => {
     expect((await platesFor(db, [{ ...title, rating: "everyone" }], dir))[title.slug]).toBeNull();
   });
 
-  it("serves a picture with no record as drawn under the world's rating, and hides one whose record is unreadable", async () => {
+  it("does not show a picture with no rating record, or one whose record is unreadable", async () => {
     const old = randomUUID();
     await mkdir(path.join(dir, worldId), { recursive: true });
     await writeFile(path.join(dir, worldId, `${old}.webp`), WEBP);
-    expect(await plateFitsRating(worldId, old, "everyone", dir)).toBe(true);
+    expect(await plateFitsRating(worldId, old, "adults", dir)).toBe(false);
     await writeFile(path.join(dir, worldId, `${old}.json`), "{not json");
     expect(await plateFitsRating(worldId, old, "adults", dir)).toBe(false);
     await writeFile(path.join(dir, worldId, `${old}.json`), JSON.stringify({ rating: "anything" }));
     expect(await plateFitsRating(worldId, old, "adults", dir)).toBe(false);
   });
 
-  it("backfills records for older pictures from the world's rating, once, with no model call", async () => {
+  it("backfills records only for pictures the database records as drawn, once, with no model call", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "plates-backfill-"));
     const old = randomUUID();
+    const stray = randomUUID();
     const unrated = randomUUID();
-    await writePlate(worldId, old, WEBP, "adults", root);
-    await rm(path.join(root, worldId, `${old}.json`));
+    const recordDraw = (unit: string) =>
+      db.insertInto("model_call").values({ id: randomUUID(), stage: "plate", unit, prompt_id: "plate", prompt_version: 1, provider: "openai", model: "gpt-image-2.5-flare", settings: "{}", request_sha256: "x", request: "{}", cost_usd: "0.013770", latency_ms: 1, attempt: 1, fallback_used: false, error: null }).execute();
+    await recordDraw(`plate/${worldId}/${old}`);
+    await recordDraw(`plate/${unrated}/${old}`);
+    for (const [w, p] of [[worldId, old], [worldId, stray], [unrated, old]]) {
+      await writePlate(w, p, WEBP, "adults", root);
+      await rm(path.join(root, w, `${p}.json`));
+    }
     await writePlate(worldId, ids.baker, WEBP, "everyone", root);
-    await writePlate(unrated, old, WEBP, "adults", root);
-    await rm(path.join(root, unrated, `${old}.json`));
 
     const done = await backfillRatings(db, root);
     expect(done.written).toEqual([{ worldId, placeKey: old, rating: "teens" }]);
-    expect(done.skipped).toEqual([`${unrated}/${old}`]);
+    expect(done.refused).toEqual(
+      expect.arrayContaining([
+        { picture: `${worldId}/${stray}`, why: "no recorded draw" },
+        { picture: `${unrated}/${old}`, why: "world has no rating" },
+      ]),
+    );
     expect(JSON.parse(await readFile(path.join(root, worldId, `${old}.json`), "utf8")).rating).toBe("teens");
+    await expect(readFile(path.join(root, worldId, `${stray}.json`))).rejects.toThrow();
     expect(JSON.parse(await readFile(path.join(root, worldId, `${ids.baker}.json`), "utf8"))).toEqual({ rating: "everyone" });
     expect((await backfillRatings(db, root)).written).toEqual([]);
     expect(await keepRating(worldId, old, "adults", root)).toBe(false);
@@ -334,14 +347,86 @@ describe("drawing place pictures", () => {
     vi.unstubAllEnvs();
   });
 
+  it("keeps the reservation for every outcome but a known refusal, so a failed draw cannot let the cap be passed", async () => {
+    const capWorld = randomUUID();
+    await db.insertInto("world").values({ id: capWorld, name: "Cap world" }).execute();
+    await db.insertInto("world_source").values({ world_id: capWorld, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await applyEdits(db, capWorld, [{ kind: "look.set", look, source: "published" }], actor);
+    await setRating(db, capWorld, "teens", actor);
+    await markReady(db, capWorld, actor);
+    for (const name of ["Cap One", "Cap Two"]) await db.insertInto("entity").values({ world_id: capWorld, id: randomUUID(), kind: "place", name, description: `${name}.`, status: "active", merged_into: null, first_block_id: null, mention_count: 1 }).execute();
+    const slugOf = async (key: string, title: string, line: string) => {
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: capWorld, plan: JSON.stringify(opening(title, line)), taken_at: sql`now()`, begin_key: `ask/${key}` }).execute();
+      await writeTemplate(db, id);
+      return titleSlug(title, id);
+    };
+    const one = await slugOf("cap-1", "Cap Title One", "Cap One");
+    const two = await slugOf("cap-2", "Cap Title Two", "Cap Two");
+    const spent = Number((await db.selectFrom("model_call").select((eb) => eb.fn.sum("cost_usd").as("s")).where("stage", "=", "plate").executeTakeFirstOrThrow()).s);
+    const capUsd = spent + PLATE_CEILING_USD + 0.01;
+
+    const broken = vi.fn(async () => new Response("upstream trouble", { status: 503 }));
+    const failed = await drawPlatesForTitle(db, one, { dir, apiKey: "k", fetch: broken, capUsd });
+    expect(broken).toHaveBeenCalledTimes(1);
+    expect(failed.failed).toHaveLength(1);
+    expect(failed.spentUsd).toBeCloseTo(spent + PLATE_CEILING_USD, 6);
+
+    const next = vi.fn();
+    const refused = await drawPlatesForTitle(db, two, { dir, apiKey: "k", fetch: next as never, capUsd });
+    expect(next).not.toHaveBeenCalled();
+    expect(refused).toMatchObject({ drawn: [], stoppedBy: "cap" });
+  });
+
+  it("completes ten concurrent draws on a small pool, one at a time, without holding connections while it waits", async () => {
+    const crowd = randomUUID();
+    await db.insertInto("world").values({ id: crowd, name: "Crowd world" }).execute();
+    await db.insertInto("world_source").values({ world_id: crowd, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await applyEdits(db, crowd, [{ kind: "look.set", look, source: "published" }], actor);
+    await setRating(db, crowd, "teens", actor);
+    await markReady(db, crowd, actor);
+    const slugs: string[] = [];
+    for (let n = 1; n <= 10; n++) {
+      await db.insertInto("entity").values({ world_id: crowd, id: randomUUID(), kind: "place", name: `Crowd Place ${n}`, description: `Place ${n}.`, status: "active", merged_into: null, first_block_id: null, mention_count: 1 }).execute();
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: crowd, plan: JSON.stringify(opening(`Crowd Title ${n}`, `Crowd Place ${n}`)), taken_at: sql`now()`, begin_key: `ask/crowd-${n}` }).execute();
+      await writeTemplate(db, id);
+      slugs.push(titleSlug(`Crowd Title ${n}`, id));
+    }
+    const small = createDb(url, { max: 3 });
+    try {
+      let active = 0;
+      let most = 0;
+      const fetch = vi.fn(async () => {
+        most = Math.max(most, ++active);
+        await new Promise((r) => setTimeout(r, 20));
+        active--;
+        return new Response(JSON.stringify({ data: [{ b64_json: WEBP.toString("base64") }], usage: { input_tokens: 100, output_tokens: 439 } }));
+      });
+      const all = Promise.all(slugs.map((slug) => drawPlatesForTitle(small, slug, { dir, apiKey: "k", fetch })));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("ten draws did not finish: the pool is exhausted")), 8000)));
+      const reports = await Promise.race([all, timeout]).finally(() => clearTimeout(timer));
+      expect(reports.flatMap((r) => r.drawn)).toHaveLength(10);
+      expect(fetch).toHaveBeenCalledTimes(10);
+      expect(most).toBe(1);
+    } finally {
+      await small.destroy();
+    }
+  }, 20_000);
+
   it("serves only exact picture names that exist, and refuses everything else", async () => {
     vi.stubEnv("PLATES_DIR", dir);
     const get = (world: string, name: string) => GET(new Request("http://x/plates"), { params: Promise.resolve({ world, place: name }) } as never);
     const ok = await get(worldId, `${ids.baker}.webp`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/webp");
-    expect(ok.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(ok.headers.get("cache-control")).toBe("no-cache");
     expect(Buffer.from(await ok.arrayBuffer())).toEqual(WEBP);
+    const etag = ok.headers.get("etag")!;
+    expect(etag).toMatch(/^"[0-9a-f]{20}"$/);
+    const again = await GET(new Request("http://x/plates", { headers: { "if-none-match": etag } }), { params: Promise.resolve({ world: worldId, place: `${ids.baker}.webp` }) } as never);
+    expect(again.status).toBe(304);
     for (const [world, name] of [
       [worldId, `${randomUUID()}.webp`],
       [worldId, `../${ids.baker}.webp`],

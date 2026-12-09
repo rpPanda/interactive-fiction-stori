@@ -37,8 +37,7 @@ const sidecarFile = (file: string) => file.replace(/\.webp$/, ".json");
 /**
  * Whether a drawn picture may be shown in a world now rated `current`. The rating it was drawn under is kept in a
  * sidecar next to it; the world's rating may later tighten, and then the picture is not shown (type only). A picture
- * with no sidecar predates sidecars and counts as drawn under the world's rating (`backfillRatings` writes them);
- * a sidecar that cannot be read hides it.
+ * with no sidecar, or one that cannot be read, is not shown either (`backfillRatings` writes sidecars for older ones).
  */
 export async function plateFitsRating(worldId: string, placeKey: string, current: Rating, dir = platesDir()): Promise<boolean> {
   const file = plateFile(worldId, placeKey, dir);
@@ -46,8 +45,8 @@ export async function plateFitsRating(worldId: string, placeKey: string, current
   let text: string;
   try {
     text = await readFile(sidecarFile(file), "utf8");
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "ENOENT";
+  } catch {
+    return false;
   }
   try {
     const drawn = (JSON.parse(text) as { rating?: unknown }).rating;

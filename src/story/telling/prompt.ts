@@ -52,7 +52,7 @@ How to write:
 - Prefer the specific to the general: one exact detail does more than three adjectives. Let the reader infer feeling from action, speech and the body; do not name the emotion and then show it too.
 - Vary sentence and paragraph length. Dialogue should sound like these particular people, each in their own register.
 - Avoid the stock phrases of machine-written fiction ("a testament to", "the weight of", "a shiver ran down", "the silence stretched", "barely above a whisper", "something shifted", "in that moment", "it was not X, it was Y"). Readers recognise them, and the book loses their trust.
-- Write to the length the brief gives: anywhere inside its range is right, so do not pad to reach the top or cut to stay under it.
+- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.
 
 Output only the chapter's prose: paragraphs separated by a blank line. No title, heading, chapter number, markdown, notes or commentary.`;
 
@@ -195,7 +195,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  return { id: "telling.chapter", version: 9, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+  return { id: "telling.chapter", version: 10, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {

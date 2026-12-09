@@ -119,6 +119,8 @@ The first three steps build no prose, and prose quality is the biggest unknown. 
 
 S7 was split out of S3 on 9 December, when the owner chose to make mystery read like a novel before adding genres. It comes after S4, so the beta tests the reading on one genre first. It is numbered S7 so the other steps keep their names.
 
+S3 also widens how a story is told (owner, 9 December). Narration is a property of each story's plan, not a fixed protagonist: close on one character, alternating voices, an omniscient narrator, letters, time jumps. The back cover and the edition page already show it from the plan's data; the writer supports only what it does today, and teaching it the other modes is S3 engine work.
+
 ## Later, maybe
 
 - **A tuned voice.** Fine-tune a small model on a book's prose, or on collected stories for the recording step. Needs a provider that allows fine-tuning.

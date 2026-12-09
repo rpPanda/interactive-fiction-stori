@@ -447,6 +447,8 @@ export async function passageForQuote(db: Db, worldId: string, at: string | null
  */
 export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
   return db.transaction().execute(async (trx) => {
+    // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const row = await trx
       .selectFrom("proposal")
       .select(["payload", "status", "reason"])
@@ -459,7 +461,6 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
     if (row.status !== "flagged") return { ok: false, error: `This interaction is already ${row.status}.` };
     const proposal = row.payload as unknown as RelationshipProposal;
     if (!proposal.body) return { ok: false, error: "This interaction cannot be applied." };
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const state = replay(await loadOperations(trx, worldId));
     if (!resolveEntity(state, proposal.body.fromId) || !resolveEntity(state, proposal.body.towardId)) {
       return { ok: false, error: "One of its characters is retired; restore them first." };
@@ -486,7 +487,7 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
 const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
 
 /**
- * After an undo, flagged interactions the builder accepted follow the world: one whose moment the undo took away goes
+ * After an undo, under the world lock its transaction holds, flagged interactions the builder accepted follow the world: one whose moment the undo took away goes
  * back to review with its first reason, and one whose moment an undo of that undo restored is accepted again.
  * Runs in the undo's transaction.
  */
@@ -496,10 +497,12 @@ export async function syncReviewed(trx: Db, worldId: string, state: WorldState):
     .select(["id", "status", "reason", "payload"])
     .where("world_id", "=", worldId)
     .where("stage", "=", STAGE)
-    .where("status", "in", ["accepted", "flagged"])
+    .where("status", "in", ["accepted", "flagged", "rejected"])
     .execute();
   for (const r of rows) {
     const present = !!state.interactions[(r.payload as unknown as RelationshipProposal).interactionId];
+    // A moment the builder rejected after its acceptance was undone stays out: the later decision wins.
+    if (r.status === "rejected" && present) throw new OperationRejected("the builder has since rejected this moment under Review; accept it there instead");
     const first = ACCEPTED_BY_BUILDER.exec(r.reason ?? "")?.[1];
     if (r.status === "accepted" && first !== undefined && !present) {
       await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", r.id).execute();
@@ -511,13 +514,16 @@ export async function syncReviewed(trx: Db, worldId: string, state: WorldState):
 
 /** Rejects a flagged interaction. False when it was already decided. */
 export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
-  const result = await db
-    .updateTable("proposal")
-    .set({ status: "rejected", reason: "Rejected by the builder" })
-    .where("id", "=", proposalId)
-    .where("world_id", "=", worldId)
-    .where("stage", "=", STAGE)
-    .where("status", "=", "flagged")
-    .executeTakeFirst();
-  return Number(result.numUpdatedRows) > 0;
+  return db.transaction().execute(async (trx) => {
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+    const result = await trx
+      .updateTable("proposal")
+      .set({ status: "rejected", reason: "Rejected by the builder" })
+      .where("id", "=", proposalId)
+      .where("world_id", "=", worldId)
+      .where("stage", "=", STAGE)
+      .where("status", "=", "flagged")
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  });
 }

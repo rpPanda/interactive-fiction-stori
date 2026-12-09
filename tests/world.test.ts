@@ -12,7 +12,7 @@ import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBod
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
-import { acceptFlagged, passageForQuote, syncReviewed } from "@/src/builder/relationships/run";
+import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
 
@@ -429,6 +429,11 @@ describe("operation log", () => {
     await undo(undoSeq);
     expect((await status()).status).toBe("accepted");
     expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeDefined();
+    // Undone again and then rejected: undoing that undo would bring back a rejected moment, so it is refused.
+    const again = await undo(undoSeq + 1);
+    expect(await rejectFlagged(db, worldId, proposalId)).toBe(true);
+    await expect(undo(again)).rejects.toThrow(/rejected this moment/);
+    expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeUndefined();
   });
 
   it("refuses to update or delete an operation", async () => {

@@ -254,3 +254,43 @@ describe("titles", () => {
     expect(JSON.stringify(plan)).toContain("Agnes Pell");
   });
 });
+
+describe("tonight's three while titles arrive", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await createTestDb()));
+  afterAll(async () => drop());
+
+  it("keeps the picks made at the start, then fills from titles in the order they were listed, and changes nothing once there are three", async () => {
+    const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Arriving world" }).execute();
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
+    await setRating(db, worldId, "teens", actor);
+    await markReady(db, worldId, actor);
+    const list = (title: string, at: string) => shelvePlan(db, worldId, shelved(title), new Date(at));
+    const at = (hour: string) => new Date(`2027-06-01T${hour}:00Z`);
+    const slugsAt = async (hour: string) => (await tonightsTitles(db, at(hour))).map((t) => t.title);
+
+    await list("Early A", "2027-01-01T00:00:00Z");
+    await list("Early B", "2027-01-02T00:00:00Z");
+    const atStart = await slugsAt("00:30");
+    expect([...atStart].sort()).toEqual(["Early A", "Early B"]);
+
+    // Listed during the night, out of order of their titles: the earliest-listed newcomer takes the third place.
+    await list("Late 2", "2027-06-01T02:00:00Z");
+    await list("Late 1", "2027-06-01T01:00:00Z");
+    await list("Late 3", "2027-06-01T03:00:00Z");
+    expect(await slugsAt("00:30")).toEqual(atStart);
+    const three = await slugsAt("01:30");
+    expect(three.slice(0, 2)).toEqual(atStart);
+    expect(three[2]).toBe("Late 1");
+    expect(await slugsAt("02:30")).toEqual(three);
+    expect(await slugsAt("23:00")).toEqual(three);
+
+    // A fourth, listed later still, changes nothing.
+    await list("Late 4", "2027-06-01T05:00:00Z");
+    expect(await slugsAt("23:00")).toEqual(three);
+  });
+});

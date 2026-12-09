@@ -1,0 +1,81 @@
+// What recent plans for a world used, so the planner can avoid it and the plan checks can refuse a repeat.
+// Without this, plans for one world came out alike: the same invented surnames, the same theft from a locked drawer.
+import { sql } from "kysely";
+import type { Db } from "@/src/db";
+import { StoryPlan } from "./plan";
+
+/** How many of a world's latest plans a new plan is compared with. */
+export const RECENT_PLANS = 6;
+
+export interface RecentPlan {
+  title: string;
+  question: string;
+  /** Null for a plan made before plans carried a signature. */
+  crime: string | null;
+  hiding: string | null;
+  /** Full names of the characters invented for that plan (not the world's own). */
+  invented: string[];
+}
+
+const TITLES = new Set(["mr", "mrs", "miss", "ms", "dr", "sir", "lady", "lord", "captain", "capt", "colonel", "col", "rev", "reverend", "madame", "mme", "monsieur"]);
+
+/** The surname of a name as a story gives it: "Mrs. Eliza Pike" is "pike". */
+export function surname(name: string): string {
+  const words = (name.toLowerCase().match(/[\p{L}'’-]+/gu) ?? []).map((w) => w.replace(/['’]s$/, "")).filter((w) => !TITLES.has(w.replace(/\./g, "")));
+  return words.at(-1) ?? "";
+}
+
+export function summarise(plan: StoryPlan): RecentPlan {
+  return {
+    title: plan.title,
+    question: plan.question,
+    crime: plan.signature?.crime ?? null,
+    hiding: plan.signature?.hiding ?? null,
+    invented: plan.cast.filter((c) => c.worldName === null).map((c) => c.name),
+  };
+}
+
+/** The latest plans for a world, newest first: those waiting in the pool and those already taken by a reader. */
+export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS): Promise<RecentPlan[]> {
+  const pooled = await db.selectFrom("story_plan_pool").select(["plan", "created_at"]).where("world_id", "=", worldId).orderBy("created_at", "desc").limit(limit).execute();
+  // Stories begun some other way (npm run play) have no pool row; the others are already counted above.
+  const started = await db
+    .selectFrom("story_operation as o")
+    .innerJoin("story as s", "s.id", "o.story_id")
+    .select(["o.payload", "o.created_at"])
+    .where("s.world_id", "=", worldId)
+    .where("o.kind", "=", "story.start")
+    .where((eb) => eb.not(eb.exists(eb.selectFrom("story_plan_pool as p").select(sql`1`.as("one")).whereRef("p.story_id", "=", "s.id"))))
+    .orderBy("o.created_at", "desc")
+    .limit(limit)
+    .execute();
+  const rows = [
+    ...pooled.map((r) => ({ plan: r.plan, at: r.created_at })),
+    ...started.map((r) => ({ plan: (r.payload as { plan?: unknown }).plan, at: r.created_at })),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const plans: RecentPlan[] = [];
+  for (const row of rows) {
+    const parsed = StoryPlan.safeParse(row.plan);
+    if (parsed.success) plans.push(summarise(parsed.data));
+    if (plans.length === limit) break;
+  }
+  return plans;
+}
+
+/** Why a plan is too like the recent ones, or an empty list. Invented names and the kind of wrong are compared; the world's own characters may recur. */
+export function repeatProblems(plan: StoryPlan, recent: RecentPlan[]): string[] {
+  const problems: string[] = [];
+  const used = new Map<string, string>();
+  for (const r of recent) for (const name of r.invented) if (!used.has(surname(name))) used.set(surname(name), r.title);
+  for (const c of plan.cast.filter((x) => x.worldName === null)) {
+    const title = used.get(surname(c.name));
+    if (title) problems.push(`the invented character "${c.name}" has a surname used in the recent plan "${title}": invent a different surname`);
+  }
+  const { signature } = plan;
+  if (!signature) return [...problems, "the plan has no signature"];
+  const signed = recent.filter((r) => r.crime !== null);
+  const same = signed.find((r) => r.crime === signature.crime && r.hiding === signature.hiding);
+  if (same) problems.push(`the plan repeats the recent plan "${same.title}": the same kind of wrong (${signature.crime}) with the evidence kept in the same way (${signature.hiding}); choose a different kind of wrong`);
+  else if (signed[0]?.crime === signature.crime) problems.push(`the plan is the same kind of wrong (${signature.crime}) as the latest plan, "${signed[0].title}": choose a different kind`);
+  return problems;
+}

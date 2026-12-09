@@ -4,8 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { briefFor } from "@/src/story/director";
-import { allRoutes, validatePlan } from "@/src/story/headless";
+import { allRoutes, failedEndingProblems, validatePlan } from "@/src/story/headless";
 import { checkPlan, StoryPlan } from "@/src/story/plan";
+import { repeatProblems, summarise, surname } from "@/src/story/recent";
 import { emptyStory, replayStory, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
@@ -45,6 +46,27 @@ describe("story plan", () => {
     const broken: StoryPlan = { ...short, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it\nto repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(broken, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
     expect(() => replayStory(ops({ kind: "story.start", plan: leaky, settings: SETTINGS }))).toThrow(/fails its checks/);
+  });
+
+  it("rejects a plan whose failed ending tells the truth, without refusing stored plans that did", () => {
+    expect(failedEndingProblems(PLAN, SETTINGS)).toEqual([]);
+    const told: StoryPlan = { ...PLAN, endings: { ...PLAN.endings, caught: `Hester is dismissed. ${PLAN.secrets.truth}` } };
+    expect(failedEndingProblems(told, SETTINGS)[0]).toMatch(/^in a story the protagonist fails, the brief for chapter \d repeats a fixed secret/);
+    expect(validatePlan(told, SETTINGS)).toEqual([]);
+  });
+
+  it("rejects a plan that reuses an invented surname or the same kind of wrong as a recent plan", () => {
+    expect(surname("Mrs. Eliza Pike")).toBe("pike");
+    expect(surname("Mr. Hurd's")).toBe("hurd");
+    const recent = [summarise({ ...PLAN, title: "The Lost Deed", signature: { crime: "forgery", hiding: "on-a-person" } }), summarise({ ...PLAN, title: "The Old Drawer", signature: null })];
+    // Hurd, Lisle and Ned Kettle are invented in the fixture, so every one of them is a repeat; Holmes and Watson are the world's own.
+    const problems = repeatProblems(PLAN, recent);
+    expect(problems.filter((p) => p.startsWith("the invented character")).length).toBe(PLAN.cast.filter((c) => c.worldName === null).length);
+    expect(problems.some((p) => p.includes("Holmes"))).toBe(false);
+    const fresh = { ...PLAN, cast: PLAN.cast.map((c, i) => (c.worldName === null ? { ...c, name: `Mr. Unused${"abcdefgh"[i]}` } : c)) };
+    expect(repeatProblems(fresh, recent)).toEqual([]);
+    expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "on-a-person" } }, recent)[0]).toMatch(/repeats the recent plan "The Lost Deed"/);
+    expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "outdoors" } }, recent)[0]).toMatch(/same kind of wrong \(forgery\) as the latest plan/);
   });
 });
 
@@ -103,8 +125,22 @@ describe("director", () => {
     expect(end.ending).toBe("unproven");
     const brief = briefFor(end);
     expect(brief.must.slice(0, 2)).toEqual([PLAN.actions.find((a) => a.key === "accuse-hurd")!.outcome, `Then, because of it: ${PLAN.endings.unproven}`]);
-    expect(brief.must.join(" ")).toContain(PLAN.secrets.truth);
     expect(brief.chapter).toEqual({ number: 3, of: 3 });
+  });
+
+  it("tells the truth only when the protagonist solves it, and keeps the failed endings with the protagonist", () => {
+    const secrets = [PLAN.secrets.truth, PLAN.secrets.motive, PLAN.secrets.means, ...PLAN.clues.map((c) => c.meaning)];
+    const solved = briefFor(takeAction(takeAction(started(), "follow-ned"), "accuse-hurd"));
+    expect(solved.must.join(" ")).toContain(PLAN.secrets.truth);
+    for (const [first, second] of [["ask-lisle", "accuse-hurd"], ["ask-lisle", "accuse-lisle"], ["ask-lisle", "wait-holmes"], ["search-room", "wait-holmes"]]) {
+      const end = takeAction(takeAction(started(), first), second);
+      expect(end.ending).not.toBe("solved");
+      const brief = briefFor(end);
+      for (const secret of secrets) expect(JSON.stringify(brief)).not.toContain(secret);
+      expect(brief.must.join(" ")).toContain("does not learn the answer");
+      expect(brief.mustNot.join(" ")).toMatch(/never learned/);
+      expect(brief.mustNot.join(" ")).toMatch(/out of Hester Dunn's sight/);
+    }
   });
 });
 

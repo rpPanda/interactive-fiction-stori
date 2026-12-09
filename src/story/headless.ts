@@ -12,13 +12,20 @@ export interface Route {
 }
 
 /** Every route a reader could take if every legal action were offered: the widest the choices can ever be. */
-export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[] } {
+export function allRoutes(
+  plan: StoryPlan,
+  settings: Settings,
+): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[]; failed: Brief[] } {
   const routes: Route[] = [];
   const deadEnds: string[] = [];
   const reachable = new Set<string>();
   const briefs: Brief[] = [];
+  /** The last chapter of every route the protagonist fails, which must not tell the truth either. */
+  const failed: Brief[] = [];
   const walk = (state: StoryState, actions: string[]) => {
-    briefs.push(briefFor(state));
+    const brief = briefFor(state);
+    briefs.push(brief);
+    if (state.ending && state.ending !== "solved") failed.push(brief);
     if (state.ending) {
       routes.push({ actions, ending: state.ending, chapters: state.chapter });
       return;
@@ -31,7 +38,7 @@ export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[
     }
   };
   walk({ ...emptyStory(), plan, settings }, []);
-  return { routes, deadEnds, reachable, briefs };
+  return { routes, deadEnds, reachable, briefs, failed };
 }
 
 /** Rule checks, then headless runs. Empty means the plan is fit to play. */
@@ -49,6 +56,14 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   if (!reached.has("solved")) problems.push("no route solves the mystery: it is not fair");
   if (![...reached].some((k) => k !== "solved")) problems.push("no route can fail");
   return problems;
+}
+
+/**
+ * Checks made when a plan is made, not when a stored one is replayed: the last chapter of a failed story may not copy a
+ * fixed secret either, since the protagonist never learns it. Paraphrase is the model leak check's job (leaks.ts).
+ */
+export function failedEndingProblems(plan: StoryPlan, settings: Settings): string[] {
+  return copiedSecrets(plan, allRoutes(plan, settings).failed).map((p) => `in a story the protagonist fails, ${p}`);
 }
 
 const SHINGLE = 8;

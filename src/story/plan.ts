@@ -74,6 +74,15 @@ export const Act = z.object({
 export const ENDING_KINDS = ["solved", "unproven", "wrong", "escaped", "caught"] as const;
 export type EndingKind = (typeof ENDING_KINDS)[number];
 
+/** The kind of wrong at the centre of a story, and where the thing it turns on was kept: what planners vary from plan to plan. */
+export const CRIME_KINDS = ["theft", "forgery", "fraud", "blackmail", "arson-or-damage", "poisoning", "disappearance", "impersonation", "smuggling", "sabotage"] as const;
+export const HIDING_PLACES = ["locked-furniture", "on-a-person", "another-building", "in-plain-sight", "destroyed-or-altered", "passed-to-someone", "outdoors", "not-applicable"] as const;
+
+export const Signature = z.object({
+  crime: z.enum(CRIME_KINDS).describe("The kind of wrong the story turns on"),
+  hiding: z.enum(HIDING_PLACES).describe("Where the stolen, forged or hidden thing was kept; not-applicable if nothing was"),
+});
+
 export const StoryPlan = z.object({
   title: z.string().trim().min(1).max(80),
   /** The back-cover line. */
@@ -100,8 +109,13 @@ export const StoryPlan = z.object({
   dangerLimit: z.number().int().min(2).max(6),
   /** For each kind of ending, what the final chapter must make happen. */
   endings: z.object({ solved: line, unproven: line, wrong: line, escaped: line, caught: line }),
+  /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
+  signature: Signature.nullable().default(null),
 });
 export type StoryPlan = z.infer<typeof StoryPlan>;
+
+/** What the planner returns: the same plan, with the signature required. */
+export const PlannedStory = StoryPlan.extend({ signature: Signature });
 export type Action = z.infer<typeof Action>;
 
 /** Every rule code can check on a plan before a reader sees it. Returns the problems; empty means usable. */

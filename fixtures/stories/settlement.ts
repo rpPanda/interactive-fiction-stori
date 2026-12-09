@@ -261,11 +261,12 @@ export const PLAN: StoryPlan = {
   ],
   proofNeeded: 2,
   dangerLimit: 2,
+  signature: { crime: "theft", hiding: "locked-furniture" },
   endings: {
     solved: "Hurd is exposed: he sold the settlement to Dr. Roylott for twenty pounds to cover his debts. Hester keeps her place, but nothing is easy afterwards.",
-    unproven: "Hester is right about Mr. Hurd but cannot prove it. He denies everything, and dismisses her for slander. Holmes believes her and can do nothing.",
-    wrong: "Hester's accusation is wrong, and it costs her: the accused is shamed and dismissed, and so is she. Holmes arrives too late, with the truth.",
-    escaped: "By Thursday the evidence is gone: Mr. Hurd has burnt what could hang him. Holmes knows, and can prove nothing.",
-    caught: "Hester is found where she should not be and is dismissed as the thief herself. Holmes learns the truth too late to save her place.",
+    unproven: "Hester accuses Mr. Hurd, who denies everything and dismisses her for slander. Without proof, Holmes can do nothing for her.",
+    wrong: "Hester's accusation is wrong, and it costs her: the accused is shamed and dismissed, and so is she. Holmes arrives too late to undo it.",
+    escaped: "By Thursday nothing is left that points at anyone. Hester waits for Holmes, who has nothing to show her.",
+    caught: "Hester is found where she should not be and is dismissed as the thief herself. Holmes comes too late to save her place.",
   },
 };

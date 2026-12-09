@@ -7,7 +7,7 @@ import s from "./viewer.module.css";
 
 /** A flagged item: what was found, why a check doubted it, and Accept or Reject. */
 /** `back` is the page to return to after Accept, which shows the new moment with its Undo. */
-export function Flagged({ worldId, item, unit, editing, back }: { worldId: string; item: FlaggedItem; unit: string; editing: boolean; back: string }) {
+export function Flagged({ worldId, item, unit, editing, back, rejected = false }: { worldId: string; item: FlaggedItem; unit: string; editing: boolean; back: string; rejected?: boolean }) {
   return (
     <li className={s.proposal} data-status="pending">
       <div className={s.proposalBody}>
@@ -25,10 +25,18 @@ export function Flagged({ worldId, item, unit, editing, back }: { worldId: strin
             ) : null}
           </li>
         </ol>
-        <p className={s.meta}>Doubted because {item.reason.replace(/^judged /, "the judge found it ")}</p>
+        <p className={s.meta}>
+          {rejected ? item.reason : `Doubted because ${item.reason.replace(/^judged /, "the judge found it ")}`}
+        </p>
       </div>
       <div className={s.decision}>
-        {editing ? (
+        {editing && rejected ? (
+          <ActionForm fields={{ worldId, proposalId: item.id }} className={s.actions}>
+            <button type="submit" name="intent" value="review.reopen" className={s.textButton}>
+              Reopen
+            </button>
+          </ActionForm>
+        ) : editing ? (
           <ActionForm fields={{ worldId, proposalId: item.id, back }} className={s.actions}>
             <button type="submit" name="intent" value="review.accept" className={s.button}>
               Accept

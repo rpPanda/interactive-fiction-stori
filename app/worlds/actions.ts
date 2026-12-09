@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, rejectFlagged, syncReviewed } from "@/src/builder/extract/review";
+import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,
@@ -270,6 +270,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       const base = path.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(path) ? path : `/worlds/${worldId}/review`;
       return { goTo: `${base}?edited=${seq}` };
     };
+    if (intent === "review.reopen") {
+      const reopened = await reopenRejected(db, worldId, id.parse(form.get("proposalId")));
+      refresh();
+      return reopened ? { ok: true, message: "Back in review", undoSeq: null } : { ok: false, error: "Only an item you rejected can be reopened." };
+    }
     if (intent === "review.accept" || intent === "review.reject") {
       const proposalId = id.parse(form.get("proposalId"));
       if (intent === "review.reject") {

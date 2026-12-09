@@ -1,5 +1,6 @@
 // A person's decisions on what an extraction stage flagged: accept applies it as a builder edit, reject leaves it out,
 // and undo keeps those decisions in step with the world. Every path takes the world lock first.
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { STAGE as FACTS } from "@/src/builder/facts/run";
 import type { FactProposal } from "@/src/builder/facts/run";
@@ -11,6 +12,7 @@ import { linkType, OperationRejected, replay, resolveEntity, snapshotToken, type
 import { loadColumns } from "@/src/viewer/map";
 
 export const REVIEWED_STAGES = [RELATIONSHIPS, FACTS];
+const REJECTED_BY_BUILDER = "Rejected by the builder";
 
 /** The operation a stored proposal would apply, whichever stage made it. */
 export function operationOf(stage: string, payload: unknown): OperationBody | null {
@@ -146,12 +148,34 @@ export async function rejectFlagged(db: Db, worldId: string, proposalId: string)
     await lockWorld(trx, worldId);
     const result = await trx
       .updateTable("proposal")
-      .set({ status: "rejected", reason: "Rejected by the builder" })
+      .set((eb) => ({ status: "rejected", reason: sql<string>`${REJECTED_BY_BUILDER} || ' (flagged: ' || coalesce(${eb.ref("reason")}, '') || ')'` }))
       .where("id", "=", proposalId)
       .where("world_id", "=", worldId)
       .where("stage", "in", REVIEWED_STAGES)
       .where("status", "=", "flagged")
       .executeTakeFirst();
     return Number(result.numUpdatedRows) > 0;
+  });
+}
+
+/**
+ * Puts an item the builder rejected back into review, with the reason it was first flagged. A rejection writes no log
+ * operation, so this is its undo. False when it was not rejected by the builder.
+ */
+export async function reopenRejected(db: Db, worldId: string, proposalId: string): Promise<boolean> {
+  return db.transaction().execute(async (trx) => {
+    await lockWorld(trx, worldId);
+    const row = await trx
+      .selectFrom("proposal")
+      .select(["status", "reason", "payload"])
+      .where("id", "=", proposalId)
+      .where("world_id", "=", worldId)
+      .where("stage", "in", REVIEWED_STAGES)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!row || row.status !== "rejected" || !row.reason?.startsWith(REJECTED_BY_BUILDER)) return false;
+    const first = row.reason.slice(REJECTED_BY_BUILDER.length).replace(/^ \(flagged: ([\s\S]*)\)$/, "$1") || "reopened by the builder";
+    await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", proposalId).execute();
+    return true;
   });
 }

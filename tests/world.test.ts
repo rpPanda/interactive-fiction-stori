@@ -14,7 +14,7 @@ import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } f
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, rejectFlagged, syncReviewed } from "@/src/builder/extract/review";
+import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { storyOrder, type EventRow } from "@/src/viewer/facts";
 import { createTestDb } from "./test-db";
@@ -561,6 +561,9 @@ describe("operation log", () => {
     expect(await rejectFlagged(db, worldId, proposalId)).toBe(true);
     await expect(undo(again)).rejects.toThrow(/since rejected this/);
     expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeUndefined();
+    // A rejection writes no operation; reopening is its undo, back to the first reason.
+    expect(await reopenRejected(db, worldId, proposalId)).toBe(true);
+    expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
   });
 
   it("refuses to update or delete an operation", async () => {

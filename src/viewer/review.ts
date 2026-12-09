@@ -40,14 +40,16 @@ function namedIn(op: OperationBody): string[] {
 }
 
 /** Flagged items with their entities followed through merges; those about the most-named entities first. */
-export async function getFlagged(db: Db, worldId: string): Promise<FlaggedItem[]> {
-  const rows = await db
+export async function getFlagged(db: Db, worldId: string, which: "flagged" | "rejected" = "flagged"): Promise<FlaggedItem[]> {
+  let q = db
     .selectFrom("proposal")
     .select(["id", "stage", "payload", "reason"])
     .where("world_id", "=", worldId)
     .where("stage", "in", REVIEWED_STAGES)
-    .where("status", "=", "flagged")
-    .execute();
+    .where("status", "=", which);
+  // Rejected: only what a person rejected, which they can reopen; what code refused stays in the build report.
+  if (which === "rejected") q = q.where("reason", "like", "Rejected by the builder%");
+  const rows = await q.execute();
   const entities = await db.selectFrom("entity").select(["id", "name", "status", "merged_into", "mention_count"]).where("world_id", "=", worldId).execute();
   const byId = new Map(entities.map((e) => [e.id, e]));
   const resolve = (id: string) => {

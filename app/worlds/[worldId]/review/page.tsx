@@ -30,6 +30,7 @@ const KINDS = [
   ["event", "Events"],
   ["what someone knows", "What people know"],
   ["claims", "Claims"],
+  ["rejected", "Rejected"],
 ] as const;
 
 export default function ReviewPage(props: Props) {
@@ -57,18 +58,24 @@ async function Review({ params, searchParams }: Props) {
   const world = await getWorld(db, worldId);
   if (!world) notFound();
   // Flagged items, open claims and the tokens their forms carry, from one snapshot.
-  const { flagged, labels, claims, state } = await db
+  const { flagged, rejected, labels, claims, state } = await db
     .transaction()
     .setIsolationLevel("repeatable read")
     .execute(async (trx) => {
-      const [flagged, labels, { facts }, state] = await Promise.all([getFlagged(trx, worldId), topLabels(trx, worldId), loadFacts(trx, worldId), currentState(trx, worldId)]);
-      return { flagged, labels, claims: facts.filter((f) => f.says && f.status === "accepted"), state };
+      const [flagged, rejected, labels, { facts }, state] = await Promise.all([
+        getFlagged(trx, worldId),
+        getFlagged(trx, worldId, "rejected"),
+        topLabels(trx, worldId),
+        loadFacts(trx, worldId),
+        currentState(trx, worldId),
+      ]);
+      return { flagged, rejected, labels, claims: facts.filter((f) => f.says && f.status === "accepted"), state };
     });
   const unit = unitWord(labels);
   const editing = editingEnabled();
   const query = await searchParams;
   const show = KINDS.find(([key]) => key === query.show)?.[0] ?? "all";
-  const shown = show === "all" ? flagged : show === "claims" ? [] : flagged.filter((f) => f.what === show);
+  const shown = show === "all" ? flagged : show === "claims" ? [] : show === "rejected" ? rejected : flagged.filter((f) => f.what === show);
 
   return (
     <>
@@ -87,7 +94,7 @@ async function Review({ params, searchParams }: Props) {
           {KINDS.map(([key, label]) => (
             <Link key={key} href={`/worlds/${worldId}/review${key === "all" ? "" : `?show=${key}`}`} aria-current={key === show ? "page" : undefined}>
               {label}
-              <span>{key === "all" ? flagged.length : key === "claims" ? claims.length : flagged.filter((f) => f.what === key).length}</span>
+              <span>{key === "all" ? flagged.length : key === "claims" ? claims.length : key === "rejected" ? rejected.length : flagged.filter((f) => f.what === key).length}</span>
             </Link>
           ))}
         </nav>
@@ -133,7 +140,7 @@ async function Review({ params, searchParams }: Props) {
         ) : shown.length ? (
           <ol className={s.ledger}>
             {shown.slice(0, SHOWN).map((f) => (
-              <Flagged key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} />
+              <Flagged key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} rejected={show === "rejected"} />
             ))}
           </ol>
         ) : (

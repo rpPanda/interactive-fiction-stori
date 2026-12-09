@@ -251,6 +251,39 @@ describe("fact merge", () => {
     expect(op(claim).until).toBe("w/4");
   });
 
+  it("confirms a claim at the second source in book order, whichever part was extracted first", () => {
+    const heldClaim = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldClaim, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: ben, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "at the mill" },
+    });
+    const sooner = fact(ann, "lives_at", mill, "w/2", { says: cal });
+    const { revisions } = mergeFacts([sooner], held, position);
+    // Cal in part 2, then Ben in part 5: confirmed from part 5, with Ben's words first.
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: heldClaim, says: null, at: "w/5", quote: "at the mill", passages: ["w/5/p1", "w/2/p1"] }), proposalId: sooner.id }]);
+  });
+
+  it("sees claims beside a later narrated stretch: two speakers before it confirm their own stretch", () => {
+    const narrated = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: narrated, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const first = fact(ann, "lives_at", mill, "w/2", { says: ben });
+    const second = fact(ann, "lives_at", mill, "w/3", { says: cal });
+    mergeFacts([first, second], held, position);
+    expect(second.proposal.mergedInto).toBe(op(first).factId);
+    expect(op(first)).toMatchObject({ says: null, at: "w/3", until: "w/5" });
+  });
+
   it("keeps an unconfirmed claim apart: it ends nothing", () => {
     const atMill = fact(ann, "lives_at", mill, "w/1");
     const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });

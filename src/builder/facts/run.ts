@@ -463,7 +463,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     /** Where it was last stated: a rival stated in that same paragraph is a clash, not a change. */
     last: [number, number];
   }
-  const open = new Map<string, Open>();
+  /** Open claims by fact, every speaker's: a claim is confirmed by the second source, whichever was extracted first. */
+  const claims = new Map<string, Open[]>();
   const held = new Map<string, Open>();
   /** Every accepted narrated fact, ended or not: what a new value on a one-value link must not overlap. */
   const intervals: Open[] = [];
@@ -475,14 +476,16 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     if (f.until !== null) continue;
     const key = keyOf(resolved(f));
     // A narrated fact outranks a claim of the same fact.
-    if (!open.has(key) || (open.get(key)!.fact.says && !f.says)) open.set(key, o);
+    if (f.says) claims.set(key, [...(claims.get(key) ?? []), o]);
   }
   const part = (at: string) => position(at, undefined)[0];
   const startOf = (o: Open) => position(o.fact.at, o.fact.passages[0]);
   /** The narrated fact with this key that holds at a position, else an open claim of it; null when neither. */
-  const holding = (key: string, at: [number, number]): Open | null =>
+  const holding = (key: string, at: [number, number], speaker: string | null): Open | null =>
     intervals.find((o) => keyOf(resolved(o.fact)) === key && before(startOf(o), at) <= 0 && (o.fact.until === null || part(o.fact.until) > at[0])) ??
-    (open.get(key)?.fact.says ? open.get(key)! : null);
+    // Else a claim of it: preferably another speaker's (a confirmation), earliest first.
+    [...(claims.get(key) ?? [])].sort((a, b) => Number(resolved(a.fact).says === speaker) - Number(resolved(b.fact).says === speaker) || before(startOf(a), startOf(b)))[0] ??
+    null;
   const touch = (o: Open, by: Candidate) => {
     if (!o.candidate) o.touchedBy = by.id;
   };
@@ -519,7 +522,6 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       if (before(theirs, start) < 0) {
         // It started earlier and still runs here: it ends where this one starts.
         close(o, fact.at, c);
-        if (open.get(keyOf(resolved(o.fact))) === o) open.delete(keyOf(resolved(o.fact)));
       } else if (fact.until === null || theirs[0] < part(fact.until)) {
         // It starts later: this one ends where it starts.
         fact.until = o.fact.at;
@@ -534,7 +536,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   for (const c of candidates) {
     const f = c.proposal.op as FactOp;
     const key = keyOf(resolved(f));
-    const earlier = holding(key, pos(c));
+    const earlier = holding(key, pos(c), resolved(f).says);
     if (c.change === "ends") {
       if (f.says) {
         c.status = "rejected";
@@ -560,7 +562,6 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       close(earlier, f.at, c, f.passages[0]);
       c.proposal.mergedInto = earlier.factId;
       c.proposal.op = null;
-      open.delete(key);
       continue;
     }
     if (c.status !== "accepted") continue;
@@ -577,14 +578,17 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       const claimed = resolved(earlier.fact).says;
       // Narration, or a second speaker, confirms a claim: it becomes a fact, and then ends its rivals like one.
       if (claimed && speaker !== claimed) {
-        // It holds from the confirmation, whose passage comes first; the claim's passages stay as earlier evidence.
+        // It holds from the confirmation: the narration, or the later of the two speakers in source order, whichever part
+        // was extracted first. Its passage and words come first; the other's passage stays as evidence.
+        const byThis = !speaker || before(pos(c), startOf(earlier)) >= 0;
+        const lead = byThis ? { at: f.at, passages: f.passages, quote: f.quote } : earlier.fact;
+        const other = byThis ? earlier.fact.passages : f.passages;
         const confirmed: FactSnapshot = {
           ...snapshotOf(earlier.fact),
           says: null,
-          at: f.at,
-          passages: [...new Set([...f.passages.slice(0, 1), ...earlier.fact.passages])].slice(0, PASSAGES_MAX),
-          // The confirming words, which lie in the first passage; the claim's passages stay as earlier evidence.
-          quote: f.quote,
+          at: lead.at,
+          passages: [...new Set([...lead.passages.slice(0, 1), ...other, ...lead.passages.slice(1)])].slice(0, PASSAGES_MAX),
+          quote: lead.quote,
           note: speaker ? "Confirmed by a second speaker." : "Confirmed by the narration.",
         };
         const clash = settleRivals(confirmed, key, c);
@@ -594,6 +598,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
           continue;
         }
         Object.assign(earlier.fact, confirmed);
+        claims.set(key, (claims.get(key) ?? []).filter((o) => o !== earlier));
         if (!intervals.includes(earlier)) intervals.push(earlier);
         touch(earlier, c);
         earlier.last = pos(c);
@@ -614,8 +619,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     }
     // The open fact is the candidate's own operation, so later endings, folds and confirmations change what it applies.
     const added: Open = { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) };
-    if (!open.has(key) || f.says === null) open.set(key, added);
-    if (!f.says) intervals.push(added);
+    if (f.says) claims.set(key, [...(claims.get(key) ?? []), added]);
+    else intervals.push(added);
   }
   const revisions = [...held.values()]
     .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))

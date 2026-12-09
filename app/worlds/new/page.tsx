@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { editingEnabled } from "@/src/world/edits";
 import { BringInForm } from "../book-forms";
 import { Masthead } from "../room";
@@ -8,6 +10,23 @@ import a from "../author.module.css";
 export const metadata: Metadata = { title: "Bring in your book" };
 
 export default function BringInPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Masthead yourWorlds />
+          <main className={a.page} />
+        </>
+      }
+    >
+      <BringIn />
+    </Suspense>
+  );
+}
+
+async function BringIn() {
+  // Read per request: the switch is the server's environment when it starts, not when it was built.
+  await connection();
   if (!editingEnabled()) notFound();
   return (
     <>

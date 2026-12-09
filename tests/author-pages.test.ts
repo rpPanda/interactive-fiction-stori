@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
@@ -143,5 +144,21 @@ describe("the sign-off sheet's data", () => {
       ])
       .execute();
     expect(await testOpening(db, worldId)).toMatchObject({ from: "story", title: "The Empty Tray", paragraphs: ["The clock had just struck.", "She laid the letter down."] });
+  });
+});
+
+describe("the editing switch on a page", () => {
+  const pages = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      return statSync(full).isDirectory() ? pages(full) : name === "page.tsx" ? [full] : [];
+    });
+
+  it("is read per request: a page that checks it also waits for the request, or it is decided when the app is built", () => {
+    const unsafe = pages("app").filter((file) => {
+      const source = readFileSync(file, "utf8");
+      return /\b(editingEnabled|assertEditing)\(\)/.test(source) && !/await connection\(\)/.test(source);
+    });
+    expect(unsafe).toEqual([]);
   });
 });

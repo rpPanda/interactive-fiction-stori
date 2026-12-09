@@ -18,8 +18,6 @@ export const metadata: Metadata = { title: "Check we’ve read it right" };
 type Props = { params: Promise<{ workId: string }>; searchParams: Promise<{ rights?: string }> };
 
 export default function CheckPage(props: Props) {
-  // A book being brought in, and its build, are the author's: not found where editing is off, before anything is read.
-  if (!editingEnabled()) notFound();
   return (
     <Suspense
       fallback={
@@ -44,6 +42,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${number.format(n)
 
 async function Check({ params, searchParams }: Props) {
   await connection();
+  // A book being brought in, and its build, are the author's: not found where editing is off, read per request, before anything is loaded.
+  if (!editingEnabled()) notFound();
   const { workId } = await params;
   if (!UUID.test(workId)) notFound();
   const db = viewerDb();

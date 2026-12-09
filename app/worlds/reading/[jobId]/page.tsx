@@ -19,8 +19,6 @@ export const metadata: Metadata = { title: "Reading your book" };
 type Props = { params: Promise<{ jobId: string }> };
 
 export default function ReadingPage(props: Props) {
-  // A book being brought in, and its build, are the author's: not found where editing is off, before anything is read.
-  if (!editingEnabled()) notFound();
   return (
     <Suspense
       fallback={
@@ -63,6 +61,8 @@ function stepState(step: Step, view: JobView): { kind: "done" | "now" | "later" 
 
 async function Reading({ params }: Props) {
   await connection();
+  // A book being brought in, and its build, are the author's: not found where editing is off, read per request, before anything is loaded.
+  if (!editingEnabled()) notFound();
   const { jobId } = await params;
   if (!UUID.test(jobId)) notFound();
   const db = viewerDb();

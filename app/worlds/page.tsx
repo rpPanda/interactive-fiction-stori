@@ -19,19 +19,28 @@ export default function WorldsPage() {
         <div>
           <h1 className={s.title}>Worlds</h1>
           <p className={s.lede}>Each world is built from its books. Open one to see who is named where, and the passages behind every mark.</p>
-          {editingEnabled() ? (
-            <p>
-              <Link href="/worlds/new" className={s.link}>
-                Bring in your book
-              </Link>
-            </p>
-          ) : null}
+          <Suspense fallback={null}>
+            <BringInLink />
+          </Suspense>
         </div>
         <Suspense fallback={<div className={s.ledger} aria-hidden="true" />}>
           <WorldList />
         </Suspense>
       </main>
     </>
+  );
+}
+
+/** The way to bring a book in, only where editing is on; read per request, not when the page was built. */
+async function BringInLink() {
+  await connection();
+  if (!editingEnabled()) return null;
+  return (
+    <p>
+      <Link href="/worlds/new" className={s.link}>
+        Bring in your book
+      </Link>
+    </p>
   );
 }
 

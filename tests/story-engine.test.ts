@@ -154,7 +154,7 @@ describe("story plan", () => {
     expect(PlannedStory.safeParse(PLAN).success).toBe(true);
     // One viewpoint for "close"; the viewpoint is not in the cast.
     const two = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [...PLAN.telling!.viewpoints, { name: "Ada Quill", about: "A typist." }] } };
-    expect(checkPlan(two)).toContain("a story told close on one character has exactly one viewpoint");
+    expect(checkPlan(two)).toContain('a story told "close" has exactly 1 viewpoint');
     const inCast = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [{ name: "Ned Kettle", about: "A man." }] } };
     expect(checkPlan(inCast).some((p) => p.includes("is in the cast"))).toBe(true);
   });

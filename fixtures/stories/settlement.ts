@@ -20,7 +20,7 @@ export const PLAN: StoryPlan = {
   stakes: "Hester's place, and her brother's school fees, hang on a document that is no longer in the room.",
   blurb:
     "Hester Dunn copies deeds for a stationer in Chancery Lane, and she is the last to have handled the Stoner marriage settlement. On Friday evening the fair copy is gone from a locked room, and Mr. Hurd means to name the copyist by Saturday. With a day to spare and Sherlock Holmes at the edge of her trouble, Hester must find out who took it, and for whom.",
-  telling: { mode: "close", viewpoints: [{ name: SETTINGS.protagonist.name, about: SETTINGS.protagonist.about }], person: "third" },
+  telling: { mode: "close", viewpoints: [{ name: SETTINGS.protagonist.name, about: SETTINGS.protagonist.about }], person: "third", span: null },
   cast: [
     {
       key: "holmes",

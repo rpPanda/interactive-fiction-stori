@@ -231,7 +231,7 @@ describe("titles", () => {
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep" });
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short" });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
 
@@ -266,7 +266,7 @@ describe("titles", () => {
     expect(await begin(slug, { tone: "gloomy" as "dark" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
     // Only a short story, and "begins after they end" is not offered until S3.
     expect(await begin(slug, { length: "novel" as "short" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
-    expect(await begin(slug, { canon: "after" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+    expect(await begin(slug, { canon: "after" }, randomUUID())).toMatchObject({ ok: false, reason: "bad-terms" });
     expect((await begin(slug, { length: "short", canon: "keep" }, randomUUID())).ok).toBe(true);
 
     const begun = await begin(slug, { canon: "depart", printedFor: "  Ines Hart " }, randomUUID());

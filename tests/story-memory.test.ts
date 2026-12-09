@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
-import { acceptFact, acceptFinding } from "@/src/story/memory/record";
+import { acceptFact, acceptFinding, acceptNarrowFinding, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
@@ -119,6 +119,31 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFinding({ ...found, quote: "Tom Pike ... Hurd closed" }, state, chapter)).toBeNull();
     const two = `Hurd closed the shop.\n\n${chapter}`;
     expect(acceptFinding({ ...found, quote: "Hurd closed ... Tom Pike went by." }, state, two)?.quote).toBe(chapter);
+  });
+});
+
+describe("the narrow check", () => {
+  const said = fact("f1", { subject: "Mrs. Hudson", text: "Mrs. Hudson said the account was square.", quote: "“The account is square,” said Mrs. Hudson." });
+  const state = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [said] }));
+  const chapter = "Tench shut the book.\n\n“The account is square,” said Mr. Tench.";
+  const found = { factId: "f1", kind: "wrong speaker" as const, quote: "The account is square,” said Mr. Tench.", recordSays: "Mrs. Hudson", chapterSays: "Mr. Tench", explanation: "x" };
+
+  it("keeps words credited to the wrong person only when both people are real and differ", () => {
+    expect(acceptNarrowFinding(found, state, chapter)).toEqual({ kind: "contradiction", factId: "f1", quote: found.quote, explanation: "x" });
+    expect(acceptNarrowFinding({ ...found, chapterSays: "Mrs. Hudson" }, state, chapter)).toBeNull();
+    expect(acceptNarrowFinding({ ...found, chapterSays: "Dr. Watson" }, state, chapter)).toBeNull();
+    expect(acceptNarrowFinding({ ...found, recordSays: "Holmes" }, state, chapter)).toBeNull();
+    expect(acceptNarrowFinding({ ...found, recordSays: null }, state, chapter)).toBeNull();
+    expect(acceptNarrowFinding({ ...found, factId: "f7" }, state, chapter)).toBeNull();
+    expect(acceptNarrowFinding({ ...found, quote: "The account is square,” said Mr. Pike." }, state, chapter)).toBeNull();
+    // A change off the page needs only a current fact and the chapter's own words.
+    const off = { ...found, kind: "off the page" as const, quote: "Tench shut the book.", recordSays: null, chapterSays: null };
+    expect(acceptNarrowFinding(off, state, chapter)?.quote).toBe("Tench shut the book.");
+  });
+
+  it("is counted in the calls a chapter's memory may make, and two whole jobs still fit under the cap", () => {
+    expect(MEMORY_CALLS.structured).toBe(4);
+    expect(2 * 2 * (MEMORY_CALLS.structured + MEMORY_CALLS.embeds)).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
   });
 });
 

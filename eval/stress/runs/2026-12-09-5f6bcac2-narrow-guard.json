@@ -1,0 +1,665 @@
+{
+  "storyId": "5f6bcac2-a828-47f0-904c-b4f269d9e80e",
+  "rows": [
+    {
+      "chapter": 1,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 2,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 3,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 4,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 5,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 6,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 7,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f31",
+          "quote": "She had brought them to return to Bessie after work, for the girl\u2019s blue passage envelope had no claim upon money that was not hers.",
+          "explanation": "The chapter presents the coins associated with Bessie\u2019s envelope as being in Agnes\u2019s custody, without explaining how they came to be there."
+        }
+      ]
+    },
+    {
+      "chapter": 8,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 9,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 10,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 11,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 12,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 13,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 14,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 15,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 16,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 17,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 18,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 19,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 20,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 21,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 22,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 23,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 24,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 25,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 26,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 27,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 28,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 29,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 30,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 31,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 32,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 33,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 34,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 35,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 36,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 37,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 38,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 39,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 40,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 41,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f17",
+          "quote": "From the pocket of her work apron she drew a folded leaf of paper. It had been kept between the pages of a book, where the creases had grown soft but the paper had held.",
+          "explanation": "The chapter treats the folded hymn leaf as being in Agnes\u2019s possession, but the ledger says she picked up the folded music leaf and returned it to Mr. Penrose."
+        }
+      ]
+    },
+    {
+      "chapter": 42,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 43,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 44,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 45,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 46,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 47,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 48,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 49,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 50,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 51,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f85",
+          "quote": "Agnes crossed the hall to the vacant room. It had kept the chill of the outside wall, and the narrow bed stood made beneath its coverlet. She opened the small drawer in the bedside table.",
+          "explanation": "The ledger says Bessie\u2019s room had been locked since its last occupant left by train. The chapter shows Agnes entering the room and opening a drawer, without showing or telling how it became accessible."
+        }
+      ]
+    },
+    {
+      "chapter": 52,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 53,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 54,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 55,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 56,
+      "leftByRun": true,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f3",
+          "quote": "Between them stood Mrs. Hudson\u2019s parcel, wrapped in brown paper and tied with string; she kept one hand upon it, as if the station might otherwise claim it.",
+          "explanation": "f3 establishes that Agnes has a brown-paper parcel tied with string among her belongings. The chapter places the parcel with that same description in Mrs. Hudson\u2019s possession, without showing or telling how it changed hands."
+        }
+      ]
+    },
+    {
+      "chapter": 57,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f42",
+          "quote": "where the coal scuttle stood empty beside the range.",
+          "explanation": "The ledger says the scuttle was brought from the Baker Street kitchen to Tench\u2019s shop, where it stood. This chapter has it back beside the range at Baker Street without showing or telling its return."
+        },
+        {
+          "factId": "f150",
+          "quote": "his coat unbuttoned and his right shoulder sitting a little higher than the left.",
+          "explanation": "The ledger last specifies Watson\u2019s carefully held shoulder as his left. This chapter presents the familiar stiffness on his right without explaining a change."
+        }
+      ]
+    },
+    {
+      "chapter": 58,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 59,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 60,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 61,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 62,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 63,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 64,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 65,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 66,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 67,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 68,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 69,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 70,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 71,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f189",
+          "quote": "The silver watch lay within, its chain folded neatly beside it.",
+          "explanation": "The ledger records Leah Vane saying she will take the watch to Tench\u2019s shop only if it stops. This chapter has the watch in Agnes\u2019s velvet case, with no recorded change explaining how it came into Agnes\u2019s possession."
+        }
+      ]
+    },
+    {
+      "chapter": 72,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 73,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 74,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 75,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 76,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 77,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f179",
+          "quote": "The shop duplicate was still tied inside her apron; she untied it and laid it in the drawer, its bow turned towards the back.",
+          "explanation": "The latest ledger fact says the duplicate was kept in the drawer; the chapter does not explain its intervening move to Agnes\u2019s apron."
+        }
+      ]
+    },
+    {
+      "chapter": 78,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 79,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 80,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 81,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 82,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 83,
+      "leftByRun": false,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f179",
+          "quote": "Agnes untied the small key and laid it on the counter.",
+          "explanation": "The everyday spare is now tied inside Agnes\u2019s apron, whereas f179 says she carries it loose in her pocket. The chapter does not explain how it moved there."
+        }
+      ]
+    },
+    {
+      "chapter": 84,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 85,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 86,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 87,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 88,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 89,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 90,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 91,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 92,
+      "leftByRun": true,
+      "failed": false,
+      "findings": [
+        {
+          "factId": "f226",
+          "quote": "From within he took the everyday spare key.",
+          "explanation": "The ledger says Agnes returned the everyday spare to the counter after using it at closing; the chapter has it in a drawer, with no change of location shown."
+        }
+      ]
+    },
+    {
+      "chapter": 93,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 94,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 95,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 96,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 97,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 98,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 99,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    },
+    {
+      "chapter": 100,
+      "leftByRun": false,
+      "failed": false,
+      "findings": []
+    }
+  ],
+  "summary": "narrow check v2 over the 100 saved chapters of run 6, each against the ledger before it: 98 chapters the run left clean, 7 flagged (8 findings); chapters 56 and 92, which the run left, 2 flagged"
+}

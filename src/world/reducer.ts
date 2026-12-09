@@ -471,18 +471,30 @@ export function apply(state: WorldState, op: Operation): WorldState {
       return after;
     }
     case "version.publish": {
-      const latest = versions[versions.length - 1];
-      const inUse = latest ? (latest.of ?? latest.seq) : null;
-      if (body.of === undefined) {
-        if (inUse === state.seq) throw new OperationRejected("nothing has changed since the version in use was published");
-        return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
-      }
+      // An ordinary publish is always accepted here, as it was before rollbacks: replay must read every log ever written.
+      // That a new one adds nothing is checked when it is admitted (publishRefusal).
+      if (body.of === undefined) return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
       const target = versions.find((v) => v.seq === body.of);
       if (!target || target.of !== undefined) throw new OperationRejected(`operation ${body.of} did not publish a version`);
-      if (target.seq === inUse) throw new OperationRejected("that version is already the one in use");
+      if (target.seq === inUseVersion(state)) throw new OperationRejected("that version is already the one in use");
       return next({ versions: [...versions, { label: body.label, seq: op.seq, of: target.seq }] });
     }
   }
+}
+
+/** The seq of the version stories pin to: the latest publication's own, or for a rollback the earlier version it publishes again; null before the first. */
+export function inUseVersion(state: Pick<WorldState, "versions">): number | null {
+  const latest = state.versions[state.versions.length - 1];
+  return latest ? (latest.of ?? latest.seq) : null;
+}
+
+/**
+ * Why a new `version.publish` may not be admitted, in the author's words, or null. A rule of admission, not of the reducer:
+ * a log written before it may hold two ordinary publishes in a row, and still replays. Run under the world's lock (a guard
+ * of applyEdits), against the state the publish would follow.
+ */
+export function publishRefusal(state: WorldState, body: { of?: number }): string | null {
+  return body.of === undefined && inUseVersion(state) === state.seq ? "Nothing has changed since the version in use was published." : null;
 }
 
 /** The entity an ID now stands for, following merges; null when it is unknown or retired. */

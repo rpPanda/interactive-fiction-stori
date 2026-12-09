@@ -20,7 +20,7 @@ import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { ASK_PREFIX, planAhead, startFromTitle } from "./pool";
+import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle } from "./pool";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
 import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
@@ -196,6 +196,8 @@ export const writeAhead = (worldId: string) =>
  * at most twice the target in attempts, then writes ahead the first chapters of what it made.
  */
 export const refillPool = async (worldId: string, target = POOL_TARGET) => {
+  // Titles planned against another version than the one new stories read leave the shelf first, so they are replaced, not counted.
+  await retireStaleTitles(storyDb(), worldId);
   await fillShelf(worldId, target);
   await writeAhead(worldId);
 };

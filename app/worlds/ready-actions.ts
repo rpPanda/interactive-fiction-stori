@@ -8,11 +8,12 @@ import { authorizeWorld, type Need } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
 import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
 import { newShareKey } from "@/src/publishing/visibility";
+import { retireStaleTitles } from "@/src/story/pool";
 import { viewerDb } from "@/src/viewer/queries";
 import { inWords } from "@/src/world/describe";
 import { applyEdits, assertEditing, EditingOff } from "@/src/world/edits";
 import { NAME_MAX, RATINGS, type OperationBody } from "@/src/world/operations";
-import { OperationRejected } from "@/src/world/reducer";
+import { OperationRejected, publishRefusal } from "@/src/world/reducer";
 import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
 import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { later } from "@/src/work";
@@ -67,10 +68,14 @@ export async function takeOffShelf(_: ReadyResult, form: FormData): Promise<Read
 
 async function publish(worldId: string, body: Extract<OperationBody, { kind: "version.publish" }>) {
   const db = viewerDb();
-  const { rejected } = await applyEdits(db, worldId, [body], ACTOR);
+  // Admitted under the world's lock, against the world as it is: a publish that adds nothing is refused (publishRefusal).
+  const { rejected } = await applyEdits(db, worldId, [body], ACTOR, null, (state) => publishRefusal(state, body));
   if (rejected.length) throw new OperationRejected(inWords(rejected[0].reason, {}));
   // The version's snapshot is made now, by the author's request, so the first reader to open the world does not wait for it.
   await snapshotAt(db, worldId, await pinFor(db, worldId));
+  // Titles planned against another version leave the shelf, and the shelf is refilled against this one (paid like marking ready).
+  await retireStaleTitles(db, worldId);
+  if ((await readiness(db, worldId)).readyAt && (await currentReader())?.canBuildOnSiteKeys) later({ kind: "refill", worldId });
 }
 
 /**

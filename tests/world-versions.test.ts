@@ -1,5 +1,6 @@
 // H1: an author publishes a version of the world; new stories pin to it, edits after it reach no story until the next
 // publish, and a rollback is the earlier version published again.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
@@ -7,7 +8,7 @@ import { createStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { applyEdits } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
-import { replay } from "@/src/world/reducer";
+import { publishRefusal, replay } from "@/src/world/reducer";
 import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { show } from "./show-page";
 import { createTestDb } from "./test-db";
@@ -58,7 +59,11 @@ beforeEach(() => {
 });
 
 const describeHarrow = (description: string) => applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.harrow, description }], world.actor);
-const publish = (label: string, of?: number) => applyEdits(db, world.worldId, [{ kind: "version.publish", label, ...(of ? { of } : {}) }], world.actor);
+/** A publish as the action admits it: refused under the world's lock when it adds nothing. */
+const publish = (label: string, of?: number) => {
+  const body = { kind: "version.publish" as const, label, ...(of ? { of } : {}) };
+  return applyEdits(db, world.worldId, [body], world.actor, null, (state) => publishRefusal(state, body));
+};
 const harrowIn = async (seq: number) => (await loadWorldMaterial(db, world.worldId, seq)).characters.find((c) => c.name === "Captain Harrow")?.description;
 
 describe("publishing a version", () => {
@@ -88,9 +93,9 @@ describe("publishing a version", () => {
   });
 
   it("refuses to publish when nothing has changed since the version in use", async () => {
-    const again = await publish("Same again");
-    expect(again.applied).toEqual([]);
-    expect(again.rejected[0].reason).toMatch(/nothing has changed/);
+    const before = (await loadOperations(db, world.worldId)).length;
+    await expect(publish("Same again")).rejects.toThrow("Nothing has changed since the version in use was published.");
+    expect((await loadOperations(db, world.worldId)).length).toBe(before);
   });
 
   it("lists the published versions newest first, with the one in use marked", async () => {
@@ -126,6 +131,30 @@ describe("publishing a version", () => {
       expect(refused.rejected[0].reason, String(of)).toMatch(/did not publish a version/);
     }
     expect(await pinFor(db, world.worldId)).toBe(second);
+  });
+});
+
+describe("a log written before rollbacks", () => {
+  it("replays two ordinary publishes in a row, and still takes an edit and a rollback", async () => {
+    const old = await buildWorld(db);
+    // Written as the first reducer admitted them: nothing refused an ordinary publish, however little had changed.
+    const written = async (label: string) => {
+      const last = replay(await loadOperations(db, old.worldId)).seq;
+      await db.insertInto("operation").values({ world_id: old.worldId, seq: last + 1, id: randomUUID(), kind: "version.publish", schema_version: 1, payload: JSON.stringify({ kind: "version.publish", label }), layer: "curator", actor: "old", proposal_id: null }).execute();
+      return last + 1;
+    };
+    const first = await written("First");
+    const second = await written("Again");
+    expect(replay(await loadOperations(db, old.worldId)).versions).toEqual([{ label: "First", seq: first }, { label: "Again", seq: second }]);
+    expect(await pinFor(db, old.worldId)).toBe(second);
+
+    // Every append replays the whole log first, so one of these would fail if the history no longer replayed.
+    const edit = await applyEdits(db, old.worldId, [{ kind: "entity.describe", entityId: old.id.harrow, description: "After the old publishes." }], old.actor);
+    expect(edit.rejected).toEqual([]);
+    const back = await applyEdits(db, old.worldId, [{ kind: "version.publish", label: "Back to First", of: first }], old.actor);
+    expect(back.rejected).toEqual([]);
+    expect(await pinFor(db, old.worldId)).toBe(first);
+    expect(replay(await loadOperations(db, old.worldId)).versions.at(-1)).toMatchObject({ label: "Back to First", of: first });
   });
 });
 

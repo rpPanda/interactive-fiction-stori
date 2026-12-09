@@ -99,6 +99,8 @@ You normally don't run that by hand. `scripts/cloud/env.sh`, which every cloud s
 
 The counter sums `model_call.cost_usd` where `key_owner` is null (the site's key paid), `site` is `SPEND_SITE`, and the call was made in the current UTC month. Only rows written by the deployed Worker carry `site`. The about $5.32 of calls copied from local by `cloud:copy` have `site` null, so they are not counted, and nothing was deleted. The month therefore starts at $0 on deploy, and resets at 00:00 UTC on the first of each month.
 
+The cover cap `PLATE_CAP_USD` ($2) follows the same rule: it counts site-paid cover rows (`key_owner` null, stage `plate`) with `site` equal to `SPEND_SITE`, so the copied local rows do not count against it on the Worker. It is not windowed by month.
+
 ### Reservations
 
 Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` can stay at 2. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.

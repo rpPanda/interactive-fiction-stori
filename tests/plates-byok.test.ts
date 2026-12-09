@@ -197,6 +197,24 @@ describe("pictures on a reader's key, and the site's limits", () => {
     expect(report.spentUsd).toBeCloseTo(site + (report.drawn[0].costUsd ?? 0), 6);
   });
 
+  it("counts against PLATE_CAP_USD only this deployment's site-paid pictures when SPEND_SITE is set, all of them when unset", async () => {
+    const slug = await shelve();
+    const spentNow = async () => (await drawPlatesForTitle(db, slug, { dir, dryRun: true })).spentUsd;
+    const record = (site: string | null, cost: string) =>
+      db.insertInto("model_call").values({ id: randomUUID(), stage: "plate", unit: `plate/${worldId}/${randomUUID()}`, prompt_id: "plate", prompt_version: 1, provider: "openai", model: "gpt-image-2.5-flare", settings: "{}", request_sha256: "x", request: "{}", cost_usd: cost, latency_ms: 1, attempt: 1, fallback_used: false, error: null, key_owner: null, site }).execute();
+    vi.stubEnv("SPEND_SITE", "plate-site-a");
+    const before = await spentNow();
+    vi.stubEnv("SPEND_SITE", "");
+    const unfiltered = await spentNow();
+    await record(null, "0.500000");
+    await record("plate-site-b", "0.250000");
+    await record("plate-site-a", "0.125000");
+    vi.stubEnv("SPEND_SITE", "plate-site-a");
+    expect(await spentNow()).toBeCloseTo(before + 0.125, 6);
+    vi.stubEnv("SPEND_SITE", "");
+    expect(await spentNow()).toBeCloseTo(unfiltered + 0.875, 6);
+  });
+
   it("draws an asked title's cover as its owner, and never writes a key anywhere", async () => {
     vi.stubEnv("KEY_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
     vi.stubEnv("OPENAI_API_KEY", SITE_KEY);

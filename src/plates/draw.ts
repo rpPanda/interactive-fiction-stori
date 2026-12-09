@@ -134,14 +134,16 @@ export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot 
 
 /**
  * What the site's keys have spent on pictures so far, from model_call (a picture drawn on a reader's own key is theirs,
- * not counted). A request is recorded before it is sent at its ceiling, so one in flight or lost to a crash still
+ * not counted). When SPEND_SITE is set (read per call) only rows from that site count, so rows copied from another
+ * database (site null) or made by another deployment never do, as in siteSpend; unset, no filter. A request is recorded before it is sent at its ceiling, so one in flight or lost to a crash still
  * counts; it is settled to the measured cost afterwards. A row from before reservations with no cost counts at the
  * ceiling unless the API refused it.
  */
 async function spend(db: Db): Promise<number> {
+  const site = process.env.SPEND_SITE;
   const { rows } = await sql<{ spent: string }>`
     select coalesce(sum(coalesce(cost_usd, case when error is null or error not like 'HTTP %' then ${PLATE_CEILING_USD}::numeric else 0 end)), 0)::text as spent
-    from model_call where stage = 'plate' and key_owner is null`.execute(db);
+    from model_call where stage = 'plate' and key_owner is null ${site ? sql`and site = ${site}` : sql``}`.execute(db);
   return Number(rows[0].spent);
 }
 

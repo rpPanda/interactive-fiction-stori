@@ -25,5 +25,7 @@ export const Narration = z.object({
   tense: z.enum(["past", "present"]),
   /** Whose head the telling stays in. */
   focus: z.string(),
+  /** A narrator who tells the story in the first person and watches `focus` act; absent when the story is told from inside. */
+  teller: z.string().nullable().optional(),
 });
 export type Narration = z.infer<typeof Narration>;

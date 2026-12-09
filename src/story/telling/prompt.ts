@@ -78,6 +78,14 @@ const data = asData;
 
 const list = (items: string[]) => (items.length ? items.map((i) => `- ${data(i)}`).join("\n") : "- (none)");
 
+/** How this chapter is told: from inside one character, or by a narrator who is there and watches. */
+function narrationLine(n: Narration): string {
+  if (n.teller) {
+    return `Narration: told by ${data(n.teller)}, a character in the story, in the first person ("I") and ${n.tense} tense. ${data(n.teller)} is present in every scene and tells only what ${data(n.teller)} sees, hears, is told or works out; ${data(n.focus)}'s thoughts are known only from what ${data(n.focus)} says and does. Everyone else, ${data(n.focus)} included, is "he" or "she" or named.`;
+  }
+  return `Narration: ${n.person} person, ${n.tense} tense, staying with ${data(n.focus)}.${n.person === "second" ? ` "You" is ${data(n.focus)}.` : ""}`;
+}
+
 function voiceSheet(c: ChapterContext): string {
   const n = c.voice.narration;
   return `<voice_sheet>
@@ -86,7 +94,7 @@ ${data(c.voice.profile)}
 ${c.voice.genreNotes.join("\n\n")}
 
 Tone: ${data(c.voice.tone)}.
-Narration: ${n.person} person, ${n.tense} tense, staying with ${data(n.focus)}.${n.person === "second" ? ` "You" is ${data(n.focus)}.` : ""}
+${narrationLine(n)}
 </voice_sheet>`;
 }
 

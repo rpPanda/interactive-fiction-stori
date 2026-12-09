@@ -2,7 +2,7 @@
 // Fixed secrets (culprit, motive, means, what clues mean) reach the brief only in the final chapter, which every route
 // reaches and which always tells the truth. What earlier choices cost reaches later briefs, to be felt in the prose.
 import type { Brief } from "./brief";
-import type { StoryPlan } from "./plan";
+import { actorOf, tellerOf, type Bond, type StoryPlan } from "./plan";
 import { actionsTaken, reckoning, type StoryState } from "./state";
 
 const WORDS = { chapter: 1200, final: 1400 };
@@ -10,6 +10,15 @@ const WORDS = { chapter: 1200, final: 1400 };
 export const EPILOGUE_MARK = "* * *";
 
 const names = (plan: StoryPlan, keys: string[]) => keys.map((k) => plan.cast.find((c) => c.key === k)?.name ?? k);
+
+const BONDS_PER_CHAPTER = 3;
+
+/** One book bond as a line for the brief: where the book leaves one person toward the other, to be shown and not stated. */
+function bondLine(plan: StoryPlan, b: Bond): string {
+  const [from, toward] = names(plan, [b.from, b.toward]);
+  const words = b.standings.map((s) => s.word).join(", ");
+  return `In the book, ${from} stands toward ${toward}: ${words}${b.moment ? ` (${b.moment})` : ""}. Let it show in how they speak and act toward each other, never stated as a rating.`;
+}
 
 /** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. */
 export function briefFor(state: StoryState): Brief {
@@ -21,11 +30,18 @@ export function briefFor(state: StoryState): Brief {
   const taken = actionsTaken(state);
   const action = taken.at(-1);
   const earlier = taken.slice(0, -1);
-  const hero = settings.protagonist.name;
+  const protagonist = settings.protagonist.name;
+  // Whose chapter it is: the protagonist, or the second viewpoint in the chapters an alternating story gives them.
+  const hero = actorOf(plan.telling, protagonist, number);
+  const teller = tellerOf(plan.telling);
 
   const newClues = action ? plan.clues.filter((c) => action.effects.clues.includes(c.key)) : [];
   const knownClues = plan.clues.filter((c) => state.clues.includes(c.key) && !newClues.includes(c));
-  const present = [...new Set([...act.present, ...(action?.present ?? [])])];
+  const stage = [...new Set([...act.present, ...(action?.present ?? [])])];
+  const on = [hero, protagonist, ...(teller ? [teller] : []), ...names(plan, stage)];
+  const present = [...new Set(on)];
+  const stageKeys = new Set(plan.cast.filter((c) => present.includes(c.name)).map((c) => c.key));
+  const gap = plan.telling?.mode === "time-jumps" && number > 1;
 
   const must = [
     ...(action ? [action.outcome] : []),
@@ -34,8 +50,12 @@ export function briefFor(state: StoryState): Brief {
   // A cost is felt in the story, never announced: first in the chapter the choice leads to, then as a callback.
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
   const should = earlier.map((a) =>
-    a.effects.cost ? `${hero} chose earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what ${hero} chose earlier: ${a.label}`,
+    a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
   );
+  // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
+  const bonds = (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
+  should.push(...bonds.map((b) => bondLine(plan, b)));
+  if (gap) should.push(`This chapter is set at a later time than the last${plan.telling?.span ? ` (${plan.telling.span})` : ""}: let the reader feel the years passed in what has changed for the people and the place, without a summary of the gap.`);
   const mustNot = [...act.mustNot];
   if (final) {
     const end = reckoning(plan, taken, state.clues);
@@ -62,7 +82,7 @@ export function briefFor(state: StoryState): Brief {
   return {
     chapter: { number, of: plan.acts.length },
     setting: { place: action?.place ?? act.place, time: act.time },
-    present: [hero, ...names(plan, present)],
+    present,
     must,
     should,
     may: knownClues.map((c) => `${hero} may recall: ${c.text}`),

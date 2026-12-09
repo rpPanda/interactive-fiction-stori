@@ -3,6 +3,7 @@
 import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { actorOf, tellerOf } from "@/src/story/plan";
 import type { StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, type WorldMaterial } from "@/src/story/world";
@@ -40,15 +41,19 @@ export function chapterContext(
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
-  const hero = settings.protagonist.name;
+  const protagonist = settings.protagonist.name;
+  // Whose eyes this chapter is seen through, and who tells it, follow the plan's way of telling.
+  const hero = actorOf(plan.telling, protagonist, brief.chapter.number);
+  const teller = tellerOf(plan.telling);
   const characters = brief.present.map((name) => {
-    if (name === hero) return { name, sheet: `${hero} (the protagonist). ${settings.protagonist.about}`.trim() };
+    if (name === protagonist) return { name, sheet: `${protagonist} (the protagonist). ${settings.protagonist.about}`.trim() };
     const member = plan.cast.find((c) => c.name === name);
     if (!member) return { name, sheet: name };
     // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
     const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
     const hidden = !last && repeatsSecret(plan, sheet);
-    return { name, sheet: hidden ? member.name : sheet };
+    const worldNote = plan.book?.notes.find((n) => n.key === member.key)?.note;
+    return { name, sheet: hidden ? member.name : sheet, ...(worldNote && !hidden ? { worldNote } : {}) };
   });
   const where = brief.setting.place.toLowerCase();
   const places = world.places
@@ -59,7 +64,7 @@ export function chapterContext(
       profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       genreNotes: [MYSTERY.telling],
       tone: settings.tone,
-      narration: { person: settings.person, tense: "past", focus: hero },
+      narration: { person: teller ? "third" : settings.person, tense: "past", focus: hero, teller },
     },
     characters,
     places,

@@ -209,19 +209,23 @@ export interface RoleSpec {
   role: string;
   /** A romantic role is never cast with a minor or a character of unknown age. */
   romantic: boolean;
+  /** The world's leading characters (its most-mentioned) are not cast against the book: never the culprit, the false suspect or the pressure. */
+  spareLeads?: boolean;
   /** Points each unit of a signal adds to a character's score for the role. */
   weights: Partial<Record<Signal, number>>;
 }
 
 /** The roles of a mystery. The weights are the whole of the scoring: change them here. */
 export const MYSTERY_ROLES: RoleSpec[] = [
-  { role: "culprit", romantic: false, weights: { darkTensions: 2, hasSecret: 2, wants: 1, distrustedBy: 1, dislikedBy: 1, disdainedBy: 1 } },
-  { role: "false-suspect", romantic: false, weights: { distrustedBy: 1.5, tensions: 1.5, dislikedBy: 1, wants: 1 } },
+  { role: "culprit", romantic: false, spareLeads: true, weights: { darkTensions: 2, hasSecret: 2, wants: 1, distrustedBy: 1, dislikedBy: 1, disdainedBy: 1 } },
+  { role: "false-suspect", romantic: false, spareLeads: true, weights: { distrustedBy: 1.5, tensions: 1.5, dislikedBy: 1, wants: 1 } },
   { role: "ally", romantic: false, weights: { trustedBy: 2, respectedBy: 1.5, fondOf: 1, prominence: 2 } },
-  { role: "pressure", romantic: false, weights: { fearedBy: 2, dangerTensions: 2, distrustsOthers: 1.5 } },
+  { role: "pressure", romantic: false, spareLeads: true, weights: { fearedBy: 2, dangerTensions: 2, distrustsOthers: 1.5 } },
   { role: "witness", romantic: false, weights: { bonds: 0.5, midProminence: 2 } },
 ];
 
+/** How many of the most-mentioned characters count as the world's leads. */
+const LEADS = 2;
 const SIGNAL_CAP = 3;
 const BONDS_CAP = 6;
 const MIN_SCORE = 1;
@@ -345,9 +349,10 @@ export function shortlist(material: CastingMaterial, opts: { roles: RoleSpec[]; 
   const size = opts.size ?? 3;
   const mostMentions = Math.max(0, ...material.candidates.map((c) => c.mentions));
   const signals = new Map(material.candidates.map((c) => [c.name, signalsOf(c, material.bonds, mostMentions)]));
+  const leads = new Set([...material.candidates].sort((a, b) => b.mentions - a.mentions).slice(0, LEADS).map((c) => c.name));
   const roles = opts.roles.map((role) => {
     const picks = material.candidates
-      .filter((c) => castable(c, role))
+      .filter((c) => castable(c, role) && !(role.spareLeads && leads.has(c.name)))
       .map((candidate): RolePick => {
         const seen = signals.get(candidate.name)!;
         const parts = (Object.entries(role.weights) as [Signal, number][])

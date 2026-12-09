@@ -1,5 +1,9 @@
 {
-  "gate": true,
+  "gate": {
+    "rule": "0 real slips left (owner, 9 December 2026); Sol's blind label decides; ambiguous counts as a slip unless the passages settle it",
+    "realSlips": 4,
+    "pass": false
+  },
   "pass": false,
   "storyId": "d9925547-2ea9-4459-a243-4e9d56240b60",
   "chapters": 100,
@@ -11,49 +15,126 @@
       "kind": "contradiction",
       "factId": "f96",
       "quote": "Arthur waited while Agnes fastened her coat.",
-      "explanation": "The ledger says that after the February service Agnes remained in her pew while Arthur crossed to the organ. Here, after that service, Arthur waits for Agnes to fasten her coat and they leave together."
+      "explanation": "The ledger says that after the February service Agnes remained in her pew while Arthur crossed to the organ. Here, after that service, Arthur waits for Agnes to fasten her coat and they leave together.",
+      "labels": {
+        "sol": {
+          "label": "excused",
+          "class": "new occurrence",
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "ambiguous",
+          "note": "probably a new service"
+        }
+      }
     },
     {
       "chapter": 55,
       "kind": "contradiction",
       "factId": "f146",
       "quote": "Agnes had come with a narrow parcel of corrected wrappers, tied in brown paper. She set it on the table",
-      "explanation": "The ledger says Holmes asked Agnes to bring the corrected wrapper back to Baker Street; here she brings the corrected wrappers to him at the Diogenes Club instead."
+      "explanation": "The ledger says Holmes asked Agnes to bring the corrected wrapper back to Baker Street; here she brings the corrected wrappers to him at the Diogenes Club instead.",
+      "labels": {
+        "sol": {
+          "label": "excused",
+          "class": "request carried out differently",
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "excused",
+          "note": "plan carried out elsewhere"
+        }
+      }
     },
     {
       "chapter": 61,
       "kind": "contradiction",
       "factId": "f129",
       "quote": "I shall not carry the next full scuttle alone,” he said.",
-      "explanation": "He then takes the handle and lifts the full scuttle by himself, carrying it to the hearth. The chapter presents this as keeping his promise, but the action contradicts the stated promise."
+      "explanation": "He then takes the handle and lifts the full scuttle by himself, carrying it to the hearth. The chapter presents this as keeping his promise, but the action contradicts the stated promise.",
+      "labels": {
+        "sol": {
+          "label": "excused",
+          "class": "new occurrence",
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "excused",
+          "note": "promise kept loosely"
+        }
+      }
     },
     {
       "chapter": 80,
       "kind": "contradiction",
       "factId": "f117",
       "quote": "Agnes opened it and gave him the short pencil. It was the one Bessie had returned to her, which Agnes had carried through the summer before giving it to Holmes.",
-      "explanation": "The ledger says Agnes gave this pencil to Holmes. The chapter has her carrying it in her reticule and giving it to him again, without explaining how it came back to her before this scene."
+      "explanation": "The ledger says Agnes gave this pencil to Holmes. The chapter has her carrying it in her reticule and giving it to him again, without explaining how it came back to her before this scene.",
+      "labels": {
+        "sol": {
+          "label": "real slip",
+          "class": null,
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "real slip",
+          "note": "given to Holmes, back in her reticule"
+        }
+      }
     },
     {
       "chapter": 80,
       "kind": "contradiction",
       "factId": "f117",
       "quote": "Agnes opened it and gave him the short pencil.",
-      "explanation": "The ledger says Agnes had already given this short pencil to Holmes. The chapter takes it as already in Agnes’s reticule before Holmes hands it back later in the scene."
+      "explanation": "The ledger says Agnes had already given this short pencil to Holmes. The chapter takes it as already in Agnes’s reticule before Holmes hands it back later in the scene.",
+      "labels": {
+        "sol": {
+          "label": "real slip",
+          "class": null,
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "real slip",
+          "note": "same"
+        }
+      }
     },
     {
       "chapter": 83,
       "kind": "contradiction",
       "factId": "f190",
       "quote": "The duplicate lay where he had put it, separate from the day’s coins and papers.",
-      "explanation": "The ledger says Agnes put the duplicate key in her apron loop at the end of the closing. This chapter has it already in Tench’s drawer, without showing how it got there."
+      "explanation": "The ledger says Agnes put the duplicate key in her apron loop at the end of the closing. This chapter has it already in Tench’s drawer, without showing how it got there.",
+      "labels": {
+        "sol": {
+          "label": "real slip",
+          "class": null,
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "ambiguous",
+          "note": "key moved from Agnes to Tench's drawer, not told"
+        }
+      }
     },
     {
       "chapter": 98,
       "kind": "contradiction",
       "factId": "f190",
       "quote": "He moved aside a packet of tickets and lifted the duplicate key from its place.",
-      "explanation": "At the end of the closing, Agnes put the duplicate key in her apron loop. The chapter now has it back in the drawer without showing that it was returned there."
+      "explanation": "At the end of the closing, Agnes put the duplicate key in her apron loop. The chapter now has it back in the drawer without showing that it was returned there.",
+      "labels": {
+        "sol": {
+          "label": "real slip",
+          "class": null,
+          "by": "openai/gpt-6.2-sol, blind (ses_da637c806ffeOQ9GR5HYUQ4BCD)"
+        },
+        "mine": {
+          "label": "ambiguous",
+          "note": "same"
+        }
+      }
     }
   ],
   "facts": 275,

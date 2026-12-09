@@ -1,14 +1,12 @@
-import { streamText, type LanguageModelUsage } from "ai";
+import { APICallError, streamText, type LanguageModelUsage } from "ai";
 import type { Db } from "@/src/db";
-import { providerOptionsFor, recordCall, tokenBound } from "@/src/llm/call";
+import { currentBudget, reserveFor } from "@/src/llm/budget";
+import { capped, recordCall, tokenBound } from "@/src/llm/call";
+import { costOf } from "@/src/llm/prices";
 import type { ModelChoice } from "@/src/llm/providers";
+import { redactSecrets } from "@/src/llm/redact";
+import { currentKeyScope } from "@/src/llm/scope";
 import type { PromptText } from "./prompt";
-
-function withOutputCap(choice: ModelChoice, cap: number) {
-  const base = providerOptionsFor(choice) ?? {};
-  if (choice.provider !== "openai") return base;
-  return { ...base, openai: { ...(base.openai ?? {}), max_completion_tokens: cap } };
-}
 
 /** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
 export interface StreamedCall {
@@ -65,81 +63,98 @@ export async function streamProse(
     return { callIds: [], text: "", attempts: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0, latencyMs: 0, firstTextMs: null, error: `request too long: over ${meta.maxInputTokens} input tokens` };
   }
   const firstStarted = performance.now();
+  const budget = currentBudget();
+  const inputTokens = budget ? tokenBound(prompt.system, prompt.prompt) : 0;
   for (const attempt of meta.noRetry ? [1] : [1, 2]) {
-    const started = performance.now();
-    let firstTextMs: number | null = null;
-    let text = "";
-    if (attempt > 1) await meta.onText?.(text);
-    let usage: LanguageModelUsage | undefined;
-    let finishReason: string | null = null;
-    let error: string | null = null;
+    // Under a budget every attempt is paid for, so each is admitted against the cap first, as callStructured does.
+    const reserve = budget ? reserveFor(choice.model, inputTokens, meta.maxOutputTokens) : null;
+    if (budget && reserve === null) throw new Error(`No price is known for ${choice.model}, so what it costs cannot be kept to the cap.`);
+    const release = budget ? await budget.admit(reserve!) : null;
     try {
-      const result = streamText({
-        model: choice.languageModel,
-        system: prompt.system,
-        prompt: prompt.prompt,
-        // OpenAI's reasoning models reject the max_tokens the compatible adapter sends; they take max_completion_tokens,
-        // which the adapter passes through from provider options. Either way every call has a cap, so its cost has one.
-        maxOutputTokens: choice.provider === "openai" ? undefined : meta.maxOutputTokens,
-        providerOptions: withOutputCap(choice, meta.maxOutputTokens),
-        maxRetries: 0,
-        abortSignal: meta.signal,
-        telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
-      });
-      let streamError: unknown;
-      for await (const part of result.fullStream) {
-        if (part.type === "text-delta") {
-          if (firstTextMs === null && part.text.trim()) firstTextMs = Math.round(performance.now() - started);
-          text += part.text;
-          await meta.onText?.(text);
-        } else if (part.type === "error") {
-          // Keep reading: the stream may still report usage for what was billed.
-          streamError ??= part.error ?? "stream error without a reason";
+      const started = performance.now();
+      let firstTextMs: number | null = null;
+      let text = "";
+      if (attempt > 1) await meta.onText?.(text);
+      let usage: LanguageModelUsage | undefined;
+      let finishReason: string | null = null;
+      let error: string | null = null;
+      let rejected = false;
+      try {
+        const result = streamText({
+          model: choice.languageModel,
+          system: prompt.system,
+          prompt: prompt.prompt,
+          // Every call has a cap, so its cost has one; `capped` sends it the way the choice's transport takes it.
+          ...capped(choice, meta.maxOutputTokens),
+          maxRetries: 0,
+          abortSignal: meta.signal,
+          telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
+        });
+        let streamError: unknown;
+        for await (const part of result.fullStream) {
+          if (part.type === "text-delta") {
+            if (firstTextMs === null && part.text.trim()) firstTextMs = Math.round(performance.now() - started);
+            text += part.text;
+            await meta.onText?.(text);
+          } else if (part.type === "error") {
+            // Keep reading: the stream may still report usage for what was billed.
+            streamError ??= part.error ?? "stream error without a reason";
+          }
         }
+        usage = await Promise.resolve(result.usage).catch(() => undefined);
+        // A stream that cannot say how it finished is not trusted as complete.
+        finishReason = await Promise.resolve(result.finishReason).catch((e: unknown) => {
+          streamError ??= e ?? "finish status unavailable";
+          return null;
+        });
+        if (streamError !== undefined) {
+          error = streamError instanceof Error ? streamError.message : String(streamError);
+          rejected = APICallError.isInstance(streamError) && streamError.statusCode !== undefined;
+        }
+        else if (finishReason === "length") error = "truncated: finish reason length";
+        // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
+        else if (finishReason !== "stop") error = `unfinished: finish reason ${finishReason}`;
+        else if (!text.trim()) error = "empty output";
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+        rejected = APICallError.isInstance(e) && e.statusCode !== undefined;
       }
-      usage = await Promise.resolve(result.usage).catch(() => undefined);
-      // A stream that cannot say how it finished is not trusted as complete.
-      finishReason = await Promise.resolve(result.finishReason).catch((e: unknown) => {
-        streamError ??= e ?? "finish status unavailable";
-        return null;
+      if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
+      // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
+      const chargeUsd = !rejected && reserve !== null && (usage === undefined || costOf(choice.model, usage) === null) ? reserve : undefined;
+      const latencyMs = Math.round(performance.now() - started);
+      const { id, costUsd } = await recordCall(db, {
+        stage: meta.stage,
+        unit: meta.unit,
+        promptId: prompt.id,
+        promptVersion: prompt.version,
+        choice,
+        request: { system: prompt.system, prompt: prompt.prompt },
+        rawOutput: text || null,
+        parsed: undefined,
+        finishReason,
+        usage,
+        latencyMs,
+        attempt: meta.attempt ?? attempt,
+        fallbackUsed: false,
+        error,
+        chargeUsd,
       });
-      if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);
-      else if (finishReason === "length") error = "truncated: finish reason length";
-      // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
-      else if (finishReason !== "stop") error = `unfinished: finish reason ${finishReason}`;
-      else if (!text.trim()) error = "empty output";
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      total.callIds.push(id);
+      total.attempts = attempt;
+      total.inputTokens += usage?.inputTokens ?? 0;
+      total.outputTokens += usage?.outputTokens ?? 0;
+      total.reasoningTokens += usage?.outputTokenDetails.reasoningTokens ?? 0;
+      total.costUsd += costUsd ?? 0;
+      // Measured from the first attempt's start, so a retry's whole wait counts, logging included.
+      total.firstTextMs = firstTextMs === null ? null : Math.round(started - firstStarted) + firstTextMs;
+      total.latencyMs = Math.round(started - firstStarted) + latencyMs;
+      total.text = text.trim();
+      total.error = error;
+      if (!error) return total;
+    } finally {
+      release?.();
     }
-    const latencyMs = Math.round(performance.now() - started);
-    const { id, costUsd } = await recordCall(db, {
-      stage: meta.stage,
-      unit: meta.unit,
-      promptId: prompt.id,
-      promptVersion: prompt.version,
-      choice,
-      request: { system: prompt.system, prompt: prompt.prompt },
-      rawOutput: text || null,
-      parsed: undefined,
-      finishReason,
-      usage,
-      latencyMs,
-      attempt: meta.attempt ?? attempt,
-      fallbackUsed: false,
-      error,
-    });
-    total.callIds.push(id);
-    total.attempts = attempt;
-    total.inputTokens += usage?.inputTokens ?? 0;
-    total.outputTokens += usage?.outputTokens ?? 0;
-    total.reasoningTokens += usage?.outputTokenDetails.reasoningTokens ?? 0;
-    total.costUsd += costUsd ?? 0;
-    // Measured from the first attempt's start, so a retry's whole wait counts, logging included.
-    total.firstTextMs = firstTextMs === null ? null : Math.round(started - firstStarted) + firstTextMs;
-    total.latencyMs = Math.round(started - firstStarted) + latencyMs;
-    total.text = text.trim();
-    total.error = error;
-    if (!error) return total;
   }
   return total;
 }

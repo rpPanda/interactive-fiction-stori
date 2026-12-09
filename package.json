@@ -46,6 +46,8 @@
     "export-story": "tsx scripts/export-story.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.118",
+    "@ai-sdk/openai": "^4.0.132",
     "@ai-sdk/openai-compatible": "^3.0.100",
     "@ai-sdk/otel": "^1.0.191",
     "@opentelemetry/sdk-node": "^0.302.0",

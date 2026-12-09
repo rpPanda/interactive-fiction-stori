@@ -8,7 +8,7 @@
 // attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
@@ -32,7 +32,7 @@ export const CHAPTER_OUTPUT_CAP = 10_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
-export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
+export const proseModel = () => roleChoice("prose", "high");
 
 export interface ChapterKey {
   storyId: string;

@@ -1,13 +1,22 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
+import { baseUrlFor, isOfferedModel, pinnedModel, type Role, type Transport } from "./catalog";
+import { currentKeyScope, type KeyScope } from "./scope";
 
 export type Tier = "strong" | "small";
 
 export interface ModelChoice {
+  /** The provider recorded in model_call (for OpenCode this is "opencode", whichever package sends the request). */
   provider: string;
   model: string;
   reasoningEffort: string | null;
   languageModel: LanguageModel;
+  /** How the request is sent; absent means chat completions through the OpenAI-compatible package, as the site does. */
+  transport?: Transport;
+  /** The reader id whose own key pays; null or absent means the site's keys. */
+  keyOwner?: string | null;
 }
 
 interface ProviderConfig {
@@ -24,6 +33,9 @@ const DEFAULTS = {
   LLM_FALLBACK: { name: "anthropic", baseURL: "https://api.anthropic.com/v1", keyEnv: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5" },
 } as const;
 
+/** The reasoning effort a tier is configured with: the env override, else the default. */
+const reasoningFor = (prefix: string, tier: Tier): string => process.env[`${prefix}_REASONING_${tier.toUpperCase()}`] ?? (tier === "strong" ? "high" : "low");
+
 function readProvider(prefix: keyof typeof DEFAULTS): ProviderConfig | null {
   const env = process.env;
   const defaults = DEFAULTS[prefix];
@@ -35,10 +47,7 @@ function readProvider(prefix: keyof typeof DEFAULTS): ProviderConfig | null {
     baseURL: env[`${prefix}_BASE_URL`] ?? defaults.baseURL,
     apiKey,
     models: { strong, small: env[`${prefix}_MODEL_SMALL`] ?? strong },
-    reasoningEffort: {
-      strong: env[`${prefix}_REASONING_STRONG`] ?? "high",
-      small: env[`${prefix}_REASONING_SMALL`] ?? "low",
-    },
+    reasoningEffort: { strong: reasoningFor(prefix, "strong"), small: reasoningFor(prefix, "small") },
   };
 }
 
@@ -54,6 +63,8 @@ function toChoice(config: ProviderConfig, tier: Tier): ModelChoice {
     provider: config.name,
     model: config.models[tier],
     reasoningEffort: config.reasoningEffort[tier],
+    transport: "openai-compatible",
+    keyOwner: null,
     languageModel: provider.chatModel(config.models[tier]),
   };
 }
@@ -73,16 +84,53 @@ export function namedChoice(provider: "openai" | "anthropic", model: string, rea
   return toChoice(config, "strong");
 }
 
-/** OpenAI's small embedding model, for ranking story memories by relevance. */
-export const EMBEDDING_MODEL = "text-embedding-3-small";
-export function embeddingModel() {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("No key for openai: set OPENAI_API_KEY");
-  return createOpenAICompatible({ name: "openai", baseURL: DEFAULTS.LLM_PRIMARY.baseURL, apiKey }).embeddingModel(EMBEDDING_MODEL);
+/** The model a reader's scope names for a role, sent on the scope provider's own transport with the reader's key. */
+function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | null): ModelChoice {
+  const pinned = pinnedModel(scope.provider, model);
+  if (!pinned || !isOfferedModel(scope.provider, model)) throw new Error(`${model} is not offered on ${scope.provider}`);
+  const baseURL = baseUrlFor(scope.provider, pinned.transport);
+  const apiKey = scope.apiKey;
+  const languageModel =
+    pinned.transport === "openai-compatible"
+      ? createOpenAICompatible({ name: "openai", baseURL, apiKey, supportsStructuredOutputs: true, includeUsage: true }).chatModel(model)
+      : pinned.transport === "openai-responses"
+        ? createOpenAI({ baseURL, apiKey }).responses(model)
+        : scope.provider === "opencode"
+          ? createAnthropic({ baseURL, authToken: apiKey })(model)
+          : createAnthropic({ apiKey })(model);
+  return { provider: scope.provider, model, reasoningEffort, transport: pinned.transport, keyOwner: scope.owner, languageModel };
 }
 
-/** The primary model for a tier, then the fallback if one is configured. */
+/** What each role runs on when no reader key is in scope: today's site choices. */
+const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6.1-terra", small: "gpt-6-luna" };
+
+/**
+ * The model for a role: the site's own choice with no reader key in scope, else the reader's model for that role.
+ * A model that is not pinned and priced is refused, so a stored setting can never send a call that cannot be costed.
+ */
+export function roleChoice(role: Role, reasoningEffort: string | null): ModelChoice {
+  const scope = currentKeyScope();
+  return scope ? scopedChoice(scope, scope.models[role], reasoningEffort) : namedChoice("openai", SITE_MODELS[role], reasoningEffort);
+}
+
+/** OpenAI's small embedding model, for ranking story memories by relevance. */
+export const EMBEDDING_MODEL = "text-embedding-3-small";
+/** The embedding model and who pays: a reader's OpenAI key when one is in scope, else the site's key. */
+export function embeddingModel() {
+  const scope = currentKeyScope();
+  const useReader = scope?.provider === "openai";
+  const apiKey = useReader ? scope.apiKey : process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("No key for openai: set OPENAI_API_KEY");
+  return {
+    model: createOpenAICompatible({ name: "openai", baseURL: DEFAULTS.LLM_PRIMARY.baseURL, apiKey }).embeddingModel(EMBEDDING_MODEL),
+    provider: "openai",
+    keyOwner: useReader ? scope.owner : null,
+  };
+}
+
+/** The primary model for a tier, then the fallback if one is configured. A reader's key in scope replaces both. */
 export function modelsFor(tier: Tier): { primary: ModelChoice; fallback: ModelChoice | null } {
+  if (currentKeyScope()) return { primary: roleChoice(tier === "strong" ? "strong" : "small", reasoningFor("LLM_PRIMARY", tier)), fallback: null };
   const primary = readProvider("LLM_PRIMARY");
   if (!primary) throw new Error("No model provider configured: set OPENAI_API_KEY or LLM_PRIMARY_API_KEY");
   const fallback = readProvider("LLM_FALLBACK");

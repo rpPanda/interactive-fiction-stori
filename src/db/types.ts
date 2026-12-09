@@ -54,6 +54,7 @@ export interface BuildJob {
   error: string | null;
   finished_at: Timestamp | null;
   id: string;
+  key_owner: string | null;
   lease_until: Timestamp | null;
   progress: Generated<Json>;
   report: Generated<Json>;
@@ -115,6 +116,7 @@ export interface ModelCall {
   finish_reason: string | null;
   id: string;
   input_tokens: number | null;
+  key_owner: string | null;
   latency_ms: number;
   model: string;
   output_tokens: number | null;
@@ -128,6 +130,7 @@ export interface ModelCall {
   request_sha256: string;
   run_id: string | null;
   settings: Json;
+  site: string | null;
   stage: string;
   unit: string | null;
 }
@@ -193,6 +196,7 @@ export interface SampleCheck {
 export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
   world_id: string;
 }
 
@@ -241,6 +245,7 @@ export interface StoryPlanPool {
   begin_key: string | null;
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
   plan: Json;
   story_id: string | null;
   taken_at: Timestamp | null;

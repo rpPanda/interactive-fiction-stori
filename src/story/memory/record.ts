@@ -4,14 +4,14 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
 
-const SMALL = () => namedChoice("openai", "gpt-6-luna", "medium");
+const SMALL = () => roleChoice("small", "medium");
 export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
 /** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
 export const CHECKS = 2;

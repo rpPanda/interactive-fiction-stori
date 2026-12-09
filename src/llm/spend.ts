@@ -22,8 +22,11 @@ export async function readerMonthSpend(db: Db, readerId: string, now = new Date(
   return Number(row.usd);
 }
 
+/** The stages of the agents that plan and keep a story (plan/book-engine): counted as story spend like the calls they replace. */
+export const STORY_AGENT_STAGES = ["agent-showrunner", "agent-research", "agent-continuity", "agent-casting", "agent-chronicler", "agent-art"];
+
 /** The stages of a story's own model calls. */
-export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory", "story-grade", "story-review"];
+export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory", "story-grade", "story-review", ...STORY_AGENT_STAGES];
 
 /**
  * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but

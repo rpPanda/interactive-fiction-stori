@@ -120,6 +120,12 @@ describe("the day", () => {
     await call({ at: hoursAgo(1), usd: null, stage: "story-review" });
     expect(await siteSpend(db, "day")).toBeCloseTo(3.2, 6);
   });
+
+  it("counts the story's agents, whose steps replace story calls", async () => {
+    await call({ at: hoursAgo(1), usd: 0.5, stage: "agent-showrunner" });
+    await call({ at: hoursAgo(1), usd: 0.25, stage: "agent-research" });
+    expect(await siteSpend(db, "day")).toBeCloseTo(0.75, 6);
+  });
 });
 
 describe("a reader's share of the site's keys", () => {

@@ -8,7 +8,7 @@ import { carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, res
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
 import type { Db } from "@/src/db";
-import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS } from "@/src/llm/budget";
+import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
@@ -193,17 +193,26 @@ describe("one runner at a time", () => {
 });
 
 describe("carrying on", () => {
-  it("applies only the offer that was made for the cap the build is paused at, once", async () => {
+  it("applies only the offer that was made for the state and cap the build is in, once", async () => {
     const { job } = await newJob(1);
     await db.updateTable("build_job").set({ status: "paused", error: "We've reached the $1.00 you set for this book." }).where("id", "=", job.id).execute();
-    expect(await carryOn(db, job.id, { fromCapUsd: 0.5, toCapUsd: 3 })).toBeNull();
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 0.5, toCapUsd: 3 })).toBeNull();
     expect((await row(job.id)).cap_usd).toBe("1.00");
-    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toMatchObject({ status: "queued", capUsd: 2.5 });
-    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 1, toCapUsd: 2.5 })).toMatchObject({ status: "queued", capUsd: 2.5 });
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
     await db.updateTable("build_job").set({ status: "paused" }).where("id", "=", job.id).execute();
-    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
     expect((await row(job.id)).cap_usd).toBe("2.50");
-    await expect(carryOn(db, job.id, { fromCapUsd: 2.5, toCapUsd: 1 })).rejects.toThrow(/new limit/);
+    await expect(carryOn(db, job.id, { status: "paused", fromCapUsd: 2.5, toCapUsd: 1 })).rejects.toThrow(/new limit/);
+  });
+
+  it("never restarts a build the author stopped because of a paused offer shown before", async () => {
+    const { job } = await newJob(1);
+    await db.updateTable("build_job").set({ status: "paused" }).where("id", "=", job.id).execute();
+    await stopHere(db, job.id);
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 1, toCapUsd: 2 })).toBeNull();
+    expect(await row(job.id)).toMatchObject({ status: "stopped", cap_usd: "1.00" });
+    expect(await carryOn(db, job.id, { status: "stopped", fromCapUsd: 1, toCapUsd: 2 })).toMatchObject({ status: "queued", capUsd: 2 });
   });
 });
 
@@ -310,23 +319,41 @@ describe("the cap", () => {
       },
     });
     await runJob(db, job.id, { stages });
-    expect(made).toBe(4);
-    expect(vi.mocked(generateText)).toHaveBeenCalledTimes(4);
+    expect(made).toBe(3);
+    expect(vi.mocked(generateText)).toHaveBeenCalledTimes(3);
     const paused = await row(job.id);
     expect(paused).toMatchObject({ status: "paused", lease_until: null, cap_usd: "0.09" });
-    expect(paused.error).toMatch(/^We've reached the \$0\.09 you set for this book with 8 of 8 steps left\./);
+    expect(paused.error).toMatch(/^We've reached the \$0\.09 you set for this book\. Everything read so far is kept\.$/);
     expect(log).toEqual(["survey"]);
 
     const view = await jobProgress(db, job.id);
-    expect(view?.spentUsd).toBeCloseTo(4 * CALL_USD, 4);
+    expect(view?.spentUsd).toBeCloseTo(3 * CALL_USD, 4);
     expect(view?.spentUsd).toBeLessThanOrEqual(0.09);
     expect(view?.stages[0]).toMatchObject({ view: "now", state: "to_come" });
 
-    expect(await carryOn(db, job.id, { fromCapUsd: 0.09, toCapUsd: 0.5 })).toMatchObject({ status: "queued", capUsd: 0.5, error: null });
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 0.09, toCapUsd: 0.5 })).toMatchObject({ status: "queued", capUsd: 0.5, error: null });
     await runJob(db, job.id, { stages });
     expect(await row(job.id)).toMatchObject({ status: "done" });
     expect(made).toBe(6);
     expect((await jobProgress(db, job.id))?.spentUsd).toBeCloseTo(6 * CALL_USD, 4);
+  });
+
+  it("reserves at least a token for every byte of a request, however it tokenises", async () => {
+    const reserved: number[] = [];
+    const budget = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 100, stopped: false }) });
+    const admit = budget.admit.bind(budget);
+    budget.admit = (usd) => {
+      reserved.push(usd);
+      return admit(usd);
+    };
+    const punctuation: PromptModule<{ n: number }, { ok: boolean }> = { ...prompt, render: () => "!?;:,.()[]{}<>/\\|@#$%^&*-_=+~`".repeat(400) };
+    const expensive = { ...choice, model: "claude-sonnet-5-5" };
+    await withBudget(budget, () => callStructured({ db, stage: "survey", tier: "strong", choice: expensive, noRetry: true }, punctuation, { n: 1 }));
+    await db.deleteFrom("model_call").where("run_id", "is", null).execute();
+    const bytes = Buffer.byteLength(punctuation.system) + Buffer.byteLength(punctuation.render({ n: 1 })) + Buffer.byteLength(JSON.stringify(z.toJSONSchema(punctuation.schema)));
+    // $2 a million input tokens at a token a byte, and the ceiling's output at $10 a million.
+    expect(reserved[0]).toBeGreaterThanOrEqual((bytes * 2 + BUILD_MAX_OUTPUT_TOKENS * 10) / 1e6);
+    expect(Math.round(reserved[0] * 100)).toBeCloseTo(reserved[0] * 100, 6);
   });
 
   it("holds every call to an output ceiling, so its cost has a ceiling to reserve against", async () => {
@@ -399,7 +426,7 @@ describe("the cap", () => {
     expect(log).toEqual(["survey"]);
     expect(vi.mocked(generateText)).toHaveBeenCalledTimes(1);
     expect(await row(job.id)).toMatchObject({ status: "stopped", lease_until: null });
-    expect(await carryOn(db, job.id, { fromCapUsd: 5, toCapUsd: 5 })).toMatchObject({ status: "queued" });
+    expect(await carryOn(db, job.id, { status: "stopped", fromCapUsd: 5, toCapUsd: 5 })).toMatchObject({ status: "queued" });
   });
 });
 
@@ -560,18 +587,29 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
     expect(await row(job.id)).toMatchObject({ status: "done", error: null });
   });
 
-  it("fails the looks stage when none of the drafted looks passes the checks", async () => {
+  it("asks again for looks after an attempt that gave none, and reuses the calls of one that was interrupted", async () => {
     ENV();
     try {
       const { ctx, worldId } = await stageCtx();
       await db.insertInto("world_profile").values({ world_id: worldId, profile: JSON.stringify({ setting: { text: "A harbour town.", passages: [] } }), voice: "{}", devices: "{}" }).execute();
-      const heavy = { name: "Heavy", rationale: "No.", ground: "#f2eadb", leaf: "#e9ddc8", ink: "#28231e", ink2: "#514334", hair: "#c7b89e", headingFamily: "Zilla Slab", headingWeight: 900, headingTracking: 0, bodyFamily: "Literata", bodySize: 1.125, bodyLeading: 1.6, bodyMeasure: 30, choiceMark: "rule", close: "rule", plateFrame: "bare", plateDirection: "A wood engraving in one ink. Wide landscape format.", plateBlend: "multiply" };
-      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({
-        ...answer(),
-        text: "{}",
-        output: options.system.includes("Draft exactly three") ? { candidates: [heavy, heavy, heavy] } : heavy,
-      })) as unknown as typeof generateText);
-      await expect(stage("looks").run(ctx)).rejects.toThrow(/none of the drafted looks passed/);
+      const look = { name: "Proof", rationale: "Fits.", ground: "#f2eadb", leaf: "#e9ddc8", ink: "#28231e", ink2: "#514334", hair: "#c7b89e", headingFamily: "Zilla Slab", headingWeight: 700, headingTracking: 0, bodyFamily: "Literata", bodySize: 1.125, bodyLeading: 1.6, bodyMeasure: 30, choiceMark: "rule", close: "rule", plateFrame: "bare", plateDirection: "A wood engraving in one ink. Wide landscape format.", plateBlend: "multiply" };
+      let candidate: typeof look = { ...look, headingWeight: 900 };
+      const drafting = (options: { system: string }) => options.system.includes("Draft exactly three");
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: drafting(options) ? { candidates: [candidate, candidate, candidate] } : candidate })) as unknown as typeof generateText);
+      const looks = STAGE_DEFS.find((d) => d.name === "looks")!;
+      await expect(looks.run(ctx)).rejects.toThrow(/none of the drafted looks passed/);
+
+      // Try again: the first attempt finished with nothing usable, so its answers are not given back.
+      candidate = look;
+      const kept: unknown[] = [];
+      await looks.run({ ...ctx, keep: async (_key, value) => void kept.push(value) });
+      expect(kept).toHaveLength(1);
+
+      // An attempt that was cut off before it finished is picked up from its stored answers.
+      await db.updateTable("builder_run").set({ report: null }).where("world_id", "=", worldId).where("stage", "=", "look.draft").execute();
+      const before = vi.mocked(generateText).mock.calls.length;
+      await looks.run(ctx);
+      expect(vi.mocked(generateText).mock.calls.length).toBe(before);
     } finally {
       vi.unstubAllEnvs();
     }

@@ -143,9 +143,7 @@ export async function callStructured<I, O>(
   const runId = ctx.runId ?? budget?.runId;
   // Under a budget every call has an output ceiling, so its cost has a ceiling too; the request is sized with its schema.
   const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
-  const requestBytes = budget
-    ? [request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))].reduce((n, part) => n + Buffer.byteLength(part, "utf8"), 0)
-    : 0;
+  const inputTokens = budget ? tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) : 0;
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
@@ -153,7 +151,7 @@ export async function callStructured<I, O>(
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     if (ctx.signal?.aborted) break;
     // Every attempt is paid for, so each is admitted against the build's cap when there is one.
-    const reserve = budget ? reserveFor(choice.model, requestBytes, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS) : null;
+    const reserve = budget ? reserveFor(choice.model, inputTokens, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS) : null;
     if (budget && reserve === null) throw new Error(`No price is known for ${choice.model}, so what it costs cannot be kept to the cap.`);
     const release = budget ? await budget.admit(reserve!) : null;
     try {

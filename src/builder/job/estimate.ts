@@ -4,6 +4,8 @@
 import { STAGES, type StageName } from "./names";
 
 export const DEFAULT_CAP_USD = 2;
+/** The most a cap can be: the page offers nothing above it and the actions refuse it. */
+export const MAX_CAP_USD = 1000;
 
 /** Per stage: dollars and seconds as a fixed part plus a rate per 1,000 words. */
 const RATES: Record<StageName, { usd: [number, number]; seconds: [number, number] }> = {

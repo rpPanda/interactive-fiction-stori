@@ -1,4 +1,5 @@
 // The stages of reading a book, as the author sees them: relationships, frame and facts are read together and told as one step.
+import { MAX_CAP_USD } from "@/src/builder/job/estimate";
 import { STAGE_WORDS, STAGES, type StageName } from "@/src/builder/job/names";
 
 export interface Step {
@@ -29,11 +30,13 @@ export const usd = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`
 
 /**
  * What carrying on is offered as: the paused build's cap now and the cap it would go on to, which leaves room for what is
- * left (half as much again, in half-dollars, at least fifty cents). The page shows the new cap and sends both with the form.
+ * left (half as much again, in half-dollars, at least fifty cents), never above the ceiling a cap can have. The page shows
+ * the new cap and sends both with the form. Null when the cap is already at the ceiling: nothing is offered.
  */
-export function carryOnOffer(capUsd: number, moreUsd: number): { fromCapUsd: number; toCapUsd: number } {
+export function carryOnOffer(capUsd: number, moreUsd: number): { fromCapUsd: number; toCapUsd: number } | null {
   const room = Math.max(0.5, Math.ceil(moreUsd * 1.5 * 2) / 2);
-  return { fromCapUsd: capUsd, toCapUsd: Number((capUsd + room).toFixed(2)) };
+  const toCapUsd = Math.min(Number((capUsd + room).toFixed(2)), MAX_CAP_USD);
+  return toCapUsd > capUsd ? { fromCapUsd: capUsd, toCapUsd } : null;
 }
 
 /** An estimate in words: "about $0.87", or "under $0.01" rather than "about under $0.01". */

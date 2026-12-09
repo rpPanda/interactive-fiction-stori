@@ -29,19 +29,20 @@ export interface BudgetSource {
 export const BUILD_MAX_OUTPUT_TOKENS = 40_000;
 
 /**
- * The most a call can cost: its whole request (system, rendered input and schema) at two bytes a token, which overstates
- * on purpose, and the output ceiling. Null when the model has no price, since its cost cannot then be kept to a cap.
+ * The most a call can cost, rounded up to the cent: its input at one token a byte of the whole request (the bound
+ * `tokenBound` gives: system, rendered input, schema and framing, which no tokenizer beats) and the output ceiling. Null
+ * when the model has no price, since its cost cannot then be kept to a cap.
  */
-export function reserveFor(model: string, requestBytes: number, maxOutputTokens: number): number | null {
-  const input = Math.ceil(requestBytes / 2);
+export function reserveFor(model: string, inputTokens: number, maxOutputTokens: number): number | null {
   const usage: LanguageModelUsage = {
-    inputTokens: input,
-    inputTokenDetails: { noCacheTokens: input, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    inputTokens,
+    inputTokenDetails: { noCacheTokens: inputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
     outputTokens: maxOutputTokens,
     outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
     totalTokens: undefined,
   };
-  return costOf(model, usage);
+  const usd = costOf(model, usage);
+  return usd === null ? null : Math.ceil(Math.round(usd * 1e6) / 1e4) / 100;
 }
 
 export class BuildBudget {

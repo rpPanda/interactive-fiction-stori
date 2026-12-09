@@ -30,9 +30,10 @@ async function main() {
     if (jobId) {
       if (values.retry) await tryAgain(db, jobId);
       if (values.more !== undefined) {
-        const job = await db.selectFrom("build_job").select("cap_usd").where("id", "=", jobId).executeTakeFirstOrThrow();
+        const job = await db.selectFrom("build_job").select(["cap_usd", "status"]).where("id", "=", jobId).executeTakeFirstOrThrow();
         const from = Number(job.cap_usd);
-        await carryOn(db, jobId, { fromCapUsd: from, toCapUsd: from + Number(values.more) });
+        if (job.status !== "paused" && job.status !== "stopped") throw new Error(`--more needs a paused or stopped build; this one is ${job.status}`);
+        await carryOn(db, jobId, { status: job.status, fromCapUsd: from, toCapUsd: from + Number(values.more) });
       }
     } else {
       if (!values.file) throw new Error("--file <path> or --job <id> is required");

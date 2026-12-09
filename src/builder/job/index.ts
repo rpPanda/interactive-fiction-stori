@@ -8,23 +8,20 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { rightsBasisOf, type RightsAnswer } from "@/src/corpus/upload";
-import { DEFAULT_CAP_USD, estimateBuild, type BuildEstimate } from "./estimate";
+import { DEFAULT_CAP_USD, estimateBuild, MAX_CAP_USD, type BuildEstimate } from "./estimate";
 import { toSummary } from "./progress";
 import { runJob } from "./runner";
 import type { BuildJobSummary, JobRecord } from "./types";
 
 export { describeWork, ingestUpload, isRightsAnswer, MAX_UPLOAD_BYTES, readUpload, RIGHTS_ANSWERS, suggestFromUpload } from "@/src/corpus/upload";
 export type { ChapterLine, IngestedWork, Refused, RightsAnswer, UploadFile, UploadRefusal, UploadRequest } from "@/src/corpus/upload";
-export { DEFAULT_CAP_USD, estimateBuild, estimateStage } from "./estimate";
+export { DEFAULT_CAP_USD, estimateBuild, estimateStage, MAX_CAP_USD } from "./estimate";
 export type { BuildEstimate, StageEstimate } from "./estimate";
 export { CALL_STAGE, STAGE_WORDS, STAGES } from "./names";
 export type { StageName } from "./names";
 export { jobProgress } from "./progress";
 export { runJob, spentOnWorld } from "./runner";
 export type { BuildJobSummary, JobStatus, JobView, PersonFound, StageState, StageView } from "./types";
-
-/** The most a cap can be set to: a typing mistake, not a choice. */
-const MAX_CAP_USD = 1000;
 
 /** The estimate for a book already brought in, from its length. */
 export async function estimateForWork(db: Db, workId: string): Promise<BuildEstimate> {
@@ -113,15 +110,17 @@ export async function resumeIfIdle(db: Db, jobId: string): Promise<boolean> {
   return true;
 }
 
-/** What the author was shown on the cap prompt: the cap the build stopped at and the one offered in its place. */
+/** What the author was shown on the cap prompt: the state the build was in, the cap it had and the one offered in its place. */
 export interface CapOffer {
+  status: "paused" | "stopped";
   fromCapUsd: number;
   toCapUsd: number;
 }
 
 /**
- * Sets the cap to exactly the offered one and queues the build to go on, but only if it is paused (or stopped) at the cap
- * the offer was made for: an answer to an old prompt, or a second submit, does nothing. Then call resumeIfIdle or
+ * Sets the cap to exactly the offered one and queues the build to go on, but only if it is in the state the offer was
+ * shown in (paused, or stopped) at the cap it was made for: an answer to an old prompt, a second submit, or a paused
+ * offer after the author stopped the build, does nothing. Then call resumeIfIdle or
  * runJob. Null when the offer no longer holds.
  */
 export async function carryOn(db: Db, jobId: string, offer: CapOffer): Promise<BuildJobSummary | null> {
@@ -133,7 +132,7 @@ export async function carryOn(db: Db, jobId: string, offer: CapOffer): Promise<B
     .updateTable("build_job")
     .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null })
     .where("id", "=", jobId)
-    .where("status", "in", ["paused", "stopped"])
+    .where("status", "=", offer.status)
     .where("cap_usd", "=", from.toFixed(2))
     .returningAll()
     .executeTakeFirst();

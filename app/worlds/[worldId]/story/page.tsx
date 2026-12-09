@@ -3,10 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { getDerived } from "@/src/viewer/derived";
 import { loadEvents, type EventRow } from "@/src/viewer/facts";
 import { passageLabel, unitWord } from "@/src/viewer/map";
-import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { bookGroups, memoryCounts, storyGroups } from "@/src/viewer/story";
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { TENSION_KINDS } from "@/src/world/operations";
@@ -66,8 +67,7 @@ async function Story({ params, searchParams }: Props) {
   const query = await searchParams;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const editing = editingEnabled();
   // Events and the tokens their forms carry come from one snapshot.
   const { columns, events, state } = await db

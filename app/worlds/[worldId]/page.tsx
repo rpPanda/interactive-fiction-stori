@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { getFront, openQuestions, rightsSentence } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { getWorldMap, INK_STEPS, KINDS, unitWord } from "@/src/viewer/map";
 import { checkedEntities, mainPeople } from "@/src/viewer/people";
-import { getProfile, getWorld, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
+import { getProfile, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { VOICE_LABEL } from "@/src/world/describe";
 import { RATING_LABEL } from "@/src/world/operations";
@@ -56,8 +57,7 @@ async function Overview({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const [map, front, entities, { voice }, open, looks, ready, checked, main] = await Promise.all([
     getWorldMap(db, worldId, "character"),
     getFront(db, worldId),

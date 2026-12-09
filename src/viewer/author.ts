@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { InvariantSnapshot, Rating } from "@/src/world/operations";
 import { getFlagged } from "./review";
+import type { OwnerScope } from "./queries";
 
 /** The books a world is made of, as an author who brought them in would say it. */
 export async function getFront(db: Db, worldId: string) {
@@ -137,15 +138,19 @@ export async function workTitle(db: Db, workId: string) {
 }
 
 /** Books whose reading is not finished and not abandoned, newest first, so an author who closed the page can come back to one. */
-export async function listBuilds(db: Db) {
+export async function listBuilds(db: Db, scope: OwnerScope) {
   return db
     .selectFrom("build_job")
     .innerJoin("work", "work.id", "build_job.work_id")
     .select(["build_job.id", "build_job.status", "build_job.world_id", "build_job.created_at", "work.title"])
     .where("build_job.status", "in", ["queued", "running", "paused", "failed"])
+    .$if(scope !== "all", (q) => q.where("work.owner_id", "=", (scope as { ownerId: string }).ownerId))
     .orderBy("build_job.created_at", "desc")
     .execute();
 }
 
-/** Whether a book's own text may be shown to someone who is not signed in as its author: only a public-domain book's, never an uploaded manuscript's. */
+/**
+ * Whether a book's own text may be shown at all: a public-domain book's always, an uploaded manuscript's only where editing is
+ * on, and then only to its owner or an admin (src/auth/access.ts decides that; this is the switch's half).
+ */
 export const sourceServable = (rightsBasis: string, editing: boolean) => editing || rightsBasis === "public_domain_us";

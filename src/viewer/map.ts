@@ -2,6 +2,7 @@
 import type { Db } from "@/src/db";
 import type { SurveyReport } from "@/src/builder/survey/run";
 import { normalizeForMatch } from "@/src/world/mentions";
+import { worldVisible } from "./queries";
 
 export const KINDS = [
   { kind: "character", label: "Cast" },
@@ -177,6 +178,8 @@ async function loadStatuses(db: Db, worldId: string) {
 }
 
 export async function getWorldMap(db: Db, worldId: string, kind: Kind) {
+  // A world that is not visible (a manuscript's, with editing off) has no map.
+  if (!(await worldVisible(db, worldId))) return null;
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
   if (!world) return null;
   const { works, columns, columnOf } = await loadColumns(db, worldId);

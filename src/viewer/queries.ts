@@ -1,6 +1,7 @@
 // Read-only queries for the world viewer. Server code only.
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
+import { editingEnabled } from "@/src/world/edits";
 
 const globalForDb = globalThis as unknown as { viewerDb?: Db };
 export const viewerDb = () => (globalForDb.viewerDb ??= createDb());
@@ -15,7 +16,23 @@ export function passageHref(address: string, from?: { worldId: string; entityId:
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/**
+ * With editing off, a world is visible only if every book it is built from is public domain: an uploaded manuscript, and
+ * anything read from it, is the author's. A world with editing on, or with no books, is visible.
+ */
+const onlyPublicBooks = sql<boolean>`not exists (
+  select 1 from world_source join work on work.id = world_source.work_id
+  where world_source.world_id = world.id and work.rights_basis <> 'public_domain_us'
+)`;
+
+export async function worldVisible(db: Db, worldId: string, editing = editingEnabled()): Promise<boolean> {
+  if (editing) return true;
+  const row = await db.selectFrom("world").select("id").where("id", "=", worldId).where(onlyPublicBooks).executeTakeFirst();
+  return Boolean(row);
+}
+
 export async function listWorlds(db: Db) {
+  const editing = editingEnabled();
   return db
     .selectFrom("world")
     .leftJoin("projection_state", "projection_state.world_id", "world.id")
@@ -38,12 +55,15 @@ export async function listWorlds(db: Db) {
         .as("works"),
     ])
     .where("world.archived_at", "is", null)
+    .$if(!editing, (q) => q.where(onlyPublicBooks))
     .orderBy("world.created_at", "desc")
     .execute();
 }
 
+/** A world's row, or nothing if there is none or it is not visible (see worldVisible): every page that opens a world starts here. */
 export async function getWorld(db: Db, worldId: string) {
-  return db.selectFrom("world").selectAll().where("id", "=", worldId).executeTakeFirst();
+  const world = await db.selectFrom("world").selectAll().where("id", "=", worldId).executeTakeFirst();
+  return world && (await worldVisible(db, worldId)) ? world : undefined;
 }
 
 export async function listEntities(db: Db, worldId: string) {

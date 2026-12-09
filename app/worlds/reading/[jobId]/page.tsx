@@ -25,7 +25,7 @@ export default function ReadingPage(props: Props) {
     <Suspense
       fallback={
         <>
-          <Masthead />
+          <Masthead yourWorlds />
           <main className={a.page} />
         </>
       }
@@ -35,6 +35,8 @@ export default function ReadingPage(props: Props) {
   );
 }
 
+/** Where a build stands, in the masthead. */
+const STATUS_WORDS: Record<JobView["status"], string> = { queued: "Being read", running: "Being read", paused: "Waiting for you", failed: "Stopped on a problem", stopped: "Stopped here", done: "Read" };
 const number = new Intl.NumberFormat("en-GB");
 const POLL_MS = 2 * 60 * 60 * 1000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -84,7 +86,7 @@ async function Reading({ params }: Props) {
 
   return (
     <>
-      <Masthead />
+      <Masthead book={{ title, status: STATUS_WORDS[view.status] }} yourWorlds />
       <main className={`${a.page} ${a.reading}`}>
         {working ? <RefreshWhileWorking forMs={POLL_MS} /> : null}
         <div className={a.intro}>

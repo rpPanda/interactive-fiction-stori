@@ -205,12 +205,19 @@ export function isProof(pack: Pick<GenrePack, "threadKinds">, thread: Thread, re
 }
 
 /**
- * Every string a plan keeps from the reader until the story is told: each thread's answer and the parts of it, what each
- * reveal means, and the line each outcome carries. The one place the spoiler checks (headless.ts) and whatever else
- * filters what a reader may see (a who's who) read what is hidden, whatever the genre.
+ * Every string a plan keeps from the reader until the story is told: each thread's answer and the parts of it, and what
+ * each reveal means. The one place the spoiler checks (headless.ts) read what is hidden, whatever the genre; a replay
+ * of a stored story is checked against exactly these, so they do not change.
  */
 export const hiddenTexts = (plan: Pick<StoryPlan, "threads">): string[] =>
-  plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning), ...t.outcomes.map((o) => o.line).filter(Boolean)]);
+  plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning)]);
+
+/**
+ * What the reader's own pages (a who's who) must not repeat: hiddenTexts, the line each thread outcome carries, and what
+ * each action costs. Wider than hiddenTexts, and read only by what filters what a reader may see, never by a replay.
+ */
+export const readerHiddenTexts = (plan: Pick<StoryPlan, "threads" | "actions">): string[] =>
+  [...hiddenTexts(plan), ...plan.threads.flatMap((t) => t.outcomes.map((o) => o.line)), ...plan.actions.flatMap((a) => (a.effects.cost ? [a.effects.cost] : []))].filter(Boolean);
 
 /**
  * The order the threads' outcomes can be settled in: a thread whose outcome rules read another thread's outcome (the

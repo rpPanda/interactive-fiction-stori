@@ -5,9 +5,8 @@ import type { Db } from "@/src/db";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
-import { repeatsSecret } from "./headless";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
-import { actorOf, type StoryPlan } from "./plan";
+import { actorOf, readerHiddenTexts } from "./plan";
 import { replayStory } from "./state";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
@@ -32,32 +31,62 @@ interface Shape {
   offered: Record<number, { action: string; label: string; told?: string }[]>;
   ending: { tone: EndingTone; line: string } | null;
   cast: { name: string; part: string; worldName?: string | null }[];
-  /** What the protagonist knows from the chapters they have finished, as the story recorded it, in story order, each with the chapter's own words that establish it. */
-  known: { chapter: number; subject: string; text: string; quote: string }[];
+  /** What the protagonist knows from the chapters they have finished, in story order: for each fact the story recorded, the chapter's own words that establish it, trimmed to a sentence boundary. Never the recorder's summary. */
+  known: { chapter: number; subject: string; line: string }[];
   target: number;
   printedFor: string | null;
   viewpoint: string | null;
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** Text that repeats what the plan keeps from the reader: a secret, a reveal's meaning or an outcome's line (as the plan's own check judges it), or what an action costs. */
-const repeatsHidden = (plan: StoryPlan, text: string) =>
-  repeatsSecret(plan, text) || plan.actions.some((a) => a.effects.cost && flat(text).includes(flat(a.effects.cost)));
+const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+const grams = (words: string[], n: number) => words.slice(0, Math.max(0, words.length - n + 1)).map((_, i) => words.slice(i, i + n).join(" "));
+
+/** Whether a text repeats what the plan keeps from the reader, as the plan's own spoiler check judges copying: eight words in a row, or the whole of a hidden text shorter than that. */
+function repeatsHidden(hidden: string[], text: string) {
+  const mine = flat(text).split(" ");
+  return hidden.some((h) => {
+    const theirs = flat(h).split(" ");
+    const n = Math.min(8, theirs.length);
+    const copied = new Set(grams(theirs, n));
+    return grams(mine, n).some((g) => copied.has(g));
+  });
+}
+
+/** The longest line a person's entry holds. */
+const LINE_MAX = 240;
+
+/** A quote as a short line: whole sentences from its start, as many as fit, or null when its first sentence alone is too long to trim. */
+function lineOf(quote: string): string | null {
+  let line = "";
+  for (let rest = squash(quote); rest; ) {
+    const sentence = firstSentence(rest);
+    const next = line ? `${line} ${sentence}` : sentence;
+    if (next.length > LINE_MAX) break;
+    [line, rest] = [next, rest.slice(sentence.length).trim()];
+  }
+  return line.length >= 8 ? line : null;
+}
 
 function current(ops: StoredOperation[]): Shape {
   const state = replayStory(ops);
   const plan = state.plan!;
-  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it), and backed by the chapter's own words (checked in storyView against the chapter as read). Never a belief: that is a character's conclusion, not something the story established.
+  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it). Never a belief: that is a character's conclusion, not something the story established. What is shown is the chapter's own words behind the fact (storyView checks them against the chapter as read), never the summary a model wrote of them.
+  const hidden = readerHiddenTexts(plan);
   const known = Object.values(state.facts)
-    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.quote && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter) && !repeatsHidden(plan, f.text))
-    .sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter))
+    .sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(1)) - Number(b.id.slice(1)))
+    .flatMap((f) => {
+      const line = lineOf(f.quote);
+      return line && !repeatsHidden(hidden, line) ? [{ chapter: f.chapter, subject: f.subject, line }] : [];
+    });
   return {
     chapter: state.chapter,
     chosen: state.chosen,
     offered: state.offered,
     ending: state.ending ? { tone: state.ending, line: plan.endings[state.ending] } : null,
     cast: plan.cast,
-    known: known.map((f) => ({ chapter: f.chapter, subject: f.subject, text: f.text, quote: f.quote })),
+    known,
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
@@ -184,7 +213,6 @@ function metIn(prose: string, who: Cast, cast: Cast[]) {
 export const WHO_LINES = 8;
 const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "sir", "lady", "lord", "inspector", "captain", "mme", "st", "rev", "col"]);
 const tokens = (text: string): string[] => text.toLowerCase().match(/\p{L}+/gu) ?? [];
-const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The one person a fact's subject names: by full name, or by words of it ("Tench", "Mrs Tench"); none when it names no one or could be several. */
 function personOf(subject: string, names: string[]): string | null {
@@ -196,10 +224,11 @@ function personOf(subject: string, names: string[]): string | null {
 }
 
 /**
- * What the protagonist knows of each person met, as short lines: only facts whose own words are in a chapter the reader
- * has finished, on the route they took (a model's summary of the story is not evidence of it); only people those
- * chapters have named; and no line that names anyone they have not. A subject is read against the whole cast, so one who
- * is not met is never taken for one who is, and one who could be two people is withheld.
+ * What the protagonist knows of each person met, as the story's own words: only lines found verbatim in the chapter the
+ * fact was recorded from, which the reader has finished, on the route they took (a model's summary of the story is not
+ * evidence of it, and is never shown); only people those chapters have named; and no line that names anyone they have not.
+ * A subject is read against the whole cast, so one who is not met is never taken for one who is, and one who could be
+ * two people is withheld.
  */
 function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]> {
   const prose = new Map(finished.map((c) => [c.number, squash(c.paragraphs.map((p) => p.text).join("\n"))]));
@@ -212,14 +241,13 @@ function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]
   const remainder = (text: string) => metNames.reduce((rest, n) => rest.replaceAll(n, " "), text);
   const by = new Map<string, string[]>();
   for (const f of state.known) {
-    const quote = squash(f.quote);
-    if (quote.length < 8 || !prose.get(f.chapter)?.includes(quote)) continue;
-    const rest = remainder(f.text);
+    if (!prose.get(f.chapter)?.includes(f.line)) continue;
+    const rest = remainder(f.line);
     if (unmet.some((n) => nameIn(rest, n) || nameIn(rest, lastWord(n)))) continue;
     const who = personOf(f.subject, state.cast.map((c) => c.name));
     if (!who || !met.has(who)) continue;
     const lines = by.get(who) ?? [];
-    if (!lines.includes(f.text)) by.set(who, [...lines, f.text]);
+    if (!lines.includes(f.line)) by.set(who, [...lines, f.line]);
   }
   return Object.fromEntries([...by].map(([who, lines]) => [who, lines.slice(-WHO_LINES)]));
 }

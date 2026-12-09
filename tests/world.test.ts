@@ -300,6 +300,39 @@ describe("fact merge", () => {
     expect(op(earlier).until).toBe("w/5");
   });
 
+  it("fits a value found later into a closed interval: Mill [1,5), Quay [5,…), then Inn at 3 gives Mill [1,3), Inn [3,5)", () => {
+    const [millId, quayId] = [randomUUID(), randomUUID()];
+    const held = [
+      { factId: millId, objectId: mill, at: "w/1", until: "w/5" },
+      { factId: quayId, objectId: quay, at: "w/5", until: null },
+    ].reduce(
+      (st, f, i) =>
+        apply(st, {
+          id: randomUUID(),
+          seq: st.seq + 1,
+          layer: "extracted",
+          actor: "t",
+          proposalId: null,
+          body: { kind: "fact.state", ...f, subjectId: ann, link: "lives_at", says: null, certainty: "stated", status: "accepted", note: "", passages: [`${f.at}/p${i + 1}`], quote: "" },
+        }),
+      state,
+    );
+    const inn = randomUUID();
+    const withInn = apply(held, { id: randomUUID(), seq: held.seq + 1, layer: "extracted", actor: "t", proposalId: null, body: { kind: "entity.add", entityId: inn, entityKind: "place", name: "the inn", description: "", aliases: [], sourceDivisions: [] } });
+    const atInn = fact(ann, "lives_at", inn, "w/3");
+    const { revisions } = mergeFacts([atInn], withInn, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: millId, until: "w/3" }), proposalId: atInn.id }]);
+    expect(op(atInn).until).toBe("w/5");
+  });
+
+  it("refuses an ending told before the fact it ends starts", () => {
+    const later = fact(ann, "engaged_to", cal, "w/5");
+    const early = fact(ann, "engaged_to", cal, "w/2", { change: "ends" });
+    mergeFacts([later, early], state, position);
+    expect(early.status).toBe("rejected");
+    expect(op(later).until).toBeNull();
+  });
+
   it("gives a flagged ending, as its operation, the revision a person would accept", () => {
     const engaged = fact(ann, "engaged_to", cal, "w/2");
     const doubted = { ...fact(ann, "engaged_to", cal, "w/3", { change: "ends" }), status: "flagged" as const };

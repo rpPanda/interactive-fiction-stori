@@ -63,8 +63,8 @@ function named(op: OperationBody): string[] {
 const lockWorld = (trx: Db, worldId: string) => trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
 
 /**
- * What making `fact` a narrated fact does to the open values of its one-value link, so intervals never overlap: each
- * rival that started at or before it ends at its part; one that starts after it ends it instead, at that rival's part.
+ * What making `fact` a narrated fact does to the other values of its one-value link, so intervals never overlap: each
+ * rival that started at or before it and still runs there ends at its part; one that starts after it ends it instead.
  */
 export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<string, number>): { ends: SingleOperationBody[]; until: string | null } {
   const type = linkType(state, fact.link);
@@ -79,9 +79,13 @@ export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<s
   const ends: SingleOperationBody[] = [];
   let until = fact.until;
   for (const [factId, f] of Object.entries(state.facts)) {
-    if (f.says || f.link !== fact.link || f.until !== null || f.status !== "accepted" || same(f) || !sides(f).some((x) => mine.includes(x))) continue;
-    if (at(f.at) <= at(fact.at)) ends.push({ kind: "fact.revise", factId, ...f, until: fact.at });
-    else if (until === null || at(f.at) < at(until)) until = f.at;
+    if (f.says || f.link !== fact.link || f.status !== "accepted" || same(f) || !sides(f).some((x) => mine.includes(x))) continue;
+    if (at(f.at) <= at(fact.at)) {
+      // Started at or before it: if it still runs past its start, it ends there.
+      if (f.until === null || at(f.until) > at(fact.at)) ends.push({ kind: "fact.revise", factId, ...f, until: fact.at });
+    } else if (until === null || at(f.at) < at(until)) {
+      until = f.at;
+    }
   }
   return { ends, until };
 }

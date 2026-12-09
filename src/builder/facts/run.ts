@@ -465,14 +465,19 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   }
   const open = new Map<string, Open>();
   const held = new Map<string, Open>();
+  /** Every accepted narrated fact, ended or not: what a new value on a one-value link must not overlap. */
+  const intervals: Open[] = [];
   for (const [factId, f] of Object.entries(state.facts)) {
-    if (f.until !== null || f.status !== "accepted") continue;
+    if (f.status !== "accepted") continue;
     const o: Open = { factId, fact: { ...f }, candidate: null, touchedBy: null, last: position(f.at, f.passages[f.passages.length - 1]) };
+    held.set(factId, o);
+    if (!f.says) intervals.push(o);
+    if (f.until !== null) continue;
     const key = keyOf(resolved(f));
     // A narrated fact outranks a claim of the same fact.
     if (!open.has(key) || (open.get(key)!.fact.says && !f.says)) open.set(key, o);
-    held.set(factId, o);
   }
+  const part = (at: string) => position(at, undefined)[0];
   const touch = (o: Open, by: Candidate) => {
     if (!o.candidate) o.touchedBy = by.id;
   };
@@ -493,16 +498,21 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   const settleRivals = (fact: FactSnapshot, key: string, c: Candidate): Open | null => {
     if (fact.says || linkType(state, fact.link)?.holds !== "one") return null;
     const mine = ends(resolved(fact));
-    const rivals = [...open.entries()].filter(([k, o]) => k !== key && !o.fact.says && o.fact.link === fact.link && ends(resolved(o.fact)).some((x) => mine.includes(x)));
-    const clash = rivals.find(([, o]) => before(o.last, pos(c)) === 0);
-    if (clash) return clash[1];
     const start = position(fact.at, fact.passages[0]);
-    for (const [k, o] of rivals) {
+    // Rivals: values of the same link from the same side whose interval still runs at or after this one's start.
+    const rivals = intervals.filter(
+      (o) => o.fact !== fact && !o.fact.says && o.fact.link === fact.link && keyOf(resolved(o.fact)) !== key && ends(resolved(o.fact)).some((x) => mine.includes(x)) && (o.fact.until === null || part(o.fact.until) > start[0] || before(position(o.fact.at, o.fact.passages[0]), start) >= 0),
+    );
+    const clash = rivals.find((o) => before(o.last, pos(c)) === 0);
+    if (clash) return clash;
+    for (const o of rivals) {
       const theirs = position(o.fact.at, o.fact.passages[0]);
       if (before(theirs, start) < 0) {
+        // It started earlier and still runs here: it ends where this one starts.
         close(o, fact.at, c);
-        open.delete(k);
-      } else if (fact.until === null || before(theirs, position(fact.until, undefined)) < 0) {
+        if (open.get(keyOf(resolved(o.fact))) === o) open.delete(keyOf(resolved(o.fact)));
+      } else if (fact.until === null || theirs[0] < part(fact.until)) {
+        // It starts later: this one ends where it starts.
         fact.until = o.fact.at;
       }
     }
@@ -526,6 +536,13 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       if (!earlier || earlier.fact.says) {
         c.status = "rejected";
         c.reason = "ends a fact the book has not stated";
+        c.proposal.op = null;
+        continue;
+      }
+      // An ending applies only to a fact that holds where the ending is told.
+      if (before(position(earlier.fact.at, earlier.fact.passages[0]), pos(c)) > 0) {
+        c.status = "rejected";
+        c.reason = "ends a fact before the book states it";
         c.proposal.op = null;
         continue;
       }
@@ -563,6 +580,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
           says: null,
           at: f.at,
           passages: [...new Set([...f.passages.slice(0, 1), ...earlier.fact.passages])].slice(0, PASSAGES_MAX),
+          // The confirming words, which lie in the first passage; the claim's passages stay as earlier evidence.
+          quote: f.quote,
           note: speaker ? "Confirmed by a second speaker." : "Confirmed by the narration.",
         };
         const clash = settleRivals(confirmed, key, c);
@@ -572,6 +591,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
           continue;
         }
         Object.assign(earlier.fact, confirmed);
+        if (!intervals.includes(earlier)) intervals.push(earlier);
         touch(earlier, c);
         earlier.last = pos(c);
         c.proposal.mergedInto = earlier.factId;
@@ -590,7 +610,9 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       continue;
     }
     // The open fact is the candidate's own operation, so later endings, folds and confirmations change what it applies.
-    open.set(key, { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) });
+    const added: Open = { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) };
+    open.set(key, added);
+    if (!f.says) intervals.push(added);
   }
   const revisions = [...held.values()]
     .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))

@@ -23,7 +23,8 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
-import { interactionToken, OperationRejected, recordToken, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { loadColumns } from "@/src/viewer/map";
 import { viewerDb } from "@/src/viewer/queries";
@@ -272,8 +273,8 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     };
     if (intent === "review.reopen") {
       const reopened = await reopenRejected(db, worldId, id.parse(form.get("proposalId")));
-      refresh();
-      return reopened ? { ok: true, message: "Back in review", undoSeq: null } : { ok: false, error: "Only an item you rejected can be reopened." };
+      // The row goes from the Rejected list, so the review list it rejoined is shown instead.
+      return reopened ? { goTo: `/worlds/${worldId}/review` } : { ok: false, error: "Only an item you rejected can be reopened." };
     }
     if (intent === "review.accept" || intent === "review.reject") {
       const proposalId = id.parse(form.get("proposalId"));
@@ -333,21 +334,25 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       const recordId = id.parse(form.get(key));
       // An end must lie in the book's parts, at or after the start.
       const order = new Map((await loadColumns(db, worldId)).columns.map((c, i) => [c.address, i]));
-      let body = recordBody(intent, recordId, form, state);
-      if (body.kind === "fact.revise" && intent === "fact.confirm") {
-        // Taking a claim as true settles the values it now competes with, in the same decision.
-        const revise = body;
-        const settled = settleRivals(state, state.facts[recordId] && { ...state.facts[recordId], says: null }, order);
-        if (settled.ends.length || settled.until !== revise.until) {
-          body = { kind: "batch", label: describeOperation(revise, names).replace(/^Revised/, "Took as true"), bodies: [...settled.ends, { ...revise, until: settled.until }] };
+      // Everything is decided from the world as it is under the lock: the token check, the edit, and for taking a claim as
+      // true, the values it now competes with, settled in the same decision.
+      const result = await db.transaction().execute(async (trx) => {
+        await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+        const now = replay(await loadOperations(trx, worldId));
+        if (recordToken(now, part, recordId) !== form.get("token")) throw new OperationRejected("This changed since the page was opened; reload and try again.");
+        let body = recordBody(intent, recordId, form, now);
+        if (body.kind === "fact.revise" && intent === "fact.confirm") {
+          const revise = body;
+          const settled = settleRivals(now, { ...now.facts[recordId], says: null }, order);
+          if (settled.ends.length || settled.until !== revise.until) {
+            body = { kind: "batch", label: describeOperation(revise, names).replace(/^Revised/, "Took as true"), bodies: [...settled.ends, { ...revise, until: settled.until }] };
+          }
         }
-      }
-      if (body.kind === "fact.revise" && body.until !== null && !((order.get(body.until) ?? -1) >= (order.get(body.at) ?? Infinity))) {
-        return { ok: false, error: "It cannot stop before it starts; choose a later part." };
-      }
-      const guard = (now: WorldState) =>
-        recordToken(now, part, recordId) === form.get("token") ? null : "This changed since the page was opened; reload and try again.";
-      const result = await applyEdits(db, worldId, [body], "builder:form", null, guard);
+        if (body.kind === "fact.revise" && body.until !== null && !((order.get(body.until) ?? -1) >= (order.get(body.at) ?? Infinity))) {
+          throw new OperationRejected("It cannot stop before it starts; choose a later part.");
+        }
+        return applyEditsInTransaction(trx, worldId, [body], "builder:form");
+      });
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
       // The row a record edit came from changes shape or goes, so the edit's line with Undo shows on the page it returns to.
       return back(result.applied[0].seq);

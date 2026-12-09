@@ -4,6 +4,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { authorizeAdmin } from "@/src/auth/access";
 import { draftLooks } from "@/src/looks/draft";
 import { STEER_MAX } from "@/src/looks/prompt";
 import { isWorldId, writeLookDrafts } from "@/src/looks/store";
@@ -18,6 +19,8 @@ const Input = z.object({
 });
 
 export async function draftLooksAction(_prev: DraftState, form: FormData): Promise<DraftState> {
+  const allowed = await authorizeAdmin();
+  if (!allowed.ok) return { ok: false, error: allowed.message };
   if (!editingEnabled()) return { ok: false, error: "Drafting is switched off on this server." };
   const input = Input.safeParse({ world: form.get("world") ?? undefined, steer: form.get("steer") ?? undefined });
   if (!input.success) return { ok: false, error: input.error.issues[0].message };

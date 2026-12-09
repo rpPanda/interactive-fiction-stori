@@ -545,6 +545,22 @@ How they work:
 - A reader's own monthly cap: two concurrent jobs on the same key can both admit (over by up to one call reservation); "Test this key" is not under the cap.
 - Builds paused for a removed key or the site's month resume only through Carry on (raising the cap); at the $1,000 maximum there is no resume path.
 
+## Accounts
+
+Readers sign in with email and password, or Google, through Better Auth (`src/auth/server.ts`, mounted at `/api/auth/*`) over this database's `auth_*` tables (`0012_auth.sql`). Sessions last 30 days, refreshed daily, with no cookie cache, so a revoked session stops working at once. `currentReader()` (`src/identity/reader.ts`) returns the signed-in user, else an anonymous reader named by the `eoo_reader` cookie.
+
+| Variable | Meaning |
+|---|---|
+| `BETTER_AUTH_SECRET` | Required in production, at least 32 characters (`openssl rand -base64 32`); the app refuses to start accounts without it. Dev and tests use a fixed string. |
+| `BETTER_AUTH_URL` | The site's public URL. Cookies are `Secure` when it is https; it is also the one trusted origin. `BETTER_AUTH_TRUSTED_ORIGINS` adds more, comma separated. |
+| `SIGNUP` | `off` closes web sign-up; accounts are then made with `npm run auth:user`. Read per request (`src/auth/site.ts`). |
+| `SITE_SIGNIN_REQUIRED` | `on` makes every page except sign-in and the auth API need a signed-in user. Off by default. |
+| `SITE_USER_DAILY_USD` | Daily site-key spend cap per reader (anonymous or signed in) on story work and asks, off unless set (production sets 0.50), for everyone except admins; see "Budgets" above. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in appears only when both are set. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/google`. |
+| `BETTER_AUTH_IP_HEADER` | The one header the proxy sets with the client's address (`cf-connecting-ip` behind Cloudflare). Limits (5 sign-ins a minute, 3 sign-ups in ten minutes) are kept per address; if no address is found, every visitor shares one limit. |
+
+On Workers the secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`) are Worker secrets, not vars. Everyone signs up through the form; no address is special. Rights are two columns on the user row, `role` (`admin` is the owner) and `site_keys` (may build on the site's own keys), set only by script and read from the row on every request: `npm run auth:grant -- <email> admin|site-keys`. Other scripts: `AUTH_PASSWORD=... npm run auth:user -- --email a@b.com --name "A B" [--admin] [--site-keys]` and `npm run auth:password -- --email a@b.com` (the reset for a forgotten password; it also ends that account's sessions); without `AUTH_PASSWORD` they ask at a hidden prompt. Passwords are salted scrypt hashes, never stored reversibly. Email verification and reset by email are the next step (`docs/AUTH.md`).
+
 ## Which models are used where
 
 All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked for truncation and empty output) or `src/story/telling/stream.ts` (`streamProse`, for prose). Every call, failed ones included, is a row in `model_call` with its prompt ID and version, model, reasoning effort, tokens, cost and latency. Prices are in `src/llm/prices.ts`.

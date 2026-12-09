@@ -1,0 +1,118 @@
+// npm run auth:grant: rights are set on an existing account by script, and read back per request.
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "./test-db";
+import { signIn, signUp } from "./auth-helpers";
+
+const request = vi.hoisted(() => ({ jar: new Map<string, string>() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (request.jar.has(name) ? { name, value: request.jar.get(name) } : undefined),
+    set: (name: string, value: string) => void request.jar.set(name, value),
+    delete: (name: string) => void request.jar.delete(name),
+  }),
+  headers: async () => new Headers({ cookie: [...request.jar].map(([name, value]) => `${name}=${value}`).join("; ") }),
+}));
+
+const PASSWORD = "a long enough password";
+const saved = { DATABASE_URL: process.env.DATABASE_URL, BETTER_AUTH_URL: process.env.BETTER_AUTH_URL };
+
+let testDb: Awaited<ReturnType<typeof createTestDb>>;
+let grant: typeof import("@/src/auth/grant").grant;
+let currentReader: typeof import("@/src/identity/reader").currentReader;
+let getAuth: typeof import("@/src/auth/server").getAuth;
+
+const rights = (email: string) => testDb.db.selectFrom("auth_user").select(["role", "site_keys"]).where("email", "=", email).executeTakeFirstOrThrow();
+const owners = async () => ({
+  worlds: await testDb.db.selectFrom("world").select(["id", "owner_id"]).execute(),
+  works: await testDb.db.selectFrom("work").select(["id", "owner_id"]).execute(),
+});
+
+/** What the site would make of this person on their next request. */
+async function readerOf(email: string) {
+  request.jar.clear();
+  const inn = await signIn(getAuth(), email, PASSWORD);
+  for (const pair of inn.cookie.split("; ")) request.jar.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
+  return currentReader();
+}
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  process.env.DATABASE_URL = testDb.url;
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  ({ grant } = await import("@/src/auth/grant"));
+  ({ currentReader } = await import("@/src/identity/reader"));
+  ({ getAuth } = await import("@/src/auth/server"));
+  for (const email of ["owner@example.com", "other@example.com"]) {
+    expect((await signUp(getAuth(), { email, password: PASSWORD, name: email })).status).toBe(200);
+  }
+  const { ingestBook } = await import("@/src/corpus/store");
+  const mine = await ingestBook(testDb.db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "mine", rightsBasis: "uploader_confirmed" });
+  const world = randomUUID();
+  await testDb.db.insertInto("world").values({ id: world, name: "Mine" }).execute();
+  await testDb.db.insertInto("world_source").values({ world_id: world, work_id: mine.workId, publication_order: 1, in_world_order: 1 }).execute();
+});
+
+afterAll(async () => {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  await testDb.drop();
+});
+
+beforeEach(() => request.jar.clear());
+
+describe("granting rights to an existing account", () => {
+  it("needs the account to exist, and finds it by any capitalisation", async () => {
+    await expect(grant(testDb.db, "nobody@example.com", "admin")).rejects.toThrow("Sign up in the browser first");
+    expect((await grant(testDb.db, " Other@Example.COM ", "site-keys")).changes).toEqual(["may build on the site's keys"]);
+    await grant(testDb.db, "other@example.com", "revoke-site-keys");
+  });
+
+  it("makes someone an admin and hands them the worlds and books nobody owns, once", async () => {
+    expect(await readerOf("owner@example.com")).toMatchObject({ isOwner: false, canBuildOnSiteKeys: false });
+
+    const first = await grant(testDb.db, "owner@example.com", "admin");
+    expect(first.changes).toEqual(["made admin", "took 1 worlds and 1 books that had no owner"]);
+    expect(first.assigned).toEqual({ worlds: 1, works: 1 });
+    expect(await rights("owner@example.com")).toEqual({ role: "admin", site_keys: false });
+    const { worlds, works } = await owners();
+    const ownerId = (await testDb.db.selectFrom("auth_user").select("id").where("email", "=", "owner@example.com").executeTakeFirstOrThrow()).id;
+    expect([...worlds, ...works].map((r) => r.owner_id)).toEqual([ownerId, ownerId]);
+    expect(await readerOf("owner@example.com")).toMatchObject({ isOwner: true, canBuildOnSiteKeys: true });
+
+    expect((await grant(testDb.db, "owner@example.com", "admin")).changes).toEqual([]);
+    expect(await owners()).toEqual({ worlds, works });
+  });
+
+  it("never takes a world someone else owns", async () => {
+    const { worlds } = await owners();
+    await grant(testDb.db, "other@example.com", "admin");
+    expect((await owners()).worlds).toEqual(worlds);
+    await grant(testDb.db, "other@example.com", "revoke-admin");
+  });
+
+  it("grants and revokes site keys, which the reader sees on the next request", async () => {
+    expect(await readerOf("other@example.com")).toMatchObject({ isOwner: false, canBuildOnSiteKeys: false });
+    expect((await grant(testDb.db, "other@example.com", "site-keys")).changes).toHaveLength(1);
+    expect(await readerOf("other@example.com")).toMatchObject({ isOwner: false, canBuildOnSiteKeys: true });
+    expect((await grant(testDb.db, "other@example.com", "site-keys")).changes).toEqual([]);
+    await grant(testDb.db, "other@example.com", "revoke-site-keys");
+    expect(await readerOf("other@example.com")).toMatchObject({ canBuildOnSiteKeys: false });
+    expect((await grant(testDb.db, "other@example.com", "revoke-site-keys")).changes).toEqual([]);
+  });
+
+  it("will not demote the last admin, but will once there is another", async () => {
+    await expect(grant(testDb.db, "owner@example.com", "revoke-admin")).rejects.toThrow("last admin");
+    expect((await rights("owner@example.com")).role).toBe("admin");
+
+    await grant(testDb.db, "other@example.com", "admin");
+    expect((await grant(testDb.db, "owner@example.com", "revoke-admin")).changes).toEqual(["no longer admin"]);
+    expect((await rights("owner@example.com")).role).toBe("user");
+    await expect(grant(testDb.db, "other@example.com", "revoke-admin")).rejects.toThrow("last admin");
+    // Revoking from someone who is not an admin is not a demotion of anyone.
+    expect((await grant(testDb.db, "owner@example.com", "revoke-admin")).changes).toEqual([]);
+  });
+});

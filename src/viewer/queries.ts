@@ -31,7 +31,10 @@ export async function worldVisible(db: Db, worldId: string, editing = editingEna
   return Boolean(row);
 }
 
-export async function listWorlds(db: Db) {
+/** Whose rows a list shows: everyone's (an admin, or the read-only list), or one user's. Chosen only by src/auth/access.ts. */
+export type OwnerScope = "all" | { ownerId: string };
+
+export async function listWorlds(db: Db, scope: OwnerScope) {
   const editing = editingEnabled();
   return db
     .selectFrom("world")
@@ -56,6 +59,7 @@ export async function listWorlds(db: Db) {
     ])
     .where("world.archived_at", "is", null)
     .$if(!editing, (q) => q.where(onlyPublicBooks))
+    .$if(scope !== "all", (q) => q.where("world.owner_id", "=", (scope as { ownerId: string }).ownerId))
     .orderBy("world.created_at", "desc")
     .execute();
 }
@@ -156,14 +160,18 @@ export async function getEntity(db: Db, worldId: string, entityId: string) {
   return { entity, aliases, first, more, byDivision: [...byDivision], origin: proposal ?? null, merged };
 }
 
-export async function getDivision(db: Db, workSlug: string, path: string) {
-  const division = await db
+/** The division and its work's metadata (rights, title) only: enough to authorize, before any text is read. */
+export async function getDivisionHead(db: Db, workSlug: string, path: string) {
+  return db
     .selectFrom("division")
     .innerJoin("work", "work.id", "division.work_id")
     .select(["division.id", "division.label", "division.title", "division.address", "division.position", "division.work_id", "work.title as work_title", "work.slug", "work.rights_basis"])
     .where("division.address", "=", `${workSlug}/${path}`)
     .executeTakeFirst();
-  if (!division) return null;
+}
+
+/** The division's blocks and its neighbours' labels. Call only for a reader who may see the work. */
+export async function getDivisionBody(db: Db, division: NonNullable<Awaited<ReturnType<typeof getDivisionHead>>>) {
   const blocks = await db
     .selectFrom("block")
     .innerJoin("division", "division.id", "block.division_id")
@@ -187,6 +195,11 @@ export async function getDivision(db: Db, workSlug: string, path: string) {
     .execute();
   const index = siblings.findIndex((s) => s.address === division.address);
   return { division, blocks, previous: siblings[index - 1] ?? null, next: siblings[index + 1] ?? null };
+}
+
+export async function getDivision(db: Db, workSlug: string, path: string) {
+  const division = await getDivisionHead(db, workSlug, path);
+  return division ? getDivisionBody(db, division) : null;
 }
 
 export async function getReports(db: Db, worldId: string) {

@@ -1,42 +1,71 @@
-// Stub of the login work's seam; replaced by it at merge (the login work supplies currentReader and readerFlags).
+// Server code only. Who is reading: a signed-in user, or an anonymous visitor told apart by a cookie only this server sets.
 import { cookies } from "next/headers";
+import { getSessionUser } from "@/src/auth/session";
+import { READER_COOKIE, validAnonymousId } from "./anonymous-id";
 import type { Db } from "@/src/db";
+import { viewerDb } from "@/src/viewer/queries";
 
-export interface Reader {
+export type Reader = {
   id: string;
   kind: "anonymous" | "user";
   isOwner: boolean;
   canBuildOnSiteKeys: boolean;
+};
+
+export { READER_COOKIE };
+const ONE_YEAR = 60 * 60 * 24 * 365;
+
+function newAnonymousId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `anon_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-const READER_COOKIE = "eoo_reader";
-const READER_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+/** The anonymous id in the cookie, or null when there is none or it is not one this server made. */
+export async function anonymousReaderId(): Promise<string | null> {
+  return validAnonymousId((await cookies()).get(READER_COOKIE)?.value);
+}
 
-export async function currentReader(options: { create?: boolean } = {}): Promise<Reader | null> {
-  const jar = await cookies();
-  const existing = jar.get(READER_COOKIE)?.value;
-  if (existing && /^anon_[A-Za-z0-9_-]{20,60}$/.test(existing)) {
-    return { id: existing, kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false };
-  }
-  if (!options.create) return null;
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
-  const id = `anon_${btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-  jar.set(READER_COOKIE, id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: READER_MAX_AGE_SECONDS,
-  });
-  return { id, kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false };
+/** For after a sign-in has taken over the anonymous reader's things. Only legal in a server action or route handler. */
+export async function clearAnonymousReader(): Promise<void> {
+  (await cookies()).delete(READER_COOKIE);
+}
+
+/** The rights of a reader id, read from the account row on every call: admin is the owner, site_keys may use the site's keys. */
+export async function readerFlags(db: Db, readerId: string): Promise<{ isOwner: boolean; canBuildOnSiteKeys: boolean }> {
+  const none = { isOwner: false, canBuildOnSiteKeys: false };
+  if (readerId.startsWith("anon_")) return none;
+  const row = await db.selectFrom("auth_user").select(["role", "site_keys"]).where("id", "=", readerId).executeTakeFirst();
+  if (!row) return none;
+  const isOwner = row.role === "admin";
+  return { isOwner, canBuildOnSiteKeys: isOwner || row.site_keys };
 }
 
 /**
- * What a reader may do, by id alone, for work that runs without a request (queued story writing). The stub names owners
- * in env OWNER_READER_IDS, a comma list; nobody can build on the site's keys.
+ * A signed-in user wins over any anonymous cookie. With `create`, a visitor with neither gets a new anonymous id, which
+ * can be set only in a server action or route handler; called while rendering, it returns null instead of throwing.
  */
-export async function readerFlags(_db: Db, readerId: string): Promise<{ isOwner: boolean; canBuildOnSiteKeys: boolean }> {
-  const owners = (process.env.OWNER_READER_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-  const isOwner = owners.includes(readerId);
-  return { isOwner, canBuildOnSiteKeys: isOwner };
+export async function currentReader(options: { create?: boolean } = {}): Promise<Reader | null> {
+  const user = await getSessionUser();
+  if (user) {
+    return { id: user.id, kind: "user", ...(await readerFlags(viewerDb(), user.id)) };
+  }
+
+  const anonymous = { kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false } as const;
+  const existing = await anonymousReaderId();
+  if (existing) return { id: existing, ...anonymous };
+  if (!options.create) return null;
+
+  const id = newAnonymousId();
+  try {
+    (await cookies()).set(READER_COOKIE, id, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.BETTER_AUTH_URL?.startsWith("https://") ?? false,
+      path: "/",
+      maxAge: ONE_YEAR,
+    });
+  } catch {
+    return null;
+  }
+  return { id, ...anonymous };
 }

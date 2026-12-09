@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { checkedEntities } from "@/src/viewer/people";
 import { placePairs } from "@/src/viewer/places";
-import { getWorld, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
+import { listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { Masthead } from "../../room";
 import { Tick } from "../../marks";
@@ -37,8 +38,7 @@ async function Places({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const [places, checked, pairs] = await Promise.all([
     listEntities(db, worldId).then((all) => all.filter((e) => e.kind === "place")),
     checkedEntities(db, worldId),

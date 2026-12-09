@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { unitWord } from "@/src/viewer/map";
-import { getWorld, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
+import { topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { getFlagged } from "@/src/viewer/review";
 import { loadFacts } from "@/src/viewer/facts";
 import { passageLabel } from "@/src/viewer/map";
@@ -56,8 +57,7 @@ async function Review({ params, searchParams }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   // Flagged items, open claims and the tokens their forms carry, from one snapshot.
   const { flagged, rejected, labels, claims, state } = await db
     .transaction()

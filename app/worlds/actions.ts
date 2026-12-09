@@ -25,6 +25,7 @@ import {
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
 import { interactionToken, OperationRejected, recordToken, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
+import { loadColumns } from "@/src/viewer/map";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -202,7 +203,7 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
     if (disputed && !note) throw new OperationRejected("Say why it is disputed.");
     return { kind: "fact.revise", factId: recordId, ...fact, status: disputed ? "disputed" : "accepted", note: disputed ? note : "" };
   }
-  // fact.end: the part where it stops holding, or none while it still holds.
+  // fact.end: the part where it stops holding, or none while it still holds. The guard checks it is not before the start.
   const until = String(form.get("until") ?? "");
   return { kind: "fact.revise", factId: recordId, ...fact, until: until || null };
 }
@@ -294,26 +295,37 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       // A verdict on one sampled item, given to the item as the page showed it.
       const kind = z.enum(SAMPLE_KINDS as [SampleKind, ...SampleKind[]]).parse(form.get("kind"));
       const itemId = id.parse(form.get("itemId"));
-      const record = sampleRecord(state, kind, itemId);
-      const token = snapshotToken(record);
-      if (!record || token !== form.get("token")) return { ok: false, error: "This item changed since the page was opened; reload and check it again." };
       const holds = z.enum(["yes", "no"]).parse(form.get("holds")) === "yes";
       const note = String(form.get("note") ?? "").trim().slice(0, DESCRIPTION_MAX) || null;
-      const snapshot = JSON.stringify({ token, record });
-      await db
-        .insertInto("sample_check")
-        .values({ world_id: worldId, item_kind: kind, item_id: itemId, snapshot, holds, note })
-        .onConflict((oc) => oc.columns(["world_id", "item_kind", "item_id"]).doUpdateSet({ snapshot, holds, note, checked_at: new Date() }))
-        .execute();
+      // Checked and written under the world lock, so the verdict is given to the item as it is when it is saved.
+      const saved = await db.transaction().execute(async (trx) => {
+        await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+        const record = sampleRecord(await currentState(trx, worldId), kind, itemId);
+        const token = snapshotToken(record);
+        if (!record || token !== form.get("token")) return false;
+        const snapshot = JSON.stringify({ token, record });
+        await trx
+          .insertInto("sample_check")
+          .values({ world_id: worldId, item_kind: kind, item_id: itemId, snapshot, holds, note })
+          .onConflict((oc) => oc.columns(["world_id", "item_kind", "item_id"]).doUpdateSet({ snapshot, holds, note, checked_at: new Date() }))
+          .execute();
+        return true;
+      });
+      if (!saved) return { ok: false, error: "This item changed since the page was opened; reload and check it again." };
       refresh();
       return { ok: true, message: holds ? "Marked as holding" : "Marked as not holding", undoSeq: null };
     }
     if (RECORD_EDITS[intent]) {
       const { part, key } = RECORD_EDITS[intent];
       const recordId = id.parse(form.get(key));
+      const body = recordBody(intent, recordId, form, state);
+      // An end must lie in the book's parts, at or after the start.
+      const order = new Map((await loadColumns(db, worldId)).columns.map((c, i) => [c.address, i]));
+      if (body.kind === "fact.revise" && body.until !== null && !((order.get(body.until) ?? -1) >= (order.get(body.at) ?? Infinity))) {
+        return { ok: false, error: "It cannot stop before it starts; choose a later part." };
+      }
       const guard = (now: WorldState) =>
         recordToken(now, part, recordId) === form.get("token") ? null : "This changed since the page was opened; reload and try again.";
-      const body = recordBody(intent, recordId, form, state);
       const result = await applyEdits(db, worldId, [body], "builder:form", null, guard);
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
       // The row a record edit came from changes shape or goes, so the edit's line with Undo shows on the page it returns to.
@@ -351,8 +363,13 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       return { ok: "preview", message: lead + message, effects: preview.effects, op: JSON.stringify(body), seq: state.seq };
     }
 
+    // A rule edit applies only to the rule the form showed; a rule removed since is not brought back.
+    const ruleGuard =
+      (body.kind === "world.rule.set" || body.kind === "world.rule.remove") && form.get("ruleId")
+        ? (now: WorldState) => (snapshotToken(now.rules[body.ruleId] ?? null) === form.get("token") ? null : "This rule changed or was removed since the page was opened; reload.")
+        : undefined;
     const result = await db.transaction().execute(async (trx) => {
-      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form");
+      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form", null, ruleGuard);
       if (body.kind === "undo" && applied.applied.length) await syncReviewed(trx, worldId, applied.state);
       return applied;
     });

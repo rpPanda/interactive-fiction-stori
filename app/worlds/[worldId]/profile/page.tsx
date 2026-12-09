@@ -8,6 +8,7 @@ import { getProfile, getRules, getWorld, passageHref, searchPassages, topLabels,
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { editingEnabled } from "@/src/world/edits";
 import { PASSAGES_MAX, PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
+import { snapshotToken } from "@/src/world/reducer";
 import { AskBar } from "../../ask";
 import { ActionForm, Editable } from "../../edit-form";
 import { StatusMark } from "../../marks";
@@ -289,7 +290,7 @@ async function Profile({ params, searchParams }: Props) {
                 return (
                   <li key={r.id} className={s.line}>
                     {editing ? (
-                      <Editable fields={{ worldId, ruleId: r.id, passages: r.passages }} intent="rule.set" view={view}>
+                      <Editable fields={{ worldId, ruleId: r.id, passages: r.passages, token: ruleToken(r) }} intent="rule.set" view={view}>
                         <RuleFields text={r.text} binding={r.binding} />
                       </Editable>
                     ) : (
@@ -297,7 +298,7 @@ async function Profile({ params, searchParams }: Props) {
                     )}
                     <Passages addresses={r.passages} texts={frame.texts} unit={unit} />
                     {editing ? (
-                      <ActionForm fields={{ worldId, ruleId: r.id }}>
+                      <ActionForm fields={{ worldId, ruleId: r.id, token: ruleToken(r) }}>
                         <button type="submit" name="intent" value="rule.remove" className={s.textButton}>
                           Remove this rule
                         </button>
@@ -343,6 +344,9 @@ async function Profile({ params, searchParams }: Props) {
     </>
   );
 }
+
+/** A rule's fingerprint, the same the log's copy gives: forms carry it so a stale tab cannot overwrite newer work. */
+const ruleToken = (r: { text: string; binding: string; passages: string[] }) => snapshotToken({ text: r.text, binding: r.binding, passages: r.passages });
 
 function RuleFields({ text, binding }: { text: string; binding: string }) {
   return (

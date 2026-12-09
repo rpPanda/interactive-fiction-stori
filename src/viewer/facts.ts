@@ -64,7 +64,7 @@ export async function loadFacts(db: Db, worldId: string, entityId?: string) {
         subjectId: r.subject_id,
         subject: r.subject,
         link: r.link,
-        label: CORE_LINKS[r.link]?.label ?? r.label ?? r.link.replace(/_/g, " "),
+        label: (Object.hasOwn(CORE_LINKS, r.link) ? CORE_LINKS[r.link].label : undefined) ?? r.label ?? r.link.replace(/_/g, " "),
         objectId: r.object_id,
         object: r.object,
         says: r.says_id ? { id: r.says_id, name: r.says ?? "?" } : null,

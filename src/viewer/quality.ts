@@ -10,8 +10,8 @@ import type { Standing } from "@/src/world/operations";
 import { snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "./map";
 
-/** What a person checks, and how many of each in a world's sample. */
-export const SAMPLE = { fact: 20, moment: 15, event: 8, knowledge: 7 } as const;
+/** What a person checks, and how many of each per book in a world's sample: up to 50 accepted facts, as W2 asks. */
+export const SAMPLE = { fact: 50, moment: 15, event: 8, knowledge: 7 } as const;
 export type SampleKind = keyof typeof SAMPLE;
 export const SAMPLE_KINDS = Object.keys(SAMPLE) as SampleKind[];
 
@@ -38,13 +38,29 @@ export function sampleRecord(state: WorldState, kind: SampleKind, id: string): u
 export async function getSample(db: Db, worldId: string, state: WorldState): Promise<SampleItem[]> {
   const names = new Map((await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).execute()).map((e) => [e.id, e.name]));
   const name = (id: string | null) => (id ? (names.get(id) ?? "someone") : "");
-  const pick = <T extends { id: string }>(rows: T[], n: number) => [...rows].sort((a, b) => (rank(worldId, a.id) < rank(worldId, b.id) ? -1 : 1)).slice(0, n);
+  // Per book: each record belongs to the book its part is in.
+  const division = new Map((await db.selectFrom("division").innerJoin("world_source", "world_source.work_id", "division.work_id").innerJoin("work", "work.id", "division.work_id").select(["division.id", "work.slug"]).where("world_source.world_id", "=", worldId).execute()).map((d) => [d.id, d.slug]));
+  const bookOf = (divisionId: string) => division.get(divisionId) ?? "";
+  const pick = <T extends { id: string; division_id: string }>(rows: T[], n: number) =>
+    [...new Set(rows.map((r) => bookOf(r.division_id)))].flatMap((book) =>
+      rows
+        .filter((r) => bookOf(r.division_id) === book)
+        .sort((a, b) => (rank(worldId, a.id) < rank(worldId, b.id) ? -1 : 1))
+        .slice(0, n),
+    );
 
   const [facts, moments, events, knowledge] = await Promise.all([
-    db.selectFrom("world_fact").select(["id", "subject_id", "link", "object_id", "says_id", "passages", "quote"]).where("world_id", "=", worldId).execute(),
-    db.selectFrom("relationship_interaction").select(["id", "from_id", "toward_id", "standings", "summary", "passages", "quote"]).where("world_id", "=", worldId).execute(),
-    db.selectFrom("world_event").select(["id", "summary", "passages", "quote"]).where("world_id", "=", worldId).execute(),
-    db.selectFrom("world_knowledge").select(["id", "who_id", "act", "what", "other_id", "passages", "quote"]).where("world_id", "=", worldId).execute(),
+    // Accepted facts only: claims never count as true, and a disputed fact is already in doubt.
+    db
+      .selectFrom("world_fact")
+      .select(["id", "division_id", "subject_id", "link", "object_id", "says_id", "passages", "quote"])
+      .where("world_id", "=", worldId)
+      .where("says_id", "is", null)
+      .where("status", "=", "accepted")
+      .execute(),
+    db.selectFrom("relationship_interaction").select(["id", "division_id", "from_id", "toward_id", "standings", "summary", "passages", "quote"]).where("world_id", "=", worldId).execute(),
+    db.selectFrom("world_event").select(["id", "division_id", "summary", "passages", "quote"]).where("world_id", "=", worldId).execute(),
+    db.selectFrom("world_knowledge").select(["id", "division_id", "who_id", "act", "what", "other_id", "passages", "quote"]).where("world_id", "=", worldId).execute(),
   ]);
   const items: Omit<SampleItem, "passageText" | "token">[] = [
     ...pick(facts, SAMPLE.fact).map((f) => ({

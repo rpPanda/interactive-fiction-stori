@@ -73,7 +73,8 @@ export const emptyWorld = (): WorldState => ({
 });
 
 /** A link type by name: the core ones, then the world's own. */
-export const linkType = (state: WorldState, name: string): LinkTypeDef | undefined => CORE_LINKS[name] ?? state.links[name];
+export const linkType = (state: WorldState, name: string): LinkTypeDef | undefined =>
+  Object.hasOwn(CORE_LINKS, name) ? CORE_LINKS[name] : Object.hasOwn(state.links, name) ? state.links[name] : undefined;
 
 const sortedUnique = (values: string[]) => [...new Set(values)].sort();
 
@@ -446,8 +447,14 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
   if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
   const events = out.events ?? state.events;
   if (Object.values(events).some((e) => e.after && !events[e.after])) throw new OperationRejected("another event is placed after it; move that first");
+  // Putting an order back must not make a loop with orders set since.
+  for (const id of Object.keys(events)) {
+    for (let cursor = events[id].after, hops = 0; cursor; cursor = events[cursor]?.after ?? null, hops++) {
+      if (cursor === id || hops > Object.keys(events).length) throw new OperationRejected("that would put events in a loop; change the later order first");
+    }
+  }
   const links = out.links ?? state.links;
-  if (Object.values(out.facts ?? state.facts).some((f) => !CORE_LINKS[f.link] && !links[f.link])) throw new OperationRejected("a fact uses that link; remove it first");
+  if (Object.values(out.facts ?? state.facts).some((f) => !Object.hasOwn(CORE_LINKS, f.link) && !Object.hasOwn(links, f.link))) throw new OperationRejected("a fact uses that link; remove it first");
   return out;
 }
 

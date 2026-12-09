@@ -4,9 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { callOrReuse, pool } from "@/src/builder/extract/common";
 import { DEFAULT_BUDGET_TOKENS, paragraphWindows } from "@/src/builder/profile/run";
-import type { NewOperation } from "@/src/world/log";
+import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
 import { CORE_LINKS, LINK_NAME, PASSAGES_MAX, TEXT_MAX, type OperationBody } from "@/src/world/operations";
-import { appendAndProject } from "@/src/world/projection";
+import { projectInTransaction } from "@/src/world/projection";
+import { replay } from "@/src/world/reducer";
 import { currentState } from "@/src/world/edits";
 import { frameCombinePrompt, frameObservePrompt, type FrameWindowOutput } from "./prompt";
 
@@ -99,7 +100,7 @@ export async function draftFrame(db: Db, options: FrameOptions) {
   };
   const declared = combined.output.links
     .map((l) => ({ ...l, name: l.name.trim().toLowerCase(), label: l.label.trim().slice(0, 60) }))
-    .filter((l, i, all) => LINK_NAME.test(l.name) && !CORE_LINKS[l.name] && l.from.length && l.to.length && l.label && all.findIndex((x) => x.name === l.name) === i)
+    .filter((l, i, all) => LINK_NAME.test(l.name) && !Object.hasOwn(CORE_LINKS, l.name) && l.from.length && l.to.length && l.label && all.findIndex((x) => x.name === l.name) === i)
     .slice(0, 6);
   const bodies: OperationBody[] = [
     ...(declared.length ? [{ kind: "vocab.declare" as const, links: declared }] : []),
@@ -108,7 +109,14 @@ export async function draftFrame(db: Db, options: FrameOptions) {
       .map((r) => ({ kind: "world.rule.set" as const, ruleId: randomUUID(), text: r.text.trim().slice(0, TEXT_MAX), binding: r.binding, passages: resolve(r.evidence) })),
   ];
   const ops: NewOperation[] = bodies.map((body) => ({ body, layer: "extracted", actor: STAGE }));
-  const appended = await appendAndProject(db, options.worldId, ops);
+  // Checked again under the world lock: a frame drafted meanwhile, or rules added by hand, are not doubled.
+  const appended = await db.transaction().execute(async (trx) => {
+    await trx.selectFrom("world").select("id").where("id", "=", options.worldId).forUpdate().executeTakeFirstOrThrow();
+    const now = replay(await loadOperations(trx, options.worldId));
+    if (Object.keys(now.rules).length || Object.keys(now.links).length) throw new Error("this world gained rules or declared links while the frame was drafted; nothing was added");
+    const result = await appendInTransaction(trx, options.worldId, ops);
+    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+  });
   const report = {
     windows: windows.length,
     observations: notes.length,

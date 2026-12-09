@@ -30,7 +30,7 @@ export const STANDING_LABEL: Record<Word, string> = {
 };
 
 /** A link's words, core or declared by the world: "lives at". */
-export const linkLabel = (link: string, declared: Record<string, { label: string }> = {}) => CORE_LINKS[link]?.label ?? declared[link]?.label ?? link.replace(/_/g, " ");
+export const linkLabel = (link: string, declared: Record<string, { label: string }> = {}) => (Object.hasOwn(CORE_LINKS, link) ? CORE_LINKS[link].label : undefined) ?? (Object.hasOwn(declared, link) ? declared[link].label : undefined) ?? link.replace(/_/g, " ");
 
 export const standingWords = (standings: Standing[]) => standings.map((s) => STANDING_LABEL[s.word]).join(", ");
 

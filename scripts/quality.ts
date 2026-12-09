@@ -29,7 +29,7 @@ async function main() {
     const { interactions } = await loadInteractions(db, worldId);
     const { columns, facts } = await loadFacts(db, worldId);
     const declared = new Map((await db.selectFrom("world_link").select(["name", "both_ways"]).where("world_id", "=", worldId).execute()).map((l) => [l.name, l.both_ways]));
-    const symmetric = (link: string) => CORE_LINKS[link]?.symmetric ?? declared.get(link) ?? false;
+    const symmetric = (link: string) => (Object.hasOwn(CORE_LINKS, link) ? CORE_LINKS[link].symmetric : (declared.get(link) ?? false));
     const read = async <T>(file: string) => (existsSync(file) ? (JSON.parse(await readFile(file, "utf8")) as T) : null);
 
     const books = [];
@@ -48,7 +48,8 @@ async function main() {
             factKey,
             key,
             world,
-            facts.filter((f) => own.has(f.from)).map((f) => ({ subjectId: f.subjectId, link: f.link, objectId: f.objectId, saysId: f.says?.id ?? null, until: f.until !== null && f.until <= lastOwn ? f.until : null })),
+            // Narrated, undisputed facts the book itself shows: started in it, or evidenced by one of its passages.
+            facts.filter((f) => f.status === "accepted" && (own.has(f.from) || f.passages.some((p) => p.startsWith(`${slug}/`)))).map((f) => ({ subjectId: f.subjectId, link: f.link, objectId: f.objectId, saysId: f.says?.id ?? null, until: f.until !== null && f.until <= lastOwn ? f.until : null })),
             symmetric,
           )
         : null;

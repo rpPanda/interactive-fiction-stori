@@ -205,7 +205,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         reject(c, "says nothing happens");
         continue;
       }
-      settle(c, e, participants.slice(0, 2), (passages) => ({
+      settle(c, e, [...participants, ...(placeId ? [placeId] : [])], (passages) => ({
         op: { kind: "event.add", eventId: randomUUID(), at: unit.at, summary, participants, placeId, told: e.told, after: null, passages, quote: quote(e.quote) },
         claim: e.told === "recalled" ? `Someone tells of an earlier event: ${summary}` : summary,
       }));
@@ -240,7 +240,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         continue;
       }
       const words = `${nameOf(subject)} ${linkLabel(f.link.trim(), state.links)} ${nameOf(object)}`;
-      settle(c, f, [subject, object], (passages) => ({
+      settle(c, f, [subject, object, ...(says ? [says] : [])], (passages) => ({
         op: {
           kind: "fact.state",
           factId: randomUUID(),

@@ -1046,6 +1046,10 @@ textarea.input {
   line-height: 1.55;
 }
 
+.preLine {
+  white-space: pre-line;
+}
+
 .samples {
   display: grid;
   gap: 0.5rem;

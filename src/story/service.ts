@@ -197,8 +197,10 @@ export async function needsWriting(storyId: string): Promise<boolean> {
     .where("number", ">=", state.chapter)
     .execute();
   const have = new Map(rows.map((r) => [`${r.number}/${r.branch}`, r]));
-  // A chapter that is not the last needs its offer: a failed preparation after a choice leaves it to be made again.
-  if (!state.ending && !state.offered[state.chapter]) return true;
+  // A chapter that is not the last needs its offer once it is written (choices are worded from its text): a failed
+  // preparation after a choice leaves it to be made again. An unwritten chapter is judged by the checks below, so a
+  // failed one waits for its bounded retry instead of being written again by every poll.
+  if (!state.ending && !state.offered[state.chapter] && have.get(`${state.chapter}/${branch}`)?.complete) return true;
   const unwritten = wanted.some((k) => {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);

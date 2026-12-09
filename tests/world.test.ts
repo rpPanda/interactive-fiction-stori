@@ -9,14 +9,15 @@ import { attributeMentions } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
-import type { StateChange } from "@/src/world/operations";
-import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
+import type { FactSnapshot, StateChange } from "@/src/world/operations";
+import { apply, diffStates, emptyWorld, oneValueOverlaps, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
+import { acceptedAs, acceptFlagged, promoteAcceptedClaims, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { storyOrder, type EventRow } from "@/src/viewer/facts";
+import { PUBLISHED } from "@/lib/published-looks";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -45,6 +46,7 @@ describe("reducer", () => {
       }),
     ).toThrow(/flagged/);
   });
+
 });
 
 describe("edits", () => {
@@ -308,6 +310,74 @@ describe("fact merge", () => {
     expect((claim.proposal.op as { says: string | null }).says).toBe(ben);
   });
 
+  it("counts a character's own account as told when the judge supports it, unless it is whereabouts, about others, or contradicted", () => {
+    const supported = (c: Candidate, verdict: "supports" | "partly" = "supports") => {
+      c.proposal.checks.judge = { verdict, reason: "" };
+      return c;
+    };
+    const own = supported(fact(ann, "married_to", ben, "w/2", { says: ann }));
+    const where = supported(fact(ann, "located_at", mill, "w/2", { says: ann }));
+    const others = supported(fact(ben, "parent_of", cal, "w/2", { says: ann }));
+    const doubted = supported(fact(cal, "sibling_of", ann, "w/2", { says: ann }), "partly");
+    const narrated = fact(cal, "lives_at", quay, "w/1");
+    const contradicted = supported(fact(cal, "lives_at", mill, "w/3", { says: cal }));
+    mergeFacts([own, where, others, doubted, narrated, contradicted], state, position);
+    expect(own.proposal.op).toMatchObject({ says: null, toldBy: ann, note: "Told by Ann: their own account, not contradicted." });
+    for (const claim of [where, others, doubted, contradicted]) expect((claim.proposal.op as { says: string | null }).says).not.toBeNull();
+    expect(op(narrated).until).toBeNull();
+    // The narration refutes Cal's account: it waits for a person.
+    expect(contradicted.status).toBe("flagged");
+    expect(contradicted.reason).toMatch(/their own account, but the narration says Cal lives at the quay/);
+  });
+
+  it("keeps a party's account told again after the narration ended it as a second stretch", () => {
+    const supported = (c: Candidate) => ((c.proposal.checks.judge = { verdict: "supports", reason: "" }), c);
+    const first = supported(fact(ann, "engaged_to", ben, "w/1", { says: ann }));
+    const broken = fact(ann, "engaged_to", ben, "w/2", { change: "ends" });
+    const again = supported(fact(ann, "engaged_to", ben, "w/3", { says: ann }));
+    const onceMore = supported(fact(ann, "engaged_to", ben, "w/4", { says: ann }));
+    mergeFacts([first, broken, again, onceMore], state, position);
+    expect(again.proposal.mergedInto).toBeUndefined();
+    expect(onceMore.proposal.mergedInto).toBe(op(again).factId);
+    expect([op(first).until, op(again).until]).toEqual(["w/2", null]);
+
+    // A doubted ending ends nothing by itself: one stretch, and the ending waits for a person as the revision it would make.
+    const told = supported(fact(ann, "engaged_to", cal, "w/1", { says: ann }));
+    const doubted = fact(ann, "engaged_to", cal, "w/2", { change: "ends" });
+    doubted.status = "flagged";
+    doubted.reason = "judged partly: unclear";
+    const toldAgain = supported(fact(ann, "engaged_to", cal, "w/3", { says: ann }));
+    mergeFacts([told, doubted, toldAgain], state, position);
+    expect(toldAgain.proposal.mergedInto).toBe(op(told).factId);
+    expect(doubted).toMatchObject({ status: "flagged", reason: "judged partly: unclear", proposal: { op: { kind: "fact.revise", factId: op(told).factId, until: "w/2" } } });
+  });
+
+  it("accepts a claim in Review as the merge would: confirmed from the later source with both passages, bounded by a later narration", () => {
+    const order = new Map(Array.from({ length: 9 }, (_, i) => [`w/${i}`, i]));
+    const held = (factId: string, f: Partial<FactSnapshot>) =>
+      ({ id: randomUUID(), seq: 0, layer: "extracted" as const, actor: "t", proposalId: null, body: { kind: "fact.state" as const, factId, subjectId: ann, link: "married_to", objectId: ben, at: "w/1", until: null, says: null, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["w/1/p1"], quote: "", ...f } });
+    const withHeld = (...ops: ReturnType<typeof held>[]) => ops.reduce((st, o) => apply(st, { ...o, seq: st.seq + 1 }), state);
+    const claim = { kind: "fact.state" as const, factId: randomUUID(), subjectId: ann, link: "married_to", objectId: ben, at: "w/1", until: null, says: cal, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["w/1/p1"], quote: "first" };
+    // Cal's claim in part 1, Ann's in part 3 (not her own account: Cal speaks of Ann and Ben).
+    const corroborated = withHeld(held(randomUUID(), { at: "w/3", passages: ["w/3/p2"], says: ben, quote: "later" }));
+    expect(acceptedAs(corroborated, { ...claim, says: cal }, order)).toMatchObject({ says: null, at: "w/3", quote: "later", passages: ["w/3/p2", "w/1/p1"] });
+    // In the same part, the later paragraph leads.
+    const samePart = withHeld(held(randomUUID(), { at: "w/1", passages: ["w/1/p9"], says: ben, quote: "later" }));
+    expect(acceptedAs(samePart, { ...claim, says: cal, passages: ["w/1/p2"] }, order)).toMatchObject({ quote: "later", passages: ["w/1/p9", "w/1/p2"] });
+    // Ann's own account from part 1, the same marriage narrated from part 5: two stretches, the first ending at 5.
+    const narratedLater = withHeld(held(randomUUID(), { at: "w/5", passages: ["w/5/p1"] }));
+    expect(acceptedAs(narratedLater, { ...claim, says: ann }, order)).toMatchObject({ says: null, toldBy: ann, until: "w/5" });
+  });
+
+  it("ends a party's own account where the narration later ends it", () => {
+    const told = fact(ann, "engaged_to", ben, "w/2", { says: ann });
+    told.proposal.checks.judge = { verdict: "supports", reason: "" };
+    const broken = fact(ann, "engaged_to", ben, "w/4", { change: "ends" });
+    mergeFacts([told, broken], state, position);
+    expect(told.proposal.op).toMatchObject({ says: null, toldBy: ann, until: "w/4" });
+    expect(broken).toMatchObject({ status: "accepted", reason: null, proposal: { mergedInto: op(told).factId } });
+  });
+
   it("closes the open fact an ending names, and flags an ending with nothing to end", () => {
     const engaged = fact(ann, "engaged_to", cal, "w/2");
     const broken = fact(cal, "engaged_to", ann, "w/5", { change: "ends" });
@@ -409,6 +479,99 @@ describe("fact merge", () => {
     mergeFacts([engaged, doubted], state, position);
     expect(doubted.proposal.op).toMatchObject({ kind: "fact.revise", factId: op(engaged).factId, until: "w/3" });
     expect(op(engaged).until).toBeNull();
+  });
+});
+
+describe("derived material", () => {
+  const at = (seq: number) => ({ id: randomUUID(), seq, layer: "curator" as const, actor: "t", proposalId: null });
+  const [ann, ben, mask, place] = Array.from({ length: 4 }, () => randomUUID());
+  const base = replay(
+    [
+      [ann, "character", "Ann"],
+      [ben, "character", "Ben"],
+      [mask, "character", "the Masked Man"],
+      [place, "place", "the mill"],
+    ].map(([entityId, entityKind, name], i) => ({ ...at(i + 1), body: { kind: "entity.add" as const, entityId, entityKind: entityKind as "character", name, description: "", aliases: [], sourceDivisions: [] } })),
+  );
+
+  it("keeps a sheet's fields to its entity's kind, and clears one with empty text", () => {
+    const set = apply(base, { ...at(5), body: { kind: "sheet.set", entityId: ann, field: "age", text: "About twenty.", passages: [] } });
+    expect(set.sheets[ann].age.text).toBe("About twenty.");
+    expect(() => apply(base, { ...at(5), body: { kind: "sheet.set", entityId: place, field: "age", text: "Old.", passages: [] } })).toThrow(/has no age/);
+    expect(apply(set, { ...at(6), body: { kind: "sheet.set", entityId: ann, field: "age", text: "", passages: [] } }).sheets).toEqual({});
+  });
+
+  it("refuses dependencies that loop, also when an undo would bring one back", () => {
+    const events = [randomUUID(), randomUUID()];
+    const withEvents = events.reduce(
+      (st, eventId, i) => apply(st, { ...at(st.seq + 1), body: { kind: "event.add", eventId, at: "w/1", summary: `e${i}`, participants: [ann], placeId: null, told: "now", after: null, placed: false, passages: [], quote: "" } }),
+      base,
+    );
+    const aOnB = apply(withEvents, { ...at(7), body: { kind: "event.depend", eventId: events[0], on: [events[1]] } });
+    expect(() => apply(aOnB, { ...at(8), body: { kind: "event.depend", eventId: events[1], on: [events[0]] } })).toThrow(/loop/);
+    const cleared = apply(aOnB, { ...at(8), body: { kind: "event.depend", eventId: events[0], on: [] } });
+    const bOnA = apply(cleared, { ...at(9), body: { kind: "event.depend", eventId: events[1], on: [events[0]] } });
+    expect(() => apply(bOnA, { ...at(10), body: { kind: "undo", seq: 8, changes: diffStates(aOnB, cleared) } })).toThrow(/loop/);
+  });
+
+  it("removes an event with its dependencies both ways, and an undo brings them back", () => {
+    const [x, y, z] = [randomUUID(), randomUUID(), randomUUID()];
+    let st = [x, y, z].reduce(
+      (acc, eventId) => apply(acc, { ...at(acc.seq + 1), body: { kind: "event.add", eventId, at: "w/1", summary: eventId.slice(0, 4), participants: [ann], placeId: null, told: "now", after: null, placed: false, passages: [], quote: "" } }),
+      base,
+    );
+    st = apply(st, { ...at(st.seq + 1), body: { kind: "event.depend", eventId: z, on: [x, y] } });
+    st = apply(st, { ...at(st.seq + 1), body: { kind: "event.depend", eventId: y, on: [x] } });
+    const before = st;
+    const removed = apply(st, { ...at(st.seq + 1), body: { kind: "event.remove", eventId: x } });
+    expect(removed.dependencies).toEqual({ [z]: [y] });
+    const undone = apply(removed, { ...at(removed.seq + 1), body: { kind: "undo", seq: removed.seq, changes: diffStates(before, removed) } });
+    expect(undone.dependencies).toEqual(before.dependencies);
+  });
+
+  it("keeps a disguise through a merge of the persona, and refuses a merge that makes someone wear themselves", () => {
+    const twin = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: twin, entityKind: "character", name: "the Masked Stranger", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    const merged = apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: twin } });
+    expect(resolveForFacts(merged, twin)).toBe(ben);
+    expect(() => apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: ben } })).toThrow(/their own disguise/);
+  });
+
+  it("refuses to retire someone in a disguise, or to merge two personas with different wearers", () => {
+    const other = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: other, entityKind: "character", name: "the Veiled Lady", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    st = apply(st, { ...at(7), body: { kind: "entity.persona", personaId: other, wearerId: ann } });
+    expect(() => apply(st, { ...at(8), body: { kind: "entity.retire", entityId: ben, reason: "test" } })).toThrow(/disguise/);
+    expect(() => apply(st, { ...at(8), body: { kind: "entity.merge", fromId: mask, intoId: other } })).toThrow(/two wearers/);
+  });
+
+  it("counts two values of a one-value link at once, through a disguise", () => {
+    const fact = (subjectId: string, objectId: string, at: string) => ({ kind: "fact.state" as const, factId: randomUUID(), subjectId, link: "lives_at", objectId, at, until: null, says: null, certainty: "stated" as const, status: "accepted" as const, note: "", passages: [], quote: "" });
+    const quay = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: quay, entityKind: "place", name: "the quay", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: fact(ben, place, "w/1") });
+    st = apply(st, { ...at(7), body: fact(mask, quay, "w/2") });
+    const order = new Map([["w/1", 1], ["w/2", 2]]);
+    expect(oneValueOverlaps(st, order)).toBe(0);
+    expect(oneValueOverlaps(apply(st, { ...at(8), body: { kind: "entity.persona", personaId: mask, wearerId: ben } }), order)).toBe(1);
+  });
+
+  it("records a chosen look only when it passes the look's checks", () => {
+    const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+    const chosen = apply(base, { ...at(5), body: { kind: "look.set", look, source: "published" } });
+    expect(chosen.look.look?.look.name).toBe(look.name);
+    expect(() => apply(chosen, { ...at(6), body: { kind: "look.set", look, source: "published" } })).toThrow(/nothing changed/);
+    const unreadable = { ...look, colors: { ...look.colors, ink: look.colors.ground } };
+    expect(() => apply(base, { ...at(5), body: { kind: "look.set", look: unreadable, source: "builder" } })).toThrow(/fails its checks/);
+  });
+
+  it("counts facts about a persona for its wearer, and refuses a persona of a persona", () => {
+    const worn = apply(base, { ...at(5), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    expect(resolveForFacts(worn, mask)).toBe(ben);
+    expect(resolveForFacts(worn, ann)).toBe(ann);
+    expect(() => apply(worn, { ...at(6), body: { kind: "entity.persona", personaId: ann, wearerId: mask } })).toThrow(/another persona/);
   });
 });
 
@@ -697,6 +860,62 @@ describe("operation log", () => {
     // A rejection writes no operation; reopening is its undo, back to the first reason.
     expect(await reopenRejected(db, worldId, proposalId)).toBe(true);
     expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
+  });
+
+  it("confirms an invariant only once it cites the book, without refusing one confirmed before the rule", async () => {
+    const set = (invariantId: string, confirmed: boolean, passages: string[]) => ({ kind: "world.invariant.set" as const, invariantId, text: "The lantern is always lit.", confirmed, passages });
+    const [old, fresh] = [randomUUID(), randomUUID()];
+    await appendOperations(db, worldId, [extracted(set(old, true, []))]);
+    await expect(applyEdits(db, worldId, [set(fresh, true, [])], "builder:test")).rejects.toThrow(/needs a passage/);
+    // Swapping the older one for a new uncited confirmation, or slipping one in after a refused operation, is refused too.
+    await expect(applyEdits(db, worldId, [{ kind: "batch", label: "swap", bodies: [{ kind: "world.invariant.remove", invariantId: old }, set(fresh, true, [])] }], "builder:test")).rejects.toThrow(/needs a passage/);
+    await expect(applyEdits(db, worldId, [{ kind: "world.invariant.remove", invariantId: randomUUID() }, set(fresh, true, [])], "builder:test")).rejects.toThrow(/needs a passage/);
+    await applyEdits(db, worldId, [set(fresh, true, ["the-lantern-keepers/1/p1"])], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).invariants[old].confirmed).toBe(true);
+  });
+
+  it("counts a party's own account as told once a person accepts it, now and for claims accepted before", async () => {
+    const run = randomUUID();
+    await db.insertInto("builder_run").values({ id: run, world_id: worldId, stage: "facts", params: "{}" }).execute();
+    const claim = (factId: string, link: string) => ({ kind: "fact.state" as const, factId, subjectId: pell, link, objectId: harrow, at: "the-lantern-keepers/1", until: null, says: pell, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["the-lantern-keepers/1/p2"], quote: "You are late, Harrow" });
+    const propose = async (op: ReturnType<typeof claim>, status: "flagged" | "accepted") => {
+      const id = randomUUID();
+      const payload = { kind: "fact", op, claim: "Agnes Pell says so.", raw: {}, unitLabel: "", checks: { quote: "found", names: null, judge: { verdict: "partly", reason: "" } } };
+      await db.insertInto("proposal").values({ id, run_id: run, world_id: worldId, stage: "facts", unit: "u", payload: JSON.stringify(payload), status, reason: status === "flagged" ? "judged partly: maybe" : "Accepted by the builder (flagged: judged partly: maybe)" }).execute();
+      return id;
+    };
+    const [now, before] = [randomUUID(), randomUUID()];
+    expect((await acceptFlagged(db, worldId, await propose(claim(now, "knows"), "flagged"))).ok).toBe(true);
+    expect(replay(await loadOperations(db, worldId)).facts[now]).toMatchObject({ says: null, toldBy: pell });
+    // Accepted as a claim, as Review did before: promoted as its own builder edit.
+    const earlier = await propose(claim(before, "employed_by"), "accepted");
+    await applyEdits(db, worldId, [claim(before, "employed_by")], "builder:review", earlier);
+    expect((await promoteAcceptedClaims(db, worldId)).changed).toHaveLength(1);
+    expect(replay(await loadOperations(db, worldId)).facts[before]).toMatchObject({ says: null, toldBy: pell });
+    expect(await promoteAcceptedClaims(db, worldId)).toEqual({ changed: [], skipped: [] });
+  });
+
+  it("undoes the removal of an event something depends on, through the checked write path", async () => {
+    const [first, second] = [randomUUID(), randomUUID()];
+    const someone = Object.values(replay(await loadOperations(db, worldId)).entities).find((e) => e.status === "active" && e.kind === "character")!.id;
+    const add = (eventId: string, at: string, p: string) => ({ kind: "event.add" as const, eventId, at, summary: eventId.slice(0, 6), participants: [someone], placeId: null, told: "now" as const, after: null, placed: false, passages: [p], quote: "" });
+    await applyEdits(db, worldId, [add(first, "the-lantern-keepers/1", "the-lantern-keepers/1/p1"), add(second, "the-lantern-keepers/3", "the-lantern-keepers/3/p1")], "builder:test");
+    await applyEdits(db, worldId, [{ kind: "event.depend", eventId: second, on: [first] }], "builder:test");
+    const removed = await applyEdits(db, worldId, [{ kind: "event.remove", eventId: first }], "builder:test");
+    await applyEdits(db, worldId, [await undoBody(db, worldId, removed.applied[0].seq)], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).dependencies[second]).toEqual([first]);
+  });
+
+  it("ranks two events in one paragraph by where their quotes start, as the projection does, whatever their IDs", async () => {
+    const someone = Object.values(replay(await loadOperations(db, worldId)).entities).find((e) => e.status === "active" && e.kind === "character")!.id;
+    // IDs whose order is the reverse of the quotes' order in the paragraph.
+    const [earlyWords, lateWords] = ["ffffffff-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+    const add = (eventId: string, quote: string) => ({ kind: "event.add" as const, eventId, at: "the-lantern-keepers/3", summary: quote, participants: [someone], placeId: null, told: "now" as const, after: null, placed: false, passages: ["the-lantern-keepers/3/p2"], quote });
+    await applyEdits(db, worldId, [add(lateWords, "went back up the steps"), add(earlyWords, "Harrow stood on the quay")], "builder:test");
+    await applyEdits(db, worldId, [{ kind: "event.depend", eventId: lateWords, on: [earlyWords] }], "builder:test");
+    const removed = await applyEdits(db, worldId, [{ kind: "event.remove", eventId: earlyWords }], "builder:test");
+    await applyEdits(db, worldId, [await undoBody(db, worldId, removed.applied[0].seq)], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).dependencies[lateWords]).toEqual([earlyWords]);
   });
 
   it("refuses to update or delete an operation", async () => {

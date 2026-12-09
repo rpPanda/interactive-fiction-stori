@@ -6,6 +6,7 @@ import type { Db } from "@/src/db";
 import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
+import { recentPlans, repeatProblems } from "./recent";
 import type { Settings } from "./state";
 import { createStoryIn } from "./store";
 import { loadWorldMaterial } from "./world";
@@ -36,10 +37,16 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
 /** Plans one story ahead and keeps it if it passes every check. False if the planner could not produce one. */
 export async function planAhead(db: Db, worldId: string): Promise<boolean> {
   const world = await loadWorldMaterial(db, worldId);
-  const result = await planStory(db, { world, settings: AHEAD }, `pool/${worldId}/${Date.now()}`);
+  const result = await planStory(db, { world, settings: AHEAD, recent: await recentPlans(db, worldId) }, `pool/${worldId}/${Date.now()}`);
   if (!result.ok) return false;
-  await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
-  return true;
+  // Plans made at the same moment (the service and plan-pool) were each compared with history that lacked the other, so
+  // the last look is under a lock, just before the plan is kept.
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
+    if (repeatProblems(result.plan, await recentPlans(trx, worldId)).length) return false;
+    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+    return true;
+  });
 }
 
 /** Tops the pool up to `target` free plans, one plan at a time, at most target × 2 attempts. */

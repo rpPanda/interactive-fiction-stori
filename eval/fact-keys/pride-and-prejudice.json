@@ -110,13 +110,13 @@
       "when": "any"
     },
     {
-      "subject": "Mr. Collins",
+      "subject": "Lady Catherine de Bourgh",
       "links": [
-        "employed_by"
+        "patron_of"
       ],
-      "object": "Lady Catherine de Bourgh",
+      "object": "Mr. Collins",
       "when": "any",
-      "note": "his patroness (ch. 15); borderline link, the nearest core link"
+      "note": "The world declares its own link for this; employed_by in the other direction is a looser reading"
     },
     {
       "subject": "Charlotte Lucas",
@@ -255,9 +255,9 @@
       "links": [
         "located_at"
       ],
-      "object": "Hunsford",
+      "object": "Hunsford Parsonage",
       "when": "any",
-      "note": "the visit to Charlotte"
+      "note": "She stays at the parsonage (ch. 28-38)"
     },
     {
       "subject": "Lydia Bennet",
@@ -270,7 +270,8 @@
     {
       "subject": "Elizabeth Bennet",
       "links": [
-        "lives_at"
+        "lives_at",
+        "located_at"
       ],
       "object": "Pemberley",
       "when": "end",

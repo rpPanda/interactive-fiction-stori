@@ -4,11 +4,17 @@ import type { Db } from "@/src/db";
 import { entityIdFor } from "./ids";
 import { appendInTransaction, loadOperations, type AppendResult } from "./log";
 import type { Operation, OperationBody, StateChange } from "./operations";
+import { quoteStart } from "@/src/builder/extract/check";
 import { mentionsFor, projectInTransaction } from "./projection";
-import { apply, diffStates, OperationRejected, replay, type WorldState } from "./reducer";
+import { apply, dependenciesOutOfOrder, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
+import { loadColumns } from "@/src/viewer/map";
 
 /** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
 export const editingEnabled = () => process.env.WORLD_EDITING === "on";
+
+/** The actor of a facts re-merge's edits: undone whole, with the proposals it changed (npm run facts:remerge -- --undo). */
+export const REMERGE_ACTOR = "facts:remerge";
+const REMERGE_WHOLE = "a re-merge is undone whole, with the proposals it changed: npm run facts:remerge -- --undo <re-merge id>";
 
 export class EditingOff extends Error {
   constructor() {
@@ -135,13 +141,17 @@ export async function applyEditsInTransaction(
   proposalId: string | null = null,
   guard?: Guard,
 ): Promise<AppendResult> {
+  // Everything is checked under the world lock, against the world as it is, before anything is written.
+  await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+  const ops = await loadOperations(trx, worldId);
+  const before = replay(ops);
   if (guard) {
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const stale = guard(replay(await loadOperations(trx, worldId)));
+    const stale = guard(before);
     if (stale) throw new OperationRejected(stale);
   }
   const outside = await outsideBooks(trx, worldId, bodies);
   if (outside) throw new OperationRejected(outside);
+  await checkCanon(trx, worldId, before, bodies, ops);
   const result = await appendInTransaction(
     trx,
     worldId,
@@ -151,6 +161,70 @@ export async function applyEditsInTransaction(
   return result;
 }
 
+/**
+ * A state's events in the order the book tells them, ranked as the projection ranks them: part, first paragraph, where
+ * the quote starts in it, then the operation that made the event.
+ */
+async function tellingOrder(trx: Db, worldId: string, state: WorldState, firstSeq: Map<string, number>): Promise<string[]> {
+  const part = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
+  const firsts = [...new Set(Object.values(state.events).flatMap((e) => e.passages.slice(0, 1)))];
+  const block = new Map(
+    firsts.length ? (await trx.selectFrom("block").select(["address", "position", "text"]).where("address", "in", firsts).execute()).map((b) => [b.address!, b]) : [],
+  );
+  const MAX = Number.MAX_SAFE_INTEGER;
+  const key = (id: string): number[] => {
+    const e = state.events[id];
+    const b = e.passages[0] ? block.get(e.passages[0]) : undefined;
+    const start = b && e.quote ? quoteStart(e.quote, b.text) : -1;
+    return [part.get(e.at) ?? MAX, b?.position ?? MAX, start < 0 ? MAX : start, firstSeq.get(id) ?? MAX];
+  };
+  return Object.keys(state.events).sort((a, b) => key(a).reduce((d, x, i) => d || x - key(b)[i], 0) || (a < b ? -1 : 1));
+}
+
+/**
+ * The checks no single operation can make on its own, run on what the edits would leave: nobody holds two values of a
+ * one-value link at once, no event comes before an event it depends on in the story, and no invariant is confirmed
+ * without a passage. Only new breaks are refused, so an old one never blocks an unrelated edit or a replay.
+ */
+export async function checkCanon(trx: Db, worldId: string, before: WorldState, bodies: OperationBody[], ops: Operation[]) {
+  const kinds = new Set<string>(bodies.flatMap((b) => (b.kind === "batch" ? b.bodies.map((x) => x.kind) : [b.kind])));
+  const facts = ["undo", "entity.merge", "entity.persona", "entity.split", "fact.revise", "fact.state"].some((k) => kinds.has(k));
+  const story = ["undo", "event.revise", "event.depend", "event.add"].some((k) => kinds.has(k));
+  const invariants = ["undo", "world.invariant.set"].some((k) => kinds.has(k));
+  if (!facts && !story && !invariants) return;
+  // What the append would leave: an operation the reducer refuses is left out, with its own reason, as the append does.
+  let after = before;
+  for (const body of bodies) {
+    try {
+      after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
+    } catch (e) {
+      if (!(e instanceof OperationRejected)) throw e;
+    }
+  }
+  // Every story must keep an invariant, so it must trace to the book: one is confirmed only with a passage that shows it.
+  const uncited = (s: WorldState) => new Set(Object.entries(s.invariants).filter(([, i]) => i.confirmed && !i.passages.length).map(([id]) => id));
+  const was = uncited(before);
+  if (invariants && [...uncited(after)].some((id) => !was.has(id))) throw new OperationRejected("an invariant needs a passage from the book before it can be confirmed");
+  if (facts) {
+    const order = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
+    if (oneValueOverlaps(after, order) > oneValueOverlaps(before, order)) {
+      throw new OperationRejected("that would give someone two values at once of a link they can hold only one of; end one of the facts first");
+    }
+  }
+  if (story) {
+    // Telling order from the states themselves, the way the projection places events: part, then first paragraph. An
+    // event the edit brings back is then where the book tells it, not wherever a stale projection left it.
+    // The first operation that made each event, the projection's last tie-break; the edits' own come after the log's.
+    const firstSeq = new Map<string, number>();
+    [...ops.map((o) => o.body), ...bodies].forEach((b, i) => {
+      for (const part of b.kind === "batch" ? b.bodies : [b]) if (part.kind === "event.add" && !firstSeq.has(part.eventId)) firstSeq.set(part.eventId, i + 1);
+    });
+    const [toldBefore, toldAfter] = await Promise.all([tellingOrder(trx, worldId, before, firstSeq), tellingOrder(trx, worldId, after, firstSeq)]);
+    if (dependenciesOutOfOrder(after, toldAfter) > dependenciesOutOfOrder(before, toldBefore)) {
+      throw new OperationRejected("that would put an event before an event it depends on in the story; change the placement or the dependency first");
+    }
+  }
+}
 export interface HistoryEntry {
   op: Operation;
   at: Date;
@@ -209,6 +283,10 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
       entry.blocked = "already undone";
       continue;
     }
+    if (entry.op.actor === REMERGE_ACTOR) {
+      entry.blocked = REMERGE_WHOLE;
+      continue;
+    }
     const mine = changes.get(seq)!;
     if (!mine.length) {
       entry.blocked = "it changed nothing";
@@ -229,12 +307,13 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
   return { entries: entries.reverse(), extracted };
 }
 
-/** Builds the undo for operation `seq` from the log: what it changed, to be put back. */
-export async function undoBody(db: Db, worldId: string, seq: number): Promise<OperationBody> {
+/** Builds the undo for operation `seq` from the log: what it changed, to be put back. `whole` is the re-merge's own undo. */
+export async function undoBody(db: Db, worldId: string, seq: number, whole = false): Promise<OperationBody> {
   const ops = await loadOperations(db, worldId);
   const target = ops.find((o) => o.seq === seq);
   if (!target) throw new OperationRejected(`no operation ${seq}`);
   if (target.layer !== "curator") throw new OperationRejected("only builder edits can be undone here");
+  if (target.actor === REMERGE_ACTOR && !whole) throw new OperationRejected(REMERGE_WHOLE);
   const before = replay(ops.filter((o) => o.seq < seq));
   const changes = diffStates(before, apply(before, target));
   if (!changes.length) throw new OperationRejected(`operation ${seq} changed nothing`);

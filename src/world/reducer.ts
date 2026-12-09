@@ -1,10 +1,12 @@
 // The world as a pure function of its log. No clock, no randomness, no I/O.
 
 import { createHash } from "node:crypto";
+import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
   AXES,
   CORE_LINKS,
+  SHEET_FIELDS,
   OperationBody,
   type EventSnapshot,
   type FactSnapshot,
@@ -12,7 +14,12 @@ import {
   type KnowledgeSnapshot,
   type LinkTypeDef,
   type Operation,
+  type InvariantSnapshot,
   type RuleSnapshot,
+  type SeatSnapshot,
+  type SheetSnapshot,
+  type TensionSnapshot,
+  type WorldLook,
   type StateChange,
 } from "./operations";
 
@@ -50,6 +57,17 @@ export interface WorldState {
   events: Record<string, EventSnapshot>;
   knowledge: Record<string, KnowledgeSnapshot>;
   rules: Record<string, RuleSnapshot>;
+  /** Each entity's sheet, by entity ID: field to line. */
+  sheets: Record<string, SheetSnapshot>;
+  seats: Record<string, SeatSnapshot>;
+  tensions: Record<string, TensionSnapshot>;
+  /** For each event, the earlier events it depends on. */
+  dependencies: Record<string, string[]>;
+  invariants: Record<string, InvariantSnapshot>;
+  /** Disguises: persona ID to the ID of the character who wears it. */
+  personas: Record<string, string>;
+  /** Kept under one key so an undo can put it back like any other piece. */
+  look: Partial<Record<"look", WorldLook>>;
   versions: { label: string; seq: number }[];
 }
 
@@ -69,6 +87,13 @@ export const emptyWorld = (): WorldState => ({
   events: {},
   knowledge: {},
   rules: {},
+  sheets: {},
+  seats: {},
+  tensions: {},
+  dependencies: {},
+  invariants: {},
+  personas: {},
+  look: {},
   versions: [],
 });
 
@@ -161,7 +186,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
         sourceDivisions: sortedUnique([...into.sourceDivisions, ...from.sourceDivisions]),
       };
       entities[from.id] = { ...from, status: "merged", mergedInto: into.id };
-      return next({});
+      const merged = next({});
+      checkPersonas(merged);
+      return merged;
     }
     case "entity.describe": {
       const entity = activeEntity(state, body.entityId);
@@ -196,6 +223,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "entity.retire": {
       const entity = activeEntity(state, body.entityId);
       checkText(body.reason);
+      if (Object.entries(state.personas).some(([p, w]) => [resolveEntity(state, p), resolveEntity(state, w)].includes(entity.id))) {
+        throw new OperationRejected(`${entity.name} is in a disguise; end the disguise first`);
+      }
       entities[entity.id] = { ...entity, status: "retired" };
       return next({});
     }
@@ -262,7 +292,14 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "event.remove": {
       if (Object.values(state.events).some((e) => e.after === body.eventId)) throw new OperationRejected("another event is placed after it; move that first");
-      return next({ events: dropRecord(state.events, body.eventId, "event") });
+      // Its dependencies go with it, both ways, in the same operation, so undoing the removal brings them back.
+      const dependencies: Record<string, string[]> = {};
+      for (const [e, on] of Object.entries(state.dependencies)) {
+        if (e === body.eventId) continue;
+        const kept = on.filter((d) => d !== body.eventId);
+        if (kept.length) dependencies[e] = kept;
+      }
+      return next({ events: dropRecord(state.events, body.eventId, "event"), dependencies });
     }
     case "knowledge.record":
     case "knowledge.revise": {
@@ -286,8 +323,101 @@ export function apply(state: WorldState, op: Operation): WorldState {
       for (const part of body.bodies) inner = apply(inner, { ...op, seq: inner.seq + 1, body: part });
       return { ...inner, seq: op.seq };
     }
-    case "undo":
-      return next(undoChanges(state, body.seq, body.changes));
+    case "sheet.set": {
+      const entity = activeEntity(state, body.entityId);
+      if (!(SHEET_FIELDS[entity.kind as keyof typeof SHEET_FIELDS] as readonly string[]).includes(body.field)) {
+        throw new OperationRejected(`a ${entity.kind}'s sheet has no ${body.field}`);
+      }
+      const sheet = { ...(state.sheets[entity.id] ?? {}) };
+      if (!body.text) {
+        if (!sheet[body.field]) throw new OperationRejected("nothing changed");
+        delete sheet[body.field];
+      } else {
+        sheet[body.field] = passaged(body.text, body.passages, sheet[body.field]);
+      }
+      const sheets = { ...state.sheets };
+      if (Object.keys(sheet).length) sheets[entity.id] = sheet;
+      else delete sheets[entity.id];
+      return next({ sheets });
+    }
+    case "seat.set": {
+      const { seatId, role, at, text, meets, passages } = body;
+      const seat = { role, at, text, meets, passages };
+      seat.meets.forEach((m) => party(state, m, ["character"]));
+      checkText(seat.role, seat.text);
+      const value = { ...seat, meets: [...new Set(seat.meets)], passages: [...new Set(seat.passages)] };
+      return next({ seats: putRecord(state.seats, seatId, value, !!state.seats[seatId], "seat") });
+    }
+    case "seat.remove":
+      return next({ seats: dropRecord(state.seats, body.seatId, "seat") });
+    case "tension.set": {
+      const { tensionId, nature, parties, stake, trigger, from, passages } = body;
+      const tension = { nature, parties, stake, trigger, from, passages };
+      tension.parties.forEach((p) => party(state, p));
+      checkText(tension.stake, tension.trigger);
+      const value = { ...tension, parties: [...new Set(tension.parties)], passages: [...new Set(tension.passages)] };
+      return next({ tensions: putRecord(state.tensions, tensionId, value, !!state.tensions[tensionId], "tension") });
+    }
+    case "tension.remove":
+      return next({ tensions: dropRecord(state.tensions, body.tensionId, "tension") });
+    case "event.depend": {
+      if (!state.events[body.eventId]) throw new OperationRejected(`unknown event ${body.eventId}`);
+      const on = [...new Set(body.on)].sort();
+      for (const e of on) if (!state.events[e]) throw new OperationRejected(`unknown event ${e}`);
+      const dependencies = { ...state.dependencies };
+      if (on.length) dependencies[body.eventId] = on;
+      else delete dependencies[body.eventId];
+      // Dependencies must not loop.
+      const seen = new Set<string>();
+      const visit = (e: string, path: Set<string>): void => {
+        if (path.has(e)) throw new OperationRejected("those dependencies make a loop");
+        if (seen.has(e)) return;
+        seen.add(e);
+        for (const d of dependencies[e] ?? []) visit(d, new Set([...path, e]));
+      };
+      visit(body.eventId, new Set());
+      if (same(state.dependencies[body.eventId] ?? null, dependencies[body.eventId] ?? null)) throw new OperationRejected("nothing changed");
+      return next({ dependencies });
+    }
+    case "world.invariant.set": {
+      const { invariantId, text, confirmed, passages } = body;
+      const inv = { text, confirmed, passages };
+      checkText(inv.text);
+      const value = { ...inv, passages: [...new Set(inv.passages)] };
+      return next({ invariants: putRecord(state.invariants, invariantId, value, !!state.invariants[invariantId], "invariant") });
+    }
+    case "world.invariant.remove":
+      return next({ invariants: dropRecord(state.invariants, body.invariantId, "invariant") });
+    case "look.set": {
+      const { problems } = checkLook(body.look);
+      if (problems.length) throw new OperationRejected(`the look fails its checks: ${problems.map((p) => p.message).join("; ")}`);
+      checkText(body.look.name, body.look.plate.direction, body.source);
+      const value = { look: body.look, source: body.source };
+      if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
+      return next({ look: { look: value } });
+    }
+    case "entity.persona": {
+      // Set and clear the disguise of whatever the persona ID now stands for: every mapping that resolves to it.
+      const persona = party(state, body.personaId, ["character"]);
+      const personas = Object.fromEntries(Object.entries(state.personas).filter(([p]) => resolveEntity(state, p) !== persona.id));
+      const had = Object.keys(personas).length !== Object.keys(state.personas).length;
+      if (body.wearerId === null) {
+        if (!had) throw new OperationRejected("nothing changed");
+        return next({ personas });
+      }
+      const wearer = party(state, body.wearerId, ["character"]);
+      if (persona.id === wearer.id) throw new OperationRejected("a persona is worn by someone else");
+      if (resolveForFacts(state, persona.id) === wearer.id && had) throw new OperationRejected("nothing changed");
+      personas[persona.id] = wearer.id;
+      const after = next({ personas });
+      checkPersonas(after);
+      return after;
+    }
+    case "undo": {
+      const after = next(undoChanges(state, body.seq, body.changes));
+      checkPersonas(after);
+      return after;
+    }
     case "version.publish":
       return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
   }
@@ -374,6 +504,10 @@ function fact(state: WorldState, f: FactSnapshot): FactSnapshot {
   const object = party(state, f.objectId, type.to);
   if (subject.id === object.id) throw new OperationRejected("a fact needs two different entities");
   if (f.says) party(state, f.says, ["character"]);
+  if (f.toldBy) {
+    if (f.says) throw new OperationRejected("a claim has a speaker; only a fact has a teller");
+    party(state, f.toldBy, ["character"]);
+  }
   checkText(f.note, f.quote);
   // A fact found in several parts keeps evidence from each, so its passages may lie beyond the part where it starts.
   return { ...f, passages: [...new Set(f.passages)] };
@@ -406,7 +540,24 @@ function knowing(state: WorldState, k: KnowledgeSnapshot): KnowledgeSnapshot {
 }
 
 type Part = StateChange["part"];
-type RecordName = "entities" | "profile" | "voice" | "devices" | "interactions" | "links" | "facts" | "events" | "knowledge" | "rules";
+type RecordName =
+  | "entities"
+  | "profile"
+  | "voice"
+  | "devices"
+  | "interactions"
+  | "links"
+  | "facts"
+  | "events"
+  | "knowledge"
+  | "rules"
+  | "sheets"
+  | "seats"
+  | "tensions"
+  | "dependencies"
+  | "invariants"
+  | "personas"
+  | "look";
 const PARTS: Record<Part, RecordName> = {
   entity: "entities",
   profile: "profile",
@@ -418,6 +569,13 @@ const PARTS: Record<Part, RecordName> = {
   event: "events",
   knowledge: "knowledge",
   rule: "rules",
+  sheet: "sheets",
+  seat: "seats",
+  tension: "tensions",
+  dependency: "dependencies",
+  invariant: "invariants",
+  persona: "personas",
+  look: "look",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
@@ -449,6 +607,10 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
     ...Object.values(out.facts ?? state.facts).flatMap((f) => [f.subjectId, f.objectId, ...(f.says ? [f.says] : [])]),
     ...Object.values(out.events ?? state.events).flatMap((e) => [...e.participants, ...(e.placeId ? [e.placeId] : [])]),
     ...Object.values(out.knowledge ?? state.knowledge).flatMap((k) => [k.whoId, ...(k.otherId ? [k.otherId] : [])]),
+    ...Object.keys(out.sheets ?? state.sheets),
+    ...Object.values(out.seats ?? state.seats).flatMap((s) => s.meets),
+    ...Object.values(out.tensions ?? state.tensions).flatMap((t) => t.parties),
+    ...Object.entries(out.personas ?? state.personas).flat(),
   ];
   if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
   const events = out.events ?? state.events;
@@ -459,6 +621,20 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
       if (cursor === id || hops > Object.keys(events).length) throw new OperationRejected("that would put events in a loop; change the later order first");
     }
   }
+  const dependencies = out.dependencies ?? state.dependencies;
+  if (Object.entries(dependencies).some(([e, on]) => !events[e] || on.some((d) => !events[d]))) throw new OperationRejected("an event depends on it; change that first");
+  // Putting dependencies back must not make a loop with ones set since.
+  const visiting = new Set<string>();
+  const done = new Set<string>();
+  const visit = (e: string): void => {
+    if (done.has(e)) return;
+    if (visiting.has(e)) throw new OperationRejected("that would make events depend on each other in a loop; change the later dependency first");
+    visiting.add(e);
+    for (const d of dependencies[e] ?? []) visit(d);
+    visiting.delete(e);
+    done.add(e);
+  };
+  Object.keys(dependencies).forEach(visit);
   const links = out.links ?? state.links;
   if (Object.values(out.facts ?? state.facts).some((f) => !Object.hasOwn(CORE_LINKS, f.link) && !Object.hasOwn(links, f.link))) throw new OperationRejected("a fact uses that link; remove it first");
   return out;
@@ -520,7 +696,96 @@ export function interactionToken(state: WorldState, id: string): string {
 export function recordToken(state: WorldState, part: "fact" | "event" | "knowledge", id: string): string {
   const record = part === "fact" ? state.facts[id] : part === "event" ? state.events[id] : state.knowledge[id];
   const ids = !record ? [] : part === "fact" ? [state.facts[id].subjectId, state.facts[id].objectId, state.facts[id].says] : part === "event" ? state.events[id].participants : [state.knowledge[id].whoId, state.knowledge[id].otherId];
-  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolveEntity(state, x) : null)) } : null);
+  const resolve = part === "fact" ? resolveForFacts : resolveEntity;
+  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolve(state, x) : null)) } : null);
+}
+
+/** The character a fact is really about: an entity followed through merges, then from a persona to its wearer. */
+export function resolveForFacts(state: WorldState, id: string): string | null {
+  const resolved = resolveEntity(state, id);
+  if (!resolved) return null;
+  // A persona may since have been merged with a duplicate: the disguise goes with whatever its ID now stands for.
+  for (const [persona, wearer] of Object.entries(state.personas)) {
+    if (resolveEntity(state, persona) === resolved) return resolveEntity(state, wearer);
+  }
+  return resolved;
+}
+
+/** Disguises stay simple: each persona and wearer resolve to two different active characters, and no wearer is a persona. */
+function checkPersonas(state: WorldState) {
+  const wearers = new Map<string | null, Set<string | null>>();
+  for (const [p, w] of Object.entries(state.personas)) {
+    const [rp, rw] = [resolveEntity(state, p), resolveEntity(state, w)];
+    if (!rp || !rw) throw new OperationRejected("a disguise names a character who is gone or retired; end the disguise first");
+    if (rp === rw) throw new OperationRejected("a merge would make a character wear their own disguise; end the disguise first");
+    wearers.set(rp, (wearers.get(rp) ?? new Set()).add(rw));
+  }
+  for (const ws of wearers.values()) {
+    if (ws.size > 1) throw new OperationRejected("that would give one persona two wearers; end one disguise first");
+    for (const w of ws) if (wearers.has(w)) throw new OperationRejected("a persona cannot wear, or be, another persona");
+  }
+}
+
+/**
+ * How many pairs of narrated, accepted facts hold two values of a one-value link for the same entity at the same time,
+ * as facts see entities (through merges and disguises). `order` places parts in book order.
+ */
+export function oneValueOverlaps(state: WorldState, order: Map<string, number>): number {
+  const at = (a: string | null) => (a === null ? Number.MAX_SAFE_INTEGER : (order.get(a) ?? Number.MAX_SAFE_INTEGER));
+  const stretches = new Map<string, { object: string | null; from: number; until: number }[]>();
+  for (const f of Object.values(state.facts)) {
+    const type = linkType(state, f.link);
+    if (f.says || f.status !== "accepted" || type?.holds !== "one") continue;
+    const [subject, object] = [resolveForFacts(state, f.subjectId), resolveForFacts(state, f.objectId)];
+    for (const [side, other] of type.symmetric ? [[subject, object], [object, subject]] : [[subject, object]]) {
+      const key = `${f.link}|${side}`;
+      stretches.set(key, [...(stretches.get(key) ?? []), { object: other, from: at(f.at), until: at(f.until) }]);
+    }
+  }
+  let overlaps = 0;
+  for (const list of stretches.values()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = [list[i], list[j]];
+        if (a.object !== b.object && a.from < b.until && b.from < a.until) overlaps += 1;
+      }
+    }
+  }
+  return overlaps;
+}
+
+/**
+ * Story order of a world's events, from the order the book tells them (`told`, event IDs): each placed event told after
+ * the fact goes straight after the event it follows, or before the book; the rest keep their telling order.
+ */
+export function storyOrderOf(state: WorldState, told: string[]): string[] {
+  const ids = told.filter((id) => state.events[id]);
+  // Events added since the projection was written come last, in no particular order.
+  for (const id of Object.keys(state.events)) if (!ids.includes(id)) ids.push(id);
+  const placed = (id: string) => {
+    const e = state.events[id];
+    return e.told === "recalled" && (e.placed ?? false) && (e.after === null || !!state.events[e.after]);
+  };
+  const followers = new Map<string | null, string[]>();
+  for (const id of ids) if (placed(id)) followers.set(state.events[id].after, [...(followers.get(state.events[id].after) ?? []), id]);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+    for (const f of followers.get(id) ?? []) visit(f);
+  };
+  for (const f of followers.get(null) ?? []) visit(f);
+  for (const id of ids) if (!placed(id)) visit(id);
+  for (const id of ids) visit(id);
+  return out;
+}
+
+/** How many dependencies point forward in the story: an event that comes before something it could not happen without. */
+export function dependenciesOutOfOrder(state: WorldState, told: string[]): number {
+  const index = new Map(storyOrderOf(state, told).map((id, i) => [id, i]));
+  return Object.entries(state.dependencies).reduce((n, [e, on]) => n + on.filter((d) => (index.get(d) ?? 0) >= (index.get(e) ?? 0)).length, 0);
 }
 
 export function stateHash(state: WorldState): string {

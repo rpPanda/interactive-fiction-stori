@@ -11,7 +11,7 @@ export const MYSTERY = {
 - pressure (optional): someone dangerous who wants the protagonist to stop.`,
   acts: `1. Setup: the wrong is discovered or brought to the protagonist; the stakes for the protagonist are clear; a hook into the investigation.
 2. Investigation: the protagonist follows one course of inquiry, chosen by the reader, and finds clues by it. The false suspect looks worse. A hook that tightens the screw.
-3. Reckoning: the outcome of the reader's last choice, the truth told, and a short closing passage. Its kind (solved, unproven, wrong accusation, culprit escaped, protagonist caught) is decided by rules from what the reader chose and found.`,
+3. Reckoning: the outcome of the reader's last choice, and a short closing passage; the truth is told only if the protagonist solves it, and stays hidden from them and the reader if they fail. Its kind (solved, unproven, wrong accusation, culprit escaped, protagonist caught) is decided by rules from what the reader chose and found.`,
   beats: `- After chapter 1, offer three courses of inquiry, each a different kind of risk (danger, a person warned, a lost chance), each finding different clues. No course finds everything.
 - After chapter 2, offer accusations (the culprit, the false suspect, and perhaps an accomplice), a way to wait, and a risky way to look further. Accusing the culprit is proven only with enough clues found.
 - Fair play: every part of the truth is found through at least one course, and at least one route solves it. At least one route fails.`,

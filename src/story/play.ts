@@ -1,6 +1,6 @@
-// Playing a story: start it, make choices, and keep the writing ahead of the reader. Every chapter that can follow
-// an offered choice is planned (brief and title) when the choice is offered, and written once the chapter before it
-// is written, so the next chapter is usually ready by the time the reader has chosen.
+// Playing a story: start it, make choices, and keep the writing ahead of the reader. The choices after a chapter are
+// worded from its text, so they are offered once it is written; every chapter that can follow an offered choice is then
+// planned (brief and title) and written, so the next chapter is usually ready by the time the reader has chosen.
 //
 // Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
@@ -21,7 +21,25 @@ async function planChapter(db: Db, storyId: string, number: number, branch: stri
     .execute();
 }
 
-/** Makes whatever the story needs next and does not have yet: the current chapter's row, the offer after it, and the chapter behind each offered choice. */
+/** The chapters the reader has read so far, in order, with the current one last; null until the current one is wholly written. */
+async function chaptersRead(db: Db, storyId: string, state: StoryState): Promise<string[] | null> {
+  const branches = ["", ...state.chosen.map((c) => c.action)];
+  const rows = await db
+    .selectFrom("story_chapter")
+    .select(["number", "branch", "paragraphs", "complete"])
+    .where("story_id", "=", storyId)
+    .where("number", "<=", state.chapter)
+    .execute();
+  const read: string[] = [];
+  for (let number = 1; number <= state.chapter; number++) {
+    const row = rows.find((r) => r.number === number && r.branch === branches[number - 1]);
+    if (!row?.complete) return null;
+    read.push((row.paragraphs as string[]).join("\n\n"));
+  }
+  return read;
+}
+
+/** Makes whatever the story needs next and does not have yet: the current chapter's row, the offer after it once it is written, and the chapter behind each offered choice. */
 /** models: false makes everything without a model call (code's own choices and titles), for when the budget is spent. */
 export async function prepare(db: Db, storyId: string, { models = true }: { models?: boolean } = {}): Promise<StoryState> {
   let state = await loadStory(db, storyId);
@@ -41,8 +59,9 @@ export async function prepare(db: Db, storyId: string, { models = true }: { mode
     await planChapter(db, storyId, state.chapter, branch, state, title);
   }
   if (state.ending) return state;
-  if (!state.offered[state.chapter]) {
-    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`, models);
+  const read = state.offered[state.chapter] ? null : await chaptersRead(db, storyId, state);
+  if (read) {
+    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`, read, models);
     try {
       state = await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: state.chapter, choices }], "director");
     } catch (e) {
@@ -94,11 +113,13 @@ export async function keepWriting(db: Db, storyId: string): Promise<void> {
   await writeChapter(db, current);
   // Another writer may hold the current chapter; the chapters after it need its text, so wait for it.
   if (!(await waitForChapter(db, current))) return;
+  // The chapter is written: offer the choices after it, which plans the chapters behind them. Offered first, so the
+  // reader's choices never wait on the memory step.
+  const offered = (await prepare(db, storyId)).offered[state.chapter] ?? [];
   // Check what the chapters read so far established and record it, in order, before the next chapters are written
   // from the ledger. A chapter left unremembered (a failed call, a stopped worker) is picked up here next time; if
   // one still fails, later ones wait for it, and writing ahead goes on with the chapters it has verbatim.
   await rememberRead(db, storyId, state);
-  const offered = state.offered[state.chapter] ?? [];
   // Every branch settles before this returns, so the caller's budget reservation covers all of them.
   const results = await Promise.allSettled(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
   const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");

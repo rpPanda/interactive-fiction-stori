@@ -8,7 +8,7 @@ import { callOrReuse } from "@/src/builder/extract/common";
 import type { PromptModule } from "@/src/llm/call";
 import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
 import { projectInTransaction } from "@/src/world/projection";
-import { apply, OperationRejected, replay, resolveEntity, snapshotToken } from "@/src/world/reducer";
+import { apply, dependenciesOutOfOrder, OperationRejected, replay, resolveEntity, snapshotToken } from "@/src/world/reducer";
 
 export const STAGE = "order";
 
@@ -70,6 +70,7 @@ export async function placeRecalled(db: Db, options: { worldId: string; reuseRun
   const applied = await db.transaction().execute(async (trx) => {
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     let now = replay(await loadOperations(trx, worldId));
+    const told = (await trx.selectFrom("world_event").select("id").where("world_id", "=", worldId).orderBy("book_order").execute()).map((r) => r.id);
     const ops: NewOperation[] = [];
     for (const p of result.output.placements) {
       const eventId = ref.get(p.event.trim());
@@ -86,8 +87,11 @@ export async function placeRecalled(db: Db, options: { worldId: string; reuseRun
       }
       const body = { kind: "event.revise" as const, eventId, ...e, after, placed: true };
       try {
-        // Checked one by one against the world as each lands, so a loop is refused and the rest still apply.
-        now = apply(now, { id: "check", seq: now.seq + 1, body, layer: "extracted", actor: STAGE, proposalId: null });
+        // Checked one by one against the world as each lands, so a loop, or a placement that puts an event before one it
+        // depends on, is refused and the rest still apply.
+        const placed = apply(now, { id: "check", seq: now.seq + 1, body, layer: "extracted", actor: STAGE, proposalId: null });
+        if (dependenciesOutOfOrder(placed, told) > dependenciesOutOfOrder(now, told)) throw new OperationRejected("it would come before an event it depends on");
+        now = placed;
         ops.push({ body, layer: "extracted", actor: STAGE });
       } catch (error) {
         if (!(error instanceof OperationRejected)) throw error;

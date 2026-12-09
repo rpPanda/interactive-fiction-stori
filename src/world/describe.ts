@@ -44,6 +44,21 @@ export const PROFILE_LABEL: Record<(typeof PROFILE_FIELDS)[number], string> = {
   rating: "Content rating",
 };
 
+export const SHEET_LABEL: Record<string, string> = {
+  summary: "Who they are",
+  age: "Age",
+  status: "Status",
+  traits: "Traits",
+  wants: "Wants",
+  fears: "Fears",
+  secrets: "Secrets",
+  speech: "How they speak",
+  standings: "Where they stand with others",
+  feel: "How it feels",
+  contents: "What is there",
+  connections: "What it lies in and leads to",
+};
+
 export const VOICE_LABEL: Record<(typeof VOICE_ASPECTS)[number], string> = {
   pointOfView: "Point of view",
   tense: "Tense",
@@ -123,8 +138,28 @@ export function describeOperation(
       return `Set the rule ${opening(body.text)}`;
     case "world.rule.remove":
       return "Removed a rule";
+    case "look.set":
+      return `Chose the look ${quote(body.look.name)}`;
+    case "entity.persona":
+      return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":
       return body.label;
+    case "sheet.set":
+      return body.text ? `Set the ${SHEET_LABEL[body.field]?.toLowerCase() ?? body.field} on the sheet of ${name(body.entityId)}` : `Cleared the ${SHEET_LABEL[body.field]?.toLowerCase() ?? body.field} on the sheet of ${name(body.entityId)}`;
+    case "seat.set":
+      return `Set the entry seat ${quote(body.role)}`;
+    case "seat.remove":
+      return "Removed an entry seat";
+    case "tension.set":
+      return `Set the tension ${opening(body.stake, 50)}`;
+    case "tension.remove":
+      return "Removed a tension";
+    case "event.depend":
+      return body.on.length ? `Set what an event depends on (${body.on.length})` : "Cleared what an event depends on";
+    case "world.invariant.set":
+      return `${body.confirmed ? "Confirmed" : "Proposed"} the invariant ${opening(body.text, 50)}`;
+    case "world.invariant.remove":
+      return "Removed an invariant";
     case "undo":
       return `Undid operation ${body.seq}`;
     case "version.publish":

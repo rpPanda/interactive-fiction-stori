@@ -4,7 +4,7 @@ import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { migrateToLatest } from "@/src/db/migrate";
 
 /** A fresh, migrated database for one test file. Needs the Compose database running (npm run db:up). */
-export async function createTestDb(): Promise<{ db: Db; drop: () => Promise<void> }> {
+export async function createTestDb(): Promise<{ db: Db; url: string; drop: () => Promise<void> }> {
   const baseUrl = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
   const name = `eoo_test_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: baseUrl });
@@ -19,6 +19,7 @@ export async function createTestDb(): Promise<{ db: Db; drop: () => Promise<void
 
   return {
     db,
+    url: url.toString(),
     drop: async () => {
       await db.destroy();
       const client = new pg.Client({ connectionString: baseUrl });

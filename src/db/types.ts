@@ -251,6 +251,17 @@ export interface World {
   name: string;
 }
 
+export interface WorldDerived {
+  dependencies: Json;
+  invariants: Json;
+  look: Json | null;
+  personas: Generated<Json>;
+  seats: Json;
+  sheets: Json;
+  tensions: Json;
+  world_id: string;
+}
+
 export interface WorldEvent {
   after_id: string | null;
   block_id: string | null;
@@ -353,6 +364,7 @@ export interface DB {
   story_plan_pool: StoryPlanPool;
   work: Work;
   world: World;
+  world_derived: WorldDerived;
   world_event: WorldEvent;
   world_fact: WorldFact;
   world_knowledge: WorldKnowledge;

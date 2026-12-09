@@ -1,0 +1,89 @@
+import { randomUUID } from "node:crypto";
+import { createServer, type Socket } from "node:net";
+import { sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import SOURCES from "@/lib/look-drafts/sources.json";
+import type { Look } from "@/lib/look";
+import { PUBLISHED } from "@/lib/published-looks";
+import { createDb, type Db } from "@/src/db";
+import { currentLook, READ_LIMITS } from "@/src/looks/current";
+import { appendAndProject } from "@/src/world/projection";
+import { createTestDb } from "./test-db";
+
+const chosen = { ...PUBLISHED.austen, name: "Logged proof", colors: { ...PUBLISHED.austen.colors, ground: "#f4efe4", leaf: "#ebe3d2" } };
+
+describe("the look a world wears", () => {
+  let db: Db;
+  let url: string;
+  let drop: () => Promise<void>;
+  let worldId: string;
+
+  beforeAll(async () => {
+    ({ db, url, drop } = await createTestDb());
+    const workId = randomUUID();
+    await db.insertInto("work").values({ id: workId, slug: SOURCES.austen, title: "A book", file_sha256: "0".repeat(64), rights_basis: "public_domain_us", report: {} }).execute();
+    worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Built" }).execute();
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await appendAndProject(db, worldId, [{ body: { kind: "world.profile.set", field: "period", text: "A winter.", passages: [] }, layer: "curator", actor: "test" }]);
+  });
+  afterAll(async () => drop());
+
+  const setLook = (look: Look) => appendAndProject(db, worldId, [{ body: { kind: "look.set", look, source: "builder" }, layer: "curator", actor: "test" }]);
+
+  it("is the published look until the built world's log sets one, and then the logged look", async () => {
+    expect(await currentLook("austen", db)).toEqual(PUBLISHED.austen);
+    expect(await currentLook("holmes", db)).toEqual(PUBLISHED.holmes);
+
+    expect((await setLook(chosen)).rejected).toEqual([]);
+    expect(await currentLook("austen", db)).toEqual(chosen);
+    expect(await currentLook("holmes", db)).toEqual(PUBLISHED.holmes);
+  });
+
+  it("falls back to the published look when the stored look fails the checks", async () => {
+    const unreadable = { ...chosen, colors: { ...chosen.colors, ink: chosen.colors.ground } };
+    const updated = await db.updateTable("world_derived").set({ look: JSON.stringify({ look: unreadable, source: "builder" }) as never }).where("world_id", "=", worldId).executeTakeFirst();
+    expect(Number(updated.numUpdatedRows)).toBe(1);
+    expect(await currentLook("austen", db)).toEqual(PUBLISHED.austen);
+  });
+
+  it("falls back to the published look when the database cannot be reached", async () => {
+    const down = createDb("postgres://eoo:eoo@127.0.0.1:1/eoo");
+    try {
+      expect(await currentLook("austen", down)).toEqual(PUBLISHED.austen);
+    } finally {
+      await down.destroy();
+    }
+  });
+
+  it("falls back to the published look when the database stalls, within the read limits", async () => {
+    const limited = createDb(url, { ...READ_LIMITS, connectionTimeoutMillis: 200, statement_timeout: 200 });
+    try {
+      await db.transaction().execute(async (trx) => {
+        await sql`lock table world_derived in access exclusive mode`.execute(trx);
+        const started = Date.now();
+        expect(await currentLook("austen", limited)).toEqual(PUBLISHED.austen);
+        expect(Date.now() - started).toBeLessThan(2000);
+      });
+    } finally {
+      await limited.destroy();
+    }
+  });
+
+  it("falls back when a connection is made but never answers", async () => {
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => sockets.push(socket));
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const { port } = silent.address() as { port: number };
+    const stuck = createDb(`postgres://eoo:eoo@127.0.0.1:${port}/eoo`, { ...READ_LIMITS, connectionTimeoutMillis: 60_000 });
+    try {
+      const started = Date.now();
+      expect(await currentLook("austen", stuck, 300)).toEqual(PUBLISHED.austen);
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      sockets.forEach((socket) => socket.destroy());
+      await stuck.destroy().catch(() => {});
+      silent.close();
+    }
+  });
+});

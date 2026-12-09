@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LookSchema } from "@/lib/look";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -135,6 +136,8 @@ export const FactSnapshot = z.object({
   note: z.string().trim().max(DESCRIPTION_MAX),
   passages,
   quote,
+  /** For a fact a character told of their own life: the teller, kept as its source. Never set with `says`. */
+  toldBy: id.optional(),
 });
 export type FactSnapshot = z.infer<typeof FactSnapshot>;
 
@@ -170,6 +173,48 @@ export type KnowledgeSnapshot = z.infer<typeof KnowledgeSnapshot>;
 export const RuleSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), binding: z.enum(["hard", "lore"]), passages });
 export type RuleSnapshot = z.infer<typeof RuleSnapshot>;
 
+/** What a sheet says about an entity, field by field. Characters need age and status, for casting rules downstream. */
+export const SHEET_FIELDS = {
+  character: ["summary", "age", "status", "traits", "wants", "fears", "secrets", "speech", "standings"],
+  place: ["summary", "feel", "contents", "connections"],
+  faction: ["summary"],
+  item: ["summary"],
+} as const satisfies Record<(typeof ENTITY_KINDS)[number], readonly string[]>;
+export const ALL_SHEET_FIELDS = [...new Set(Object.values(SHEET_FIELDS).flat())] as [string, ...string[]];
+export const SheetSnapshot = z.record(z.string(), Passaged);
+export type SheetSnapshot = z.infer<typeof SheetSnapshot>;
+
+/** A moment and role where a newcomer could enter the world: a lodger, a client, an apprentice. */
+export const SeatSnapshot = z.object({
+  role: z.string().trim().min(1).max(NAME_MAX),
+  at: part,
+  text: z.string().trim().min(1).max(TEXT_MAX),
+  meets: z.array(id).max(PARTICIPANTS_MAX),
+  passages,
+});
+export type SeatSnapshot = z.infer<typeof SeatSnapshot>;
+
+export const TENSION_KINDS = ["rivalry", "debt", "unreturned feeling", "secret", "danger", "grievance", "other"] as const;
+/** An unresolved or latent conflict any genre can use: its parties, what is at stake, and what would set it off. */
+export const TensionSnapshot = z.object({
+  nature: z.enum(TENSION_KINDS),
+  parties: z.array(id).min(1).max(PARTICIPANTS_MAX),
+  stake: z.string().trim().min(1).max(TEXT_MAX),
+  trigger: z.string().trim().min(1).max(TEXT_MAX),
+  /** The part from which it stands; a story may use it only from there on. */
+  from: part,
+  passages,
+});
+export type TensionSnapshot = z.infer<typeof TensionSnapshot>;
+
+/** Something an author fixes for every story: a character who cannot die, a secret that stays kept. */
+export const InvariantSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), confirmed: z.boolean(), passages });
+export type InvariantSnapshot = z.infer<typeof InvariantSnapshot>;
+
+/** The world's look, as the builder chose it, and where it came from ("published", "draft: <name>"). */
+export const WorldLook = z.object({ look: LookSchema, source: z.string().trim().min(1).max(NAME_MAX) });
+export type WorldLook = z.infer<typeof WorldLook>;
+
 /** One piece of world state as it was before and after an operation; null where it did not exist. */
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
@@ -181,6 +226,13 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("event"), key: id, before: EventSnapshot.nullable(), after: EventSnapshot.nullable() }),
   z.object({ part: z.literal("knowledge"), key: id, before: KnowledgeSnapshot.nullable(), after: KnowledgeSnapshot.nullable() }),
   z.object({ part: z.literal("rule"), key: id, before: RuleSnapshot.nullable(), after: RuleSnapshot.nullable() }),
+  z.object({ part: z.literal("sheet"), key: id, before: SheetSnapshot.nullable(), after: SheetSnapshot.nullable() }),
+  z.object({ part: z.literal("seat"), key: id, before: SeatSnapshot.nullable(), after: SeatSnapshot.nullable() }),
+  z.object({ part: z.literal("tension"), key: id, before: TensionSnapshot.nullable(), after: TensionSnapshot.nullable() }),
+  z.object({ part: z.literal("dependency"), key: id, before: z.array(id).nullable(), after: z.array(id).nullable() }),
+  z.object({ part: z.literal("invariant"), key: id, before: InvariantSnapshot.nullable(), after: InvariantSnapshot.nullable() }),
+  z.object({ part: z.literal("persona"), key: id, before: id.nullable(), after: id.nullable() }),
+  z.object({ part: z.literal("look"), key: z.literal("look"), before: WorldLook.nullable(), after: WorldLook.nullable() }),
   z.object({ part: z.literal("link"), key: z.string().regex(LINK_NAME), before: LinkType.omit({ name: true }).nullable(), after: LinkType.omit({ name: true }).nullable() }),
 ]);
 
@@ -235,6 +287,23 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("knowledge.remove"), knowledgeId: id }),
   z.object({ kind: z.literal("world.rule.set"), ruleId: id, ...RuleSnapshot.shape }),
   z.object({ kind: z.literal("world.rule.remove"), ruleId: id }),
+  /** Sets one field of an entity's sheet; an empty text removes it. */
+  z.object({ kind: z.literal("sheet.set"), entityId: id, field: z.enum(ALL_SHEET_FIELDS), text, passages }),
+  z.object({ kind: z.literal("seat.set"), seatId: id, ...SeatSnapshot.shape }),
+  z.object({ kind: z.literal("seat.remove"), seatId: id }),
+  z.object({ kind: z.literal("tension.set"), tensionId: id, ...TensionSnapshot.shape }),
+  z.object({ kind: z.literal("tension.remove"), tensionId: id }),
+  /** The earlier events an event depends on: if a story prevents one of them, this one cannot happen as told. */
+  z.object({ kind: z.literal("event.depend"), eventId: id, on: z.array(id).max(PARTICIPANTS_MAX) }),
+  z.object({ kind: z.literal("world.invariant.set"), invariantId: id, ...InvariantSnapshot.shape }),
+  z.object({ kind: z.literal("world.invariant.remove"), invariantId: id }),
+  /**
+   * A disguise: `personaId` is a character another (`wearerId`) plays. Facts about the persona are facts about the wearer;
+   * feelings stay with the persona, so whoever loved the disguise is not said to love the one wearing it. Null ends it.
+   */
+  z.object({ kind: z.literal("entity.persona"), personaId: id, wearerId: id.nullable() }),
+  /** The look the builder chose for the world: checked for contrast and fonts, versioned and published with it. */
+  z.object({ kind: z.literal("look.set"), ...WorldLook.shape }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),

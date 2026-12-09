@@ -21,7 +21,7 @@ export interface FlaggedItem {
   weight: number;
 }
 
-const WHAT: Record<string, string> = { "relationship.interact": "moment", "fact.state": "fact", "event.add": "event", "knowledge.record": "what someone knows" };
+const WHAT: Record<string, string> = { "relationship.interact": "moment", "fact.state": "fact", "fact.revise": "ending", "event.add": "event", "knowledge.record": "what someone knows" };
 
 /** The entities an operation names, in order of importance. */
 function namedIn(op: OperationBody): string[] {
@@ -29,6 +29,7 @@ function namedIn(op: OperationBody): string[] {
     case "relationship.interact":
       return [op.fromId, op.towardId];
     case "fact.state":
+    case "fact.revise":
       return [op.subjectId, op.objectId];
     case "event.add":
       return op.participants;
@@ -64,8 +65,12 @@ export async function getFlagged(db: Db, worldId: string, which: "flagged" | "re
       const parties = namedIn(op).map(resolve);
       if (!parties.length || parties.some((p) => !p)) return [];
       const [first, second] = parties as NonNullable<(typeof parties)[number]>[];
-      const passages = "passages" in op ? op.passages : [];
-      const quote = "quote" in op ? op.quote : "";
+      // An ending's own words: its quote, and the passage it adds to the fact it ends.
+      const ending = op.kind === "fact.revise" ? (r.payload as unknown as FactProposal) : null;
+      const all = "passages" in op ? op.passages : [];
+      // With the fact's passages full, the ending's may not be kept: then no link rather than the fact's own.
+      const passages = ending ? all.filter((a) => !ending.before?.passages.includes(a)) : all;
+      const quote = ending ? ending.raw.quote : "quote" in op ? op.quote : "";
       const base = { id: r.id, stage: r.stage, what: WHAT[op.kind] ?? op.kind, quote, passage: passages[0] ?? null, reason: r.reason ?? "" };
       const weight = Math.min(...parties.slice(0, 2).map((p) => p!.mention_count));
       if (op.kind === "relationship.interact") {

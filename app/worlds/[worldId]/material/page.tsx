@@ -1,0 +1,238 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { getDerived } from "@/src/viewer/derived";
+import { passageLabel, unitWord } from "@/src/viewer/map";
+import { getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
+import { editingEnabled } from "@/src/world/edits";
+import { TENSION_KINDS } from "@/src/world/operations";
+import { snapshotToken } from "@/src/world/reducer";
+import { AskBar } from "../../ask";
+import { ActionForm, Editable } from "../../edit-form";
+import { LastEdit } from "../../last-edit";
+import { Masthead } from "../../room";
+import s from "../../viewer.module.css";
+
+export const metadata: Metadata = { title: "Story material" };
+
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ edited?: string }> };
+
+export default function MaterialPage(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Masthead />
+          <main className={`${s.page} ${s.measure}`} />
+        </>
+      }
+    >
+      <Material {...props} />
+    </Suspense>
+  );
+}
+
+const token = (record: unknown) => snapshotToken(record ?? null);
+
+async function Material({ params, searchParams }: Props) {
+  await connection();
+  const { worldId } = await params;
+  if (!UUID.test(worldId)) notFound();
+  const db = viewerDb();
+  const world = await getWorld(db, worldId);
+  if (!world) notFound();
+  const [d, labels] = await Promise.all([getDerived(db, worldId), topLabels(db, worldId)]);
+  const unit = unitWord(labels);
+  const editing = editingEnabled();
+  const back = `/worlds/${worldId}/material`;
+  const who = (ids: string[]) => ids.map((id) => d.names.get(id) ?? "someone").join(", ");
+  const passages = (addresses: string[]) =>
+    addresses.length ? (
+      <ol className={s.samples}>
+        {addresses.map((a) => (
+          <li key={a}>
+            <blockquote>{(d.texts.get(a) ?? "").slice(0, 320)}</blockquote>
+            <Link href={passageHref(a)} className={s.link}>
+              {passageLabel(a, unit, false)}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    ) : null;
+  const seats = Object.entries(d.seats);
+  const tensions = Object.entries(d.tensions);
+  const invariants = Object.entries(d.invariants).sort(([, a], [, b]) => Number(b.confirmed) - Number(a.confirmed));
+
+  return (
+    <>
+      <Masthead world={world} current="material" />
+      {editing ? <AskBar worldId={worldId} /> : null}
+      <main className={`${s.page} ${s.measure}`}>
+        {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
+        <div>
+          <h1 className={s.title}>Story material</h1>
+          <p className={s.lede}>
+            What any story set here can use: moments where a newcomer can enter, conflicts waiting to go off, and what the author fixes for every
+            story. None of it decides what story will be told.
+          </p>
+        </div>
+        {!seats.length && !tensions.length && !invariants.length ? (
+          <p className={s.meta}>
+            Nothing derived yet. Run <code>npm run derive -- --world {worldId}</code> after the facts stage.
+          </p>
+        ) : null}
+
+        <section className={s.section} aria-labelledby="seats">
+          <h2 id="seats" className={s.heading}>
+            Entry seats
+          </h2>
+          <ol className={s.lines}>
+            {seats.map(([id, seat]) => {
+              const view = (
+                <>
+                  <h3 className={s.lineLabel}>
+                    {seat.role} <span className={s.meta}>· {d.labels.get(seat.at) ?? seat.at}</span>
+                  </h3>
+                  <p className={s.lineText}>{seat.text}</p>
+                  {seat.meets.length ? <p className={s.meta}>Meets first: {who(seat.meets)}</p> : null}
+                </>
+              );
+              return (
+                <li key={id} className={s.line}>
+                  {editing ? (
+                    <Editable fields={{ worldId, seatId: id, token: token(seat) }} intent="seat.set" view={view}>
+                      <label className={s.field}>
+                        <span>Role</span>
+                        <input name="role" defaultValue={seat.role} required maxLength={120} className={s.input} autoComplete="off" />
+                      </label>
+                      <label className={s.field}>
+                        <span>Why a newcomer fits here</span>
+                        <textarea name="text" defaultValue={seat.text} required maxLength={800} rows={3} className={s.input} />
+                      </label>
+                    </Editable>
+                  ) : (
+                    view
+                  )}
+                  {passages(seat.passages)}
+                  {editing ? (
+                    <ActionForm fields={{ worldId, seatId: id, token: token(seat), back }}>
+                      <button type="submit" name="intent" value="seat.remove" className={s.textButton}>
+                        Remove this seat
+                      </button>
+                    </ActionForm>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className={s.section} aria-labelledby="tensions">
+          <h2 id="tensions" className={s.heading}>
+            Tensions
+          </h2>
+          <ol className={s.lines}>
+            {tensions.map(([id, t]) => {
+              const view = (
+                <>
+                  <h3 className={s.lineLabel}>
+                    {who(t.parties)} <span className={s.meta}>· {t.nature} · from {d.labels.get(t.from) ?? t.from}</span>
+                  </h3>
+                  <p className={s.lineText}>{t.stake}</p>
+                  <p className={s.meta}>Would set it off: {t.trigger}</p>
+                </>
+              );
+              return (
+                <li key={id} className={s.line}>
+                  {editing ? (
+                    <Editable fields={{ worldId, tensionId: id, token: token(t) }} intent="tension.set" view={view}>
+                      <label className={s.field}>
+                        <span>Kind</span>
+                        <select name="nature" defaultValue={t.nature} className={s.input}>
+                          {TENSION_KINDS.map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={s.field}>
+                        <span>What is at stake</span>
+                        <textarea name="stake" defaultValue={t.stake} required maxLength={800} rows={3} className={s.input} />
+                      </label>
+                      <label className={s.field}>
+                        <span>What would set it off</span>
+                        <textarea name="trigger" defaultValue={t.trigger} required maxLength={800} rows={2} className={s.input} />
+                      </label>
+                    </Editable>
+                  ) : (
+                    view
+                  )}
+                  {passages(t.passages)}
+                  {editing ? (
+                    <ActionForm fields={{ worldId, tensionId: id, token: token(t), back }}>
+                      <button type="submit" name="intent" value="tension.remove" className={s.textButton}>
+                        Remove this tension
+                      </button>
+                    </ActionForm>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className={s.section} aria-labelledby="invariants">
+          <h2 id="invariants" className={s.heading}>
+            Invariants
+          </h2>
+          <p className={s.meta}>What must stay true in every story. Proposed ones count only once the author confirms them, citing the book.</p>
+          <ol className={s.lines}>
+            {invariants.map(([id, inv]) => (
+              <li key={id} className={s.line}>
+                <p className={s.lineText}>
+                  {inv.text} <span className={s.meta}>· {inv.confirmed ? "Confirmed" : "Proposed"}</span>
+                </p>
+                {passages(inv.passages)}
+                {editing ? (
+                  <div className={s.actions}>
+                    <ActionForm fields={{ worldId, invariantId: id, token: token(inv) }}>
+                      {!inv.confirmed && !inv.passages.length ? (
+                        <label className={s.field}>
+                          <span>A quote from the book that shows it, needed to confirm</span>
+                          <input name="quote" required maxLength={300} className={s.input} autoComplete="off" />
+                        </label>
+                      ) : null}
+                      <button type="submit" name="intent" value="invariant.confirm" className={s.textButton}>
+                        {inv.confirmed ? "Back to proposed" : "Confirm"}
+                      </button>
+                    </ActionForm>
+                    <ActionForm fields={{ worldId, invariantId: id, token: token(inv), back }}>
+                      <button type="submit" name="intent" value="invariant.remove" className={s.textButton}>
+                        Remove
+                      </button>
+                    </ActionForm>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+          {editing ? (
+            <Editable fields={{ worldId, token: token(null) }} intent="invariant.set" label="Add an invariant" save="Add" view={<p className={s.meta}>Something every story must keep true.</p>}>
+              <label className={s.field}>
+                <span>Invariant</span>
+                <input name="text" required maxLength={800} className={s.input} autoComplete="off" />
+              </label>
+              <label className={s.field}>
+                <span>A quote from the book that shows it (without one it stays proposed)</span>
+                <input name="quote" maxLength={300} className={s.input} autoComplete="off" />
+              </label>
+            </Editable>
+          ) : null}
+        </section>
+      </main>
+    </>
+  );
+}

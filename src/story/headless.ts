@@ -66,6 +66,22 @@ export function failedEndingProblems(plan: StoryPlan, settings: Settings): strin
   return copiedSecrets(plan, allRoutes(plan, settings).failed).map((p) => `in a story the protagonist fails, ${p}`);
 }
 
+/** The writer is sent each character's public sheet beside the brief, so a sheet may not copy a fixed secret either. Plan time only. */
+export function castSheetProblems(plan: StoryPlan): string[] {
+  const sheets: Brief = {
+    chapter: { number: 1, of: 3 },
+    setting: { place: "", time: "" },
+    present: [],
+    must: plan.cast.flatMap((c) => [c.part, c.sheet]),
+    should: [],
+    may: [],
+    mustNot: [],
+    hook: "",
+    targetWords: 1,
+  };
+  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet"));
+}
+
 const SHINGLE = 8;
 /** Every string value inside a brief, so escapes in serialised JSON cannot split a word. */
 const strings = (v: unknown): string[] =>

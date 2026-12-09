@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { briefFor } from "@/src/story/director";
-import { allRoutes, failedEndingProblems, validatePlan } from "@/src/story/headless";
+import { allRoutes, castSheetProblems, failedEndingProblems, validatePlan } from "@/src/story/headless";
 import { checkPlan, StoryPlan } from "@/src/story/plan";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
 import { emptyStory, replayStory, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
@@ -53,6 +53,15 @@ describe("story plan", () => {
     const told: StoryPlan = { ...PLAN, endings: { ...PLAN.endings, caught: `Hester is dismissed. ${PLAN.secrets.truth}` } };
     expect(failedEndingProblems(told, SETTINGS)[0]).toMatch(/^in a story the protagonist fails, the brief for chapter \d repeats a fixed secret/);
     expect(validatePlan(told, SETTINGS)).toEqual([]);
+  });
+
+  it("rejects a cast sheet that copies a secret, and reads a stored plan that has no signature", () => {
+    expect(castSheetProblems(PLAN)).toEqual([]);
+    const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
+    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet repeats a fixed secret/);
+    const { signature, ...stored } = PLAN;
+    expect(signature).not.toBeNull();
+    expect(StoryPlan.parse(stored).signature).toBeNull();
   });
 
   it("rejects a plan that reuses an invented surname or the same kind of wrong as a recent plan", () => {

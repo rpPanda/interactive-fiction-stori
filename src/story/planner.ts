@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
-import { failedEndingProblems, validatePlan } from "./headless";
+import { castSheetProblems, failedEndingProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, PlannedStory, type StoryPlan } from "./plan";
 import { MYSTERY } from "./playbooks/mystery";
@@ -143,7 +143,7 @@ export async function planStory(db: Db, input: PlannerInput, unit: string): Prom
   const check = async (plan: StoryPlan) => {
     const problems = validatePlan(plan, input.settings);
     if (problems.length) return problems;
-    const alike = [...failedEndingProblems(plan, input.settings), ...repeatProblems(plan, input.recent ?? [])];
+    const alike = [...failedEndingProblems(plan, input.settings), ...castSheetProblems(plan), ...repeatProblems(plan, input.recent ?? [])];
     if (alike.length) return alike;
     const leaks = await modelLeaks(db, plan, input.settings, unit);
     callIds.push(...leaks.callIds);

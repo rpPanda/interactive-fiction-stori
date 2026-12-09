@@ -30,8 +30,8 @@ flowchart LR
     SL --> D[Director: brief per chapter<br/>src/story/director.ts]
     D --> W[Writer: Terra high, streamed<br/>src/story/telling/write.ts]
     W --> CH[(story_chapter:<br/>paragraphs)]
-    SL --> CHO[Choices: code lists legal<br/>actions, Luna words them]
-    CHO --> OC{Code checks the offer:<br/>legal and fair}
+    CH --> CHO[Choices: code lists legal actions,<br/>Luna words them from the chapter read]
+    CHO --> OC{Code checks the offer: legal,<br/>fair, no unmet names}
     OC -- choice.offer --> SL
   end
   CH --> PAGE[Reading page /t/slug/read]
@@ -171,11 +171,11 @@ sequenceDiagram
   Reader->>Engine: begin with name, about-line and tone (page writes in third person)
   Engine->>Pool: claim a free plan, put the reader's name in
   Engine->>Luna: title chapter 1
-  Engine->>Luna: word the choices after chapter 1
   Engine->>Terra: write chapter 1 (streamed, paragraph by paragraph)
+  Engine->>Luna: word the choices after chapter 1, from its text
   Engine->>Terra: write chapter 2 for every offered choice, in parallel
   Reader->>Engine: choose
-  Engine->>Luna: word the choices after chapter 2
+  Engine->>Luna: word the choices after chapter 2, from its text
   Engine->>Terra: write chapter 3 for every offered choice
   Reader->>Engine: choose: the ending is decided by rules
 ```
@@ -234,7 +234,7 @@ It loads the world's current material once per planning run (a retry or repair r
 | Call | What it is sent | From |
 |---|---|---|
 | Planning (Terra) | The profile and voice lines (not the device lines or any passage), the top 40 characters and top 25 places with their descriptions, the playbook, and what the world's six latest plans used (title, question, kind of wrong, invented characters). A plan made ahead for the pool gets `{{protagonist}}` as the name, no about-line and the tone "tense"; the reader's name goes in when the plan is claimed; their about-line reaches only the writer, and their tone the writer and the choice wording. `npm run plan-story` sends a real name, about-line and tone | `worldText` and `protagonistText` in `src/story/planner.ts` |
-| Spoiler check (Luna) | The solution and every early brief; nothing of the world | `src/story/leaks.ts` |
+| Spoiler check (Luna) | The solution, every early brief and the last chapter of every failed route; nothing of the world | `src/story/leaks.ts` |
 | Writing a chapter (Terra) | A voice sheet (the world's voice and device lines minus its own point of view and tense, its period and setting, the playbook's notes for the telling, the tone and the narration); a sheet for each character on stage, from the plan's cast, not the world; the world's places whose name appears in the chapter's place; up to four paragraphs of the book itself, for voice; every earlier chapter in full; and the brief | `chapterContext` in `src/story/telling/context.ts`, `writeChapter` in `src/story/telling/write.ts` |
 | Choice wording and the first title (Luna) | The legal actions (key, label, risk, whether it accuses) with the names of people and places the reader has not met taken out, the protagonist's name, the tone, and the text of the chapter just read; for the title, the first brief's setting, musts and hook. Nothing of the world | `src/story/telling/choices.ts` |
 
@@ -311,11 +311,11 @@ All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked
 
 | Where | Model | Reasoning | Prompt | Typical cost and time per call |
 |---|---|---|---|---|
-| Story plan | gpt-6.1-terra | high | `story.plan` v4 | $0.043, about 170 s |
-| Plan repair (when needed) | gpt-6.1-terra | high | `story.plan.repair` v4 | $0.031, about 60 s |
-| Spoiler check | gpt-6-luna | medium | `story.plan.leaks` v4 | $0.001, about 15 s |
+| Story plan | gpt-6.1-terra | high | `story.plan` v4 (v5 since the vetting fixes) | $0.043, about 170 s |
+| Plan repair (when needed) | gpt-6.1-terra | high | `story.plan.repair` v4 (v5) | $0.031, about 60 s |
+| Spoiler check | gpt-6-luna | medium | `story.plan.leaks` v4 (v5) | $0.001, about 15 s |
 | Chapter prose (streamed) | gpt-6.1-terra | high | `telling.chapter` v4 | $0.028, about 100 s for a whole chapter |
-| Choice wording | gpt-6-luna | low | `story.choices` v3 | $0.0003, about 4 s |
+| Choice wording | gpt-6-luna | low | `story.choices` v3 (v4) | $0.0003, about 4 s |
 | First chapter's title | gpt-6-luna | low | `story.title` v1 | $0.0001, about 3 s |
 | World survey | gpt-6-luna | high | `survey.registry` v3 | about $0.08 a book |
 | Profile and voice drafting | gpt-6-luna | high | `profile.observe`, `profile.combine` v1 | $0.02 to $0.03 a book |

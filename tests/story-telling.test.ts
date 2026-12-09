@@ -50,6 +50,11 @@ describe("choices", () => {
     const plain = withoutUnmet("Follow Ned Kettle, the junior clerk, when he goes out tonight", PLAN, hero, read);
     expect(plain).toBe("Follow the junior copying clerk at Hurd's, the junior clerk, when he goes out tonight");
     expect(withoutUnmet("Go to Mr. Lisle at Farrant and Royce and ask who else knew", PLAN, hero, read)).not.toMatch(/Lisle|Farrant|Royce/);
+    // A title is in capitals, so a place's word in one is no name; a person's still is. Accented names and shorter names inside longer ones are told apart.
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "A risk.")].map((c) => ({ ...c, title: "Gold and Swandam" })))).toEqual([]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "A risk.")].map((c) => ({ ...c, title: "Kettle's Night" })))).toEqual(["Kettle"]);
+    const accented = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "ned" ? { ...c, name: "Mr. Étienne Ann" } : c)) };
+    expect(withoutUnmet("Follow Étienne Ann home, then Anne", accented, hero, read)).toBe("Follow the junior copying clerk at Hurd's home, then Anne");
     // Whatever code words, the reader meets no one new in it.
     for (const action of PLAN.actions) {
       const label = withoutUnmet(action.label, PLAN, hero, read);

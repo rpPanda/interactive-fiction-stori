@@ -97,7 +97,7 @@ const proper = (text: string) => (text.match(/\p{Lu}[\p{L}-]*/gu) ?? []).filter(
 const bare = (text: string) => new Set((text.toLowerCase().match(/[\p{L}-]+/gu) ?? []).map((w) => w));
 
 /** The people and places the plan has that the chapters read so far never name: what a choice may not name yet. */
-export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: StoryPlan["cast"]; words: Set<string> } {
+export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: StoryPlan["cast"]; words: Set<string>; names: Set<string> } {
   const seen = bare(read.join("\n").replace(/['’]s\b/g, ""));
   const heroWords = new Set(proper(hero));
   const unseen = (words: string[]) => words.filter((w) => !heroWords.has(w) && !seen.has(w.toLowerCase()));
@@ -106,7 +106,8 @@ export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: 
     return names.length > 0 && unseen(names).length === names.length;
   });
   const places = [...plan.acts.map((a) => a.place), ...plan.actions.flatMap((a) => (a.place ? [a.place] : []))].flatMap(proper);
-  return { people, words: new Set(unseen([...people.flatMap((p) => proper(p.name)), ...places])) };
+  const names = new Set(unseen(people.flatMap((p) => proper(p.name))));
+  return { people, names, words: new Set([...names, ...unseen(places)]) };
 }
 
 /** What the reader may be told of someone they have not met: how the plan describes them, in a few words. */
@@ -126,19 +127,23 @@ export function withoutUnmet(text: string, plan: StoryPlan, hero: string, read: 
   for (const person of people) {
     const phrase = byPart(person.part, words);
     const call = (m: string) => (/['’]s$/.test(m) ? `${phrase}'s` : phrase);
-    out = out.replace(new RegExp(`${person.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:['’]s)?`, "gu"), call);
-    for (const word of proper(person.name)) {
-      out = out.replace(new RegExp(`(?:\\b(?:Mr|Mrs|Miss|Ms|Dr)\\.? )?\\b${word}(?:['’]s)?\\b`, "gu"), call);
-    }
+    // Every run of the person's name words (with a title before it) is one mention.
+    const word = proper(person.name).join("|");
+    const mention = `(?:(?<!\\p{L})(?:Mr|Mrs|Miss|Ms|Dr)\\.? )?(?<!\\p{L})(?:${word})(?:['’]s)?(?!\\p{L})(?:\\s+(?:${word})(?:['’]s)?(?!\\p{L}))*`;
+    out = out.replace(new RegExp(mention, "gu"), call);
   }
-  return out.replace(new RegExp(`(?:\\b(?:${[...words].join("|") || "(?!)"})\\b(?:['’]s)?[ ,]*)+`, "gu"), "that place ").replace(/\s+([.,;])/g, "$1").replace(/ {2,}/g, " ").trim();
+  return out.replace(new RegExp(`(?:(?<!\\p{L})(?:${[...words].join("|") || "(?!)"})(?!\\p{L})(?:['’]s)?[ ,]*)+`, "gu"), "that place ").replace(/\s+([.,;])/g, "$1").replace(/ {2,}/g, " ").trim();
 }
 
 /** The words of a worded choice that name a person or place the reader has not met, or an empty list. */
 export function unmetNames(plan: StoryPlan, hero: string, read: string[], choices: WordedChoice[]): string[] {
-  const { words } = unmet(plan, hero, read);
+  const { words, names } = unmet(plan, hero, read);
   const found = new Set<string>();
-  for (const c of choices) for (const text of [c.label, c.risk, c.told, c.changed, c.title]) for (const w of proper(text)) if (words.has(w)) found.add(w);
+  // A title is set in capitals, so only the names of people are looked for in it, not the words of a place.
+  for (const c of choices) {
+    for (const text of [c.label, c.risk, c.told, c.changed]) for (const w of proper(text)) if (words.has(w)) found.add(w);
+    for (const w of proper(c.title)) if (names.has(w)) found.add(w);
+  }
   return [...found];
 }
 
@@ -203,8 +208,13 @@ export async function wordChoices(
     // named whom the reader has not met.
     if (!offerProblem(state, worded) && !unmetNames(plan, hero, read, worded).length) return { choices: worded, callIds: result.attemptIds };
   }
+  const labels = new Map<string, number>();
   const choices = fallbackPick(state).map((a) => {
-    const label = plain(a.label);
+    // Two actions that read the same once their unmet names are out stay tellable apart.
+    const once = plain(a.label);
+    const seen = labels.get(once) ?? 0;
+    labels.set(once, seen + 1);
+    const label = seen ? `${once} (the ${["second", "third", "fourth"][seen - 1] ?? "next"})` : once;
     return {
       action: a.key,
       label: clip(label, 200),

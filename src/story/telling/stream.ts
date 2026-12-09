@@ -88,6 +88,8 @@ export async function streamProse(
           ...capped(choice, meta.maxOutputTokens),
           maxRetries: 0,
           abortSignal: meta.signal,
+          // The default handler logs the raw error, which may carry the key; the error is read from the stream below and recorded redacted.
+          onError: () => {},
           telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
         });
         let streamError: unknown;

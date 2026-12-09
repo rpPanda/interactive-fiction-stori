@@ -65,6 +65,16 @@ export function TestKey() {
   );
 }
 
+/** What can be done with a saved key: deleting is always offered, testing only when the key can be opened. */
+export function KeyActions({ readable }: { readable: boolean }) {
+  return (
+    <div className={styles.row}>
+      {readable ? <TestKey /> : null}
+      <DeleteKey />
+    </div>
+  );
+}
+
 /** Two steps without scripts: opening the details is the first, the second button is the delete. */
 export function DeleteKey() {
   const [status, action, pending] = useActionState(deleteKey, null);

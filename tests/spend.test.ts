@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
-import { readerMonthSpend, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { readerMonthSpend, readerSiteSpend24h, reservedSpend, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { createTestDb } from "./test-db";
 
 let db: Db;
@@ -16,6 +16,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("SPEND_SITE", undefined);
   await db.deleteFrom("model_call").execute();
+  await db.deleteFrom("spend_reservation").execute();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -133,6 +134,13 @@ describe("a reader's share of the site's keys", () => {
     expect(await readerSiteSpend24h(db, "nobody", now)).toBe(0);
   });
 
+  it("counts story work and covers only, not builds or key tests", async () => {
+    const now = new Date("2026-12-15T12:00:00Z");
+    for (const stage of ["story-plan", "story-chapter", "story-choices", "story-memory", "plate", "survey", "facts", "key-test"]) await call({ at: "2026-12-15T11:00:00Z", usd: 0.1, stage });
+    await db.updateTable("model_call").set({ reader_id: "r1" }).execute();
+    expect(await readerSiteSpend24h(db, "r1", now)).toBeCloseTo(0.5, 6);
+  });
+
   it("is $0.50 a day unless SITE_USER_DAILY_USD says otherwise, read at each call", () => {
     expect(siteUserDailyUsd()).toBe(0.5);
     vi.stubEnv("SITE_USER_DAILY_USD", "2");
@@ -162,5 +170,41 @@ describe("the limits", () => {
 
   it("treats a limit that is not a number as nothing to spend", async () => {
     expect(await limits({ STORY_MONTHLY_USD: "ten" })).toMatchObject({ monthlyUsd: 0 });
+  });
+});
+
+describe("reservations against the site's month, shared across processes", () => {
+  const monthly = { dailyUsd: null, monthlyUsd: 10 };
+  const held = () => db.selectFrom("spend_reservation").select(["site", "usd"]).orderBy("created_at").execute();
+
+  it("admits only one of two concurrent reservations when the month has room for one", async () => {
+    await call({ at: new Date(), usd: 7 });
+    const [a, b] = await Promise.all([reserveSiteSpend(db, 2, monthly, "r1"), reserveSiteSpend(db, 2, monthly, "r2")]);
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    expect(await held()).toHaveLength(1);
+    await (a ?? b)!();
+    expect(await held()).toEqual([]);
+    expect(await reserveSiteSpend(db, 2, monthly)).not.toBeNull();
+  });
+
+  it("holds the day window to the same reservations, and reserves nothing when no limit is set", async () => {
+    expect(await reserveSiteSpend(db, 3, { dailyUsd: 4, monthlyUsd: null })).not.toBeNull();
+    expect(await reserveSiteSpend(db, 2, { dailyUsd: 4, monthlyUsd: null })).toBeNull();
+    await db.deleteFrom("spend_reservation").execute();
+    await (await reserveSiteSpend(db, 50, { dailyUsd: null, monthlyUsd: null }))!();
+    expect(await held()).toEqual([]);
+  });
+
+  it("ignores another site's reservations and expired ones", async () => {
+    vi.stubEnv("SPEND_SITE", "cloudflare");
+    const row = (site: string | null, expires: string) => db.insertInto("spend_reservation").values({ id: randomUUID(), site, usd: "9.000000", expires_at: new Date(expires) }).execute();
+    await row("elsewhere", "2999-01-01T00:00:00Z");
+    await row(null, "2999-01-01T00:00:00Z");
+    await row("cloudflare", "2000-01-01T00:00:00Z");
+    expect(await reservedSpend(db)).toBe(0);
+    expect(await reserveSiteSpend(db, 9, monthly)).not.toBeNull();
+    expect(await reservedSpend(db)).toBe(9);
+    expect(await reserveSiteSpend(db, 2, monthly)).toBeNull();
+    expect((await held()).filter((r) => r.site === "cloudflare")).toHaveLength(1);
   });
 });

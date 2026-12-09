@@ -5,9 +5,12 @@ import { randomUUID } from "node:crypto";
 import { sql, type UpdateQueryBuilder, type UpdateResult, type Updateable } from "kysely";
 import type { Db } from "@/src/db";
 import type { BuildJob, DB } from "@/src/db/types";
+import { readerFlags } from "@/src/identity/reader";
 import { payerFor } from "@/src/keys/run";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
-import { limitFromEnv, siteSpend } from "@/src/llm/spend";
+import { safeMessage } from "@/src/llm/redact";
+import { currentKeyScope } from "@/src/llm/scope";
+import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
 import type { JobRecord, StageRecord } from "./types";
@@ -64,6 +67,9 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
     .executeTakeFirst();
 }
 
+const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
+const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
+
 /** The runner's lease was taken over: nothing more of this runner may be written. */
 class LeaseLost extends Error {}
 
@@ -96,10 +102,18 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
   beat.unref();
 
   try {
+    // Who pays was fixed when the job was started (key_owner; null is the site) and is never switched here: a key that
+    // is gone or cannot be read, or a site build the account is no longer allowed, pauses the job instead.
+    const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
+    const refusal = claimed.key_owner
+      ? payer.readerPaid ? null : KEY_GONE
+      : claimed.reader_id && !(await readerFlags(db, claimed.reader_id)).canBuildOnSiteKeys ? SITE_NOT_OPEN : null;
+    if (refusal) {
+      await owned().set({ status: "paused", error: refusal }).where("status", "=", "running").execute();
+      return;
+    }
     const worldId = claimed.world_id ?? (await createWorld(write, db, claimed.work_id));
     const buildRunId = await buildRun(db, jobId, worldId);
-    // Who pays is read once, here: the job's own cap is the only limit a build on a reader's key has.
-    const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
     let heldByMonth = false;
     const budget = new BuildBudget({
       fallbackRunId: buildRunId,
@@ -114,7 +128,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
         const stopped = job.status === "stopped" || job.token !== token;
         // On the site's keys a build is also held to what is left of the month.
         const monthly = payer.readerPaid ? null : limitFromEnv("STORY_MONTHLY_USD");
-        const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month"))));
+        const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month")) - (await reservedSpend(db))));
         heldByMonth = capUsd < Number(job.cap_usd);
         return { spentUsd, capUsd, stopped };
       },
@@ -153,7 +167,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
             if (e instanceof BuildHalt) halt = e;
             else {
               r.state = "failed";
-              r.error = e instanceof Error ? e.message : String(e);
+              r.error = safeMessage(e, currentKeyScope()?.apiKey);
               log(`${def.name} failed: ${r.error}`);
             }
           }
@@ -177,7 +191,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       log(`build ${jobId}: another runner took the job over; this one stopped`);
       return;
     }
-    const message = e instanceof Error ? e.message : String(e);
+    const message = safeMessage(e);
     log(`build ${jobId} stopped on an error: ${message}`);
     await owned()
       .set({ status: "failed", finished_at: sql<Date>`now()`, error: "Reading stopped because of a problem on our side. Everything read so far is kept." })

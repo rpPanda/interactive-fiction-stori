@@ -209,6 +209,15 @@ export interface SampleCheck {
   world_id: string;
 }
 
+export interface SpendReservation {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: string;
+  reader_id: string | null;
+  site: string | null;
+  usd: Numeric;
+}
+
 export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
@@ -397,6 +406,7 @@ export interface DB {
   reader_key: ReaderKey;
   relationship_interaction: RelationshipInteraction;
   sample_check: SampleCheck;
+  spend_reservation: SpendReservation;
   story: Story;
   story_chapter: StoryChapter;
   story_fact_embedding: StoryFactEmbedding;

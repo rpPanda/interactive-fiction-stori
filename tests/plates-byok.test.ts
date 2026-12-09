@@ -144,6 +144,18 @@ describe("pictures on a reader's key, and the site's limits", () => {
     expect((await drawPlatesForTitle(db, after, { dir, fetch })).drawn).toHaveLength(1);
   });
 
+  it("counts what site-paid story work has reserved of the month, until the reservation is released", async () => {
+    vi.stubEnv("OPENAI_API_KEY", SITE_KEY);
+    const spent = await siteSpend(db, "month");
+    vi.stubEnv("STORY_MONTHLY_USD", String(spent + 5));
+    const fetch = stub();
+    const reservation = randomUUID();
+    await db.insertInto("spend_reservation").values({ id: reservation, site: null, usd: "4.990000", expires_at: new Date(Date.now() + 60_000) }).execute();
+    expect(await drawPlatesForTitle(db, await shelve(), { dir, fetch })).toMatchObject({ drawn: [], stoppedBy: "cap" });
+    await db.deleteFrom("spend_reservation").where("id", "=", reservation).execute();
+    expect((await drawPlatesForTitle(db, await shelve(), { dir, fetch })).drawn).toHaveLength(1);
+  });
+
   it("refuses a site-paid draw for a reader who has used their daily share, not another reader or a reader on their own key", async () => {
     vi.stubEnv("OPENAI_API_KEY", SITE_KEY);
     vi.stubEnv("SITE_USER_DAILY_USD", "0.01");

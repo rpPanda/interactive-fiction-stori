@@ -8,6 +8,7 @@
 // attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { takeAction, type StoryState } from "@/src/story/state";
@@ -212,6 +213,15 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       if (!(await write({ paragraphs: written }))) return;
     }
     if (held) await write({ error });
+  } catch (e) {
+    // A reader's monthly limit stopped this writer: let go of this chapter's claim, and only this one (by its own token), so
+    // writing resumes at once when the limit is raised. Nothing is marked failed; other writers' chapters are theirs.
+    if (e instanceof BuildHalt) {
+      clearInterval(heartbeat);
+      await queue;
+      if (held && token) await row(db, k).set({ lease_until: null }).where("lease_until", "=", token).execute().catch(() => undefined);
+    }
+    throw e;
   } finally {
     clearInterval(heartbeat);
   }

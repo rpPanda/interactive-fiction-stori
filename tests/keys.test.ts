@@ -215,6 +215,26 @@ describe("moveReaderKeys", () => {
     expect(await openReaderKey(db, "user_1")).toMatchObject({ apiKey: PLAIN });
   });
 
+  it("lets two sign-ins into one account at once both finish, the account keeping one key", async () => {
+    await saveReaderKey(db, "anon_1", { provider: "anthropic", apiKey: PLAIN, ...settings });
+    await saveReaderKey(db, "anon_2", { provider: "openai", apiKey: "sk-proj-second-key-00000", ...settings });
+    const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    let commitFirst!: () => void;
+    const gate = new Promise<void>((resolve) => (commitFirst = resolve));
+    // The first sign-in has moved its key and not yet committed when the second begins.
+    const first = db.transaction().execute(async (trx) => {
+      await moveReaderKeys(trx, "anon_1", "user_1");
+      await gate;
+    });
+    await later(100);
+    const second = db.transaction().execute((trx) => moveReaderKeys(trx, "anon_2", "user_1"));
+    await later(100);
+    commitFirst();
+    await Promise.all([first, second]);
+    expect((await sql<{ reader_id: string }>`select reader_id from reader_key`.execute(db)).rows).toEqual([{ reader_id: "user_1" }]);
+    expect(await openReaderKey(db, "user_1")).toMatchObject({ provider: "anthropic", apiKey: PLAIN });
+  });
+
   it("moves key_owner and reader_id on stories, asked titles, builds and model calls", async () => {
     const worldId = randomUUID();
     const workId = randomUUID();

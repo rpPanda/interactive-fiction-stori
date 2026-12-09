@@ -12,7 +12,7 @@ import { openReaderKey } from "@/src/keys/store";
 import { imageCostOf } from "@/src/llm/prices";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope, currentReaderId } from "@/src/llm/scope";
-import { limitFromEnv, readerMonthSpend, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { limitFromEnv, readerMonthSpend, readerSiteSpend24h, reservedSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { askedTitle } from "@/src/story/ask";
 import { ASK_PREFIX, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
@@ -271,7 +271,7 @@ async function overLimit(db: Db, pay: Payment, capUsd: number): Promise<boolean>
   if (pay.owner) return pay.monthlyCapUsd !== null && (await readerMonthSpend(db, pay.owner)) + PLATE_CEILING_USD > pay.monthlyCapUsd;
   if ((await spend(db)) + PLATE_CEILING_USD > capUsd) return true;
   const month = limitFromEnv("STORY_MONTHLY_USD");
-  if (month !== null && (await siteSpend(db, "month")) + PLATE_CEILING_USD > month) return true;
+  if (month !== null && (await siteSpend(db, "month")) + (await reservedSpend(db)) + PLATE_CEILING_USD > month) return true;
   if (!pay.readerId || (await readerFlags(db, pay.readerId)).isOwner) return false;
   return (await readerSiteSpend24h(db, pay.readerId)) >= siteUserDailyUsd();
 }

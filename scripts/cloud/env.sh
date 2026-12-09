@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sourced by the other scripts in this folder. Loads ~/.config/ifstori/deploy.env (KEY=value lines, never committed) into the
-# environment, without overriding a variable that is already set, and on first use writes SITE_PASSPHRASE and WORK_SECRET into it.
+# environment, without overriding a variable that is already set, and on first use writes SITE_PASSPHRASE, WORK_SECRET and KEY_ENCRYPTION_KEY into it.
 # CLOUD_DATABASE_URL is added to that file by hand when the cloud database exists.
 
 CLOUD_ENV_FILE="${CLOUD_ENV_FILE:-$HOME/.config/ifstori/deploy.env}"
@@ -35,6 +35,11 @@ cloud_env_init() {
   if ! cloud_env_has WORK_SECRET; then
     echo "WORK_SECRET=$(openssl rand -hex 32)" >>"$CLOUD_ENV_FILE"
     echo "Generated WORK_SECRET in $CLOUD_ENV_FILE" >&2
+  fi
+  # Encrypts the readers' own API keys at rest (32 bytes, base64). Changing it makes every saved reader key unreadable: readers must enter theirs again.
+  if ! cloud_env_has KEY_ENCRYPTION_KEY; then
+    echo "KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)" >>"$CLOUD_ENV_FILE"
+    echo "Generated KEY_ENCRYPTION_KEY in $CLOUD_ENV_FILE" >&2
   fi
 }
 

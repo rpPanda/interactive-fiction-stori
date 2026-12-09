@@ -11,7 +11,7 @@ import { chapterEstimateUsd, planningEstimateUsd, roughUsd } from "@/src/llm/est
 import { liveModels, modelAvailable } from "@/src/llm/models-live";
 import { readerMonthSpend } from "@/src/llm/spend";
 import { storyDb } from "@/src/story/service";
-import { DeleteKey, KeyForm, TestKey } from "./KeyForms";
+import { KeyActions, KeyForm } from "./KeyForms";
 import { CapForm, ModelsForm, type ModelOption, type PresetView, type RoleView } from "./ModelsForm";
 import styles from "./settings.module.css";
 
@@ -87,12 +87,7 @@ async function Settings() {
             <p className={styles.meta}>
               {saved.readable ? `Saved ${dateOf(saved.updatedAt)}.` : "This key was sealed under another server key and has to be entered again."}
             </p>
-            {saved.readable ? (
-              <div className={styles.row}>
-                <TestKey />
-                <DeleteKey />
-              </div>
-            ) : null}
+            <KeyActions readable={saved.readable} />
           </>
         ) : null}
         <KeyForm

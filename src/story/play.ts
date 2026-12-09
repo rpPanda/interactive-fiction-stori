@@ -11,7 +11,7 @@ import { StoryOperationRejected, takeAction, type Settings, type StoryState } fr
 import { appendStoryOperations, createStory, loadStory } from "./store";
 import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
-import { remember } from "./memory/record";
+import { givenUp, remember } from "./memory/record";
 
 async function planChapter(db: Db, storyId: string, number: number, branch: string, state: StoryState, title: string) {
   await db
@@ -135,6 +135,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
   let done = 0;
   for (let number = 1; number <= state.chapter && done < MEMORY_BACKLOG; number++) {
     if (state.recorded.includes(number) && state.findings[number]) continue;
+    if (await givenUp(db, storyId, number)) continue;
     const row = await db
       .selectFrom("story_chapter")
       .select(["paragraphs"])
@@ -145,7 +146,12 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
       .executeTakeFirst();
     if (!row) return;
     done++;
-    const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n"));
-    if (!result.done) return;
+    // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
+    const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n")).catch((e: unknown) => {
+      console.error(`memory for chapter ${number} of ${storyId} failed`, e);
+      return null;
+    });
+    if (result?.givenUp) continue;
+    if (!result?.done) return;
   }
 }

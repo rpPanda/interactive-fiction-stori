@@ -30,6 +30,8 @@ export interface CallContext {
   maxOutputTokens?: number;
   /** An input ceiling: a request whose text is estimated above it is refused without a call. */
   maxInputTokens?: number;
+  /** Cancels the call, and any attempt not yet made. */
+  signal?: AbortSignal;
 }
 
 /** callId is the last attempt; attemptIds lists every attempt, failed ones included, for cost reports. */
@@ -139,6 +141,7 @@ export async function callStructured<I, O>(
   const attemptIds: string[] = [];
 
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
+    if (ctx.signal?.aborted) break;
     const started = performance.now();
     let rawOutput: string | null = null;
     let parsed: unknown;
@@ -154,6 +157,7 @@ export async function callStructured<I, O>(
         output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
         ...capped(choice, ctx.maxOutputTokens),
         maxRetries: 0,
+        abortSignal: ctx.signal,
         // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
       });

@@ -17,6 +17,7 @@ const fact = (id: string, over: Partial<Fact> = {}): Fact => ({
   cites: [],
   knownToProtagonist: true,
   importance: 2,
+  quote: "Hurd closed the day-book.",
   ...over,
 });
 
@@ -54,14 +55,22 @@ describe("the ledger", () => {
 describe("code's checks on what the recorder and checker propose", () => {
   const names = [SETTINGS.protagonist.name, ...PLAN.cast.map((c) => c.name)];
   const chapter = "Hurd closed the day-book. Outside, the lamplighter Tom Pike went by.";
-  const proposed = { quote: "Hurd closed the day-book.", subject: "Hurd", text: "Closed his day-book at six.", kind: "event" as const, holder: null, cites: ["f1", "f99"], knownToProtagonist: true, importance: 5 };
+  const proposed = { quote: "Hurd closed the day-book.", subject: "Hurd", text: "Closed his day-book.", kind: "event" as const, holder: null, cites: ["f1", "f99"], knownToProtagonist: true, importance: 5 };
 
   it("keeps facts about people the story or the chapter names, with real citations only", () => {
-    expect(acceptFact(proposed, "f2", new Set(["f1"]), names, chapter)).toEqual({ ...fact("f2"), subject: "Hurd", text: "Closed his day-book at six.", kind: "event", cites: ["f1"], importance: 3 });
+    expect(acceptFact(proposed, "f2", new Set(["f1"]), names, chapter)).toEqual({ ...fact("f2"), subject: "Hurd", text: "Closed his day-book.", kind: "event", cites: ["f1"], importance: 3 });
     expect(acceptFact({ ...proposed, subject: "Tom Pike" }, "f2", new Set(), names, chapter)?.subject).toBe("Tom Pike");
     expect(acceptFact({ ...proposed, subject: "Lady Vane" }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, kind: "belief", holder: "Hester Dunn", cites: ["f99"] }, "f2", new Set(["f1"]), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, quote: "Hurd burned the day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    // A fact may restate its evidence, never add a time, number, colour or name to it.
+    expect(acceptFact({ ...proposed, text: "Closed his day-book at six." }, "f2", new Set(), names, chapter)).toBeNull();
+    expect(acceptFact({ ...proposed, text: "Closed his green day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    // Names with apostrophes and hyphens are matched as text, not as patterns.
+    for (const name of ["Mr. O’Brien", "Anne-Marie Hurd", "Hurd (the clerk)"]) {
+      expect(() => acceptFact({ ...proposed, subject: name }, "f2", new Set(), [...names, name], chapter)).not.toThrow();
+    }
+    expect(acceptFact({ ...proposed, subject: "Anne-Marie Hurd" }, "f2", new Set(), [...names, "Anne-Marie Hurd"], chapter)?.subject).toBe("Anne-Marie Hurd");
     const apart = `${chapter}\n\nRain.\n\nIt was late, and the shop was shut for the night.`;
     expect(acceptFact({ ...proposed, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).toBeNull();
     expect(acceptFact({ ...proposed, subject: SETTINGS.protagonist.name, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).not.toBeNull();

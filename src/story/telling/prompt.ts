@@ -143,7 +143,7 @@ ${
 <established_facts>
 ${c.memory.map((m) => `- ${data(m)}`).join("\n")}
 </established_facts>
-These facts are the story's record and win over anything else, the story so far included. Stay consistent with them; do not restate them unless the chapter needs them.
+These facts are the story's record, each with the words of the chapter that established it, and win over anything else, the story so far included. Stay consistent with them; do not restate them unless the chapter needs them.
 `
     : ""
 }

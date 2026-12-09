@@ -47,6 +47,8 @@ export const Fact = z.object({
   cites: z.array(z.string().regex(/^f\d+$/)),
   knownToProtagonist: z.boolean(),
   importance: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  /** The chapter's own words that establish it: what the writer is shown as the evidence. */
+  quote: z.string().trim().min(1).max(400),
 });
 export type Fact = z.infer<typeof Fact>;
 

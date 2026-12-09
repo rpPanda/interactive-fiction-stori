@@ -111,14 +111,40 @@ function people(state: StoryState): string[] {
 }
 
 const TITLES = new Set(["mr", "mrs", "miss", "dr", "the", "sir", "lady", "lord", "inspector", "of"]);
+const NUMBER_WORDS = new Set(
+  "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand first second third fourth fifth sixth seventh eighth ninth tenth half quarter dozen".split(" "),
+);
+const COLOUR_WORDS = new Set("black white red green blue yellow brown grey gray purple pink orange scarlet crimson violet gold golden silver".split(" "));
+
+/** A text's words, lower-cased, possessives dropped: matched literally, never as a pattern. */
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}'’-]+/u)
+    .map((w) => w.replace(/^['’-]+|['’-]+$/g, "").replace(/['’]s$/, ""))
+    .filter(Boolean);
 
 /** Whether a passage names the subject, by any distinctive word of its name. */
-const mentions = (passage: string, subject: string) =>
-  subject
-    .split(/\s+/)
-    .map((w) => w.replace(/[^\p{L}'’-]/gu, ""))
-    .filter((w) => w.length >= 3 && !TITLES.has(w.toLowerCase()))
-    .some((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[-'’]/g, "\\$&")}([^\\p{L}]|$)`, "iu").test(passage));
+const mentions = (passage: string, subject: string) => {
+  const have = new Set(words(passage));
+  return words(subject).some((w) => w.length >= 3 && !TITLES.has(w) && have.has(w));
+};
+
+/**
+ * The specifics a fact asserts (numbers, colours, names) that its evidence does not contain: a fact may restate its
+ * evidence, never add to it. "Closed his day-book at six" fails when the chapter gives no hour.
+ */
+export function unsupported(text: string, evidence: string): string[] {
+  const have = new Set(words(evidence));
+  const capitalised = new Set(
+    text
+      .split(/\s+/)
+      .slice(1)
+      .filter((w) => /^\p{Lu}/u.test(w))
+      .flatMap(words),
+  );
+  return [...new Set(words(text))].filter((w) => (/\d/.test(w) || NUMBER_WORDS.has(w) || COLOUR_WORDS.has(w) || capitalised.has(w)) && !TITLES.has(w) && !have.has(w));
+}
 
 /**
  * Code's checks on a proposed fact: the chapter's words for it are really there, the subject is someone the story or
@@ -144,6 +170,7 @@ export function acceptFact(
   if (at < 0) return null;
   const near = paragraphs.slice(Math.max(0, at - 1), at + 1).join("\n");
   if (subject !== names[0] && !mentions(near, subject)) return null;
+  if (unsupported(proposed.text, near).length) return null;
   if (secret([subject, proposed.holder ?? "", proposed.text].join(" "))) return null;
   const cites = proposed.cites.filter((c) => known.has(c));
   if (proposed.kind === "belief" && (!proposed.holder?.trim() || !cites.length)) return null;
@@ -156,6 +183,7 @@ export function acceptFact(
     cites,
     knownToProtagonist: proposed.knownToProtagonist,
     importance: Math.min(3, Math.max(1, Math.round(proposed.importance))) as 1 | 2 | 3,
+    quote: quote.slice(0, 400),
   };
   return parsed;
 }
@@ -169,10 +197,17 @@ export function acceptFinding(f: z.infer<typeof CheckOutput>["contradictions"][n
 }
 
 /** The contradictions between a text and the facts true now, checked by code. Null if the check could not run. */
-export async function findContradictions(db: Db, storyId: string, state: StoryState, chapter: string, unit: string): Promise<Finding[] | null> {
-  const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit });
+export async function findContradictions(
+  db: Db,
+  storyId: string,
+  state: StoryState,
+  chapter: string,
+  unit: string,
+  signal?: AbortSignal,
+): Promise<Finding[] | null> {
+  const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
   if (!facts.length) return [];
-  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS }, checkPrompt, {
+  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, checkPrompt, {
     hero: state.settings!.protagonist.name,
     names: people(state),
     facts,
@@ -183,6 +218,24 @@ export async function findContradictions(db: Db, storyId: string, state: StorySt
 }
 
 const DUPLICATE = /already (recorded|checked)/;
+/** How long both memory steps for a chapter may take together; a stalled call is cancelled, not waited on. */
+const MEMORY_MS = 120_000;
+/**
+ * Paid memory calls a chapter may use, attempts included, whatever became of them; past it the chapter is given up
+ * and later chapters are remembered without it. Normally a chapter takes two.
+ */
+export const MEMORY_CALLS_PER_CHAPTER = 8;
+
+/** Whether a chapter has used its memory calls. Counted from model_call, so it holds across restarts and processes. */
+export async function givenUp(db: Db, storyId: string, number: number): Promise<boolean> {
+  const row = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("unit", "=", `story/${storyId}/memory/${number}`)
+    .where("prompt_id", "in", ["story.memory.check", "story.memory.record"])
+    .executeTakeFirstOrThrow();
+  return Number(row.n) >= MEMORY_CALLS_PER_CHAPTER;
+}
 
 /** Appends; work another process already committed is not an error, anything else is. */
 async function append(db: Db, storyId: string, ops: StoryOperationBody[]): Promise<boolean> {
@@ -215,6 +268,8 @@ async function claimed<T>(db: Db, storyId: string, number: number, work: (conn: 
 export interface Remembered {
   /** The chapter has been checked and recorded, by this call or an earlier one. */
   done: boolean;
+  /** Its memory calls reached their cap; nothing more will be spent on it. */
+  givenUp?: boolean;
   findings: Finding[];
   facts: Fact[];
 }
@@ -225,20 +280,23 @@ export interface Remembered {
  * and done says whether both steps are now in the log.
  */
 export async function remember(db: Db, storyId: string, number: number, chapter: string): Promise<Remembered> {
-  const result = await claimed(db, storyId, number, (conn) => rememberHeld(conn, storyId, number, chapter));
+  const result = await claimed(db, storyId, number, async (conn) => {
+    if (await givenUp(conn, storyId, number)) return { done: false, givenUp: true, findings: [], facts: [] };
+    return rememberHeld(conn, storyId, number, chapter, AbortSignal.timeout(MEMORY_MS));
+  });
   if (result) return result;
   const state = await loadStory(db, storyId);
   return { done: Boolean(state.findings[number]) && state.recorded.includes(number), findings: state.findings[number] ?? [], facts: [] };
 }
 
-async function rememberHeld(db: Db, storyId: string, number: number, chapter: string): Promise<Remembered> {
+async function rememberHeld(db: Db, storyId: string, number: number, chapter: string, signal: AbortSignal): Promise<Remembered> {
   const unit = `story/${storyId}/memory/${number}`;
   let state = await loadStory(db, storyId);
   const names = people(state);
   const hero = state.settings!.protagonist.name;
 
   if (!state.findings[number]) {
-    const found = await findContradictions(db, storyId, state, chapter, unit);
+    const found = await findContradictions(db, storyId, state, chapter, unit, signal);
     if (found === null) return { done: false, findings: [], facts: [] };
     await append(db, storyId, [{ kind: "finding.record", chapter: number, findings: found }]);
     state = await loadStory(db, storyId);
@@ -247,8 +305,8 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   if (state.recorded.includes(number)) return { done: true, findings, facts: [] };
 
   // The recorder sees only what the protagonist knows, so a hidden fact cannot come back as a known one.
-  const context = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: true, unit });
-  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS }, recordPrompt, {
+  const context = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: true, unit, signal });
+  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, recordPrompt, {
     hero,
     names,
     facts: context,

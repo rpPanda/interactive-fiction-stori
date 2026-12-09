@@ -8,7 +8,7 @@
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { EMBED_MAX_USD } from "./memory/embed";
-import { MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
+import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
@@ -206,27 +206,17 @@ export async function needsWriting(storyId: string): Promise<boolean> {
   return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId));
 }
 
-/** Failed memory calls a story may make in a day before its unremembered chapters are left for a person. */
-const MEMORY_FAILURES_PER_DAY = 6;
-
 /**
- * True when a chapter the reader has read, or the current one once written, is not yet checked and recorded, and
- * the story's memory calls have not failed too often today. Polling then retries it, at the polling interval.
+ * True when a chapter the reader has read, or the current one once written, is not yet checked and recorded and has
+ * calls left under its cap. Polling then retries it, at the polling interval.
  */
 async function needsRemembering(db: Db, state: StoryState, currentWritten: boolean, storyId: string): Promise<boolean> {
   const last = currentWritten ? state.chapter : state.chapter - 1;
-  let pending = false;
-  for (let n = 1; n <= last && !pending; n++) pending = !state.recorded.includes(n) || !state.findings[n];
-  if (!pending) return false;
-  const failures = await db
-    .selectFrom("model_call")
-    .select((eb) => eb.fn.countAll<string>().as("n"))
-    .where("stage", "=", "story-memory")
-    .where("unit", "like", `story/${storyId}/%`)
-    .where("error", "is not", null)
-    .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
-    .executeTakeFirstOrThrow();
-  return Number(failures.n) < MEMORY_FAILURES_PER_DAY;
+  for (let n = 1; n <= last; n++) {
+    if (state.recorded.includes(n) && state.findings[n]) continue;
+    if (!(await givenUp(db, storyId, n))) return true;
+  }
+  return false;
 }
 
 const MAX_RETRIES_PER_DAY = 3;

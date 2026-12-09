@@ -13,6 +13,9 @@ export type RecalledFact = Fact & { chapter: number; score: number };
 /** How a fact reads in a prompt. */
 export const factLine = (f: Fact) => (f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
 
+/** How a recalled fact reads to the writer: the fact, and the words of the chapter that established it. */
+export const evidenceLine = (f: RecalledFact) => `${factLine(f)} (chapter ${f.chapter}: “${f.quote}”)`;
+
 /** Embeds any current facts that have no embedding yet. */
 export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit: string, signal?: AbortSignal) {
   const have = new Set(

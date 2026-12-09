@@ -6,11 +6,11 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { factLine, recall } from "@/src/story/memory/recall";
+import { evidenceLine, factLine, recall } from "@/src/story/memory/recall";
 import { findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
-import { currentFacts, type Finding, type StoryState } from "@/src/story/state";
+import { currentFacts, type Fact, type Finding, type StoryState } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
@@ -71,7 +71,7 @@ export async function runStress(
     if (n > 1) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
     const state = await loadStory(db, storyId);
     const unit = `story/${storyId}/stress/${n}`;
-    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit })).map(factLine);
+    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit })).map(evidenceLine);
     const ctx: ChapterContext = {
       voice: { profile: voiceProfile(world), genreNotes: [MYSTERY.telling], tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
       characters: brief.present.map((name) => ({
@@ -130,6 +130,21 @@ const plantPrompt: PromptModule<{ fact: string }, z.infer<typeof PlantOutput>> =
   render: ({ fact }) => `<fact>\n${fact}\n</fact>\n\nWrite the contradicting sentence.`,
 };
 
+/** Content words (four letters or more) a text uses, lower-cased. */
+const contentWords = (text: string) => new Set(text.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+
+/**
+ * Whether a recorded fact says the same as the planted one: the same subject, and most of the shorter fact's content
+ * words in the other. Judged from the two ledger entries alone, not from the checker's answer.
+ */
+export function equivalent(a: Fact | undefined, b: Fact): boolean {
+  if (!a || a.subject !== b.subject) return false;
+  const [x, y] = [contentWords(a.text), contentWords(b.text)];
+  const shorter = x.size <= y.size ? x : y;
+  const longer = shorter === x ? y : x;
+  return shorter.size > 0 && [...shorter].filter((w) => longer.has(w)).length / shorter.size >= 0.5;
+}
+
 /** The story as it stood when a chapter was checked: only facts recorded before it, as they then were. */
 export function ledgerBefore(state: StoryState, chapter: number): StoryState {
   const facts = Object.fromEntries(
@@ -166,14 +181,14 @@ export async function plantAndCheck(db: Db, storyId: string, count: number): Pro
     // Checked as the host chapter was: against the ledger as it stood before it.
     const before = ledgerBefore(state, host.number);
     const findings = await findContradictions(db, storyId, before, paragraphs.join("\n\n"), unit);
-    // Found only if the checker quotes the planted sentence and cites the planted fact, or an earlier fact about the
-    // same subject: the ledger can hold one detail twice (a week's rent recorded in chapter 1 and again in chapter 2).
+    // Found only if the checker quotes the planted sentence and cites the planted fact, or an earlier fact that says the
+    // same: the ledger can hold one detail twice (a week's rent recorded in chapter 1 and again in chapter 2).
     const sentence = plant.output.sentence.trim();
     const hit = findings?.some(
       (f) =>
         f.quote.length >= 20 &&
         (sentence.includes(f.quote) || f.quote.includes(sentence)) &&
-        (f.factId === fact.id || before.facts[f.factId]?.subject === fact.subject),
+        (f.factId === fact.id || equivalent(before.facts[f.factId], fact)),
     );
     if (hit) found++;
     else misses.push(`${fact.id} ${factLine(fact)} :: ${plant.output.sentence}`);

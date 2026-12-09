@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { currentBudget, reserveFor } from "./budget";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
 
@@ -136,69 +137,78 @@ export async function callStructured<I, O>(
   if (ctx.maxInputTokens !== undefined && tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) > ctx.maxInputTokens) {
     return { ok: false, error: `request too long: over ${ctx.maxInputTokens} input tokens`, callId: "", attemptIds: [] };
   }
+  const budget = currentBudget();
+  const runId = ctx.runId ?? budget?.runId;
+  const requestBytes = Buffer.byteLength(request.system, "utf8") + Buffer.byteLength(request.prompt, "utf8");
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
 
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     if (ctx.signal?.aborted) break;
-    const started = performance.now();
-    let rawOutput: string | null = null;
-    let parsed: unknown;
-    let finishReason: string | null = null;
-    let usage: LanguageModelUsage | undefined;
-    let error: string | null = null;
-
+    // Every attempt is paid for, so each is admitted against the build's cap when there is one.
+    const release = budget ? await budget.admit(reserveFor(choice.model, requestBytes, ctx.maxOutputTokens)) : null;
     try {
-      const result = await generateText({
-        model: choice.languageModel,
-        system: request.system,
-        prompt: request.prompt,
-        output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
-        ...capped(choice, ctx.maxOutputTokens),
-        maxRetries: 0,
-        abortSignal: ctx.signal,
-        // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
-        telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
-      });
-      rawOutput = result.text;
-      finishReason = result.finishReason;
-      usage = result.usage;
-      if (finishReason === "length") error = "truncated: finish reason length";
-      else if (!rawOutput.trim()) error = "empty output";
-      else parsed = result.output;
-    } catch (e) {
-      if (NoObjectGeneratedError.isInstance(e)) {
-        rawOutput = e.text ?? null;
-        finishReason = e.finishReason ?? null;
-        usage = e.usage;
-        error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
-      } else {
-        error = e instanceof Error ? e.message : String(e);
-      }
-    }
+      const started = performance.now();
+      let rawOutput: string | null = null;
+      let parsed: unknown;
+      let finishReason: string | null = null;
+      let usage: LanguageModelUsage | undefined;
+      let error: string | null = null;
 
-    const { id, costUsd } = await recordCall(ctx.db, {
-      runId: ctx.runId,
-      stage: ctx.stage,
-      unit: ctx.unit,
-      promptId: prompt.id,
-      promptVersion: prompt.version,
-      choice,
-      request,
-      rawOutput,
-      parsed,
-      finishReason,
-      usage,
-      latencyMs: Math.round(performance.now() - started),
-      attempt: index + 1,
-      fallbackUsed,
-      error,
-    });
-    attemptIds.push(id);
-    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };
-    lastError = error;
-    lastCallId = id;
+      try {
+        const result = await generateText({
+          model: choice.languageModel,
+          system: request.system,
+          prompt: request.prompt,
+          output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
+          ...capped(choice, ctx.maxOutputTokens),
+          maxRetries: 0,
+          abortSignal: ctx.signal,
+          // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
+          telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
+        });
+        rawOutput = result.text;
+        finishReason = result.finishReason;
+        usage = result.usage;
+        if (finishReason === "length") error = "truncated: finish reason length";
+        else if (!rawOutput.trim()) error = "empty output";
+        else parsed = result.output;
+      } catch (e) {
+        if (NoObjectGeneratedError.isInstance(e)) {
+          rawOutput = e.text ?? null;
+          finishReason = e.finishReason ?? null;
+          usage = e.usage;
+          error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
+        } else {
+          error = e instanceof Error ? e.message : String(e);
+        }
+      }
+
+      const { id, costUsd } = await recordCall(ctx.db, {
+        runId,
+        stage: ctx.stage,
+        unit: ctx.unit,
+        promptId: prompt.id,
+        promptVersion: prompt.version,
+        choice,
+        request,
+        rawOutput,
+        parsed,
+        finishReason,
+        usage,
+        latencyMs: Math.round(performance.now() - started),
+        attempt: index + 1,
+        fallbackUsed,
+        error,
+      });
+      attemptIds.push(id);
+      if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };
+      lastError = error;
+      lastCallId = id;
+    } finally {
+      release?.();
+    }
   }
   return { ok: false, error: lastError, callId: lastCallId, attemptIds };
 }

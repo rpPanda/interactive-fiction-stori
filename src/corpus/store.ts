@@ -7,6 +7,11 @@ export interface IngestRequest {
   slug?: string;
   rightsBasis: "public_domain_us" | "uploader_confirmed";
   sourceUrl?: string;
+  /** How to read the file; plain text when absent. */
+  format?: "text" | "markdown";
+  /** What the person who brought the book in confirmed, used in place of what the file says. */
+  title?: string;
+  author?: string | null;
 }
 
 export type IngestOutcome =
@@ -25,8 +30,9 @@ export function slugify(title: string): string {
 /** Ingests a book file. The same file again is a no-op; a changed file under the same slug is refused until W4. */
 export async function ingestBook(db: Db, request: IngestRequest): Promise<IngestOutcome> {
   const fileSha256 = sha256(request.raw);
-  const parsed = parseBook(request.raw);
-  const slug = request.slug ?? slugify(parsed.meta.title ?? "untitled");
+  const parsed = parseBook(request.raw, request.format);
+  const title = request.title ?? parsed.meta.title;
+  const slug = request.slug ?? slugify(title ?? "untitled");
 
   const existing = await db.selectFrom("work").select(["id", "file_sha256"]).where("slug", "=", slug).executeTakeFirst();
   if (existing) {
@@ -46,8 +52,8 @@ export async function ingestBook(db: Db, request: IngestRequest): Promise<Ingest
       .values({
         id: workId,
         slug,
-        title: parsed.meta.title ?? slug,
-        author: parsed.meta.author,
+        title: title ?? slug,
+        author: request.author === undefined ? parsed.meta.author : request.author,
         source_url:
           request.sourceUrl ??
           (parsed.meta.sourceId ? `https://www.gutenberg.org/ebooks/${parsed.meta.sourceId}` : null),

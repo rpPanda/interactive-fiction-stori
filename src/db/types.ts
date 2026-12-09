@@ -48,6 +48,22 @@ export interface BuilderRun {
   world_id: string;
 }
 
+export interface BuildJob {
+  cap_usd: Generated<Numeric>;
+  created_at: Generated<Timestamp>;
+  error: string | null;
+  finished_at: Timestamp | null;
+  id: string;
+  lease_until: Timestamp | null;
+  progress: Generated<Json>;
+  report: Generated<Json>;
+  rights_answer: string;
+  stage: string | null;
+  status: string;
+  work_id: string;
+  world_id: string | null;
+}
+
 export interface Division {
   address: string;
   id: string;
@@ -345,6 +361,7 @@ export interface WorldSource {
 
 export interface DB {
   block: Block;
+  build_job: BuildJob;
   builder_run: BuilderRun;
   division: Division;
   entity: Entity;

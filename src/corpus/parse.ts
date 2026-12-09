@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { scanText } from "@/src/safety/scan";
+import { markdownLevels, markdownMeta, markdownPieces } from "./markdown";
 
 export type BlockKind = "paragraph" | "heading" | "caption" | "front_matter" | "back_matter";
 
@@ -30,7 +31,7 @@ export interface ParsedBlock {
 }
 
 export interface IngestReport {
-  container: "gutenberg" | "plain";
+  container: "gutenberg" | "plain" | "markdown";
   invisibleCharactersRemoved: number;
   replacementCharacters: number;
   headingSignatures: { signature: string; count: number; level: number | null }[];
@@ -308,12 +309,31 @@ function assignLevels(pieces: Piece[]): Map<string, number | null> {
   return levels;
 }
 
-export function parseBook(raw: string): ParsedBook {
+/** Pieces of a Markdown file: its headings carry their depth in place of a number, which only plain text counts. */
+function markdownBookPieces(body: string): Piece[] {
+  return markdownPieces(body).map((p) =>
+    p.kind === "heading"
+      ? { kind: "heading", text: p.text, heading: { signature: "#".repeat(p.depth), number: 0, title: matchHeading(p.text)?.title ?? null } }
+      : { kind: "paragraph", text: p.text },
+  );
+}
+
+function markdownBookLevels(pieces: Piece[]): Map<string, number | null> {
+  const depths = pieces.flatMap((p) => (p.heading ? [p.heading.signature.length] : []));
+  const levels = markdownLevels(depths);
+  return new Map([...levels].map(([depth, level]) => ["#".repeat(depth), level]));
+}
+
+/** A book file in. `markdown` reads # headings as divisions and takes the markup out of the text. */
+export function parseBook(raw: string, format: "text" | "markdown" = "text"): ParsedBook {
+  const markdown = format === "markdown";
   const { text, invisible } = clean(raw);
-  const { body, container, meta } = unwrapContainer(text);
-  const pieces = rawBlocks(body).flatMap(toPieces);
-  const contentsEntriesDropped = dropContentsLists(pieces);
-  const levels = assignLevels(pieces);
+  const { body, container, meta } = markdown
+    ? { body: text, container: "markdown" as const, meta: { ...markdownMeta(text), sourceId: null } }
+    : unwrapContainer(text);
+  const pieces = markdown ? markdownBookPieces(body) : rawBlocks(body).flatMap(toPieces);
+  const contentsEntriesDropped = markdown ? 0 : dropContentsLists(pieces);
+  const levels = markdown ? markdownBookLevels(pieces) : assignLevels(pieces);
 
   const isDivisionHeading = (p: Piece) =>
     p.kind === "heading" && p.heading !== undefined && levels.get(p.heading.signature) != null;

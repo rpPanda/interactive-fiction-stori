@@ -7,6 +7,7 @@ import { describeWork, DEFAULT_CAP_USD, estimateForWork, isRightsAnswer, jobForW
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { StartForm } from "../../book-forms";
+import { OpenOnWide } from "../../wide-details";
 import { Masthead } from "../../room";
 import { STEPS, usd } from "../../steps";
 import a from "../../author.module.css";
@@ -125,8 +126,7 @@ async function Check({ params, searchParams }: Props) {
               </figcaption>
             </figure>
           ) : null}
-          <details className={s.details} open>
-            <summary>Every chapter, with the heading we found in your file</summary>
+          <OpenOnWide className={s.details} summary="Every chapter, with the heading we found in your file">
             <ol className={a.chapters}>
               {chapters.map((c, i) => (
                 <li key={c.address}>
@@ -136,7 +136,7 @@ async function Check({ params, searchParams }: Props) {
                 </li>
               ))}
             </ol>
-          </details>
+          </OpenOnWide>
         </section>
 
         <section className={a.section} aria-labelledby="h-aside">

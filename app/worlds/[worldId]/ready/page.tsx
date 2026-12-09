@@ -147,7 +147,7 @@ async function Ready({ params, searchParams }: Props) {
         <p>Nothing has been confirmed as always true.{always.proposed ? ` ${always.proposed} proposed ${always.proposed === 1 ? "is" : "are"} waiting for you to confirm.` : ""}</p>
       ),
       change: (
-        <Link href={`${base}/material#invariants`} className={a.link}>
+        <Link href={`${base}/story#true`} className={a.link}>
           {always.proposed ? `${always.proposed} to confirm` : "See them"}
         </Link>
       ),

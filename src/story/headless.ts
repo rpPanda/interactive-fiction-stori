@@ -72,9 +72,9 @@ const noRoutes = (): Record<EndingKind, number> => ({ hopeful: 0, bittersweet: 0
 /**
  * Walks the plan's state graph, one visit per state, whatever the number of routes to it: reachability, dead ends, the
  * tones reached, route counts by tone and the hopeful routes per first action, with one brief per chapter and last action.
- * Gives up past MAX_STATES with a single problem.
+ * Gives up past MAX_STATES (or `maxStates`) with a single problem.
  */
-export function exploreStates(plan: StoryPlan, settings: Settings): Exploration {
+export function exploreStates(plan: StoryPlan, settings: Settings, maxStates = MAX_STATES): Exploration {
   const seen = new Map<string, Record<EndingKind, number>>();
   const briefKeys = new Set<string>();
   const out: Exploration = { states: 0, deadEnds: [], reachable: new Set(), tones: new Set(), routesByTone: noRoutes(), openings: {}, briefs: [], terminalWrongLength: [] };
@@ -89,7 +89,7 @@ export function exploreStates(plan: StoryPlan, settings: Settings): Exploration 
     const sig = stateSignature(state);
     const known = seen.get(sig);
     if (known) return known;
-    if (seen.size >= MAX_STATES) {
+    if (seen.size >= maxStates) {
       if (!tooBig) out.deadEnds.push(TOO_BRANCHED);
       tooBig = true;
       return noRoutes();

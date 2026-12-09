@@ -144,12 +144,23 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 export const proofFound = (plan: StoryPlan, clues: string[]) =>
   plan.clues.filter((c) => clues.includes(c.key) && c.pointsTo !== "false-suspect").length;
 
+const offeredIndexes = new WeakMap<StoryPlan, Map<number, Action[]>>();
+/** The actions the plan offers after a chapter, in plan order. */
+function offeredAfter(plan: StoryPlan, chapter: number): Action[] {
+  let index = offeredIndexes.get(plan);
+  if (!index) {
+    index = new Map();
+    for (const a of plan.actions) index.set(a.after, [...(index.get(a.after) ?? []), a]);
+    offeredIndexes.set(plan, index);
+  }
+  return index.get(chapter) ?? [];
+}
+
 /** Actions open after the current chapter: offered after it in the plan, with their requirements met. */
 export function legalActions(state: StoryState): Action[] {
   if (!state.plan || state.ending) return [];
-  return state.plan.actions.filter(
+  return offeredAfter(state.plan, state.chapter).filter(
     (a) =>
-      a.after === state.chapter &&
       a.requires.clues.every((c) => state.clues.includes(c)) &&
       a.requires.flags.every((f) => state.flags.includes(f)),
   );
@@ -214,16 +225,47 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   return { ...next, ending: action.after === lastChoice(plan) ? reckoning(plan, actionsTaken(next), clues).tone : null };
 }
 
+/** For each chapter, the flags and clues that can still make a difference from it on: what later actions require or set, and the truth-pointing clues later actions can find. */
+const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; clues: Set<string> }[]>();
+function needsFrom(plan: StoryPlan, chapter: number) {
+  let needs = needsByPlan.get(plan);
+  if (!needs) {
+    const proof = new Set(plan.clues.filter((c) => c.pointsTo !== "false-suspect").map((c) => c.key));
+    needs = Array.from({ length: plan.acts.length + 1 }, (_, c) => {
+      const later = plan.actions.filter((a) => a.after >= c);
+      return {
+        flags: new Set(later.flatMap((a) => [...a.requires.flags, ...a.effects.flags])),
+        clues: new Set([...later.flatMap((a) => [...a.requires.clues, ...a.effects.clues.filter((k) => proof.has(k))])]),
+      };
+    });
+    needsByPlan.set(plan, needs);
+  }
+  return needs[Math.min(chapter, needs.length - 1)];
+}
+
+const signatures = new WeakMap<StoryState, string>();
+
 /**
- * What decides how a story goes on from a state: the chapter, the clues found and flags set, and the costs paid up to
- * the point where more make no difference. Two states with the same signature have the same legal actions and the same
+ * What decides how a story goes on from a state: the chapter, the clues found and flags set that a later action can still
+ * read or add to, how many other truth-pointing clues are held (up to what proof needs), and the costs paid up to the
+ * point where more make no difference. Two states with the same signature have the same legal actions and the same
  * endings ahead, so walks over a long plan visit each signature once.
  */
 export function stateSignature(state: StoryState): string {
   const plan = state.plan!;
   if (state.ending) return `end:${state.ending}`;
-  const costs = Math.min(heavyCosts(plan), actionsTaken(state).filter((a) => a.effects.cost).length);
-  return `${state.chapter}|${[...state.clues].sort()}|${[...state.flags].sort()}|${costs}`;
+  const known = signatures.get(state);
+  if (known) return known;
+  const needs = needsFrom(plan, state.chapter);
+  let costs = 0;
+  for (const c of state.chosen) if (actionByKey(plan, c.action).effects.cost) costs++;
+  costs = Math.min(heavyCosts(plan), costs);
+  const clues = state.clues.filter((k) => needs.clues.has(k)).sort();
+  const settled = Math.min(plan.proofNeeded, proofFound(plan, state.clues.filter((k) => !needs.clues.has(k))));
+  const flags = state.flags.filter((f) => needs.flags.has(f)).sort();
+  const signature = `${state.chapter}|${clues}|${settled}|${flags}|${costs}`;
+  signatures.set(state, signature);
+  return signature;
 }
 
 const memos = new WeakMap<StoryPlan, { endings: Map<string, Set<EndingKind>>; routes: Map<string, number> }>();

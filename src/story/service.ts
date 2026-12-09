@@ -16,6 +16,7 @@ import { eligibleTitles, findTitle } from "./titles";
 import { askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
+import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
@@ -31,7 +32,7 @@ const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.
 
 /** Free titles kept ready per world. */
 export const POOL_TARGET = 3;
-const STAGES = ["story-plan", "story-chapter", "story-choices", "story-memory"];
+const STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory"];
 export const LIMITS = {
   /** Model spend on stories in the last 24 hours, in US dollars. */
   dailyUsd: Number(process.env.STORY_DAILY_USD ?? 5),
@@ -51,14 +52,16 @@ export const LIMITS = {
 const MEMORY_USD =
   MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
   5 * 2 * EMBED_MAX_USD;
+/** A chapter's one polish call at both caps, one attempt, on Terra. */
+const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
 const COST = {
-  /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million), and any preparation keepWriting has to redo. */
-  write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD + MEMORY_USD,
+  /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million) and a polish call each, and any preparation keepWriting has to redo. */
+  write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
-  /** A title's first chapter and the offer after it: two attempts at both caps on Terra, and the preparation. */
-  first: 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD,
+  /** A title's first chapter and the offer after it: two attempts at both caps on Terra, its polish call, and the preparation. */
+  first: 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };

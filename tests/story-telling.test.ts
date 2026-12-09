@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
@@ -11,6 +12,8 @@ import { appendStoryOperations, createStory, loadStory } from "@/src/story/store
 import { fallbackPick, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
 import { warns } from "@/src/story/plan";
 import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
+import { acceptRewrite, releasable } from "@/src/story/telling/polish";
+import { findStockPhrases } from "@/src/story/telling/stock-phrases";
 import { makeChoice, prepare } from "@/src/story/play";
 import { sql } from "kysely";
 import { storyView } from "@/src/story/view";
@@ -28,6 +31,31 @@ describe("who stories are for", () => {
     expect(voiceProfile({ ...world, rating: "teens" })).toContain(AUDIENCE.teens.models);
     expect(plannerPrompt.render({ world: { ...world, rating: "adults" }, settings: SETTINGS })).toContain(AUDIENCE.adults.models);
     expect(plannerPrompt.render({ world, settings: SETTINGS })).not.toContain("<audience>");
+  });
+});
+
+describe("stock phrases", () => {
+  it("finds none in the eight vetted stories, which the live writer wrote", () => {
+    const dirs = ["docs/stories-to-vet", "docs/stories-to-vet/novel-first"];
+    const files = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`));
+    expect(files).toHaveLength(8);
+    for (const f of files) expect(findStockPhrases(readFileSync(f, "utf8")), f).toEqual([]);
+  });
+
+  it("holds back the first flagged paragraph and all after it, and stores a clean chapter whole", () => {
+    const clean = "The cab stopped at the corner.";
+    const flagged = "A wave of relief washed over him.";
+    expect(releasable([clean, clean, flagged, clean])).toBe(2);
+    expect(releasable([flagged, clean])).toBe(0);
+    expect(releasable([clean, clean])).toBe(2);
+  });
+
+  it("accepts a rewrite only if it is clean, about as long, and keeps long speech word for word", () => {
+    const original = "“I never saw the note before tonight,” said Varley, and a wave of relief washed over him as he sat.";
+    expect(acceptRewrite(original, "“I never saw the note before tonight,” said Varley, and he sat down heavily.")).toBe(true);
+    expect(acceptRewrite(original, "“I never saw the note before tonight,” said Varley, and a wave of relief took him.")).toBe(false);
+    expect(acceptRewrite(original, "“I never saw that note until tonight,” said Varley, and he sat down heavily.")).toBe(false);
+    expect(acceptRewrite(original, "“I never saw the note before tonight,” said Varley.")).toBe(false);
   });
 });
 

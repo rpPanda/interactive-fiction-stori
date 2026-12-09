@@ -60,7 +60,8 @@ Rules:
 - Pick exactly the number of choices asked for, from the listed actions, each at most once. Keep the action keys exactly.
 - Keep a mix: at least one deed and one course when both are listed. Keep every action that names someone if you can, and one that names nobody.
 - label: the choice as a moment of the story, in a few plain words. A deed is what the protagonist does or says, in the present tense with their name: "Agnes keeps the letter to herself". A course is where the story goes, as a short imperative: "Follow Tench to the docks".
-- Never state or hint at a risk, a cost, a reward or what will follow, in any field: no "though", "at the risk of", "if you are wrong". Never imply who is guilty or innocent.
+- An action marked "names someone" is the protagonist naming or confronting that person as the one behind it. Its label must say so plainly, with the person ("Catherine tells Lady Lucas that Miss Pritchard wrote it", "Thomas accuses Mordaunt to his face"), never softened into something milder ("asks her to speak again", "questions him about the letter"): the reader must know what they are choosing.
+- Never state or hint at a risk, a cost, a reward or what will follow, in any field: no "though", "at the risk of", "if you are wrong". Never imply who is guilty or innocent beyond whom the protagonist names.
 - told: the choice once made, as one line of the story in past tense, using the protagonist's name.
 - title: two to five words for the chapter the choice leads to, in the book's manner. Give nothing away.
 
@@ -68,7 +69,7 @@ Reason briefly first, then give the choices.`;
 
 const choicesPrompt: PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> = {
   id: "story.choices",
-  version: 5,
+  version: 6,
   system: SYSTEM,
   schemaName: "choices",
   schema: ChoicesOutput,

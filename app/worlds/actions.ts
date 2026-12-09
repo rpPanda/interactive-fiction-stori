@@ -332,9 +332,9 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     if (bar >= 0 && intent === "alias.remove") form.set("alias", raw.slice(bar + 1));
     const db = viewerDb();
     // Edits that remove the form that made them return to the page they came from, which shows the edit with its Undo.
-    const back = (seq: number) => {
+    const back = (seq: number, fallback = "review") => {
       const path = String(form.get("back") ?? "");
-      const base = path.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(path) ? path : `/worlds/${worldId}/review`;
+      const base = path.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(path) ? path : `/worlds/${worldId}/${fallback}`;
       return { goTo: `${base}?edited=${seq}` };
     };
     if (intent === "review.reopen") {
@@ -377,8 +377,8 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       if (!offered) return { ok: false, error: "That look is no longer on offer; reload." };
       const result = await applyEdits(db, worldId, [{ kind: "look.set", look: offered.look, source: offered.source }], "builder:form");
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
-      // The chosen look's button goes, so the edit's line with Undo shows at the top of the Profile page.
-      return { goTo: `/worlds/${worldId}/profile?edited=${result.applied[0].seq}` };
+      // The chosen look's button goes, so the edit's line with Undo shows at the top of the page it came from (the Profile page unless it says).
+      return back(result.applied[0].seq, "profile");
     }
     if (DERIVED_EDITS.has(intent)) {
       // An invariant cites the paragraph that holds the quote given with it.

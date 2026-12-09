@@ -55,7 +55,7 @@ async function Entity({ params, searchParams }: Props) {
   const { columns, cells, byColumn } = await getEntityPresence(db, worldId, entityId);
   const names = namesPattern([entity.name, ...aliases.map((a) => a.alias)]);
   const kindParam = entity.kind === "character" ? "" : `kind=${entity.kind}&`;
-  const mapHref = (columnId: string) => `/worlds/${worldId}?${kindParam}cell=${entityId}.${columnId}#passages`;
+  const mapHref = (columnId: string) => `/worlds/${worldId}/map?${kindParam}cell=${entityId}.${columnId}#passages`;
   const unit = unitWord(columns.map((c) => c.label));
   const titled = columns.some((c) => c.title);
   const kindLabel = KINDS.find((k) => k.kind === entity.kind)?.label ?? entity.kind;
@@ -70,7 +70,7 @@ async function Entity({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={world} />
+      <Masthead world={world} current={entity.kind === "place" ? "places" : "people"} />
       {editingEnabled() ? <AskBar worldId={worldId} entity={{ id: entityId, name: entity.name }} /> : null}
       <main className={`${s.page} ${s.measure}`}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
@@ -134,7 +134,7 @@ async function Entity({ params, searchParams }: Props) {
         <dl className={s.facts}>
           <dt>Kind</dt>
           <dd>
-            <Link href={`/worlds/${worldId}${entity.kind === "character" ? "" : `?kind=${entity.kind}`}`} className={s.link}>
+            <Link href={`/worlds/${worldId}/map${entity.kind === "character" ? "" : `?kind=${entity.kind}`}`} className={s.link}>
               {kindLabel}
             </Link>
           </dd>

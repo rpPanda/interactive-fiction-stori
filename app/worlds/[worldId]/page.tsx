@@ -3,243 +3,254 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
-import { namesPattern } from "@/src/viewer/highlight";
-import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
-import { countPairs, getPairsMap } from "@/src/viewer/relationships";
+import { getFront, openQuestions, rightsSentence } from "@/src/viewer/author";
+import { looksFor } from "@/src/viewer/look";
+import { getWorldMap, INK_STEPS, KINDS, unitWord } from "@/src/viewer/map";
+import { getProfile, getWorld, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
-import { AskBar } from "../ask";
+import { VOICE_LABEL } from "@/src/world/describe";
+import { readiness } from "@/src/world/ready";
 import { ChartSkeleton, PresenceChart } from "../chart";
-import { Editable } from "../edit-form";
-import { Legend } from "../marks";
-import { Prose } from "../prose";
 import { Masthead } from "../room";
+import { SayItForm } from "../ready-forms";
+import a from "../author.module.css";
 import s from "../viewer.module.css";
 
-export const metadata: Metadata = { title: "World map" };
+export const metadata: Metadata = { title: "Your world" };
 
-type Props = {
-  params: Promise<{ worldId: string }>;
-  searchParams: Promise<{ kind?: string; cell?: string; once?: string }>;
-};
+type Props = { params: Promise<{ worldId: string }> };
 
-export default function WorldPage(props: Props) {
+export default function OverviewPage(props: Props) {
   return (
     <Suspense
       fallback={
         <>
           <Masthead />
-          <main className={s.page}>
+          <main className={a.page}>
             <ChartSkeleton />
           </main>
         </>
       }
     >
-      <World {...props} />
+      <Overview {...props} />
     </Suspense>
   );
 }
 
-async function World({ params, searchParams }: Props) {
+const MOST_NAMED = 12;
+const PLACES_SHOWN = 6;
+
+/** How the voice's four aspects read to someone who wrote the book. */
+const VOICE_WORDS: Record<keyof typeof VOICE_LABEL, string> = { pointOfView: "Who tells it", tense: "When it is told", rhythm: "Rhythm", diction: "Words" };
+
+/** What the kinds are called to someone who wrote the book. */
+const KIND_WORDS: Record<string, string> = { character: "people", place: "places", faction: "groups", item: "things" };
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const number = new Intl.NumberFormat("en-GB");
+
+async function Overview({ params }: Props) {
   await connection();
   const { worldId } = await params;
-  const query = await searchParams;
   if (!UUID.test(worldId)) notFound();
-  const pairs = query.kind === "pairs";
-  const kind: Kind = isKind(query.kind) ? query.kind : "character";
-  const kindLabel = pairs ? "Pairs" : KINDS.find((k) => k.kind === kind)!.label;
-  const [entityId, columnId] = (query.cell ?? "").split(".");
-  const selected = UUID.test(entityId ?? "") && UUID.test(columnId ?? "") ? { entityId, columnId } : undefined;
-  const showOnce = query.once === "1";
-
   const db = viewerDb();
-  const [map, pairMap, pairCount] = await Promise.all([
-    getWorldMap(db, worldId, kind),
-    pairs ? getPairsMap(db, worldId) : null,
-    countPairs(db, worldId),
+  const world = await getWorld(db, worldId);
+  if (!world) notFound();
+  const [map, front, entities, { voice }, open, looks, ready] = await Promise.all([
+    getWorldMap(db, worldId, "character"),
+    getFront(db, worldId),
+    listEntities(db, worldId),
+    getProfile(db, worldId),
+    openQuestions(db, worldId),
+    looksFor(db, worldId),
+    readiness(db, worldId),
   ]);
   if (!map) notFound();
-  const books = map.works.map((w) => w.title).join(", ");
-  const href = (next: { kind?: Kind | "pairs"; cell?: string | null; once?: boolean }) => {
-    const p = new URLSearchParams();
-    const k = next.kind ?? (pairs ? "pairs" : kind);
-    if (k !== "character") p.set("kind", k);
-    const cell = next.cell === undefined ? query.cell : next.cell;
-    if (cell) p.set("cell", cell);
-    if (next.once ?? showOnce) p.set("once", "1");
-    const qs = p.toString();
-    return `/worlds/${worldId}${qs ? `?${qs}` : ""}`;
-  };
-  const total = [...map.kindCounts.values()].reduce((a, b) => a + b, 0);
-  const statuses = [...new Set([...map.rows, ...(showOnce ? map.namedOnce : [])].flatMap((r) => r.status))].sort() as Status[];
-  const titled = map.columns.some((c) => c.title);
+  const editing = editingEnabled();
   const unit = unitWord(map.columns.map((c) => c.label));
+  const who = [...map.rows].sort((x, y) => y.mentions - x.mentions).slice(0, MOST_NAMED).map((r) => ({ ...r, status: [] }));
+  const places = entities.filter((e) => e.kind === "place").sort((x, y) => y.mention_count - x.mention_count);
+  const counts = KINDS.map((k) => ({ label: KIND_WORDS[k.kind], n: map.kindCounts.get(k.kind) ?? 0 })).filter((c) => c.n);
+  const words = front.reduce((n, w) => n + w.words, 0);
+  const brought = front[0]?.broughtIn;
+  const voiceLines = Object.keys(VOICE_WORDS).flatMap((aspect) => {
+    const line = voice[aspect];
+    return line?.text ? [{ aspect, text: line.text }] : [];
+  });
+  const base = `/worlds/${worldId}`;
 
   return (
     <>
-      <Masthead world={map.world} books={books} current="map" />
-      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
-      <main className={s.page}>
-        {total === 0 ? (
-          <section className={s.section}>
-            <h2 className={s.heading}>No entities yet</h2>
-            <p className={s.lede}>
-              The survey has not run for this world. Run <code>npm run survey -- --work {map.works[0]?.slug ?? "<work>"}</code> to build its
-              cast and places from the book.
+      <Masthead world={world} current="overview" note={ready.readyAt ? "Ready for a story" : "Not ready for a story yet"} />
+      <main className={a.page}>
+        <div className={a.top}>
+          <div className={a.intro}>
+            <h1 className={a.title}>{world.name}</h1>
+            <p className={a.meta}>
+              {[
+                front.map((w) => w.author).filter(Boolean).join(", "),
+                `${map.columns.length} ${unit}${map.columns.length === 1 ? "" : "s"}${words ? `, ${number.format(words)} words` : ""}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
-          </section>
-        ) : (
-          <>
-            <div className={s.toolbar}>
-              <nav className={s.tabs} aria-label="Kinds">
-                {KINDS.map((k) => (
-                  <Link key={k.kind} href={href({ kind: k.kind, cell: null, once: false })} aria-current={!pairs && k.kind === kind ? "page" : undefined}>
-                    {k.label}
-                    <span>{map.kindCounts.get(k.kind) ?? 0}</span>
-                  </Link>
-                ))}
-                <Link href={href({ kind: "pairs", cell: null, once: false })} aria-current={pairs ? "page" : undefined}>
-                  Pairs
-                  <span>{pairCount}</span>
+            <p className={a.lede}>
+              This is what we found in your book. Look through it the way a reader would meet it: if someone is missing, misnamed or described wrongly, put
+              it right here. No story is told in it until you mark it ready.
+            </p>
+            {brought ? <p className={a.meta}>Your book was brought in on {dateFormat.format(brought)}. It isn’t shown to readers or other authors.</p> : null}
+          </div>
+
+          <section className={a.ready} aria-labelledby="ready">
+            <h2 id="ready" className={s.heading}>
+              {ready.readyAt ? "Ready for a story" : "Before a story can be told in it"}
+            </h2>
+            <ol>
+              <li>
+                <Link href={`${base}/review`}>
+                  <i className={a.state} />
+                  <b>Answer the questions that shape stories</b>
+                  <span className={a.n}>{open || "None"}</span>
+                  <small>Where a second reading wasn’t sure. Optional: until you answer, stories leave those readings out.</small>
                 </Link>
-              </nav>
-              <Legend statuses={pairs ? [] : statuses} unit={unit} counting={pairs ? "Interactions" : undefined} />
+              </li>
+              <li>
+                <Link href={`${base}/ready#the-page`}>
+                  <i className={a.state} data-done={looks.current ? "" : undefined} />
+                  <b>Choose the page stories are read on</b>
+                  <span />
+                  <small>{looks.current ? `${looks.current.look.name}.` : "Looks drafted from how your book sounds."}</small>
+                </Link>
+              </li>
+              <li>
+                <Link href={`${base}/ready#rating`}>
+                  <i className={a.state} data-done={ready.rating ? "" : undefined} />
+                  <b>Choose a rating</b>
+                  <span />
+                  {ready.rating ? <small>Chosen.</small> : null}
+                </Link>
+              </li>
+              <li>
+                <Link href={`${base}/ready`}>
+                  <i className={a.state} data-done={front.length ? "" : undefined} />
+                  <b>Rights confirmed</b>
+                  <span />
+                  {front[0] ? <small>{rightsSentence(front[0].rightsBasis)}</small> : null}
+                </Link>
+              </li>
+            </ol>
+            <div className={a.readyGo}>
+              <Link href={`${base}/ready`} className={a.button}>
+                Go to Ready for a story
+              </Link>
             </div>
-            {titled ? (
-              <div className={s.keyTop}>
-                <Key columns={map.columns} unit={unit} />
-              </div>
-            ) : (
-              <p className={s.meta}>
-                {map.columns.length} {unit}s, numbered across the top.
-              </p>
-            )}
-            {pairMap ? (
-              pairMap.rows.length ? (
-                <PresenceChart
-                  worldId={worldId}
-                  kindLabel="Pairs"
-                  columns={pairMap.columns}
-                  rows={pairMap.rows}
-                  namedOnce={[]}
-                  showOnce={false}
-                  rowHref={(key) => `/worlds/${worldId}/pairs/${key.replace(".", "/")}`}
-                  cellHref={(key, c) => `/worlds/${worldId}/pairs/${key.replace(".", "/")}#part-${c}`}
-                  onceHref=""
-                  counts={["interaction", "interactions"]}
-                />
-              ) : (
-                <p className={s.lede}>
-                  No relationships yet. Run <code>npm run relationships -- --world {worldId}</code> to find them in the book.
-                </p>
-              )
-            ) : map.rows.length + map.namedOnce.length === 0 ? (
-              <p className={s.lede}>No {kindLabel.toLowerCase()} in this world.</p>
-            ) : (
+          </section>
+        </div>
+
+        <section className={a.chartFrame} aria-labelledby="who">
+          <div className={a.sectionHead}>
+            <h2 id="who" className={s.heading}>
+              Who’s in it, and where
+            </h2>
+            <p className={a.meta}>
+              {counts.map((c) => `${c.n} ${c.label}`).join(", ")}.{who.length ? ` The ${who.length} named most, in order.` : ""}
+            </p>
+          </div>
+          {who.length ? (
+            <>
               <PresenceChart
                 worldId={worldId}
-                kindLabel={kindLabel}
+                kindLabel="The people named most"
                 columns={map.columns}
-                rows={map.rows}
-                namedOnce={map.namedOnce}
-                showOnce={showOnce}
-                selected={selected}
-                cellHref={(e, c) => `${href({ cell: `${e}.${c}` })}#passages`}
-                onceHref={href({ once: !showOnce })}
+                rows={who}
+                namedOnce={[]}
+                showOnce={false}
+                cellHref={(e, c) => `${base}/map?cell=${e}.${c}#passages`}
+                onceHref=""
               />
+              <div className={a.chartFoot}>
+                <div className={s.legend}>
+                  <span>Times named in a {unit}:</span>
+                  {INK_STEPS.map((step) => (
+                    <span key={step.step}>
+                      <i className={s.swatch} data-step={step.step} aria-hidden="true" />
+                      {step.label}
+                    </span>
+                  ))}
+                </div>
+                <Link href={`${base}/map`} className={a.link}>
+                  All {map.kindCounts.get("character") ?? 0} people
+                </Link>
+              </div>
+            </>
+          ) : (
+            <p className={a.lede}>No people were found in this world yet.</p>
+          )}
+        </section>
+
+        <div className={a.two}>
+          <section className={a.section} aria-labelledby="places">
+            <div className={a.sectionHead}>
+              <h2 id="places" className={s.heading}>
+                Places
+              </h2>
+              {places.length > PLACES_SHOWN ? (
+                <Link href={`${base}/map?kind=place`} className={a.link}>
+                  All {places.length}
+                </Link>
+              ) : null}
+            </div>
+            {places.length ? (
+              <ul className={a.places}>
+                {places.slice(0, PLACES_SHOWN).map((p) => (
+                  <li key={p.id}>
+                    <b>
+                      <Link href={`${base}/entities/${p.id}`}>{p.name}</Link>
+                    </b>
+                    <em>{p.mention_count}</em>
+                    {p.description ? <span>{p.description}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={a.meta}>No places were found in this world yet.</p>
             )}
-            {editingEnabled() && !pairs ? (
-              <Editable
-                key={kind}
-                fields={{ worldId, kind }}
-                intent="add"
-                label={`Add to ${kindLabel.toLowerCase()}…`}
-                save="Add"
-                className={s.ledgerEdit}
-                view={<p className={s.meta}>Missing someone or something? Add it; its mentions are found from its names.</p>}
-              >
-                <label className={s.field}>
-                  <span>Name, as the book prints it</span>
-                  <input name="name" required maxLength={120} className={s.input} autoComplete="off" />
-                </label>
-                <label className={s.field}>
-                  <span>Other names, separated by commas</span>
-                  <input name="aliases" className={s.input} autoComplete="off" />
-                </label>
-                <label className={s.field}>
-                  <span>Description, one line</span>
-                  <input name="description" maxLength={200} className={s.input} autoComplete="off" />
-                </label>
-              </Editable>
-            ) : null}
-            {titled ? (
-              <details className={`${s.details} ${s.keyBelow}`}>
-                <summary>
-                  Titles of the {map.columns.length} {unit}s
-                </summary>
-                <Key columns={map.columns} unit={unit} />
-              </details>
-            ) : null}
-            {selected ? (
-              <Suspense fallback={<p className={s.meta}>Finding the passages…</p>}>
-                <CellPassages worldId={worldId} entityId={selected.entityId} columnId={selected.columnId} unit={unit} closeHref={href({ cell: null })} />
-              </Suspense>
-            ) : null}
-          </>
-        )}
+          </section>
+          <section className={a.section} aria-labelledby="sounds">
+            <div className={a.sectionHead}>
+              <h2 id="sounds" className={s.heading}>
+                How it sounds
+              </h2>
+              <Link href={`${base}/profile`} className={a.link}>
+                {editing ? "Change" : "See where it comes from"}
+              </Link>
+            </div>
+            <p className={a.meta}>Every story set here is written to sound like this.</p>
+            {voiceLines.length ? (
+              <dl className={a.voice}>
+                {voiceLines.map((l) => (
+                  <div key={l.aspect}>
+                    <dt>{VOICE_WORDS[l.aspect as keyof typeof VOICE_WORDS]}</dt>
+                    <dd>{l.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className={a.meta}>Its voice has not been written down yet.</p>
+            )}
+          </section>
+        </div>
+
+        {editing ? (
+          <section className={a.section} aria-labelledby="own">
+            <h2 id="own" className={s.heading}>
+              Something we got wrong?
+            </h2>
+            <SayItForm worldId={worldId} />
+            <p className={a.hint}>We turn it into changes and show them to you under Proposals. Nothing changes until you say yes.</p>
+          </section>
+        ) : null}
       </main>
     </>
-  );
-}
-
-function Key({ columns, unit }: { columns: WorldMap["columns"]; unit: string }) {
-  return (
-    <ol className={s.key} aria-label={`The ${columns.length} ${unit}s`}>
-      {columns.map((c) => (
-        <li key={c.id}>
-          <b>{c.index}</b>
-          {c.title ?? c.label}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-async function CellPassages({ worldId, entityId, columnId, unit, closeHref }: { worldId: string; entityId: string; columnId: string; unit: string; closeHref: string }) {
-  const found = await getCellPassages(viewerDb(), worldId, entityId, columnId);
-  if (!found) return null;
-  const { entity, forms, column, passages } = found;
-  const names = namesPattern(forms);
-  const mentions = passages.reduce((n, p) => n + p.count, 0);
-  return (
-    <section id="passages" className={s.panel} aria-labelledby="passages-heading">
-      <div className={s.panelHead}>
-        <div>
-          <h2 id="passages-heading" className={s.heading}>
-            <Link href={`/worlds/${worldId}/entities/${entity.id}`}>{entity.name}</Link> in {column.label}
-          </h2>
-          <p className={s.meta}>
-            {mentions} {mentions === 1 ? "mention" : "mentions"} in {passages.length} {passages.length === 1 ? "passage" : "passages"}
-          </p>
-        </div>
-        <Link href={closeHref} scroll={false} className={s.link}>
-          Close passages
-        </Link>
-      </div>
-      <ol className={s.passages}>
-        {passages.map((p) => (
-          <li key={p.id} className={s.passage}>
-            <blockquote>
-              <Prose text={p.text} names={names} />
-            </blockquote>
-            {p.address ? (
-              <Link href={passageHref(p.address, { worldId, entityId })} className={s.link}>
-                {passageLabel(p.address, unit, true)}
-              </Link>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }

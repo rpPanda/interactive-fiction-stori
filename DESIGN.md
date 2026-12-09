@@ -234,6 +234,9 @@ Printed blanks: transparent, no box, a 2px ink bottom rule, semibold text, place
 ### Navigation (masthead)
 A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line.
 
+### Author screens (the builder room)
+Overview and Ready for a story (`app/worlds/author.module.css`) are on the proof sheet, built from the same ink and rules as the rest of the room; the mockups in `docs/journeys/author/` are the reference. The world's nav reads Overview, Questions, People, Places, The story, Ready for a story, History; it wraps on phones so the last item is never hidden. Done is an inked square, to do an open one; the sign-off sheet is ruled rows, and a required line still to do carries a 2px ink rule above it. A look is shown as a real page set in its own paper, inks and typefaces (smaller than readers see it); choices are printed options, the chosen one inked in. Quality and Report live behind a Workings page, reached from the developer pages, not the author's nav.
+
 ### Cast list and back cover
 The back cover is one flat field in the genre colour at cover size, holding the question in Extra Bold, the stakes, a blurb, the cast and a ruled facts list. The cast list is rows with a bold name and an ink-2 part, divided by hairlines; the reader's own entry is set off by a 2px ink rule and filled in with printed blanks.
 

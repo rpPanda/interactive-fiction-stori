@@ -1,5 +1,8 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import { openQuestions } from "@/src/viewer/author";
+import { viewerDb } from "@/src/viewer/queries";
 import s from "./viewer.module.css";
 
 /** The imprint's stacked "1/1" mark, drawn as in brand/. */
@@ -18,25 +21,39 @@ export function Room({ children }: { children: ReactNode }) {
 type Props = {
   world?: { id: string; name: string };
   books?: string;
+  /** A short line about where the world stands, beside its name. */
+  note?: string;
   current?: Tab;
+  /** The world's name is this page's own heading, in the masthead. */
+  heading?: boolean;
 };
 
-type Tab = "map" | "timeline" | "material" | "profile" | "review" | "proposals" | "history" | "quality" | "report";
+type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "history";
+/** Pages for the people who run Edition of One; reached through Workings, not the author's nav. */
+type WorkingsTab = "material" | "profile" | "proposals" | "quality" | "report" | "workings";
+type Tab = AuthorTab | WorkingsTab;
 
-const TABS: [Tab, string, string][] = [
-  ["map", "Map", ""],
-  ["timeline", "Timeline", "/timeline"],
-  ["material", "Material", "/material"],
-  ["profile", "Profile", "/profile"],
-  ["review", "Review", "/review"],
-  ["proposals", "Proposals", "/proposals"],
+// Until the Questions, People, Places and The story pages are built, each leads to the page that holds its material today.
+const TABS: [AuthorTab, string, string][] = [
+  ["overview", "Overview", ""],
+  ["questions", "Questions", "/review"],
+  ["people", "People", "/map"],
+  ["places", "Places", "/map?kind=place"],
+  ["story", "The story", "/timeline"],
+  ["ready", "Ready for a story", "/ready"],
   ["history", "History", "/history"],
-  ["quality", "Quality", "/quality"],
-  ["report", "Report", "/report"],
 ];
 
-/** On a world's map the world's name is the page heading; elsewhere it links back to the map. */
-export function Masthead({ world, books, current }: Props) {
+const WORKINGS_TABS = new Set<Tab>(["material", "profile", "proposals", "quality", "report", "workings"]);
+
+async function QuestionCount({ worldId }: { worldId: string }) {
+  await connection();
+  const open = await openQuestions(viewerDb(), worldId);
+  return open ? <span>{open}</span> : null;
+}
+
+/** On a page that is the world's own, the world's name is the heading; elsewhere it links back to the overview. */
+export function Masthead({ world, books, note, current, heading }: Props) {
   return (
     <header className={s.masthead}>
       <Link href="/worlds" className={s.house}>
@@ -45,16 +62,19 @@ export function Masthead({ world, books, current }: Props) {
       </Link>
       {world ? (
         <div className={s.where}>
-          {current === "map" ? (
+          {heading ? (
             <h1>
               <strong>{world.name}</strong>
             </h1>
+          ) : current === "overview" ? (
+            <strong>{world.name}</strong>
           ) : (
             <strong>
               <Link href={`/worlds/${world.id}`}>{world.name}</Link>
             </strong>
           )}
           {books && books !== world.name ? <span>{books}</span> : null}
+          {note ? <span>{note}</span> : null}
         </div>
       ) : null}
       {world ? (
@@ -62,8 +82,18 @@ export function Masthead({ world, books, current }: Props) {
           {TABS.map(([key, label, path]) => (
             <Link key={key} href={`/worlds/${world.id}${path}`} aria-current={current === key ? "page" : undefined}>
               {label}
+              {key === "questions" ? (
+                <Suspense fallback={null}>
+                  <QuestionCount worldId={world.id} />
+                </Suspense>
+              ) : null}
             </Link>
           ))}
+          {current && WORKINGS_TABS.has(current) ? (
+            <Link href={`/worlds/${world.id}/workings`} className={s.quiet} aria-current={current === "workings" ? "page" : undefined}>
+              Workings
+            </Link>
+          ) : null}
         </nav>
       ) : null}
     </header>

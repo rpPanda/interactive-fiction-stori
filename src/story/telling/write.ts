@@ -6,6 +6,9 @@
 //
 // Paragraphs once stored are never taken back: the reader may have seen them. A write that is cut off (a failed
 // attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
+//
+// Paragraphs with a stock phrase are held back, with all that follow, until the stream ends; then they are polished
+// (polish.ts) and stored with the rest. The paragraphs of a resumed attempt's prefix are never checked.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { namedChoice } from "@/src/llm/providers";
@@ -15,6 +18,7 @@ import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
 import { chapterContext, voicePassageAddresses } from "./context";
+import { polishChapter, releasable } from "./polish";
 import { writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
 import { typeset } from "./typeset";
@@ -194,22 +198,27 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         attempt,
         signal: abort.signal,
         onText: async (text) => {
-          const fresh = wholeParagraphs(text, false);
+          const whole = wholeParagraphs(text, false);
+          const fresh = whole.slice(0, releasable(whole));
           if (fresh.length === seen.length || !held) return;
           seen = fresh;
-          await write({ paragraphs: [...prefix, ...fresh] });
+          await write({ paragraphs: [...prefix, ...seen] });
         },
       }).finally(() => clearTimeout(deadline));
-      // Whatever whole paragraphs came, even from a failed attempt, are kept, and the next attempt continues after them.
-      const fresh = result.error ? seen : wholeParagraphs(result.text, true);
-      written = [...prefix, ...(fresh.length >= seen.length ? fresh : seen)];
       if (!held) return;
-      if (!result.error) {
-        await write({ paragraphs: written, complete: true });
-        return;
+      if (result.error) {
+        // Whatever was stored, even in a failed attempt, is kept, and the next attempt continues after it.
+        written = [...prefix, ...seen];
+        error = result.error;
+        if (!(await write({ paragraphs: written }))) return;
+        continue;
       }
-      error = result.error;
-      if (!(await write({ paragraphs: written }))) return;
+      const finished = wholeParagraphs(result.text, true);
+      const drafted = [...prefix, ...seen, ...finished.slice(seen.length)];
+      written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, prefix.length + seen.length, abort.signal);
+      if (!held) return;
+      await write({ paragraphs: written, complete: true });
+      return;
     }
     if (held) await write({ error });
   } finally {

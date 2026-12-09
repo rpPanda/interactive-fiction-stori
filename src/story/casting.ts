@@ -94,7 +94,7 @@ export function ageOf(ageText: string | null | undefined): Age {
 
 const HEDGE = /\b(nearly|almost|believed|thought|supposed|reported|rumou?red|whether|feigned|faked|falsely|apparently)\b/i;
 const DEAD_WORDS = /\b(dead|died|killed|deceased|murdered|the late)\b|['’]s (late|deceased)\b/i;
-/** "The late Mr. Darcy's steward" is a living man; the dead one is Mr. Darcy. */
+/** "The late Mr. Hale's steward" is a living man; the dead one is Mr. Hale. */
 const LATE_OWNER = /\bthe late [^;,]*?['’]s\b/gi;
 
 /** Whether a line of a sheet or description says its subject is dead: died, killed, deceased, the late. Clauses that hedge ("believed dead", "nearly killed") do not count. */

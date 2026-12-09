@@ -106,7 +106,7 @@ export const Signature = z.object({
  * - alternating: by turns through two people, the protagonist and a second viewpoint from the cast, chapter by chapter,
  *   the protagonist first.
  * - narrator: told in the first person by a narrator from the cast who is there in every chapter and watches the
- *   protagonist act ("Told by Dr. Watson").
+ *   protagonist act ("Told by Dr. Hale").
  * - time-jumps: close on the protagonist, each chapter at its own time, with the years between named by `span`.
  * The writer, the director and the choices follow the plan, not the reverse.
  */

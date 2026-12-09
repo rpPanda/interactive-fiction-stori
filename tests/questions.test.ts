@@ -86,7 +86,7 @@ describe("who a question shapes stories for", () => {
     expect(shapesStories([], false, main)).toBe(false);
   });
 
-  it("groups by the pair, the most-named first, and leaves the rest to wait without holding anything up", () => {
+  it("groups by the pair, the one with most to answer first, and leaves the rest to wait without holding anything up", () => {
     const [annBen, annCy, cyOnly] = [q([person(ann, 90), person(ben, 40)], true), q([person(ann, 90), person(cy, 5)], true), q([person(cy, 5)], false)];
     const { shape, wait } = groupQuestions([annCy, annBen, annBen, cyOnly]);
     expect(shape.map((g) => [g.label, g.questions.length])).toEqual([

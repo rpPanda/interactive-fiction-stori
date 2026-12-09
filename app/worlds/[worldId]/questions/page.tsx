@@ -18,7 +18,7 @@ import q from "./questions.module.css";
 
 export const metadata: Metadata = { title: "Questions" };
 
-type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ show?: string; group?: string; all?: string }> };
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ show?: string; group?: string; all?: string; groups?: string }> };
 
 export default function QuestionsPage(props: Props) {
   return (
@@ -37,6 +37,7 @@ export default function QuestionsPage(props: Props) {
 
 const IN_GROUP = 8;
 const WAITING = 12;
+const GROUPS_LISTED = 8;
 
 const number = new Intl.NumberFormat("en-GB");
 const mentions = (x: Question) => Math.min(...x.people.slice(0, 2).map((p) => p.mentions), Number.MAX_SAFE_INTEGER);
@@ -65,6 +66,7 @@ async function Questions({ params, searchParams }: Props) {
   const strip = group && group.people.length === 2 ? await pairStrip(db, worldId, group.people[0].id, group.people[1].id, group.questions) : null;
   const working = requests.some((r) => r.state === "working");
   const hasFeelings = inView.some((x) => x.kind === "feeling");
+  const listed = query.groups === "all" ? shape : shape.slice(0, GROUPS_LISTED).concat(group && !shape.slice(0, GROUPS_LISTED).includes(group) ? [group] : []);
   const options = shape.map((g) => ({ href: `${base}?group=${g.key}`, label: `${g.label} · ${g.questions.length}` }));
 
   return (
@@ -104,11 +106,16 @@ async function Questions({ params, searchParams }: Props) {
             {view === "shape" ? (
               <aside className={q.groups} aria-label="Questions by who they are about">
                 <h2>About the people readers meet most</h2>
-                {shape.map((g) => (
-                  <Link key={g.key} href={`${base}?group=${g.key}`} aria-current={g.key === group?.key ? "true" : undefined}>
+                {listed.map((g) => (
+                  <Link key={g.key} href={`${base}?group=${g.key}${query.groups === "all" ? "&groups=all" : ""}`} aria-current={g.key === group?.key ? "true" : undefined}>
                     {g.label} <span>{g.questions.length}</span>
                   </Link>
                 ))}
+                {shape.length > listed.length ? (
+                  <Link href={`${base}?group=${group?.key ?? ""}&groups=all`} className={q.moreGroups}>
+                    All {shape.length} groups
+                  </Link>
+                ) : null}
                 {wait.length ? (
                   <p className={a.meta}>
                     The rest, {number.format(wait.length)}, are about people readers rarely meet. They can wait; your world opens without them.{" "}

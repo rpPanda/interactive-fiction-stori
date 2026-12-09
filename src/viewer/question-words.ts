@@ -352,7 +352,7 @@ export interface Group<Q> {
 }
 
 /**
- * Questions that shape stories, grouped by the pair or person they are about, the most-named first; and the rest, which can
+ * Questions that shape stories, grouped by the pair or person they are about, those with most to answer first (the most-named people breaking a tie); and the rest, which can
  * wait. Within a group the order given is kept.
  */
 export function groupQuestions<Q extends Pick<Question, "people" | "shape">>(questions: Q[]): { shape: Group<Q>[]; wait: Q[] } {
@@ -365,7 +365,7 @@ export function groupQuestions<Q extends Pick<Question, "people" | "shape">>(que
     groups.set(key, group);
   }
   return {
-    shape: [...groups.values()].sort((a, b) => b.weight - a.weight || b.questions.length - a.questions.length || a.key.localeCompare(b.key)),
+    shape: [...groups.values()].sort((a, b) => b.questions.length - a.questions.length || b.weight - a.weight || a.key.localeCompare(b.key)),
     wait: questions.filter((x) => !x.shape),
   };
 }

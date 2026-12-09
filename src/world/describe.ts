@@ -56,6 +56,7 @@ export const SHEET_LABEL: Record<string, string> = {
   standings: "Where they stand with others",
   feel: "How it feels",
   contents: "What is there",
+  connections: "What it lies in and leads to",
 };
 
 export const VOICE_LABEL: Record<(typeof VOICE_ASPECTS)[number], string> = {

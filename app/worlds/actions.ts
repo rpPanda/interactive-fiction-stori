@@ -23,7 +23,7 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
-import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { apply, interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { looksFor } from "@/src/viewer/look";
@@ -186,6 +186,7 @@ const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: 
   "fact.remove": { part: "fact", key: "factId" },
   "event.remove": { part: "event", key: "eventId" },
   "event.after": { part: "event", key: "eventId" },
+  "event.undepend": { part: "event", key: "eventId" },
   "knowledge.remove": { part: "knowledge", key: "knowledgeId" },
 };
 
@@ -198,6 +199,7 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
     case "fact.remove":
       return { kind: "fact.remove", factId: recordId };
   }
+  if (intent === "event.undepend") return { kind: "event.depend", eventId: recordId, on: [] };
   if (intent === "event.after") {
     // Where an event told after the fact belongs in the story: after another event, or before the book begins.
     const event = state.events[recordId];
@@ -484,8 +486,24 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       (body.kind === "world.rule.set" || body.kind === "world.rule.remove") && form.get("ruleId")
         ? (now: WorldState) => (snapshotToken(now.rules[body.ruleId] ?? null) === form.get("token") ? null : "This rule changed or was removed since the page was opened; reload.")
         : undefined;
+    // A disguise must not put its wearer in two places, or two marriages, at once: checked under the lock.
+    const personaGuard =
+      body.kind === "entity.persona" && body.wearerId
+        ? (now: WorldState) => {
+            const worn = apply(now, { id: "check", seq: now.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
+            const clash = Object.values(worn.facts).find(
+              (f) => {
+                if (f.says || f.status !== "accepted" || ![f.subjectId, f.objectId].some((x) => resolveEntity(worn, x) === resolveEntity(worn, body.personaId))) return false;
+                const settled = settleRivals(worn, f, partOrder);
+                return settled.ends.length > 0 || settled.until !== f.until;
+              },
+            );
+            return clash ? "The wearer would then hold two values of a link they can hold only one of; end one of the facts first." : null;
+          }
+        : undefined;
+    const partOrder = new Map((await loadColumns(db, worldId)).columns.map((c, i) => [c.address, i]));
     const result = await db.transaction().execute(async (trx) => {
-      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form", null, ruleGuard);
+      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form", null, ruleGuard ?? personaGuard);
       if (body.kind === "undo" && applied.applied.length) await syncReviewed(trx, worldId, applied.state);
       return applied;
     });

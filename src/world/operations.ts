@@ -174,7 +174,7 @@ export type RuleSnapshot = z.infer<typeof RuleSnapshot>;
 /** What a sheet says about an entity, field by field. Characters need age and status, for casting rules downstream. */
 export const SHEET_FIELDS = {
   character: ["summary", "age", "status", "traits", "wants", "fears", "secrets", "speech", "standings"],
-  place: ["summary", "feel", "contents"],
+  place: ["summary", "feel", "contents", "connections"],
   faction: ["summary"],
   item: ["summary"],
 } as const satisfies Record<(typeof ENTITY_KINDS)[number], readonly string[]>;

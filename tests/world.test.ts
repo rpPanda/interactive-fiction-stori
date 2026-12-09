@@ -445,6 +445,30 @@ describe("derived material", () => {
     expect(() => apply(bOnA, { ...at(10), body: { kind: "undo", seq: 8, changes: diffStates(aOnB, cleared) } })).toThrow(/loop/);
   });
 
+  it("removes an event with its dependencies both ways, and an undo brings them back", () => {
+    const [x, y, z] = [randomUUID(), randomUUID(), randomUUID()];
+    let st = [x, y, z].reduce(
+      (acc, eventId) => apply(acc, { ...at(acc.seq + 1), body: { kind: "event.add", eventId, at: "w/1", summary: eventId.slice(0, 4), participants: [ann], placeId: null, told: "now", after: null, placed: false, passages: [], quote: "" } }),
+      base,
+    );
+    st = apply(st, { ...at(st.seq + 1), body: { kind: "event.depend", eventId: z, on: [x, y] } });
+    st = apply(st, { ...at(st.seq + 1), body: { kind: "event.depend", eventId: y, on: [x] } });
+    const before = st;
+    const removed = apply(st, { ...at(st.seq + 1), body: { kind: "event.remove", eventId: x } });
+    expect(removed.dependencies).toEqual({ [z]: [y] });
+    const undone = apply(removed, { ...at(removed.seq + 1), body: { kind: "undo", seq: removed.seq, changes: diffStates(before, removed) } });
+    expect(undone.dependencies).toEqual(before.dependencies);
+  });
+
+  it("keeps a disguise through a merge of the persona, and refuses a merge that makes someone wear themselves", () => {
+    const twin = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: twin, entityKind: "character", name: "the Masked Stranger", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    const merged = apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: twin } });
+    expect(resolveForFacts(merged, twin)).toBe(ben);
+    expect(() => apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: ben } })).toThrow(/their own disguise/);
+  });
+
   it("records a chosen look only when it passes the look's checks", () => {
     const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
     const chosen = apply(base, { ...at(5), body: { kind: "look.set", look, source: "published" } });

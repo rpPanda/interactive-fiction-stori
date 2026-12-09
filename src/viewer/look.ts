@@ -7,6 +7,7 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { readLookDrafts } from "@/src/looks/store";
 import type { Db } from "@/src/db";
 import type { WorldLook } from "@/src/world/operations";
+import { snapshotToken } from "@/src/world/reducer";
 
 /** A look on offer, and the source it is recorded with when chosen. */
 export interface LookChoice {
@@ -28,8 +29,9 @@ export async function looksFor(db: Db, worldId: string): Promise<{ current: Worl
     return {
       current,
       choices: [
-        { choice: "published", source: "published", look: PUBLISHED[world], rationale: "The look the owner chose for this world." },
-        ...(drafts?.candidates ?? []).map((c, i) => ({ choice: String(i), source: `draft: ${c.look.name}`, look: c.look, rationale: c.rationale })),
+        // A choice is named by the look's own fingerprint, so a redraft can never swap what a form chose.
+        { choice: snapshotToken(PUBLISHED[world]), source: "published", look: PUBLISHED[world], rationale: "The look the owner chose for this world." },
+        ...(drafts?.candidates ?? []).map((c) => ({ choice: snapshotToken(c.look), source: `draft: ${c.look.name}`, look: c.look, rationale: c.rationale })),
       ],
     };
   }

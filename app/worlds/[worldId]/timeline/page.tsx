@@ -130,6 +130,13 @@ async function Timeline({ params, searchParams }: Props) {
               </label>
             </Editable>
           ) : null}
+          {dependencies[e.id]?.length ? (
+            <ActionForm fields={{ worldId, eventId: e.id, token: recordToken(state, "event", e.id), back }}>
+              <button type="submit" name="intent" value="event.undepend" className={s.textButton}>
+                Clear what it depends on
+              </button>
+            </ActionForm>
+          ) : null}
           <ActionForm fields={{ worldId, eventId: e.id, token: recordToken(state, "event", e.id), back }}>
             <button type="submit" name="intent" value="event.remove" className={s.textButton}>
               Remove

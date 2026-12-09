@@ -8,7 +8,7 @@ import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
 import type { FactSnapshot, OperationBody, SingleOperationBody } from "@/src/world/operations";
-import { linkType, OperationRejected, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "@/src/viewer/map";
 
 export const REVIEWED_STAGES = [RELATIONSHIPS, FACTS];
@@ -69,11 +69,11 @@ const lockWorld = (trx: Db, worldId: string) => trx.selectFrom("world").select("
 export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<string, number>): { ends: SingleOperationBody[]; until: string | null } {
   const type = linkType(state, fact.link);
   if (fact.says || type?.holds !== "one") return { ends: [], until: fact.until };
-  const sides = (f: { subjectId: string; objectId: string }) => (type.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveEntity(state, x));
+  const sides = (f: { subjectId: string; objectId: string }) => (type.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveForFacts(state, x));
   const same = (f: FactSnapshot) =>
     type.symmetric
-      ? [f.subjectId, f.objectId].map((x) => resolveEntity(state, x)).sort().join() === [fact.subjectId, fact.objectId].map((x) => resolveEntity(state, x)).sort().join()
-      : resolveEntity(state, f.subjectId) === resolveEntity(state, fact.subjectId) && resolveEntity(state, f.objectId) === resolveEntity(state, fact.objectId);
+      ? [f.subjectId, f.objectId].map((x) => resolveForFacts(state, x)).sort().join() === [fact.subjectId, fact.objectId].map((x) => resolveForFacts(state, x)).sort().join()
+      : resolveForFacts(state, f.subjectId) === resolveForFacts(state, fact.subjectId) && resolveForFacts(state, f.objectId) === resolveForFacts(state, fact.objectId);
   const mine = sides(fact);
   const at = (a: string) => order.get(a) ?? Number.MAX_SAFE_INTEGER;
   const ends: SingleOperationBody[] = [];

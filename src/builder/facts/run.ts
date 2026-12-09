@@ -10,7 +10,7 @@ import { appendInTransaction, loadOperations, type NewOperation } from "@/src/wo
 import { loadColumns } from "@/src/viewer/map";
 import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type FactSnapshot, type OperationBody } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
-import { apply, linkType, OperationRejected, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { apply, linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { factsPrompt, judgePrompt, knowledgePrompt, type ExtractedEvent, type ExtractedFact, type ExtractedKnowledge } from "./prompt";
 
 export const STAGE = "facts";
@@ -452,7 +452,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     return `${a}|${f.link}|${b}`;
   };
   const ends = (f: { subjectId: string; objectId: string; link: string }) => (symmetric(f.link) ? [f.subjectId, f.objectId] : [f.subjectId]);
-  const resolved = (f: FactOp | FactSnapshot) => ({ ...f, subjectId: resolveEntity(state, f.subjectId) ?? f.subjectId, objectId: resolveEntity(state, f.objectId) ?? f.objectId, says: f.says ? (resolveEntity(state, f.says) ?? f.says) : null });
+  // Endpoints as facts see them: through merges, and from a persona to whoever wears it.
+  const resolved = (f: FactOp | FactSnapshot) => ({ ...f, subjectId: resolveForFacts(state, f.subjectId) ?? f.subjectId, objectId: resolveForFacts(state, f.objectId) ?? f.objectId, says: f.says ? (resolveEntity(state, f.says) ?? f.says) : null });
 
   /** An open fact or claim: one this run states, or one the world holds whose revision is kept here until the end. */
   interface Open {

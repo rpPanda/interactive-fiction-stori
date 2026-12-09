@@ -186,7 +186,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
         sourceDivisions: sortedUnique([...into.sourceDivisions, ...from.sourceDivisions]),
       };
       entities[from.id] = { ...from, status: "merged", mergedInto: into.id };
-      return next({});
+      const merged = next({});
+      checkPersonas(merged);
+      return merged;
     }
     case "entity.describe": {
       const entity = activeEntity(state, body.entityId);
@@ -287,7 +289,14 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "event.remove": {
       if (Object.values(state.events).some((e) => e.after === body.eventId)) throw new OperationRejected("another event is placed after it; move that first");
-      return next({ events: dropRecord(state.events, body.eventId, "event") });
+      // Its dependencies go with it, both ways, in the same operation, so undoing the removal brings them back.
+      const dependencies: Record<string, string[]> = {};
+      for (const [e, on] of Object.entries(state.dependencies)) {
+        if (e === body.eventId) continue;
+        const kept = on.filter((d) => d !== body.eventId);
+        if (kept.length) dependencies[e] = kept;
+      }
+      return next({ events: dropRecord(state.events, body.eventId, "event"), dependencies });
     }
     case "knowledge.record":
     case "knowledge.revise": {
@@ -397,10 +406,15 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (personas[wearer.id] || Object.values(personas).includes(persona.id)) throw new OperationRejected("a persona cannot wear, or be, another persona");
       if (personas[persona.id] === wearer.id) throw new OperationRejected("nothing changed");
       personas[persona.id] = wearer.id;
-      return next({ personas });
+      const after = next({ personas });
+      checkPersonas(after);
+      return after;
     }
-    case "undo":
-      return next(undoChanges(state, body.seq, body.changes));
+    case "undo": {
+      const after = next(undoChanges(state, body.seq, body.changes));
+      checkPersonas(after);
+      return after;
+    }
     case "version.publish":
       return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
   }
@@ -675,13 +689,29 @@ export function interactionToken(state: WorldState, id: string): string {
 export function recordToken(state: WorldState, part: "fact" | "event" | "knowledge", id: string): string {
   const record = part === "fact" ? state.facts[id] : part === "event" ? state.events[id] : state.knowledge[id];
   const ids = !record ? [] : part === "fact" ? [state.facts[id].subjectId, state.facts[id].objectId, state.facts[id].says] : part === "event" ? state.events[id].participants : [state.knowledge[id].whoId, state.knowledge[id].otherId];
-  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolveEntity(state, x) : null)) } : null);
+  const resolve = part === "fact" ? resolveForFacts : resolveEntity;
+  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolve(state, x) : null)) } : null);
 }
 
 /** The character a fact is really about: an entity followed through merges, then from a persona to its wearer. */
 export function resolveForFacts(state: WorldState, id: string): string | null {
   const resolved = resolveEntity(state, id);
-  return resolved && state.personas[resolved] ? resolveEntity(state, state.personas[resolved]) : resolved;
+  if (!resolved) return null;
+  // A persona may since have been merged with a duplicate: the disguise goes with whatever its ID now stands for.
+  for (const [persona, wearer] of Object.entries(state.personas)) {
+    if (resolveEntity(state, persona) === resolved) return resolveEntity(state, wearer);
+  }
+  return resolved;
+}
+
+/** Disguises stay simple: each persona and wearer resolve to two different active characters, and no wearer is a persona. */
+function checkPersonas(state: WorldState) {
+  const personas = new Map(Object.entries(state.personas).map(([p, w]) => [resolveEntity(state, p), resolveEntity(state, w)]));
+  for (const [p, w] of personas) {
+    if (!p || !w) throw new OperationRejected("a disguise names a character who is gone; end the disguise first");
+    if (p === w) throw new OperationRejected("a merge would make a character wear their own disguise; end the disguise first");
+    if (personas.has(w)) throw new OperationRejected("a persona cannot wear, or be, another persona");
+  }
 }
 
 export function stateHash(state: WorldState): string {

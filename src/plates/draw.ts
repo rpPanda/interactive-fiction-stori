@@ -1,0 +1,241 @@
+// Drawing place pictures: the one paid step. A picture is drawn once per world and place, for places that open a cover;
+// image spend is counted from model_call (stage "plate") against its own cap. Server code only.
+import { createHash, randomUUID } from "node:crypto";
+import { sql } from "kysely";
+import { checkLook, platePrompt, type Look } from "@/lib/look";
+import type { Db } from "@/src/db";
+import { imageCostOf } from "@/src/llm/prices";
+import { titlesInWorld } from "@/src/story/titles";
+import type { SheetSnapshot } from "@/src/world/operations";
+import { readyWorlds } from "@/src/world/ready";
+import type { Rating } from "@/src/world/operations";
+import { isDrawn, platesDir, writePlate } from "./files";
+import { openingLines } from "./index";
+import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
+
+export const PLATE_MODEL = "gpt-image-2.5-flare";
+export const PLATE_CAP_USD = 2;
+const SIZE = "1024x1024";
+const QUALITY = "medium";
+const ENDPOINT = "https://api.openai.com/v1/images/generations";
+/** What one picture is assumed to cost before it is measured: well over a medium square's real cost (about $0.013). */
+export const PLATE_ESTIMATE_USD = 0.03;
+const SUBJECT_MAX = 700;
+const STOP_AFTER_FAILURES = 2;
+
+/** What each rating allows on a cover. Nobody's face is ever close, and nothing is graphic at any rating. */
+const RATING_LINE: Record<Rating, string> = {
+  everyone: "Calm and welcoming: no weapons, no blood, no injury, nothing frightening.",
+  teens: "Atmospheric; a sense of unease is fine. No weapons drawn, no blood, no injury, no bodies.",
+  adults: "Moody and dark is fine. Still no gore, no bodies, no injury shown, nothing graphic.",
+};
+
+export interface Wanted {
+  worldId: string;
+  placeKey: string;
+  placeName: string;
+  prompt: string;
+}
+
+export interface DrawnPlate extends Wanted {
+  costUsd: number | null;
+  file: string;
+}
+
+export interface DrawReport {
+  /** Pictures made this run, with what each cost as measured. */
+  drawn: DrawnPlate[];
+  failed: (Wanted & { error: string })[];
+  /** With dryRun: what would be drawn, nothing spent. */
+  wouldDraw: Wanted[];
+  /** Opening lines of titles no place of the world answers to: those covers stay type only. */
+  unmatched: { worldId: string; line: string }[];
+  /** Ready worlds with no readable look, skipped. */
+  noLook: string[];
+  /** All image spend recorded so far, this run included. */
+  spentUsd: number;
+  stoppedBy: "cap" | "limit" | "failures" | null;
+}
+
+export interface DrawOptions {
+  worldId?: string;
+  /** The most pictures to ask for in this run. */
+  limit: number;
+  capUsd?: number;
+  dryRun?: boolean;
+  dir?: string;
+  apiKey?: string;
+  fetch?: typeof fetch;
+}
+
+/** The place in plain words from its record and sheet, then who may be in the picture and what the rating allows. */
+export function placeSubject(place: WorldPlace, sheet: SheetSnapshot | undefined, rating: Rating): string {
+  const parts = [place.description, sheet?.summary?.text, sheet?.feel?.text, sheet?.contents?.text].filter((t): t is string => Boolean(t?.trim()));
+  const text = [...new Set(parts.map((t) => t.trim()))].join(" ");
+  const about = text.length > SUBJECT_MAX ? `${text.slice(0, SUBJECT_MAX).replace(/\s+\S*$/, "")}…` : text;
+  return `${place.name}. ${about} Show the place itself, without anyone named; if a person is there at all, one small figure far away and seen from behind, never a face. Square composition with the place centred, whatever format is mentioned above. ${RATING_LINE[rating]}`;
+}
+
+/** A call with no measured cost counts at the estimate (a timeout may still have been billed), unless the API refused it. */
+async function spend(db: Db): Promise<{ spent: number; largest: number }> {
+  const { rows } = await sql<{ spent: string; largest: string }>`
+    select coalesce(sum(coalesce(cost_usd, case when error is null or error not like 'HTTP %' then ${PLATE_ESTIMATE_USD}::numeric else 0 end)), 0)::text as spent,
+           coalesce(max(cost_usd), 0)::text as largest
+    from model_call where stage = 'plate'`.execute(db);
+  return { spent: Number(rows[0].spent), largest: Number(rows[0].largest) };
+}
+
+async function worldLook(db: Db, worldId: string): Promise<Look | null> {
+  const row = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
+  const { look, problems } = checkLook((row?.look as { look?: unknown } | null)?.look);
+  return look && !problems.length ? look : null;
+}
+
+/** The places that open a cover in a world and have no picture yet, in shelf order, with their prompts. */
+async function wantedIn(db: Db, world: { id: string; rating: Rating }, report: DrawReport, dir: string): Promise<Wanted[]> {
+  const look = await worldLook(db, world.id);
+  if (!look) {
+    report.noLook.push(world.id);
+    return [];
+  }
+  const titles = await titlesInWorld(db, world.id);
+  const lines = await openingLines(db, titles.map((t) => t.planId));
+  const places = await worldPlaces(db, world.id);
+  const sheets = ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", world.id).executeTakeFirst())?.sheets ?? {}) as Record<string, SheetSnapshot>;
+  const wanted = new Map<string, Wanted>();
+  for (const title of titles) {
+    const line = lines.get(title.planId);
+    const place = line ? matchPlace(places, line) : null;
+    if (!place) {
+      if (line) report.unmatched.push({ worldId: world.id, line });
+      continue;
+    }
+    if (wanted.has(place.id) || (await isDrawn(world.id, place.id, dir))) continue;
+    wanted.set(place.id, { worldId: world.id, placeKey: place.id, placeName: place.name, prompt: platePrompt(look, placeSubject(place, sheets[place.id], world.rating)) });
+  }
+  return [...wanted.values()];
+}
+
+interface Generated {
+  bytes: Buffer | null;
+  usage: { text: number; image: number; output: number } | null;
+  error: string | null;
+  latencyMs: number;
+}
+
+async function generate(prompt: string, key: string, doFetch: typeof fetch): Promise<Generated> {
+  const started = performance.now();
+  const took = () => Math.round(performance.now() - started);
+  try {
+    const res = await doFetch(ENDPOINT, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: PLATE_MODEL, prompt, size: SIZE, quality: QUALITY, output_format: "webp", n: 1 }),
+      signal: AbortSignal.timeout(180_000),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      data?: { b64_json?: string }[];
+      usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } };
+      error?: { message?: string };
+    } | null;
+    const u = body?.usage;
+    const usage = u && u.output_tokens !== undefined ? { text: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, image: u.input_tokens_details?.image_tokens ?? 0, output: u.output_tokens } : null;
+    if (!res.ok) return { bytes: null, usage, error: `HTTP ${res.status}: ${body?.error?.message ?? "no message"}`.slice(0, 500), latencyMs: took() };
+    const b64 = body?.data?.[0]?.b64_json;
+    const bytes = b64 ? Buffer.from(b64, "base64") : null;
+    if (!bytes || bytes.subarray(0, 4).toString("latin1") !== "RIFF" || bytes.subarray(8, 12).toString("latin1") !== "WEBP") {
+      return { bytes: null, usage, error: "the response held no webp picture", latencyMs: took() };
+    }
+    return { bytes, usage, error: null, latencyMs: took() };
+  } catch (e) {
+    return { bytes: null, usage: null, error: e instanceof Error ? e.message : String(e), latencyMs: took() };
+  }
+}
+
+async function record(db: Db, want: Wanted, made: Generated, costUsd: number | null, error: string | null): Promise<void> {
+  const request = { model: PLATE_MODEL, prompt: want.prompt, size: SIZE, quality: QUALITY, output_format: "webp" };
+  await db
+    .insertInto("model_call")
+    .values({
+      id: randomUUID(),
+      stage: "plate",
+      unit: `plate/${want.worldId}/${want.placeKey}`,
+      prompt_id: "plate",
+      prompt_version: 1,
+      provider: "openai",
+      model: PLATE_MODEL,
+      settings: JSON.stringify({ size: SIZE, quality: QUALITY }),
+      request_sha256: createHash("sha256").update(JSON.stringify(request)).digest("hex"),
+      request: JSON.stringify(request),
+      input_tokens: made.usage ? made.usage.text + made.usage.image : null,
+      output_tokens: made.usage?.output ?? null,
+      cost_usd: costUsd === null ? null : costUsd.toFixed(6),
+      latency_ms: made.latencyMs,
+      attempt: 1,
+      fallback_used: false,
+      error,
+    })
+    .execute();
+}
+
+/**
+ * Draws the missing pictures for places that open a cover, one at a time. Before each call the recorded image spend,
+ * plus the most any picture has cost so far (or the estimate, if none is measured), must fit under the cap; if not,
+ * drawing stops. A picture on disk is never drawn again.
+ */
+export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawReport> {
+  const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir = platesDir() } = options;
+  const report: DrawReport = { drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null };
+  const key = options.apiKey ?? process.env.OPENAI_API_KEY;
+  if (!dryRun && !key) throw new Error("OPENAI_API_KEY is not set");
+
+  const worlds = (await readyWorlds(db)).filter((w) => !options.worldId || w.id === options.worldId);
+  const wanted: Wanted[] = [];
+  for (const world of worlds) wanted.push(...(await wantedIn(db, world, report, dir)));
+  report.spentUsd = (await spend(db)).spent;
+  if (dryRun) {
+    report.wouldDraw = wanted.slice(0, limit);
+    if (wanted.length > limit) report.stoppedBy = "limit";
+    return report;
+  }
+
+  let failures = 0;
+  let asked = 0;
+  for (const want of wanted) {
+    if (asked >= limit) {
+      report.stoppedBy = "limit";
+      break;
+    }
+    const { spent, largest } = await spend(db);
+    report.spentUsd = spent;
+    if (spent + Math.max(largest, PLATE_ESTIMATE_USD) > capUsd) {
+      report.stoppedBy = "cap";
+      break;
+    }
+    asked += 1;
+    const made = await generate(want.prompt, key!, options.fetch ?? fetch);
+    const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
+    let error = made.error;
+    let file = "";
+    if (made.bytes) {
+      try {
+        file = await writePlate(want.worldId, want.placeKey, made.bytes, dir);
+      } catch (e) {
+        error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    await record(db, want, made, costUsd, error);
+    if (error) {
+      report.failed.push({ ...want, error });
+      if (++failures >= STOP_AFTER_FAILURES) {
+        report.stoppedBy = "failures";
+        break;
+      }
+    } else {
+      failures = 0;
+      report.drawn.push({ ...want, costUsd, file });
+    }
+  }
+  report.spentUsd = (await spend(db)).spent;
+  return report;
+}

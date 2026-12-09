@@ -347,6 +347,10 @@ Plans made before 9 December 2026 under the old, game-like rules (five endings, 
 
 When a reader begins, `startFromPool` claims the oldest free plan in one transaction, puts the reader's name in (`personalise`), checks it again for this reader (a cast member with the reader's name makes it unfit, so it is left for someone else), and creates the story. The browser makes one begin key per edition, so beginning twice with the same key (two tabs, a retry) gives the same story.
 
+### Cover pictures
+
+`src/plates` draws one picture per place per world, for the places that open a title on the shelf, with `npm run draw-plates` (paid: OpenAI Images, its own $2.00 cap counted from `model_call` where stage is `plate`). Files are kept in `.data/plates/<world>/<place>.webp` (not in git) and served by `app/plates/[world]/[place]`; `plateFor` reads only what is drawn, and a cover with none stays type only.
+
 ### The story log
 
 A story is a log like a world (migration `0006_story.sql`: `story`, `story_operation`, append-only by the same trigger). `src/story/state.ts` defines three operations:

@@ -422,42 +422,66 @@ const before = (a: [number, number], b: [number, number]) => a[0] - b[0] || a[1]
  *   someone arrives and then leaves); two from the same paragraph go to a person.
  * - An ending closes the open fact it names and adds its passage; one that names no open fact is refused. A flagged
  *   ending carries, as its operation, the revision a person would accept.
- * - Claims never end or contradict anything: they are what someone said.
+ * - A claim stays a claim until narration states the same fact, or a second speaker does: then it becomes a fact (the plan's
+ *   "narration that confirms a claim makes it a fact"). An unconfirmed claim never ends or contradicts anything.
  * A candidate whose own fact the world would refuse is refused before it changes anything else.
  */
 export function mergeFacts(input: Candidate[], state: WorldState, position: Position): { revisions: { op: FactRevise; proposalId: string }[] } {
   const symmetric = (link: string) => !!linkType(state, link)?.symmetric;
-  const keyOf = (f: { subjectId: string; link: string; objectId: string; says: string | null }) => {
+  // One key per fact, whoever says it: a claim and the narration of the same fact meet here.
+  const keyOf = (f: { subjectId: string; link: string; objectId: string }) => {
     const [a, b] = symmetric(f.link) ? [f.subjectId, f.objectId].sort() : [f.subjectId, f.objectId];
-    return `${a}|${f.link}|${b}|${f.says ?? ""}`;
+    return `${a}|${f.link}|${b}`;
   };
   const ends = (f: { subjectId: string; objectId: string; link: string }) => (symmetric(f.link) ? [f.subjectId, f.objectId] : [f.subjectId]);
   const resolved = (f: FactOp | FactSnapshot) => ({ ...f, subjectId: resolveEntity(state, f.subjectId) ?? f.subjectId, objectId: resolveEntity(state, f.objectId) ?? f.objectId, says: f.says ? (resolveEntity(state, f.says) ?? f.says) : null });
 
-  /** An open fact: one this run states, or one the world holds whose revision is kept here until the end. */
+  /** An open fact or claim: one this run states, or one the world holds whose revision is kept here until the end. */
   interface Open {
     factId: string;
     fact: FactSnapshot;
     candidate: Candidate | null;
     touchedBy: string | null;
+    /** Where it was last stated: a rival stated in that same paragraph is a clash, not a change. */
+    last: [number, number];
   }
   const open = new Map<string, Open>();
   const held = new Map<string, Open>();
   for (const [factId, f] of Object.entries(state.facts)) {
     if (f.until !== null || f.status !== "accepted") continue;
-    const o: Open = { factId, fact: { ...f }, candidate: null, touchedBy: null };
-    open.set(keyOf(resolved(f)), o);
+    const o: Open = { factId, fact: { ...f }, candidate: null, touchedBy: null, last: position(f.at, f.passages[f.passages.length - 1]) };
+    const key = keyOf(resolved(f));
+    // A narrated fact outranks a claim of the same fact.
+    if (!open.has(key) || (open.get(key)!.fact.says && !f.says)) open.set(key, o);
     held.set(factId, o);
   }
+  const touch = (o: Open, by: Candidate) => {
+    if (!o.candidate) o.touchedBy = by.id;
+  };
   const close = (o: Open, at: string, by: Candidate, passage?: string) => {
     o.fact.until = at;
     if (passage && o.fact.passages.length < PASSAGES_MAX && !o.fact.passages.includes(passage)) o.fact.passages = [...o.fact.passages, passage];
-    if (!o.candidate) o.touchedBy = by.id;
+    touch(o, by);
   };
   const pos = (c: Candidate) => {
     const f = c.proposal.op as FactOp;
     return position(f.at, f.passages[0]);
   };
+  /** On a one-value link, a narrated fact ends its rivals at its part; one from the same paragraph is a clash for a person. */
+  const settleRivals = (fact: FactSnapshot, key: string, c: Candidate): Open | null => {
+    if (fact.says || linkType(state, fact.link)?.holds !== "one") return null;
+    const mine = ends(resolved(fact));
+    const rivals = [...open.entries()].filter(([k, o]) => k !== key && !o.fact.says && o.fact.link === fact.link && ends(resolved(o.fact)).some((x) => mine.includes(x)));
+    const clash = rivals.find(([, o]) => before(o.last, pos(c)) === 0);
+    if (clash) return clash[1];
+    for (const [k, o] of rivals) {
+      close(o, fact.at, c);
+      open.delete(k);
+    }
+    return null;
+  };
+  const clashReason = (o: Open) =>
+    `contradicts another fact in the same paragraph: ${state.entities[o.fact.subjectId]?.name ?? "?"} ${linkLabel(o.fact.link, state.links)} ${state.entities[o.fact.objectId]?.name ?? "?"}`;
   const candidates = input.filter((c) => c.proposal.kind === "fact" && c.proposal.op && c.status !== "rejected").sort((a, b) => before(pos(a), pos(b)));
 
   for (const c of candidates) {
@@ -465,7 +489,13 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     const key = keyOf(resolved(f));
     const earlier = open.get(key);
     if (c.change === "ends") {
-      if (!earlier) {
+      if (f.says) {
+        c.status = "rejected";
+        c.reason = "only a character says it ended; a claim ends nothing";
+        c.proposal.op = null;
+        continue;
+      }
+      if (!earlier || earlier.fact.says) {
         c.status = "rejected";
         c.reason = "ends a fact the book has not stated";
         c.proposal.op = null;
@@ -495,28 +525,33 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       continue;
     }
     if (earlier) {
+      const speaker = resolved(f).says;
+      const claimed = resolved(earlier.fact).says;
+      // Narration, or a second speaker, confirms a claim: it becomes a fact, and then ends its rivals like one.
+      if (claimed && speaker !== claimed) {
+        const clash = settleRivals({ ...earlier.fact, says: null, at: f.at }, key, c);
+        if (clash) {
+          c.status = "flagged";
+          c.reason = clashReason(clash);
+          continue;
+        }
+        earlier.fact.says = null;
+        earlier.fact.note = speaker ? "Confirmed by a second speaker." : "Confirmed by the narration.";
+      }
       if (earlier.fact.passages.length < PASSAGES_MAX) earlier.fact.passages = [...new Set([...earlier.fact.passages, ...f.passages])].slice(0, PASSAGES_MAX);
-      if (!earlier.candidate) earlier.touchedBy = c.id;
+      touch(earlier, c);
+      earlier.last = pos(c);
       c.proposal.mergedInto = earlier.factId;
       continue;
     }
-    if (!f.says && linkType(state, f.link)?.holds === "one") {
-      // Rivals hold the same one-value link from the same side; for a symmetric link, from either side.
-      const mine = ends(resolved(f));
-      const rivals = [...open.values()].filter((o) => !o.fact.says && o.fact.link === f.link && keyOf(resolved(o.fact)) !== key && ends(resolved(o.fact)).some((x) => mine.includes(x)));
-      const clash = rivals.find((o) => before(position(o.fact.at, o.fact.passages[0]), pos(c)) === 0);
-      if (clash) {
-        c.status = "flagged";
-        c.reason = `contradicts another fact in the same paragraph: ${state.entities[clash.fact.subjectId]?.name ?? "?"} ${linkLabel(clash.fact.link, state.links)} ${state.entities[clash.fact.objectId]?.name ?? "?"}`;
-        continue;
-      }
-      for (const o of rivals) {
-        close(o, f.at, c);
-        open.delete(keyOf(resolved(o.fact)));
-      }
+    const clash = settleRivals(f as unknown as FactSnapshot, key, c);
+    if (clash) {
+      c.status = "flagged";
+      c.reason = clashReason(clash);
+      continue;
     }
-    // The open fact is the candidate's own operation, so later endings and folds change what it will apply.
-    open.set(key, { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null });
+    // The open fact is the candidate's own operation, so later endings, folds and confirmations change what it applies.
+    open.set(key, { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) });
   }
   const revisions = [...held.values()]
     .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))

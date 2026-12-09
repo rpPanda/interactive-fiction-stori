@@ -6,6 +6,12 @@ import { Suspense } from "react";
 import { unitWord } from "@/src/viewer/map";
 import { getWorld, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { getFlagged } from "@/src/viewer/review";
+import { loadFacts } from "@/src/viewer/facts";
+import { passageLabel } from "@/src/viewer/map";
+import { passageHref } from "@/src/viewer/queries";
+import { currentState } from "@/src/world/edits";
+import { recordToken } from "@/src/world/reducer";
+import { ActionForm } from "../../edit-form";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../ask";
 import { LastEdit } from "../../last-edit";
@@ -23,6 +29,7 @@ const KINDS = [
   ["fact", "Facts"],
   ["event", "Events"],
   ["what someone knows", "What people know"],
+  ["claims", "Claims"],
 ] as const;
 
 export default function ReviewPage(props: Props) {
@@ -49,12 +56,19 @@ async function Review({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [flagged, labels] = await Promise.all([getFlagged(db, worldId), topLabels(db, worldId)]);
+  // Flagged items, open claims and the tokens their forms carry, from one snapshot.
+  const { flagged, labels, claims, state } = await db
+    .transaction()
+    .setIsolationLevel("repeatable read")
+    .execute(async (trx) => {
+      const [flagged, labels, { facts }, state] = await Promise.all([getFlagged(trx, worldId), topLabels(trx, worldId), loadFacts(trx, worldId), currentState(trx, worldId)]);
+      return { flagged, labels, claims: facts.filter((f) => f.says && f.status === "accepted"), state };
+    });
   const unit = unitWord(labels);
   const editing = editingEnabled();
   const query = await searchParams;
   const show = KINDS.find(([key]) => key === query.show)?.[0] ?? "all";
-  const shown = show === "all" ? flagged : flagged.filter((f) => f.what === show);
+  const shown = show === "all" ? flagged : show === "claims" ? [] : flagged.filter((f) => f.what === show);
 
   return (
     <>
@@ -73,11 +87,50 @@ async function Review({ params, searchParams }: Props) {
           {KINDS.map(([key, label]) => (
             <Link key={key} href={`/worlds/${worldId}/review${key === "all" ? "" : `?show=${key}`}`} aria-current={key === show ? "page" : undefined}>
               {label}
-              <span>{key === "all" ? flagged.length : flagged.filter((f) => f.what === key).length}</span>
+              <span>{key === "all" ? flagged.length : key === "claims" ? claims.length : flagged.filter((f) => f.what === key).length}</span>
             </Link>
           ))}
         </nav>
-        {shown.length ? (
+        {show === "claims" ? (
+          <>
+            <p className={s.meta}>
+              What only a character says. A claim never counts as true until narration or a second speaker confirms it, or you take it as true here.
+            </p>
+            <ol className={s.ledger}>
+              {claims.slice(0, SHOWN).map((f) => (
+                <li key={f.id} className={s.proposal}>
+                  <div className={s.proposalBody}>
+                    <p>
+                      <strong>
+                        {f.says!.name} says that {f.subject} {f.label} {f.object}
+                      </strong>
+                    </p>
+                    {f.passages[0] ? (
+                      <ol className={s.samples}>
+                        <li>
+                          <blockquote>&ldquo;{f.quote}&rdquo;</blockquote>
+                          <Link href={passageHref(f.passages[0])} className={s.link}>
+                            {passageLabel(f.passages[0], unit, false)}
+                          </Link>
+                        </li>
+                      </ol>
+                    ) : null}
+                  </div>
+                  <div className={s.decision}>
+                    {editing ? (
+                      <ActionForm fields={{ worldId, factId: f.id, token: recordToken(state, "fact", f.id), back: `/worlds/${worldId}/review` }}>
+                        <button type="submit" name="intent" value="fact.confirm" className={s.button}>
+                          Take as true
+                        </button>
+                      </ActionForm>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {!claims.length ? <p className={s.meta}>No open claims.</p> : null}
+          </>
+        ) : shown.length ? (
           <ol className={s.ledger}>
             {shown.slice(0, SHOWN).map((f) => (
               <Flagged key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} />

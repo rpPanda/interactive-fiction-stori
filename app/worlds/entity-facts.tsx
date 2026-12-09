@@ -86,6 +86,13 @@ export async function EntityFacts({ worldId, entityId, name, unit, editing }: { 
                 </select>
               </label>
             </Editable>
+            {f.says ? (
+              <ActionForm fields={{ worldId, factId: f.id, token, back }}>
+                <button type="submit" name="intent" value="fact.confirm" className={s.textButton}>
+                  Take as true
+                </button>
+              </ActionForm>
+            ) : null}
             {f.status === "disputed" ? (
               <ActionForm fields={{ worldId, factId: f.id, token, back }}>
                 <button type="submit" name="intent" value="fact.dispute" className={s.textButton}>

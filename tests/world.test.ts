@@ -218,7 +218,7 @@ describe("fact merge", () => {
     expect(op(first).passages).toEqual(["w/1/p1", "w/3/p1"]);
   });
 
-  it("ends a one-value fact when a later part gives another value, flags two in one part, and lets claims stand apart", () => {
+  it("ends a one-value fact when a later part gives another value, flags two from one paragraph, and confirms a claim narration repeats", () => {
     const atMill = fact(ann, "lives_at", mill, "w/1");
     const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
     const atQuay = fact(ann, "lives_at", quay, "w/4");
@@ -226,13 +226,23 @@ describe("fact merge", () => {
     const later = fact(ann, "lives_at", mill, "w/4");
     (later.proposal.op as { passages: string[] }).passages = ["w/4/p3"];
     mergeFacts([atMill, claim, atQuay, clash, later], state, position);
+    // The narration in part 4 confirms Ben's claim: it becomes the fact, and ends the stay at the mill there.
+    expect(atQuay.proposal.mergedInto).toBe(op(claim).factId);
+    expect((claim.proposal.op as { says: string | null }).says).toBeNull();
     expect(op(atMill).until).toBe("w/4");
-    expect(op(claim).until).toBeNull();
     expect(clash.status).toBe("flagged");
     expect(clash.reason).toMatch(/contradicts another fact in the same paragraph: Ann lives at the quay/);
     // Later in the same part, the move back ends the stay at the quay within that part.
     expect(later.status).toBe("accepted");
-    expect(op(atQuay).until).toBe("w/4");
+    expect(op(claim).until).toBe("w/4");
+  });
+
+  it("keeps an unconfirmed claim apart: it ends nothing", () => {
+    const atMill = fact(ann, "lives_at", mill, "w/1");
+    const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
+    mergeFacts([atMill, claim], state, position);
+    expect(op(atMill).until).toBeNull();
+    expect((claim.proposal.op as { says: string | null }).says).toBe(ben);
   });
 
   it("closes the open fact an ending names, and flags an ending with nothing to end", () => {

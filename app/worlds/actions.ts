@@ -172,6 +172,7 @@ async function relationshipBody(intent: string, form: FormData, state: WorldStat
 /** Edits to facts, events and knowledge, each made against the record a form showed. */
 const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: string }> = {
   "fact.dispute": { part: "fact", key: "factId" },
+  "fact.confirm": { part: "fact", key: "factId" },
   "fact.end": { part: "fact", key: "factId" },
   "fact.remove": { part: "fact", key: "factId" },
   "event.remove": { part: "event", key: "eventId" },
@@ -189,6 +190,12 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
   }
   const fact = state.facts[recordId];
   if (!fact) throw new OperationRejected("No such fact.");
+  if (intent === "fact.confirm") {
+    // A person takes a character's claim as true: it becomes a fact, kept with who said it in its note.
+    if (!fact.says) throw new OperationRejected("This is already a fact, not a claim.");
+    const speaker = state.entities[fact.says]?.name ?? "a character";
+    return { kind: "fact.revise", factId: recordId, ...fact, says: null, note: `Taken as true by the builder; ${speaker} said it.`.slice(0, DESCRIPTION_MAX) };
+  }
   if (intent === "fact.dispute") {
     const disputed = fact.status !== "disputed";
     const note = String(form.get("note") ?? "").trim().slice(0, DESCRIPTION_MAX);

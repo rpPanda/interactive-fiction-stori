@@ -19,6 +19,11 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 - New capability arrives only as a new pack, length or setting value, so stories already begun read unchanged. No feature flags.
 - Packs and settings are skills: a SKILL.md an agent loads on demand, plus a typed pack.json that code reads. Rules live only in pack.json.
 
+## How each phase is built and reviewed
+- **Build:** implementers work in parallel worktrees, with quick tests only (the tests they touch, typecheck, lint).
+- **Review:** after a phase, a reviewer agent checks each branch. When the phase touches a prompt, tool, skill or agent loop, the review runs the harness and prompt gate (Engine J, J9) with the llm-app-engineering skill, and the agents are built to the harness contract (Engine A, A9).
+- **Merge:** fixes, then merge into late-night, then the full test suite once. Paid evals (J10) run only at these phase-end runs, under a spend cap.
+
 ## Decisions taken (10 December)
 - Harness: ToolLoopAgent from the installed ai@7, wrapped in src/agents/. No new framework. Not HarnessAgent: it runs coding-agent runtimes in sandboxes, too slow and heavy for reader-facing turns.
 - Durability: the existing Cloudflare queue plus our own checkpoints. The model-call cache replays finished steps at no cost, and tools read a pinned world version, so a crashed run resumes. Revisit (Cloudflare Workflows or WorkflowAgent) only if the queue's time limit is shorter than a run.

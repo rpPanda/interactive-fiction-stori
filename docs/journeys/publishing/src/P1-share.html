@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#dde1d6">
+<title>Share this edition · The Missing Delivery Receipt (mockup)</title>
+<style>
+{{CSS}}
+@font-face { font-family: "Zilla Slab"; font-weight: 700; src: url({{FONT:zilla-slab-700.woff2}}) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; src: url({{FONT:literata-400.woff2}}) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; font-style: italic; src: url({{FONT:literata-400i.woff2}}) format("woff2"); }
+
+/* Fog proof, the Holmes world's published kit (lib/published-looks.ts), as in the reader's 05-ending */
+html.book { --ground: #dde1d6; --leaf: #cdd3c6; --k-ink: #18212e; --k-ink-2: #3f4a55; --k-hair: #b4bcaf; --head: "Zilla Slab", serif; --body: "Literata", Georgia, serif;
+  background: var(--ground); color: var(--k-ink); scrollbar-color: var(--k-ink-2) var(--ground); }
+.book body { font-family: var(--body); }
+.book ::selection { background: var(--k-ink); color: var(--ground); }
+.book :focus-visible { outline-color: var(--k-ink); }
+.running { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 0.5rem var(--pad); font-size: 0.9375rem; }
+.running a { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--k-ink); text-decoration-thickness: 1px; }
+.running .rt { font-style: italic; color: var(--k-ink-2); }
+.running .r { justify-self: end; display: flex; gap: 1.5rem; }
+.running a[aria-expanded="true"] { font-weight: 700; text-decoration-thickness: 2px; }
+.col { max-width: calc(38rem + 2 * var(--pad)); margin: 0 auto; padding: clamp(1.5rem, 6vh, 4rem) var(--pad) 3rem; }
+.prose p { font-size: 1.1875rem; line-height: 1.62; hyphens: auto; font-variant-numeric: oldstyle-nums; max-width: 32em; }
+.prose p + p { margin-top: 0.9em; }
+.close { margin: 3.5rem 0 3rem; border: 0; border-top: 5px double var(--k-ink); }
+.epi { font-family: var(--head); font-weight: 700; font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -0.015em; line-height: 1.1; margin-bottom: 1.25rem; }
+.prose .theend { margin-top: 2.5rem; font-family: var(--head); font-weight: 700; font-size: 1.125rem; }
+.chead .num { font-style: italic; font-size: 1.25rem; line-height: 1.1; color: var(--k-ink-2); }
+.chead .epi { margin-top: 0.25rem; margin-bottom: 1.5rem; }
+.fade { margin-top: 2.5rem; text-align: center; color: var(--k-ink-2); letter-spacing: 0.5em; }
+
+.bound { margin-top: 3rem; padding: 2.5rem 0 2.75rem; border-top: 5px double var(--k-ink); border-bottom: 5px double var(--k-ink); text-align: center; }
+.bound .mk { width: 1rem; height: 1.5rem; fill: var(--k-ink); margin: 0 auto; display: block; }
+.bound h1 { margin-top: 1rem; font-family: var(--head); font-weight: 700; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.04; letter-spacing: -0.015em; }
+.bound .how { margin: 0.9rem auto 0; max-width: 26rem; font-style: italic; font-size: 1.1875rem; line-height: 1.45; }
+.bound .extent { margin-top: 0.6rem; color: var(--k-ink-2); font-size: 0.9375rem; }
+.contents { margin: 2rem auto 0; max-width: 26rem; text-align: left; }
+.contents h2 { font-family: var(--head); font-weight: 700; font-size: 1.0625rem; text-align: center; margin-bottom: 0.75rem; }
+.contents li { padding: 0.6rem 0; border-top: 1px solid var(--k-hair); }
+.contents li:last-child { border-bottom: 1px solid var(--k-hair); }
+.contents .n { font-style: italic; }
+.contents .told { display: block; margin-top: 0.2rem; font-style: italic; color: var(--k-ink-2); font-size: 0.9375rem; line-height: 1.45; }
+.colophon-b { margin-top: 2rem; font-size: 0.9375rem; color: var(--k-ink-2); line-height: 1.5; }
+.colophon-b b { color: var(--k-ink); font-weight: 400; }
+
+/* Share control: the imprint's own object, so it keeps the imprint's face and printed choices, inked in the book's ink */
+.share, .sharepanel { font-family: "Schibsted Grotesk", sans-serif; font-size: 1.0625rem; line-height: 1.5; }
+.share .button, .sharepanel .button { background: var(--k-ink); color: var(--ground); }
+.share .button:hover, .sharepanel .button:hover { background: #2a3544; }
+.share .textlink, .sharepanel .textlink { color: var(--k-ink); }
+.share .option:hover, .sharepanel .option:hover { background: var(--leaf); }
+.share .option, .sharepanel .option { border-bottom-color: var(--k-ink); }
+.share .option:has(:checked), .sharepanel .option:has(:checked) { background: var(--k-ink); color: var(--ground); }
+.share .option:has(:focus-visible), .sharepanel .option:has(:focus-visible) { outline-color: var(--k-ink); }
+.share .legend, .sharepanel .legend { font-size: 1.375rem; }
+.share { margin-top: clamp(4rem, 10vh, 6rem); }
+.share > h2 { padding-top: 1.25rem; border-top: 2px solid var(--k-ink); font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; }
+.share fieldset { margin: 1.25rem 0 0; }
+.share .options { --columns: 1; margin-top: 0; }
+.share .option { min-height: 3.75rem; }
+.share .option .detail { font-size: 0.9375rem; opacity: 0.88; }
+.linkrow { margin-top: 2rem; }
+.linkrow .lbl { font-weight: 800; }
+.lk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.5rem; margin-top: 0.4rem; }
+.lk .field { flex: 1 1 14rem; min-width: 0; }
+.lk input { width: 100%; padding: 0.45rem 0 0.35rem; border: 0; border-bottom: 2px solid var(--k-ink); border-radius: 0; background: transparent; font-weight: 600; font-variant-numeric: tabular-nums; outline: none; }
+.lk input:focus { box-shadow: 0 3px 0 var(--k-ink); }
+.linkrow .again { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.listed { margin-top: 1.25rem; }
+.sees { margin-top: 1.75rem; color: var(--k-ink-2); max-width: 34rem; }
+.sees b { color: var(--k-ink); font-weight: 700; }
+.closed { margin-top: 1.25rem; font-size: 1.1875rem; font-weight: 600; }
+.signin { margin-top: 1.25rem; }
+.onward { margin-top: 3rem; display: grid; gap: 0.25rem; font-family: "Schibsted Grotesk", sans-serif; }
+.onward a { color: var(--k-ink); min-height: 2.75rem; display: inline-flex; align-items: center; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+
+/* The same control, reached from the running head while reading: compact, in the flow under the head */
+.panelwrap { max-width: calc(38rem + 2 * var(--pad)); margin: 0 auto; padding: 0 var(--pad); }
+.sharepanel { padding: 1rem 0 1.25rem; border-top: 2px solid var(--k-ink); border-bottom: 2px solid var(--k-ink); }
+.sharepanel .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.sharepanel h2 { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; }
+.sharepanel .options { --columns: 3; margin-top: 0.6rem; gap: 0.35rem; }
+.sharepanel .option { min-height: 3rem; padding: 0.55rem 0.7rem; }
+.sharepanel .option .label { font-size: 1rem; }
+.sharepanel .picked { margin-top: 0.75rem; min-height: 1.5em; }
+.sharepanel .sees { margin-top: 0.5rem; font-size: 0.9375rem; }
+@media (max-width: 640px) {
+  .lk .field { flex-basis: 100%; }
+  .running { grid-template-columns: 1fr auto; }
+  .running .rt { grid-column: 1 / -1; grid-row: 2; }
+  .contents .told, .colophon-b { font-size: 1rem; }
+  .sharepanel .options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sharepanel .option .label { font-size: 0.9375rem; }
+}
+.mocknotes { border-top-color: var(--k-ink-2); color: var(--k-ink-2); font-family: "Schibsted Grotesk", sans-serif; }
+.mocknotes nav a { color: var(--k-ink); }
+</style>
+<script>document.documentElement.classList.add('book');</script>
+</head>
+<body>
+<header class="running">
+  <a href="../reader/01-front.html">Tonight’s titles</a>
+  <span class="rt">The Missing Delivery Receipt</span>
+  <span class="r">
+    <a href="#mid-story" data-show="mid-story" aria-expanded="true" aria-controls="panel">Share</a>
+    <a href="#" data-show="mid-story">Journal</a>
+    <a href="#" data-hide="mid-story">Journal</a>
+  </span>
+</header>
+
+<div class="panelwrap" data-show="mid-story">
+  <section class="sharepanel" id="panel" aria-labelledby="panel-h">
+    <div class="top"><h2 id="panel-h">Share this edition</h2><a class="textlink" href="#private">Close</a></div>
+    <fieldset class="group" style="margin:0">
+      <legend class="vh">Who can read it</legend>
+      <div class="options">
+        <label class="option"><input type="radio" name="who2" data-detail="Nobody else can open it." checked><span class="label">Only you</span></label>
+        <label class="option"><input type="radio" name="who2" data-detail="It isn’t listed anywhere."><span class="label">Anyone with the link</span></label>
+        <label class="option"><input type="radio" name="who2" data-detail="Listed under Stories set here in Sherlock Holmes’s London."><span class="label">Everyone</span></label>
+      </div>
+    </fieldset>
+    <p class="picked" id="picked" role="status">Nobody else can open it.</p>
+    <p class="sees"><b>What others see.</b> Your chapters and the turns you took, as they stand: a new chapter appears as you read on. Not your name or anything about you.</p>
+  </section>
+</div>
+
+<main class="col">
+  <div data-show="mid-story">
+    <div class="prose">
+      <div class="chead"><p class="num">Chapter two</p><h2 class="epi">The Dock Ledger</h2></div>
+      <p>“I should like to see the dock records,” said Agnes.</p>
+      <p>Dacre took his hand from the cabinet key. “What do you expect to find there?”</p>
+      <p>“I do not know, sir. But there may be an entry concerning the receipt.”</p>
+      <p>“Very well. Let it be done quickly.”</p>
+      <p>From the open door came the sound of a horse moving in its harness. Agnes could see the cart in the loading shed, its shafts already lowered and its load covered. Vane went out and fastened the tailboard, then returned to the doorway.</p>
+      <p class="fade" aria-hidden="true">· · ·</p>
+    </div>
+  </div>
+
+  <div data-hide="mid-story">
+    <div class="prose">
+      <p>Agnes read the letter a second time, then folded it along the creases Watson had made. She put it back in the packet with his note.</p>
+      <hr class="close">
+      <h2 class="epi">Epilogue</h2>
+      <p>Agnes Pell was still seeking a permanent place, and had not returned to Dacre’s office. Sherlock Holmes continued his consulting work in Baker Street; Dr. Watson kept Vane’s explanation with his record of the case.</p>
+      <p>Mr. Dacre received his copy but did not restore Agnes to her employment. Nell Price kept her position.</p>
+      <p class="theend">The end.</p>
+    </div>
+
+    <section class="bound" aria-labelledby="bound">
+      {{MARK}}
+      <h1 id="bound">The Missing Delivery Receipt</h1>
+      <p class="how">The truth came weeks later, in Vane’s own hand. Agnes read it twice, and kept it.</p>
+      <p class="extent">Three chapters.</p>
+      <div class="contents">
+        <h2>Contents</h2>
+        <ol>
+          <li><span class="n">Chapter one.</span> The Evening’s Business<span class="told">Agnes examined the dock records, knowing her request would be reported.</span></li>
+          <li><span class="n">Chapter two.</span> The Dock Ledger<span class="told">Agnes waited to hear Nell’s account before she named anyone.</span></li>
+          <li><span class="n">Chapter three.</span> The Long Wait</li>
+        </ol>
+      </div>
+      <p class="colophon-b"><b>Edition of One · No. 0413</b><br>One copy, printed for Ines Hart.<br>Set in Zilla Slab and Literata. Finished 9 December 2026.</p>
+    </section>
+
+    <section class="share" id="share" aria-labelledby="share-h">
+      <h2 id="share-h">Share this edition</h2>
+
+      <div data-hide="signed-out world-closed">
+        <fieldset class="group">
+          <legend class="vh">Who can read it</legend>
+          <div class="options">
+            <label class="option"><input type="radio" name="who" data-state="private" checked><span class="label">Only you</span><span class="detail">Nobody else can open it.</span></label>
+            <label class="option"><input type="radio" name="who" data-state="link"><span class="label">Anyone with the link</span><span class="detail">It isn’t listed anywhere.</span></label>
+            <label class="option"><input type="radio" name="who" data-state="everyone"><span class="label">Everyone</span><span class="detail">Listed under Stories set here in Sherlock Holmes’s London.</span></label>
+          </div>
+        </fieldset>
+
+        <div class="linkrow" data-show="link everyone">
+          <p class="lbl" id="lk-l">The link</p>
+          <div class="lk">
+            <label class="field"><span class="vh">The link to this edition</span><input id="lk" readonly value="/e/Xq7Rk2mVd9cLw4Ht8Ns3Ab" aria-describedby="lk-l"></label>
+            <button class="button" type="button" id="copy">Copy</button>
+          </div>
+          <div class="again"><a class="textlink" href="#private">Make it private</a><a class="textlink" href="P2-edition.html#owner" data-show="link everyone">See how others read it</a></div>
+        </div>
+
+        <p class="listed" data-show="everyone">Listed now under Stories set here in Sherlock Holmes’s London. <a href="P3-world.html#stories">See it there</a>.</p>
+
+        <p class="sees"><b>What others see.</b> Your chapters and the turns you took. Not your name or anything about you.</p>
+      </div>
+
+      <div class="signin" data-show="signed-out"><a class="button" href="#">Sign in to share it</a></div>
+      <p class="closed" data-show="world-closed">Its world is private, so this edition stays yours.</p>
+    </section>
+
+    <nav class="onward" aria-label="Onward">
+      <a href="../reader/06-library.html">Your books, where this one now stands finished</a>
+    </nav>
+  </div>
+</main>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Screen 2, Share this edition: under the bound edition at the foot of <code>/t/[slug]/read</code> (the bound block is the reader’s 05-ending, fog look), and, while the story is still being read, the same control opened from the running head’s “Share”. Sharing is for a signed-in reader whose edition’s world is open to others, and once chapter one is written.</p>
+    <nav data-states aria-label="Mockup states"><a href="#private">Only you</a><a href="#link">Anyone with the link</a><a href="#everyone">Everyone</a><a href="#signed-out">Signed out</a><a href="#world-closed">Its world is private</a><a href="#mid-story">Mid-story, chapter 2</a></nav>
+    <p data-show="private">Default for every edition. Choosing a row opens the next state in this mockup; the control itself saves on choosing.</p>
+    <p data-show="link">Opened: the link, with Copy and “Make it private”. The link is the edition’s own address, never the story’s id, and does not change if the edition is made private and opened again.</p>
+    <p data-show="everyone">Listed under “Stories set here” on its world page, newest first. The link still works, and stays on screen with Copy.</p>
+    <p data-show="signed-out">Signed out: one action and nothing else. Sharing needs an account so its owner keeps control of it on any device.</p>
+    <p data-show="world-closed">The edition’s world has been made private by its author (or taken down). Nothing can be opened until it is open again; the line is the only thing shown.</p>
+    <p data-show="mid-story">Compact panel in the flow under the running head, over chapter two of about three. It says what others see as it stands, and that new chapters appear as the reader goes on. Close returns to the page.</p>
+    <p>Text is real story-engine output (story b2b9c202), as in the reader’s 05-ending. <strong>Synthetic:</strong> the reader’s name, the edition number No. 0413, the finish date, the ending line (drafted for the reader mockups) and the link <code>/e/Xq7Rk2mVd9cLw4Ht8Ns3Ab</code>. The “Share” item in the running head is new here; the reader mockups’ head has no menu yet.</p>
+  </div>
+</aside>
+{{STATES}}
+<script>
+(function () {
+  var who = document.querySelectorAll('input[name=who]');
+  who.forEach(function (r) { r.addEventListener('change', function () { location.hash = r.dataset.state; }); });
+  function sync(state) { who.forEach(function (r) { if (r.dataset.state === state) r.checked = true; }); }
+  document.addEventListener('mockstate', function (e) { sync(e.detail); });
+  sync(document.body.dataset.state);
+  var picked = document.getElementById('picked');
+  document.querySelectorAll('input[name=who2]').forEach(function (r) {
+    r.addEventListener('change', function () { picked.textContent = r.dataset.detail; });
+  });
+  var copy = document.getElementById('copy');
+  copy.addEventListener('click', function () {
+    var input = document.getElementById('lk');
+    input.select();
+    try { navigator.clipboard.writeText(input.value); } catch (e) {}
+    copy.textContent = 'Copied';
+    setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
+  });
+})();
+</script>
+</body>
+</html>

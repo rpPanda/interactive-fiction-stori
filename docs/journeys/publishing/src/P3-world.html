@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Sherlock Holmes’s London · Stories set here (mockup)</title>
+<style>
+{{CSS}}
+
+/* The reader's 02-world, cut down: heading, facts, the titles row */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+.source { margin-top: 1.25rem; font-weight: 700; font-size: 1.1875rem; line-height: 1.35; max-width: 36rem; }
+.hero .lede { max-width: 38rem; }
+.facts { border-top: 2px solid var(--ink); font-size: 0.9375rem; line-height: 1.4; margin-top: 0.75rem; }
+.facts > div { padding: 0.85rem 0; border-bottom: 1px solid var(--greyboard-deep); }
+.facts dt { font-weight: 800; }
+.facts dd { color: var(--ink-2); }
+
+.block { margin-top: clamp(3rem, 8vh, 5rem); }
+.block-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding-bottom: 0.75rem; border-bottom: 2px solid var(--ink); }
+.block-head p { color: var(--ink-2); max-width: 34rem; }
+.ready { --cover-w: clamp(12rem, 17vw, 15rem); display: flex; flex-wrap: wrap; gap: 2.5rem clamp(1.5rem, 3vw, 2.75rem); margin-top: 1.75rem; align-items: flex-start; }
+.ready > li { width: var(--cover-w); }
+
+/* Stories set here: one ruled row per edition, as in Your books */
+.stories { margin-top: 0.25rem; }
+.story { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; padding: 1.5rem 0; border-top: 1px solid var(--greyboard-deep); }
+.story:first-child { border-top: 0; }
+.story + .story:last-child, .story:last-child { border-bottom: 1px solid var(--greyboard-deep); }
+.story .t { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; }
+.story .ed { margin-top: 0.2rem; font-weight: 700; }
+.story .ed span { font-weight: 500; color: var(--ink-2); }
+.story .where { margin-top: 0.9rem; font-weight: 600; }
+.story .ended { margin-top: 0.4rem; max-width: 34rem; font-size: 1.125rem; line-height: 1.4; }
+.story .ended::before { content: "“"; } .story .ended::after { content: "”"; }
+.story .acts { align-self: center; }
+.cover .no .stamp { font-variant-numeric: tabular-nums; }
+
+/* Colophon: what the page is made from, who answers for it, and the way to report it */
+.colophon { margin-top: clamp(4rem, 10vh, 6rem); padding-top: 1.25rem; border-top: 2px solid var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 3rem; align-items: start; }
+.colophon .about { max-width: 40rem; font-size: 0.9375rem; line-height: 1.5; color: var(--ink-2); }
+.colophon .about b { color: var(--ink); font-weight: 700; }
+.colophon .cact { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; text-align: right; }
+.colophon .cact .small { max-width: 17rem; }
+.colophon .thanks { font-weight: 700; }
+.colophon .reportlink, .colophon .takedown { font-size: 0.9375rem; }
+.takedown { font-weight: 800; }
+.report { grid-column: 1 / -1; margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--greyboard-deep); max-width: 46rem; }
+.report .options { --columns: 2; }
+.report .field.note { margin-top: 2rem; }
+.report .field .lbl { display: block; font-weight: 700; }
+.report textarea { display: block; width: 100%; margin-top: 0.4rem; min-height: 6rem; padding: 0.55rem 0 0.4rem; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; font-weight: 500; line-height: 1.45; resize: vertical; outline: none; }
+.report textarea:focus { box-shadow: 0 3px 0 var(--ink); }
+.report .count { display: block; margin-top: 0.4rem; font-size: 0.875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.report .actions { margin-top: 2rem; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; }
+  .facts { margin-top: 0; }
+}
+@media (max-width: 700px) {
+  .story { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 1rem; }
+  .story .acts { grid-column: 2; margin-top: 0.5rem; align-self: start; }
+  .story .t { font-size: 1.1875rem; }
+  .colophon { grid-template-columns: 1fr; }
+  .colophon .cact { align-items: flex-start; text-align: left; }
+}
+@media (max-width: 560px) {
+  .ready { --cover-w: calc((100vw - 2 * var(--pad) - 1rem) / 2); gap: 2rem 1rem; }
+  .cover .hook { display: none; }
+  .report .options { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <a class="logo" href="../reader/01-front.html" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><strong>A world</strong><span>to set a story in</span></div>
+  <div class="aside"><a class="textlink" href="../reader/01-front.html">Tonight’s titles</a><a class="textlink" href="../reader/06-library.html">Your books</a></div>
+</header>
+
+<main class="wide">
+  <section class="hero">
+    <div>
+      <h1 class="display">Sherlock Holmes’s London</h1>
+      <p class="source">From The Adventures of Sherlock Holmes, twelve stories by Arthur Conan Doyle, 1892</p>
+      <p class="lede">London, with Baker Street as Holmes’s base and cases unfolding across commercial streets, residential districts, banks, wharves and poorer neighbourhoods. Now and then a case reaches a house in the country. Trains, hansom cabs, gaslight and telegrams; the 1880s to 1890.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>Stories here</dt><dd>Mysteries</dd></div>
+      <div><dt>For</dt><dd>12 and over: crime and menace, nothing graphic</dd></div>
+      <div><dt>The book</dt><dd>Public domain</dd></div>
+    </dl>
+  </section>
+
+  <section class="block" aria-labelledby="ready">
+    <div class="block-head">
+      <h2 class="section-title" id="ready">Ready to read</h2>
+      <p>Each one is a mystery planned in full before you open it. You set its length when you begin.</p>
+    </div>
+    <ol class="ready">
+      <li>
+        <a class="coverlink" href="../reader/03-back-cover.html"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+          <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt=""></div>
+          <div class="bottom"><h3 class="title">The Missing Delivery Receipt</h3><p class="hook">A City shipping office has lost a receipt, and Agnes Pell must account for it before the night is out.</p></div>
+        </div></a>
+        <p class="caption"><b>Agnes Pell, a typewriter girl</b><small>From a City shipping office</small></p>
+      </li>
+      <li>
+        <a class="coverlink" href="../reader/03-back-cover.html"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+          <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt=""></div>
+          <div class="bottom"><h3 class="title">The Watch in the Drawer</h3><p class="hook">A pledged silver watch vanishes from a locked pawnshop, and its owner wants an answer before the day is out.</p></div>
+        </div></a>
+        <p class="caption"><b>Ruth Ashby, a pawnbroker</b><small>Saffron Hill</small></p>
+      </li>
+      <li>
+        <a class="coverlink" href="../reader/03-back-cover.html"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+          <div class="picture"><img src="{{IMG:brook-street.jpg}}" alt=""></div>
+          <div class="bottom"><h3 class="title">The Note in Blue Paper</h3><p class="hook">A paid cabman’s debt has vanished from a pawnbroker’s desk, and the lender means to be paid twice.</p></div>
+        </div></a>
+        <p class="caption"><b>Tom Varley, a cab driver</b><small>Saxe-Coburg Square</small></p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="block" aria-labelledby="stories-h" data-hide="none">
+    <div class="block-head">
+      <h2 class="section-title" id="stories-h">Stories set here</h2>
+      <p>Shared by the readers they were written for. Newest first.</p>
+    </div>
+    <ul class="stories">
+      <li class="story">
+        <a class="coverlink" href="P2-edition.html#ongoing" tabindex="-1" aria-hidden="true"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. <span class="stamp">0421</span></span></div>
+          <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Watch in the Drawer</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Watch in the Drawer</h3>
+          <p class="ed">No. 0421 <span>· Shared 9 December</span></p>
+          <p class="where">2 of about 3 chapters so far</p>
+        </div>
+        <div class="acts"><a class="textlink" href="P2-edition.html#ongoing" aria-label="Read The Watch in the Drawer">Read it</a></div>
+      </li>
+      <li class="story">
+        <a class="coverlink" href="P2-edition.html#finished" tabindex="-1" aria-hidden="true"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. <span class="stamp">0419</span></span></div>
+          <div class="picture"><img src="{{IMG:brook-street.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Note in Blue Paper</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Note in Blue Paper</h3>
+          <p class="ed">No. 0419 <span>· Shared 8 December</span></p>
+          <p class="where">Finished</p>
+          <p class="ended">You showed the cancelled note and Wilson’s statement at the yard next morning, and took your cab out.</p>
+        </div>
+        <div class="acts"><a class="textlink" href="P2-edition.html#finished" aria-label="Read The Note in Blue Paper">Read it</a></div>
+      </li>
+      <li class="story">
+        <a class="coverlink" href="P2-edition.html#finished" tabindex="-1" aria-hidden="true"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. <span class="stamp">0413</span></span></div>
+          <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Missing Delivery Receipt</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Missing Delivery Receipt</h3>
+          <p class="ed">No. 0413 <span>· Shared 6 December</span></p>
+          <p class="where">Finished</p>
+          <p class="ended">The truth came weeks later, in Vane’s own hand. Agnes read it twice, and kept it.</p>
+        </div>
+        <div class="acts"><a class="textlink" href="P2-edition.html#finished" aria-label="Read The Missing Delivery Receipt">Read it</a></div>
+      </li>
+    </ul>
+  </section>
+
+  <footer class="colophon" aria-label="Colophon">
+    <p class="about"><b>Sherlock Holmes’s London</b> is set from The Adventures of Sherlock Holmes, by Arthur Conan Doyle (1892), which is in the public domain. The stories set here belong to the readers who share them.</p>
+    <div class="cact">
+      <a class="textlink reportlink" href="#report" data-show="stories none report">Report</a>
+      <a class="textlink reportlink" href="#report-signed-out" data-show="report-signed-out">Sign in to report it</a>
+      <p class="thanks" role="status" data-show="reported">Thank you. Someone will look at it.</p>
+      <a class="textlink takedown" href="#admin" data-show="admin">Take down</a>
+      <p class="small" data-show="admin">Makes it private for everyone, its author too, until it is restored.</p>
+    </div>
+
+    <form class="report" id="report" data-show="report" aria-labelledby="report-h" onsubmit="location.hash='reported'; return false;">
+      <fieldset class="group">
+        <legend class="legend" id="report-h">Report Sherlock Holmes’s London</legend>
+        <p class="hint">Choose the nearest reason. Someone will read what you write.</p>
+        <div class="options">
+          <label class="option"><input type="radio" name="reason" value="rating"><span class="label">Not right for its rating</span></label>
+          <label class="option"><input type="radio" name="reason" value="harmful"><span class="label">Hateful, harassing or harmful</span></label>
+          <label class="option"><input type="radio" name="reason" value="rights"><span class="label">Copied without permission</span></label>
+          <label class="option"><input type="radio" name="reason" value="other"><span class="label">Something else</span></label>
+        </div>
+      </fieldset>
+      <label class="field note"><span class="lbl">A note, if you like</span><textarea name="note" maxlength="1000" rows="4" id="note"></textarea><span class="count" id="count" aria-live="polite">0 of 1,000</span></label>
+      <div class="actions"><button class="button" type="submit" id="send" disabled>Send</button><a class="textlink" href="#stories">Cancel</a></div>
+    </form>
+  </footer>
+</main>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Screens 4 and 5: the world page <code>/w/[world]</code> cut down from the reader’s 02-world (heading, facts, the titles row), a new section “Stories set here”, and Report in the colophon. A signed-in reader who is not the world’s author or an admin sees “Report”; the author does not.</p>
+    <nav data-states aria-label="Mockup states"><a href="#stories">Stories set here</a><a href="#none">No stories yet</a><a href="#report">Report form</a><a href="#reported">Reported</a><a href="#report-signed-out">Report, signed out</a><a href="#admin">Admin</a></nav>
+    <p data-show="stories">Public editions in this world, newest first: a small cover stamped with its number, its title, “Finished” and the line it ended on, or how many chapters are written so far, and Read it. Never a reader’s name.</p>
+    <p data-show="none"><strong>No public editions yet:</strong> the section “Stories set here” is not on the page at all, so there is no empty heading or “nothing here” line. Compare the default state: the titles row is followed straight by the colophon.</p>
+    <p data-show="report">The form opens in place under the colophon. One reason is needed to enable Send; the note is optional, up to 1,000 characters. One open report per reader per item, and at most 20 a day.</p>
+    <p data-show="reported">The form is replaced by one line. A second report from the same reader changes nothing.</p>
+    <p data-show="report-signed-out">Reports need an account, so a signed-out visitor gets one action and no form.</p>
+    <p data-show="admin">An admin sees “Take down” in the colophon instead of Report. Taken down means private for everyone, and the author cannot open it again until it is restored. “Take down” would ask once before acting.</p>
+    <p>World text, facts, titles, hooks and the first two endings’ lines are real (the built Holmes world; stories from <code>docs/stories-to-vet</code>, reader mockups 02 and 05). <strong>Synthetic:</strong> which stories are shared here, their edition numbers No. 0421, 0419 and 0413, the dates they were shared, and the pictures (sample plates). The ending line of No. 0413 is the one drafted for the reader mockups.</p>
+  </div>
+</aside>
+{{STATES}}
+<script>
+(function () {
+  var note = document.getElementById('note'), count = document.getElementById('count'), send = document.getElementById('send');
+  note.addEventListener('input', function () { count.textContent = note.value.length.toLocaleString('en-GB') + ' of 1,000'; });
+  document.querySelectorAll('input[name=reason]').forEach(function (r) { r.addEventListener('change', function () { send.disabled = false; }); });
+})();
+</script>
+</body>
+</html>

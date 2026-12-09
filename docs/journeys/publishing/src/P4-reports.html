@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Reports · Edition of One (mockup)</title>
+<style>
+{{CSS}}
+
+.plate { padding: 1.5rem 0 1.4rem; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.plate .tally { margin-top: 0.6rem; font-weight: 600; }
+
+.shelf-h { margin-top: clamp(2.5rem, 6vh, 3.75rem); display: flex; align-items: baseline; gap: 1rem; }
+.shelf-h span { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.items { margin-top: 1rem; }
+.item { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1.25rem 3.5rem; padding: 1.75rem 0; border-top: 1px solid var(--greyboard-deep); }
+.item:last-child { border-bottom: 1px solid var(--greyboard-deep); }
+.item .t { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; }
+.item .kind { margin-top: 0.3rem; font-weight: 700; }
+.item .meta { margin-top: 0.5rem; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.4; }
+.reports > li { padding: 0.9rem 0; border-top: 1px solid var(--greyboard-deep); }
+.reports > li:first-child { padding-top: 0; border-top: 0; }
+.why { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1.5rem; }
+.why b { font-weight: 700; }
+.why span { color: var(--ink-2); font-size: 0.9375rem; }
+.note { margin-top: 0.25rem; max-width: 36rem; line-height: 1.45; }
+.note.none { color: var(--ink-2); }
+.item .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 2rem; margin-top: 1.1rem; padding-top: 1rem; border-top: 2px solid var(--ink); }
+.item .acts .button { min-height: 2.75rem; padding: 0.5rem 1.25rem; }
+.item .why-down { margin-top: 0.75rem; max-width: 36rem; line-height: 1.45; }
+.item .why-down b { font-weight: 700; }
+.empty { margin-top: 2.5rem; font-size: 1.1875rem; font-weight: 600; }
+@media (max-width: 860px) {
+  .item { grid-template-columns: 1fr; gap: 1rem; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <a class="logo" href="../reader/01-front.html" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><strong>Reports</strong><span>for administrators</span></div>
+  <div class="aside"><a class="textlink" href="../reader/01-front.html">Tonight’s titles</a></div>
+</header>
+
+<main class="wide">
+  <section class="plate" aria-label="Reports waiting">
+    <h1 class="headline">Reports</h1>
+    <p class="tally" data-hide="empty">Three items waiting, four reports.</p>
+    <p class="tally" data-show="empty">Nothing waiting.</p>
+  </section>
+
+  <section aria-labelledby="open-h">
+    <h2 class="shelf-h section-title" id="open-h">Waiting <span data-hide="empty">3</span><span data-show="empty">0</span></h2>
+    <p class="empty" data-show="empty">No reports waiting.</p>
+    <ul class="items" data-hide="empty">
+      <li class="item">
+        <div>
+          <h3 class="t">The Saltmarsh Line</h3>
+          <p class="kind">World</p>
+          <p class="meta">For 12 and over: peril, no violence shown<br>Two reports</p>
+        </div>
+        <div>
+          <ol class="reports">
+            <li><p class="why"><b>Copied without permission</b><span>9 December, 09:40</span></p><p class="note">This reads like a novel I borrowed from the library last year. I do not think it is the author’s own.</p></li>
+            <li><p class="why"><b>Not right for its rating</b><span>8 December, 18:05</span></p><p class="note none">No note.</p></li>
+          </ol>
+          <div class="acts"><a class="textlink" href="P3-world.html#stories">Open it</a><button class="button" type="button">Take down</button><a class="textlink" href="#open">Dismiss</a></div>
+        </div>
+      </li>
+      <li class="item">
+        <div>
+          <h3 class="t">The Watch in the Drawer</h3>
+          <p class="kind">Edition · No. 0421</p>
+          <p class="meta">Set in Sherlock Holmes’s London<br>For 12 and over: crime and menace, nothing graphic</p>
+        </div>
+        <div>
+          <ol class="reports">
+            <li><p class="why"><b>Hateful, harassing or harmful</b><span>8 December, 21:12</span></p><p class="note">The second chapter makes a joke of a customer’s accent.</p></li>
+          </ol>
+          <div class="acts"><a class="textlink" href="P2-edition.html#ongoing">Open it</a><button class="button" type="button">Take down</button><a class="textlink" href="#open">Dismiss</a></div>
+        </div>
+      </li>
+      <li class="item">
+        <div>
+          <h3 class="t">The Note in Blue Paper</h3>
+          <p class="kind">Edition · No. 0419</p>
+          <p class="meta">Set in Sherlock Holmes’s London<br>For 12 and over: crime and menace, nothing graphic</p>
+        </div>
+        <div>
+          <ol class="reports">
+            <li><p class="why"><b>Something else</b><span>7 December, 16:30</span></p><p class="note">Chapter two repeats most of chapter one.</p></li>
+          </ol>
+          <div class="acts"><a class="textlink" href="P2-edition.html#finished">Open it</a><button class="button" type="button">Take down</button><a class="textlink" href="#open">Dismiss</a></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="down-h">
+    <h2 class="shelf-h section-title" id="down-h">Taken down <span>2</span></h2>
+    <ul class="items">
+      <li class="item">
+        <div>
+          <h3 class="t">A Winter at Hartsmere</h3>
+          <p class="kind">World</p>
+          <p class="meta">For 16 and over: war, grief, one death on the page</p>
+        </div>
+        <div>
+          <p class="why"><b>Taken down</b><span>4 December</span></p>
+          <p class="why-down">After a report: <b>Copied without permission</b>. Private for everyone, its author too.</p>
+          <div class="acts"><a class="textlink" href="#">Open it</a><a class="textlink" href="#"><b>Restore</b></a></div>
+        </div>
+      </li>
+      <li class="item">
+        <div>
+          <h3 class="t">The Letter on the Hall Table</h3>
+          <p class="kind">Edition · No. 0416</p>
+          <p class="meta">Set in Sherlock Holmes’s London<br>For 12 and over: crime and menace, nothing graphic</p>
+        </div>
+        <div>
+          <p class="why"><b>Taken down</b><span>3 December</span></p>
+          <p class="why-down">After a report: <b>Hateful, harassing or harmful</b>. Private for everyone, its owner too.</p>
+          <div class="acts"><a class="textlink" href="P2-edition.html#taken-down">Open it</a><a class="textlink" href="#"><b>Restore</b></a></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+</main>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Screen 6: <code>/admin/reports</code>, for administrators only (anyone else gets not found). In the imprint’s plain style: greyboard, ink, rules. Open reports are grouped by item, the item with the newest report first; within an item each report shows its reason and note. Take down and Dismiss resolve every open report on the item; Open it goes to the page as an admin sees it. No reporter’s name or address is shown, and no owner’s name.</p>
+    <nav data-states aria-label="Mockup states"><a href="#open">Open reports</a><a href="#empty">None waiting</a></nav>
+    <p data-show="open">Three items, four reports: a world with two, and two editions with one each. Taken down items stay below with Restore; restoring lets their owner open them again.</p>
+    <p data-show="empty">The Taken down section stays, since Restore is still needed.</p>
+    <p><strong>Synthetic:</strong> every report, note, date and time; the world The Saltmarsh Line (the reader mockups’ sample author world) and its rating; the world A Winter at Hartsmere and its rating; the edition numbers No. 0416, 0419 and 0421. The Holmes titles and rating are real (the built Holmes world; stories from <code>docs/stories-to-vet</code>). “Take down” would ask once before acting.</p>
+  </div>
+</aside>
+{{STATES}}
+</body>
+</html>

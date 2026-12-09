@@ -99,7 +99,7 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const brief = Brief.parse(row.brief);
   const paragraphs = row.paragraphs as string[];
   const state = await loadStory(db, storyId);
-  const code = codeGrade(brief, paragraphs, plan, number === state.chapter && state.ending === "solved");
+  const code = codeGrade(brief, paragraphs, plan, number === state.chapter && branch === (state.chosen.at(-1)?.action ?? "") && state.ending === "solved");
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(

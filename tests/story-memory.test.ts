@@ -5,6 +5,7 @@ import { acceptFact, acceptFinding } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
+import { endsSolved } from "@/src/story/telling/write";
 import { currentFacts, replayStory, StoryOperationRejected, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
@@ -160,5 +161,13 @@ describe("the writer's cast sheets", () => {
     // The last chapter shows it only when the story ends solved.
     expect(chapterContext(state, brief(3), world, [], "", false).characters[0].sheet).toBe(name);
     expect(chapterContext(state, brief(3), world, [], "", true).characters[0].sheet).toContain(PLAN.secrets.truth);
+  });
+});
+
+describe("which chapter may show the answer", () => {
+  it("only the chosen branch of a solved ending, never a sibling written ahead", () => {
+    const solved = { ...replayStory(ops(start)), chapter: 3, ending: "solved" as const, chosen: [{ after: 1, action: "a" }, { after: 2, action: "win" }] } as never;
+    expect(endsSolved(solved, { storyId: "s", number: 3, branch: "win" })).toBe(true);
+    expect(endsSolved(solved, { storyId: "s", number: 3, branch: "lose" })).toBe(false);
   });
 });

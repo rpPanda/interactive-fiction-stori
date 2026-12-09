@@ -43,7 +43,8 @@ export interface ChapterKey {
 
 /** Whether the chapter being written ends the story solved: the current one, or the one behind an offered choice. */
 export function endsSolved(state: StoryState, k: ChapterKey): boolean {
-  if (k.number === state.chapter) return state.ending === "solved";
+  // The current chapter is the chosen branch's only: a sibling written ahead before the choice keeps its own ending.
+  if (k.number === state.chapter) return k.branch === (state.chosen.at(-1)?.action ?? "") && state.ending === "solved";
   if (k.number !== state.chapter + 1) return false;
   try {
     return takeAction(state, k.branch).ending === "solved";

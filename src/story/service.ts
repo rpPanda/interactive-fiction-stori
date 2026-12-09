@@ -13,6 +13,7 @@ import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { freePlans, planAhead, startFromTitle } from "./pool";
 import { Terms } from "./terms";
 import { findTitle } from "./titles";
+import { askForTitle, failRequest, planRequest, waitingRequest } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
@@ -175,6 +176,37 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
     release?.();
   }
 }
+
+/** Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules. */
+export const askForAnother = (worldId: string, askKey: string) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour);
+
+/**
+ * Plans a waiting request, then writes its first chapter ahead, each under a budget reservation. Safe to call again
+ * (after a restart, from a poll): a request that is not waiting, or is already being planned here, is left alone.
+ * A request the day's budget cannot cover fails, so the reader is told instead of waiting.
+ */
+export const planAsked = (askKey: string) =>
+  paid(`ask/${askKey}`, 0, async () => {
+    const db = storyDb();
+    const waiting = await waitingRequest(db, askKey);
+    if (!waiting) return;
+    const release = await reserve(COST.plan);
+    if (!release) return failRequest(db, waiting.id, ["the day's budget for new stories is spent"]);
+    let planned: string | null;
+    try {
+      planned = await planRequest(db, waiting.id, waiting.worldId);
+    } finally {
+      release();
+    }
+    if (!planned) return;
+    const again = await reserve(COST.first);
+    if (!again) return;
+    try {
+      await writeFirstChapter(db, planned);
+    } finally {
+      again();
+    }
+  });
 
 export type Begun =
   | { ok: true; storyId: string; worldId: string }

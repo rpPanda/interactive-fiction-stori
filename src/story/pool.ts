@@ -35,6 +35,10 @@ export function personalise(plan: unknown, name: string): StoryPlan | null {
 export const titled = sql<boolean>`plan->'endings'->>'hopeful' is not null
   and jsonb_typeof(plan->'telling') = 'object' and jsonb_typeof(plan->'blurb') = 'string' and jsonb_typeof(plan->'stakes') = 'string'`;
 
+/** What a reader may open: a title on the shelf, or one planned for a reader who asked (its begin key says so, and it is not on the shelf). */
+export const ASK_PREFIX = "ask/";
+export const openable = sql<boolean>`(${titled}) and (taken_at is null or begin_key like ${`${ASK_PREFIX}%`})`;
+
 /** A plan's viewpoint character, whose name stands for the placeholder once a story is begun. Null for a plan that does not say. */
 export const protagonistOf = (plan: StoryPlan) => plan.telling?.viewpoints[0] ?? null;
 
@@ -50,19 +54,45 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
   return Number(row.n);
 }
 
-/** Plans one story ahead and keeps it if it passes every check. False if the planner could not produce one. */
-export async function planAhead(db: Db, worldId: string): Promise<boolean> {
+/** Plans a story with the placeholder protagonist and checks it against the world's recent plans. */
+async function makePlan(db: Db, worldId: string): Promise<Awaited<ReturnType<typeof planStory>>> {
   const world = await loadWorldMaterial(db, worldId);
-  const result = await planStory(db, { world, settings: AHEAD, recent: await recentPlans(db, worldId) }, `pool/${worldId}/${Date.now()}`);
-  if (!result.ok) return false;
-  // Plans made at the same moment (the service and plan-pool) were each compared with history that lacked the other, so
-  // the last look is under a lock, just before the plan is kept.
+  return planStory(db, { world, settings: AHEAD, recent: await recentPlans(db, worldId) }, `pool/${worldId}/${Date.now()}`);
+}
+
+/**
+ * Keeps a planned story with `save`, after a last look at what the world's plans have become. Plans made at the same
+ * moment (the service and plan-pool) were each compared with history that lacked the other, so the look is under a lock.
+ */
+async function keepPlan(db: Db, worldId: string, plan: StoryPlan, save: (trx: Db) => Promise<void>): Promise<boolean> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
-    if (repeatProblems(result.plan, await recentPlans(trx, worldId)).length) return false;
-    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+    if (repeatProblems(plan, await recentPlans(trx, worldId)).length) return false;
+    await save(trx);
     return true;
   });
+}
+
+/** Plans one story ahead and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
+export async function planAhead(db: Db, worldId: string): Promise<boolean> {
+  const result = await makePlan(db, worldId);
+  if (!result.ok) return false;
+  return keepPlan(db, worldId, result.plan, async (trx) => {
+    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+  });
+}
+
+/**
+ * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
+ * Returns why not when it could not be planned.
+ */
+export async function planAsked(db: Db, rowId: string, worldId: string): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+  const result = await makePlan(db, worldId);
+  if (!result.ok) return { ok: false, problems: result.problems };
+  const kept = await keepPlan(db, worldId, result.plan, async (trx) => {
+    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan) }).where("id", "=", rowId).execute();
+  });
+  return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
 }
 
 /** Tops the pool up to `target` free plans, one plan at a time, at most target × 2 attempts. */
@@ -111,7 +141,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !viewpoint) return { none: "gone" as const };

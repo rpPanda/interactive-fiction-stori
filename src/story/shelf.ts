@@ -8,7 +8,7 @@ import { writeCover } from "./cover";
 import { sql } from "kysely";
 import { validatePlan } from "./headless";
 import type { StoryPlan } from "./plan";
-import { personalise, protagonistOf, titled } from "./pool";
+import { openable, personalise, protagonistOf, titled } from "./pool";
 import { DEFAULT_TONE } from "./terms";
 import { StoryClosed } from "./state";
 import { StoryPlan as PlanSchema } from "./plan";
@@ -98,7 +98,7 @@ export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promi
 async function templateStory(db: Db, planId: string): Promise<string | null> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:template:${planId}`}))`.execute(trx);
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
     if (!row) return null;
     if (row.story_id) return row.story_id;
     const parsed = PlanSchema.safeParse(row.plan);

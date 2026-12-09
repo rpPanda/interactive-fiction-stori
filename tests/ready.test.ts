@@ -8,7 +8,7 @@ import { applyEdits, editHistory, undoBody } from "@/src/world/edits";
 import { describeOperation } from "@/src/world/describe";
 import { loadOperations } from "@/src/world/log";
 import { OperationBody } from "@/src/world/operations";
-import { markReady, readiness, readyWorlds, setRating } from "@/src/world/ready";
+import { markReady, readiness, readyWorlds, setRating, unmarkReady } from "@/src/world/ready";
 import { apply, emptyWorld, OperationRejected, replay } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
 
@@ -80,6 +80,32 @@ describe("a world's rating and readiness", () => {
     expect((await state(worldId)).look.look).toBeDefined();
   });
 
+  it("can be taken off the shelf and put back, the log's latest of ready and unready winning", async () => {
+    const worldId = await newWorld("Shelved");
+    await chooseLook(worldId);
+    await setRating(db, worldId, "teens", actor);
+    await expect(unmarkReady(db, worldId, actor)).rejects.toThrow(/not marked ready/);
+    await markReady(db, worldId, actor);
+    expect((await readyWorlds(db)).map((w) => w.id)).toContain(worldId);
+
+    await unmarkReady(db, worldId, actor);
+    expect(await readiness(db, worldId)).toEqual({ rating: "teens", readyAt: null });
+    expect((await readyWorlds(db)).map((w) => w.id)).not.toContain(worldId);
+    const off = await state(worldId);
+    expect(off.rating).toBe("teens");
+    expect("ready" in off).toBe(false);
+    await expect(unmarkReady(db, worldId, actor)).rejects.toThrow(/not marked ready/);
+
+    await markReady(db, worldId, actor);
+    expect((await readyWorlds(db)).map((w) => w.id)).toContain(worldId);
+    expect((await state(worldId)).ready).toBe(true);
+    // Taking it off is as fixed as marking it: no undo reaches it.
+    const ops = await loadOperations(db, worldId);
+    const unreadySeq = ops.find((o) => o.body.kind === "world.unready")!.seq;
+    await expect(undoBody(db, worldId, unreadySeq)).rejects.toThrow(/changed nothing/);
+    expect(OperationBody.safeParse({ kind: "batch", label: "x", bodies: [{ kind: "world.unready" }] }).success).toBe(false);
+  });
+
   it("leaves archived worlds out", async () => {
     const worldId = await newWorld("Archived");
     await chooseLook(worldId);
@@ -104,5 +130,6 @@ describe("rating and ready in the reducer", () => {
   it("describes both in plain words", () => {
     expect(describeOperation({ kind: "world.rating.set", rating: "teens" }, {})).toBe("Rated the world \u201cTeens and up\u201d");
     expect(describeOperation({ kind: "world.ready" }, {})).toBe("Marked the world ready for a story");
+    expect(describeOperation({ kind: "world.unready" }, {})).toMatch(/off the shelf/);
   });
 });

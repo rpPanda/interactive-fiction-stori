@@ -146,6 +146,8 @@ export function describeOperation(
       return `Rated the world ${quote(RATING_LABEL[body.rating])}`;
     case "world.ready":
       return "Marked the world ready for a story";
+    case "world.unready":
+      return "Took the world off the shelf: no new story begins in it until it is marked ready again";
     case "entity.persona":
       return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":

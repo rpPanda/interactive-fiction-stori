@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: "Check we’ve read it right" };
 type Props = { params: Promise<{ workId: string }>; searchParams: Promise<{ rights?: string }> };
 
 export default function CheckPage(props: Props) {
+  // A book being brought in, and its build, are the author's: not found where editing is off, before anything is read.
+  if (!editingEnabled()) notFound();
   return (
     <Suspense
       fallback={
@@ -55,7 +57,6 @@ async function Check({ params, searchParams }: Props) {
   // The two stored values can't tell "I wrote it" from "I have written permission": either answer is the uploader's word.
   const rights = isRightsAnswer(asked) && (asked === "public_domain_us") === (work.work.rightsBasis === "public_domain_us") ? asked : work.work.rightsBasis === "public_domain_us" ? "public_domain_us" : "wrote_it";
   const estimate = await estimateForWork(db, workId);
-  const editing = editingEnabled();
 
   const chapters = work.chapters.filter((c) => c.words > 0);
   const report = work.report;
@@ -239,11 +240,7 @@ async function Check({ params, searchParams }: Props) {
               From one real reading of a 120,000-word novel. A longer book takes longer and costs more, roughly in step with its length; it could come to as much as {usd(estimate.usdUpTo)}.
             </p>
           </details>
-          {editing ? (
-            <StartForm workId={workId} rights={rights} cap={DEFAULT_CAP_USD} />
-          ) : (
-            <p className={a.meta}>Editing is switched off on this server, so reading can’t be started here.</p>
-          )}
+          <StartForm workId={workId} rights={rights} cap={DEFAULT_CAP_USD} />
         </section>
 
         <div className={a.wrongBox}>

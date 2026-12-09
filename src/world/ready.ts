@@ -4,18 +4,19 @@ import { applyEdits } from "./edits";
 import type { OperationBody, Rating } from "./operations";
 import { OperationRejected } from "./reducer";
 
-const KINDS = ["world.rating.set", "world.ready"];
+const KINDS = ["world.rating.set", "world.ready", "world.unready"];
 
 export interface Readiness {
   rating: Rating | null;
   readyAt: Date | null;
 }
 
-/** Folds a world's rating and ready operations, oldest first, into what the reducer would hold. */
+/** Folds a world's rating, ready and unready operations, oldest first, into what the reducer would hold. */
 function fold(rows: { kind: string; payload: unknown; created_at: Date }[]): Readiness {
   const out: Readiness = { rating: null, readyAt: null };
   for (const row of rows) {
     if (row.kind === "world.rating.set") out.rating = (row.payload as Extract<OperationBody, { kind: "world.rating.set" }>).rating;
+    else if (row.kind === "world.unready") out.readyAt = null;
     else out.readyAt ??= row.created_at;
   }
   return out;
@@ -33,7 +34,7 @@ export async function readiness(db: Db, worldId: string): Promise<Readiness> {
   return fold(rows);
 }
 
-/** The worlds an author has marked ready, not archived ones, oldest first. A world is ready only once, and keeps its latest rating. */
+/** The worlds an author has marked ready and not taken off the shelf, not archived ones, oldest first. A world keeps its latest rating. */
 export async function readyWorlds(db: Db): Promise<Array<{ id: string; name: string; rating: Rating; readyAt: Date }>> {
   const rows = await db
     .selectFrom("operation")
@@ -76,4 +77,9 @@ export async function setRating(db: Db, worldId: string, rating: Rating, actor: 
 export async function markReady(db: Db, worldId: string, actor: string): Promise<void> {
   if ((await readiness(db, worldId)).readyAt) return;
   await append(db, worldId, { kind: "world.ready" }, actor);
+}
+
+/** Takes the world off the shelf, as a logged curator operation. Throws OperationRejected, in plain words, when it is not ready. Stories already begun keep going. */
+export async function unmarkReady(db: Db, worldId: string, actor: string): Promise<void> {
+  await append(db, worldId, { kind: "world.unready" }, actor);
 }

@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { ask } from "./actions";
-import { chooseRating, markWorldReady } from "./ready-actions";
+import { chooseRating, markWorldReady, takeOffShelf } from "./ready-actions";
 import a from "./author.module.css";
 
 function Problem({ error }: { error: string | undefined }) {
@@ -54,6 +54,20 @@ export function MarkReady({ worldId, name, missing }: { worldId: string; name: s
           <b>{missing}</b>
         </p>
       ) : null}
+      <Problem error={state?.ok === false ? state.error : undefined} />
+    </form>
+  );
+}
+
+export function TakeOffShelf({ worldId, name }: { worldId: string; name: string }) {
+  const [state, action, pending] = useActionState(takeOffShelf, null);
+  return (
+    <form action={action} aria-busy={pending} className={a.answer}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <button type="submit" className={a.textButton} disabled={pending}>
+        {pending ? "Taking it off…" : "Take it off the shelf"}
+      </button>
+      <p className={a.hint}>No new story begins in {name} until you mark it ready again. Stories already begun keep going.</p>
       <Problem error={state?.ok === false ? state.error : undefined} />
     </form>
   );

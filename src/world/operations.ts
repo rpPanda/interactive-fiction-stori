@@ -324,11 +324,13 @@ const SingleBody = z.discriminatedUnion("kind", [
 export const OperationBody = z.discriminatedUnion("kind", [
   ...SingleBody.options,
   /**
-   * The world's rating, and the author's word that it is ready for a story. Neither can sit in a batch or be undone: they
-   * are kept outside the pieces an undo puts back, so the log's latest of each is always what the reducer holds.
+   * The world's rating, the author's word that it is ready for a story, and taking that word back. None can sit in a batch
+   * or be undone: they are kept outside the pieces an undo puts back, so the log's latest of each is always what the
+   * reducer holds.
    */
   z.object({ kind: z.literal("world.rating.set"), rating: z.enum(RATINGS) }),
   z.object({ kind: z.literal("world.ready") }),
+  z.object({ kind: z.literal("world.unready") }),
   z.object({ kind: z.literal("batch"), label: z.string().trim().min(1).max(DESCRIPTION_MAX), bodies: z.array(SingleBody).min(1).max(50) }),
 ]);
 

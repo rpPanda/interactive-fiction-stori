@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { sourceServable } from "@/src/viewer/author";
 import { namesPattern } from "@/src/viewer/highlight";
 import { entityForms } from "@/src/viewer/map";
 import { getDivision, getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { editingEnabled } from "@/src/world/edits";
 import { Prose } from "../../../worlds/prose";
 import { Masthead } from "../../../worlds/room";
 import s from "../../../worlds/viewer.module.css";
@@ -41,7 +43,8 @@ async function Division({ params, searchParams }: Props) {
   const query = await searchParams;
   const db = viewerDb();
   const found = await getDivision(db, slug, decodeURIComponent(path));
-  if (!found) notFound();
+  // An uploaded manuscript is the author's, shown only where editing is on.
+  if (!found || !sourceServable(found.division.rights_basis, editingEnabled())) notFound();
   const { division, blocks, previous, next } = found;
 
   // Arriving from a world, the reader marks that entity's names and links back to it.

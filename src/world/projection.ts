@@ -276,7 +276,8 @@ export async function projectInTransaction(trx: Db, worldId: string): Promise<{ 
     .values({ world_id: worldId, ...derived })
     .onConflict((oc) => oc.column("world_id").doUpdateSet(derived))
     .execute();
-  const profile = { profile: JSON.stringify(state.profile), voice: JSON.stringify(state.voice), devices: JSON.stringify(state.devices) };
+  // Names are part of how the world is described, like its voice and devices, and are not derived records of its facts.
+  const profile = { profile: JSON.stringify(state.profile), voice: JSON.stringify(state.voice), devices: JSON.stringify(state.devices), names: JSON.stringify(state.names ?? {}) };
   await trx
     .insertInto("world_profile")
     .values({ world_id: worldId, ...profile })

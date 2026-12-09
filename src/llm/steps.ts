@@ -1,11 +1,13 @@
 // The model layer under an agent: every step is a model call, so each is admitted, recorded and charged like any other,
 // and a finished step can be replayed from model_call instead of sent again.
 import { wrapLanguageModel, type LanguageModelMiddleware, type LanguageModelUsage } from "ai";
+import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
+import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, RunBudget } from "./budget";
 import { admitCall, isRejected, recordCall, requestSha256, tokenBound } from "./meter";
 import type { ModelChoice } from "./providers";
+import { currentReaderId } from "./scope";
 
 type Wrap = NonNullable<LanguageModelMiddleware["wrapGenerate"]>;
 type Params = Parameters<Wrap>[0]["params"];
@@ -29,6 +31,8 @@ export interface StepMeta {
   maxOutputTokens?: number;
   /** Read at each step, for what to keep in its row's settings besides the model's. */
   settings?: () => Record<string, unknown>;
+  /** Whether a final text answer is the structured answer the agent was asked for; one that is not is recorded as an error. */
+  validFinal?: (text: string) => boolean;
   log: StepLog;
 }
 
@@ -51,6 +55,27 @@ export const stepRequest = (p: Params): Record<string, unknown> => ({
 });
 
 const settingsOf = (choice: ModelChoice) => ({ reasoningEffort: choice.reasoningEffort });
+const transportOf = (choice: ModelChoice) => choice.transport ?? "openai-compatible";
+
+/** Why a step's answer is not one to build on or replay, or null when it is whole. */
+function unusable(result: StepResult, validFinal?: (text: string) => boolean): string | null {
+  const finish = result.finishReason.unified;
+  if (finish === "length") return "truncated: finish reason length";
+  if (finish === "content-filter") return "refused: finish reason content-filter";
+  if (finish !== "stop" && finish !== "tool-calls") return `unfinished: finish reason ${finish}`;
+  const calls = result.content.filter((c) => c.type === "tool-call");
+  const text = result.structuredOutputText ?? result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
+  if (!calls.length && !text.trim()) return "empty output";
+  for (const c of calls) {
+    try {
+      JSON.parse(c.input);
+    } catch {
+      return "invalid tool call input";
+    }
+  }
+  if (!calls.length && validFinal && !validFinal(text)) return "invalid structured output";
+  return null;
+}
 
 const toUsage = (u: StepResult["usage"]): LanguageModelUsage => ({
   inputTokens: u.inputTokens.total,
@@ -84,7 +109,7 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
         let error: string | null = null;
         try {
           result = await doGenerate();
-          if (result.finishReason.unified === "length") error = "truncated: finish reason length";
+          error = unusable(result, meta.validFinal);
         } catch (e) {
           thrown = e;
           error = e instanceof Error ? e.message : String(e);
@@ -107,9 +132,11 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           fallbackUsed: false,
           error,
           chargeUsd: admission.chargeUsd(meta.choice.model, usage, thrown !== undefined && isRejected(thrown)),
-          settingsExtra: meta.settings?.(),
+          settingsExtra: { transport: transportOf(meta.choice), ...meta.settings?.() },
         });
         meta.log.calls.push({ id, costUsd });
+        // A run's own cap counts what its calls, and its sub-agents' calls, cost.
+        if (budget instanceof RunBudget) budget.note(costUsd ?? 0);
         failures = error ? failures + 1 : 0;
         if (thrown !== undefined) throw thrown;
         return result!;
@@ -124,16 +151,29 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
  * Answers a step from a stored successful call of the same stage with the same model, settings and request, and sends
  * nothing. A run that crashed and starts again finds every finished step here and continues from the first unfinished one.
  */
-export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "log">): LanguageModelMiddleware {
+export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "unit" | "runId" | "promptId" | "promptVersion" | "log">): LanguageModelMiddleware {
   return {
     wrapGenerate: async ({ doGenerate, params }) => {
       const sha = requestSha256(meta.choice.model, settingsOf(meta.choice), stepRequest(params));
+      // Only a step of the same checkpoint (stage, unit, run), paid by the same key, caused by the same reader, sent to the
+      // same provider and transport under the same prompt version, and only one that came out whole: a refusal, a cut-off
+      // or empty answer, an answer that did not fit its format, or an error is sent again.
+      const same = (column: string, value: string | null) => sql<boolean>`${sql.ref(column)} is not distinct from ${value}`;
       const row = await meta.db
         .selectFrom("model_call")
         .select("parsed")
         .where("request_sha256", "=", sha)
         .where("model", "=", meta.choice.model)
+        .where("provider", "=", meta.choice.provider)
         .where("stage", "=", meta.stage)
+        .where("prompt_id", "=", meta.promptId)
+        .where("prompt_version", "=", meta.promptVersion)
+        .where(same("unit", meta.unit ?? null))
+        .where(same("run_id", meta.runId ?? null))
+        .where(same("key_owner", meta.choice.keyOwner ?? null))
+        .where(same("reader_id", currentReaderId()))
+        .where(same("site", process.env.SPEND_SITE || null))
+        .where(sql<boolean>`settings->>'transport' = ${transportOf(meta.choice)}`)
         .where("error", "is", null)
         .where("parsed", "is not", null)
         .orderBy("created_at", "desc")

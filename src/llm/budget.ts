@@ -99,6 +99,43 @@ export class BuildBudget {
   }
 }
 
+/**
+ * A cap on one run inside whatever cap is already in force: a call is reserved against this cap first and then against
+ * the budget above it, so a run's own limit holds before each paid attempt, its retries and its sub-agents' calls, which
+ * run under this budget. What a finished call cost is counted here and up the chain with `note`.
+ */
+export class RunBudget extends BuildBudget {
+  private readonly spent: { usd: number };
+
+  constructor(
+    capUsd: number,
+    private readonly parent?: BuildBudget,
+  ) {
+    const spent = { usd: 0 };
+    super({ check: async () => ({ spentUsd: spent.usd, capUsd, stopped: false }), fallbackRunId: parent?.runId });
+    this.spent = spent;
+  }
+
+  override async admit(usd: number): Promise<() => void> {
+    const own = await super.admit(usd);
+    try {
+      const above = this.parent ? await this.parent.admit(usd) : null;
+      return () => {
+        own();
+        above?.();
+      };
+    } catch (e) {
+      own();
+      throw e;
+    }
+  }
+
+  note(usd: number) {
+    this.spent.usd += usd;
+    if (this.parent instanceof RunBudget) this.parent.note(usd);
+  }
+}
+
 const scope = new AsyncLocalStorage<BuildBudget>();
 
 export const currentBudget = () => scope.getStore();

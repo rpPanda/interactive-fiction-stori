@@ -2,10 +2,12 @@ import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { asTool, handOff, memorySkills, runAgent, trimUsedResults, DEFAULT_TRIM, type AgentRun, type SubAgent } from "@/src/agents";
+import { asTool, handOff, loadSkillTool, memorySkills, runAgent, schemaNameFor, sourceIds, submitTool, trimUsedResults, DEFAULT_TRIM, type AgentRun, type SubAgent } from "@/src/agents";
 import type { Db } from "@/src/db";
+import { skillSource } from "@/src/packs";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
 import type { ModelChoice } from "@/src/llm/providers";
+import { withReader } from "@/src/llm/scope";
 import { createTestDb } from "./test-db";
 
 let db: Db;
@@ -19,22 +21,22 @@ afterAll(async () => {
 
 type Content = { type: "tool-call"; toolCallId: string; toolName: string; input: string } | { type: "text"; text: string };
 const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
-const reply = (content: Content[], unified: "tool-calls" | "stop" | "length" = "tool-calls") => ({ content, finishReason: { unified, raw: undefined }, usage, warnings: [] });
+const reply = (content: Content[], unified: "tool-calls" | "stop" | "length" | "content-filter" = "tool-calls") => ({ content, finishReason: { unified, raw: undefined }, usage, warnings: [] });
 const call = (toolName: string, input: object, id = `${toolName}-1`): Content => ({ type: "tool-call", toolCallId: id, toolName, input: JSON.stringify(input) });
 const final = (verdict: string) => reply([{ type: "text", text: JSON.stringify({ verdict }) }], "stop");
-const text = (t: string, unified: "stop" | "length" = "stop") => reply([{ type: "text", text: t }], unified);
+const text = (t: string, unified: "stop" | "length" | "content-filter" = "stop") => reply([{ type: "text", text: t }], unified);
 
 /** A model that answers each request with the next scripted reply, and the last one again after that. */
 const scripted = (replies: ReturnType<typeof reply>[]) => {
   let i = 0;
   return new MockLanguageModelV4({ doGenerate: async () => replies[Math.min(i++, replies.length - 1)] });
 };
-const choiceOf = (languageModel: MockLanguageModelV4, transport: ModelChoice["transport"] = "openai-compatible"): ModelChoice => ({
+const choiceOf = (languageModel: MockLanguageModelV4, transport: ModelChoice["transport"] = "openai-compatible", keyOwner: string | null = null): ModelChoice => ({
   provider: "openai",
   model: "gpt-6-luna",
   reasoningEffort: "low",
   transport,
-  keyOwner: null,
+  keyOwner,
   languageModel,
 });
 
@@ -73,12 +75,64 @@ describe("runAgent", () => {
     expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain("found key");
   });
 
-  it("stops the moment a submit tool is called, and checks what it was given against the answer format", async () => {
-    const submit = tool({ description: "Hand in.", inputSchema: answer, execute: async () => "received" });
-    const model = scripted([reply([call("submit", { verdict: "innocent" })]), final("never reached")]);
+  it("ends on a submit its checker accepted, and a rejected one sends its problems back and the loop goes on", async () => {
+    const check = (o: { verdict: string }) => (o.verdict === "good" ? [] : ["the verdict must be good"]);
+    const submit = submitTool({ description: "Hand in.", schema: answer, check });
+    const model = scripted([reply([call("submit", { verdict: "bad" }, "s1")]), reply([call("submit", { verdict: "good" }, "s2")]), final("never reached")]);
     const result = await runAgent(base(model, { stage: "agent-submit", tools: { lookup, submit } }));
-    expect(result).toMatchObject({ ok: true, output: { verdict: "innocent" }, outcome: "submitted", steps: 1 });
-    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(result).toMatchObject({ ok: true, output: { verdict: "good" }, outcome: "submitted", steps: 2 });
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain("the verdict must be good");
+
+    // Never accepted: the loop runs to its cap and is capped only then.
+    const stubborn = scripted([reply([call("submit", { verdict: "bad" })])]);
+    expect(await runAgent(base(stubborn, { stage: "agent-submit-never", maxSteps: 3, tools: { submit } }))).toMatchObject({ ok: false, outcome: "capped", steps: 3 });
+    expect(stubborn.doGenerateCalls).toHaveLength(3);
+
+    // Answering in plain text instead of through its checker is not an accepted answer.
+    expect(await runAgent(base(scripted([final("skipped the checker")]), { stage: "agent-submit-skipped", tools: { submit } }))).toMatchObject({ ok: false, outcome: "failed" });
+    await expect(runAgent(base(model, { tools: { submit: lookup } }))).rejects.toThrow(/submitTool/);
+  });
+
+  it("ends as failed when a tool fails for real, but lets the model correct its own bad arguments", async () => {
+    const submit = submitTool({
+      description: "Hand in.",
+      schema: answer,
+      check: () => {
+        throw new Error("database is down");
+      },
+    });
+    const down = scripted([reply([call("submit", { verdict: "fine" })]), final("never reached")]);
+    expect(await runAgent(base(down, { stage: "agent-down", tools: { submit } }))).toMatchObject({ ok: false, outcome: "failed", error: expect.stringContaining("database is down"), steps: 1 });
+    expect(down.doGenerateCalls).toHaveLength(1);
+
+    const clumsy = scripted([reply([call("lookup", {})]), final("ok")]);
+    expect(await runAgent(base(clumsy, { stage: "agent-clumsy" }))).toMatchObject({ ok: true, outcome: "submitted", steps: 2 });
+  });
+
+  it("does not take a cut-off, refused or empty answer for an answer, even one that parses", async () => {
+    const whole = '{"verdict":"guilty"}';
+    const cut = scripted([text(whole, "length")]);
+    expect(await runAgent(base(cut, { stage: "agent-length" }))).toMatchObject({ ok: false, outcome: "failed", error: expect.stringContaining("truncated") });
+    const refused = scripted([text(whole, "content-filter")]);
+    expect(await runAgent(base(refused, { stage: "agent-filter" }))).toMatchObject({ ok: false, outcome: "failed", error: expect.stringContaining("refused") });
+    const empty = scripted([text("   ")]);
+    expect(await runAgent(base(empty, { stage: "agent-empty" }))).toMatchObject({ ok: false, outcome: "failed" });
+    for (const model of [cut, refused, empty]) expect(model.doGenerateCalls).toHaveLength(1);
+    // None of the three can be replayed later.
+    const rows = (await rowsFor("agent-length")).concat(await rowsFor("agent-filter"), await rowsFor("agent-empty"));
+    expect(rows.every((r) => r.error !== null)).toBe(true);
+  });
+
+  it("names its structured output with characters the provider accepts", async () => {
+    expect(schemaNameFor("agent.agent-showrunner/act 2")).toBe("agent_agent-showrunner_act_2");
+    expect(schemaNameFor("x".repeat(100))).toHaveLength(64);
+    const model = scripted([final("ok")]);
+    await runAgent(base(model, { stage: "agent-named" }));
+    const format = model.doGenerateCalls[0].responseFormat;
+    expect(format).toMatchObject({ type: "json" });
+    expect((format as { name: string }).name).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect((format as { name: string }).name).toBe("agent_agent-named");
   });
 
   it("ends at the step cap as capped, and at its own cost cap as out_of_budget", async () => {
@@ -86,8 +140,24 @@ describe("runAgent", () => {
     expect(await runAgent(base(model, { stage: "agent-cap", maxSteps: 3 }))).toMatchObject({ ok: false, outcome: "capped", error: "no answer within 3 steps", steps: 3 });
     expect(await rowsFor("agent-cap")).toHaveLength(3);
 
-    const costly = scripted([reply([call("lookup", { q: "again" })])]);
-    expect(await runAgent(base(costly, { stage: "agent-cost", maxCostUsd: 1e-9 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 1 });
+    // A step is reserved before it is sent: nothing goes out that the cap cannot hold (a reservation is at least a cent).
+    const none = scripted([reply([call("lookup", { q: "again" })])]);
+    expect(await runAgent(base(none, { stage: "agent-cost-none", maxCostUsd: 1e-9 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 0 });
+    expect(none.doGenerateCalls).toHaveLength(0);
+    const one = scripted([reply([call("lookup", { q: "again" })])]);
+    expect(await runAgent(base(one, { stage: "agent-cost-one", maxCostUsd: 0.0101, maxOutputTokens: 100 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 1 });
+    expect(one.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("counts a sub-agent's calls against the parent's cap", async () => {
+    const childModel = scripted([final("found")]);
+    const child: SubAgent<{ q: string }, { verdict: string }> = (input) => runAgent(base(childModel, { stage: "agent-child", prompt: input.q, tools: {}, maxOutputTokens: 100 }));
+    const research = asTool(child, { description: "Research.", inputSchema: z.object({ q: z.string() }), summarize: (o) => o.verdict });
+    const parent = scripted([reply([call("research", { q: "the door" })]), final("done")]);
+    const result = await runAgent(base(parent, { stage: "agent-parent", tools: { research }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+    expect(childModel.doGenerateCalls).toHaveLength(1);
+    expect(result).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 1 });
+    expect(parent.doGenerateCalls).toHaveLength(1);
   });
 
   it("times out a step that takes too long", async () => {
@@ -112,6 +182,24 @@ describe("runAgent", () => {
     expect(cut.doGenerateCalls).toHaveLength(1);
   });
 
+  it("keeps a repair inside the run's steps and keeps what the agent found, as summaries with their source ids", async () => {
+    const stingy = scripted([text('{"wrong":1}'), final("never asked for")]);
+    expect(await runAgent(base(stingy, { stage: "agent-repair-cap", maxSteps: 1 }))).toMatchObject({ ok: false, outcome: "failed" });
+    expect(stingy.doGenerateCalls).toHaveLength(1);
+
+    const facts = tool({
+      description: "Facts.",
+      inputSchema: z.object({ q: z.string() }),
+      execute: async () => ({ facts: [{ id: "fact-17", passages: ["the-book/2/p3"], note: "y".repeat(3_000) }] }),
+    });
+    const model = scripted([reply([call("facts", { q: "door" })]), text('{"wrong":1}'), final("fixed")]);
+    expect(await runAgent(base(model, { stage: "agent-repair-evidence", tools: { facts }, maxSteps: 4 }))).toMatchObject({ ok: true, output: { verdict: "fixed" } });
+    const repair = JSON.stringify(model.doGenerateCalls[2].prompt);
+    expect(repair).toContain("fact-17");
+    expect(repair).toContain("the-book/2/p3");
+    expect((repair.match(/y/g) ?? []).length).toBeLessThan(1_000);
+  });
+
   it("replays finished steps from model_call without calling the model", async () => {
     const script = [reply([call("lookup", { q: "key" })]), final("innocent")];
     expect(await runAgent(base(scripted(script), { stage: "agent-replay", reuse: true }))).toMatchObject({ ok: true, replayed: 0, steps: 2 });
@@ -127,6 +215,37 @@ describe("runAgent", () => {
     expect(third.doGenerateCalls).toHaveLength(2);
   });
 
+  it("replays only for the same reader, the same key and a whole answer", async () => {
+    const script = [reply([call("lookup", { q: "key" })]), final("innocent")];
+    const run = (model: MockLanguageModelV4, keyOwner: string | null = null) => runAgent(base(model, { stage: "agent-scope", reuse: true, choice: choiceOf(model, "openai-compatible", keyOwner) }));
+    await withReader("reader-a", () => run(scripted(script)));
+
+    const sameReader = scripted([]);
+    expect(await withReader("reader-a", () => run(sameReader))).toMatchObject({ ok: true, replayed: 2 });
+    expect(sameReader.doGenerateCalls).toHaveLength(0);
+
+    const otherReader = scripted(script);
+    expect(await withReader("reader-b", () => run(otherReader))).toMatchObject({ ok: true, replayed: 0 });
+    expect(otherReader.doGenerateCalls).toHaveLength(2);
+
+    const noReader = scripted(script);
+    expect(await run(noReader)).toMatchObject({ replayed: 0 });
+    expect(noReader.doGenerateCalls).toHaveLength(2);
+
+    const otherPayer = scripted(script);
+    expect(await withReader("reader-a", () => run(otherPayer, "reader-a"))).toMatchObject({ replayed: 0 });
+    expect(otherPayer.doGenerateCalls).toHaveLength(2);
+
+    // A step whose answer did not fit its format is recorded as an error and sent again, not replayed.
+    await runAgent(base(scripted([text('{"wrong":1}'), final("fixed")]), { stage: "agent-scope-invalid", reuse: true }));
+    const again = scripted([final("fresh")]);
+    expect(await runAgent(base(again, { stage: "agent-scope-invalid", reuse: true }))).toMatchObject({ ok: true, output: { verdict: "fresh" }, replayed: 0 });
+    expect(again.doGenerateCalls).toHaveLength(1);
+    const unit = scripted(script);
+    await runAgent(base(unit, { stage: "agent-scope", reuse: true, unit: "another-unit" }));
+    expect(unit.doGenerateCalls).toHaveLength(2);
+  });
+
   it("is refused over the build's cap before the model is called, with the outcome out_of_budget", async () => {
     const model = scripted([final("x")]);
     const budget = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 0, stopped: false }) });
@@ -135,8 +254,8 @@ describe("runAgent", () => {
   });
 
   it("lists skills by name, loads each once, records their versions, and puts Anthropic's cache breakpoint after the instructions", async () => {
-    const skills = memorySkills({ romance: { description: "How a romance plot moves.", body: "Slow burn.", version: "3" } });
-    const model = scripted([reply([call("loadSkill", { name: "romance" })]), reply([call("loadSkill", { name: "romance" }, "loadSkill-2")]), final("ok")]);
+    const skills = memorySkills({ romance: { description: "How a romance plot moves.", body: "Slow burn.", version: 3 } });
+    const model = scripted([reply([call("loadSkill", { name: "romance" })]), reply([call("loadSkill", { name: "romance@3" }, "loadSkill-2")]), final("ok")]);
     const result = await runAgent({ ...base(model, { stage: "agent-skill", skills }), choice: choiceOf(model, "anthropic") });
     expect(result.ok).toBe(true);
     const system = model.doGenerateCalls[0].prompt[0];
@@ -146,6 +265,19 @@ describe("runAgent", () => {
     expect(JSON.stringify(model.doGenerateCalls[2].prompt)).toContain("already loaded");
     const rows = await rowsFor("agent-skill");
     expect(rows.map((r) => (r.settings as { skills?: string[] }).skills)).toEqual([undefined, ["romance@3"], ["romance@3"]]);
+    // The breakpoint after the loaded skill: the system message and the one tool result, nothing more.
+    const marked = JSON.stringify(model.doGenerateCalls[1].prompt).match(/"cacheControl"/g) ?? [];
+    expect(marked).toHaveLength(2);
+    expect(JSON.stringify(model.doGenerateCalls[2].prompt).match(/"cacheControl"/g)).toHaveLength(2);
+  });
+
+  it("knows a pack skill by one identity, however it is asked for", async () => {
+    const load = loadSkillTool(skillSource(["genre"]));
+    const ask = async (name: string) => String(await load.execute!({ name }, exec));
+    expect(await ask("mystery@1")).toMatch(/^<skill name="mystery@1">/);
+    expect(await ask("mystery")).toContain("already loaded");
+    expect(await ask("mystery@1")).toContain("already loaded");
+    expect(await ask("mystery@2")).toContain("No skill named");
   });
 
   it("gives a tool its view from the run, not from what the model asks for", async () => {
@@ -172,6 +304,23 @@ describe("runAgent", () => {
     expect(third).toContain(`result-2 ${"x".repeat(5_000)}`);
     expect((third.match(/x/g) ?? []).length).toBeLessThan(6_000);
     expect(trimUsedResults([{ role: "tool", content: [] }], DEFAULT_TRIM)).toBeNull();
+  });
+
+  it("keeps the source ids of a result it trims", () => {
+    const body = { facts: [{ id: "f-1", subjectId: "e-9", passages: ["the-book/1/p2"], note: "z".repeat(3_000) }], from: "the-book/1" };
+    expect(sourceIds(JSON.stringify(body))).toEqual(["f-1", "e-9", "the-book/1/p2", "the-book/1"]);
+    expect(sourceIds("see the-book/3/p4 and the-book/3")).toEqual(["the-book/3/p4", "the-book/3"]);
+    const messages = [
+      { role: "tool" as const, content: [{ type: "tool-result" as const, toolCallId: "a", toolName: "facts", output: { type: "json" as const, value: body } }] },
+      { role: "assistant" as const, content: "done" },
+    ];
+    const out = JSON.stringify(trimUsedResults(messages, DEFAULT_TRIM));
+    expect(out).toContain("f-1");
+    expect(out).toContain("the-book/1/p2");
+    expect(out.length).toBeLessThan(1_500);
+    // Trimming again leaves a trimmed result as it is.
+    const once = trimUsedResults(messages, { ...DEFAULT_TRIM, afterChars: 0 })!;
+    expect(trimUsedResults(once, { ...DEFAULT_TRIM, afterChars: 0 })).toBeNull();
   });
 
   it("refuses more tools than an agent can choose among, unless they are phased", async () => {

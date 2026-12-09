@@ -138,6 +138,25 @@ describe("the fallback provider", () => {
     expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com"]);
   });
 
+  it("streamed prose on the site's key gets the fallback for its last attempt, a reader's key does not", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-site-000000000");
+    const chunk = (delta: object, finish: string | null, extra: object = {}) =>
+      `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
+    const stream = [chunk({ role: "assistant", content: "Once." }, null), chunk({}, "stop", { usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } }), "data: [DONE]\n\n"].join("");
+    const answer = (url: string) => (url.startsWith("https://api.openai.com") ? down(url) : new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } }));
+    const promptText = { id: "test.prose", version: 1, system: "Write.", prompt: "A page." };
+    const seen = stubNetwork(answer);
+    const done = await streamProse(db, roleChoice("prose", "high"), promptText, { stage: "story-chapter", unit: "u", maxOutputTokens: 1_000 });
+    expect(done).toMatchObject({ error: null, text: "Once.", attempts: 3 });
+    expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com", "api.anthropic.com"]);
+    expect(await lastRow()).toMatchObject({ provider: "anthropic", fallback_used: true, attempt: 3 });
+
+    seen.length = 0;
+    const reader = await withKeyScope(scope("openai"), () => streamProse(db, roleChoice("prose", "high"), promptText, { stage: "story-chapter", unit: "u", maxOutputTokens: 1_000 }));
+    expect(reader.error).not.toBeNull();
+    expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com"]);
+  });
+
   it("a story call on a reader's key has none, and a plan call that makes one attempt still makes one", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-site-000000000");
     const seen = stubNetwork(down);

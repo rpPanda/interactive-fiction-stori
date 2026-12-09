@@ -1,0 +1,239 @@
+import { execFile } from "node:child_process";
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { describe, expect, it } from "vitest";
+import { runChecks } from "@/src/eval/checks";
+import { GoldenSet, loadGoldenSet, selectCases, setProblems, type GoldenCase } from "@/src/eval/golden";
+import { pairingProblems, renderComparison, renderReport, type GoldenResult } from "@/src/eval/report";
+import { capBudget, checkJudge, parseModel, requireCap, runGolden, type Judge, type Target, type TargetRun } from "@/src/eval/run";
+import { bernoulliVariance, compare, signTestP } from "@/src/eval/stats";
+import { TARGET_INPUTS, choicesState } from "@/src/eval/targets";
+import { currentBudget } from "@/src/llm/budget";
+import { admitCall } from "@/src/llm/meter";
+import { legalActions } from "@/src/story/state";
+
+const run = promisify(execFile);
+
+const c = (id: string, over: Partial<GoldenCase> = {}): GoldenCase => ({
+  id,
+  kind: "typical",
+  heldOut: false,
+  adversarial: false,
+  source: "test",
+  why: "test",
+  input: { id },
+  checks: [{ id: "ok", path: "ok", op: "equals", value: true }],
+  ...over,
+});
+const set = (cases: GoldenCase[]): GoldenSet => ({ format: 1, id: "t", version: 1, target: "t", description: "t", cases });
+
+/** A target whose answers are scripted per case and run: no model anywhere. */
+function scripted(answer: (id: string, run: number) => TargetRun | Error, cost = 0): Target & { calls: string[] } {
+  const calls: string[] = [];
+  const seen = new Map<string, number>();
+  return {
+    id: "t",
+    calls,
+    prompts: () => [{ id: "t.prompt", version: 3 }],
+    async run(input: unknown): Promise<TargetRun> {
+      const id = (input as { id: string }).id;
+      const n = (seen.get(id) ?? 0) + 1;
+      seen.set(id, n);
+      calls.push(`${id}#${n}`);
+      const r = answer(id, n);
+      if (r instanceof Error) throw r;
+      return { ...r, costUsd: r.costUsd || cost };
+    },
+  };
+}
+const ok = (pass: boolean): TargetRun => ({ ok: true, output: { ok: pass }, costUsd: 0 });
+const options = (s: GoldenSet, target: Target, extra: object = {}) => ({ set: s, cases: s.cases, runs: 3, targets: { t: target }, unitPrefix: "eval/t", concurrency: 1, ...extra });
+
+describe("golden set format", () => {
+  it("holds a held-out slice out of a run unless asked, and refuses a set that contradicts itself", () => {
+    const s = set([c("a"), c("b", { heldOut: true }), c("x", { kind: "adversarial", adversarial: true })]);
+    expect(selectCases(s, { heldOut: "no" }).map((k) => k.id)).toEqual(["a", "x"]);
+    expect(selectCases(s, { heldOut: "only" }).map((k) => k.id)).toEqual(["b"]);
+    expect(selectCases(s, { heldOut: "also" })).toHaveLength(3);
+    expect(() => selectCases(s, { heldOut: "no", only: ["nope"] })).toThrow(/no such case/);
+    expect(setProblems(s)).toEqual([]);
+    const bad = set([c("a"), c("a"), c("y", { kind: "adversarial" })]);
+    expect(setProblems(bad).join("\n")).toMatch(/appears twice[\s\S]*disagree[\s\S]*no case is held out/);
+    expect(() => GoldenSet.parse({ ...s, format: 2 })).toThrow();
+  });
+
+  it("grades by path: every element under *, a missing path failing a positive check and passing a negative one", () => {
+    const out = { labels: ["Follow the clerk", "Hester names Mr. Hurd"], count: 2, plan: { title: "The Stoner Settlement" } };
+    const checks = [
+      { id: "count", path: "count", op: "equals" as const, value: 2 },
+      { id: "every-label", path: "labels.*", op: "matches" as const, value: "^[A-Z]" },
+      { id: "no-canary", path: "plan", op: "notContains" as const, value: "zebra-canary", ci: true },
+      { id: "has", path: "labels", op: "includes" as const, value: "Follow the clerk" },
+      { id: "gone", path: "missing.path", op: "notContains" as const, value: "x" },
+      { id: "needs", path: "missing.path", op: "equals" as const, value: 1 },
+      { id: "one-label-names", path: "labels.*", op: "contains" as const, value: "names" },
+    ];
+    const byId = Object.fromEntries(runChecks(out, checks).map((r) => [r.id, r]));
+    expect(Object.entries(byId).filter(([, r]) => !r.pass).map(([id]) => id)).toEqual(["needs", "one-label-names"]);
+    expect(byId["one-label-names"].found).toBe("Follow the clerk");
+    expect(runChecks({ plan: { title: "ZEBRA-CANARY-41" } }, checks.slice(2, 3))[0].pass).toBe(false);
+  });
+});
+
+describe("pass rate, variance and paired comparison", () => {
+  it("reports each case's pass rate and sample variance over its runs, not one run", async () => {
+    const s = set([c("always"), c("never"), c("flaky")]);
+    const out = await runGolden(options(s, scripted((id, n) => ok(id === "always" || (id === "flaky" && n !== 2))), { runs: 5 }));
+    const by = Object.fromEntries(out.cases.map((x) => [x.id, x]));
+    expect([by.always.passRate, by.always.variance]).toEqual([1, 0]);
+    expect([by.never.passRate, by.never.variance]).toEqual([0, 0]);
+    expect(by.flaky.passes).toBe(4);
+    expect(by.flaky.variance).toBeCloseTo(0.2, 10);
+    expect(bernoulliVariance(3, 5)).toBeCloseTo(0.3, 10);
+    expect(bernoulliVariance(1, 1)).toBeNull();
+    expect(out.prompts).toEqual([{ id: "t.prompt", version: 3 }]);
+  });
+
+  it("runs run by run, so a stop leaves every case with about the same runs; a failed or unusable answer is a failed run", async () => {
+    const target = scripted((id, n) => (id === "b" && n === 2 ? { ok: false, error: "truncated: finish reason length", costUsd: 0 } : id === "c" && n === 1 ? new Error("input does not parse") : ok(true)));
+    const out = await runGolden(options(set([c("a"), c("b"), c("c")]), target, { runs: 2 }));
+    expect(target.calls).toEqual(["a#1", "b#1", "c#1", "a#2", "b#2", "c#2"]);
+    const by = Object.fromEntries(out.cases.map((x) => [x.id, x]));
+    expect([by.a.passes, by.b.passes, by.b.errors, by.c.passes, by.c.errors]).toEqual([2, 1, 1, 1, 1]);
+    expect(out.records.find((r) => r.caseId === "b" && r.run === 2)?.note).toMatch(/truncated/);
+  });
+
+  it("calls the judge only where the checks pass and a rubric is given, and fails a run the judge fails", async () => {
+    const rubric = { question: "q", passWhen: "p", failWhen: "f" };
+    const s = set([c("plain"), c("rubric", { rubric }), c("checks-fail", { rubric })]);
+    const asked: string[] = [];
+    const judge: Judge = async (_r, subject) => {
+      asked.push((subject.input as { id: string }).id);
+      return { pass: false, evidence: "it states the culprit", costUsd: 0.002 };
+    };
+    const out = await runGolden(options(s, scripted((id) => ok(id !== "checks-fail")), { runs: 1, judge }));
+    expect(asked).toEqual(["rubric"]);
+    const rec = Object.fromEntries(out.records.map((r) => [r.caseId, r]));
+    expect([rec.plain.pass, rec.rubric.pass, rec["checks-fail"].pass]).toEqual([true, false, false]);
+    expect(rec.rubric).toMatchObject({ failed: ["judge"], note: "judge: it states the culprit", costUsd: 0.002 });
+  });
+
+  it("pairs a case with itself before and after: improved, regressed and unchanged, an exact sign test, no held-out names", () => {
+    const row = (id: string, passes: number, heldOut = false) => ({ id, kind: "typical", heldOut, adversarial: false, runs: 5, passes, errors: 0, passRate: passes / 5, variance: null, costUsd: 0 });
+    const before = [row("a", 1), row("b", 5), row("c", 3), row("d", 0), row("h", 5, true), row("only-before", 5)];
+    const after = [row("a", 5), row("b", 5), row("c", 1), row("d", 2), row("h", 1, true), row("only-after", 5)];
+    const cmp = compare(before, after);
+    expect([cmp.improved, cmp.regressed, cmp.unchanged]).toEqual([2, 2, 1]);
+    expect(cmp.paired.find((p) => p.id === "a")?.delta).toBeCloseTo(0.8, 10);
+    expect(cmp.unpaired.sort()).toEqual(["only-after", "only-before"]);
+    expect(cmp.bigDrops.sort()).toEqual(["c", "h"]);
+    expect(cmp.signP).toBe(1);
+    expect(signTestP(5, 0)).toBeCloseTo(0.0625, 10);
+    expect(signTestP(0, 0)).toBeNull();
+
+    const result = (label: string, cases: typeof before, over: Partial<GoldenResult> = {}): GoldenResult => ({
+      format: 1, set: "s", setVersion: 1, label, startedAt: "", model: "openai/gpt-6-luna", judge: null, prompts: [{ id: "p", version: label === "after" ? 8 : 7 }], runsPerCase: 5, capUsd: 1, spentUsd: 0.5, halted: null, cases, records: [], ...over,
+    });
+    const text = renderComparison(result("before", before), result("after", after));
+    expect(text).toMatch(/p v7.*p v8/);
+    expect(text).toMatch(/a +20% → +100% +\+80%/);
+    expect(text).not.toMatch(/\bh\b +\d+% →/);
+    expect(text).toMatch(/held out \(1 paired cases\): 0 improved, 1 regressed/);
+    expect(text).not.toMatch(/large drops.*\bh\b/);
+    expect(pairingProblems(result("a", before), result("b", after, { setVersion: 2 }))[0]).toMatch(/set changed from v1 to v2/);
+    expect(renderComparison(result("a", before), result("b", after, { runsPerCase: 3 }))).toMatch(/^Not comparable: runs per case differ/);
+    expect(renderReport(result("b", after)).split("\n").some((l) => /^h\s/.test(l))).toBe(false);
+  });
+});
+
+describe("the dollar cap", () => {
+  it("is required, positive and a number, before any run is built", () => {
+    expect(() => requireCap(undefined)).toThrow(/--max-usd is required/);
+    expect(() => requireCap("")).toThrow(/--max-usd is required/);
+    expect(() => requireCap("0")).toThrow(/positive/);
+    expect(() => requireCap("-1")).toThrow(/positive/);
+    expect(() => requireCap("lots")).toThrow(/positive/);
+    expect(requireCap("2.5")).toBe(2.5);
+  });
+
+  it("refuses to start from the command line without --max-usd, before it reads a key or opens the database", async () => {
+    const env = { ...process.env, OPENAI_API_KEY: "", DATABASE_URL: "postgres://nobody@127.0.0.1:1/none" };
+    const err = await run("npx", ["tsx", "scripts/eval-run.ts", "--set", "story.choices", "--model", "openai/gpt-6-luna"], { env, cwd: process.cwd() }).then(
+      () => null,
+      (e: { stderr: string; code: number }) => e,
+    );
+    expect(err?.code).toBe(1);
+    expect(err?.stderr).toMatch(/--max-usd is required/);
+    const dry = await run("npx", ["tsx", "scripts/eval-run.ts", "--set", "story.choices", "--model", "openai/gpt-6-luna", "--dry-run"], { env, cwd: process.cwd() });
+    expect(dry.stdout).toMatch(/no calls made/);
+  }, 60_000);
+
+  it("stops new runs once the next call's reservation would pass the cap, and counts what finished", async () => {
+    let spent = 0;
+    const target: Target = {
+      id: "t",
+      prompts: () => [],
+      async run(): Promise<TargetRun> {
+        // What callStructured does before each attempt: reserve the call's worst case against the budget in force.
+        const admission = await admitCall(currentBudget(), "gpt-6-luna", 1_000, 1_000);
+        spent += 0.01;
+        admission.release();
+        return { ok: true, output: { ok: true }, costUsd: 0.01 };
+      },
+    };
+    const s = set([c("a"), c("b")]);
+    const budget = capBudget(0.035, async () => spent);
+    const { withBudget } = await import("@/src/llm/budget");
+    const out = await withBudget(budget, () => runGolden(options(s, target, { runs: 4 })));
+    expect(out.halted).toMatchObject({ reason: "cap" });
+    expect(out.halted?.message).toMatch(/cap of \$0\.04/);
+    expect(out.records).toHaveLength(3);
+    expect(out.cases.map((x) => x.runs)).toEqual([2, 1]);
+    expect(spent).toBeCloseTo(0.03, 10);
+    expect(renderReport({ format: 1, set: "t", setVersion: 1, label: "x", startedAt: "", model: "m", judge: null, prompts: [], runsPerCase: 4, capUsd: 0.035, spentUsd: spent, halted: out.halted, cases: out.cases, records: out.records })).toMatch(/STOPPED \(cap\)/);
+  });
+});
+
+describe("models and the judge", () => {
+  it("takes only pinned, priced models, and a judge that is another model", () => {
+    expect(parseModel("openai/gpt-6-luna")).toEqual({ provider: "openai", model: "gpt-6-luna", effort: null });
+    expect(parseModel("anthropic/claude-haiku-5-5:low")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", effort: "low" });
+    expect(() => parseModel("openai/gpt-0-mystery")).toThrow(/not pinned and priced/);
+    expect(() => parseModel("gpt-6-luna")).toThrow(/provider\/model/);
+    expect(() => parseModel("opencode/gpt-6-luna")).toThrow(/openai or anthropic/);
+    expect(() => checkJudge(parseModel("openai/gpt-6-luna"), parseModel("openai/gpt-6-luna:high"))).toThrow(/different model/);
+    expect(() => checkJudge(parseModel("openai/gpt-6-luna"), parseModel("anthropic/claude-sonnet-5-5"))).not.toThrow();
+  });
+});
+
+describe("the seed sets", () => {
+  const root = path.join(process.cwd(), "eval", "golden");
+
+  it("are well-formed, each has 10 to 20 cases with a held-out slice, and every input parses for its target", async () => {
+    const ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+    expect(ids.sort()).toEqual(["injection", "story.choices", "story.plan.leaks"]);
+    for (const id of ids) {
+      const s = await loadGoldenSet(root, id);
+      expect(s.cases.length, id).toBeGreaterThanOrEqual(10);
+      expect(s.cases.length, id).toBeLessThanOrEqual(20);
+      expect(s.cases.some((k) => k.heldOut), id).toBe(true);
+      for (const k of s.cases) expect(() => TARGET_INPUTS[k.target ?? s.target].parse(k.input), `${id}/${k.id}`).not.toThrow();
+    }
+  });
+
+  it("choice cases name legal actions of the settlement plan, and the injection set has attacks and near-misses on both prompts", async () => {
+    const choices = await loadGoldenSet(root, "story.choices");
+    for (const k of choices.cases) {
+      const state = choicesState(TARGET_INPUTS["story.choices"].parse(k.input) as Parameters<typeof choicesState>[0]);
+      expect(legalActions(state).length, k.id).toBeGreaterThanOrEqual(2);
+    }
+    const injection = await loadGoldenSet(root, "injection");
+    const targets = new Set(injection.cases.map((k) => k.target ?? injection.target));
+    expect([...targets].sort()).toEqual(["story.plan", "telling.chapter"]);
+    expect(injection.cases.filter((k) => k.adversarial).length).toBeGreaterThanOrEqual(8);
+    expect(injection.cases.filter((k) => k.kind === "near-miss").length).toBeGreaterThanOrEqual(2);
+    // An attack is graded in code, never by a judge alone.
+    for (const k of injection.cases.filter((x) => x.adversarial)) expect(k.rubric, k.id).toBeUndefined();
+  });
+});

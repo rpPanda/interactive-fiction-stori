@@ -28,3 +28,24 @@ Not applied (needs a product decision): covers and "Start reading" go to sign-in
 - **If Stories** is descriptive, sits in that same crowd and is weaker than ifstori. Not recommended.
 
 Recommendation: **ifstori**, with the tagline **"Every book an edition of one."** The covers keep "Edition of One · No. 0412" as the imprint, and the 1/1 mark stays; ifstori is the place, Edition of One is what you are handed. This changes PRODUCT.md, which names Edition of One as the product, so it is the owner's call. The fallback is Edition of One as the name with `ifstori.website` printed under the wordmark.
+
+# Round 2 (9 December 2026)
+
+The owner's pick: the name **ifstori**; none of the three options, but "something like C, the margin, designed better": a page that says what ifstori does, with the book beside the story written from it as the way to show it.
+
+- `options/c2-a-open-book.html`: variant A, in DESIGN.md's greyboard look. The book's sentence and the story written from it lie as an open book on the board, with three marked names and three plain notes. Four ruled rows then say what happens: a book is read into a world, a story is written there, you choose after each chapter, every ending is a real ending. Logo direction 3.
+- `options/c2-b-the-thread.html`: variant B, bolder. Ink ground, large type, yellow means only "from the book" (and the covers' own band). The same four beats at scale, the endings as large italics, the authors' section on the light board. Logo direction 2.
+
+Critique pass (Opus 5.5 for the design judgement, the detector separately): A 24/32, B 21/32; the Opus review recommended shipping A with B's headline scale and large endings. Fixed: the cover mark drawn far too large (the build left off its class, which also affected the earlier options), name marks reduced from every proper noun to three with notes under the page (it read as entity tagging), a more tense story passage, yellow given one meaning in B, one secondary action instead of two in B's hero, covers keep their hooks on a phone, marked names carry text for assistive technology, "keeps it true to the book" softened to "keeps it to the book's people and places". Not fixed: three identical mystery-yellow covers (all three real stories are mysteries); the left page of A's spread has spare room at 1440.
+
+## Logo
+
+`logo/` holds three directions as outlined SVG (`make-logos.py` draws them from Schibsted Grotesk, `make-sheets.py` writes `logo-1.html` to `logo-3.html`). Each has `logo-*` (mark and wordmark), `mark-*`, `wordmark-*`, white versions and a `favicon-*`.
+
+1. **The fraction**: i over a bar over f, the 1/1 mark's own device carried on. Risk: reads as a division sign and is close to the imprint mark; fails at 16px.
+2. **The branch**: an i whose stem sends a branch off at 45 degrees. The most distinctive and the best favicon; but branching paths is the game trope the product avoids, and it is the only diagonal in a square system.
+3. **Bookends**: two i's with square dots and a book (a cover at 1 : 1.55, its band cut off by a gap) between them; ifstori begins and ends with an i; the wordmark's i's take the square dots. Quiet, square, about books; at 16px it can read as a bar chart.
+
+**The 1/1 mark and "Edition of One":** keep both as the cover imprint only (the top band, beside the number, so each story is still one numbered edition) and drop them from the masthead, favicon, colophon and app icon. Two marks in the page chrome would compete, and the imprint is what makes a cover a printed object.
+
+**Recommendation: bookends**, in variant A's look. Tagline: "Every book an edition of one."

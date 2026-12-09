@@ -19,7 +19,7 @@ const PLATE = {
   S1: "fe1af7a7-9033-4641-a6ac-c307a48085cb/44d3ea24-a126-5944-b112-dc835a8ec3be", // Styles: the house in sepia
 };
 const MARK = readFileSync(path.join(root, "brand/mark.svg"), "utf8")
-  .replace(/<title.*?<\/title>/, "").replace(' role="img" aria-labelledby="t"', ' aria-hidden="true" focusable="false"').replace('fill="#111111"', 'fill="currentColor"');
+  .replace(/<title.*?<\/title>/, "").replace(' role="img" aria-labelledby="t"', ' class="mk" aria-hidden="true" focusable="false"').replace('fill="#111111"', 'fill="currentColor"');
 
 const base = readFileSync(path.join(here, "src/base.css"), "utf8");
 const out = path.join(here, "options");
@@ -27,6 +27,7 @@ for (const f of readdirSync(path.join(here, "src")).filter((n) => n.endsWith(".h
   let html = readFileSync(path.join(here, "src", f), "utf8")
     .replace("{{BASE}}", () => base)
     .replaceAll("{{MARK}}", () => MARK)
+    .replace(/\{\{LOGO:([\w.-]+)\}\}/g, (_, n) => `../logo/${n}`)
     .replace(/\{\{P:(\w+)\}\}/g, (_, k) => `file://${plates}/${PLATE[k]}.webp`)
     .replace(/\{\{FONT:([\w.-]+)\}\}/g, (_, n) => `../../journeys/reader/src/assets/${n}`);
   writeFileSync(path.join(out, f), html);

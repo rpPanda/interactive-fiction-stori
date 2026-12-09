@@ -1,7 +1,7 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
 import { validatePlan } from "./headless";
-import { consequence, StoryPlan, type Action, type EndingKind } from "./plan";
+import { consequence, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, StoryPlan, type Action, type EndingKind } from "./plan";
 import { CANONS, PRINTED_FOR_MAX } from "./terms";
 
 /**
@@ -262,6 +262,36 @@ export function* acceptedOffers(state: StoryState): Generator<Action[]> {
     }
   }
 }
+
+/** How many routes to a hopeful ending are open from here, through every legal action. */
+export function hopefulRoutes(state: StoryState): number {
+  if (state.ending) return state.ending === "hopeful" ? 1 : 0;
+  return legalActions(state).reduce((n, a) => n + hopefulRoutes(takeAction(state, a.key)), 0);
+}
+
+/**
+ * Why an offer shows the reader too little hope, or null: while a hopeful ending is open it must keep open at least
+ * HOPEFUL_ROUTES routes to one (all there are, when fewer), through at least HOPEFUL_OPENINGS of its choices that lead
+ * to one. This is for the offers a reader is shown (wording), not for replaying a log: stories begun earlier still read.
+ */
+export function hopeLeft(state: StoryState, offered: string[]): string | null {
+  const open = hopefulRoutes(state);
+  if (!open) return null;
+  const legal = legalActions(state).map((a) => ({ key: a.key, n: hopefulRoutes(takeAction(state, a.key)) }));
+  const shown = legal.filter((a) => offered.includes(a.key) && a.n > 0);
+  const kept = shown.reduce((n, a) => n + a.n, 0);
+  if (kept < Math.min(HOPEFUL_ROUTES, open)) return `the offer keeps only ${kept} of ${open} routes to a hopeful ending open`;
+  if (shown.length < Math.min(HOPEFUL_OPENINGS, legal.filter((a) => a.n > 0).length)) return "the offer keeps hope open through a single choice";
+  return null;
+}
+
+/** Offers acceptedOffers gives that also leave hope open on enough routes (hopeLeft), the largest first. */
+export function* hopefulOffers(state: StoryState): Generator<Action[]> {
+  for (const offer of acceptedOffers(state)) if (!hopeLeft(state, offer.map((a) => a.key))) yield offer;
+}
+
+/** The first of hopefulOffers, or null. */
+export const hopefulOffer = (state: StoryState): Action[] | null => hopefulOffers(state).next().value ?? null;
 
 /** The first offer acceptedOffers gives, or null if none passes. */
 export const acceptedOffer = (state: StoryState): Action[] | null => acceptedOffers(state).next().value ?? null;

@@ -273,13 +273,18 @@ describe("director", () => {
     expect(wronged).toContain("Mr. Edmund Lisle, whom Hester Dunn named, is shown not to be the one behind it");
   });
 
-  it("closes only on the people this route brought into the story", () => {
-    const closing = (...actions: string[]) => briefFor(actions.reduce(takeAction, started())).must.find((m) => m.startsWith("Close with"))!;
-    // Asking Lisle meets neither Ned Kettle nor Dr. Roylott.
-    expect(closing("ask-lisle", "accuse-lisle")).toMatch(/Lisle/);
-    expect(closing("ask-lisle", "accuse-lisle")).not.toMatch(/Kettle|Roylott/);
-    expect(closing("search-room", "wait-holmes")).toMatch(/Roylott/);
+  it("closes only on the people this route brought into the story, and those its own brief names", () => {
+    const pike = { key: "pike", name: "Mr. Alfred Pike", part: "a stationer in Holborn", sheet: "A stout man who sells ink.", worldName: null, age: "adult" as const };
+    const plan: StoryPlan = { ...PLAN, cast: [...PLAN.cast, pike] };
+    const closing = (...actions: string[]) => briefFor(actions.reduce(takeAction, { ...started(), plan })).must.find((m) => m.startsWith("Close with"))!;
+    // Nobody in the story brings Mr. Pike onto the page, so he gets no closing line.
+    for (const route of allRoutes(plan, SETTINGS).routes) expect(closing(...route.actions), route.actions.join()).not.toMatch(/Pike/);
+    // Whom the last chapter must tell of (the truth names Ned Kettle and Dr. Roylott) is on its page, so is closed on.
+    expect(closing("ask-lisle", "accuse-lisle")).toMatch(/Kettle/);
     expect(closing("follow-ned", "accuse-hurd")).toMatch(/Kettle/);
+    // Someone the plan puts in the cast and the brief names is closed on.
+    const named = { ...plan, acts: [plan.acts[0], plan.acts[1], { ...plan.acts[2], beats: [...plan.acts[2].beats, "Mr. Pike delivers a bill."] }] } as StoryPlan;
+    expect(briefFor(["ask-lisle", "accuse-lisle"].reduce(takeAction, { ...started(), plan: named })).must.find((m) => m.startsWith("Close with"))).toMatch(/Pike/);
   });
 });
 

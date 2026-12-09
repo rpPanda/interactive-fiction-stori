@@ -79,6 +79,11 @@ export const Act = z.object({
   hook: line.nullable(),
 });
 
+/** The fewest routes that reach a hopeful ending in a new plan: hope is found more than one way (owner, 9 December 2026: "at least a few routes"). */
+export const HOPEFUL_ROUTES = 3;
+/** The fewest first choices those routes start from, so no one choice after chapter 1 decides whether hope is still open. */
+export const HOPEFUL_OPENINGS = 2;
+
 /** Every ending closes the story and tells the truth; they differ in what it cost and where it leaves the protagonist. */
 export const ENDING_KINDS = ["hopeful", "bittersweet", "dark"] as const;
 export type EndingKind = (typeof ENDING_KINDS)[number];

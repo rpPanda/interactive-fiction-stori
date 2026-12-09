@@ -6,7 +6,7 @@ import { plannerPrompt } from "@/src/story/planner";
 import { AUDIENCE } from "@/src/story/world";
 import { voiceProfile } from "@/src/story/telling/context";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
-import { emptyStory, takeAction } from "@/src/story/state";
+import { emptyStory, replayStory, takeAction, type StoryOperationBody } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { fallbackPick, namesPlainly, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
 import { warns } from "@/src/story/plan";
@@ -27,6 +27,8 @@ vi.mock("@/src/llm/call", async (original) => ({
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
+const ops = (...bodies: StoryOperationBody[]) => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
+const offer = (after: number, actions: string[]): StoryOperationBody => ({ kind: "choice.offer", after, choices: actions.map((action) => ({ action, label: action, told: action, title: "A title" })) });
 const worded = (action: string) => ({ action, label: `Do ${action}`, told: `Hester did ${action}.`, title: `After ${action}` });
 
 describe("who stories are for", () => {
@@ -100,6 +102,10 @@ describe("choices", () => {
     expect(withoutUnmet("Go to Farrant and Royce in Lincoln's Inn Fields", PLAN, hero, read, PLAN.actions.find((a) => a.key === "ask-lisle")!.place)).toMatch(/Lincoln's Inn Fields/);
     const accented = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "ned" ? { ...c, name: "Mr. Étienne Ann" } : c)) };
     expect(withoutUnmet("Follow Étienne Ann home, then Anne", accented, hero, read)).toBe("Follow the junior copying clerk at Hurd's home, then Anne");
+    // Only the place's own names, written out whole, are excused: "King's Road" and "Queen's Square" are not "King's Square".
+    const roads = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "follow-ned" ? { ...a, place: "King’s Road, near Queen’s Square" } : a)) };
+    expect(unmetNames(roads, hero, read, [choice("Go to King’s Road, near Queen’s Square")])).toEqual([]);
+    expect(unmetNames(roads, hero, read, [choice("Go to King’s Square")])).toEqual(["King", "Square"]);
     // Whatever code words, the reader meets no one new in it.
     for (const action of PLAN.actions) {
       const label = withoutUnmet(action.label, PLAN, hero, read);
@@ -109,11 +115,19 @@ describe("choices", () => {
 
   it("says plainly whom a choice names: a softened label is replaced by code's, in the model's offer or the plan's", async () => {
     expect(namesPlainly("Hester confronts Mr. Hurd with what she has found", "Mr. Josiah Hurd")).toBe(true);
-    expect(namesPlainly("Hester tells Mr. Farrant that Mr. Lisle sold the settlement", "Mr. Edmund Lisle")).toBe(true);
+    expect(namesPlainly("Hester names Mr. Lisle to Mr. Farrant as the one who sold it", "Mr. Edmund Lisle")).toBe(true);
     expect(namesPlainly("Thomas accuses Mordaunt to his face", "Mr. Mordaunt")).toBe(true);
+    expect(namesPlainly("Hester names the clerk to Mr. Farrant", "", ["the clerk"])).toBe(true);
+    // Not softened, not about someone else, not a possessive, not another name.
     expect(namesPlainly("Catherine asks Miss Pritchard to speak again", "Miss Pritchard")).toBe(false);
     expect(namesPlainly("Catherine asks Miss Pritchard to name the writer", "Miss Pritchard")).toBe(false);
-    expect(namesPlainly("Hester names the clerk to Mr. Farrant", "", ["the clerk"])).toBe(true);
+    expect(namesPlainly("Elizabeth notices that Mrs. Bennet has gone out", "Mrs. Bennet")).toBe(false);
+    expect(namesPlainly("Elizabeth confronts Mrs. Bennet’s maid", "Mrs. Bennet")).toBe(false);
+    expect(namesPlainly("Elizabeth accuses Mrs. Bennet", "Mrs. Bennet")).toBe(true);
+    expect(namesPlainly("Elizabeth accuses Jane Bennet", "Mr. Bennet")).toBe(false);
+    expect(namesPlainly("Elizabeth accuses Mrs. Bennet", "Mr. Bennet")).toBe(false);
+    expect(namesPlainly("Elizabeth accuses O’Malley", "Mr. O’Brien")).toBe(false);
+    expect(namesPlainly("Elizabeth accuses Mr. O’Brien", "Mr. O’Brien")).toBe(true);
 
     const two = takeAction(started(), "follow-ned");
     const read = ["Hester Dunn climbed the stair to Holmes's rooms. Mr. Hurd's shop. Mr. Edmund Lisle. Ned Kettle. Mr. Farrant."];
@@ -121,20 +135,46 @@ describe("choices", () => {
       reasoning: "r",
       choices: [
         { action: "accuse-hurd", label: "Hester asks Mr. Hurd about the paper", told: "Hester asked Mr. Hurd about the paper.", title: "The Shop at Nine" },
-        { action: "accuse-lisle", label: "Hester tells Mr. Farrant that Mr. Lisle sold it", told: "Hester told Mr. Farrant.", title: "Lincoln's Inn" },
+        { action: "accuse-lisle", label: "Hester names Mr. Lisle to Mr. Farrant as the one who sold it", told: "Hester named Mr. Lisle.", title: "Lincoln's Inn" },
+        { action: "green-ink-to-holmes", label: "Take the green-inked paper to Mr. Holmes, and name Mr. Hurd to him", told: "Hester took the paper to Holmes.", title: "Dawn in Baker Street" },
         { action: "wait-holmes", label: "Wait for Mr. Holmes on Thursday", told: "Hester waited.", title: "Thursday" },
-        { action: "search-desk", label: "Hester goes through the desk that night", told: "Hester went through the desk.", title: "By Candle" },
       ],
     };
     const { choices } = await wordChoices(null as never, two, "test", read, true);
     model.choices = null;
     const hurd = choices.find((c) => c.action === "accuse-hurd")!;
-    expect(hurd).toEqual({ action: "accuse-hurd", label: "Hester confronts Mr. Hurd with what she has found", told: "Hester confronts Mr. Hurd with what she has found.", title: "The Shop at Nine" });
-    expect(choices.find((c) => c.action === "accuse-lisle")!.label).toBe("Hester tells Mr. Farrant that Mr. Lisle sold it");
-    // A plan whose own label is soft (made before the rule) gets a plain line from code.
-    const soft = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "accuse-hurd" ? { ...a, label: "Hester asks Mr. Hurd about the paper" } : a)) };
+    expect(hurd).toEqual({
+      action: "accuse-hurd",
+      label: "Hester confronts Mr. Hurd with what she has found",
+      told: "Hester confronts Mr. Hurd with what she has found.",
+      title: "The Shop at Nine",
+    });
+    expect(choices.find((c) => c.action === "accuse-lisle")!.label).toBe("Hester names Mr. Lisle to Mr. Farrant as the one who sold it");
+    // A plan whose own label is soft (made before the rule) keeps what the choice does and says whom it names; a course is told as a course.
+    const soft = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "green-ink-to-holmes" ? { ...a, label: "Take the green-inked paper to Mr. Holmes at once" } : a)) };
     const coded = await wordChoices(null as never, { ...two, plan: soft }, "test", read, false);
-    expect(coded.choices.find((c) => c.action === "accuse-hurd")?.label).toBe("Hester Dunn names Mr. Josiah Hurd as the one behind it");
+    const ink = coded.choices.find((c) => c.action === "green-ink-to-holmes")!;
+    expect(ink.label).toBe("Take the green-inked paper to Mr. Holmes at once, naming Mr. Josiah Hurd as the one behind it");
+    expect(ink.told).toBe("Hester Dunn chose to take the green-inked paper to Mr. Holmes at once, naming Mr. Josiah Hurd as the one behind it.");
+    // Someone the reader has not met is called by what they are, never by a description that states a risk.
+    const risky = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "lisle" ? { ...c, part: "a clerk whose word could lose him his place" } : c)) };
+    const unmetRisk = await wordChoices(null as never, { ...takeAction({ ...started(), plan: risky }, "ask-lisle"), plan: risky }, "test", ["Hester Dunn climbed the stair to Holmes's rooms."], false);
+    for (const c of unmetRisk.choices) expect(warns(c.label), c.label).toBe(false);
+  });
+
+  it("offers a reader at least a few routes to hope while any are open, and never takes the last away by wording", () => {
+    const first = started();
+    // Asking Lisle and searching the room leave one hopeful route open; the offer needs three, so it needs the third choice.
+    expect(offerProblem(first, ["search-room", "ask-lisle"])).toBe("the offer keeps only 1 of 3 routes to a hopeful ending open");
+    expect(offerProblem(first, ["search-room", "follow-ned", "ask-lisle"])).toBeNull();
+    expect(fallbackPick(first).map((a) => a.key)).toEqual(["search-room", "follow-ned", "ask-lisle"]);
+    // Two routes are open once Ned is followed; the offer keeps both and still shows a choice that leads to neither.
+    const two = takeAction(first, "follow-ned");
+    expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toBe("the offer takes away every way to a hopeful ending");
+    expect(offerProblem(two, ["accuse-hurd", "accuse-lisle", "wait-holmes", "search-desk"])).toBe("the offer keeps only 1 of 2 routes to a hopeful ending open");
+    expect(offerProblem(two, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned", "wait-holmes"])).toBeNull();
+    // A plan made before the rule still replays offers that keep only one route.
+    expect(() => replayStory(ops({ kind: "story.start", plan: PLAN, settings: SETTINGS }, offer(1, ["search-room", "ask-lisle"])))).not.toThrow();
   });
 });
 

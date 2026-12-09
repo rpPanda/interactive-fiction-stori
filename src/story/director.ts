@@ -50,9 +50,12 @@ export function briefFor(state: StoryState): Brief {
     }
     if (end.costs.length) must.push(`What the story cost along the way is part of where it leaves ${hero}: ${end.costs.join(" ")}`);
     must.push(`As the story closes: ${plan.endings[end.tone]}`);
-    // Only the people this route brought into the story: someone the reader never met gets no closing line.
+    // Only the people this route brought onto the page: on stage in an act or a choice taken, the one named, the culprit,
+    // and whoever the last chapter's own brief names (the truth, the reveal, what the choices cost): not someone the reader never meets.
     const met = new Set([...plan.acts.flatMap((a) => a.present), ...taken.flatMap((a) => a.present), ...(end.named ? [end.named] : []), plan.secrets.culprit]);
-    const closing = names(plan, plan.cast.filter((c) => met.has(c.key)).map((c) => c.key));
+    const told = ` ${must.join(" ")} `;
+    const mentioned = (c: StoryPlan["cast"][number]) => c.name.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !/^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/.test(w) && new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u").test(told));
+    const closing = names(plan, plan.cast.filter((c) => met.has(c.key) || mentioned(c)).map((c) => c.key));
     must.push(
       `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
     );

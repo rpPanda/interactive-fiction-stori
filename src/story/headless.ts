@@ -1,8 +1,8 @@
 // Headless runs: every route through a plan, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, ENDING_KINDS, tellingLine, type EndingKind, type StoryPlan } from "./plan";
-import { acceptedOffer, emptyStory, legalActions, takeAction, type Settings, type StoryState } from "./state";
+import { checkPlan, ENDING_KINDS, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, tellingLine, type EndingKind, type StoryPlan } from "./plan";
+import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -54,15 +54,10 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   return problems;
 }
 
-/** The fewest routes that reach a hopeful ending in a new plan: hope is found more than one way (owner, 9 December 2026: "at least a few routes"). */
-export const HOPEFUL_ROUTES = 3;
-/** The fewest first choices those routes start from, so no one choice after chapter 1 decides whether hope is still open. */
-export const HOPEFUL_OPENINGS = 2;
-
 /**
- * A plan rule for new plans and titles, not for replay: a story begun on a plan made before it still reads. Counted over
- * every route the legal actions allow, as validatePlan counts them; checkOffer keeps every reachable tone open in what
- * the reader is offered, so a hopeful ending open after a first choice stays open to the reader.
+ * A plan rule for new plans and titles, not for replay: a story begun on a plan made before it still reads. Hope must
+ * be there on enough routes (HOPEFUL_ROUTES, from HOPEFUL_OPENINGS different first choices), and at every chapter some
+ * offer that checkOffer accepts must also leave it open on enough routes, since a reader sees offers, not every route.
  */
 export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
   const hopeful = allRoutes(plan, settings).routes.filter((r) => r.ending === "hopeful");
@@ -72,6 +67,12 @@ export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
   if (hopeful.length < HOPEFUL_ROUTES) problems.push(`only ${hopeful.length} route(s) reach a hopeful ending; at least ${HOPEFUL_ROUTES} must`);
   const openings = new Set(hopeful.map((r) => r.actions[0]));
   if (openings.size < HOPEFUL_OPENINGS) problems.push(`every route to a hopeful ending starts with "${[...openings][0]}"; at least ${HOPEFUL_OPENINGS} different choices after chapter 1 must keep one open`);
+  const walk = (state: StoryState, actions: string[]) => {
+    if (state.ending || problems.length > 3) return;
+    if (hopefulRoutes(state) > 0 && !hopefulOffer(state)) problems.push(`after chapter ${state.chapter} via [${actions.join(", ")}]: no offer the reader could be shown keeps hope open by enough routes`);
+    for (const a of legalActions(state)) walk(takeAction(state, a.key), [...actions, a.key]);
+  };
+  walk({ ...emptyStory(), plan, settings }, []);
   return problems;
 }
 

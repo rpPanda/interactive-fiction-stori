@@ -5,11 +5,12 @@ import { NOBODY, type Who } from "./run";
 import { hasReaderKey } from "./store";
 
 /**
- * The current reader's id, and the same id as the key owner when they have a saved key this server can open. Never makes
- * a reader: a visitor with no reader id yet is nobody.
+ * The current reader's id, and the same id as the key owner when they have a saved key this server can open. Makes an
+ * anonymous reader only when asked (`create`, for the actions that begin work the site's per-reader limits must attribute);
+ * otherwise a visitor with no reader id yet is nobody.
  */
-export async function whoNow(db: Db): Promise<Who> {
-  const reader = await currentReader();
+export async function whoNow(db: Db, { create = false }: { create?: boolean } = {}): Promise<Who> {
+  const reader = await currentReader({ create });
   if (!reader) return NOBODY;
   return { readerId: reader.id, keyOwner: (await hasReaderKey(db, reader.id)) ? reader.id : null };
 }

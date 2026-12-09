@@ -97,7 +97,7 @@ const proper = (text: string) => (text.match(/\p{Lu}[\p{L}-]*/gu) ?? []).filter(
 const bare = (text: string) => new Set((text.toLowerCase().match(/[\p{L}-]+/gu) ?? []).map((w) => w));
 
 /** The people and places the plan has that the chapters read so far never name: what a choice may not name yet. */
-export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: StoryPlan["cast"]; words: Set<string>; names: Set<string> } {
+export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: StoryPlan["cast"]; words: Set<string>; names: Set<string>; phrases: string[] } {
   const seen = bare(read.join("\n").replace(/['’]s\b/g, ""));
   const heroWords = new Set(proper(hero));
   const unseen = (words: string[]) => words.filter((w) => !heroWords.has(w) && !seen.has(w.toLowerCase()));
@@ -107,7 +107,12 @@ export function unmet(plan: StoryPlan, hero: string, read: string[]): { people: 
   });
   const places = [...plan.acts.map((a) => a.place), ...plan.actions.flatMap((a) => (a.place ? [a.place] : []))].flatMap(proper);
   const names = new Set(unseen(people.flatMap((p) => proper(p.name))));
-  return { people, names, words: new Set([...names, ...unseen(places)]) };
+  // Whole place names ("the Bar of Gold", "Upper Swandam Lane"): runs of capitalised words that the chapters never write out.
+  const runs = [...plan.acts.map((a) => a.place), ...plan.actions.flatMap((a) => (a.place ? [a.place] : []))]
+    .flatMap((text) => text.match(/\p{Lu}[\p{L}-]*(?:\s+(?:of\s+|the\s+)?\p{Lu}[\p{L}-]*)+/gu) ?? [])
+    .map((run) => run.replace(/^(?:The|A|An)\s+/, "").toLowerCase());
+  const phrases = [...new Set(runs)].filter((run) => run.includes(" ") && !seen.has(run) && !read.join("\n").toLowerCase().includes(run));
+  return { people, names, phrases, words: new Set([...names, ...unseen(places)]) };
 }
 
 /** What the reader may be told of someone they have not met: how the plan describes them, in a few words. */
@@ -137,12 +142,13 @@ export function withoutUnmet(text: string, plan: StoryPlan, hero: string, read: 
 
 /** The words of a worded choice that name a person or place the reader has not met, or an empty list. */
 export function unmetNames(plan: StoryPlan, hero: string, read: string[], choices: WordedChoice[]): string[] {
-  const { words, names } = unmet(plan, hero, read);
+  const { words, names, phrases } = unmet(plan, hero, read);
   const found = new Set<string>();
   // A title is set in capitals, so only the names of people are looked for in it, not the words of a place.
   for (const c of choices) {
     for (const text of [c.label, c.risk, c.told, c.changed]) for (const w of proper(text)) if (words.has(w)) found.add(w);
     for (const w of proper(c.title)) if (names.has(w)) found.add(w);
+    for (const phrase of phrases) if (c.title.toLowerCase().includes(phrase)) found.add(phrase);
   }
   return [...found];
 }
@@ -208,22 +214,22 @@ export async function wordChoices(
     // named whom the reader has not met.
     if (!offerProblem(state, worded) && !unmetNames(plan, hero, read, worded).length) return { choices: worded, callIds: result.attemptIds };
   }
-  const labels = new Map<string, number>();
-  const choices = fallbackPick(state).map((a) => {
-    // Two actions that read the same once their unmet names are out stay tellable apart.
-    const once = plain(a.label);
-    const seen = labels.get(once) ?? 0;
-    labels.set(once, seen + 1);
-    const label = seen ? `${once} (the ${["second", "third", "fourth"][seen - 1] ?? "next"})` : once;
+  const wording = (a: Action, mark = "") => {
+    const label = clip(`${plain(a.label)}${mark}`, 200);
     return {
       action: a.key,
-      label: clip(label, 200),
+      label,
       risk: clip(plain(a.risk), 300),
       told: clip(`${hero} chose to ${label.charAt(0).toLowerCase()}${label.slice(1)}.`, 300),
       changed: clip(plain(a.risk), 300),
       title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
     };
-  });
+  };
+  // Two actions that read the same once their unmet names are out must stay tellable apart: drop the repeat if what
+  // is left is still a fair offer, else number them.
+  const picked = fallbackPick(state);
+  const unique = picked.filter((a, i) => picked.findIndex((b) => wording(b).label === wording(a).label) === i);
+  const choices = unique.length >= 2 && !offerProblem(state, unique.map((a) => a.key)) ? unique.map((a) => wording(a)) : picked.map((a, i) => wording(a, i ? ` (${i + 1})` : ""));
   return { choices, callIds: result?.attemptIds ?? [] };
 }
 

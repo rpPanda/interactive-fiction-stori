@@ -20,11 +20,18 @@ const LeakOutput = z.object({
       quote: z.string().describe("The words in the brief that give it away, or an empty string"),
     }),
   ),
+  sheets: z.object({
+    reasoning: z.string().describe("What a careful reader would infer about the culprit, motive or means from the cast sheets, and why"),
+    leaks: z.boolean(),
+    quote: z.string().describe("The words in the sheets that give it away, or an empty string"),
+  }),
 });
 
 interface LeakInput {
   secrets: { culprit: string; motive: string; means: string; truth: string };
   briefs: Brief[];
+  /** What the writer is sent of each character in every chapter, besides the brief. */
+  sheets: { name: string; part: string; sheet: string }[];
 }
 
 /** The last chapter of a story the protagonist fails: it ends the story, and no solved ending is among the briefs checked. */
@@ -51,7 +58,9 @@ Examples (each brief's chapter number matters):
 - Chapter 2 of 3: "Hester finds a ledger page in Mr. Grey's hand with a sum crossed out, and a pawn ticket in the clerk's coat": no leak, the reader must reason.
 - Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey wears grey: leaks, it singles him out.
 
-For every brief, reason first, then decide. Quote the words that give it away.`;
+The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. Give one verdict on all the sheets together.
+
+For every brief, reason first (in one or two sentences), then decide. Quote the words that give it away.`;
 
 const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
@@ -59,16 +68,20 @@ const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,
-  render: ({ secrets, briefs }) => `<solution>
+  render: ({ secrets, briefs, sheets }) => `<solution>
 Culprit: ${asData(secrets.culprit)}
 Motive: ${asData(secrets.motive)}
 Means: ${asData(secrets.means)}
 Truth: ${asData(secrets.truth)}
 </solution>
 
-${briefs.map((b, i) => `<brief index="${i}"${isFailedEnding(b) ? ' kind="failed-ending"' : ""}>\n${asData(JSON.stringify(b, null, 1))}\n</brief>`).join("\n")}
+<cast_sheets>
+${sheets.map((c) => `${asData(c.name)} (${asData(c.part)}): ${asData(c.sheet)}`).join("\n")}
+</cast_sheets>
 
-Check every brief.`,
+${briefs.map((b, i) => `<brief index="${i}"${isFailedEnding(b) ? ' kind="failed-ending"' : ""}>\n${asData(JSON.stringify(b))}\n</brief>`).join("\n")}
+
+Check every brief and the cast sheets.`,
 };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
@@ -88,7 +101,7 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const result = await callStructured(
     { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
     leakPrompt,
-    { secrets: { ...plan.secrets, culprit }, briefs },
+    { secrets: { ...plan.secrets, culprit }, briefs, sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })) },
   );
   if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds: result.attemptIds };
   // The check fails closed: every brief needs exactly one verdict.
@@ -99,5 +112,6 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const problems = result.output.briefs
     .filter((b) => b.leaks)
     .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
+  if (result.output.sheets.leaks) problems.push(`the cast sheets give the solution away ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
   return { problems, callIds: result.attemptIds };
 }

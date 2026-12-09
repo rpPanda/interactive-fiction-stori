@@ -1,0 +1,348 @@
+.page {
+  max-width: calc(46rem + 2 * var(--pad));
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vh, 3.5rem) var(--pad) 6rem;
+  min-height: 60svh;
+}
+
+.headline {
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  max-width: 34rem;
+  margin-top: 0.85rem;
+  font-size: 1.1875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.section {
+  margin-top: clamp(2.5rem, 6vh, 3.5rem);
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+}
+
+.heading {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.section .lede {
+  margin-top: 0.4rem;
+  font-size: 1.0625rem;
+}
+
+/* The saved key: the provider by name, the key's hint beside it. */
+.saved {
+  margin-top: 1rem;
+  font-size: 1.1875rem;
+}
+
+.hint {
+  margin-left: 0.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--ink-2);
+}
+
+.saved + .meta {
+  margin-top: 0.15rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 2.5rem;
+  margin-top: 0.75rem;
+}
+
+.inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.saved ~ .form {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.row + .form {
+  margin-top: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 28rem;
+}
+
+.field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.field label span {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* Printed blanks: a ruled line to write on. */
+.input,
+.select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.45rem 0 0.35rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+  outline: none;
+}
+
+.input::placeholder {
+  color: #4b4d48;
+  font-weight: 500;
+}
+
+.input:focus,
+.select:focus {
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.select {
+  appearance: none;
+  padding-right: 1.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23111111' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.25rem center;
+  cursor: pointer;
+}
+
+.select option:disabled {
+  color: #6f716c;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+}
+
+.message {
+  font-weight: 700;
+}
+
+.message:empty {
+  display: none;
+}
+
+.note {
+  max-width: 34rem;
+  color: var(--ink-2);
+}
+
+/* Delete asks twice without scripts: the details opens, then its own button deletes. */
+.confirm {
+  max-width: 28rem;
+}
+
+.confirm summary {
+  list-style: none;
+}
+
+.confirm summary::-webkit-details-marker {
+  display: none;
+}
+
+.confirm form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+/* The three presets: printed options, the chosen one inked in. */
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.preset {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.9rem 0.9rem 0.8rem;
+  border-bottom: 2px solid var(--ink);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.preset:hover {
+  background: var(--greyboard-lift);
+}
+
+.preset:has(:checked) {
+  background: var(--ink);
+  color: var(--greyboard-lift);
+}
+
+.preset:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.presetName {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.presetBlurb {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  opacity: 0.82;
+}
+
+.presetRoles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.presetRoles b {
+  display: inline-block;
+  min-width: 4.4rem;
+  font-weight: 700;
+}
+
+.presetCost {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.presetPlanning {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+}
+
+.advanced {
+  margin-top: 0.25rem;
+}
+
+.advanced summary {
+  list-style: none;
+}
+
+.advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.customOption {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.spent {
+  margin-top: 0.75rem;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin-top: 1rem;
+  color: var(--ink-2);
+}
+
+.notes li {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.notes li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 700px) {
+  .presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lede {
+    font-size: 1.0625rem;
+  }
+}

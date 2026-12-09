@@ -147,7 +147,7 @@ a.coverLink:hover {
   max-width: 40rem;
 }
 
-.empty p {
+.empty > p {
   margin-bottom: 0.75rem;
   font-size: 1.1875rem;
   line-height: 1.45;

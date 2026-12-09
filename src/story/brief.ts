@@ -7,6 +7,8 @@ import { z } from "zod";
  */
 export const Brief = z.object({
   chapter: z.object({ number: z.number().int().positive(), of: z.number().int().positive() }),
+  /** The part of a longer story this chapter belongs to, for pacing; absent in a short story. */
+  part: z.object({ title: z.string(), number: z.number().int().positive(), of: z.number().int().positive(), purpose: z.string() }).optional(),
   setting: z.object({ place: z.string(), time: z.string() }),
   /** Names as the character sheets give them. Only these characters are on stage. */
   present: z.array(z.string()).min(1),

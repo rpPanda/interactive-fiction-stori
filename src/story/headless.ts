@@ -1,8 +1,9 @@
-// Headless runs: every route through a plan, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
+// Headless runs: every state a plan can reach, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
+// A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, ENDING_KINDS, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, tellingLine, type EndingKind, type StoryPlan } from "./plan";
-import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, takeAction, type Settings, type StoryState } from "./state";
+import { checkPlan, ENDING_KINDS, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, tellingLine, type EndingKind, type StoryPlan } from "./plan";
+import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -12,8 +13,12 @@ export interface Route {
   chapters: number;
 }
 
-/** Every route a reader could take if every legal action were offered: the widest the choices can ever be. */
+/** The most chapters of a plan whose routes allRoutes will list. */
+const LISTABLE_CHAPTERS = 4;
+
+/** Every route a reader could take if every legal action were offered: the widest the choices can ever be. For short plans and tests; a longer plan has too many routes to list (exploreStates). */
 export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[] } {
+  if (plan.acts.length > LISTABLE_CHAPTERS) throw new Error(`a plan of ${plan.acts.length} chapters has too many routes to list: use exploreStates`);
   const routes: Route[] = [];
   const deadEnds: string[] = [];
   const reachable = new Set<string>();
@@ -37,20 +42,127 @@ export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[
   return { routes, deadEnds, reachable, briefs };
 }
 
-/** Rule checks, then headless runs. Empty means the plan is fit to play. */
+/** The most states exploreStates visits before it gives up on a plan. */
+export const MAX_STATES = 50_000;
+/** What exploreStates reports when a plan has more states than MAX_STATES. */
+export const TOO_BRANCHED = "the plan branches too much to check";
+
+/** What a walk of a plan's state graph found. */
+export interface Exploration {
+  /** The distinct states visited: chapter, clues found, flags set and costs paid, as stateSignature counts them. */
+  states: number;
+  /** States a reader could be stranded in, each with the first path found to it. */
+  deadEnds: string[];
+  /** The keys of the actions that are legal in some state. */
+  reachable: Set<string>;
+  /** The tones some route reaches. */
+  tones: Set<EndingKind>;
+  /** How many routes reach each tone, counted on the graph and not listed. */
+  routesByTone: Record<EndingKind, number>;
+  /** For each first action, how many routes starting with it reach a hopeful ending. */
+  openings: Record<string, number>;
+  /** A brief for the first state reached for each chapter and last action (and ending tone), so every brief the writer could be given has a representative. */
+  briefs: Brief[];
+  /** Endings reached at a chapter other than the last, with the first path found. */
+  terminalWrongLength: string[];
+}
+
+const noRoutes = (): Record<EndingKind, number> => ({ hopeful: 0, bittersweet: 0, dark: 0 });
+
+/**
+ * Walks the plan's state graph, one visit per state, whatever the number of routes to it: reachability, dead ends, the
+ * tones reached, route counts by tone and the hopeful routes per first action, with one brief per chapter and last action.
+ * Gives up past MAX_STATES with a single problem.
+ */
+export function exploreStates(plan: StoryPlan, settings: Settings): Exploration {
+  const seen = new Map<string, Record<EndingKind, number>>();
+  const briefKeys = new Set<string>();
+  const out: Exploration = { states: 0, deadEnds: [], reachable: new Set(), tones: new Set(), routesByTone: noRoutes(), openings: {}, briefs: [], terminalWrongLength: [] };
+  const brief = (state: StoryState) => {
+    const key = `${state.chapter}|${state.chosen.at(-1)?.action ?? ""}|${state.ending ?? ""}`;
+    if (briefKeys.has(key)) return;
+    briefKeys.add(key);
+    out.briefs.push(briefFor(state));
+  };
+  let tooBig = false;
+  const walk = (state: StoryState, actions: string[]): Record<EndingKind, number> => {
+    const sig = stateSignature(state);
+    const known = seen.get(sig);
+    if (known) return known;
+    if (seen.size >= MAX_STATES) {
+      if (!tooBig) out.deadEnds.push(TOO_BRANCHED);
+      tooBig = true;
+      return noRoutes();
+    }
+    const counts = noRoutes();
+    seen.set(sig, counts);
+    if (state.ending) {
+      counts[state.ending] = 1;
+      if (state.chapter !== plan.acts.length) out.terminalWrongLength.push(`route [${actions.join(", ")}] ends in chapter ${state.chapter}, not ${plan.acts.length}`);
+      return counts;
+    }
+    const legal = legalActions(state);
+    const where = `after chapter ${state.chapter} via [${actions.join(", ")}]`;
+    if (!legal.length) out.deadEnds.push(`route [${actions.join(", ")}] stops in chapter ${state.chapter} with no ending`);
+    else if (legal.length < 2) out.deadEnds.push(`${where}: ${legal.length} legal action(s)`);
+    else if (!acceptedOffer(state)) out.deadEnds.push(`${where}: no offer of the legal actions passes the offer checks`);
+    for (const a of legal) {
+      out.reachable.add(a.key);
+      const next = takeAction(state, a.key);
+      brief(next);
+      const below = walk(next, [...actions, a.key]);
+      for (const kind of ENDING_KINDS) counts[kind] += below[kind];
+      if (!actions.length) out.openings[a.key] = below.hopeful;
+    }
+    return counts;
+  };
+  const start: StoryState = { ...emptyStory(), plan, settings };
+  brief(start);
+  out.routesByTone = { ...walk(start, []) };
+  out.states = seen.size;
+  for (const kind of ENDING_KINDS) if (out.routesByTone[kind] > 0) out.tones.add(kind);
+  return out;
+}
+
+/** Every plan string a brief before the last chapter can carry, in one brief: so a callback to an earlier choice, or a clue recalled, is covered whichever state it comes from. */
+function planStringsBrief(plan: StoryPlan): Brief {
+  const last = lastChoice(plan);
+  const early = plan.acts.slice(0, -1);
+  return {
+    chapter: { number: 1, of: 2 },
+    setting: { place: "", time: "" },
+    present: [],
+    must: [
+      ...early.flatMap((a) => [...a.beats, ...a.mustNot, ...(a.hook ? [a.hook] : [])]),
+      ...(plan.parts?.flatMap((p) => [p.title, p.purpose]) ?? []),
+      ...plan.actions.flatMap((a) => [a.label, ...(a.after === last ? [] : [a.outcome, a.place ?? "", a.effects.cost ?? ""])]),
+      ...plan.clues.map((c) => c.text),
+    ],
+    should: [],
+    may: [],
+    mustNot: [],
+    hook: "",
+    targetWords: 1,
+  };
+}
+
+/** Rule checks, then a walk of the state graph. Empty means the plan is fit to play. */
 export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   const problems = checkPlan(plan);
   const hero = settings.protagonist.name.trim().toLowerCase();
   if (plan.cast.some((c) => c.name.trim().toLowerCase() === hero)) problems.push("the protagonist is in the cast; the cast is everyone else");
   if (problems.length) return problems;
-  const { routes, deadEnds, reachable, briefs } = allRoutes(plan, settings);
-  problems.push(...deadEnds);
-  for (const a of plan.actions) if (!reachable.has(a.key)) problems.push(`action "${a.key}" can never be offered: its requirements are never met`);
-  problems.push(...copiedSecrets(plan, briefs.filter((b) => b.chapter.number < b.chapter.of)));
+  const found = exploreStates(plan, settings);
+  if (found.deadEnds.includes(TOO_BRANCHED)) return [TOO_BRANCHED];
+  problems.push(...found.deadEnds);
+  for (const a of plan.actions) if (!found.reachable.has(a.key)) problems.push(`action "${a.key}" can never be offered: its requirements are never met`);
+  const leaks = copiedSecrets(plan, found.briefs.filter((b) => b.chapter.number < b.chapter.of));
+  const shown = new Set(leaks.map((p) => p.slice(p.indexOf(": ") + 2)));
+  const inPlan = copiedSecrets(plan, [planStringsBrief(plan)]).filter((p) => !shown.has(p.slice(p.indexOf(": ") + 2)));
+  problems.push(...leaks, ...inPlan.map((p) => p.replace("the brief for chapter 1", "the plan's text for the chapters before the last")));
   // Every route is a whole story: all its chapters, and an ending.
-  for (const r of routes) if (r.ending && r.chapters !== plan.acts.length) problems.push(`route [${r.actions.join(", ")}] ends in chapter ${r.chapters}, not ${plan.acts.length}`);
-  const reached = new Set(routes.map((r) => r.ending));
-  for (const kind of ENDING_KINDS) if (!reached.has(kind)) problems.push(`no route reaches a ${kind} ending`);
+  problems.push(...found.terminalWrongLength);
+  for (const kind of ENDING_KINDS) if (!found.tones.has(kind)) problems.push(`no route reaches a ${kind} ending`);
   return problems;
 }
 
@@ -60,20 +172,38 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
  * offer that checkOffer accepts must also leave it open on enough routes, since a reader sees offers, not every route.
  */
 export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
-  const hopeful = allRoutes(plan, settings).routes.filter((r) => r.ending === "hopeful");
+  const { routesByTone, openings } = exploreStates(plan, settings);
+  const hopeful = routesByTone.hopeful;
   // No hopeful route at all is validatePlan's problem to report.
-  if (!hopeful.length) return [];
+  if (!hopeful) return [];
   const problems: string[] = [];
-  if (hopeful.length < HOPEFUL_ROUTES) problems.push(`only ${hopeful.length} route(s) reach a hopeful ending; at least ${HOPEFUL_ROUTES} must`);
-  const openings = new Set(hopeful.map((r) => r.actions[0]));
-  if (openings.size < HOPEFUL_OPENINGS) problems.push(`every route to a hopeful ending starts with "${[...openings][0]}"; at least ${HOPEFUL_OPENINGS} different choices after chapter 1 must keep one open`);
+  if (hopeful < HOPEFUL_ROUTES) problems.push(`only ${hopeful} route(s) reach a hopeful ending; at least ${HOPEFUL_ROUTES} must`);
+  const starts = Object.keys(openings).filter((k) => openings[k] > 0);
+  if (starts.length < HOPEFUL_OPENINGS) problems.push(`every route to a hopeful ending starts with "${starts[0]}"; at least ${HOPEFUL_OPENINGS} different choices after chapter 1 must keep one open`);
+  const visited = new Set<string>();
   const walk = (state: StoryState, actions: string[]) => {
-    if (state.ending || problems.length > 3) return;
+    const sig = stateSignature(state);
+    if (state.ending || problems.length > 3 || visited.has(sig)) return;
+    visited.add(sig);
     if (hopefulRoutes(state) > 0 && !hopefulOffer(state)) problems.push(`after chapter ${state.chapter} via [${actions.join(", ")}]: no offer the reader could be shown keeps hope open by enough routes`);
     for (const a of legalActions(state)) walk(takeAction(state, a.key), [...actions, a.key]);
   };
   walk({ ...emptyStory(), plan, settings }, []);
   return problems;
+}
+
+/** A printable summary of a plan's shape, for the headless-run report: chapters, parts, states visited, routes by tone, hope and where it starts, and dead ends. */
+export function describePlan(plan: StoryPlan, settings: Settings): string {
+  const found = exploreStates(plan, settings);
+  const lines = [
+    `${plan.title}: ${plan.acts.length} chapters${plan.length ? ` (${plan.length})` : ""}, ${plan.actions.length} actions, ${plan.clues.length} clues`,
+    ...(plan.parts ?? []).map((p, i) => `  part ${i + 1}, chapters ${p.from} to ${p.to}: ${p.title}`),
+    `${found.states} states visited`,
+    `routes by tone: ${ENDING_KINDS.map((k) => `${k} ${found.routesByTone[k]}`).join(", ")}`,
+    `hopeful routes by first choice: ${Object.entries(found.openings).map(([k, n]) => `${k} ${n}`).join(", ")}`,
+    found.deadEnds.length ? `dead ends:\n${found.deadEnds.map((d) => `  ${d}`).join("\n")}` : "no dead ends",
+  ];
+  return lines.join("\n");
 }
 
 /** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label and the cover, so none may copy a fixed secret either. Plan time only. */

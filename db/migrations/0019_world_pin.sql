@@ -3,6 +3,10 @@
 -- keeps reading the live projection.
 alter table story add column world_seq bigint;
 
+-- The seq a plan was made against: the plan's story takes it, so planning, writing and grading read one world. Null for a plan
+-- made before pinning, whose story pins when it is begun.
+alter table story_plan_pool add column world_seq bigint;
+
 -- The reducer's state at one seq, replayed once from the log and kept. state holds { state, mentions }: the world state, and
 -- the mention counts the projection computes outside the reducer, from the corpus. Rebuilt from the log at any time.
 create table world_snapshot (

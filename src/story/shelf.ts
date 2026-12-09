@@ -33,7 +33,7 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
   const earlier = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", key).executeTakeFirst();
   if (earlier) return { ok: true, planId: earlier.id, fresh: false };
 
-  const story = await db.selectFrom("story").select("world_id").where("id", "=", storyId).executeTakeFirst();
+  const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
   if (!story) return { ok: false, reason: "there is no such story" };
   const state = await loadStory(db, storyId).catch((e: unknown) => {
     if (e instanceof StoryClosed) return null;
@@ -63,9 +63,9 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
   const planId = randomUUID();
   const placed = await db.transaction().execute(async (trx) => {
     // Two shelvings at once: the key is unique, so one of them stands.
-    const claimed = await trx.insertInto("story_plan_pool").values({ id: planId, world_id: story.world_id, plan: JSON.stringify(plan), begin_key: key }).onConflict((oc) => oc.column("begin_key").doNothing()).returning("id").executeTakeFirst();
+    const claimed = await trx.insertInto("story_plan_pool").values({ id: planId, world_id: story.world_id, plan: JSON.stringify(plan), begin_key: key, world_seq: story.world_seq }).onConflict((oc) => oc.column("begin_key").doNothing()).returning("id").executeTakeFirst();
     if (!claimed) return false;
-    const templateId = await createStoryIn(trx, story.world_id, { kind: "story.start", plan, settings }, "shelf");
+    const templateId = await createStoryIn(trx, story.world_id, { kind: "story.start", plan, settings }, "shelf", story.world_seq);
     await trx.insertInto("story_chapter").values({ story_id: templateId, number: 1, branch: "", brief: JSON.stringify(first.brief), title: first.title, paragraphs: JSON.stringify(first.paragraphs), complete: true }).execute();
     if (offer) await appendIn(trx, templateId, [offer], "director");
     await trx.updateTable("story_plan_pool").set({ story_id: templateId }).where("id", "=", planId).execute();
@@ -102,7 +102,7 @@ export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promi
 async function templateStory(db: Db, planId: string): Promise<string | null> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:template:${planId}`}))`.execute(trx);
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
     if (!row) return null;
     if (row.story_id) return row.story_id;
     const parsed = PlanSchema.safeParse(row.plan);
@@ -110,7 +110,7 @@ async function templateStory(db: Db, planId: string): Promise<string | null> {
     const plan = viewpoint && personalise(row.plan, viewpoint.name);
     if (!plan || !viewpoint) return null;
     const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const), ...(plan.canon === "after" ? { canon: "after" as const } : {}) };
-    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "shelf");
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "shelf", row.world_seq);
     await trx.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
     return storyId;
   });

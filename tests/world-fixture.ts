@@ -145,3 +145,93 @@ export async function buildWorld(db: Db) {
 
   return { worldId, id, seq: second.applied[second.applied.length - 1].seq, actor };
 }
+
+export const SALT = "the-salt-road";
+
+/**
+ * A book whose first chapter has two sections, "Morning" (1.1) and "Evening" (1.2): two parts that share one viewer
+ * column. Chapter two holds `filler` paragraphs that match every word of "ferry letter noon".
+ */
+export async function buildSaltRoad(db: Db, filler = 0) {
+  const raw = `# The Salt Road
+
+## One
+
+### Morning
+
+Ana left the house at dawn and walked to the ferry.
+
+Her brother Bo waited at the ferry with the letter.
+
+### Evening
+
+By evening Ana knew the letter was forged and said nothing to Bo.
+
+## Two
+
+The ferry crossed at noon and Bo stayed behind.
+
+${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon, trip ${i + 1}.`).join("\n\n")}
+`;
+  const { workId } = await ingestBook(db, { raw, format: "markdown", rightsBasis: "public_domain_us", title: "The Salt Road" });
+  const worldId = randomUUID();
+  await db.insertInto("world").values({ id: worldId, name: "Salt" }).execute();
+  await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  const id = {
+    ana: randomUUID(),
+    bo: randomUUID(),
+    ferry: randomUUID(),
+    fMorning: randomUUID(),
+    fSplit: randomUUID(),
+    fEvening: randomUUID(),
+    fChapter: randomUUID(),
+    fBare: randomUUID(),
+    eMorning: randomUUID(),
+    eEvening: randomUUID(),
+    invariant: randomUUID(),
+    rule: randomUUID(),
+    tension: randomUUID(),
+  };
+  const [m, e, one, two] = [`${SALT}/1.1`, `${SALT}/1.2`, `${SALT}/1`, `${SALT}/2`];
+  const fact = (factId: string, subjectId: string, link: string, objectId: string, at: string, passages: string[], quote: string): OperationBody => ({
+    kind: "fact.state",
+    factId,
+    subjectId,
+    link,
+    objectId,
+    at,
+    until: null,
+    says: null,
+    certainty: "stated",
+    status: "accepted",
+    note: "",
+    passages,
+    quote,
+  });
+  const event = (eventId: string, summary: string, at: string, passages: string[]): OperationBody => ({ kind: "event.add", eventId, at, summary, participants: [id.ana], placeId: id.ferry, told: "now", after: null, placed: false, passages, quote: "" });
+  const made = await applyEdits(
+    db,
+    worldId,
+    [
+      { kind: "entity.add", entityId: id.ana, entityKind: "character", name: "Ana", description: "Ana, who forges nothing but betrays Bo in the end.", aliases: [], sourceDivisions: [m] },
+      { kind: "entity.add", entityId: id.bo, entityKind: "character", name: "Bo", description: "Ana's brother.", aliases: [], sourceDivisions: [e] },
+      { kind: "entity.add", entityId: id.ferry, entityKind: "place", name: "Ferry", description: "A crossing.", aliases: [], sourceDivisions: [] },
+      { kind: "sheet.set", entityId: id.ana, field: "summary", text: "She walks to the ferry.", passages: [`${m}/p1`] },
+      { kind: "sheet.set", entityId: id.ana, field: "status", text: "knows the letter was forged", passages: [`${e}/p1`] },
+      { kind: "sheet.set", entityId: id.ana, field: "age", text: "thirty", passages: [] },
+      fact(id.fMorning, id.ana, "located_at", id.ferry, m, [`${m}/p1`], "walked to the ferry"),
+      fact(id.fSplit, id.ana, "knows", id.bo, m, [`${m}/p2`, `${e}/p1`], "Her brother Bo waited"),
+      fact(id.fEvening, id.bo, "employed_by", id.ana, e, [`${e}/p1`], "said nothing to Bo"),
+      fact(id.fChapter, id.ana, "owns", id.ferry, one, [`${e}/p1`], ""),
+      fact(id.fBare, id.ana, "parent_of", id.bo, one, [], ""),
+      event(id.eMorning, "Ana walks to the ferry", m, [`${m}/p1`]),
+      event(id.eEvening, "Ana learns the letter is forged", e, [`${e}/p1`]),
+      { kind: "world.invariant.set", invariantId: id.invariant, text: "Ana never speaks of the letter", confirmed: true, passages: [`${e}/p1`] },
+      { kind: "world.rule.set", ruleId: id.rule, text: "The ferry runs at noon", binding: "lore", passages: [`${two}/p1`] },
+      { kind: "tension.set", tensionId: id.tension, nature: "secret", parties: [id.ana, id.bo], stake: "the forged letter", trigger: "Bo asks", from: e, passages: [] },
+    ],
+    actor,
+  );
+  expect(made.rejected).toEqual([]);
+  return { worldId, id, seq: made.applied[made.applied.length - 1].seq, actor, parts: { morning: m, evening: e, one, two } };
+}

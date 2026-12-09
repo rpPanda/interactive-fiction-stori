@@ -52,6 +52,7 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
       .where("kind", "=", kind)
       .orderBy("mention_count", "desc")
       .orderBy("name")
+      .orderBy("id")
       .limit(limit)
       .execute();
   return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, top };
@@ -62,7 +63,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number): Promise<Sou
   const top = async (kind: string, limit: number) =>
     Object.values(state.entities)
       .filter((e) => e.status === "active" && e.kind === kind)
-      .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name))
+      .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
       .map(({ name, description }) => ({ name, description }));
   return { rating: state.rating ?? null, profile: state.profile, voice: state.voice, devices: state.devices, top };
@@ -104,9 +105,12 @@ export async function passageTexts(db: Db, addresses: string[]): Promise<string[
 /** The cadence a world's anchor line states, or null when it has none (or an editor reworded it past reading). */
 export const cadenceOfWorld = (world: Pick<WorldMaterial, "anchor">): Cadence | null => (world.anchor ? parseCadence(world.anchor.text) : null);
 
-/** A world's cadence read from its stored anchor line alone, without loading the rest of its material. */
-export async function loadCadence(db: Db, worldId: string): Promise<Cadence | null> {
-  const row = await db.selectFrom("world_profile").select("voice").where("world_id", "=", worldId).executeTakeFirst();
-  const anchor = (row?.voice as Record<string, { text?: string }> | undefined)?.[ANCHOR_ASPECT];
+/** A world's cadence read from its anchor line alone, at the seq a story pinned or (with none) from the live projection. */
+export async function loadCadence(db: Db, worldId: string, seq?: number | string | null): Promise<Cadence | null> {
+  const voice =
+    seq == null
+      ? (await db.selectFrom("world_profile").select("voice").where("world_id", "=", worldId).executeTakeFirst())?.voice
+      : (await snapshotAt(db, worldId, Number(seq))).state.voice;
+  const anchor = (voice as Record<string, { text?: string }> | undefined)?.[ANCHOR_ASPECT];
   return anchor?.text ? parseCadence(anchor.text) : null;
 }

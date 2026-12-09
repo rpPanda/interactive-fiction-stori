@@ -3,7 +3,7 @@ import { MAX_CHARS, worldEntity, worldFacts, worldKnowledge, worldMaterial, worl
 import type { Db } from "@/src/db";
 import { applyEdits } from "@/src/world/edits";
 import { createTestDb } from "./test-db";
-import { buildWorld, para, part } from "./world-fixture";
+import { buildSaltRoad, buildWorld, para, part } from "./world-fixture";
 
 type Built = Awaited<ReturnType<typeof buildWorld>>;
 const ids = (r: { items?: { id: string }[] } | { error: string }) => ("items" in r && r.items ? r.items.map((x) => x.id) : []);
@@ -69,12 +69,15 @@ describe("world tools", () => {
     expect((await worldMaterial(db, full)).tensions.items.map((t) => t.nature)).toEqual(["secret", "grievance"]);
     expect(material.entryPoints.items).toHaveLength(1);
 
-    expect(await worldEntity(db, early, "Cole")).toMatchObject({ error: expect.stringContaining("so far") });
+    expect(await worldEntity(db, early, "Cole")).toMatchObject({ error: expect.stringContaining("no entity called") });
     expect(await worldEntity(db, full, "Cole")).toMatchObject({ name: "Cole" });
     const sheet = (await worldEntity(db, early, "Captain Harrow")) as { status: string | null; age: string | null; sheet: Record<string, string> };
     expect(sheet.status).toBeNull();
-    expect(sheet.age).toBe("about fifty");
+    // A line with no passage to show it, and a line shown only later, are both left out.
+    expect(sheet.age).toBeNull();
     expect(sheet.sheet).toEqual({ summary: "A captain home from the sea." });
+    expect(await worldEntity(db, early, "Captain Harrow")).toMatchObject({ description: null, mentions: null });
+    expect(((await worldEntity(db, full, "Captain Harrow")) as { age: string }).age).toBe("about fifty");
     expect(((await worldEntity(db, full, "Captain Harrow")) as { status: string }).status).toBe("sails away at the end");
 
     expect(await worldPassages(db, early, [para(1, 1), para(3, 1), para(9, 9)])).toMatchObject({ passages: [{ address: para(1, 1) }], missing: [para(3, 1), para(9, 9)] });
@@ -140,20 +143,119 @@ describe("world tools", () => {
     expect((await worldSearch(db, full, "Gull Quell", 2) as { items: unknown[] }).items).toHaveLength(2);
   });
 
-  it("closes over its view: a model's arguments cannot widen it", async () => {
+  it("closes over its view: a model's arguments cannot widen it, and a call that tries is refused", async () => {
     const tools = worldTools(db, early);
     expect(Object.keys(tools)).toEqual(["world_search", "world_entity", "world_facts", "world_standing", "world_timeline", "world_knowledge", "world_material", "world_passages"]);
-    for (const t of Object.values(tools)) {
-      const keys = Object.keys((t.inputSchema as unknown as { shape: Record<string, unknown> }).shape);
-      expect(keys).not.toEqual(expect.arrayContaining(["worldId"]));
-      expect(keys).not.toEqual(expect.arrayContaining(["asOf"]));
-      expect(keys).not.toEqual(expect.arrayContaining(["seq"]));
-      expect(keys).not.toEqual(expect.arrayContaining(["knower"]));
+    const valid: Record<string, object> = {
+      world_search: { query: "ledger" },
+      world_entity: { id: "Cole" },
+      world_facts: { about: "Captain Harrow" },
+      world_standing: { a: "Agnes Pell", b: "Captain Harrow" },
+      world_timeline: {},
+      world_knowledge: { who: "Captain Harrow" },
+      world_material: {},
+      world_passages: { addresses: [para(1, 1)] },
+    };
+    const schema = (name: string) => (tools as unknown as Record<string, { inputSchema: { safeParse: (v: unknown) => { success: boolean } } }>)[name].inputSchema;
+    for (const [name, input] of Object.entries(valid)) {
+      expect(schema(name).safeParse(input).success, name).toBe(true);
+      for (const extra of ["asOf", "knower", "worldId", "seq", "allowBookText"]) expect(schema(name).safeParse({ ...input, [extra]: part(3) }).success, `${name} ${extra}`).toBe(false);
     }
+    // Even a call that got past the schema reads the view it was made with.
     const options = { toolCallId: "t", messages: [] };
     const widened = { about: "Captain Harrow", asOf: part(3), seq: 1, worldId: "other", knower: w.id.cole };
     const run = (view: WorldView, input: object) => worldTools(db, view).world_facts.execute!(input as never, options as never);
     expect(await run(early, widened)).toEqual(await worldFacts(db, early, { about: "Captain Harrow" }));
     expect(await tools.world_entity.execute!({ id: "Cole" }, options as never)).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("gives a view that reads as a character no book text unless it is allowed", async () => {
+    for (const view of [asHarrow, asAgnes]) {
+      expect(await worldPassages(db, view, [para(1, 1)])).toMatchObject({ error: expect.stringContaining("no book text") });
+      const results = JSON.stringify([await worldSearch(db, view, "ledger Harrow door"), await worldFacts(db, view, {}), await worldTimeline(db, view), await worldKnowledge(db, view, view.knower!)]);
+      expect(results).not.toContain('"passage"');
+      expect(results).not.toContain("knocked twice");
+      expect(results).not.toMatch(/"quote":"[^"]/);
+    }
+    const open = { ...asHarrow, allowBookText: true };
+    expect(await worldPassages(db, open, [para(1, 1)])).toMatchObject({ passages: [{ address: para(1, 1) }] });
+    expect(JSON.stringify(await worldFacts(db, open, {}))).toContain("knocked twice");
+    expect(JSON.stringify(await worldSearch(db, open, "ledger"))).toContain('"passage"');
+    // The flag lifts nothing else: Harrow still does not know what Agnes hid.
+    expect(ids(await worldKnowledge(db, open, "Agnes Pell"))).toEqual([w.id.kReveal]);
+  });
+});
+
+describe("a view inside one viewer column", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let s: Awaited<ReturnType<typeof buildSaltRoad>>;
+  const view = (asOf?: string): WorldView => ({ worldId: s.worldId, seq: s.seq, ...(asOf ? { asOf } : {}) });
+  const p = (n: string, i: number) => `the-salt-road/${n}/p${i}`;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    s = await buildSaltRoad(db, 205);
+  });
+  afterAll(async () => drop());
+
+  it("shows a morning view nothing from the evening of the same chapter", async () => {
+    const { id } = s;
+    expect(new Set(ids(await worldFacts(db, view(s.parts.morning), {})))).toEqual(new Set([id.fMorning, id.fSplit]));
+    expect(ids(await worldTimeline(db, view(s.parts.morning)))).toEqual([id.eMorning]);
+    // The evening, and the chapter that holds both, once the evening is behind the view.
+    expect(new Set(ids(await worldFacts(db, view(s.parts.evening), {})))).toEqual(new Set([id.fMorning, id.fSplit, id.fEvening, id.fChapter, id.fBare]));
+    expect(new Set(ids(await worldFacts(db, view(s.parts.one), {})))).toEqual(new Set([id.fMorning, id.fSplit, id.fEvening, id.fChapter, id.fBare]));
+    expect(ids(await worldTimeline(db, view(s.parts.evening)))).toEqual([id.eMorning, id.eEvening]);
+    // A paragraph is a cutoff too.
+    expect(new Set(ids(await worldFacts(db, view(p("1.1", 1)), {})))).toEqual(new Set([id.fMorning]));
+  });
+
+  it("drops a citation or quote that lies later, and hides a record whose only evidence does", async () => {
+    const split = (await worldFacts(db, view(s.parts.morning), { about: "Ana" })) as { items: { id: string; passages: string[]; quote: string }[] };
+    expect(split.items.find((f) => f.id === s.id.fSplit)).toMatchObject({ passages: [p("1.1", 2)], quote: "Her brother Bo waited" });
+    const later = (await worldFacts(db, view(s.parts.evening), { about: "Ana" })) as { items: { id: string; passages: string[] }[] };
+    expect(later.items.find((f) => f.id === s.id.fSplit)?.passages).toEqual([p("1.1", 2), p("1.2", 1)]);
+    // Evidence in the evening hides a fact placed in the chapter; a fact with none is shown only when the chapter has ended.
+    expect(ids(await worldFacts(db, view(s.parts.morning), { about: "Ana" }))).not.toEqual(expect.arrayContaining([s.id.fChapter]));
+    expect(ids(await worldFacts(db, view(s.parts.morning), { about: "Ana" }))).not.toEqual(expect.arrayContaining([s.id.fBare]));
+  });
+
+  it("scopes an entity's description, sheet and fixed facts to the evidence up to the cutoff", async () => {
+    const morning = view(s.parts.morning);
+    expect(await worldEntity(db, morning, "Ana")).toMatchObject({ description: null, mentions: null, age: null, status: null, sheet: { summary: "She walks to the ferry." } });
+    expect(await worldEntity(db, view(s.parts.evening), "Ana")).toMatchObject({ status: "knows the letter was forged", description: null });
+    expect(await worldEntity(db, view(), "Ana")).toMatchObject({ description: expect.stringContaining("betrays Bo"), age: "thirty" });
+
+    expect((await worldMaterial(db, morning)).fixedFacts.items).toEqual([]);
+    expect((await worldMaterial(db, view(s.parts.evening))).fixedFacts.items).toMatchObject([{ text: "Ana never speaks of the letter", passages: [p("1.2", 1)] }]);
+    expect((await worldMaterial(db, view(s.parts.evening))).rules.items).toEqual([]);
+    expect((await worldMaterial(db, view(s.parts.two))).rules.items).toHaveLength(1);
+    expect((await worldMaterial(db, morning)).tensions.items).toEqual([]);
+    expect((await worldMaterial(db, view(s.parts.evening))).tensions.items).toHaveLength(1);
+    // A search sees the cast by name only, not by what the whole book says of them.
+    expect(JSON.stringify(await worldSearch(db, morning, "betrays"))).not.toContain("betrays");
+    expect(JSON.stringify(await worldSearch(db, view(), "betrays"))).toContain("betrays");
+  });
+
+  it("does not find, or suggest, an entity the view has not met", async () => {
+    const morning = view(s.parts.morning);
+    expect(await worldEntity(db, morning, "Bo")).toEqual({ error: expect.not.stringContaining(s.id.bo) });
+    expect(await worldEntity(db, morning, "B")).toEqual({ error: expect.not.stringMatching(/Bo|did you mean/) });
+    expect(await worldEntity(db, morning, s.id.bo)).toMatchObject({ error: expect.stringContaining("no entity called") });
+    expect(await worldFacts(db, morning, { about: "Bo" })).toMatchObject({ error: expect.any(String) });
+    expect(await worldStanding(db, morning, "Ana", "Bo")).toMatchObject({ error: expect.any(String) });
+    expect(await worldEntity(db, view(s.parts.evening), "B")).toMatchObject({ error: expect.stringMatching(/did you mean Bo/) });
+    expect(await worldEntity(db, view(s.parts.evening), "Bo")).toMatchObject({ name: "Bo" });
+  });
+
+  it("limits a search to what the view may read before it takes its best rows", async () => {
+    // Two hundred and five later paragraphs match all three words; the morning's match fewer, and must still be found.
+    const found = (await worldSearch(db, view(s.parts.morning), "ferry letter noon", 20)) as { items: { kind: string; ref: string }[] };
+    const refs = found.items.filter((h) => h.kind === "passage").map((h) => h.ref);
+    expect(refs).toEqual(expect.arrayContaining([p("1.1", 1), p("1.1", 2)]));
+    for (const ref of refs) expect(ref.startsWith("the-salt-road/1.1/")).toBe(true);
+    const later = (await worldSearch(db, view(), "ferry letter noon", 20)) as { items: { kind: string; ref: string }[] };
+    expect(later.items.some((h) => h.kind === "passage" && h.ref.startsWith("the-salt-road/2/"))).toBe(true);
   });
 });

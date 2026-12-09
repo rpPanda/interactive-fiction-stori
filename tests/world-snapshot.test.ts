@@ -1,15 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
+import { planAhead, PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { planStory } from "@/src/story/planner";
 import { createStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { applyEdits } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
+import { markReady } from "@/src/world/ready";
 import { replay, stateHash } from "@/src/world/reducer";
 import { pinFor, snapshotAt } from "@/src/world/snapshot";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
+
+// A plan comes back at once, from whatever world the planner is handed; no model is reached.
+const shelved = vi.hoisted(() => ({ plan: null as unknown }));
+vi.mock("@/src/story/planner", async (original) => ({
+  ...(await original<typeof import("@/src/story/planner")>()),
+  planStory: vi.fn(async () => ({ ok: true, plan: shelved.plan })),
+}));
 
 describe("pinned world snapshots", () => {
   let db: Db;
@@ -90,5 +101,68 @@ describe("pinned world snapshots", () => {
     const row = await db.selectFrom("story").select("world_seq").where("id", "=", old).executeTakeFirstOrThrow();
     expect(row.world_seq).toBeNull();
     expect(await loadWorldMaterial(db, worldId, row.world_seq)).toEqual(await loadWorldMaterial(db, worldId));
+  });
+
+  it("hands every concurrent reader one snapshot, in the form the table keeps it", async () => {
+    const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.agnes, description: "Keeper, again." }], world.actor);
+    const seq = edited.applied[0].seq;
+    const [a, b, c] = await Promise.all([snapshotAt(db, world.worldId, seq), snapshotAt(db, world.worldId, seq), snapshotAt(db, world.worldId, seq)]);
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+    const rows = await db.selectFrom("world_snapshot").select("state").where("world_id", "=", world.worldId).where("seq", "=", String(seq)).execute();
+    expect(rows).toHaveLength(1);
+    const kept = rows[0].state as unknown as { state: typeof a.state; mentions: typeof a.mentions };
+    expect(Object.keys(a.state.entities)).toEqual(Object.keys(kept.state.entities));
+    expect(Object.keys(a.mentions)).toEqual(Object.keys(kept.mentions));
+    expect(a.state.entities[world.id.agnes].description).toBe("Keeper, again.");
+  });
+});
+
+describe("a pooled plan's pin", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let world: Awaited<ReturnType<typeof buildWorld>>;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    world = await buildWorld(db);
+    (await applyEdits(db, world.worldId, [{ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" }], world.actor)).rejected.forEach((r) => {
+      throw new Error(r.reason);
+    });
+    await markReady(db, world.worldId, world.actor);
+    const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+    shelved.plan = { ...placeholdered, telling: { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl who reads every letter she copies." }], person: "third" } };
+  });
+  afterAll(async () => drop());
+
+  it("reaches the story begun from the plan, though the world has moved on, and the writer and grader read the world as planned", async () => {
+    const planned = await pinFor(db, world.worldId);
+    expect(await planAhead(db, world.worldId)).toBe(true);
+    // The planner was given the world as it stood at the pin.
+    const input = vi.mocked(planStory).mock.calls.at(-1)![1];
+    expect(input.world).toEqual(await loadWorldMaterial(db, world.worldId, planned));
+    const row = await db.selectFrom("story_plan_pool").select(["id", "world_seq"]).where("world_id", "=", world.worldId).executeTakeFirstOrThrow();
+    expect(Number(row.world_seq)).toBe(planned);
+
+    const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.harrow, description: "Changed after planning." }], world.actor);
+    expect(edited.rejected).toEqual([]);
+    expect(await pinFor(db, world.worldId)).toBeGreaterThan(planned);
+
+    const begun = await startFromTitle(db, row.id, { tone: "tense" }, randomUUID());
+    expect(begun).toMatchObject({ fresh: true });
+    const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", (begun as { storyId: string }).storyId).executeTakeFirstOrThrow();
+    expect(Number(story.world_seq)).toBe(planned);
+    // What the chapter writer (write.ts) and the grader (grade.ts) load for the story: the world as it was planned.
+    const material = await loadWorldMaterial(db, story.world_id, story.world_seq);
+    expect(material).toEqual(input.world);
+    expect(material.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("A captain who comes ashore at dusk.");
+  });
+
+  it("gives a plan made before pinning a pin when its story is begun", async () => {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: world.worldId, plan: JSON.stringify(shelved.plan) }).execute();
+    const begun = await startFromTitle(db, id, { tone: "tense" }, randomUUID());
+    const story = await db.selectFrom("story").select("world_seq").where("id", "=", (begun as { storyId: string }).storyId).executeTakeFirstOrThrow();
+    expect(Number(story.world_seq)).toBe(await pinFor(db, world.worldId));
   });
 });

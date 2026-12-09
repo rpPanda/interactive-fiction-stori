@@ -26,6 +26,12 @@ export type Edition = {
   endedOn?: string; // ISO date the book was finished
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
+  // What Your books needs of a title once it has left the shelf, written when the book is opened.
+  title?: string;
+  hook?: string;
+  question?: string;
+  world?: string; // the name of the world it is set in
+  telling?: string; // how it is told, the one line the back cover prints ("Through Agnes Pell’s eyes")
 };
 
 /** The choices made and the place in the current chapter, from either storage format. */

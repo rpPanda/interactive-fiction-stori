@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { getFront, openQuestions, rightsSentence } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { getWorldMap, INK_STEPS, KINDS, unitWord } from "@/src/viewer/map";
+import { checkedEntities, mainPeople } from "@/src/viewer/people";
 import { getProfile, getWorld, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { VOICE_LABEL } from "@/src/world/describe";
@@ -56,7 +57,7 @@ async function Overview({ params }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [map, front, entities, { voice }, open, looks, ready] = await Promise.all([
+  const [map, front, entities, { voice }, open, looks, ready, checked, main] = await Promise.all([
     getWorldMap(db, worldId, "character"),
     getFront(db, worldId),
     listEntities(db, worldId),
@@ -64,7 +65,10 @@ async function Overview({ params }: Props) {
     openQuestions(db, worldId),
     looksFor(db, worldId),
     readiness(db, worldId),
+    checkedEntities(db, worldId),
+    mainPeople(db, worldId),
   ]);
+  const checkedMain = main.filter((m) => m.checked).length;
   if (!map) notFound();
   const editing = editingEnabled();
   const unit = unitWord(map.columns.map((c) => c.label));
@@ -114,6 +118,18 @@ async function Overview({ params }: Props) {
                   <small>Where a second reading wasn’t sure. Optional: until you answer, stories leave those readings out.</small>
                 </Link>
               </li>
+              {main.length ? (
+                <li>
+                  <Link href={`${base}/people`}>
+                    <i className={a.state} data-done={checkedMain === main.length ? "" : undefined} />
+                    <b>Check your main people</b>
+                    <span className={a.n}>
+                      {checkedMain} of {main.length}
+                    </span>
+                    <small>Read each one’s page and say “This is them”. Optional: the rest are used as we read them.</small>
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <Link href={`${base}/ready#the-page`}>
                   <i className={a.state} data-done={looks.current ? "" : undefined} />
@@ -154,6 +170,7 @@ async function Overview({ params }: Props) {
             </h2>
             <p className={a.meta}>
               {counts.map((c) => `${c.n} ${c.label}`).join(", ")}.{who.length ? ` The ${who.length} named most, in order.` : ""}
+              {who.some((r) => checked.has(r.id)) ? " A tick marks a page you’ve checked." : ""}
             </p>
           </div>
           {who.length ? (
@@ -167,6 +184,8 @@ async function Overview({ params }: Props) {
                 showOnce={false}
                 cellHref={(e, c) => `${base}/map?cell=${e}.${c}#passages`}
                 onceHref=""
+                rowHref={(id) => `${base}/people/${id}`}
+                checked={checked}
               />
               <div className={a.chartFoot}>
                 <div className={s.legend}>
@@ -195,7 +214,7 @@ async function Overview({ params }: Props) {
                 Places
               </h2>
               {places.length > PLACES_SHOWN ? (
-                <Link href={`${base}/map?kind=place`} className={a.link}>
+                <Link href={`${base}/places`} className={a.link}>
                   All {places.length}
                 </Link>
               ) : null}
@@ -205,7 +224,7 @@ async function Overview({ params }: Props) {
                 {places.slice(0, PLACES_SHOWN).map((p) => (
                   <li key={p.id}>
                     <b>
-                      <Link href={`${base}/entities/${p.id}`}>{p.name}</Link>
+                      <Link href={`${base}/places/${p.id}`}>{p.name}</Link>
                     </b>
                     <em>{p.mention_count}</em>
                     {p.description ? <span>{p.description}</span> : null}

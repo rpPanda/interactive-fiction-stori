@@ -237,6 +237,7 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("dependency"), key: id, before: z.array(id).nullable(), after: z.array(id).nullable() }),
   z.object({ part: z.literal("invariant"), key: id, before: InvariantSnapshot.nullable(), after: InvariantSnapshot.nullable() }),
   z.object({ part: z.literal("persona"), key: id, before: id.nullable(), after: id.nullable() }),
+  z.object({ part: z.literal("check"), key: id, before: z.literal(true).nullable(), after: z.literal(true).nullable() }),
   z.object({ part: z.literal("look"), key: z.literal("look"), before: WorldLook.nullable(), after: WorldLook.nullable() }),
   z.object({ part: z.literal("link"), key: z.string().regex(LINK_NAME), before: LinkType.omit({ name: true }).nullable(), after: LinkType.omit({ name: true }).nullable() }),
 ]);
@@ -270,6 +271,8 @@ const SingleBody = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("entity.retire"), entityId: id, reason: z.string().trim().min(1).max(DESCRIPTION_MAX) }),
   z.object({ kind: z.literal("entity.restore"), entityId: id }),
+  /** The author's word that an entity's page is right as it stands ("This is them"). Undone like any edit. */
+  z.object({ kind: z.literal("entity.check"), entityId: id }),
   z.object({ kind: z.literal("world.profile.set"), field: z.enum(PROFILE_FIELDS), text, passages }),
   z.object({ kind: z.literal("world.voice.set"), aspect: z.enum(VOICE_ASPECTS), text, passages }),
   z.object({ kind: z.literal("world.device.set"), deviceId: id, name, text, passages }),

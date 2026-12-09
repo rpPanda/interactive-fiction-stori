@@ -10,6 +10,7 @@ import { worldSlug } from "@/src/story/titles";
 import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSentence, suggestRating, testOpening, type TestOpening } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
+import { peopleChecked } from "@/src/viewer/people";
 import { getProfile, getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
@@ -51,7 +52,7 @@ async function Ready({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -61,6 +62,7 @@ async function Ready({ params, searchParams }: Props) {
     testOpening(db, worldId),
     topLabels(db, worldId),
     freePlans(db, worldId),
+    peopleChecked(db, worldId),
   ]);
   const editing = editingEnabled();
   const base = `/worlds/${worldId}`;
@@ -93,6 +95,27 @@ async function Ready({ params, searchParams }: Props) {
         </Link>
       ),
     },
+    ...(people.total
+      ? [
+          {
+            key: "people",
+            state: `${people.checked} of ${people.total}`,
+            note: "Not required",
+            title: "Your main people",
+            now: (
+              <p>
+                You’ve checked {people.checked} of the {people.total} people stories meet most.
+                {people.checked < people.total ? ` The other ${people.total - people.checked} are used as we read them.` : ""}
+              </p>
+            ),
+            change: (
+              <Link href={`${base}/people`} className={a.link}>
+                People
+              </Link>
+            ),
+          } satisfies Line,
+        ]
+      : []),
     {
       key: "page",
       state: looks.current ? "Done" : "To do",
@@ -162,7 +185,7 @@ async function Ready({ params, searchParams }: Props) {
     },
   ];
   const todo = lines.filter((l) => l.todo).length;
-  const wait = open ? 1 : 0;
+  const wait = (open ? 1 : 0) + (people.total && people.checked < people.total ? 1 : 0);
   const done = lines.length - todo - wait;
 
   return (

@@ -5,8 +5,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { jobProgress, resumeIfIdle, type JobView, type StageView } from "@/src/builder/job";
 import { workTitle } from "@/src/viewer/author";
-import { UUID, viewerDb } from "@/src/viewer/queries";
-import { editingEnabled } from "@/src/world/edits";
+import { authorizeJob, NEEDS_KEY, requireJob } from "@/src/auth/access";
+import { viewerDb } from "@/src/viewer/queries";
 import { AnswerForm } from "../../book-forms";
 import { RefreshWhileWorking } from "../../refresh-while";
 import { Masthead } from "../../room";
@@ -61,13 +61,14 @@ function stepState(step: Step, view: JobView): { kind: "done" | "now" | "later" 
 
 async function Reading({ params }: Props) {
   await connection();
-  // A book being brought in, and its build, are the author's: not found where editing is off, read per request, before anything is loaded.
-  if (!editingEnabled()) notFound();
+  // A build is its book's owner's: not found for anyone else, or where editing is off, before anything is loaded.
   const { jobId } = await params;
-  if (!UUID.test(jobId)) notFound();
+  await requireJob(jobId, "view");
   const db = viewerDb();
-  // The poll that finds nothing working on a build sets it going again.
-  await resumeIfIdle(db, jobId);
+  // The poll that finds nothing working on a build sets it going again, but only for a reader who may spend on it: a GET
+  // (a prefetch, a link someone else sent) never starts paid work. TODO(BYOK): check the key the job recorded (key_owner), not the reader's.
+  const spend = await authorizeJob(jobId, "spend", db);
+  if (spend.ok) await resumeIfIdle(db, jobId);
   const view = await jobProgress(db, jobId);
   if (!view) notFound();
   const work = await workTitle(db, view.workId);
@@ -89,6 +90,7 @@ async function Reading({ params }: Props) {
       <Masthead book={{ title, status: STATUS_WORDS[view.status] }} yourWorlds />
       <main className={`${a.page} ${a.reading}`}>
         {working ? <RefreshWhileWorking forMs={POLL_MS} /> : null}
+        {!spend.ok && spend.reason === "needs_key" && !ended ? <p className={a.meta}>{NEEDS_KEY} Reading is on hold until you do.</p> : null}
         <div className={a.intro}>
           <h1 className={a.title}>{finished ? `${title} has been read` : view.status === "stopped" ? `Reading ${title}: stopped here` : `Reading ${title}`}</h1>
           <p className={a.lede}>

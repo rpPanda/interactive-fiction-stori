@@ -18,6 +18,7 @@ import {
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
 import { coverOf } from "@/lib/titles";
+import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { askedStatus } from "@/app/w/actions";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
@@ -40,6 +41,7 @@ function useOpenedAt() {
 /** `tonight`: what an empty shelf offers instead, rendered by the server. */
 export function Books({ tonight }: { tonight: ReactNode }) {
   const records = useEditions();
+  const signedIn = Boolean(authClient.useSession().data);
   const router = useRouter();
   const now = useOpenedAt();
   const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
@@ -114,7 +116,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           <h1 className={styles.headline}>{p.name ?? "You"}</h1>
           <p className={styles.tally}>{tally(p, now)}</p>
         </div>
-        <p className={styles.cardline}>Kept in this browser, on this device.</p>
+        <p className={styles.cardline}>{signedIn ? "Kept in your account, and in this browser." : "Kept in this browser, on this device."}</p>
       </section>
 
       {shelf.asked.length ? (

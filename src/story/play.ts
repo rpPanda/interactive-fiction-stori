@@ -5,6 +5,7 @@
 // Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
 import type { Db } from "@/src/db";
+import { safeMessage } from "@/src/llm/redact";
 import { briefFor } from "./director";
 import type { StoryPlan } from "./plan";
 import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
@@ -85,8 +86,12 @@ export async function startStory(db: Db, worldId: string, plan: StoryPlan, setti
   return storyId;
 }
 
-/** The reader's choice after the current chapter, accepted only once that chapter is wholly written. */
-export async function makeChoice(db: Db, storyId: string, action: string, opts: { models?: boolean } = {}): Promise<StoryState> {
+/**
+ * The reader's choice after the current chapter, accepted only once that chapter is wholly written. With `keyOwner` given
+ * (null: the choosing reader has no key), an accepted choice makes it the story's key owner in the same transaction, so
+ * a rejected choice changes nothing.
+ */
+export async function makeChoice(db: Db, storyId: string, action: string, opts: { models?: boolean; keyOwner?: string | null } = {}): Promise<StoryState> {
   const before = await loadStory(db, storyId);
   await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: before.chapter, action }], "reader", async (trx, state) => {
     const branch = state.chosen.at(-1)?.action ?? "";
@@ -98,6 +103,8 @@ export async function makeChoice(db: Db, storyId: string, action: string, opts: 
       .where("branch", "=", branch)
       .executeTakeFirst();
     if (!current?.complete) throw new StoryOperationRejected(`chapter ${state.chapter} is not written yet`);
+    // Still in the choice's transaction: a choice the story then refuses rolls this back too.
+    if (opts.keyOwner !== undefined) await trx.updateTable("story").set({ key_owner: opts.keyOwner }).where("id", "=", storyId).execute();
   });
   return prepare(db, storyId, opts);
 }
@@ -169,7 +176,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
     done++;
     // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
     const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n")).catch((e: unknown) => {
-      console.error(`memory for chapter ${number} of ${storyId} failed`, e);
+      console.error(`memory for chapter ${number} of ${storyId} failed`, safeMessage(e));
       return null;
     });
     if (result?.givenUp) continue;

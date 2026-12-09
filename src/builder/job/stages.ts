@@ -210,12 +210,13 @@ export const STAGE_DEFS: StageDef[] = [
   },
 ];
 
-/** A world and its source, as scripts/survey.ts makes them. */
+/** A world and its source, as scripts/survey.ts makes them, owned by whoever owns the book (nobody, for a book with no owner). */
 export async function createWorldFor(db: Db, workId: string): Promise<string> {
-  const work = await db.selectFrom("work").select(["id", "title"]).where("id", "=", workId).executeTakeFirstOrThrow();
   const worldId = randomUUID();
   await db.transaction().execute(async (trx) => {
-    await trx.insertInto("world").values({ id: worldId, name: work.title }).execute();
+    // Read inside the transaction that makes the world, so the owner copied is the book's owner at that moment.
+    const work = await trx.selectFrom("work").select(["id", "title", "owner_id"]).where("id", "=", workId).executeTakeFirstOrThrow();
+    await trx.insertInto("world").values({ id: worldId, name: work.title, owner_id: work.owner_id }).execute();
     await trx.insertInto("world_source").values({ world_id: worldId, work_id: work.id, publication_order: 1, in_world_order: 1 }).execute();
   });
   return worldId;

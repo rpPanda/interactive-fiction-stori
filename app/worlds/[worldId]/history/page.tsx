@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getWorld, instructionsFor, UUID, viewerDb } from "@/src/viewer/queries";
+import { requireWorld } from "@/src/auth/access";
+import { instructionsFor, UUID, viewerDb } from "@/src/viewer/queries";
 import { describeOperation, inWords } from "@/src/world/describe";
 import { editHistory, editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../ask";
@@ -46,8 +47,7 @@ async function History({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const [{ entries, extracted }, instructions] = await Promise.all([editHistory(db, worldId), instructionsFor(db, worldId)]);
   const editing = editingEnabled();
 

@@ -22,6 +22,8 @@ const DRAWN_PLATE = /^\/plates\/[^/?#]+\/[^/?#]+\.webp(\?[^#]*)?$/;
 // What Next's optimizer sends for an image whose origin sets no lifetime (minimumCacheTTL, 4 hours).
 const PLATE_CACHE_CONTROL = "public, max-age=14400, must-revalidate";
 
+// Vars and secrets from wrangler.jsonc (BETTER_AUTH_*, SIGNUP, SITE_SIGNIN_REQUIRED, GOOGLE_*, ...) reach process.env by OpenNext's
+// init on the first request; only the Hyperdrive binding is an object, so only it is copied here.
 // The pool never reuses a connection across requests (src/db), and Hyperdrive does the pooling.
 function pointAtHyperdrive(env: Env) {
   process.env.DATABASE_URL = env.HYPERDRIVE.connectionString;
@@ -63,7 +65,7 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     pointAtHyperdrive(env);
     const url = new URL(request.url);
-    // The passphrase cookie is Secure, so the site is only used over https.
+    // The session cookie is Secure, so the site is only used over https.
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
     if ((url.protocol === "http:" && !local) || url.hostname.startsWith("www.")) {
       url.protocol = "https:";

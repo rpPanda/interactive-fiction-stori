@@ -7,8 +7,10 @@ import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { carryOn, jobProgress, ingestUpload, isRightsAnswer, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
+import { whoNow } from "@/src/keys/reader";
 import { viewerDb } from "@/src/viewer/queries";
 import { carryOnOffer } from "./steps";
+import { authorizeAuthor, authorizeJob, authorizeWork } from "@/src/auth/access";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 
 export type Suggestion = { ok: true; title: string; author: string | null } | { ok: false; error: string } | null;
@@ -30,12 +32,8 @@ async function fileOf(form: FormData): Promise<{ file: { name: string; content: 
 
 /** A guess at the title and author, for the person to confirm. Nothing is stored. */
 export async function suggest(_: Suggestion, form: FormData): Promise<Suggestion> {
-  try {
-    assertEditing();
-  } catch (e) {
-    if (e instanceof EditingOff) return { ok: false, error: e.message };
-    throw e;
-  }
+  const allowed = await authorizeAuthor();
+  if (!allowed.ok) return { ok: false, error: allowed.message };
   const taken = await fileOf(form);
   if ("error" in taken) return { ok: false, error: taken.error };
   const found = suggestFromUpload(taken.file);
@@ -46,14 +44,15 @@ export async function suggest(_: Suggestion, form: FormData): Promise<Suggestion
 export async function bringIn(_: BringIn, form: FormData): Promise<BringIn> {
   let target: string;
   try {
-    assertEditing();
+    const allowed = await authorizeAuthor();
+    if (!allowed.ok) return { error: allowed.message };
     const taken = await fileOf(form);
     if ("error" in taken) return { error: taken.error };
     const rights = form.get("rights");
     if (!isRightsAnswer(rights)) return { error: "Choose whose book it is to go on." };
     const title = z.string().max(300).parse(form.get("title") ?? "");
     const author = z.string().max(200).parse(form.get("author") ?? "");
-    const result = await ingestUpload(viewerDb(), { file: taken.file, title, author: author || null, rights });
+    const result = await ingestUpload(viewerDb(), { file: taken.file, title, author: author || null, rights, ownerId: allowed.row.id });
     if (!result.ok) return { error: result.message, goOn: result.workId ? `/worlds/new/${result.workId}` : undefined };
     target = `/worlds/new/${result.work.id}?rights=${rights}`;
   } catch (e) {
@@ -70,11 +69,13 @@ export async function startReading(_: StartResult, form: FormData): Promise<Star
   try {
     assertEditing();
     const workId = z.uuid().parse(form.get("workId"));
+    const allowed = await authorizeWork(workId, "spend");
+    if (!allowed.ok) return { error: allowed.message };
     const rights = form.get("rights");
     if (!isRightsAnswer(rights)) return { error: "The rights answer is missing: bring the book in again." };
     const cap = Number(String(form.get("cap") ?? "").replace(/^\$/, ""));
     const db = viewerDb();
-    const job = await startBuild(db, { workId, capUsd: cap, rights });
+    const job = await startBuild(db, { workId, capUsd: cap, rights, ...(await whoNow(db, { create: true })) });
     after(() => resumeIfIdle(db, job.id));
     target = `/worlds/reading/${job.id}`;
   } catch (e) {
@@ -97,11 +98,15 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
     assertEditing();
     const jobId = z.uuid().parse(form.get("jobId"));
     const intent = z.enum(["carry-on", "stop", "try-again"]).parse(form.get("intent"));
+    // Stopping spends nothing, so it needs only the build; the other two start paid work again.
+    const allowed = await authorizeJob(jobId, intent === "stop" ? "edit" : "spend");
+    if (!allowed.ok) return { error: allowed.message };
     const db = viewerDb();
+    const readerId = (await whoNow(db, { create: true })).readerId;
     if (intent === "stop") {
       await stopHere(db, jobId);
     } else if (intent === "try-again") {
-      if (!(await tryAgain(db, jobId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
+      if (!(await tryAgain(db, jobId, readerId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
       after(() => resumeIfIdle(db, jobId));
     } else {
       // The form names the offer the page showed; it applies only if it is still the offer the server would make now.
@@ -113,7 +118,7 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       const offer = carryOnOffer(view.capUsd, view.moreUsd);
       const stale = { error: "This reading has already been answered, or its limit has changed: reload the page." };
       if (!offer || shown !== view.status || Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return stale;
-      if (!(await carryOn(db, jobId, { ...offer, status: shown }))) return stale;
+      if (!(await carryOn(db, jobId, { ...offer, status: shown }, readerId))) return stale;
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

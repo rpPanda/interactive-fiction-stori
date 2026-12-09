@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
+import type { Edition } from "@/lib/edition";
+
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+const NOW = at(9, 12);
+
+const opened = (title: string, rest: Edition = {}): Edition => ({
+  storyId: `story-${title}`,
+  title,
+  world: "Sherlock Holmes’s London",
+  telling: "Through Agnes Pell’s eyes",
+  number: 421,
+  name: "Ines Hart",
+  ...rest,
+});
+
+describe("sortBooks", () => {
+  const records: [string, Edition][] = [
+    ["lamplighters-ledger", { number: 412, name: "Nell", made: ["follow"] }], // a synthetic sample: no story, no book
+    ["older", opened("Older", { readAt: at(5), begunAt: at(2) })],
+    ["newer", opened("Newer", { readAt: at(8, 23, 10), begunAt: at(7) })],
+    ["done", opened("Done", { ended: "hopeful", endedOn: "2026-12-06", readAt: at(6), begunAt: at(3) })],
+    ["ask:abc", { ask: { key: "abc", world: "Sherlock Holmes’s London", at: at(9, 11, 40) } }],
+    ["a-case-of-your-own", { storyId: "old-story", name: "Hester", arrivedAt: at(4) }], // made by the retired live title
+  ];
+  const shelf = sortBooks(records);
+
+  it("counts a record once it has a story, and keeps samples and asked-for titles out of the count", () => {
+    expect(shelf.reading.map((b) => b.slug)).toEqual(["newer", "older", "a-case-of-your-own"]);
+    expect(shelf.finished.map((b) => b.slug)).toEqual(["done"]);
+    expect(shelf.asked).toHaveLength(1);
+    expect(bookCount(shelf)).toBe(4);
+  });
+
+  it("reads an older record's title from the catalogue and opens it where it still reads", () => {
+    const old = shelf.reading.find((b) => b.slug === "a-case-of-your-own")!;
+    expect(old.title).toBe("A Case of Your Own");
+    expect(old.href).toBe("/samples/a-case-of-your-own/read");
+    expect(old.readAt).toBe(at(4));
+    expect(shelf.reading[0].href).toBe("/t/newer/read");
+  });
+
+  it("prints the bookplate from the records", () => {
+    const p = plate(shelf);
+    expect(p).toMatchObject({ name: "Ines Hart", editions: 4, finished: 1, since: at(2) });
+    expect(tally(p, NOW)).toBe("Four editions since 2 December. One finished.");
+    expect(tally(plate(sortBooks([])), NOW)).toBe("No books yet.");
+  });
+});
+
+describe("what a book says of its place", () => {
+  const book = sortBooks([["newer", opened("Newer", { readAt: at(8, 23, 10), made: [], beat: 4 })]]).reading[0];
+  const chapter = (number: number, complete: boolean, chosen: string | null = null) => ({ number, complete, chosen: chosen ? { id: chosen } : null });
+
+  it("keeps the place of a reader who has begun the chapter", () => {
+    const story = { target: 3, chapters: [chapter(1, true)], ending: null };
+    expect(placeLines(book, story, NOW)).toEqual({
+      where: "A short story. Chapter 1 of about 3.",
+      when: "Last read yesterday at 23:10. Your place is kept.",
+    });
+  });
+
+  it("says when the next chapter is written and waiting, or still being set", () => {
+    const made = sortBooks([["newer", opened("Newer", { readAt: at(8), made: ["follow"], beat: 0 })]]).reading[0];
+    const written = { target: 3, chapters: [chapter(1, true, "follow"), chapter(2, true)], ending: null };
+    expect(placeLines(made, written, NOW).when).toBe("Chapter two is ready for you.");
+    const setting = { target: 3, chapters: [chapter(1, true, "follow"), chapter(2, false)], ending: null };
+    expect(placeLines(made, setting, NOW).when).toBe("Chapter two is being set.");
+  });
+
+  it("does not trust a kept place that is on other choices than the engine's", () => {
+    const story = { target: 3, chapters: [chapter(1, true, "tell"), chapter(2, true)], ending: null };
+    expect(placeLines(book, story, NOW).when).toBe("Chapter two is ready for you.");
+  });
+
+  it("falls back to what the record knows when the engine has no story", () => {
+    expect(placeLines(book, null, NOW)).toEqual({ where: "A short story.", when: "Last read yesterday at 23:10. Your place is kept." });
+  });
+
+  it("describes a finished book", () => {
+    const done = sortBooks([["done", opened("Done", { ended: "hopeful", endedOn: "2026-12-06" })]]).finished[0];
+    const story = { target: 3, chapters: [chapter(1, true), chapter(2, true), chapter(3, true)], ending: { line: "It ended." } };
+    expect(finishedLine(done, story, NOW)).toBe("Three chapters. Finished 6 December.");
+  });
+});
+
+describe("whenLine", () => {
+  it("names the day the way a reader would", () => {
+    expect(whenLine(at(9, 8, 5), NOW)).toBe("today at 08:05");
+    expect(whenLine(at(8, 23, 10), NOW)).toBe("yesterday at 23:10");
+    expect(whenLine(at(5, 9, 30), NOW)).toBe("on Saturday at 09:30");
+    expect(whenLine(at(1, 9, 30), NOW)).toBe("on 1 December");
+  });
+});

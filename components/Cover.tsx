@@ -12,8 +12,11 @@ import styles from "./Cover.module.css";
  */
 export type CoverStage = "blank" | "titled" | "developing" | "ready";
 
+/** What a cover prints: a catalogue title is more than this, and so is a book kept from one. */
+export type CoverTitle = Pick<Title, "slug" | "title" | "hook" | "genre" | "thread" | "cover" | "question">;
+
 type Props = {
-  title: Title;
+  title: CoverTitle;
   number?: number | null;
   stage?: CoverStage;
   live?: boolean; // this cover holds the page's one live signal
@@ -23,7 +26,7 @@ type Props = {
   className?: string;
 };
 
-export function bandStyle(t: Pick<Title, "genre" | "thread">): CSSProperties {
+export function bandStyle(t: Pick<CoverTitle, "genre" | "thread">): CSSProperties {
   return {
     "--band": `var(--${t.genre})`,
     "--band-ink": `var(--${t.genre}-ink)`,
@@ -88,7 +91,7 @@ export function Cover({
       </div>
       <figcaption className={styles.bottom} data-part="bottom">
         <Heading className={styles.title}>{t.title}</Heading>
-        <p className={styles.hook}>{t.hook}</p>
+        {t.hook ? <p className={styles.hook}>{t.hook}</p> : null}
       </figcaption>
     </figure>
   );

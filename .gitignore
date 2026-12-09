@@ -52,3 +52,7 @@ next-env.d.ts
 
 # Drawn place pictures for covers (src/plates); served by app/plates
 /.data/
+
+# Cloudflare build output (OpenNext, wrangler)
+/.open-next/
+/.wrangler/

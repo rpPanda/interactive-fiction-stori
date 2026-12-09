@@ -48,6 +48,7 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",
     "@ai-sdk/otel": "^1.0.191",
+    "@opennextjs/cloudflare": "1.20.20",
     "@opentelemetry/sdk-node": "^0.302.0",
     "ai": "^7.1.1",
     "kysely": "^0.29.9",
@@ -67,6 +68,7 @@
     "kysely-codegen": "^0.20.0",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.172.1"
   }
 }

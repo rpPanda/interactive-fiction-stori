@@ -4,10 +4,10 @@
 
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { after } from "next/server";
 import { z } from "zod";
-import { carryOn, jobProgress, ingestUpload, isRightsAnswer, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
-import { whoNow } from "@/src/keys/reader";
+import { carryOn, jobProgress, ingestUpload, isRightsAnswer, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
+import { whoBuilds } from "@/src/keys/reader";
+import { startBuildRunner } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { carryOnOffer } from "./steps";
 import { authorizeAuthor, authorizeJob, authorizeWork } from "@/src/auth/access";
@@ -75,8 +75,8 @@ export async function startReading(_: StartResult, form: FormData): Promise<Star
     if (!isRightsAnswer(rights)) return { error: "The rights answer is missing: bring the book in again." };
     const cap = Number(String(form.get("cap") ?? "").replace(/^\$/, ""));
     const db = viewerDb();
-    const job = await startBuild(db, { workId, capUsd: cap, rights, ...(await whoNow(db, { create: true })) });
-    after(() => resumeIfIdle(db, job.id));
+    const job = await startBuild(db, { workId, capUsd: cap, rights, ...(await whoBuilds(db)) });
+    await startBuildRunner(db, job.id);
     target = `/worlds/reading/${job.id}`;
   } catch (e) {
     if (e instanceof EditingOff) return { error: e.message };
@@ -102,12 +102,13 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
     const allowed = await authorizeJob(jobId, intent === "stop" ? "edit" : "spend");
     if (!allowed.ok) return { error: allowed.message };
     const db = viewerDb();
-    const readerId = (await whoNow(db, { create: true })).readerId;
+    // Only a reader who pays on their own key may move a site-paid job onto it; the superadmin builds on the site's.
+    const readerId = (await whoBuilds(db)).keyOwner;
     if (intent === "stop") {
       await stopHere(db, jobId);
     } else if (intent === "try-again") {
       if (!(await tryAgain(db, jobId, readerId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
-      after(() => resumeIfIdle(db, jobId));
+      await startBuildRunner(db, jobId);
     } else {
       // The form names the offer the page showed; it applies only if it is still the offer the server would make now.
       const fromCapUsd = money.parse(form.get("fromCap"));
@@ -119,7 +120,7 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       const stale = { error: "This reading has already been answered, or its limit has changed: reload the page." };
       if (!offer || shown !== view.status || Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return stale;
       if (!(await carryOn(db, jobId, { ...offer, status: shown }, readerId))) return stale;
-      after(() => resumeIfIdle(db, jobId));
+      await startBuildRunner(db, jobId);
     }
   } catch (e) {
     if (e instanceof EditingOff) return { error: e.message };

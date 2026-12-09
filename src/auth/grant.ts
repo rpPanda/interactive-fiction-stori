@@ -3,6 +3,7 @@
 // match. Superadmin is granted by the script alone. Server code only; scripts/auth-grant.ts is the command line around it.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { lockAddress, withdrawOpenInvites } from "./invites";
 import { roleOf, type Role } from "./roles";
 
 export const GRANT_ACTIONS = ["superadmin", "revoke-superadmin", "author", "revoke-author", "site-keys", "revoke-site-keys"] as const;
@@ -28,10 +29,13 @@ export interface GrantResult {
 export async function grant(db: Db, rawEmail: string, action: GrantAction): Promise<GrantResult> {
   const email = rawEmail.trim().toLowerCase();
   return db.transaction().execute(async (trx) => {
+    await lockAddress(trx, email);
     const user = await trx.selectFrom("auth_user").select(["id", "role", "site_keys"]).where(sql<string>`lower(email)`, "=", email).forUpdate().executeTakeFirst();
     if (!user) throw new Error(`There is no account for ${email}. Sign up in the browser first.`);
     const role = roleOf(user.role);
     const changes: string[] = [];
+    // An invitation sent before the role changed must not undo the change later (a demoted author redeeming an old link).
+    if (action !== "site-keys" && action !== "revoke-site-keys") await withdrawOpenInvites(trx, email);
     const set = async (values: { role: Role; site_keys?: boolean } | { site_keys: boolean }) => {
       await trx.updateTable("auth_user").set({ ...values, updated_at: new Date() }).where("id", "=", user.id).execute();
     };

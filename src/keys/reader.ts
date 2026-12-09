@@ -14,3 +14,14 @@ export async function whoNow(db: Db, { create = false }: { create?: boolean } = 
   if (!reader) return NOBODY;
   return { readerId: reader.id, keyOwner: (await hasReaderKey(db, reader.id)) ? reader.id : null };
 }
+
+/**
+ * Who pays when this reader starts or answers work on the author side. The superadmin builds on the site's keys, even
+ * with a key of their own saved for reading; an author on their own key when they have one, else on the site's, which
+ * the access check (src/auth/access.ts, "spend") has already allowed or refused.
+ */
+export async function whoBuilds(db: Db): Promise<Who> {
+  const reader = await currentReader({ create: true });
+  if (!reader) return NOBODY;
+  return reader.isSuperadmin ? { readerId: reader.id, keyOwner: null } : whoNow(db, { create: true });
+}

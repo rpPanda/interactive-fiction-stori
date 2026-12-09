@@ -8,8 +8,8 @@ import { getSessionUser } from "@/src/auth/session";
 import { viewerDb } from "@/src/viewer/queries";
 import { accept } from "./actions";
 
-// The link is a secret: it stays out of search results, and out of the Referer header on any link followed from here.
-export const metadata: Metadata = { title: "Invitation", robots: { index: false, follow: false }, referrer: "no-referrer" };
+// The link is a secret: it stays out of search results, and out of the Referer header on any link followed from here (strict-origin sends the site's address only, which a same-site form post still needs).
+export const metadata: Metadata = { title: "Invitation", robots: { index: false, follow: false }, referrer: "strict-origin" };
 
 type Props = { params: Promise<{ token: string }> };
 

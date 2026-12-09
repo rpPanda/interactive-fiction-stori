@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { sql } from "kysely";
 import { z } from "zod";
 import { authorizeWorld, type Need } from "@/src/auth/access";
+import { currentReader } from "@/src/identity/reader";
 import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
 import { newShareKey } from "@/src/publishing/visibility";
 import { viewerDb } from "@/src/viewer/queries";
@@ -41,13 +42,17 @@ export async function chooseRating(_: ReadyResult, form: FormData): Promise<Read
   });
 }
 
-/** Marks the world ready, then makes its first story plans after the response (paid work), only the first time. */
+/**
+ * Marks the world ready, then makes its first story plans after the response, only the first time. The plans are paid for
+ * from the site's keys, so only the superadmin, or an author the superadmin allowed the site's keys, sets them going; an
+ * author on their own key marks the world ready and the site spends nothing on it.
+ */
 export async function markWorldReady(_: ReadyResult, form: FormData): Promise<ReadyResult> {
   return authorizedRun(form, "spend", async (worldId) => {
     const db = viewerDb();
     const already = (await readiness(db, worldId)).readyAt;
     await markReady(db, worldId, ACTOR);
-    if (!already) later({ kind: "refill", worldId });
+    if (!already && (await currentReader())?.canBuildOnSiteKeys) later({ kind: "refill", worldId });
   });
 }
 

@@ -135,6 +135,28 @@ describe("making an invitation", () => {
   });
 });
 
+describe("one address at a time", () => {
+  it("leaves one live invitation when two are made together", async () => {
+    const { createInvite, listInvites } = await import("@/src/auth/invites");
+    await db.deleteFrom("author_invite").execute();
+    const made = await Promise.all([1, 2, 3].map(() => createInvite(db, { email: emailOf("plain"), createdBy: people.boss })));
+    expect(made.every((m) => m.ok)).toBe(true);
+    expect((await listInvites(db)).filter((i) => i.status === "pending")).toHaveLength(1);
+    await db.deleteFrom("author_invite").execute();
+  });
+
+  it("is withdrawn by a change of that account's role, so a demoted author cannot redeem an old link", async () => {
+    const { acceptInvite } = await import("@/src/auth/invites");
+    const { grant } = await import("@/src/auth/grant");
+    const token = await inviteFor(emailOf("plain"));
+    await grant(db, emailOf("plain"), "author");
+    await grant(db, emailOf("plain"), "revoke-author");
+    expect(await acceptInvite(db, token, { id: people.plain, email: emailOf("plain") })).toEqual({ ok: false, reason: "invalid", status: "revoked" });
+    expect((await roleOf("plain")).role).toBe("reader");
+    await db.deleteFrom("author_invite").execute();
+  });
+});
+
 describe("taking an invitation", () => {
   it("works once: the reader it was for becomes an author, and the same link does nothing after", async () => {
     const { acceptInvite } = await import("@/src/auth/invites");

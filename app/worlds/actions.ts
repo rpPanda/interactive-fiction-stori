@@ -34,6 +34,8 @@ import { eventCorrection } from "@/src/viewer/story";
 import { notQuiteInstruction, savedLine, sheetLines } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
 import { authorizeWorld } from "@/src/auth/access";
+import { whoBuilds } from "@/src/keys/reader";
+import { asOwner } from "@/src/keys/run";
 
 export type EditResult =
   | { ok: true; message: string; undoSeq: number | null; href?: string }
@@ -564,7 +566,8 @@ export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
       .parse(form.get("instruction") ?? "");
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, focus);
-    after(() => proposeEdits(db, worldId, runId, instruction, focus));
+    const who = await whoBuilds(db);
+    after(() => asOwner(db, who.keyOwner, () => proposeEdits(db, worldId, runId, instruction, focus), who.readerId));
     // The Questions page asks from its own form, and the answers come back there as questions.
     target = form.get("back") === "questions" ? `/worlds/${worldId}/questions` : `/worlds/${worldId}/proposals#run-${runId}`;
   } catch (e) {
@@ -651,7 +654,8 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
     const text = await savedLine(viewerDb(), worldId, entityId, String(form.get("field")));
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, entityId);
-    after(() => proposeEdits(db, worldId, runId, instruction, entityId, text ? { label, text } : null));
+    const who = await whoBuilds(db);
+    after(() => asOwner(db, who.keyOwner, () => proposeEdits(db, worldId, runId, instruction, entityId, text ? { label, text } : null), who.readerId));
     return { sent: true };
   } catch (e) {
     if (e instanceof EditingOff || e instanceof OperationRejected) return { error: e.message };

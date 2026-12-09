@@ -1,9 +1,9 @@
 // Invitations to become an author. The superadmin enters an address and gets a one-use link, good for 7 days, that they send
 // themselves (nothing is emailed). Only a signed-in account with that address can accept it, so a new person signs up through
 // the link and an existing reader signs in; either becomes an author. Only the token's SHA-256 is stored. Server code only.
-import { sql, type Selectable } from "kysely";
+import { sql, type Selectable, type Transaction } from "kysely";
 import type { Db } from "@/src/db";
-import type { AuthorInvite } from "@/src/db/types";
+import type { AuthorInvite, DB } from "@/src/db/types";
 import { roleOf } from "./roles";
 
 export const INVITE_DAYS = 7;
@@ -30,6 +30,22 @@ function newToken(): string {
 
 export const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
+type Trx = Transaction<DB>;
+
+/**
+ * One address is dealt with one request at a time: making an invitation, accepting one, and a change of role all take this
+ * first, so two invitations cannot both stay live, and a demotion cannot meet a redemption half way. Held to the end of the
+ * transaction.
+ */
+export async function lockAddress(trx: Trx, address: string): Promise<void> {
+  await sql`select pg_advisory_xact_lock(hashtext(${`author_invite:${address.trim().toLowerCase()}`}))`.execute(trx);
+}
+
+/** Ends every invitation still open for an address: a change of that account's role makes them stale. */
+export async function withdrawOpenInvites(trx: Trx, address: string): Promise<void> {
+  await trx.updateTable("author_invite").set({ revoked_at: new Date() }).where("email", "=", address.trim().toLowerCase()).where("used_at", "is", null).where("revoked_at", "is", null).execute();
+}
+
 export type MadeInvite = { ok: true; token: string; email: string; expiresAt: Date } | { ok: false; message: string };
 
 /**
@@ -41,11 +57,12 @@ export async function createInvite(db: Db, input: { email: string; createdBy: st
   const token = newToken();
   const tokenHash = await hashToken(token);
   return db.transaction().execute(async (trx) => {
+    await lockAddress(trx, email);
     const account = await trx.selectFrom("auth_user").select("role").where(sql<string>`lower(email)`, "=", email).executeTakeFirst();
     if (account && roleOf(account.role) !== "reader") {
       return { ok: false, message: `${email} already ${roleOf(account.role) === "superadmin" ? "is the superadmin" : "is an author"}.` } as const;
     }
-    await trx.updateTable("author_invite").set({ revoked_at: new Date() }).where("email", "=", email).where("used_at", "is", null).where("revoked_at", "is", null).where("expires_at", ">", new Date()).execute();
+    await withdrawOpenInvites(trx, email);
     const made = await trx
       .insertInto("author_invite")
       .values({ email, token_hash: tokenHash, created_by: input.createdBy, expires_at: sql<Date>`now() + ${INVITE_DAYS} * interval '1 day'` })
@@ -92,6 +109,7 @@ export async function acceptInvite(db: Db, token: string, user: { id: string; em
   if (!TOKEN_SHAPE.test(token)) return { ok: false, reason: "invalid" };
   const tokenHash = await hashToken(token);
   return db.transaction().execute(async (trx) => {
+    await lockAddress(trx, user.email);
     const invite = await trx.selectFrom("author_invite").selectAll().where("token_hash", "=", tokenHash).forUpdate().executeTakeFirst();
     if (!invite) return { ok: false, reason: "invalid" } as const;
     const status = inviteStatus(invite);

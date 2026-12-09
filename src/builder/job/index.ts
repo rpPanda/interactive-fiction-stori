@@ -93,6 +93,18 @@ export async function jobForWorld(db: Db, worldId: string): Promise<BuildJobSumm
   return row ? toSummary(row) : null;
 }
 
+/** Waiting or running, with no runner holding its lease: a build that wants a runner. */
+export async function buildIsIdle(db: Db, jobId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom("build_job")
+    .select("status")
+    .where("id", "=", jobId)
+    .where("status", "in", ["queued", "running"])
+    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", new Date())]))
+    .executeTakeFirst();
+  return Boolean(row);
+}
+
 const running = () => ((globalThis as unknown as { buildJobsRunning?: Set<string> }).buildJobsRunning ??= new Set());
 
 /**
@@ -100,15 +112,7 @@ const running = () => ((globalThis as unknown as { buildJobsRunning?: Set<string
  * every poll, so a build whose process was lost carries on. Returns whether it started one.
  */
 export async function resumeIfIdle(db: Db, jobId: string): Promise<boolean> {
-  if (running().has(jobId)) return false;
-  const row = await db
-    .selectFrom("build_job")
-    .select(["status", "lease_until"])
-    .where("id", "=", jobId)
-    .where("status", "in", ["queued", "running"])
-    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", new Date())]))
-    .executeTakeFirst();
-  if (!row) return false;
+  if (running().has(jobId) || !(await buildIsIdle(db, jobId))) return false;
   running().add(jobId);
   void runJob(db, jobId)
     .catch((e: unknown) => console.error(`build ${jobId} failed`, safeMessage(e)))

@@ -1,17 +1,22 @@
 // The story engine's long work (writing chapters, planning titles), started by the reader's journey. Server only.
 // Locally it runs after the response, in this process. On Cloudflare Workers `after()` only gets 30 seconds, so the
-// work goes to a queue instead, and the queue consumer runs it through app/internal/work/route.ts.
+// work goes to a queue instead, and the queue consumer runs it through app/internal/work/route.ts. A book's build is
+// one such piece of work ("build"): the runner holds a lease on the job, so a message that arrives twice, or after the
+// build was taken up elsewhere, finds nothing to do.
 import { after } from "next/server";
 import { z } from "zod";
+import { buildIsIdle, resumeIfIdle, runJob } from "@/src/builder/job";
+import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
-import { drawAskedCover, planAsked, refillPool, writeOn } from "@/src/story/service";
+import { drawAskedCover, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
   z.object({ kind: z.literal("begun"), storyId: z.uuid(), worldId: z.uuid() }),
   z.object({ kind: z.literal("refill"), worldId: z.uuid() }),
   z.object({ kind: z.literal("ask"), askKey: z.uuid() }),
+  z.object({ kind: z.literal("build"), jobId: z.uuid() }),
 ]);
 export type Work = z.infer<typeof Work>;
 
@@ -27,6 +32,8 @@ export async function runWork(work: Work): Promise<void> {
       return refillPool(work.worldId);
     case "ask":
       return plan(work.askKey);
+    case "build":
+      return runJob(storyDb(), work.jobId).catch((e: unknown) => console.error(`build ${work.jobId} failed`, safeMessage(e)));
   }
 }
 
@@ -63,4 +70,17 @@ export function later(work: Work): void {
       console.error(`could not queue ${work.kind} work`, safeMessage(e));
     }),
   );
+}
+
+/**
+ * Sets a build going if nothing is working on it. Here that is this process; on Cloudflare the queue, because a runner
+ * left running after a response is stopped with it. The reading page calls this on every poll, so a build whose runner
+ * was lost (a consumer cut off at its time limit) is queued again.
+ */
+export async function startBuildRunner(db: Db, jobId: string): Promise<void> {
+  if (!cloudflareEnv()?.WORK) {
+    await resumeIfIdle(db, jobId);
+    return;
+  }
+  if (await buildIsIdle(db, jobId)) later({ kind: "build", jobId });
 }

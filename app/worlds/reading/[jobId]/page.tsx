@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { jobProgress, resumeIfIdle, type JobView, type StageView } from "@/src/builder/job";
+import { jobProgress, type JobView, type StageView } from "@/src/builder/job";
+import { startBuildRunner } from "@/src/work";
 import { workTitle } from "@/src/viewer/author";
 import { authorizeJob, NEEDS_KEY, requireJob } from "@/src/auth/access";
 import { viewerDb } from "@/src/viewer/queries";
@@ -68,7 +69,7 @@ async function Reading({ params }: Props) {
   // The poll that finds nothing working on a build sets it going again, but only for a reader who may spend on it: a GET
   // (a prefetch, a link someone else sent) never starts paid work. TODO(BYOK): check the key the job recorded (key_owner), not the reader's.
   const spend = await authorizeJob(jobId, "spend", db);
-  if (spend.ok) await resumeIfIdle(db, jobId);
+  if (spend.ok) await startBuildRunner(db, jobId);
   const view = await jobProgress(db, jobId);
   if (!view) notFound();
   const work = await workTitle(db, view.workId);

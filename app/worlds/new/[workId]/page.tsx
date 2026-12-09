@@ -24,7 +24,7 @@ export default function CheckPage(props: Props) {
     <Suspense
       fallback={
         <>
-          <Masthead />
+          <Masthead yourWorlds />
           <main className={a.page} />
         </>
       }
@@ -77,7 +77,7 @@ async function Check({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead />
+      <Masthead yourWorlds />
       <main className={`${a.page} ${a.check}`}>
         <div className={a.intro}>
           <h1 className={a.title}>Check we’ve read it right</h1>

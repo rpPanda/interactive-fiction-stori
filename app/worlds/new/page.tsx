@@ -11,7 +11,7 @@ export default function BringInPage() {
   if (!editingEnabled()) notFound();
   return (
     <>
-      <Masthead />
+      <Masthead yourWorlds />
       <main className={`${a.page} ${a.narrow}`}>
         <div className={a.intro}>
           <h1 className={a.title}>Bring in your book</h1>

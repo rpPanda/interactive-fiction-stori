@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { missingBeforeReady, sourceServable, suggestRating, testOpening } from "@/src/viewer/author";
-import { getDivision } from "@/src/viewer/queries";
+import { getWorldMap } from "@/src/viewer/map";
+import { getDivision, getWorld, listWorlds, worldVisible } from "@/src/viewer/queries";
 import { STAGES } from "@/src/builder/job";
 import { aboutUsd, carryOnOffer, STEPS, usd } from "@/app/worlds/steps";
 import { createTestDb } from "./test-db";
@@ -29,6 +30,51 @@ describe("the steps of reading a book, as an author is told them", () => {
 
   it("says an estimate as about a sum, but a tiny one only as under a cent", () => {
     expect([aboutUsd(0.004), aboutUsd(0.87)]).toEqual(["under $0.01", "about $0.87"]);
+  });
+});
+
+describe("a world built from an uploaded manuscript, with editing off", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let publicWorld: string;
+  let manuscriptWorld: string;
+  const was = process.env.WORLD_EDITING;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    const raw = readFileSync("fixtures/books/synthetic-small.txt", "utf8");
+    const open = await ingestBook(db, { raw, slug: "open-book", rightsBasis: "public_domain_us" });
+    const mine = await ingestBook(db, { raw: `${raw}\n`, slug: "my-book", rightsBasis: "uploader_confirmed" });
+    const world = async (name: string, workId: string) => {
+      const id = randomUUID();
+      await db.insertInto("world").values({ id, name }).execute();
+      await db.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+      return id;
+    };
+    publicWorld = await world("Open world", open.workId);
+    manuscriptWorld = await world("Manuscript world", mine.workId);
+  });
+  afterAll(async () => {
+    if (was === undefined) delete process.env.WORLD_EDITING;
+    else process.env.WORLD_EDITING = was;
+    await drop();
+  });
+
+  it("is not listed on the worlds list, and every page that opens it (Questions among them) finds nothing", async () => {
+    delete process.env.WORLD_EDITING;
+    expect((await listWorlds(db)).map((w) => w.id)).toEqual([publicWorld]);
+    expect(await getWorld(db, manuscriptWorld)).toBeUndefined();
+    expect(await worldVisible(db, manuscriptWorld)).toBe(false);
+    // The map page opens a world through its own loader, not getWorld.
+    expect(await getWorldMap(db, manuscriptWorld, "character")).toBeNull();
+    expect(await getWorldMap(db, publicWorld, "character")).not.toBeNull();
+    expect((await getWorld(db, publicWorld))?.id).toBe(publicWorld);
+  });
+
+  it("is listed and opens as before with editing on", async () => {
+    process.env.WORLD_EDITING = "on";
+    expect((await listWorlds(db)).map((w) => w.id).sort()).toEqual([publicWorld, manuscriptWorld].sort());
+    expect((await getWorld(db, manuscriptWorld))?.id).toBe(manuscriptWorld);
   });
 });
 

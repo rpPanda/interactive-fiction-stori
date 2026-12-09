@@ -81,6 +81,23 @@
   text-overflow: ellipsis;
 }
 
+.account {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.account:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
 .nav {
   display: flex;
   gap: 1.25rem;

@@ -26,6 +26,10 @@ type Props = {
   current?: Tab;
   /** The world's name is this page's own heading, in the masthead. */
   heading?: boolean;
+  /** A book being brought in or read: where there is no world yet, its title and how far it has got stand in the world's place. */
+  book?: { title: string; status: string };
+  /** The way back to the list of worlds, at the right, on the pages of bringing a book in. */
+  yourWorlds?: boolean;
 };
 
 type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "history";
@@ -53,7 +57,7 @@ async function QuestionCount({ worldId }: { worldId: string }) {
 }
 
 /** On a page that is the world's own, the world's name is the heading; elsewhere it links back to the overview. */
-export function Masthead({ world, books, note, current, heading }: Props) {
+export function Masthead({ world, books, note, current, heading, book, yourWorlds }: Props) {
   return (
     <header className={s.masthead}>
       <Link href="/worlds" className={s.house}>
@@ -76,6 +80,17 @@ export function Masthead({ world, books, note, current, heading }: Props) {
           {books && books !== world.name ? <span>{books}</span> : null}
           {note ? <span>{note}</span> : null}
         </div>
+      ) : null}
+      {book ? (
+        <div className={s.where}>
+          <strong>{book.title}</strong>
+          <span>{book.status}</span>
+        </div>
+      ) : null}
+      {yourWorlds ? (
+        <Link href="/worlds" className={s.account}>
+          Your worlds
+        </Link>
       ) : null}
       {world ? (
         <nav className={s.nav} aria-label="World">

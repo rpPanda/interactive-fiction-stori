@@ -10,6 +10,7 @@ import { StoryPlan } from "./plan";
 import { recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { DEFAULT_CANON, DEFAULT_TONE, Terms } from "./terms";
+import { readyWorlds } from "@/src/world/ready";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -95,7 +96,17 @@ export async function planAsked(db: Db, rowId: string, worldId: string): Promise
   return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
 }
 
-export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" };
+/**
+ * Whether a world is ready for a story and not archived, read inside the caller's transaction after taking the world's
+ * row lock in share mode: the lock every operation on the world's log takes exclusively (src/world/log.ts), so a
+ * "take it off the shelf" either lands before this read and is seen, or waits until the caller's transaction ends.
+ */
+export async function lockReadyWorld(trx: Db, worldId: string): Promise<boolean> {
+  await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
+  return (await readyWorlds(trx)).some((w) => w.id === worldId);
+}
+
+export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" };
 
 /**
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
@@ -136,6 +147,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !viewpoint) return { none: "gone" as const };
+    // The world may have been taken off the shelf since the caller looked: no story is made for it.
+    if (!(await lockReadyWorld(trx, row.world_id))) return { none: "not-ready" as const };
     const plan = personalise(row.plan, viewpoint.name);
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;

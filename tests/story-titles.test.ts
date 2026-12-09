@@ -13,9 +13,11 @@ import { CANON_LINE } from "@/src/story/terms";
 import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
+import { askForTitle } from "@/src/story/ask";
 import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
-import { markReady, setRating } from "@/src/world/ready";
+import { appendInTransaction } from "@/src/world/log";
+import { markReady, setRating, unmarkReady } from "@/src/world/ready";
 import { shelvePlan, writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
@@ -288,6 +290,42 @@ describe("titles", () => {
     if (!plain.ok) throw new Error("begin failed");
     expect((await storyView(db, plain.storyId))?.printedFor).toBeNull();
     expect((await loadStory(db, plain.storyId)).settings).toMatchObject({ canon: "keep" });
+  });
+
+  it("makes no story, and accepts no ask, for a world taken off the shelf after the caller looked", async () => {
+    const worldId = await worldWith("Racing world", true);
+    const planId = await shelve(worldId, shelved("Raced"));
+    const slug = titleSlug("Raced", planId);
+    expect((await findTitle(db, slug)).ok).toBe(true);
+
+    // The outer check passed; the unready lands before the transaction.
+    await unmarkReady(db, worldId, actor);
+    const stories = async () => Number((await db.selectFrom("story").select((eb) => eb.fn.countAll<string>().as("n")).where("world_id", "=", worldId).executeTakeFirstOrThrow()).n);
+    const before = await stories();
+    expect(await startFromTitle(db, planId, {}, randomUUID())).toEqual({ none: "not-ready" });
+    expect(await askForTitle(db, worldId, randomUUID())).toEqual({ ok: false, reason: "not-ready" });
+    expect(await stories()).toBe(before);
+
+    // And truly at once: the unready holds the world's lock while a begin and an ask wait for it.
+    const again = await worldWith("Racing world two", true);
+    const secondPlan = await shelve(again, shelved("Raced again"));
+    let landed = false;
+    const unready = db.transaction().execute(async (trx) => {
+      await trx.selectFrom("world").select("id").where("id", "=", again).forUpdate().executeTakeFirstOrThrow();
+      const racing = [
+        startFromTitle(db, secondPlan, {}, randomUUID()).then((r) => ({ r, landed })),
+        askForTitle(db, again, randomUUID()).then((r) => ({ r, landed })),
+      ];
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await appendInTransaction(trx, again, [{ body: { kind: "world.unready" }, layer: "curator", actor }]);
+      landed = true;
+      return racing;
+    });
+    const [begun, asked] = await Promise.all(await unready);
+    expect(begun).toEqual({ r: { none: "not-ready" }, landed: true });
+    expect(asked).toEqual({ r: { ok: false, reason: "not-ready" }, landed: true });
+    expect(await stories()).toBe(before);
+    expect(Number((await db.selectFrom("story").select((eb) => eb.fn.countAll<string>().as("n")).where("world_id", "=", again).executeTakeFirstOrThrow()).n)).toBe(1); // the title's own template only
   });
 
   it("personalises a plan's placeholder with the name given", () => {

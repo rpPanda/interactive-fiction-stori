@@ -1,0 +1,45 @@
+// The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
+import { LENGTHS, TONES, type Canon, type Tone } from "@/lib/catalogue";
+
+/** Printed when the reader leaves "Printed for" blank. */
+export const DEFAULT_PRINTED_FOR = "a reader";
+
+export const CANONS: Canon[] = ["keep", "depart", "after"];
+export const MOOD_DEFAULT: Tone = "tense";
+
+/** Until S3 plans longer stories, a short story is the only length. */
+export const SHORT_MINUTES = 20;
+export const SHORT_DETAIL = `three chapters, about ${SHORT_MINUTES} minutes`;
+
+export const toneLabel = (tone: Tone) => tone[0].toUpperCase() + tone.slice(1);
+
+export function isTone(value: string): value is Tone {
+  return (TONES as string[]).includes(value);
+}
+
+export function isCanon(value: string): value is Canon {
+  return (CANONS as string[]).includes(value);
+}
+
+const stories = (author: string | null) => (author ? `${author}’s stories` : "the books");
+
+/** The option shown for each degree of closeness to the books. */
+export function canonLabel(canon: Canon, author: string | null) {
+  if (canon === "keep") return `Close to ${stories(author)}`;
+  return canon === "depart" ? "May depart from them" : "Begins after they end";
+}
+
+export function canonHint(world: string, author: string | null) {
+  return `${world} as ${author ? `${author} wrote it` : "the books have it"}, or freer.`;
+}
+
+const CANON_IN_LINE: Record<Canon, (author: string | null) => string> = {
+  keep: (author) => `close to ${stories(author)}`,
+  depart: () => "free to depart from the books",
+  after: () => "beginning after the books end",
+};
+
+/** "A short story of about 20 minutes, close to Doyle’s stories, and tense." */
+export function termsLine({ canon, tone, author }: { canon: Canon; tone: Tone; author: string | null }) {
+  return `A ${LENGTHS.short.label.toLowerCase()} of about ${SHORT_MINUTES} minutes, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
+}

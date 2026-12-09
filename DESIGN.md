@@ -244,6 +244,9 @@ The reader's library, on the board's ground and in the way in's own face. It ope
 
 The masthead carries "Your books" at the right on the front page, with the count in ink 2 once there is one. On the reading page the running head's way out reads "Your books" once the reader has more than one, "Tonight's titles" before.
 
+### Your edition
+One page, `/t/[slug]/edition`, replacing the cast, note and title-page screens: the cover standing beside a title page that is still being filled in, with every field already holding its default, so Open the book works at once. The title in Extra Bold, the terms as one printed line in semibold ("A short story of about 20 minutes, close to Doyle's stories, and tense.") with a text link, Change, beside it, and the world in ink-2 beneath. Change opens the terms in place as printed option groups (Length, How close to the books, Mood) under a hairline, and the link goes; only "Short story" is offered until longer stories are planned. A 2px ink rule then sets off How it is told (the story's own line, printed, never editable), and another sets off Printed for, a large printed blank for the reader's name, optional, with the edition number below it as a blank rule ("No. ____ issued when you open it"). On Open the number is stamped on the cover and the page (a 700ms blurred rise), the form locks and is left a beat, then the cover floods as in Opening. On a phone the cover stands above the title at 46vw with its hook dropped, since the hook would be too small to read.
+
 ### Opening (signature motion)
 On Open, the picture panel grows to fill the screen while the top and bottom bands slide away, then the page floods with the cover's band colour (about 950ms grow, flood from 700ms, exponential ease-out) and the opening continues in that colour with ink-on-band text. Reduced motion is a 450ms cross-fade to the band colour.
 

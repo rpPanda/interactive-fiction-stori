@@ -147,11 +147,23 @@ a.coverLink:hover {
   max-width: 40rem;
 }
 
-.empty p {
+.empty > p {
   margin-bottom: 0.75rem;
   font-size: 1.1875rem;
   line-height: 1.45;
   color: var(--ink-2);
+}
+
+/* Tonight's titles under an empty shelf: covers only, the hook too small to read at this size. */
+.tonight {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 12rem));
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+  margin-top: 1.75rem;
+}
+
+.tonight figcaption > p:nth-child(2) {
+  display: none;
 }
 
 @media (max-width: 700px) {

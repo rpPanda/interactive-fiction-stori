@@ -6,7 +6,7 @@ export function Colophon() {
     <footer className={styles.colophon}>
       <p className={styles.note}>
         Edition of One prints each story once, for one reader. Three titles are ready each night, the same three for
-        everyone.
+        everyone; any world will make you another.
       </p>
       <nav aria-label="More">
         <Link href="/books">Your books</Link>

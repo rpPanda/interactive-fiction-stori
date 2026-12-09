@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { bandStyle } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
+import { YourBooksLink } from "@/components/YourBooksLink";
 import { plateFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
@@ -23,7 +24,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
 
   return (
     <>
-      <Masthead band={bandStyle({ genre: "mystery" })}>
+      <Masthead band={bandStyle({ genre: "mystery" })} aside={<YourBooksLink />}>
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>

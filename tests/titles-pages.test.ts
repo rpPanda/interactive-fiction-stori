@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterOf, keptReadTitle } from "@/lib/read-title";
-import { closeTo, coverOf, defaultsLine, firstSentence } from "@/lib/titles";
+import { closeTo, coverOf, defaultsLine, firstSentence, sourceLine } from "@/lib/titles";
 import { cardOf } from "@/src/story/card";
 import type { Title } from "@/src/story/titles";
 
@@ -33,6 +33,15 @@ describe("what the pages print of a title", () => {
     expect(card.world.slug).toBe("sherlock-holmess-london");
     expect(defaultsLine(card)).toBe("A short story of about 20 minutes, close to Doyle’s book, told through Ruth Ashby’s eyes.");
     expect(closeTo(null)).toBe("the book");
+  });
+
+  it("names a world's book once, even when the world bears the book's name", () => {
+    expect(sourceLine("Sherlock Holmes’s London", "The Adventures of Sherlock Holmes", "Arthur Conan Doyle")).toBe(
+      "From The Adventures of Sherlock Holmes, by Arthur Conan Doyle",
+    );
+    expect(sourceLine("Pride and Prejudice", "Pride and Prejudice", "Jane Austen")).toBe("From the book by Jane Austen");
+    expect(sourceLine("Pride and Prejudice", "Pride and Prejudice", null)).toBeNull();
+    expect(sourceLine("Longbourn", null, "Jane Austen")).toBeNull();
   });
 
   it("carries the title's own first sentence and default terms", () => {

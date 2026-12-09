@@ -13,7 +13,7 @@ import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
 import type { Title } from "@/src/story/titles";
 import { viewerDb } from "@/src/viewer/queries";
-import { RATING_LABEL } from "@/src/world/operations";
+import { AGES, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
@@ -121,15 +121,15 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
         ? { running: page.book ?? page.name, chapter: null, text: excerpt(facts.passage), caption: `How its books are set. A passage from ${page.book ?? "the book"}.` }
         : null;
   const lede = page.setting ?? page.summary;
+  const source = sourceLine(page.name, page.book, page.author);
 
   return (
     <section className={styles.hero}>
       <div>
         <h1 className={fm.heading}>{page.name}</h1>
-        {page.book ? (
+        {source ? (
           <p className={styles.source}>
-            From {page.book}
-            {page.author ? `, by ${page.author}` : ""}
+            {source}
             {facts.publicDomain ? "" : ", shared by its author"}
           </p>
         ) : null}
@@ -142,7 +142,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
           </div>
           <div>
             <dt>For</dt>
-            <dd>{RATING_LABEL[page.rating]}</dd>
+            <dd>{AGES[page.rating]}</dd>
           </div>
           <div>
             <dt>The book</dt>

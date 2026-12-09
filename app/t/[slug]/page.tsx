@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { coverOf, defaultsLine, FOR } from "@/lib/titles";
+import { AGES, coverOf, defaultsLine } from "@/lib/titles";
 import { plateFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
@@ -65,10 +65,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
               {t.cast.map((c) => (
                 <li key={c.name}>
                   <span className={styles.name}>{c.name}</span>{" "}
-                  <span className={styles.part}>
-                    {c.part}
-                    {c.inWorld ? "" : ", new to this story"}
-                  </span>
+                  <span className={styles.part}>{c.inWorld ? c.part : `${c.part.replace(/[.\s]+$/, "")}, new to this story`}</span>
                 </li>
               ))}
             </ul>
@@ -95,7 +92,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
               </div>
               <div>
                 <dt>For</dt>
-                <dd>{FOR[t.rating]}</dd>
+                <dd>{AGES[t.rating]}</dd>
               </div>
             </dl>
             <p className={styles.made}>Planned in full before you begin, then written chapter by chapter while you read.</p>

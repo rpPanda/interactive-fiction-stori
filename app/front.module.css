@@ -67,7 +67,12 @@
   font-weight: 600;
 }
 
+/* Two lines of the world's setting; the world's page has the rest. */
 .about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   margin-top: 0.45rem;
   max-width: 40rem;
   color: var(--ink-2);
@@ -97,6 +102,10 @@
 
   .name {
     font-size: 1.1875rem;
+  }
+
+  .about {
+    -webkit-line-clamp: 4;
   }
 
   .meta {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
 import { formatNumber } from "@/lib/catalogue";
 import {
@@ -37,7 +37,8 @@ function useOpenedAt() {
   );
 }
 
-export function Books() {
+/** `tonight`: what an empty shelf offers instead, rendered by the server. */
+export function Books({ tonight }: { tonight: ReactNode }) {
   const records = useEditions();
   const router = useRouter();
   const now = useOpenedAt();
@@ -184,10 +185,10 @@ export function Books() {
 
       {empty ? (
         <section className={styles.empty} aria-label="No books yet">
-          <p>Every book you open stands here, finished or not, with your place kept.</p>
-          <Link href="/" className="textlink">
-            Tonight’s titles
-          </Link>
+          <p>
+            Every book you open stands here, finished or not, with your place kept. Tonight’s titles are ready.
+          </p>
+          {tonight}
         </section>
       ) : null}
     </>

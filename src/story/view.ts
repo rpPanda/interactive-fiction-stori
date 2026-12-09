@@ -5,6 +5,7 @@ import type { Db } from "@/src/db";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
+import { viewpointName } from "./plan";
 import { replayStory } from "./state";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
@@ -18,6 +19,8 @@ export interface ReaderStory extends StoryView {
   closed: boolean;
   /** The name the edition is printed for, for the colophon: null if the reader gave none. */
   printedFor: string | null;
+  /** Whom the story is with: the plan's viewpoint (the protagonist's name for a plan without one); null for a story under the old rules. */
+  viewpoint: string | null;
 }
 
 /** What the view needs of a story, from its log under either set of rules. */
@@ -29,6 +32,7 @@ interface Shape {
   cast: { name: string; part: string }[];
   target: number;
   printedFor: string | null;
+  viewpoint: string | null;
 }
 
 function current(ops: StoredOperation[]): Shape {
@@ -42,6 +46,7 @@ function current(ops: StoredOperation[]): Shape {
     cast: plan.cast,
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
+    viewpoint: plan.telling ? viewpointName(plan.telling) : (state.settings?.protagonist.name ?? null),
   };
 }
 
@@ -87,6 +92,7 @@ function legacy(ops: StoredOperation[]): Shape {
     cast: plan.cast,
     target: plan.acts.length,
     printedFor: null,
+    viewpoint: null,
   };
 }
 
@@ -147,5 +153,5 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
   const named = (name: string) => word(name).test(shown) || word(name.split(" ").at(-1)!).test(shown);
   const people = Object.fromEntries(state.cast.filter((c) => named(c.name)).map((c) => [c.name, c.part]));
-  return { target: state.target, chapters, ending, people, failed, closed, printedFor: state.printedFor };
+  return { target: state.target, chapters, ending, people, failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
 }

@@ -64,7 +64,7 @@ export default function Samples() {
               </li>
             ))}
             <li>
-              <Link href="/commission">Commission a title</Link>
+              <Link href="/samples/commission">Commission a title</Link>
             </li>
           </ul>
         </section>

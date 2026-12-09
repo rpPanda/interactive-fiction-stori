@@ -5,6 +5,7 @@ const sampleSlugs = allTitles().map((t) => t.slug).join("|");
 
 const nextConfig: NextConfig = {
   /* config options here */
+  allowedDevOrigins: ["127.0.0.1"], // WALK-TEMP: remove
   cacheComponents: true,
   partialPrefetching: true,
   // A book is uploaded through a server action: the largest file we read (5 MB) and the form around it.

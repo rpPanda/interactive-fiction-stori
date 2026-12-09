@@ -4,7 +4,8 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
-import { DIRTY_KEY, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
+import { authClient } from "@/src/auth/client";
+import { DIRTY_KEY, editionsView, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
 import type { Canon, Length, Tone } from "./catalogue";
 
 export type Edition = {
@@ -299,17 +300,26 @@ function allRaw() {
   }
 }
 
-/** Undefined until the browser has been read; then every edition record in it, as Your books lists them. */
+/**
+ * Undefined until the browser has been read; then every edition record in it, as Your books lists them. A browser that
+ * belongs to an account (the marker is set) lists nothing for anyone else, or for nobody signed in, however its sync is going.
+ */
 export function useEditions(): [string, Edition][] | undefined {
   const raw = useSyncExternalStore(subscribe, allRaw, () => undefined);
+  const marker = useSyncExternalStore(subscribe, () => read(OWNER_KEY) ?? "", () => undefined);
+  const { data, isPending } = authClient.useSession();
+  const userId = data?.user.id ?? null;
   return useMemo(() => {
-    if (raw === undefined) return undefined;
+    if (raw === undefined || marker === undefined) return undefined;
+    const view = editionsView(marker, { pending: isPending, userId });
+    if (view === "loading") return undefined;
+    if (view === "none") return [];
     return raw.split("\n").flatMap((line) => {
       const at = line.indexOf("\t");
       const edition = at < 0 ? null : parse(line.slice(at + 1));
       return edition ? [[line.slice(0, at), edition] as [string, Edition]] : [];
     });
-  }, [raw]);
+  }, [raw, marker, isPending, userId]);
 }
 
 const WHOLE_CHAPTER = "eoo:whole-chapter";

@@ -105,3 +105,21 @@ export function keysToPush(which: MarkerCase, dirty: readonly string[], local: r
   const changed = new Set(dirty);
   return local.filter((key) => changed.has(key));
 }
+
+export type EditionsView = "all" | "none" | "loading";
+
+/**
+ * Whether this browser's editions may be shown to the session. An anonymous browser (no marker) shows its own. Once a
+ * marker names an account, only that account sees them: another user, or nobody, sees none, whatever a sync is doing.
+ */
+export function editionsView(marker: string | null, session: { pending: boolean; userId: string | null }): EditionsView {
+  if (!marker) return "all";
+  if (session.pending) return "loading";
+  return session.userId === marker ? "all" : "none";
+}
+
+/** After a sign-out: the synced keys to remove, and the ones kept because they changed since the last push (another tab edited them). */
+export function keysToClear(local: readonly string[], dirty: readonly string[]): { clear: string[]; kept: string[] } {
+  const changed = new Set(dirty);
+  return { clear: local.filter((key) => !changed.has(key)), kept: local.filter((key) => changed.has(key)) };
+}

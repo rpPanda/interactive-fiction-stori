@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>seed</title><p id="o">seeding</p>
+<script>
+const before = Object.keys(localStorage).join(","); localStorage.clear(); const now = Date.now();
+localStorage.setItem("eoo:edition:the-silent-bindery-93173f36", JSON.stringify({
+  name: "Walker", set: true, number: 413, chapter: 1, made: [], beat: 2, storyId: "walk-seed-story",
+  title: "The Silent Bindery", hook: "A bindery stops.", question: "Who cut the bindery's main drive belt, and why?",
+  world: "walk", readAt: now, begunAt: now, arrivedAt: now,
+}));
+window.dispatchEvent(new Event("eoo:change"));
+document.getElementById("o").textContent = "seeded; before: " + before;
+</script>

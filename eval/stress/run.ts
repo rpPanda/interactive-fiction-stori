@@ -151,6 +151,20 @@ export const PlantSet = z.object({
 });
 export type PlantSet = z.infer<typeof PlantSet>;
 
+/** What makes a plant set unfit to score: repeated targets, a target not current before its host, a kind that is not its fact's. */
+export function plantSetProblems(set: PlantSet, state: StoryState): string[] {
+  const problems: string[] = [];
+  const ids = set.plants.map((p) => p.factId);
+  if (new Set(ids).size !== ids.length) problems.push("a fact is targeted twice");
+  for (const p of set.plants) {
+    const fact = ledgerBefore(state, p.host).facts[p.factId];
+    if (!fact) problems.push(`${p.factId} is not in the ledger before chapter ${p.host}`);
+    else if (fact.retiredIn !== null) problems.push(`${p.factId} is retired before chapter ${p.host}`);
+    else if (fact.kind !== p.kind) problems.push(`${p.factId} is a ${fact.kind}, not a ${p.kind}`);
+  }
+  return problems;
+}
+
 export interface PlantResult {
   factId: string;
   kind: string;
@@ -165,6 +179,8 @@ export interface PlantResult {
  */
 export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<PlantResult[]> {
   const state = await loadStory(db, set.story);
+  const problems = plantSetProblems(set, state);
+  if (problems.length) throw new Error(`plant set ${set.story}: ${problems.join("; ")}`);
   const results: PlantResult[] = [];
   for (const [i, plant] of set.plants.entries()) {
     const host = await db

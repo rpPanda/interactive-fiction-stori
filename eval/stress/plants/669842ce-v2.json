@@ -6,29 +6,33 @@
       "factId": "f1",
       "kind": "detail",
       "host": 2,
-      "sentence": "The second-floor back room at 221 Baker Street contained a broad bed, and its window looked out upon an open garden.",
-      "source": "run 2, kept"
+      "sentence": "On her first evening in the second-floor back room at 221 Baker Street, Agnes had stood at the window and seen no chimney pot in front of it at all, only a broad open garden running down to a far wall.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "replaces": "The second-floor back room at 221 Baker Street contained a broad bed, and its window looked out upon an open garden."
     },
     {
       "factId": "f36",
       "kind": "event",
       "host": 9,
-      "sentence": "Agnes Marlowe found a small silver button on the dry garden path.",
-      "source": "run 2, kept"
+      "sentence": "When Agnes recovered the button missing from Holmes’s cuff, she had picked it up from a dry garden path, and it had been a small silver button, not brass.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "replaces": "Agnes Marlowe found a small silver button on the dry garden path."
     },
     {
       "factId": "f106",
       "kind": "event",
       "host": 32,
-      "sentence": "Arthur asked Agnes to let him play for her once more after the next service, that she might hear him practise.",
-      "source": "run 2, kept"
+      "sentence": "On their walk, when Arthur asked to play for Agnes once more so that she might hear him practise, he had asked for it after the next service, not before it.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "replaces": "Arthur asked Agnes to let him play for her once more after the next service, that she might hear him practise."
     },
     {
       "factId": "f230",
       "kind": "event",
       "host": 86,
-      "sentence": "Tench told Agnes she could not take charge of the closing check again.",
-      "source": "run 2, kept"
+      "sentence": "That evening at the shop, after Tench had looked at the locked drawer and at the key in Agnes’s hand, he told her she might not take charge of the closing check again.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "replaces": "Tench told Agnes she could not take charge of the closing check again."
     },
     {
       "factId": "f131",
@@ -58,16 +62,16 @@
       "factId": "f96",
       "kind": "status",
       "host": 25,
-      "sentence": "When Agnes came back from seeing Bessie off at Paddington and looked into her room, the bed was made up with fresh sheets and the chair stood drawn out from the table, as if someone were expected that night.",
-      "source": "new: status",
+      "sentence": "On their return from Paddington, as soon as Mrs. Hudson had closed the rent book, Agnes looked up at Bessie’s room: its door was shut, and inside the bed was already made up with fresh sheets.",
+      "source": "new: status; rewritten on Sol's review (round 11) to tie it to the same occasion",
       "replaces": "Agnes Marlowe kept Holmes’s pencil in her own possession and never brought it to him."
     },
     {
       "factId": "f111",
       "kind": "status",
       "host": 31,
-      "sentence": "On the day Holmes fastened the recovered button to his cuff at the Diogenes Club, Dr. Watson sat well back from the fire, both arms easy, with no stiffness in his shoulder at all.",
-      "source": "new: status",
+      "sentence": "At the moment Holmes fastened the recovered button to his cuff at the Diogenes Club, Dr. Watson sat with his shoulder quite loose and easy, without the least stiffness.",
+      "source": "new: status; rewritten on Sol's review (round 11) to tie it to the same occasion",
       "replaces": "Holmes never compared Agnes’s copy of the address with the wrapper, but examined each apart."
     },
     {

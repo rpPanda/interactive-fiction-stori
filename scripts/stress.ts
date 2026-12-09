@@ -53,8 +53,10 @@ async function main() {
     const oldPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["old-plants"]!, "utf8"))), `stress/${run.storyId}/old-plants`));
     // The gate (plan, S2): every chapter written, checked and recorded with nothing the checker still finds, and the
     // checker shown to catch most contradictions planted on purpose.
-    // Only the full script with the full set of plants can pass; anything shorter is a smoke run.
-    const gate = chapters >= GATE_CHAPTERS && chapters === script.beats.length && planted.planted === GATE_PLANTS;
+    // Only the full script with a full set of ten plants, covering event, detail and status, can pass; anything else is a
+    // smoke run. checkPlants refuses a set with repeated, retired or mislabelled targets.
+    const kinds = new Set(plantSet.plants.map((p) => p.kind));
+    const gate = chapters >= GATE_CHAPTERS && chapters === script.beats.length && planted.planted === GATE_PLANTS && kinds.size === 3;
     const pass = gate && complete === chapters && found.length === 0 && planted.found >= PLANT_FIND_RATE * GATE_PLANTS;
     const report = {
       gate,

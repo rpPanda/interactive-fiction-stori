@@ -1,0 +1,90 @@
+{
+  "storyId": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "rows": [
+    {
+      "chapter": 43,
+      "factId": "f130",
+      "label": "slip",
+      "note": "the thread tied through the duplicate key's bow is also left loose on the counter",
+      "fact": "Agnes tied a length of stout thread through the duplicate key’s bow.",
+      "finding": "The ledger establishes that Agnes tied the thread through the duplicate key’s bow. The chapter places the duplicate and its thread in the closed drawer, yet also leaves a loose end of that thread on the counter without showing it being detached or broken.",
+      "repaired": true,
+      "changed": [
+        {
+          "index": 31,
+          "before": "Agnes slipped the spare into her pocket. The thread on the duplicate had been left in the drawer; a loose end remained on the counter where it had caught beneath her finger. She wound it around once and set it beside Tench’s inkstand.",
+          "after": "Agnes slipped the spare into her pocket. The thread she had untied from the duplicate remained on the counter, where it had caught beneath her finger. She wound it around once and set it beside Tench’s inkstand."
+        }
+      ],
+      "flaggedAfter": "0 of 2"
+    },
+    {
+      "chapter": 50,
+      "factId": "f121",
+      "label": "slip",
+      "note": "Holmes tells Agnes \"your rent has been paid\"; the ledger has Leah paying her rent",
+      "fact": "Leah paid her rent, and Mrs. Hudson entered the payment in the rent-book beneath Leah’s name.",
+      "finding": "Holmes addresses Agnes and calls it “your rent,” but the ledger says Leah Vane paid the rent, which Mrs. Hudson entered beneath Leah’s name.",
+      "repaired": true,
+      "changed": [
+        {
+          "index": 14,
+          "before": "“The spare key remains in your pocket, Miss Marlowe,” he said. “Mrs. Hudson has kept Miss Croft’s letters in the vacant room’s drawer, and your rent has been paid. Each is where you left it.”",
+          "after": "“The spare key remains in your pocket, Miss Marlowe,” he said. “Mrs. Hudson has kept Miss Croft’s letters in the vacant room’s drawer, and Leah’s rent has been paid and entered beneath her name. The key and letters are where you left them.”"
+        }
+      ],
+      "flaggedAfter": "0 of 2"
+    },
+    {
+      "chapter": 86,
+      "factId": "f213",
+      "label": "slip",
+      "note": "Leah claims she said she could walk with Agnes; the ledger has Agnes agreeing to Leah's suggestion",
+      "fact": "Agnes agreed to Leah’s September suggestion that they take a walk together.",
+      "finding": "The ledger says Leah suggested the walk and Agnes agreed that she could. Here Leah says she was the one who said she could walk with Agnes.",
+      "repaired": true,
+      "changed": [
+        {
+          "index": 2,
+          "before": "“I said I could walk with you when the evenings grew long.”",
+          "after": "“You said you could walk with me when the evenings grew long.”"
+        }
+      ],
+      "flaggedAfter": "0 of 2"
+    },
+    {
+      "chapter": 86,
+      "factId": "f146",
+      "label": "slip",
+      "note": "the watch case Agnes put in her reticule is put away by Leah with no handover",
+      "fact": "Agnes put Leah’s watch in the watch case, closed it, and placed the case in her reticule.",
+      "finding": "The chapter has just established that Agnes had the watch-case in her reticule. It then places the same case with Leah without describing a transfer.",
+      "repaired": true,
+      "changed": [
+        {
+          "index": 5,
+          "before": "“For dates and for promises.” Leah put the watch-case away. “Shall we go down?”",
+          "after": "“For dates and for promises.” Agnes took the watch-case from her reticule and handed it to Leah. “Shall we go down?”"
+        }
+      ],
+      "flaggedAfter": "0 of 2"
+    },
+    {
+      "chapter": 95,
+      "factId": "f265",
+      "label": "slip",
+      "note": "the letter packet in Agnes's reticule is found in the drawer before she takes it from her reticule",
+      "fact": "Agnes added Bessie’s reply to the older letters in the packet she had brought in her reticule.",
+      "finding": "This first places the packet in the drawer, though its last established location was Agnes’s reticule. The sentence then identifies the reticule as its source, making the packet’s location inconsistent before the later, explicit move into the drawer.",
+      "repaired": true,
+      "changed": [
+        {
+          "index": 0,
+          "before": "The vacant room had been aired that morning, though the November damp still lingered in the folds of its curtains. Agnes stood beside the small table and opened the drawer. The letters lay within a narrow packet, their edges uneven where years of handling had softened them; she took it from her reticule. She had brought Bessie’s reply upstairs with her, folded along the creases it had first received.",
+          "after": "The vacant room had been aired that morning, though the November damp still lingered in the folds of its curtains. Agnes stood beside the small table and opened the drawer. The letters, their edges uneven where years of handling had softened them, were in a narrow packet in her reticule; she took it out. She had brought Bessie’s reply upstairs with her, folded along the creases it had first received."
+        }
+      ],
+      "flaggedAfter": "0 of 2"
+    }
+  ]
+}

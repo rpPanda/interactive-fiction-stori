@@ -165,6 +165,20 @@ export interface Proposal {
   world_id: string;
 }
 
+export interface ReaderKey {
+  cap_usd: Numeric | null;
+  created_at: Generated<Timestamp>;
+  key_ciphertext: Buffer;
+  key_hint: string;
+  key_iv: Buffer;
+  key_kid: string;
+  models: Json;
+  preset: string;
+  provider: string;
+  reader_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface RelationshipInteraction {
   block_id: string | null;
   book_order: Generated<number>;
@@ -371,6 +385,7 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  reader_key: ReaderKey;
   relationship_interaction: RelationshipInteraction;
   sample_check: SampleCheck;
   story: Story;

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAuth } from "@/src/auth/server";
+import { hasSignedSession } from "@/src/auth/cookie-gate";
+import { DEV_SECRET } from "@/src/auth/dev-secret";
 import { safeNext } from "@/src/auth/safe-next";
 import { siteSigninRequired } from "@/src/auth/site";
 
@@ -10,9 +11,14 @@ import { siteSigninRequired } from "@/src/auth/site";
  * page that has begun to stream cannot change its status, so without editing these answer 404 here.
  *
  * With SITE_SIGNIN_REQUIRED=on, every request but the sign-in pages, the auth API and the deploy branch's worker-to-worker
- * /internal routes needs a valid session. The proxy runs on Node (Next 16's default, not the edge runtime), so it asks Better
- * Auth, which looks the session up in the database; a cookie that is merely present is not enough. Authorization of any
- * one world, book or build is not done here: that is src/auth/access.ts, in the page or action itself.
+ * /internal routes needs a session cookie carrying Better Auth's genuine signature (src/auth/cookie-gate.ts, Web Crypto
+ * only). The signature is all that is checked: a session revoked on the server, say by a password change elsewhere, still
+ * passes this gate until its cookie expires. Every author page, server action and account page does the full database
+ * session check itself, and authorization of any one world, book or build is src/auth/access.ts, in the page or action.
+ *
+ * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
+ * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
+ * "Promise.prototype.then called on incompatible receiver". tests/auth-gate.test.ts scans the imports to keep it so.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -42,10 +48,10 @@ const OPEN = ["/sign-in", "/sign-up", "/api/auth", "/internal"];
 /** The pages that sign a person in, the auth API, and the worker route that carries its own secret. */
 const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pathname.startsWith(`${open}/`));
 
-/** No cookie, no lookup. With one, the session must exist, be unexpired and belong to a user. */
-async function hasSession(request: NextRequest): Promise<boolean> {
-  if (!request.cookies.getAll().some((cookie) => cookie.name.endsWith("better-auth.session_token"))) return false;
-  return Boolean(await getAuth().api.getSession({ headers: request.headers }));
+/** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
+function hasSession(request: NextRequest): Promise<boolean> {
+  const secret = process.env.NODE_ENV === "production" ? process.env.BETTER_AUTH_SECRET : process.env.BETTER_AUTH_SECRET || DEV_SECRET;
+  return hasSignedSession(request.cookies.getAll(), secret);
 }
 
 export const config = {

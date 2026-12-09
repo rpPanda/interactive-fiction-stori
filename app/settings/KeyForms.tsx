@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { deleteKey, saveKey, testKey, type Status } from "./actions";
 import styles from "./settings.module.css";
 
@@ -14,6 +14,8 @@ export function Message({ status }: { status: Status }) {
 
 export function KeyForm({ providers, defaultProvider, replacing }: { providers: { id: string; label: string }[]; defaultProvider: string; replacing: boolean }) {
   const [status, action, pending] = useActionState(saveKey, null);
+  // The password input carries no name, so a native submit before the page is live cannot put a key into a URL or a body; the value travels in a hidden field once the page is.
+  const [typed, setTyped] = useState("");
   return (
     <form action={action} className={styles.form}>
       <div className={styles.field}>
@@ -30,8 +32,9 @@ export function KeyForm({ providers, defaultProvider, replacing }: { providers: 
         <label htmlFor="apiKey">{replacing ? "New key" : "Key"}</label>
         <input
           id="apiKey"
-          name="apiKey"
           type="password"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
           className={styles.input}
           autoComplete="off"
           autoCapitalize="off"
@@ -42,6 +45,7 @@ export function KeyForm({ providers, defaultProvider, replacing }: { providers: 
           data-1p-ignore
           data-lpignore="true"
         />
+        <input type="hidden" name="apiKey" value={typed} />
       </div>
       <div className={styles.actions}>
         <button type="submit" className="button" disabled={pending}>

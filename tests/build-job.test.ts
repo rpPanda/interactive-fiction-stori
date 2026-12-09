@@ -491,13 +491,13 @@ describe("who pays for a build", () => {
     await runJob(db, job.id, { stages: stubs([]) });
     expect(await row(job.id)).toMatchObject({ status: "paused", error: SITE_NOT_OPEN, key_owner: null });
 
-    vi.stubEnv("OWNER_READER_IDS", "reader-x");
+    await db.insertInto("auth_user").values({ id: "reader-x", name: "Owner", email: "reader-x@example.com", role: "admin", site_keys: false }).execute();
     try {
       await db.updateTable("build_job").set({ status: "queued" }).where("id", "=", job.id).execute();
       await runJob(db, job.id, { stages: stubs([]) });
       expect(await row(job.id)).toMatchObject({ status: "done" });
     } finally {
-      vi.unstubAllEnvs();
+      await db.deleteFrom("auth_user").where("id", "=", "reader-x").execute();
     }
 
     const legacy = (await newJob(5)).job;

@@ -149,6 +149,7 @@ beforeEach(async () => {
   writer.owners = [];
   await db.deleteFrom("model_call").execute();
   await db.deleteFrom("reader_key").execute();
+  await db.deleteFrom("auth_user").where("id", "=", "boss").execute();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     seen.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: JSON.parse(String(init?.body ?? "{}")) });
@@ -385,7 +386,7 @@ describe("each reader's share of the site's keys in a day", () => {
     // The site's own daily limit is not what is being tried here.
     service.LIMITS.dailyUsd = null;
     for (const reader of ["boss", "reader-a"]) await siteCall(reader, 5);
-    vi.stubEnv("OWNER_READER_IDS", "someone, boss");
+    await db.insertInto("auth_user").values({ id: "boss", name: "Boss", email: "boss@example.com", role: "admin", site_keys: false }).execute();
     await service.writeOn(await story2("boss"));
     expect(play.calls).toBe(1);
     await service.writeOn(await story2(null));

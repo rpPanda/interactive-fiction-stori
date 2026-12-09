@@ -1,0 +1,12 @@
+{
+  "about": "Run 2 (story 669842ce, check prompt v4 at 6a54a40): the 5 contradictions left after two repairs, all judged real from the chapter and the ledger. Used to measure repair v3 (neighbouring paragraphs, unchanged rewrites refused, three repairs) before the next full run.",
+  "story": "669842ce",
+  "labelledAt": "d244fdb",
+  "items": [
+    { "chapter": 43, "factId": "f130", "label": "slip", "note": "the thread tied through the duplicate key's bow is also left loose on the counter" },
+    { "chapter": 50, "factId": "f121", "label": "slip", "note": "Holmes tells Agnes \"your rent has been paid\"; the ledger has Leah paying her rent" },
+    { "chapter": 86, "factId": "f213", "label": "slip", "note": "Leah claims she said she could walk with Agnes; the ledger has Agnes agreeing to Leah's suggestion" },
+    { "chapter": 86, "factId": "f146", "label": "slip", "note": "the watch case Agnes put in her reticule is put away by Leah with no handover" },
+    { "chapter": 95, "factId": "f265", "label": "slip", "note": "the letter packet in Agnes's reticule is found in the drawer before she takes it from her reticule" }
+  ]
+}

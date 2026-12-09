@@ -5,14 +5,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { ledgerBefore } from "@/eval/stress/run";
+import { ledgerBefore, REPAIRS } from "@/eval/stress/run";
 import { findContradictions } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
+import type { Finding } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { startTelemetry } from "@/src/telemetry";
 
 const CHECKS = 2;
-const REPAIRS = 2;
 
 interface Label {
   chapter: number;
@@ -22,15 +22,17 @@ interface Label {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { labels: { type: "string" }, report: { type: "string" }, out: { type: "string" } } });
+  const { values } = parseArgs({
+    options: { labels: { type: "string" }, report: { type: "string" }, out: { type: "string" }, "force-repair": { type: "boolean", default: false } },
+  });
   const labels = JSON.parse(await readFile(values.labels!, "utf8")) as { story: string; items: Label[] };
-  const run = JSON.parse(await readFile(values.report!, "utf8")) as { storyId: string; contradictions: { chapter: number; factId: string; quote: string }[] };
+  const run = JSON.parse(await readFile(values.report!, "utf8")) as { storyId: string; contradictions: (Finding & { chapter: number })[] };
   const stopTelemetry = startTelemetry("edition-of-one-stress-recheck");
   const db = createDb();
   try {
     const storyId = run.storyId;
     const state = await loadStory(db, storyId);
-    const rows = [];
+    const rows: Record<string, unknown>[] = [];
     for (const item of labels.items) {
       const original = run.contradictions.find((c) => c.chapter === item.chapter && c.factId === item.factId)!;
       const row = await db
@@ -43,6 +45,21 @@ async function main() {
       const before = ledgerBefore(state, item.chapter);
       let paragraphs = row.paragraphs as string[];
       const unit = `story/${storyId}/recheck/${item.chapter}/${item.factId}`;
+      if (values["force-repair"]) {
+        // Repair from the finding the run recorded, without needing a check to find it again, and show what changed
+        // for a reader to judge; then check the result twice.
+        const finding = { kind: "contradiction" as const, factId: original.factId, quote: original.quote, explanation: original.explanation };
+        const fixed = await repairChapter(db, before, paragraphs, [finding], `${unit}/force`);
+        const changed = fixed ? fixed.flatMap((p, i) => (p === paragraphs[i] ? [] : [{ index: i, before: paragraphs[i], after: p }])) : [];
+        let flags = 0;
+        for (let i = 0; i < CHECKS && fixed; i++) {
+          const f = await findContradictions(db, storyId, before, fixed.join("\n\n"), `${unit}/force-check${i}`);
+          if (f?.some((x) => x.factId === item.factId)) flags++;
+        }
+        rows.push({ ...item, fact: before.facts[item.factId]?.text, finding: original.explanation, repaired: Boolean(fixed), changed, flaggedAfter: `${flags} of ${CHECKS}` });
+        console.log(`ch${item.chapter} ${item.factId} repair ${fixed ? `changed ${changed.length} paragraph(s)` : "made no change"}, flagged after ${flags}/${CHECKS}`);
+        continue;
+      }
       // Flagged at first by how many of two independent checks.
       const firsts = [];
       for (let i = 0; i < CHECKS; i++) firsts.push(await findContradictions(db, storyId, before, paragraphs.join("\n\n"), `${unit}/check${i}`));
@@ -78,7 +95,7 @@ async function main() {
       rows.push({ ...item, flaggedBy: `${flags} of ${CHECKS}`, repairs, outcome, passage: original.quote });
       console.log(`ch${item.chapter} ${item.factId} ${item.label.padEnd(6)} flagged ${flags}/${CHECKS}, ${repairs} repairs → ${outcome}`);
     }
-    const slipsExcluded = rows.filter((r) => r.label === "slip" && r.outcome === "excluded");
+    const slipsExcluded = rows.filter((r) => r.label === "slip" && "outcome" in r && r.outcome === "excluded");
     console.log(`\n${slipsExcluded.length ? `FAIL: ${slipsExcluded.length} real slip(s) excluded` : "OK: no real slip excluded"}`);
     if (values.out) await writeFile(values.out, `${JSON.stringify({ storyId, rows }, null, 2)}\n`);
     if (slipsExcluded.length) process.exitCode = 1;

@@ -1,10 +1,11 @@
 // The S2 stress run. Makes model calls (Luna; about $1 for 100 chapters).
-// npm run stress -- [--chapters 100] [--plant 10] [--world "<name>"]   (writes the script once to eval/stress/script.json)
+// npm run stress -- [--chapters 100] [--plants <file>] [--old-plants <file>] [--world "<name>"]
+// (writes the script once to eval/stress/script.json; the plant sets are fixed files, committed before a run)
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { plantAndCheck, runStress } from "@/eval/stress/run";
+import { checkPlants, PlantSet, runStress, type PlantResult } from "@/eval/stress/run";
 import { Script, writeScript } from "@/eval/stress/script";
 import { startTelemetry } from "@/src/telemetry";
 
@@ -18,7 +19,8 @@ async function main() {
   const { values } = parseArgs({
     options: {
       chapters: { type: "string", default: "100" },
-      plant: { type: "string", default: "10" },
+      plants: { type: "string", default: "eval/stress/plants/669842ce-v2.json" },
+      "old-plants": { type: "string", default: "eval/stress/plants/669842ce-run2.json" },
       world: { type: "string", default: "The Adventures of Sherlock Holmes" },
     },
   });
@@ -44,13 +46,16 @@ async function main() {
     });
     const found = run.results.flatMap((r) => r.findings.map((f) => ({ chapter: r.number, ...f })));
     const complete = run.results.filter((r) => !r.error && r.remembered).length;
-    const plant = Number(values.plant);
-    const planted = plant > 0 ? await plantAndCheck(db, run.storyId, plant) : null;
+    const plantSet = PlantSet.parse(JSON.parse(await readFile(values.plants!, "utf8")));
+    const tally = (r: PlantResult[]) => ({ planted: r.length, found: r.filter((x) => x.caught).length, results: r });
+    const planted = tally(await checkPlants(db, plantSet, `stress/${run.storyId}/plants`));
+    // The set used before 9 December, scored the same way, so a change of plants is visible next to the gate's.
+    const oldPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["old-plants"]!, "utf8"))), `stress/${run.storyId}/old-plants`));
     // The gate (plan, S2): every chapter written, checked and recorded with nothing the checker still finds, and the
     // checker shown to catch most contradictions planted on purpose.
     // Only the full script with the full set of plants can pass; anything shorter is a smoke run.
-    const gate = chapters >= GATE_CHAPTERS && chapters === script.beats.length && plant >= GATE_PLANTS;
-    const pass = gate && complete === chapters && found.length === 0 && planted !== null && planted.planted === plant && planted.found >= PLANT_FIND_RATE * plant;
+    const gate = chapters >= GATE_CHAPTERS && chapters === script.beats.length && planted.planted === GATE_PLANTS;
+    const pass = gate && complete === chapters && found.length === 0 && planted.found >= PLANT_FIND_RATE * GATE_PLANTS;
     const report = {
       gate,
       pass,
@@ -60,7 +65,9 @@ async function main() {
       repaired: run.results.reduce((n, r) => n + r.repaired, 0),
       contradictions: found,
       facts: run.results.reduce((n, r) => n + r.facts, 0),
+      plantSet: values.plants,
       planted,
+      oldPlants: { file: values["old-plants"], ...oldPlants },
       costUsd: run.results.reduce((n, r) => n + r.costUsd, 0),
       minutes: Math.round((Date.now() - started) / 60_000),
     };
@@ -70,9 +77,10 @@ async function main() {
     console.log(
       `\n${gate ? (pass ? "PASS" : "FAIL") : "SMOKE RUN, NOT THE GATE"}: ${complete} of ${chapters} chapters remembered, ${report.repaired} contradictions repaired, ${found.length} left, ${report.facts} facts, $${report.costUsd.toFixed(3)}, ${report.minutes} min`,
     );
-    if (planted) {
-      console.log(`planted ${planted.planted}, checker found ${planted.found}`);
-      for (const m of planted.misses) console.log(`  missed: ${m}`);
+    {
+      console.log(`plants (${values.plants}): ${planted.found} of ${planted.planted} caught`);
+      for (const m of planted.results.filter((x) => !x.caught)) console.log(`  missed ${m.kind} ${m.factId}: ${m.sentence}`);
+      console.log(`old plants (${values["old-plants"]}): ${oldPlants.found} of ${oldPlants.planted} caught`);
     }
     if (gate && !pass) process.exitCode = 1;
   } finally {

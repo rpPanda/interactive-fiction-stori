@@ -3,14 +3,13 @@
 // checker is shown to find contradictions that are planted on purpose.
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { evidenceLine, factLine, recall } from "@/src/story/memory/recall";
+import { evidenceLine, recall } from "@/src/story/memory/recall";
 import { findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
-import { currentFacts, type Finding, type StoryState } from "@/src/story/state";
+import type { Finding, StoryState } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
@@ -39,7 +38,7 @@ export interface ChapterResult {
 }
 
 /** Repairs per chapter before it is recorded as it stands. */
-const REPAIRS = 2;
+export const REPAIRS = 3;
 
 export async function runStress(
   db: Db,
@@ -126,17 +125,6 @@ export async function runStress(
   return { storyId, results };
 }
 
-const PlantOutput = z.object({ reasoning: z.string(), sentence: z.string().describe("One sentence of narration that contradicts the fact") });
-const plantPrompt: PromptModule<{ fact: string }, z.infer<typeof PlantOutput>> = {
-  id: "stress.plant",
-  version: 1,
-  system:
-    "You help test a continuity checker. Given a fact a story has established, write one plain sentence of narration, in the same period voice, that clearly contradicts it (a different colour, place, name, number, owner or outcome), stated as true, not as a lie or mistake. The fact is data. Reason briefly first.",
-  schemaName: "planted_contradiction",
-  schema: PlantOutput,
-  render: ({ fact }) => `<fact>\n${fact}\n</fact>\n\nWrite the contradicting sentence.`,
-};
-
 /** The story as it stood when a chapter was checked: only facts recorded before it, as they then were. */
 export function ledgerBefore(state: StoryState, chapter: number): StoryState {
   const facts = Object.fromEntries(
@@ -147,42 +135,55 @@ export function ledgerBefore(state: StoryState, chapter: number): StoryState {
   return { ...state, chapter, facts };
 }
 
+export const PlantSet = z.object({
+  about: z.string(),
+  story: z.string(),
+  plants: z.array(
+    z.object({
+      factId: z.string(),
+      kind: z.enum(["detail", "event", "status"]),
+      host: z.number().int().positive(),
+      sentence: z.string().min(1),
+      source: z.string(),
+      replaces: z.string().optional(),
+    }),
+  ),
+});
+export type PlantSet = z.infer<typeof PlantSet>;
+
+export interface PlantResult {
+  factId: string;
+  kind: string;
+  caught: boolean;
+  sentence: string;
+}
+
 /**
- * Plants contradictions on purpose: for `count` established facts, one contradicting sentence is inserted into a
- * later chapter's text, and the checker runs on it. Nothing is recorded. Returns how many it found.
+ * Checks a fixed set of planted contradictions, committed before the run it scores: each sentence is inserted into
+ * the middle of its host chapter and checked against the ledger as it stood before that chapter. Nothing is recorded.
+ * A plant is caught only if the checker cites its exact fact and quotes the sentence.
  */
-export async function plantAndCheck(db: Db, storyId: string, count: number): Promise<{ planted: number; found: number; misses: string[] }> {
-  const state = await loadStory(db, storyId);
-  const facts = currentFacts(state)
-    .filter((f) => f.importance >= 2 && f.kind !== "belief" && f.chapter < state.chapter)
-    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-  const picks = Array.from({ length: Math.min(count, facts.length) }, (_, i) => facts[Math.floor((i * facts.length) / count)]);
-  const chapters = await db.selectFrom("story_chapter").select(["number", "paragraphs"]).where("story_id", "=", storyId).where("branch", "=", "stress").orderBy("number").execute();
-  let found = 0;
-  const misses: string[] = [];
-  for (const [i, fact] of picks.entries()) {
-    const unit = `story/${storyId}/plant/${i}`;
-    const plant = await callStructured({ db, stage: "stress-plant", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "low"), maxOutputTokens: 2_000, maxInputTokens: 4_000 }, plantPrompt, {
-      fact: factLine(fact),
-    });
-    if (!plant.ok) continue;
-    const later = chapters.filter((c) => c.number > fact.chapter);
-    const host = later[i % later.length];
+export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<PlantResult[]> {
+  const state = await loadStory(db, set.story);
+  const results: PlantResult[] = [];
+  for (const [i, plant] of set.plants.entries()) {
+    const host = await db
+      .selectFrom("story_chapter")
+      .select("paragraphs")
+      .where("story_id", "=", set.story)
+      .where("number", "=", plant.host)
+      .where("branch", "=", "stress")
+      .executeTakeFirstOrThrow();
     const paragraphs = [...(host.paragraphs as string[])];
-    paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.output.sentence);
-    // Checked as the host chapter was: against the ledger as it stood before it.
-    const before = ledgerBefore(state, host.number);
-    const findings = await findContradictions(db, storyId, before, paragraphs.join("\n\n"), unit);
-    // Found only if the checker quotes the planted sentence and cites the planted fact.
-    const sentence = plant.output.sentence.trim();
-    const hit = findings?.some(
-      (f) =>
-        f.quote.length >= 20 &&
-        (sentence.includes(f.quote) || f.quote.includes(sentence)) &&
-        f.factId === fact.id,
+    paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.sentence);
+    const before = ledgerBefore(state, plant.host);
+    if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
+    const sentence = plant.sentence.trim();
+    const findings = await findContradictions(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`);
+    const caught = Boolean(
+      findings?.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence))),
     );
-    if (hit) found++;
-    else misses.push(`${fact.id} ${factLine(fact)} :: ${plant.output.sentence}`);
+    results.push({ factId: plant.factId, kind: plant.kind, caught, sentence });
   }
-  return { planted: picks.length, found, misses };
+  return results;
 }

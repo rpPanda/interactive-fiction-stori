@@ -1,0 +1,55 @@
+{
+  "storyId": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "rows": [
+    {
+      "chapter": 43,
+      "factId": "f130",
+      "label": "slip",
+      "note": "the thread tied through the duplicate key's bow is also left loose on the counter",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The thread on the duplicate had been left in the drawer; a loose end remained on the counter where it had caught beneath her finger. She wound it around once and set it beside Tench’s inkstand."
+    },
+    {
+      "chapter": 50,
+      "factId": "f121",
+      "label": "slip",
+      "note": "Holmes tells Agnes \"your rent has been paid\"; the ledger has Leah paying her rent",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The spare key remains in your pocket, Miss Marlowe,” he said. “Mrs. Hudson has kept Miss Croft’s letters in the vacant room’s drawer, and your rent has been paid. Each is where you left it."
+    },
+    {
+      "chapter": 86,
+      "factId": "f213",
+      "label": "slip",
+      "note": "Leah claims she said she could walk with Agnes; the ledger has Agnes agreeing to Leah's suggestion",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "I said I could walk with you when the evenings grew long."
+    },
+    {
+      "chapter": 86,
+      "factId": "f146",
+      "label": "slip",
+      "note": "the watch case Agnes put in her reticule is put away by Leah with no handover",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "Leah put the watch-case away."
+    },
+    {
+      "chapter": 95,
+      "factId": "f265",
+      "label": "slip",
+      "note": "the letter packet in Agnes's reticule is found in the drawer before she takes it from her reticule",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "Agnes stood beside the small table and opened the drawer. The letters lay within a narrow packet, their edges uneven where years of handling had softened them; she took it from her reticule."
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+# Engine E: the director and longer books
+
+Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Part 1 needs Engine B; parts 2–3 need B and D.
+
+## Why
+The director is a template today: briefFor (src/story/director.ts) turns a pre-made plan into a brief. A plan that holds every branch can't grow to 20 chapters, so only the short length exists (planner.ts:193 forces short). plan/story-creator.md's director (gates, arcs, beat pool, pacing, cooldowns, canon handling, re-planning) is unbuilt. MAI's fast-and-slow split fits: the chapter brief stays fast code; a showrunner agent re-plans slowly at act breaks.
+
+## Steps
+- [ ] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing)
+- [ ] E2 Spine and acts in the plan; new story operations
+- [ ] E3 Storylet library
+- [ ] E4 Showrunner agent and sub-agents
+- [ ] E5 Timing at act breaks
+- [ ] E6 Monte Carlo playthroughs and per-act checks
+- [ ] E7 Live repair of contradictions
+- [ ] E8 Medium length (about 10 chapters)
+- [ ] E9 Novel length (about 20 chapters)
+
+## E1 Chapter director, still code (ships after B, no agents)
+- Salience-scored callbacks (INA: Valve rule database, Hades): today the brief adds a callback for every earlier choice every chapter. Instead score candidates by specificity (who is on stage, the place, the open thread), sort into tiers (essential plot, specific reaction, general colour), never repeat one, and take the top few. Bonds the same way.
+- Cooldowns per kind of beat and per memory (plan/story-creator.md).
+- The pack's pacing profile reaches the brief as pace (tighten or rest); key chapters use the strong model.
+- Sections: the brief can split a chapter into sections, each with its own teller (protagonist, cast, third party, chronicler or frame), author voice and form, as the plan or act plan places them; code checks presence, knowledge and the pack's limits (Engine C, C2 and C8).
+
+## E2 Spine and acts
+- StoryPlan.spine: each act's purpose, chapter min and max, threads opened and closed, and the condition that ends it (checked by code). acts[i].detail is filled only for the current and next act. Short stories keep today's whole plan with every route played.
+- Story operations at schema version 3: act.plan (the next act's detail, with one opening per choice offered at the act break), gate.open, and a ledger of open threads built on replay. In the last act no thread may open and every open one must close.
+
+## E3 Storylet library (INA: QBN, Suzerain, StoryAssembler)
+Packs ship beat templates (content, conditions, effects); the world supplies native situations (Engine I). The showrunner fills them toward the act's goals, the way StoryAssembler plans toward its story spec. Anchored to acts, so the pool is neither sparse early nor crowded late. Each chapter: stay in a scene, advance to a book scene, or bridge back toward canon without breaking a fixed fact (MAI: Adaptive Narrative Strategy).
+
+## E4 Showrunner (src/story/showrunner/, strong model)
+- One point of decision (MAI: Project Sid's controller): sub-agents only propose; only the showrunner submits.
+- Instructions: genre and author packs' SKILL.md, loaded with loadSkill.
+- Tools (at most about 6 visible): world.* (pinned, asOf the entry point, the reader's world from Engine F); story.state (threads, reveals, costs, flags, ledger); story.recall (facts recorded from chapters); research (sub-agent, small model, returns a dossier); continuity (sub-agent, small model: checks a proposal against story facts, confirmed fixed facts, hard rules and D6); art (sub-agent, Engine G: proposes the act's visual brief); proposeAct (runs checkAct, plays the act's routes, the spoiler check, the ledger rules, and returns problems); submitAct.
+- The act plan places tellings: which chapters or sections a third party, a chronicler or a document tells, and who witnessed what, so the knowledge check can hold (Engine C).
+- Limits: at most 25 steps, budget reserved per run, stage agent-showrunner. Story start: three premises with back-cover lines for custom settings; shelf titles stay the premises for defaults.
+
+## E5 Timing
+play.ts queues the showrunner when the reader picks the choice into an act's last chapter. Their act-break choice selects an opening already planned; that chapter is written ahead as now. If not ready, storyView gains a pending state and the reading page shows the interlude ("Reading page UI upgrade", UI-6).
+
+## E6 Checks for long books
+Playing every route works only for 3 chapters. Per act: every route through the act. Across the spine: thousands of random playthroughs (INA: Randomtest's 10,000) reporting how often each branch, ending and thread outcome is reached; a tone or thread outcome no run reaches fails.
+
+## E7 Live repair
+At 10–20 chapters unrepaired contradictions add up. A flagged chapter gets one repair attempt (src/story/memory/repair.ts, offline-only today) before release, hidden by writing ahead.
+
+## E8, E9 Lengths
+Medium (3–4 acts) first, then novel (5–6 acts with arcs inside them, closed by exit conditions code checks).
+
+## Done when
+Ten medium stories through bot-run with a realistic reading time per chapter and no interlude waits; cost per act and p95 run time recorded as release gates; tests replayed from recorded model calls are deterministic.
+
+## Risks
+Agent loops cost more and resend the prompt each step: step caps, small sub-agents, cache breakpoints (Engine A). Longer stories lose the every-route guarantee: per-act routes plus Monte Carlo plus the ledger rule.

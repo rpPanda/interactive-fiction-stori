@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import { StoryPlan } from "./plan";
 
 /** How many of a world's latest plans a new plan is compared with. */
-export const RECENT_PLANS = 6;
+export const RECENT_PLANS = 12;
 
 export interface RecentPlan {
   title: string;

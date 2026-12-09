@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { scanText } from "@/src/safety/scan";
-import { OperationBody, type Operation, type StateChange } from "./operations";
+import { AXES, OperationBody, type InteractionSnapshot, type Operation, type StateChange } from "./operations";
 
 export interface EntityState {
   id: string;
@@ -31,12 +31,15 @@ export interface WorldState {
   profile: Record<string, Passaged>;
   voice: Record<string, Passaged>;
   devices: Record<string, Device>;
+  interactions: Record<string, Interaction>;
   versions: { label: string; seq: number }[];
 }
 
+export type Interaction = InteractionSnapshot;
+
 export class OperationRejected extends Error {}
 
-export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, profile: {}, voice: {}, devices: {}, versions: [] });
+export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, profile: {}, voice: {}, devices: {}, interactions: {}, versions: [] });
 
 const sortedUnique = (values: string[]) => [...new Set(values)].sort();
 
@@ -184,6 +187,23 @@ export function apply(state: WorldState, op: Operation): WorldState {
       delete devices[body.deviceId];
       return next({ devices });
     }
+    case "relationship.interact": {
+      if (state.interactions[body.interactionId]) throw new OperationRejected(`interaction ${body.interactionId} exists`);
+      return next({ interactions: { ...state.interactions, [body.interactionId]: interaction(state, body) } });
+    }
+    case "relationship.revise": {
+      const was = state.interactions[body.interactionId];
+      if (!was) throw new OperationRejected(`unknown interaction ${body.interactionId}`);
+      const line = interaction(state, body);
+      if (same(was, line)) throw new OperationRejected("nothing changed");
+      return next({ interactions: { ...state.interactions, [body.interactionId]: line } });
+    }
+    case "relationship.remove": {
+      if (!state.interactions[body.interactionId]) throw new OperationRejected(`unknown interaction ${body.interactionId}`);
+      const interactions = { ...state.interactions };
+      delete interactions[body.interactionId];
+      return next({ interactions });
+    }
     case "undo":
       return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":
@@ -191,8 +211,37 @@ export function apply(state: WorldState, op: Operation): WorldState {
   }
 }
 
+/** An interaction as stored: between two active characters, each axis once and in a fixed order, passages inside its part. */
+function interaction(state: WorldState, body: InteractionSnapshot): Interaction {
+  const from = activeEntity(state, body.fromId);
+  const toward = activeEntity(state, body.towardId);
+  if (from.kind !== "character" || toward.kind !== "character") throw new OperationRejected("a relationship is between two characters");
+  if (from.id === toward.id) throw new OperationRejected("a relationship needs two different characters");
+  const axes = body.standings.map((s) => s.axis);
+  if (new Set(axes).size !== axes.length) throw new OperationRejected("each axis may appear once");
+  const outside = body.passages.filter((p) => !p.startsWith(`${body.at}/`) && !p.startsWith(`${body.at}.`));
+  if (outside.length) throw new OperationRejected(`passages outside ${body.at}: ${outside.join(", ")}`);
+  checkText(body.summary, body.quote);
+  return {
+    fromId: body.fromId,
+    towardId: body.towardId,
+    at: body.at,
+    summary: body.summary,
+    standings: [...body.standings].sort((a, b) => AXES.indexOf(a.axis) - AXES.indexOf(b.axis)),
+    passages: [...new Set(body.passages)],
+    quote: body.quote,
+    certainty: body.certainty,
+  };
+}
+
 type Part = StateChange["part"];
-const PARTS: Record<Part, "entities" | "profile" | "voice" | "devices"> = { entity: "entities", profile: "profile", voice: "voice", device: "devices" };
+const PARTS: Record<Part, "entities" | "profile" | "voice" | "devices" | "interactions"> = {
+  entity: "entities",
+  profile: "profile",
+  voice: "voice",
+  device: "devices",
+  interaction: "interactions",
+};
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
 /** Puts each piece back as it was before operation `seq`, if it is still as that operation left it. */
@@ -216,6 +265,9 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
     if (e.mergedInto && !entities[e.mergedInto]) {
       throw new OperationRejected(`entity ${e.id} is merged into it; undo that merge first`);
     }
+  }
+  for (const i of Object.values(out.interactions ?? state.interactions)) {
+    if (!entities[i.fromId] || !entities[i.towardId]) throw new OperationRejected("an interaction names it; remove that first");
   }
   return out;
 }

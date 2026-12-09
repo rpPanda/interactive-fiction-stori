@@ -13,6 +13,18 @@ export const PROFILE_FIELDS = ["summary", "period", "setting", "socialOrder", "h
 /** How the book is told. Devices the book itself uses are listed separately. */
 export const VOICE_ASPECTS = ["pointOfView", "tense", "rhythm", "diction"] as const;
 
+/** How one character regards another, on four axes. */
+export const AXES = ["trust", "affection", "respect", "fear"] as const;
+export type Axis = (typeof AXES)[number];
+/** Each axis's standings, as words, from lowest to highest. A standing is where one character stands toward another after a moment in the book. */
+export const STANDINGS = {
+  trust: ["distrusts", "doubts", "unsure", "trusts", "confides"],
+  affection: ["hates", "dislikes", "indifferent", "fond", "loves"],
+  respect: ["despises", "disdains", "accepts", "respects", "admires"],
+  fear: ["unafraid", "uneasy", "afraid", "terrified"],
+} as const satisfies Record<Axis, readonly string[]>;
+export const QUOTE_MAX = 300;
+
 const name = z
   .string()
   .trim()
@@ -38,12 +50,37 @@ export const EntitySnapshot = z.object({
 export const Passaged = z.object({ text, passages });
 export const DeviceSnapshot = z.object({ name, text, passages });
 
+export const Standing = z.discriminatedUnion("axis", [
+  z.object({ axis: z.literal("trust"), word: z.enum(STANDINGS.trust) }),
+  z.object({ axis: z.literal("affection"), word: z.enum(STANDINGS.affection) }),
+  z.object({ axis: z.literal("respect"), word: z.enum(STANDINGS.respect) }),
+  z.object({ axis: z.literal("fear"), word: z.enum(STANDINGS.fear) }),
+]);
+export type Standing = z.infer<typeof Standing>;
+
+/**
+ * One moment that shows how `fromId` regards `towardId`: the standing it leaves on each axis it shows.
+ * `at` is the part of the book it happens in (a division address); passages, when given, lie inside it.
+ */
+export const InteractionSnapshot = z.object({
+  fromId: id,
+  towardId: id,
+  at: z.string().regex(/^[^/\s]+\/[\d.]+$/),
+  summary: z.string().trim().min(1).max(DESCRIPTION_MAX),
+  standings: z.array(Standing).min(1).max(AXES.length),
+  passages,
+  quote: z.string().trim().max(QUOTE_MAX),
+  certainty: z.enum(["stated", "implied"]),
+});
+export type InteractionSnapshot = z.infer<typeof InteractionSnapshot>;
+
 /** One piece of world state as it was before and after an operation; null where it did not exist. */
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
   z.object({ part: z.literal("profile"), key: z.enum(PROFILE_FIELDS), before: Passaged.nullable(), after: Passaged.nullable() }),
   z.object({ part: z.literal("voice"), key: z.enum(VOICE_ASPECTS), before: Passaged.nullable(), after: Passaged.nullable() }),
   z.object({ part: z.literal("device"), key: id, before: DeviceSnapshot.nullable(), after: DeviceSnapshot.nullable() }),
+  z.object({ part: z.literal("interaction"), key: id, before: InteractionSnapshot.nullable(), after: InteractionSnapshot.nullable() }),
 ]);
 
 export type StateChange = z.infer<typeof StateChange>;
@@ -79,6 +116,10 @@ export const OperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.voice.set"), aspect: z.enum(VOICE_ASPECTS), text, passages }),
   z.object({ kind: z.literal("world.device.set"), deviceId: id, name, text, passages }),
   z.object({ kind: z.literal("world.device.remove"), deviceId: id }),
+  z.object({ kind: z.literal("relationship.interact"), interactionId: id, ...InteractionSnapshot.shape }),
+  /** Replaces an interaction whole: who, which way, where, what it shows. */
+  z.object({ kind: z.literal("relationship.revise"), interactionId: id, ...InteractionSnapshot.shape }),
+  z.object({ kind: z.literal("relationship.remove"), interactionId: id }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),

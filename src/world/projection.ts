@@ -38,6 +38,62 @@ export async function mentionsFor(db: Db, worldId: string, state: WorldState): P
   );
 }
 
+/** The entity an ID now stands for, following merges; null when it is gone or retired. */
+export function resolveEntity(state: WorldState, id: string): string | null {
+  const seen = new Set<string>();
+  let entity = state.entities[id];
+  while (entity?.status === "merged" && entity.mergedInto && !seen.has(entity.id)) {
+    seen.add(entity.id);
+    entity = state.entities[entity.mergedInto];
+  }
+  return entity?.status === "active" ? entity.id : null;
+}
+
+/** Interaction rows for a state: parties resolved through merges, placed at their part and first passage. */
+async function interactionProjection(trx: Db, worldId: string, state: WorldState) {
+  const interactions = Object.entries(state.interactions);
+  if (!interactions.length) return [];
+  const divisions = await trx
+    .selectFrom("division")
+    .innerJoin("world_source", "world_source.work_id", "division.work_id")
+    .select(["division.id", "division.address"])
+    .where("world_source.world_id", "=", worldId)
+    .execute();
+  const divisionId = new Map(divisions.map((d) => [d.address, d.id]));
+  const firsts = [...new Set(interactions.flatMap(([, i]) => i.passages.slice(0, 1)))];
+  const blocks = firsts.length
+    ? await trx
+        .selectFrom("block")
+        .innerJoin("world_source", "world_source.work_id", "block.work_id")
+        .select(["block.id", "block.address"])
+        .where("world_source.world_id", "=", worldId)
+        .where("block.address", "in", firsts)
+        .execute()
+    : [];
+  const blockId = new Map(blocks.map((b) => [b.address, b.id]));
+  return interactions.flatMap(([id, i]) => {
+    const from = resolveEntity(state, i.fromId);
+    const toward = resolveEntity(state, i.towardId);
+    const division = divisionId.get(i.at);
+    if (!from || !toward || from === toward || !division) return [];
+    return [
+      {
+        world_id: worldId,
+        id,
+        from_id: from,
+        toward_id: toward,
+        division_id: division,
+        block_id: (i.passages[0] && blockId.get(i.passages[0])) ?? null,
+        summary: i.summary,
+        standings: JSON.stringify(i.standings),
+        passages: i.passages,
+        quote: i.quote,
+        certainty: i.certainty,
+      },
+    ];
+  });
+}
+
 /** Replays the log and rewrites the world's projections in one transaction. */
 export async function writeProjections(db: Db, worldId: string): Promise<{ state: WorldState; hash: string }> {
   return db.transaction().execute((trx) => projectInTransaction(trx, worldId));
@@ -52,6 +108,7 @@ export async function projectInTransaction(trx: Db, worldId: string): Promise<{ 
   const active = entities.filter((e) => e.status === "active");
   const mentions = await mentionsFor(trx, worldId, state);
 
+  await trx.deleteFrom("relationship_interaction").where("world_id", "=", worldId).execute();
   await trx.deleteFrom("entity_mention").where("world_id", "=", worldId).execute();
   await trx.deleteFrom("entity_alias").where("world_id", "=", worldId).execute();
   await trx.deleteFrom("entity").where("world_id", "=", worldId).execute();
@@ -99,6 +156,10 @@ export async function projectInTransaction(trx: Db, worldId: string): Promise<{ 
   );
   for (let i = 0; i < mentionRows.length; i += 1000) {
     await trx.insertInto("entity_mention").values(mentionRows.slice(i, i + 1000)).execute();
+  }
+  const interactionRows = await interactionProjection(trx, worldId, state);
+  for (let i = 0; i < interactionRows.length; i += 500) {
+    await trx.insertInto("relationship_interaction").values(interactionRows.slice(i, i + 500)).execute();
   }
   const profile = { profile: JSON.stringify(state.profile), voice: JSON.stringify(state.voice), devices: JSON.stringify(state.devices) };
   await trx

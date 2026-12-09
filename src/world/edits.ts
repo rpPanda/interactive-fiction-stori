@@ -49,6 +49,29 @@ export async function missingPassages(db: Db, worldId: string, bodies: Operation
   return wanted.filter((a) => !have.has(a));
 }
 
+/** Division addresses named by the operations (where an interaction happens) that are not parts of this world's books. */
+export async function missingParts(db: Db, worldId: string, bodies: OperationBody[]): Promise<string[]> {
+  const wanted = [...new Set(bodies.flatMap((b) => ("at" in b ? [b.at] : [])))];
+  if (!wanted.length) return [];
+  const found = await db
+    .selectFrom("division")
+    .innerJoin("world_source", "world_source.work_id", "division.work_id")
+    .select("division.address")
+    .where("world_source.world_id", "=", worldId)
+    .where("division.address", "in", wanted)
+    .execute();
+  const have = new Set(found.map((f) => f.address));
+  return wanted.filter((a) => !have.has(a));
+}
+
+/** Why the operations point outside the world's books, or null when they do not. */
+async function outsideBooks(db: Db, worldId: string, bodies: OperationBody[]): Promise<string | null> {
+  const [paragraphs, parts] = await Promise.all([missingPassages(db, worldId, bodies), missingParts(db, worldId, bodies)]);
+  if (paragraphs.length) return `no such paragraph: ${paragraphs.join(", ")}`;
+  if (parts.length) return `no such part of the book: ${parts.join(", ")}`;
+  return null;
+}
+
 export async function currentState(db: Db, worldId: string): Promise<WorldState> {
   return replay(await loadOperations(db, worldId));
 }
@@ -72,8 +95,8 @@ export async function previewEdits(db: Db, worldId: string, bodies: OperationBod
     if (e instanceof OperationRejected) return { ok: false, reason: e.message };
     throw e;
   }
-  const missing = await missingPassages(db, worldId, bodies);
-  if (missing.length) return { ok: false, reason: `no such paragraph: ${missing.join(", ")}` };
+  const outside = await outsideBooks(db, worldId, bodies);
+  if (outside) return { ok: false, reason: outside };
   const touched = diffStates(before, after).filter((c) => c.part === "entity").map((c) => c.key);
   if (!touched.length) return { ok: true, effects: [], after };
   const [was, now] = await Promise.all([mentionsFor(db, worldId, before), mentionsFor(db, worldId, after)]);
@@ -107,8 +130,8 @@ export async function applyEditsInTransaction(
   actor: string,
   proposalId: string | null = null,
 ): Promise<AppendResult> {
-  const missing = await missingPassages(trx, worldId, bodies);
-  if (missing.length) throw new OperationRejected(`no such paragraph: ${missing.join(", ")}`);
+  const outside = await outsideBooks(trx, worldId, bodies);
+  if (outside) throw new OperationRejected(outside);
   const result = await appendInTransaction(
     trx,
     worldId,

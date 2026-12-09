@@ -20,7 +20,9 @@
     "world:archive": "tsx scripts/archive-world.ts",
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
-    "profile": "tsx scripts/profile.ts"
+    "profile": "tsx scripts/profile.ts",
+    "relationships": "tsx scripts/relationships.ts",
+    "world:copy": "tsx scripts/copy-world.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

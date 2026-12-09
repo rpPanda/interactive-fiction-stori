@@ -1,12 +1,12 @@
 // Uploads the drawn place pictures and their rating records to the R2 bucket the Worker reads them from, under the
-// same keys as on disk (<world id>/<place id>.webp and .json). Overwrites, so it can be run again. Needs wrangler logged in.
+// same keys as on disk (<world id>/<place id>[.<style id>.<version>].webp and .json). Overwrites, so it can be run again. Needs wrangler logged in.
 // npm run cloud:plates -- [--dry-run]   (lists what would be uploaded; PLATES_DIR names another directory)
 import { execFile } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { promisify } from "node:util";
-import { isPlateId, platesDir } from "@/src/plates/files";
+import { isPlateId, parsePlateName, platesDir } from "@/src/plates/files";
 
 const BUCKET = "ifstori-plates";
 const TYPES: Record<string, string> = { ".webp": "image/webp", ".json": "application/json" };
@@ -19,8 +19,7 @@ async function keysIn(dir: string): Promise<string[]> {
   for (const world of await readdir(dir, { withFileTypes: true })) {
     if (!world.isDirectory() || !isPlateId(world.name)) continue;
     for (const name of await readdir(path.join(dir, world.name))) {
-      const { name: place, ext } = path.parse(name);
-      if (ext in TYPES && isPlateId(place)) keys.push(`${world.name}/${name}`);
+      if (parsePlateName(name)) keys.push(`${world.name}/${name}`);
     }
   }
   return keys.sort();

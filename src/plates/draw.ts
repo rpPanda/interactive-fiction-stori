@@ -1,4 +1,4 @@
-// Drawing place pictures: the one paid step. A picture is drawn once per world and place, for places that open a cover;
+// Drawing place pictures: the one paid step. A picture is drawn once per world, place and image style, for places that open a cover;
 // image spend is counted from model_call (stage "plate") against its own cap. Server code only.
 import { createHash, randomUUID } from "node:crypto";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -152,8 +152,9 @@ async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: T
       if (opening?.line) report.unmatched.push({ worldId: world.id, line: opening.line });
       continue;
     }
-    if (wanted.has(place.id) || (await isDrawn(world.id, place.id, dir))) continue;
-    wanted.set(place.id, { worldId: world.id, placeKey: place.id, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
+    const key = `${place.id}/${styleRef(style)}`;
+    if (wanted.has(key) || (await isDrawn(world.id, place.id, dir, styleRef(style)))) continue;
+    wanted.set(key, { worldId: world.id, placeKey: place.id, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
   }
   return [...wanted.values()];
 }
@@ -296,7 +297,7 @@ let turn: Promise<unknown> = Promise.resolve();
 function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: Payment & { key: string }; fetch: typeof fetch; style: ImagePack }) {
   const run = () =>
     withAdvisoryLock(db, "edition-of-one:plates", { wait: true }, async () => {
-      if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir))) return { kind: "have" as const };
+      if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir, want.style))) return { kind: "have" as const };
       if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
       if (await overLimit(db, o.pay, o.capUsd, ceilingOf(o.style))) return { kind: "cap" as const };
       const reservation = await reserve(db, want, o.pay, o.style);

@@ -18,9 +18,6 @@ export function defaultImageStyle(): ImagePack {
 /** A style as it is recorded with a picture and a draw request: the pack's id and version. */
 export const styleRef = (style: Pick<ImagePack, "id" | "version">) => `${style.id}@${style.version}`;
 
-/** What a picture with no style in its record was drawn with: the one style there was, before styles. */
-export const LEGACY_STYLE = `${DEFAULT_IMAGE_STYLE}@1`;
-
 /** The pack a recorded style names, at exactly that version: a registry read, never the world's live look. */
 export function imagePackOf(ref: string): ImagePack {
   const [id, version] = ref.split("@");

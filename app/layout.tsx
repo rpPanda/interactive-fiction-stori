@@ -10,8 +10,8 @@ const frame = Schibsted_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Edition of One", template: "%s · Edition of One" },
-  description: "A book that reacts to you. Every story is printed once, for one reader.",
+  title: { default: "ifstori", template: "%s · ifstori" },
+  description: "A story written for you, in the world of a real book. Every book an edition of one.",
 };
 
 export const viewport: Viewport = {

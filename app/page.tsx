@@ -2,13 +2,18 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Colophon } from "@/components/Colophon";
+import { Landing } from "@/components/Landing";
 import { Masthead } from "@/components/Masthead";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { coverOf, FOR, sourceLine } from "@/lib/titles";
+import "@/lib/font-faces.css";
+import { getSessionUser } from "@/src/auth/session";
+import { siteSigninRequired } from "@/src/auth/site";
 import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
+import { landingData } from "@/src/story/front";
 import { storyDb } from "@/src/story/service";
 import { nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
 import styles from "./front.module.css";
@@ -17,15 +22,21 @@ const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric"
 
 export default function TonightsTitles() {
   return (
-    <Suspense fallback={<Masthead aside={<YourBooksLink />}><h1>Tonight’s titles</h1></Masthead>}>
+    <Suspense fallback={<Masthead account={false} />}>
       <Tonight />
     </Suspense>
   );
 }
 
-/** The shelf and the worlds are read per request: the titles change with the night and with what has been made. */
+/**
+ * Where a visitor starts. When the site needs an account to read (SITE_SIGNIN_REQUIRED), someone not signed in is shown what
+ * ifstori is (the proxy lets this one page through for them, and only the cookie's signature is checked there, so the real
+ * session is read here); everyone else, and every visitor when reading is open, gets tonight's shelf. The shelf and the
+ * worlds are read per request: the titles change with the night and with what has been made.
+ */
 async function Tonight() {
   await connection();
+  if (siteSigninRequired() && !(await getSessionUser())) return <Landing {...await landingData(storyDb(), new Date())} />;
   const now = new Date();
   const db = storyDb();
   const [tonight, worlds] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);

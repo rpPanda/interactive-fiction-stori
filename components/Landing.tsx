@@ -1,0 +1,254 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { AUTHOR_STEPS, CHOOSE, ENDINGS, SPREAD, type Run } from "@/lib/landing";
+import { Cover, type CoverTitle } from "./Cover";
+import { Masthead } from "./Masthead";
+import styles from "./Landing.module.css";
+
+export type LandingCover = { title: CoverTitle; href: string; kind: string };
+export type LandingWorld = { name: string; from: string | null; about: string | null; picture: { src: string; alt: string } | null };
+
+type Props = { covers: LandingCover[]; worlds: LandingWorld[] };
+
+const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
+
+/**
+ * The signed-out front page: what ifstori does, said early and shown with a book beside the story written from it. It is
+ * the way in's own look; the one new surface is the cream page a book is printed on, used for the two passages.
+ */
+export function Landing({ covers, worlds }: Props) {
+  return (
+    <>
+      <Masthead
+        aside={
+          <a className="textlink" href="#authors">
+            Bring your book
+          </a>
+        }
+      />
+      <main id="main">
+        <section className={styles.hero} aria-labelledby="landing-h1">
+          <h1 className={styles.display} id="landing-h1">
+            A story written for you, in the world of a real&nbsp;book.
+          </h1>
+          <div>
+            <p className={styles.lede}>
+              ifstori reads a real book into a world, then writes a story there for one reader, one chapter at a time. After each chapter you choose what happens next.{" "}
+              <strong>Every story ends, and the world keeps it to the book’s people and places.</strong>
+            </p>
+            <div className={styles.actions}>
+              <Link className="button" href={signUp()}>
+                Start reading
+              </Link>
+              <a className="textlink" href="#authors">
+                Bring your book
+              </a>
+            </div>
+            <p className={styles.entry}>Make an account or sign in to begin.</p>
+          </div>
+        </section>
+
+        <section className={styles.spreadWrap} aria-label="A book beside the story written from it">
+          <div className={styles.spread}>
+            <Page page={SPREAD.book} />
+            <Page page={SPREAD.story} letter={SPREAD.story.letter} />
+          </div>
+          <ul className={styles.notes}>
+            {SPREAD.notes.map((n) => (
+              <li key={n.name}>
+                <b>{n.name}</b> {n.body}
+              </li>
+            ))}
+          </ul>
+          <p className={styles.spreadCaption}>{SPREAD.caption}</p>
+        </section>
+
+        <div className={styles.rows}>
+          {worlds.length ? (
+            <Row id="r1" num="One" heading="A real book is read into a world." say="Its people, its places, its period, each fact pointing back to a passage. These worlds are open today.">
+              <ul className={styles.plates}>
+                {worlds.map((w, i) => (
+                  <li key={w.name}>
+                    {w.picture ? (
+                      <div className={styles.plate}>
+                        <Image src={w.picture.src} alt={w.picture.alt} fill sizes="(max-width: 700px) 90vw, 22vw" priority={i === 0} unoptimized />
+                      </div>
+                    ) : null}
+                    <b>{w.name}</b>
+                    {w.from ? <span>{w.from}</span> : null}
+                    {w.about ? <p>{w.about}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          ) : null}
+
+          {covers.length ? (
+            <Row
+              id="r2"
+              num="Two"
+              heading="A story is written there, for you."
+              say={
+                <>
+                  The setting is the book’s and the plot is new. <strong>Each story is about three chapters,</strong> written as you read, for one reader.
+                </>
+              }
+              action={
+                <Link className="button" href={signUp()}>
+                  Start reading
+                </Link>
+              }
+            >
+              <ol className={styles.shelf}>
+                {covers.map((c, i) => (
+                  <li key={c.title.slug}>
+                    <Link href={signUp(c.href)} className={styles.coverLink} aria-label={`${c.title.title}. Start reading.`}>
+                      <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" priority={i === 0} />
+                    </Link>
+                    <p className={styles.coverNote}>
+                      <b>{c.kind}</b>
+                      <small>From about 20 minutes</small>
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Row>
+          ) : null}
+
+          <Row id="r3" num="Three" heading="After every chapter, you choose." say="What a person does or says, or where the story goes. No score, no risk labels. The next chapter is written after you choose, and it remembers.">
+            <div className={styles.pages}>
+              <BookPage label={CHOOSE.page.label} title={CHOOSE.page.title} text={CHOOSE.page.text} />
+              <div>
+                <p className={styles.question}>{CHOOSE.question}</p>
+                <ul className={styles.options}>
+                  {CHOOSE.options.map((o, i) => (
+                    <li key={o} className={i === CHOOSE.chosen ? styles.chosen : undefined}>
+                      {o}
+                      {i === CHOOSE.chosen ? <span className="visually-hidden"> (the choice made in this example)</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <BookPage label={CHOOSE.next.label} title={CHOOSE.next.title} text={CHOOSE.next.text} />
+              <p className={styles.pagesCaption}>{CHOOSE.caption}</p>
+            </div>
+          </Row>
+
+          <Row id="r4" num="Four" heading="Every ending is a real ending." say="Hopeful, bittersweet or dark, a story closes properly. These are the last lines of three stories.">
+            <ul className={styles.endings}>
+              {ENDINGS.map((e) => (
+                <li key={e.tone}>
+                  <b>{e.tone}</b>
+                  <blockquote>{e.line}</blockquote>
+                  <cite>{e.story}</cite>
+                </li>
+              ))}
+            </ul>
+          </Row>
+        </div>
+
+        <section className={styles.authors} id="authors" aria-labelledby="authors-h">
+          <div className={styles.authorsIn}>
+            <div>
+              <h2 id="authors-h">Have a book of your own?</h2>
+              <p className={styles.authorsLede}>
+                <strong>Authors join by invitation.</strong> An author brings a book in, it is read into a world, and readers can have a story set in it. Your book stays private until you publish it.
+              </p>
+            </div>
+            <div>
+              <ol className={styles.steps}>
+                {AUTHOR_STEPS.map((s) => (
+                  <li key={s.name}>
+                    <b>{s.name}</b>
+                    <p>{s.body}</p>
+                  </li>
+                ))}
+              </ol>
+              <div className={styles.authorsActions}>
+                <Link className={`button ${styles.light}`} href="/sign-in?next=%2Fworlds%2Fnew">
+                  Sign in
+                </Link>
+                <p>Invited? Open the link you were sent. Already an author? Sign in.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className={styles.colophonWrap}>
+        <div className={styles.colophon}>
+          <div className={styles.id}>
+            <Image src="/logo.svg" alt="ifstori" width={96} height={36} unoptimized />
+            <p>Every book an edition of one.</p>
+          </div>
+          <p className={styles.who}>
+            <b>Who writes it?</b> A language model writes each chapter from a plan it cannot change. The world, built from the book, keeps the story true to it.
+          </p>
+          <nav aria-label="More">
+            <Link href="/sign-in">Sign in</Link>
+            <Link href="/sign-up">Make an account</Link>
+            <a href="#authors">Bring your book</a>
+          </nav>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+function Row({ id, num, heading, say, action, children }: { id: string; num: string; heading: string; say: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={styles.row} aria-labelledby={id}>
+      <div>
+        <p className={styles.num}>{num}</p>
+        <h2 id={id}>{heading}</h2>
+        <p className={styles.say}>{say}</p>
+        {action ? <div className={styles.rowAction}>{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Runs({ runs }: { runs: readonly Run[] }) {
+  return (
+    <p>
+      {runs.map((r, i) =>
+        r.mark ? (
+          <span key={i} className={r.mark === "book" ? styles.fromBook : styles.added}>
+            {r.text}
+            <span className="visually-hidden">{r.mark === "book" ? " (in the book)" : " (added by the story)"}</span>
+          </span>
+        ) : (
+          r.text
+        ),
+      )}
+    </p>
+  );
+}
+
+function Page({ page, letter }: { page: { label: string; source: string; paragraphs: readonly (readonly Run[])[] }; letter?: string }) {
+  return (
+    <div className={styles.page}>
+      <p className={styles.tag}>{page.label}</p>
+      <p className={styles.source}>{page.source}</p>
+      <div className={styles.text}>
+        {page.paragraphs.map((runs, i) => (
+          <Runs key={i} runs={runs} />
+        ))}
+        {letter ? <p className={styles.letter}>{letter}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function BookPage({ label, title, text }: { label: string; title: string; text: string }) {
+  return (
+    <div className={styles.proof}>
+      <div className={styles.bar} />
+      <p className={styles.proofLabel}>{label}</p>
+      <p className={styles.proofTitle}>{title}</p>
+      <p className={styles.proofText}>{text}</p>
+    </div>
+  );
+}

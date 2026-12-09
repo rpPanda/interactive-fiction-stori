@@ -15,7 +15,7 @@ export function Masthead({ children, aside, band, account = true }: Props) {
   return (
     <header className={styles.masthead} style={band} data-band={band ? "" : undefined}>
       <Link href="/" className={styles.logo}>
-        <Image src="/logo.svg" alt="Edition of One, tonight’s titles" width={159} height={22} unoptimized priority />
+        <Image src="/logo.svg" alt="ifstori, tonight’s titles" width={96} height={36} unoptimized priority />
       </Link>
       {children ? <div className={styles.middle}>{children}</div> : null}
       {aside || account ? (

@@ -50,7 +50,7 @@ async function Workings({ params }: Props) {
       <main className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>Workings</h1>
-          <p className={s.lede}>The builder’s own pages, for the people who run Edition of One. An author doesn’t need them to bring a book to a story.</p>
+          <p className={s.lede}>The builder’s own pages, for the people who run ifstori. An author doesn’t need them to bring a book to a story.</p>
         </div>
         <ol className={s.ledger}>
           {PAGES.map(([path, label, what]) => (

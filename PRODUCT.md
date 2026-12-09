@@ -73,11 +73,14 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 ## Brand Commitments
 
-- **Name: Edition of One.** It is the name of the product and of its imprint, and it states the mechanism: every story is printed once, for one reader. Each story is a numbered title in the imprint (for example "Edition of One · No. 0412"). Chosen by the owner on 8 December 2026. A web search found no interactive fiction or reading product using it; the nearest are an art-scholarship project called Edition of One and a book printer called Edition One. Trademark and domain availability are not checked.
-- **Mark:** a numeral one over a bar over a numeral one, the printmaker's "1/1" stacked. The bar doubles as a cover band. Chosen by the owner on 8 December 2026 over a diagonal "1/1".
-- **Wordmark:** "Edition of One" in Schibsted Grotesk Extra Bold (SIL Open Font License), outlined in the SVG files so the font is not needed to display it.
-- **Icon:** the white mark on ink (#111111).
-- **Files:** `brand/` holds the mark, the logo in ink and white, `favicon.svg`, `favicon.ico` (16, 32, 48, drawn on the pixel grid) and `apple-touch-icon.png`.
+- **Name: ifstori.** Chosen by the owner on 10 December 2026, after the domain `ifstori.website`: "if" is interactive fiction and the what-if of every choice, "stori" is story (the word in Welsh and Tok Pisin). Always lowercase, one word. Said "if-STOR-ee"; people who hear it may spell it "ifstory". A quick web search found no product named ifstori; the neighbours are AI story apps ("IF Interactive Fiction Stories", "If: AI Native Stories", Iffly), the category the owner wants to stay out of. Trademark is not checked, and `ifstori.com` and `ifstori.app` were not seen registered on 9 December (unverified).
+- **Tagline:** "Every book an edition of one."
+- **Edition of One, the imprint.** It was the product's name until 10 December and now stands only on covers: the top band reads "Edition of One" with the stacked "1/1" mark and the story's number ("Edition of One · No. 0412"), so each story is still a numbered title printed once, for one reader. Neither the imprint's name nor its mark appears in the masthead, the favicon, the colophon or the app icon.
+- **Imprint mark:** a numeral one over a bar over a numeral one, the printmaker's "1/1" stacked. The bar doubles as a cover band. Chosen by the owner on 8 December 2026. Files: `brand/imprint-mark.svg`, `imprint-mark-white.svg`, `imprint-logo.svg`, `imprint-logo-white.svg`.
+- **Mark: bookends.** Chosen by the owner on 10 December 2026 from three directions. Two i's with square dots stand as bookends with a book between them (a cover at 1 : 1.55, its band cut off by a gap): ifstori begins and ends with an i. Square cut, one colour.
+- **Wordmark:** "ifstori" in Schibsted Grotesk Extra Bold, tracked tight, with the i's tittles drawn as squares, beside the mark; outlined in the SVG files so the font is not needed to display it (`docs/landing/logo/make-logos.py` draws them).
+- **Icon:** the white bookends mark on an ink tile (#111111).
+- **Files:** `brand/` holds the mark, the logo (mark and wordmark) in ink and white, `favicon.svg`, `favicon.ico` (16, 32, 48) and `apple-touch-icon.png`; the app serves them as `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png` and `public/logo.svg`.
 - No voice exists yet.
 - The owner's one stated commitment: it must not look or feel like a generic AI product.
 - The owner named Telltale's games, Suzerain, Roadwarden and Disco Elysium as text-heavy work that succeeds. These were given as examples to learn from, not as a look to copy. Since 9 December the model is a novel, not a game: these stay examples of writing and of choices that are remembered, not of game mechanics.

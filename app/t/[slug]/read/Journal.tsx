@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReadTitle } from "@/lib/read-title";
-import { fill, numberWord } from "@/lib/reading-text";
+import { fill, namedIn, numberWord } from "@/lib/reading-text";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { lengthOfChapters, type Length } from "@/src/story/terms";
 import styles from "./read.module.css";
@@ -46,6 +46,7 @@ export function Journal({
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const switching = useRef(false);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()); // people whose entry is open
 
   useEffect(() => {
     const dialog = ref.current;
@@ -95,7 +96,9 @@ export function Journal({
   const number = chapter?.number ?? 1;
   const target = view?.target ?? 3;
   const known = [...new Set(read.filter((b) => b.learns).map((b) => b.learns as string))];
-  const metNames = new Set(read.flatMap((b) => b.meets ?? []));
+  // Met: named in a paragraph's `meets`, or in the prose the reader has been shown (a live story marks no one).
+  const readText = read.map((b) => b.text).join("\n");
+  const metNames = new Set([...read.flatMap((b) => b.meets ?? []), ...Object.keys(view?.people ?? {}).filter((n) => namedIn(readText, n))]);
   const parts = new Map([...t.cast.map((c) => [c.name, c.part] as const), ...Object.entries(view?.people ?? {})]);
   const people = [...metNames].filter((n) => parts.has(n));
   const sofar = view?.chapters ?? [];
@@ -180,11 +183,37 @@ export function Journal({
           <h3 id="j-people">People</h3>
           {people.length ? (
             <ul className={styles.journalList}>
-              {people.map((n) => (
-                <li key={n}>
-                  <strong>{n}</strong>, {parts.get(n)}
-                </li>
-              ))}
+              {people.map((n, i) => {
+                const lines = view?.peopleKnown?.[n] ?? [];
+                if (!lines.length) {
+                  return (
+                    <li key={n}>
+                      <strong>{n}</strong>, {parts.get(n)}
+                    </li>
+                  );
+                }
+                const open = opened.has(n);
+                return (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      className={styles.person}
+                      aria-expanded={open}
+                      aria-controls={`j-person-${i}`}
+                      onClick={() => setOpened((was) => new Set(open ? [...was].filter((x) => x !== n) : [...was, n]))}
+                    >
+                      <span>
+                        <strong>{n}</strong>, {parts.get(n)}
+                      </span>
+                    </button>
+                    <ul id={`j-person-${i}`} className={styles.personKnown} hidden={!open}>
+                      {lines.map((l) => (
+                        <li key={l}>{fill(l, name)}</li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className={styles.journalEmpty}>No one met yet.</p>

@@ -3,9 +3,11 @@
 // written. Nothing the protagonist could not know: no plan, no secrets, no unchosen branches, no costs.
 import type { Db } from "@/src/db";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
+import { namedIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
+import { repeatsSecret } from "./headless";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
-import { actorOf } from "./plan";
+import { actorOf, type StoryPlan } from "./plan";
 import { replayStory } from "./state";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
@@ -30,20 +32,32 @@ interface Shape {
   offered: Record<number, { action: string; label: string; told?: string }[]>;
   ending: { tone: EndingTone; line: string } | null;
   cast: { name: string; part: string }[];
+  /** What the protagonist knows from the chapters they have finished, as the story recorded it, in story order. */
+  known: { subject: string; text: string }[];
   target: number;
   printedFor: string | null;
   viewpoint: string | null;
 }
 
+const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Text that repeats what the plan keeps from the reader: a fixed secret or a clue's meaning (as the plan's own check judges it), or what an action costs. */
+const repeatsHidden = (plan: StoryPlan, text: string) =>
+  repeatsSecret(plan, text) || plan.actions.some((a) => a.effects.cost && flat(text).includes(flat(a.effects.cost)));
+
 function current(ops: StoredOperation[]): Shape {
   const state = replayStory(ops);
   const plan = state.plan!;
+  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it). Never a belief: that is a character's conclusion, not something the story established.
+  const known = Object.values(state.facts)
+    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter) && !repeatsHidden(plan, f.text))
+    .sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   return {
     chapter: state.chapter,
     chosen: state.chosen,
     offered: state.offered,
     ending: state.ending ? { tone: state.ending, line: plan.endings[state.ending] } : null,
     cast: plan.cast,
+    known: known.map((f) => ({ subject: f.subject, text: f.text })),
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
@@ -90,6 +104,7 @@ function legacy(ops: StoredOperation[]): Shape {
     offered,
     ending: kind ? { tone: LEGACY_TONE[kind], line: plan.endings[kind] } : null,
     cast: plan.cast,
+    known: [],
     target: plan.acts.length,
     printedFor: null,
     viewpoint: null,
@@ -150,8 +165,32 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
 
   // Only people the reader has met: those the prose on the page has named, by their surname or full name.
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
-  const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
-  const named = (name: string) => word(name).test(shown) || word(name.split(" ").at(-1)!).test(shown);
-  const people = Object.fromEntries(state.cast.filter((c) => named(c.name)).map((c) => [c.name, c.part]));
-  return { target: state.target, chapters, ending, people, failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
+  const people = Object.fromEntries(state.cast.filter((c) => namedIn(shown, c.name)).map((c) => [c.name, c.part]));
+  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state.cast.map((c) => c.name), people, state.known), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
+}
+
+/** The most lines a person's entry holds: the latest, which a status that changed has put last. */
+export const WHO_LINES = 8;
+const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "sir", "lady", "lord", "inspector", "captain", "mme", "st", "rev", "col"]);
+const tokens = (text: string): string[] => text.toLowerCase().match(/\p{L}+/gu) ?? [];
+
+/** The one person a fact's subject names: by full name, or by words of it ("Tench", "Mrs Tench"); none when it names no one or could be several. */
+function personOf(subject: string, names: string[]): string | null {
+  const exact = names.find((n) => n === subject);
+  if (exact) return exact;
+  const words = tokens(subject).filter((w) => !TITLES.has(w));
+  const hits = words.length ? names.filter((n) => words.every((w) => tokens(n).includes(w))) : [];
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** What the protagonist knows of each person met: only people already on the page, and only those with something to say. A subject is read against the whole cast, so one who is not met is never taken for one who is. */
+function knownOf(cast: string[], met: Record<string, string>, known: Shape["known"]): Record<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const f of known) {
+    const who = personOf(f.subject, cast);
+    if (!who || !Object.hasOwn(met, who)) continue;
+    const lines = by.get(who) ?? [];
+    if (!lines.includes(f.text)) by.set(who, [...lines, f.text]);
+  }
+  return Object.fromEntries([...by].map(([who, lines]) => [who, lines.slice(-WHO_LINES)]));
 }

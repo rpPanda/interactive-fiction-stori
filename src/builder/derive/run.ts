@@ -199,10 +199,9 @@ export async function derive(db: Db, options: DeriveOptions) {
   const agePassages = async (id: string, wide: boolean) => {
     if (state.entities[id].kind !== "character") return [];
     const own = await mentionsOf(id);
-    const part = (i: number) => paragraphs[i].division_id;
     // The parts this character leads: there an age may come before their name.
     const home = ledBy.get(id);
-    const nearest = (i: number) => own.filter((j) => part(j) === part(i)).sort((x, y) => Math.abs(x - i) - Math.abs(y - i))[0];
+    const nearest = (i: number) => own.filter((j) => columnAt(j) === columnAt(i)).sort((x, y) => Math.abs(x - i) - Math.abs(y - i))[0];
     const found = paragraphs
       .map((b, i) => ({ i, by: nearest(i) }))
       .filter(({ i, by }) => by !== undefined && STATES_AGE.test(paragraphs[i].text) && (Math.abs(by - i) <= AGE_REACH || (wide && !!home?.has(columnAt(i) ?? "") && nextLead(i) === id)))

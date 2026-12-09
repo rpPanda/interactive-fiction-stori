@@ -850,6 +850,9 @@ describe("operation log", () => {
     const [old, fresh] = [randomUUID(), randomUUID()];
     await appendOperations(db, worldId, [extracted(set(old, true, []))]);
     await expect(applyEdits(db, worldId, [set(fresh, true, [])], "builder:test")).rejects.toThrow(/needs a passage/);
+    // Swapping the older one for a new uncited confirmation, or slipping one in after a refused operation, is refused too.
+    await expect(applyEdits(db, worldId, [{ kind: "batch", label: "swap", bodies: [{ kind: "world.invariant.remove", invariantId: old }, set(fresh, true, [])] }], "builder:test")).rejects.toThrow(/needs a passage/);
+    await expect(applyEdits(db, worldId, [{ kind: "world.invariant.remove", invariantId: randomUUID() }, set(fresh, true, [])], "builder:test")).rejects.toThrow(/needs a passage/);
     await applyEdits(db, worldId, [set(fresh, true, ["the-lantern-keepers/1/p1"])], "builder:test");
     expect(replay(await loadOperations(db, worldId)).invariants[old].confirmed).toBe(true);
   });

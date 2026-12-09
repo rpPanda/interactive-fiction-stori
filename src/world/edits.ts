@@ -192,16 +192,19 @@ export async function checkCanon(trx: Db, worldId: string, before: WorldState, b
   const story = ["undo", "event.revise", "event.depend", "event.add"].some((k) => kinds.has(k));
   const invariants = ["undo", "world.invariant.set"].some((k) => kinds.has(k));
   if (!facts && !story && !invariants) return;
+  // What the append would leave: an operation the reducer refuses is left out, with its own reason, as the append does.
   let after = before;
-  try {
-    for (const body of bodies) after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
-  } catch (e) {
-    if (e instanceof OperationRejected) return; // the reducer refuses it on its own, with its own reason
-    throw e;
+  for (const body of bodies) {
+    try {
+      after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
+    } catch (e) {
+      if (!(e instanceof OperationRejected)) throw e;
+    }
   }
   // Every story must keep an invariant, so it must trace to the book: one is confirmed only with a passage that shows it.
-  const uncited = (s: WorldState) => Object.values(s.invariants).filter((i) => i.confirmed && !i.passages.length).length;
-  if (invariants && uncited(after) > uncited(before)) throw new OperationRejected("an invariant needs a passage from the book before it can be confirmed");
+  const uncited = (s: WorldState) => new Set(Object.entries(s.invariants).filter(([, i]) => i.confirmed && !i.passages.length).map(([id]) => id));
+  const was = uncited(before);
+  if (invariants && [...uncited(after)].some((id) => !was.has(id))) throw new OperationRejected("an invariant needs a passage from the book before it can be confirmed");
   if (facts) {
     const order = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
     if (oneValueOverlaps(after, order) > oneValueOverlaps(before, order)) {

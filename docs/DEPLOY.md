@@ -1,0 +1,69 @@
+# Deploying ifstori
+
+## What this is
+
+The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda99.workers.dev (Cloudflare account ruddhipanda99@gmail.com, **Workers Paid**, $5/month, already paid; the Free plan's 10 ms CPU limit can't run this app).
+Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
+Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=off`, `STORY_DAILY_USD=2`.
+
+## First-time setup
+
+1. `npx neonctl@latest login`, then create a Neon project (free tier, 0.5 GB). Put its **direct** (not pooled) connection string in `~/.config/ifstori/deploy.env` (chmod 600) as `CLOUD_DATABASE_URL`. That file also holds `SITE_PASSPHRASE` and `WORK_SECRET`; the scripts generate those two on first use.
+2. `npx wrangler login`, then `npm run cloud:setup`. It creates the R2 bucket, the queue and the Hyperdrive config, and writes the Hyperdrive id into `wrangler.jsonc`. Safe to re-run.
+3. `npm run cloud:copy -- --yes` migrates the cloud database, **replaces all its data** with the local database's (local Docker must be up), and prints a row-count table. `--allow-local` is only for a local target.
+4. `npm run cloud:plates` uploads the drawn pictures from `.data/plates` (set `PLATES_DIR` for another folder; `-- --dry-run` lists first).
+5. `export OPENAI_API_KEY=… ANTHROPIC_API_KEY=…`, then `npm run cloud:secrets` sets all four secrets. Values are never printed.
+
+## Deploy
+
+`npm run deploy` builds with OpenNext and uploads the Worker plus static assets. It doesn't touch the database, R2 or secrets.
+`npm run cf:preview` builds and runs the Worker locally on port 3461 (Hyperdrive points at the local Postgres on 54391).
+
+## Rolling back
+
+- `npx wrangler deployments list` shows recent versions; `npx wrangler rollback` returns to the previous one (or name a version id).
+- The database is **not** rolled back, and migrations are forward-only. A rollback to code older than the schema works only if the migration was additive.
+- There is no dedicated cloud migrate command. `cloud:copy` migrates the target but also wipes its data, so don't use it on a live database just to migrate. Run `DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate` instead (`scripts/migrate.ts` reads `DATABASE_URL`). This is read from the code and I haven't run it against the cloud database.
+
+## Secrets
+
+| Secret | Where it comes from | Rotate |
+| --- | --- | --- |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | your shell when you run `cloud:secrets` | `npx wrangler secret put NAME` |
+| `SITE_PASSPHRASE` | `deploy.env` | edit `deploy.env`, then `npx wrangler secret put SITE_PASSPHRASE`. Everyone is logged out, because the cookie is derived from it. |
+| `WORK_SECRET` | `deploy.env` | same; the queue consumer and `/internal/work` share it, so change it in one step |
+
+`CLOUD_DATABASE_URL` is not a Worker secret: it is stored in the Hyperdrive config. To change it, update that config (`npx wrangler hyperdrive update ifstori-db …`).
+
+## Costs
+
+- **Workers Paid, $5/month**: covers the Worker, Hyperdrive, Queues and R2 within their included allowances. Neon is on the free tier. The domain is paid separately at Namecheap.
+- **OpenAI**: reader stories are capped by `STORY_DAILY_USD=2` a day; book building is capped separately, and is off in production anyway.
+- **What could cost more**: R2 storage over 10 GB, Queues operations over the included amount, Worker requests/CPU over the plan's included usage, Neon over 0.5 GB or its free compute hours. Pictures are small, so R2 is unlikely to be the first.
+- The daily-spend counter sums `model_call` rows, which `cloud:copy` brings from local. Copying right after heavy local use leaves the cloud budget used up for up to 24 h.
+
+## The domain (not done yet)
+
+`ifstori.website` is registered at Namecheap.
+
+1. Cloudflare dashboard → Add a domain → `ifstori.website` → Free plan.
+2. Namecheap → Domain List → Manage → Nameservers → Custom DNS → enter the two nameservers Cloudflare shows: **TODO (lead): `________` and `________`**.
+3. Once Cloudflare shows the zone active, add the route and run `npm run deploy`.
+
+Intended `wrangler.jsonc` addition — **not yet applied**:
+
+```jsonc
+"routes": [{ "pattern": "ifstori.website", "custom_domain": true }],
+```
+
+**TODO (lead):** confirm the final routes block (e.g. whether `www.ifstori.website` also gets one).
+
+## What differs from local
+
+- `after()` becomes a queue: story writing is sent to `ifstori-work`, and a consumer runs it through `/internal/work` (checked by `WORK_SECRET`).
+- Plates are in R2, not `.data`. The `/_next/image` optimizer runs through the Worker.
+- The whole site sits behind the passphrase gate (`SITE_PASSPHRASE`, `/enter`).
+- `WORLD_EDITING=off`: the author pages (`/worlds/new`, `/worlds/reading`) return 404. There are no author tools or book builds in production.
+- Postgres is reached through Hyperdrive, and locks are transaction-level.
+- The first request after idle is slower.
+- Pages take 1–3 s because every page reads the database from a Worker placed in Singapore.

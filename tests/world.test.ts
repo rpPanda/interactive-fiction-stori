@@ -804,6 +804,18 @@ describe("operation log", () => {
     expect(replay(await loadOperations(db, worldId)).dependencies[second]).toEqual([first]);
   });
 
+  it("ranks two events in one paragraph by where their quotes start, as the projection does, whatever their IDs", async () => {
+    const someone = Object.values(replay(await loadOperations(db, worldId)).entities).find((e) => e.status === "active" && e.kind === "character")!.id;
+    // IDs whose order is the reverse of the quotes' order in the paragraph.
+    const [earlyWords, lateWords] = ["ffffffff-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+    const add = (eventId: string, quote: string) => ({ kind: "event.add" as const, eventId, at: "the-lantern-keepers/3", summary: quote, participants: [someone], placeId: null, told: "now" as const, after: null, placed: false, passages: ["the-lantern-keepers/3/p2"], quote });
+    await applyEdits(db, worldId, [add(lateWords, "went back up the steps"), add(earlyWords, "Harrow stood on the quay")], "builder:test");
+    await applyEdits(db, worldId, [{ kind: "event.depend", eventId: lateWords, on: [earlyWords] }], "builder:test");
+    const removed = await applyEdits(db, worldId, [{ kind: "event.remove", eventId: earlyWords }], "builder:test");
+    await applyEdits(db, worldId, [await undoBody(db, worldId, removed.applied[0].seq)], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).dependencies[lateWords]).toEqual([earlyWords]);
+  });
+
   it("refuses to update or delete an operation", async () => {
     await expect(sql`update operation set actor = 'x'`.execute(db)).rejects.toThrow(/append-only/);
     await expect(sql`delete from operation`.execute(db)).rejects.toThrow(/append-only/);

@@ -4,6 +4,7 @@ import type { Db } from "@/src/db";
 import { entityIdFor } from "./ids";
 import { appendInTransaction, loadOperations, type AppendResult } from "./log";
 import type { Operation, OperationBody, StateChange } from "./operations";
+import { quoteStart } from "@/src/builder/extract/check";
 import { mentionsFor, projectInTransaction } from "./projection";
 import { apply, dependenciesOutOfOrder, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
 import { loadColumns } from "@/src/viewer/map";
@@ -138,14 +139,15 @@ export async function applyEditsInTransaction(
 ): Promise<AppendResult> {
   // Everything is checked under the world lock, against the world as it is, before anything is written.
   await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-  const before = replay(await loadOperations(trx, worldId));
+  const ops = await loadOperations(trx, worldId);
+  const before = replay(ops);
   if (guard) {
     const stale = guard(before);
     if (stale) throw new OperationRejected(stale);
   }
   const outside = await outsideBooks(trx, worldId, bodies);
   if (outside) throw new OperationRejected(outside);
-  await checkCanon(trx, worldId, before, bodies);
+  await checkCanon(trx, worldId, before, bodies, ops);
   const result = await appendInTransaction(
     trx,
     worldId,
@@ -155,22 +157,24 @@ export async function applyEditsInTransaction(
   return result;
 }
 
-/** Every event of the given states, in the order the book tells them: by part, then by first paragraph, then by ID. */
-async function tellingOrder(trx: Db, worldId: string, states: WorldState[]): Promise<string[]> {
-  const events = new Map(states.flatMap((st) => Object.entries(st.events)));
+/**
+ * A state's events in the order the book tells them, ranked as the projection ranks them: part, first paragraph, where
+ * the quote starts in it, then the operation that made the event.
+ */
+async function tellingOrder(trx: Db, worldId: string, state: WorldState, firstSeq: Map<string, number>): Promise<string[]> {
   const part = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
-  const firsts = [...new Set([...events.values()].flatMap((e) => e.passages.slice(0, 1)))];
+  const firsts = [...new Set(Object.values(state.events).flatMap((e) => e.passages.slice(0, 1)))];
   const block = new Map(
-    firsts.length
-      ? (await trx.selectFrom("block").select(["address", "position"]).where("address", "in", firsts).execute()).map((b) => [b.address!, b.position])
-      : [],
+    firsts.length ? (await trx.selectFrom("block").select(["address", "position", "text"]).where("address", "in", firsts).execute()).map((b) => [b.address!, b]) : [],
   );
   const MAX = Number.MAX_SAFE_INTEGER;
-  const key = (id: string) => {
-    const e = events.get(id)!;
-    return [part.get(e.at) ?? MAX, e.passages[0] ? (block.get(e.passages[0]) ?? MAX) : MAX];
+  const key = (id: string): number[] => {
+    const e = state.events[id];
+    const b = e.passages[0] ? block.get(e.passages[0]) : undefined;
+    const start = b && e.quote ? quoteStart(e.quote, b.text) : -1;
+    return [part.get(e.at) ?? MAX, b?.position ?? MAX, start < 0 ? MAX : start, firstSeq.get(id) ?? MAX];
   };
-  return [...events.keys()].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1] || (a < b ? -1 : 1));
+  return Object.keys(state.events).sort((a, b) => key(a).reduce((d, x, i) => d || x - key(b)[i], 0) || (a < b ? -1 : 1));
 }
 
 /**
@@ -178,7 +182,7 @@ async function tellingOrder(trx: Db, worldId: string, states: WorldState[]): Pro
  * one-value link at once, and no event comes before an event it depends on in the story. Only new breaks are refused,
  * so an old one never blocks an unrelated edit.
  */
-export async function checkCanon(trx: Db, worldId: string, before: WorldState, bodies: OperationBody[]) {
+export async function checkCanon(trx: Db, worldId: string, before: WorldState, bodies: OperationBody[], ops: Operation[]) {
   const kinds = new Set<string>(bodies.flatMap((b) => (b.kind === "batch" ? b.bodies.map((x) => x.kind) : [b.kind])));
   const facts = ["undo", "entity.merge", "entity.persona", "entity.split", "fact.revise", "fact.state"].some((k) => kinds.has(k));
   const story = ["undo", "event.revise", "event.depend", "event.add"].some((k) => kinds.has(k));
@@ -199,8 +203,13 @@ export async function checkCanon(trx: Db, worldId: string, before: WorldState, b
   if (story) {
     // Telling order from the states themselves, the way the projection places events: part, then first paragraph. An
     // event the edit brings back is then where the book tells it, not wherever a stale projection left it.
-    const told = await tellingOrder(trx, worldId, [before, after]);
-    if (dependenciesOutOfOrder(after, told) > dependenciesOutOfOrder(before, told)) {
+    // The first operation that made each event, the projection's last tie-break; the edits' own come after the log's.
+    const firstSeq = new Map<string, number>();
+    [...ops.map((o) => o.body), ...bodies].forEach((b, i) => {
+      for (const part of b.kind === "batch" ? b.bodies : [b]) if (part.kind === "event.add" && !firstSeq.has(part.eventId)) firstSeq.set(part.eventId, i + 1);
+    });
+    const [toldBefore, toldAfter] = await Promise.all([tellingOrder(trx, worldId, before, firstSeq), tellingOrder(trx, worldId, after, firstSeq)]);
+    if (dependenciesOutOfOrder(after, toldAfter) > dependenciesOutOfOrder(before, toldBefore)) {
       throw new OperationRejected("that would put an event before an event it depends on in the story; change the placement or the dependency first");
     }
   }

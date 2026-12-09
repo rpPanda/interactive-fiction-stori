@@ -68,7 +68,8 @@ export async function getFlagged(db: Db, worldId: string, which: "flagged" | "re
       // An ending's own words: its quote, and the passage it adds to the fact it ends.
       const ending = op.kind === "fact.revise" ? (r.payload as unknown as FactProposal) : null;
       const all = "passages" in op ? op.passages : [];
-      const passages = ending ? [...all.filter((a) => !ending.before?.passages.includes(a)), ...all] : all;
+      // With the fact's passages full, the ending's may not be kept: then no link rather than the fact's own.
+      const passages = ending ? all.filter((a) => !ending.before?.passages.includes(a)) : all;
       const quote = ending ? ending.raw.quote : "quote" in op ? op.quote : "";
       const base = { id: r.id, stage: r.stage, what: WHAT[op.kind] ?? op.kind, quote, passage: passages[0] ?? null, reason: r.reason ?? "" };
       const weight = Math.min(...parties.slice(0, 2).map((p) => p!.mention_count));

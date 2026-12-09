@@ -37,8 +37,10 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
     let embeddings: number[][] | null = null;
     let tokens: number | undefined;
     let error: string | null = null;
+    let embedder: ReturnType<typeof embeddingModel> | undefined;
     try {
-      const result = await embedMany({ model: embeddingModel(), values, maxRetries: 0, abortSignal: signal });
+      embedder = embeddingModel();
+      const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal });
       embeddings = result.embeddings;
       tokens = result.usage.tokens;
     } catch (e) {
@@ -49,7 +51,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       unit,
       promptId: "story.embed",
       promptVersion: 1,
-      choice: { provider: "openai", model: EMBEDDING_MODEL, reasoningEffort: null, languageModel: null as never },
+      choice: { provider: embedder?.provider ?? "openai", model: EMBEDDING_MODEL, reasoningEffort: null, keyOwner: embedder?.keyOwner ?? null, languageModel: null as never },
       request: { system: "", prompt: `${values.length} texts` },
       rawOutput: null,
       parsed: undefined,

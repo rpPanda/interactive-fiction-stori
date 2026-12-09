@@ -5,6 +5,10 @@ import type { Db } from "@/src/db";
 import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, reserveFor } from "./budget";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
+import { redactSecrets } from "./redact";
+import { currentKeyScope } from "./scope";
+
+type ProviderOptions = Parameters<typeof generateText>[0]["providerOptions"];
 
 export interface PromptModule<I, O> {
   id: string;
@@ -94,7 +98,9 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
       latency_ms: r.latencyMs,
       attempt: r.attempt,
       fallback_used: r.fallbackUsed,
-      error: r.error,
+      error: r.error === null ? null : redactSecrets(r.error, currentKeyScope()?.apiKey),
+      key_owner: r.choice.keyOwner ?? null,
+      site: process.env.SPEND_SITE || null,
     })
     .execute();
   return { id, costUsd };
@@ -106,16 +112,30 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
  */
 export const tokenBound = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p, "utf8"), 0) + 200;
 
-/** OpenAI's reasoning models take max_completion_tokens (passed through provider options), not max_tokens. */
-function capped(choice: ModelChoice, cap: number | undefined) {
+/**
+ * Every call has its output cap sent the way its transport takes it. OpenAI's reasoning models take max_completion_tokens
+ * (passed through provider options) on chat completions, not max_tokens; the other transports take the native cap.
+ */
+export function capped(choice: ModelChoice, cap: number | undefined) {
   const providerOptions = providerOptionsFor(choice);
   if (cap === undefined) return { providerOptions };
-  if (choice.provider !== "openai") return { providerOptions, maxOutputTokens: cap };
+  if ((choice.transport ?? "openai-compatible") !== "openai-compatible" || choice.provider !== "openai") return { providerOptions, maxOutputTokens: cap };
   return { providerOptions: { ...providerOptions, openai: { ...(providerOptions?.openai ?? {}), max_completion_tokens: cap } } };
 }
 
-export function providerOptionsFor(choice: ModelChoice) {
-  return choice.reasoningEffort ? { [choice.provider]: { reasoningEffort: choice.reasoningEffort } } : undefined;
+const ANTHROPIC_EFFORT: Record<string, "low" | "medium" | "high" | "xhigh" | "max"> = { none: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" };
+
+/** The reasoning setting in the shape the choice's transport takes it. */
+export function providerOptionsFor(choice: ModelChoice): ProviderOptions | undefined {
+  if (!choice.reasoningEffort) return undefined;
+  switch (choice.transport ?? "openai-compatible") {
+    case "openai-responses":
+      return { openai: { reasoningEffort: choice.reasoningEffort } };
+    case "anthropic":
+      return { anthropic: { effort: ANTHROPIC_EFFORT[choice.reasoningEffort] ?? "high", thinking: { type: "adaptive" as const } } };
+    default:
+      return { [choice.provider]: { reasoningEffort: choice.reasoningEffort } };
+  }
 }
 
 /**
@@ -193,6 +213,7 @@ export async function callStructured<I, O>(
           rejected = APICallError.isInstance(e) && e.statusCode !== undefined;
         }
       }
+      if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
       // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
       const chargeUsd = !rejected && reserve !== null && (usage === undefined || costOf(choice.model, usage) === null) ? reserve : undefined;
 

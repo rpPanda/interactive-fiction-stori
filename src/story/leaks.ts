@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "./brief";
 import { allRoutes } from "./headless";
 import type { StoryPlan } from "./plan";
@@ -118,7 +118,7 @@ export const coverLeaks = (db: Db, plan: StoryPlan, unit: string) => check(db, p
 async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
   const culprit = plan.cast.find((c) => c.key === plan.secrets.culprit)?.name ?? plan.secrets.culprit;
   const result = await callStructured(
-    { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
+    { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
     leakPrompt,
     {
       secrets: { ...plan.secrets, culprit },

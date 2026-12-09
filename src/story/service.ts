@@ -442,20 +442,20 @@ export async function read(storyId: string): Promise<ReaderStory | null> {
 }
 
 /**
- * keyOwner is the choosing reader when they have a key of their own: the story's later chapters are then paid by it,
- * whoever paid for the earlier ones. Without one the story's owner stays.
+ * keyOwner is the choosing reader when they have a key of their own, else null. An accepted choice makes it the story's
+ * key owner, so the story's later chapters are paid by the chooser's key, or by the site (under the chooser's own limits)
+ * when they have none, and never by the key of whoever paid for the earlier ones. A rejected choice changes nothing.
  */
 export async function choose(storyId: string, action: string, keyOwner: string | null = null): Promise<ReaderStory | null> {
   const db = storyDb();
-  if (keyOwner) await db.updateTable("story").set({ key_owner: keyOwner }).where("id", "=", storyId).execute();
   const story = await storyWho(db, storyId);
-  const payer = await payerOf(db, { readerId: story.readerId, keyOwner: keyOwner ?? story.keyOwner });
+  const payer = await payerOf(db, { readerId: story.readerId, keyOwner });
   // A limit that stops the preparation part way finds the choice made: preparing again is all that is left to do.
   let chosen = false;
   await preparing(payer, (models) => {
     if (chosen) return prepare(db, storyId, { models });
     chosen = true;
-    return makeChoice(db, storyId, action, { models });
+    return makeChoice(db, storyId, action, { models, keyOwner });
   });
   return storyView(db, storyId);
 }

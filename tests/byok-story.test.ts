@@ -291,8 +291,17 @@ describe("a title asked for by a reader with a key", () => {
     await service.choose(theirs.storyId, action, READER);
     expect(await owner()).toEqual({ key_owner: READER, reader_id: "reader-2" });
     expect((await loadStory(db, theirs.storyId)).chapter).toBe(2);
-    await service.choose(theirs.storyId, "no-such-action", null).catch(() => undefined);
+    await service.choose(theirs.storyId, "no-such-action", "reader-3").catch(() => undefined);
     expect(await owner()).toEqual({ key_owner: READER, reader_id: "reader-2" });
+    expect((await loadStory(db, theirs.storyId)).chapter).toBe(2);
+
+    // A chooser with no key takes the story off the key of whoever began it: the site pays, never the earlier owner's key.
+    const ownedByKey = async () => (await db.selectFrom("story").select("key_owner").where("id", "=", mine.storyId).executeTakeFirstOrThrow()).key_owner;
+    expect(await ownedByKey()).toBe(READER);
+    await service.choose(mine.storyId, "no-such-action", null).catch(() => undefined);
+    expect(await ownedByKey()).toBe(READER);
+    await service.choose(mine.storyId, (await loadStory(db, mine.storyId)).offered[1][0].action, null);
+    expect(await ownedByKey()).toBeNull();
   });
 
   it("is planned on the site's key and budget once the key is deleted, and fails with a reason when a reader's limit is reached", async () => {

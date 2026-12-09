@@ -11,7 +11,7 @@ import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
-import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
+import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
@@ -137,7 +137,7 @@ describe("relationships", () => {
   it("will not undo a character's addition while an interaction names them", () => {
     const added = apply(base, { ...at(4), body: interact });
     const undoAdd = { kind: "undo" as const, seq: 1, changes: diffStates(replay([]), replay([{ ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } }])) };
-    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/interaction names it/);
+    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/names it; remove that first/);
   });
 
   it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {

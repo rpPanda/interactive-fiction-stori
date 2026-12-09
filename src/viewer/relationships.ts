@@ -1,7 +1,7 @@
 // Relationships as the viewer reads them: interactions in book order, and where each pair stands at any part. Server code only.
 import type { Db } from "@/src/db";
 import { sql } from "kysely";
-import { quoteStart } from "@/src/builder/relationships/check";
+import { quoteStart } from "@/src/builder/extract/check";
 import { AXES, type Axis, type Standing } from "@/src/world/operations";
 import { loadColumns, type Column, type MapRow } from "./map";
 

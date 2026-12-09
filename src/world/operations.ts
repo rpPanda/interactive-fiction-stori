@@ -25,6 +25,33 @@ export const STANDINGS = {
 } as const satisfies Record<Axis, readonly string[]>;
 export const QUOTE_MAX = 300;
 
+/** A link type: what it joins and whether it holds one value at a time or many. */
+export interface LinkTypeDef {
+  label: string;
+  from: readonly (typeof ENTITY_KINDS)[number][];
+  to: readonly (typeof ENTITY_KINDS)[number][];
+  holds: "one" | "many";
+}
+
+/** The link types every world starts with. A world declares its own with vocab.declare. */
+export const CORE_LINKS: Record<string, LinkTypeDef> = {
+  located_at: { label: "is at", from: ["character", "item"], to: ["place"], holds: "one" },
+  lives_at: { label: "lives at", from: ["character"], to: ["place"], holds: "one" },
+  owns: { label: "owns", from: ["character"], to: ["item", "place"], holds: "many" },
+  parent_of: { label: "is a parent of", from: ["character"], to: ["character"], holds: "many" },
+  sibling_of: { label: "is a sibling of", from: ["character"], to: ["character"], holds: "many" },
+  married_to: { label: "is married to", from: ["character"], to: ["character"], holds: "one" },
+  engaged_to: { label: "is engaged to", from: ["character"], to: ["character"], holds: "one" },
+  member_of: { label: "is a member of", from: ["character"], to: ["faction"], holds: "many" },
+  employed_by: { label: "works for", from: ["character"], to: ["faction", "character"], holds: "many" },
+  knows: { label: "knows", from: ["character"], to: ["character"], holds: "many" },
+  part_of: { label: "is part of", from: ["place"], to: ["place"], holds: "one" },
+  connected_to: { label: "connects to", from: ["place"], to: ["place"], holds: "many" },
+};
+export const LINK_NAME = /^[a-z][a-z_]{1,39}$/;
+export const KNOWLEDGE_ACTS = ["learns", "reveals", "conceals"] as const;
+export const PARTICIPANTS_MAX = 8;
+
 const name = z
   .string()
   .trim()
@@ -74,6 +101,64 @@ export const InteractionSnapshot = z.object({
 });
 export type InteractionSnapshot = z.infer<typeof InteractionSnapshot>;
 
+const part = z.string().regex(/^[^/\s]+\/[\d.]+$/);
+const summary = z.string().trim().min(1).max(DESCRIPTION_MAX);
+const quote = z.string().trim().max(QUOTE_MAX);
+const kinds = z.array(z.enum(ENTITY_KINDS)).min(1);
+
+export const LinkType = z.object({ name: z.string().regex(LINK_NAME), label: z.string().trim().min(1).max(60), from: kinds, to: kinds, holds: z.enum(["one", "many"]) });
+export type LinkType = z.infer<typeof LinkType>;
+
+/**
+ * A link between two entities that the book states or implies. `says` is null for the narrator; a character's name there
+ * makes it that character's claim, which is never taken as true. `at` is the part where it is first stated; `until`
+ * the part where it stops holding.
+ */
+export const FactSnapshot = z.object({
+  subjectId: id,
+  link: z.string().regex(LINK_NAME),
+  objectId: id,
+  at: part,
+  until: part.nullable(),
+  says: id.nullable(),
+  certainty: z.enum(["stated", "implied"]),
+  status: z.enum(["accepted", "disputed"]),
+  note: z.string().trim().max(DESCRIPTION_MAX),
+  passages,
+  quote,
+});
+export type FactSnapshot = z.infer<typeof FactSnapshot>;
+
+/** Something that happens. `told` is "recalled" when the book tells it after the fact; `after` places it after another event. */
+export const EventSnapshot = z.object({
+  at: part,
+  summary,
+  participants: z.array(id).max(PARTICIPANTS_MAX),
+  placeId: id.nullable(),
+  told: z.enum(["now", "recalled"]),
+  after: id.nullable(),
+  passages,
+  quote,
+});
+export type EventSnapshot = z.infer<typeof EventSnapshot>;
+
+/** Someone learns, reveals or conceals something. `otherId` is whom they reveal it to or conceal it from. */
+export const KnowledgeSnapshot = z.object({
+  whoId: id,
+  act: z.enum(KNOWLEDGE_ACTS),
+  what: summary,
+  otherId: id.nullable(),
+  at: part,
+  passages,
+  quote,
+  certainty: z.enum(["stated", "implied"]),
+});
+export type KnowledgeSnapshot = z.infer<typeof KnowledgeSnapshot>;
+
+/** How the world works: a hard rule code could enforce, or lore a writer follows. */
+export const RuleSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), binding: z.enum(["hard", "lore"]), passages });
+export type RuleSnapshot = z.infer<typeof RuleSnapshot>;
+
 /** One piece of world state as it was before and after an operation; null where it did not exist. */
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
@@ -81,6 +166,11 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("voice"), key: z.enum(VOICE_ASPECTS), before: Passaged.nullable(), after: Passaged.nullable() }),
   z.object({ part: z.literal("device"), key: id, before: DeviceSnapshot.nullable(), after: DeviceSnapshot.nullable() }),
   z.object({ part: z.literal("interaction"), key: id, before: InteractionSnapshot.nullable(), after: InteractionSnapshot.nullable() }),
+  z.object({ part: z.literal("fact"), key: id, before: FactSnapshot.nullable(), after: FactSnapshot.nullable() }),
+  z.object({ part: z.literal("event"), key: id, before: EventSnapshot.nullable(), after: EventSnapshot.nullable() }),
+  z.object({ part: z.literal("knowledge"), key: id, before: KnowledgeSnapshot.nullable(), after: KnowledgeSnapshot.nullable() }),
+  z.object({ part: z.literal("rule"), key: id, before: RuleSnapshot.nullable(), after: RuleSnapshot.nullable() }),
+  z.object({ part: z.literal("link"), key: z.string().regex(LINK_NAME), before: LinkType.omit({ name: true }).nullable(), after: LinkType.omit({ name: true }).nullable() }),
 ]);
 
 export type StateChange = z.infer<typeof StateChange>;
@@ -120,6 +210,20 @@ export const OperationBody = z.discriminatedUnion("kind", [
   /** Replaces an interaction whole: who, which way, where, what it shows. */
   z.object({ kind: z.literal("relationship.revise"), interactionId: id, ...InteractionSnapshot.shape }),
   z.object({ kind: z.literal("relationship.remove"), interactionId: id }),
+  /** Adds link types to the world's vocabulary. A name already declared is refused. */
+  z.object({ kind: z.literal("vocab.declare"), links: z.array(LinkType).min(1) }),
+  z.object({ kind: z.literal("fact.state"), factId: id, ...FactSnapshot.shape }),
+  /** Replaces a fact whole: also how it is retired (until) or disputed (status). */
+  z.object({ kind: z.literal("fact.revise"), factId: id, ...FactSnapshot.shape }),
+  z.object({ kind: z.literal("fact.remove"), factId: id }),
+  z.object({ kind: z.literal("event.add"), eventId: id, ...EventSnapshot.shape }),
+  z.object({ kind: z.literal("event.revise"), eventId: id, ...EventSnapshot.shape }),
+  z.object({ kind: z.literal("event.remove"), eventId: id }),
+  z.object({ kind: z.literal("knowledge.record"), knowledgeId: id, ...KnowledgeSnapshot.shape }),
+  z.object({ kind: z.literal("knowledge.revise"), knowledgeId: id, ...KnowledgeSnapshot.shape }),
+  z.object({ kind: z.literal("knowledge.remove"), knowledgeId: id }),
+  z.object({ kind: z.literal("world.rule.set"), ruleId: id, ...RuleSnapshot.shape }),
+  z.object({ kind: z.literal("world.rule.remove"), ruleId: id }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),

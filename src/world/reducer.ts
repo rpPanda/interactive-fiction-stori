@@ -2,7 +2,19 @@
 
 import { createHash } from "node:crypto";
 import { scanText } from "@/src/safety/scan";
-import { AXES, OperationBody, type InteractionSnapshot, type Operation, type StateChange } from "./operations";
+import {
+  AXES,
+  CORE_LINKS,
+  OperationBody,
+  type EventSnapshot,
+  type FactSnapshot,
+  type InteractionSnapshot,
+  type KnowledgeSnapshot,
+  type LinkTypeDef,
+  type Operation,
+  type RuleSnapshot,
+  type StateChange,
+} from "./operations";
 
 export interface EntityState {
   id: string;
@@ -32,6 +44,12 @@ export interface WorldState {
   voice: Record<string, Passaged>;
   devices: Record<string, Device>;
   interactions: Record<string, Interaction>;
+  /** Link types this world declared, beyond the core ones every world has. */
+  links: Record<string, LinkTypeDef>;
+  facts: Record<string, FactSnapshot>;
+  events: Record<string, EventSnapshot>;
+  knowledge: Record<string, KnowledgeSnapshot>;
+  rules: Record<string, RuleSnapshot>;
   versions: { label: string; seq: number }[];
 }
 
@@ -39,7 +57,23 @@ export type Interaction = InteractionSnapshot;
 
 export class OperationRejected extends Error {}
 
-export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, profile: {}, voice: {}, devices: {}, interactions: {}, versions: [] });
+export const emptyWorld = (): WorldState => ({
+  seq: 0,
+  entities: {},
+  profile: {},
+  voice: {},
+  devices: {},
+  interactions: {},
+  links: {},
+  facts: {},
+  events: {},
+  knowledge: {},
+  rules: {},
+  versions: [],
+});
+
+/** A link type by name: the core ones, then the world's own. */
+export const linkType = (state: WorldState, name: string): LinkTypeDef | undefined => CORE_LINKS[name] ?? state.links[name];
 
 const sortedUnique = (values: string[]) => [...new Set(values)].sort();
 
@@ -204,6 +238,47 @@ export function apply(state: WorldState, op: Operation): WorldState {
       delete interactions[body.interactionId];
       return next({ interactions });
     }
+    case "vocab.declare": {
+      const links = { ...state.links };
+      for (const { name, ...def } of body.links) {
+        if (linkType(state, name) || links[name]) throw new OperationRejected(`link ${name} is already declared`);
+        checkText(def.label);
+        links[name] = { ...def, from: [...new Set(def.from)].sort(), to: [...new Set(def.to)].sort() };
+      }
+      return next({ links });
+    }
+    case "fact.state":
+    case "fact.revise": {
+      const { kind, factId, ...snapshot } = body;
+      return next({ facts: putRecord(state.facts, factId, fact(state, snapshot), kind === "fact.revise", "fact") });
+    }
+    case "fact.remove":
+      return next({ facts: dropRecord(state.facts, body.factId, "fact") });
+    case "event.add":
+    case "event.revise": {
+      const { kind, eventId, ...snapshot } = body;
+      return next({ events: putRecord(state.events, eventId, event(state, eventId, snapshot), kind === "event.revise", "event") });
+    }
+    case "event.remove": {
+      if (Object.values(state.events).some((e) => e.after === body.eventId)) throw new OperationRejected("another event is placed after it; move that first");
+      return next({ events: dropRecord(state.events, body.eventId, "event") });
+    }
+    case "knowledge.record":
+    case "knowledge.revise": {
+      const { kind, knowledgeId, ...snapshot } = body;
+      return next({ knowledge: putRecord(state.knowledge, knowledgeId, knowing(state, snapshot), kind === "knowledge.revise", "knowledge") });
+    }
+    case "knowledge.remove":
+      return next({ knowledge: dropRecord(state.knowledge, body.knowledgeId, "knowledge") });
+    case "world.rule.set": {
+      const { kind: _kind, ruleId, ...rule } = body;
+      checkText(rule.text);
+      const line = { ...rule, passages: [...new Set(rule.passages)] };
+      if (state.rules[ruleId] && same(state.rules[ruleId], line)) throw new OperationRejected("nothing changed");
+      return next({ rules: { ...state.rules, [ruleId]: line } });
+    }
+    case "world.rule.remove":
+      return next({ rules: dropRecord(state.rules, body.ruleId, "rule") });
     case "undo":
       return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":
@@ -254,13 +329,88 @@ function interaction(state: WorldState, body: InteractionSnapshot): Interaction 
   };
 }
 
+/** A record added (`revise` false: refused if it exists) or replaced whole (`revise` true: refused if missing or unchanged). */
+function putRecord<T>(records: Record<string, T>, id: string, value: T, revise: boolean, what: string): Record<string, T> {
+  if (!revise && records[id]) throw new OperationRejected(`${what} ${id} exists`);
+  if (revise && !records[id]) throw new OperationRejected(`unknown ${what} ${id}`);
+  if (revise && same(records[id], value)) throw new OperationRejected("nothing changed");
+  return { ...records, [id]: value };
+}
+
+function dropRecord<T>(records: Record<string, T>, id: string, what: string): Record<string, T> {
+  if (!records[id]) throw new OperationRejected(`unknown ${what} ${id}`);
+  const out = { ...records };
+  delete out[id];
+  return out;
+}
+
+/** An entity a record names, as the active entity it stands for now. */
+function party(state: WorldState, id: string, kinds?: readonly string[]) {
+  const resolved = resolveEntity(state, id);
+  if (!resolved) throw new OperationRejected(`entity ${id} is not an active entity`);
+  const entity = state.entities[resolved];
+  if (kinds && !kinds.includes(entity.kind)) throw new OperationRejected(`${entity.name} is a ${entity.kind}, not a ${kinds.join(" or ")}`);
+  return entity;
+}
+
+function inPart(at: string, passages: string[]) {
+  const outside = passages.filter((p) => !p.startsWith(`${at}/`) && !p.startsWith(`${at}.`));
+  if (outside.length) throw new OperationRejected(`passages outside ${at}: ${outside.join(", ")}`);
+  return [...new Set(passages)];
+}
+
+/** A fact whose link is declared and fits what it joins: a place cannot be married. */
+function fact(state: WorldState, f: FactSnapshot): FactSnapshot {
+  const type = linkType(state, f.link);
+  if (!type) throw new OperationRejected(`link ${f.link} is not declared`);
+  const subject = party(state, f.subjectId, type.from);
+  const object = party(state, f.objectId, type.to);
+  if (subject.id === object.id) throw new OperationRejected("a fact needs two different entities");
+  if (f.says) party(state, f.says, ["character"]);
+  if (f.until === f.at) throw new OperationRejected("a fact cannot stop holding where it starts");
+  checkText(f.note, f.quote);
+  return { ...f, passages: inPart(f.at, f.passages) };
+}
+
+function event(state: WorldState, id: string, e: EventSnapshot): EventSnapshot {
+  const participants = [...new Set(e.participants)];
+  participants.forEach((p) => party(state, p));
+  if (e.placeId) party(state, e.placeId, ["place"]);
+  if (e.after) {
+    if (e.after === id) throw new OperationRejected("an event cannot follow itself");
+    if (!state.events[e.after]) throw new OperationRejected(`unknown event ${e.after}`);
+    // Placing it after another must not make a loop.
+    for (let cursor: string | null = e.after, hops = 0; cursor; cursor = state.events[cursor]?.after ?? null, hops++) {
+      if (cursor === id || hops > 10_000) throw new OperationRejected("that order makes a loop");
+    }
+  }
+  checkText(e.summary, e.quote);
+  return { ...e, participants, passages: inPart(e.at, e.passages) };
+}
+
+function knowing(state: WorldState, k: KnowledgeSnapshot): KnowledgeSnapshot {
+  party(state, k.whoId, ["character"]);
+  if (k.otherId) {
+    if (resolveEntity(state, k.otherId) === resolveEntity(state, k.whoId)) throw new OperationRejected("someone reveals or conceals to another");
+    party(state, k.otherId, ["character"]);
+  }
+  checkText(k.what, k.quote);
+  return { ...k, passages: inPart(k.at, k.passages) };
+}
+
 type Part = StateChange["part"];
-const PARTS: Record<Part, "entities" | "profile" | "voice" | "devices" | "interactions"> = {
+type RecordName = "entities" | "profile" | "voice" | "devices" | "interactions" | "links" | "facts" | "events" | "knowledge" | "rules";
+const PARTS: Record<Part, RecordName> = {
   entity: "entities",
   profile: "profile",
   voice: "voice",
   device: "devices",
   interaction: "interactions",
+  link: "links",
+  fact: "facts",
+  event: "events",
+  knowledge: "knowledge",
+  rule: "rules",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
@@ -286,9 +436,18 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
       throw new OperationRejected(`entity ${e.id} is merged into it; undo that merge first`);
     }
   }
-  for (const i of Object.values(out.interactions ?? state.interactions)) {
-    if (!entities[i.fromId] || !entities[i.towardId]) throw new OperationRejected("an interaction names it; remove that first");
-  }
+  // Nothing may be left naming an entity, event or link type that the undo takes away.
+  const named = [
+    ...Object.values(out.interactions ?? state.interactions).flatMap((i) => [i.fromId, i.towardId]),
+    ...Object.values(out.facts ?? state.facts).flatMap((f) => [f.subjectId, f.objectId, ...(f.says ? [f.says] : [])]),
+    ...Object.values(out.events ?? state.events).flatMap((e) => [...e.participants, ...(e.placeId ? [e.placeId] : [])]),
+    ...Object.values(out.knowledge ?? state.knowledge).flatMap((k) => [k.whoId, ...(k.otherId ? [k.otherId] : [])]),
+  ];
+  if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
+  const events = out.events ?? state.events;
+  if (Object.values(events).some((e) => e.after && !events[e.after])) throw new OperationRejected("another event is placed after it; move that first");
+  const links = out.links ?? state.links;
+  if (Object.values(out.facts ?? state.facts).some((f) => !CORE_LINKS[f.link] && !links[f.link])) throw new OperationRejected("a fact uses that link; remove it first");
   return out;
 }
 

@@ -1,5 +1,5 @@
 // Operations in words, for History, Proposals and the line an edit leaves behind.
-import type { Axis, OperationBody, Standing, STANDINGS } from "./operations";
+import { CORE_LINKS, type Axis, type OperationBody, type Standing, type STANDINGS } from "./operations";
 import type { PROFILE_FIELDS, VOICE_ASPECTS } from "./operations";
 
 export const AXIS_LABEL: Record<Axis, string> = { trust: "Trust", affection: "Affection", respect: "Respect", fear: "Fear" };
@@ -28,6 +28,9 @@ export const STANDING_LABEL: Record<Word, string> = {
   afraid: "is afraid of",
   terrified: "is terrified of",
 };
+
+/** A link's words, core or declared by the world: "lives at". */
+export const linkLabel = (link: string, declared: Record<string, { label: string }> = {}) => CORE_LINKS[link]?.label ?? declared[link]?.label ?? link.replace(/_/g, " ");
 
 export const standingWords = (standings: Standing[]) => standings.map((s) => STANDING_LABEL[s.word]).join(", ");
 
@@ -97,6 +100,29 @@ export function describeOperation(
       return `Revised ${name(body.fromId)} \u2192 ${name(body.towardId)}: ${standingWords(body.standings)}`;
     case "relationship.remove":
       return `Removed an interaction${interactions[body.interactionId] ? ` (${interactions[body.interactionId]})` : ""}`;
+    case "vocab.declare":
+      return `Declared ${body.links.length === 1 ? "the link" : "the links"} ${body.links.map((l) => quote(l.label)).join(", ")}`;
+    case "fact.state":
+      return `Stated ${name(body.subjectId)} ${linkLabel(body.link)} ${name(body.objectId)}`;
+    case "fact.revise":
+      return `Revised ${name(body.subjectId)} ${linkLabel(body.link)} ${name(body.objectId)}${body.status === "disputed" ? " (disputed)" : body.until ? " (ended)" : ""}`;
+    case "fact.remove":
+      return "Removed a fact";
+    case "event.add":
+      return `Added the event ${opening(body.summary)}`;
+    case "event.revise":
+      return `Revised the event ${opening(body.summary)}`;
+    case "event.remove":
+      return "Removed an event";
+    case "knowledge.record":
+    case "knowledge.revise":
+      return `${body.kind === "knowledge.record" ? "Recorded" : "Revised"}: ${name(body.whoId)} ${body.act} ${opening(body.what, 50)}`;
+    case "knowledge.remove":
+      return "Removed a piece of knowledge";
+    case "world.rule.set":
+      return `Set the rule ${opening(body.text)}`;
+    case "world.rule.remove":
+      return "Removed a rule";
     case "undo":
       return `Undid operation ${body.seq}`;
     case "version.publish":

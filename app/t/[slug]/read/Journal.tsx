@@ -80,6 +80,7 @@ export function Journal({
     const onCloseEvent = () => {
       if (!switching.current) return onClose();
       switching.current = false;
+      if (!open) return; // closed meanwhile: stays closed
       present(dialog);
       dialog.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     };
@@ -89,7 +90,7 @@ export function Journal({
       dialog.removeEventListener("close", onCloseEvent);
       dialog.removeEventListener("keydown", onEscape);
     };
-  }, [onClose]);
+  }, [onClose, open]);
 
   const number = chapter?.number ?? 1;
   const target = view?.target ?? 3;

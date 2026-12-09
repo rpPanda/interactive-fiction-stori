@@ -317,7 +317,9 @@ function Book({
     Boolean(current) && !showAll && !waiting && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
-  const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed;
+  // The choices are offered only once the engine has made the offer: a written chapter can wait for it.
+  const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed && current.choices.length > 0;
+  const offerPending = current !== null && !current.last && !current.chosen && !closed && !choosing;
   const question = isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name);
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
@@ -372,6 +374,8 @@ function Book({
   const storedMade = stored.made.join(">");
   // A poll that brings the story already held leaves the page alone.
   const heldLive = useRef("");
+  // Each read is numbered when asked; one that comes back after a later one was applied is stale.
+  const reads = useRef({ asked: 0, applied: 0 });
   const holdLive = useCallback((id: string, next: ReaderStory) => {
     const json = JSON.stringify({ id, next });
     if (json === heldLive.current) return;
@@ -383,8 +387,10 @@ function Book({
     let stop = false;
     const tick = async () => {
       if (document.hidden) return;
+      const turn = ++reads.current.asked;
       const next = await readLiveStory(storyId).catch(() => null);
-      if (stop || !next) return;
+      if (stop || !next || turn < reads.current.applied) return;
+      reads.current.applied = turn;
       // Only a story has chapters; the other answer says its world is closed.
       if (!("chapters" in next)) return setClosedStory(storyId);
       setClosedStory(null);
@@ -521,20 +527,23 @@ function Book({
   }, [newest, newestLast, reduced]);
 
   // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
-  // whatever took its place instead of falling back to the page. The choices, once the reader
-  // has been turning pages, take focus (at their legend) whenever it is on the page itself.
+  // whatever took its place instead of falling back to the page. The choices take focus (at
+  // their legend) when the offer appears while the reader is here, whether paging or reading
+  // whole chapters, and focus is on the page itself; not when the page opens on them.
   const wasChoosing = useRef(false);
+  const sawNoOffer = useRef(false);
   useEffect(() => {
-    const arrivedAtChoices = choosing && !wasChoosing.current;
+    const arrivedAtChoices = choosing && !wasChoosing.current && sawNoOffer.current;
     wasChoosing.current = choosing;
-    if (!followFocusRef.current && !(arrivedAtChoices && live)) return;
+    if (offerPending) sawNoOffer.current = true;
+    if (!followFocusRef.current && !arrivedAtChoices) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const next = finished ? boundRef.current : followRef.current;
     if (!next?.isConnected) return;
     const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next;
     target?.focus({ preventScroll: true });
-  }, [shown, blank, choosing, finished, canContinue, live]);
+  }, [shown, blank, choosing, offerPending, finished, canContinue]);
 
   // A returning reader lands at the kept place.
   useEffect(() => {
@@ -582,6 +591,7 @@ function Book({
     const now = readEdition(ek);
     if (now?.storyId !== storyId) return;
     setLiveNote(null);
+    reads.current.applied = ++reads.current.asked;
     holdLive(storyId, result.story);
     const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
     if (made.length <= readProgress(now).made.length) return;

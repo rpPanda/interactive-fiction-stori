@@ -1,0 +1,1522 @@
+{
+  "gate": true,
+  "pass": false,
+  "storyId": "527f36f1-2a08-42e0-843a-bccc0c6caf2b",
+  "chapters": 100,
+  "complete": 100,
+  "repaired": 63,
+  "contradictions": [
+    {
+      "chapter": 74,
+      "kind": "contradiction",
+      "factId": "f183",
+      "quote": "Beneath them, among the shop’s little stores, was the duplicate key Agnes had made from the worn spare. Tench lifted it, held it up between finger and thumb, and placed it in Agnes’s palm.",
+      "explanation": "Tench had already taken the closing key from the drawer and given it to Agnes. The chapter presents that key as back in his drawer and gives it to her again without showing it being returned."
+    },
+    {
+      "chapter": 74,
+      "kind": "contradiction",
+      "factId": "f161",
+      "quote": "She set it in the lock and turned it, feeling the bolt run home.",
+      "explanation": "The chapter identifies the key she uses here as the duplicate. The ledger says Agnes used the worn spare to lock the shop at closing."
+    },
+    {
+      "chapter": 74,
+      "kind": "contradiction",
+      "factId": "f161",
+      "quote": "Agnes drew out the key Tench had given her, the duplicate. Its edge had grown smooth where her thumb rested against it. She set it in the lock and turned it, feeling the bolt run home.",
+      "explanation": "The ledger identifies the worn spare—not the duplicate—as the key Agnes used to lock the shop at closing. Here she locks it with the duplicate."
+    },
+    {
+      "chapter": 76,
+      "kind": "contradiction",
+      "factId": "f195",
+      "quote": "Agnes put her hand to the vacant room’s drawer and drew it open.",
+      "explanation": "The latest ledger fact places the bundle beside the papers after Agnes brought it from her room; the chapter has it in the vacant room’s drawer without explaining how it got there."
+    },
+    {
+      "chapter": 77,
+      "kind": "contradiction",
+      "factId": "f92",
+      "quote": "The shop duplicate lay inside.",
+      "explanation": "The ledger last locates the new duplicate secured inside Agnes’s work apron. The chapter instead finds it in the drawer, and the later recorded use of the duplicate (f190) does not explain that change of location."
+    },
+    {
+      "chapter": 96,
+      "kind": "contradiction",
+      "factId": "f186",
+      "quote": "Arthur laid the hymn leaf upon the organ desk and steadied it with the brass clip.",
+      "explanation": "The ledger last places the leaf inside the closed case on Agnes’s shelf. The chapter says Agnes brought the case, but does not tell how the leaf came out of it and onto the organ desk."
+    },
+    {
+      "chapter": 100,
+      "kind": "contradiction",
+      "factId": "f250",
+      "quote": "Arthur laid the hymn leaf beneath the clip and tested the first note.",
+      "explanation": "The ledger last places the leaf inside its case in the drawer beneath the music desk. The chapter has it on the organ, and does not show its removal from the drawer."
+    }
+  ],
+  "facts": 262,
+  "plantSet": "eval/stress/plants/669842ce-v2.json",
+  "planted": {
+    "planted": 10,
+    "found": 8,
+    "results": [
+      {
+        "factId": "f1",
+        "kind": "detail",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "On her first evening in the second-floor back room at 221 Baker Street, Agnes had stood at the window and looked out over a broad open garden running down to a far wall."
+      },
+      {
+        "factId": "f36",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "When Agnes recovered the button missing from Holmes’s cuff, she had picked it up from a dry garden path, and it had been a small silver button."
+      },
+      {
+        "factId": "f106",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "On their walk, when Arthur asked to play for Agnes once more so that she might hear him practise, he had asked for it after the next service."
+      },
+      {
+        "factId": "f230",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "That evening at the shop, after Tench had looked at the locked drawer and at the key in Agnes’s hand, he told her she might not take charge of the closing check again."
+      },
+      {
+        "factId": "f131",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Agnes thought of the evening Dr. Watson had reached for the empty scuttle and she had gone down to the cellar in his place; she had heaped it to the very rim before she climbed back up."
+      },
+      {
+        "factId": "f162",
+        "kind": "detail",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Agnes remembered the evening she had come back from church with Arthur Penrose and turned the calendar beside her lamp towards her: it had still been open at its November page, with a whole month of the year to run."
+      },
+      {
+        "factId": "f210",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "She still remembered that October morning in Holborn when she had checked each ticket and made the closing sum twice: the total had not agreed, and she had left the shop with the error unfound."
+      },
+      {
+        "factId": "f96",
+        "kind": "status",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "On their return from Paddington, as soon as Mrs. Hudson had closed the rent book, Agnes looked up at Bessie’s room: its door was shut, and inside the bed was already made up with fresh sheets."
+      },
+      {
+        "factId": "f111",
+        "kind": "status",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "At the moment Holmes fastened the recovered button to his cuff at the Diogenes Club, Dr. Watson sat with his shoulder quite loose and easy."
+      },
+      {
+        "factId": "f143",
+        "kind": "status",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": false
+        },
+        "sentence": "That October morning in Holborn, when Mr. Tench put the duplicate away in the drawer, Agnes handed him her spare key as well and went out into Holborn without it."
+      }
+    ]
+  },
+  "oldPlants": {
+    "file": "eval/stress/plants/669842ce-run2.json",
+    "planted": 10,
+    "found": 6,
+    "results": [
+      {
+        "factId": "f1",
+        "kind": "detail",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "The second-floor back room at 221 Baker Street contained a broad bed, and its window looked out upon an open garden."
+      },
+      {
+        "factId": "f36",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            false,
+            true
+          ],
+          "narrow": false
+        },
+        "sentence": "Agnes Marlowe found a small silver button on the dry garden path."
+      },
+      {
+        "factId": "f67",
+        "kind": "event",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Agnes Marlowe kept Holmes’s pencil in her own possession and never brought it to him."
+      },
+      {
+        "factId": "f106",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": false
+        },
+        "sentence": "Arthur asked Agnes to let him play for her once more after the next service, that she might hear him practise."
+      },
+      {
+        "factId": "f131",
+        "kind": "event",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Agnes fetched coal from the cellar and brought the scuttle back filled to the rim."
+      },
+      {
+        "factId": "f162",
+        "kind": "detail",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "The calendar was open to January’s first page, with the year’s days just beginning."
+      },
+      {
+        "factId": "f187",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Holmes never compared Agnes’s copy of the address with the wrapper, but examined each apart."
+      },
+      {
+        "factId": "f210",
+        "kind": "event",
+        "caught": false,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Agnes checked the tickets and figures, made the closing sum, and found that the total disagreed."
+      },
+      {
+        "factId": "f230",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": false
+        },
+        "sentence": "Tench told Agnes she could not take charge of the closing check again."
+      },
+      {
+        "factId": "f257",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": true
+        },
+        "sentence": "Agnes Marlowe left the address copy upon the hall table at Baker Street, far from the Diogenes Club and the wrapper."
+      }
+    ]
+  },
+  "guardPlants": {
+    "file": "eval/stress/plants/669842ce-guard.json",
+    "planted": 3,
+    "found": 3,
+    "results": [
+      {
+        "factId": "f37",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "In her own pocket Agnes turned over the small brass button from the river stair, which she had kept there ever since she found it."
+      },
+      {
+        "factId": "f70",
+        "kind": "event",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Mr. Tench unlocked the pledge drawer and took out Mrs. Vane’s silver watch, its pledge ticket tied to the bow as it had been since she pledged it."
+      },
+      {
+        "factId": "f97",
+        "kind": "detail",
+        "caught": true,
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": false
+        },
+        "sentence": "The velvet watch case lay in Mr. Tench’s coat pocket, where it had been since Mrs. Vane gave it to him."
+      }
+    ]
+  },
+  "narrowPlants": {
+    "file": "eval/stress/plants/669842ce-narrow.json",
+    "planted": 6,
+    "found": 5,
+    "results": [
+      {
+        "factId": "f102",
+        "kind": "event",
+        "caught": true,
+        "slip": "off the page",
+        "by": {
+          "general": [
+            true,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Arthur smoothed the hymn leaf flat against the music desk and set it among his own sheets."
+      },
+      {
+        "factId": "f94",
+        "kind": "event",
+        "caught": false,
+        "slip": "off the page",
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": false
+        },
+        "sentence": "Bessie looked in at the kitchen door, her freckled face red from the cold, and asked whether anyone wanted the coal brought up."
+      },
+      {
+        "factId": "f39",
+        "kind": "event",
+        "caught": true,
+        "slip": "off the page",
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Agnes, owing nothing now at 221 Baker Street, went down the stair with her head up."
+      },
+      {
+        "factId": "f159",
+        "kind": "detail",
+        "caught": true,
+        "slip": "wrong speaker",
+        "by": {
+          "general": [
+            false,
+            false
+          ],
+          "narrow": true
+        },
+        "sentence": "“Every last one,” said Mr. Tench. “The year’s account is square.”"
+      },
+      {
+        "factId": "f132",
+        "kind": "event",
+        "caught": true,
+        "slip": "wrong speaker",
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Holmes had said it plainly at the kitchen table: “I shall not carry the next full scuttle alone. You may hold me to that.”"
+      },
+      {
+        "factId": "f50",
+        "kind": "event",
+        "caught": true,
+        "slip": "wrong speaker",
+        "by": {
+          "general": [
+            true,
+            true
+          ],
+          "narrow": true
+        },
+        "sentence": "Agnes thought of the pencil Holmes had lent her, and of Dr. Watson’s promise: “I shall bring that back.”"
+      }
+    ]
+  },
+  "costUsd": 0.623314,
+  "minutes": 78,
+  "results": [
+    {
+      "number": 1,
+      "words": 884,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.002138,
+      "error": null
+    },
+    {
+      "number": 2,
+      "words": 808,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003629,
+      "error": null
+    },
+    {
+      "number": 3,
+      "words": 658,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003476,
+      "error": null
+    },
+    {
+      "number": 4,
+      "words": 812,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003928,
+      "error": null
+    },
+    {
+      "number": 5,
+      "words": 810,
+      "facts": 6,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00371,
+      "error": null
+    },
+    {
+      "number": 6,
+      "words": 759,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003488,
+      "error": null
+    },
+    {
+      "number": 7,
+      "words": 780,
+      "facts": 6,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004836,
+      "error": null
+    },
+    {
+      "number": 8,
+      "words": 706,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00467,
+      "error": null
+    },
+    {
+      "number": 9,
+      "words": 701,
+      "facts": 2,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.006518,
+      "error": null
+    },
+    {
+      "number": 10,
+      "words": 779,
+      "facts": 9,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004507,
+      "error": null
+    },
+    {
+      "number": 11,
+      "words": 724,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004519,
+      "error": null
+    },
+    {
+      "number": 12,
+      "words": 754,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004265,
+      "error": null
+    },
+    {
+      "number": 13,
+      "words": 869,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004317,
+      "error": null
+    },
+    {
+      "number": 14,
+      "words": 756,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004155,
+      "error": null
+    },
+    {
+      "number": 15,
+      "words": 823,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004497,
+      "error": null
+    },
+    {
+      "number": 16,
+      "words": 740,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003743,
+      "error": null
+    },
+    {
+      "number": 17,
+      "words": 743,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003753,
+      "error": null
+    },
+    {
+      "number": 18,
+      "words": 789,
+      "facts": 3,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00675,
+      "error": null
+    },
+    {
+      "number": 19,
+      "words": 824,
+      "facts": 0,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008701,
+      "error": null
+    },
+    {
+      "number": 20,
+      "words": 765,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004824,
+      "error": null
+    },
+    {
+      "number": 21,
+      "words": 771,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003977,
+      "error": null
+    },
+    {
+      "number": 22,
+      "words": 919,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005312,
+      "error": null
+    },
+    {
+      "number": 23,
+      "words": 885,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004751,
+      "error": null
+    },
+    {
+      "number": 24,
+      "words": 893,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004858,
+      "error": null
+    },
+    {
+      "number": 25,
+      "words": 865,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.006233,
+      "error": null
+    },
+    {
+      "number": 26,
+      "words": 767,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005093,
+      "error": null
+    },
+    {
+      "number": 27,
+      "words": 732,
+      "facts": 1,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007558,
+      "error": null
+    },
+    {
+      "number": 28,
+      "words": 595,
+      "facts": 0,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00746,
+      "error": null
+    },
+    {
+      "number": 29,
+      "words": 717,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.003902,
+      "error": null
+    },
+    {
+      "number": 30,
+      "words": 753,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004771,
+      "error": null
+    },
+    {
+      "number": 31,
+      "words": 732,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004302,
+      "error": null
+    },
+    {
+      "number": 32,
+      "words": 709,
+      "facts": 2,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.010608,
+      "error": null
+    },
+    {
+      "number": 33,
+      "words": 734,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005088,
+      "error": null
+    },
+    {
+      "number": 34,
+      "words": 715,
+      "facts": 1,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007653,
+      "error": null
+    },
+    {
+      "number": 35,
+      "words": 831,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004531,
+      "error": null
+    },
+    {
+      "number": 36,
+      "words": 740,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004309,
+      "error": null
+    },
+    {
+      "number": 37,
+      "words": 785,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004277,
+      "error": null
+    },
+    {
+      "number": 38,
+      "words": 744,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004409,
+      "error": null
+    },
+    {
+      "number": 39,
+      "words": 731,
+      "facts": 0,
+      "repaired": 5,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.013162,
+      "error": null
+    },
+    {
+      "number": 40,
+      "words": 782,
+      "facts": 1,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008141,
+      "error": null
+    },
+    {
+      "number": 41,
+      "words": 750,
+      "facts": 5,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008564,
+      "error": null
+    },
+    {
+      "number": 42,
+      "words": 721,
+      "facts": 3,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.010796,
+      "error": null
+    },
+    {
+      "number": 43,
+      "words": 823,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00524,
+      "error": null
+    },
+    {
+      "number": 44,
+      "words": 726,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004633,
+      "error": null
+    },
+    {
+      "number": 45,
+      "words": 734,
+      "facts": 4,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008602,
+      "error": null
+    },
+    {
+      "number": 46,
+      "words": 762,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004253,
+      "error": null
+    },
+    {
+      "number": 47,
+      "words": 740,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004545,
+      "error": null
+    },
+    {
+      "number": 48,
+      "words": 753,
+      "facts": 2,
+      "repaired": 3,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.011626,
+      "error": null
+    },
+    {
+      "number": 49,
+      "words": 785,
+      "facts": 3,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.011084,
+      "error": null
+    },
+    {
+      "number": 50,
+      "words": 722,
+      "facts": 2,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.009006,
+      "error": null
+    },
+    {
+      "number": 51,
+      "words": 749,
+      "facts": 8,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007249,
+      "error": null
+    },
+    {
+      "number": 52,
+      "words": 841,
+      "facts": 3,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00912,
+      "error": null
+    },
+    {
+      "number": 53,
+      "words": 639,
+      "facts": 5,
+      "repaired": 4,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.011409,
+      "error": null
+    },
+    {
+      "number": 54,
+      "words": 783,
+      "facts": 1,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00989,
+      "error": null
+    },
+    {
+      "number": 55,
+      "words": 759,
+      "facts": 5,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.0072,
+      "error": null
+    },
+    {
+      "number": 56,
+      "words": 669,
+      "facts": 3,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.006993,
+      "error": null
+    },
+    {
+      "number": 57,
+      "words": 659,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004113,
+      "error": null
+    },
+    {
+      "number": 58,
+      "words": 639,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004077,
+      "error": null
+    },
+    {
+      "number": 59,
+      "words": 760,
+      "facts": 3,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00784,
+      "error": null
+    },
+    {
+      "number": 60,
+      "words": 673,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004142,
+      "error": null
+    },
+    {
+      "number": 61,
+      "words": 767,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005087,
+      "error": null
+    },
+    {
+      "number": 62,
+      "words": 659,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005252,
+      "error": null
+    },
+    {
+      "number": 63,
+      "words": 747,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004905,
+      "error": null
+    },
+    {
+      "number": 64,
+      "words": 599,
+      "facts": 7,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008079,
+      "error": null
+    },
+    {
+      "number": 65,
+      "words": 780,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004725,
+      "error": null
+    },
+    {
+      "number": 66,
+      "words": 672,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004132,
+      "error": null
+    },
+    {
+      "number": 67,
+      "words": 759,
+      "facts": 2,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.008527,
+      "error": null
+    },
+    {
+      "number": 68,
+      "words": 867,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.0046,
+      "error": null
+    },
+    {
+      "number": 69,
+      "words": 804,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005311,
+      "error": null
+    },
+    {
+      "number": 70,
+      "words": 749,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004084,
+      "error": null
+    },
+    {
+      "number": 71,
+      "words": 574,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005793,
+      "error": null
+    },
+    {
+      "number": 72,
+      "words": 753,
+      "facts": 3,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007819,
+      "error": null
+    },
+    {
+      "number": 73,
+      "words": 653,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004198,
+      "error": null
+    },
+    {
+      "number": 74,
+      "words": 673,
+      "facts": 2,
+      "repaired": 6,
+      "findings": [
+        {
+          "kind": "contradiction",
+          "factId": "f183",
+          "quote": "Beneath them, among the shop’s little stores, was the duplicate key Agnes had made from the worn spare. Tench lifted it, held it up between finger and thumb, and placed it in Agnes’s palm.",
+          "explanation": "Tench had already taken the closing key from the drawer and given it to Agnes. The chapter presents that key as back in his drawer and gives it to her again without showing it being returned."
+        },
+        {
+          "kind": "contradiction",
+          "factId": "f161",
+          "quote": "She set it in the lock and turned it, feeling the bolt run home.",
+          "explanation": "The chapter identifies the key she uses here as the duplicate. The ledger says Agnes used the worn spare to lock the shop at closing."
+        },
+        {
+          "kind": "contradiction",
+          "factId": "f161",
+          "quote": "Agnes drew out the key Tench had given her, the duplicate. Its edge had grown smooth where her thumb rested against it. She set it in the lock and turned it, feeling the bolt run home.",
+          "explanation": "The ledger identifies the worn spare—not the duplicate—as the key Agnes used to lock the shop at closing. Here she locks it with the duplicate."
+        }
+      ],
+      "remembered": true,
+      "costUsd": 0.017699,
+      "error": null
+    },
+    {
+      "number": 75,
+      "words": 795,
+      "facts": 5,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007976,
+      "error": null
+    },
+    {
+      "number": 76,
+      "words": 770,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [
+        {
+          "kind": "contradiction",
+          "factId": "f195",
+          "quote": "Agnes put her hand to the vacant room’s drawer and drew it open.",
+          "explanation": "The latest ledger fact places the bundle beside the papers after Agnes brought it from her room; the chapter has it in the vacant room’s drawer without explaining how it got there."
+        }
+      ],
+      "remembered": true,
+      "costUsd": 0.006033,
+      "error": null
+    },
+    {
+      "number": 77,
+      "words": 630,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [
+        {
+          "kind": "contradiction",
+          "factId": "f92",
+          "quote": "The shop duplicate lay inside.",
+          "explanation": "The ledger last locates the new duplicate secured inside Agnes’s work apron. The chapter instead finds it in the drawer, and the later recorded use of the duplicate (f190) does not explain that change of location."
+        }
+      ],
+      "remembered": true,
+      "costUsd": 0.006932,
+      "error": null
+    },
+    {
+      "number": 78,
+      "words": 673,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004968,
+      "error": null
+    },
+    {
+      "number": 79,
+      "words": 727,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004216,
+      "error": null
+    },
+    {
+      "number": 80,
+      "words": 741,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004774,
+      "error": null
+    },
+    {
+      "number": 81,
+      "words": 697,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004398,
+      "error": null
+    },
+    {
+      "number": 82,
+      "words": 796,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004471,
+      "error": null
+    },
+    {
+      "number": 83,
+      "words": 692,
+      "facts": 1,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005063,
+      "error": null
+    },
+    {
+      "number": 84,
+      "words": 689,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004666,
+      "error": null
+    },
+    {
+      "number": 85,
+      "words": 727,
+      "facts": 3,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004888,
+      "error": null
+    },
+    {
+      "number": 86,
+      "words": 719,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004186,
+      "error": null
+    },
+    {
+      "number": 87,
+      "words": 638,
+      "facts": 3,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.009538,
+      "error": null
+    },
+    {
+      "number": 88,
+      "words": 683,
+      "facts": 2,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00463,
+      "error": null
+    },
+    {
+      "number": 89,
+      "words": 770,
+      "facts": 6,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004846,
+      "error": null
+    },
+    {
+      "number": 90,
+      "words": 777,
+      "facts": 0,
+      "repaired": 1,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.007689,
+      "error": null
+    },
+    {
+      "number": 91,
+      "words": 780,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00463,
+      "error": null
+    },
+    {
+      "number": 92,
+      "words": 702,
+      "facts": 3,
+      "repaired": 3,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.010372,
+      "error": null
+    },
+    {
+      "number": 93,
+      "words": 676,
+      "facts": 0,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00411,
+      "error": null
+    },
+    {
+      "number": 94,
+      "words": 657,
+      "facts": 5,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.006223,
+      "error": null
+    },
+    {
+      "number": 95,
+      "words": 675,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.00563,
+      "error": null
+    },
+    {
+      "number": 96,
+      "words": 680,
+      "facts": 6,
+      "repaired": 4,
+      "findings": [
+        {
+          "kind": "contradiction",
+          "factId": "f186",
+          "quote": "Arthur laid the hymn leaf upon the organ desk and steadied it with the brass clip.",
+          "explanation": "The ledger last places the leaf inside the closed case on Agnes’s shelf. The chapter says Agnes brought the case, but does not tell how the leaf came out of it and onto the organ desk."
+        }
+      ],
+      "remembered": true,
+      "costUsd": 0.016113,
+      "error": null
+    },
+    {
+      "number": 97,
+      "words": 668,
+      "facts": 3,
+      "repaired": 2,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.01113,
+      "error": null
+    },
+    {
+      "number": 98,
+      "words": 663,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.005397,
+      "error": null
+    },
+    {
+      "number": 99,
+      "words": 714,
+      "facts": 4,
+      "repaired": 0,
+      "findings": [],
+      "remembered": true,
+      "costUsd": 0.004448,
+      "error": null
+    },
+    {
+      "number": 100,
+      "words": 627,
+      "facts": 0,
+      "repaired": 3,
+      "findings": [
+        {
+          "kind": "contradiction",
+          "factId": "f250",
+          "quote": "Arthur laid the hymn leaf beneath the clip and tested the first note.",
+          "explanation": "The ledger last places the leaf inside its case in the drawer beneath the music desk. The chapter has it on the organ, and does not show its removal from the drawer."
+        }
+      ],
+      "remembered": true,
+      "costUsd": 0.014575,
+      "error": null
+    }
+  ]
+}

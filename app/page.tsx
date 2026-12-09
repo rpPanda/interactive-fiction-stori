@@ -23,25 +23,20 @@ const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric"
 export default function TonightsTitles() {
   return (
     <Suspense fallback={<Masthead account={false} />}>
-      <Front />
+      <Tonight />
     </Suspense>
   );
 }
 
 /**
  * Where a visitor starts. When the site needs an account to read (SITE_SIGNIN_REQUIRED), someone not signed in is shown what
- * ifstori is (the proxy lets this one page through for them); everyone else, and every visitor when reading is open,
- * gets tonight's shelf. The proxy checks only the cookie's signature, so the real session is read here.
+ * ifstori is (the proxy lets this one page through for them, and only the cookie's signature is checked there, so the real
+ * session is read here); everyone else, and every visitor when reading is open, gets tonight's shelf. The shelf and the
+ * worlds are read per request: the titles change with the night and with what has been made.
  */
-async function Front() {
-  await connection();
-  if (siteSigninRequired() && !(await getSessionUser())) return <Landing {...await landingData(storyDb(), new Date())} />;
-  return <Tonight />;
-}
-
-/** The shelf and the worlds are read per request: the titles change with the night and with what has been made. */
 async function Tonight() {
   await connection();
+  if (siteSigninRequired() && !(await getSessionUser())) return <Landing {...await landingData(storyDb(), new Date())} />;
   const now = new Date();
   const db = storyDb();
   const [tonight, worlds] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);

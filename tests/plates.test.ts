@@ -134,7 +134,7 @@ describe("drawing place pictures", () => {
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
-    expect(await plateFor(db, title, dir)).toEqual({ src: `/plates/${worldId}/${ids.baker}.webp`, alt: "Baker Street, where the story opens" });
+    expect(await plateFor(db, title, dir)).toEqual({ src: `/plates/${worldId}/${ids.baker}.webp?r=teens`, alt: "Baker Street, where the story opens" });
     expect((await platesFor(db, [title], dir))[title.slug]).not.toBeNull();
 
     const again = await drawPlates(db, { limit: 5, dir, apiKey: "test-key", fetch });
@@ -340,7 +340,7 @@ describe("drawing place pictures", () => {
     await db.insertInto("world_source").values({ world_id: strict, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await setRating(db, strict, "everyone", actor);
     await writePlate(strict, ids.baker, WEBP, "adults", dir);
-    const get = (world: string, name: string) => GET(new Request("http://x/plates"), { params: Promise.resolve({ world, place: name }) } as never);
+    const get = (world: string, name: string) => GET(new Request("http://x/plates/w/p.webp?r=teens"), { params: Promise.resolve({ world, place: name }) } as never);
     expect((await get(strict, `${ids.baker}.webp`)).status).toBe(404);
     await writePlate(strict, ids.lane, WEBP, "everyone", dir);
     expect((await get(strict, `${ids.lane}.webp`)).status).toBe(200);
@@ -417,7 +417,7 @@ describe("drawing place pictures", () => {
 
   it("serves only exact picture names that exist, and refuses everything else", async () => {
     vi.stubEnv("PLATES_DIR", dir);
-    const get = (world: string, name: string) => GET(new Request("http://x/plates"), { params: Promise.resolve({ world, place: name }) } as never);
+    const get = (world: string, name: string) => GET(new Request("http://x/plates/w/p.webp?r=teens"), { params: Promise.resolve({ world, place: name }) } as never);
     const ok = await get(worldId, `${ids.baker}.webp`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/webp");

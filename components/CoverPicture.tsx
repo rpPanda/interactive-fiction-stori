@@ -21,7 +21,6 @@ export function CoverPicture({ src, alt, sizes, priority, fallback }: Props) {
       fill
       sizes={sizes}
       priority={priority}
-      unoptimized={src.startsWith("/plates/")}
       onError={() => setBroken(true)}
     />
   );

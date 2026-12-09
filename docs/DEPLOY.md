@@ -4,7 +4,7 @@
 
 The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda99.workers.dev (Cloudflare account ruddhipanda99@gmail.com, **Workers Paid**, $5/month, already paid; the Free plan's 10 ms CPU limit can't run this app).
 Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
-Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=off`, `STORY_MONTHLY_USD=10`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=0.50` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
+Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=10`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=0.50` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
 
 ## First-time setup
 
@@ -46,9 +46,10 @@ bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm r
 
 The same pattern runs any script against the cloud database: `scripts/cloud/env.sh` loads `CLOUD_DATABASE_URL` from `deploy.env` into the shell without printing it, and `DATABASE_URL` is what the scripts read.
 
-- **Make the owner an admin.** Sign up on the site first, then:
-  `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:grant -- you@example.com admin'`
-  An admin also takes every world, book and story nobody owns. Other actions: `site-keys`, `revoke-site-keys`, `revoke-admin`.
+- **Make the owner the superadmin.** Sign up on the site first, then:
+  `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:grant -- you@example.com superadmin'`
+  The superadmin also takes every world, book and story nobody owns, and is the only role that is ever made by script alone. Other actions: `revoke-superadmin`, `author`, `revoke-author`, `site-keys`, `revoke-site-keys`.
+- **Roles and invitations.** Everyone who signs up is a reader and never sees the author side. The superadmin invites authors at `/admin` (an address in, a one-use link out, good for 7 days; nothing is emailed, so send it yourself), can promote an existing reader there, make an author a reader again, and allow one author at a time to build on the site's keys (the author's own key is the default). Migration 0018 renames the roles (`user` → `reader`, `admin` → `superadmin`) and adds `author_invite`; apply it just before the deploy that ships it, because the code before it reads `admin` and after it reads `superadmin`.
 - **Reset a forgotten password.** There is no email reset yet:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:password -- --email reader@example.com'`
   It asks for the new password at a hidden prompt (or reads `AUTH_PASSWORD`) and ends that account's sessions.
@@ -57,7 +58,7 @@ The same pattern runs any script against the cloud database: `scripts/cloud/env.
 ## Costs
 
 - **Workers Paid, $5/month**: covers the Worker, Hyperdrive, Queues and R2 within their included allowances. Neon is on the free tier. The domain is paid separately at Namecheap.
-- **OpenAI and Anthropic**: reader stories on the site's keys are held to `STORY_MONTHLY_USD=10` a UTC calendar month, and each reader to `SITE_USER_DAILY_USD` a day. Readers who bring their own key pay their own provider. See "Providers, keys and the monthly budget (BYOK)" below. Book building is capped separately, and is off in production anyway.
+- **OpenAI and Anthropic**: reader stories on the site's keys are held to `STORY_MONTHLY_USD=10` a UTC calendar month, and each reader to `SITE_USER_DAILY_USD` a day. Readers who bring their own key pay their own provider. See "Providers, keys and the monthly budget (BYOK)" below. Book building is capped per book by the author, counts toward the same monthly budget when it is on the site's keys, and is open only to authors.
 - **What could cost more**: R2 storage over 10 GB, Queues operations over the included amount, Worker requests/CPU over the plan's included usage, Neon over 0.5 GB or its free compute hours. Pictures are small, so R2 is unlikely to be the first.
 - The monthly counter ignores `model_call` rows that `cloud:copy` brings from local (see below), so copying no longer uses up the cloud budget.
 
@@ -80,7 +81,7 @@ First-time domain steps for a new domain: Cloudflare dashboard → Add a domain 
 - `after()` becomes a queue: story writing is sent to `ifstori-work`, and a consumer runs it through `/internal/work` (checked by `WORK_SECRET`).
 - Plates are in R2, not `.data`. The `/_next/image` optimizer runs through the Worker.
 - Sign-in is required for everyone (`SITE_SIGNIN_REQUIRED=on`): a visitor without a session is sent to `/sign-in`. Sign-up is open (`SIGNUP=on`; set `SIGNUP=off` in `wrangler.jsonc` and redeploy to close it). Accounts are Better Auth's, in the cloud database (see Accounts).
-- `WORLD_EDITING=off`: the author pages (`/worlds/new`, `/worlds/reading`) return 404. There are no author tools or book builds in production.
+- `WORLD_EDITING=on`: authors and the superadmin bring in books and build worlds; book builds run through the queue like story work. Readers get 404 on every author page. Book building is capped per book by the author, and a build on the site's keys also counts toward `STORY_MONTHLY_USD`.
 - Postgres is reached through Hyperdrive, and locks are transaction-level.
 - The first request after idle is slower.
 - Pages take 1–3 s because every page reads the database from a Worker placed in Singapore.
@@ -99,7 +100,7 @@ Production vars in `wrangler.jsonc`:
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
 | `SITE_USER_DAILY_USD` | off unless set; production sets `0.50` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
 
-`STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING=off` is unchanged.
+`STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING` is `on`.
 
 ### The master key
 

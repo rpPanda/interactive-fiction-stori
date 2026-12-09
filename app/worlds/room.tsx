@@ -31,6 +31,8 @@ type Props = {
   book?: { title: string; status: string };
   /** The way back to the list of worlds, at the right, on the pages of bringing a book in. */
   yourWorlds?: boolean;
+  /** Where the house mark leads, and its name: the world builder unless this is another room (the superadmin's page). */
+  house?: { href: string; label: string };
 };
 
 type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "history";
@@ -58,12 +60,12 @@ async function QuestionCount({ worldId }: { worldId: string }) {
 }
 
 /** On a page that is the world's own, the world's name is the heading; elsewhere it links back to the overview. */
-export function Masthead({ world, books, note, current, heading, book, yourWorlds }: Props) {
+export function Masthead({ world, books, note, current, heading, book, yourWorlds, house = { href: "/worlds", label: "World builder" } }: Props) {
   return (
     <header className={s.masthead}>
-      <Link href="/worlds" className={s.house}>
+      <Link href={house.href} className={s.house}>
         <HouseMark />
-        World builder
+        {house.label}
       </Link>
       {world ? (
         <div className={s.where}>

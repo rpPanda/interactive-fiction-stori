@@ -23,7 +23,7 @@ let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let currentReader: typeof import("@/src/identity/reader").currentReader;
 let anonymousReaderId: typeof import("@/src/identity/reader").anonymousReaderId;
 let readerFlags: typeof import("@/src/identity/reader").readerFlags;
-let signInAs: (email: string, rights?: { role?: "user" | "admin"; siteKeys?: boolean }) => Promise<string>;
+let signInAs: (email: string, rights?: { role?: "reader" | "author" | "superadmin"; siteKeys?: boolean }) => Promise<string>;
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -64,7 +64,7 @@ describe("the current reader", () => {
 
     request.jar.clear();
     const made = await currentReader({ create: true });
-    expect(made).toMatchObject({ kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false });
+    expect(made).toMatchObject({ kind: "anonymous", isSuperadmin: false, canBuildOnSiteKeys: false });
     expect(made?.id).toMatch(/^anon_[0-9a-f]{32}$/);
     expect(request.jar.get("eoo_reader")).toBe(made?.id);
     expect(await currentReader()).toEqual(made);
@@ -80,35 +80,35 @@ describe("the current reader", () => {
 
     await signInAs("plain@example.com");
     const plain = await currentReader({ create: true });
-    expect(plain).toMatchObject({ kind: "user", isOwner: false, canBuildOnSiteKeys: false });
+    expect(plain).toMatchObject({ kind: "user", isSuperadmin: false, canBuildOnSiteKeys: false });
     expect(plain?.id).not.toMatch(/^anon_/);
     expect(await anonymousReaderId()).toBe("anon_" + "a".repeat(32));
 
     request.jar.clear();
-    await signInAs("friend@example.com", { siteKeys: true });
-    expect(await currentReader()).toMatchObject({ kind: "user", isOwner: false, canBuildOnSiteKeys: true });
+    await signInAs("friend@example.com", { role: "author", siteKeys: true });
+    expect(await currentReader()).toMatchObject({ kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: true });
 
     request.jar.clear();
-    await signInAs("boss@example.com", { role: "admin" });
-    expect(await currentReader()).toMatchObject({ kind: "user", isOwner: true, canBuildOnSiteKeys: true });
+    await signInAs("boss@example.com", { role: "superadmin" });
+    expect(await currentReader()).toMatchObject({ kind: "user", isSuperadmin: true, isAuthor: true, canBuildOnSiteKeys: true });
   });
 
   it("reads the flags of a reader id from the account row", async () => {
     const db = testDb.db;
-    const none = { isOwner: false, canBuildOnSiteKeys: false };
+    const none = { isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
     expect(await readerFlags(db, "anon_" + "a".repeat(32))).toEqual(none);
     expect(await readerFlags(db, "no-such-user")).toEqual(none);
 
     const plain = await signInAs("flags-plain@example.com");
-    const friend = await signInAs("flags-friend@example.com", { siteKeys: true });
-    const boss = await signInAs("flags-boss@example.com", { role: "admin" });
+    const friend = await signInAs("flags-friend@example.com", { role: "author", siteKeys: true });
+    const boss = await signInAs("flags-boss@example.com", { role: "superadmin" });
     expect(await readerFlags(db, plain)).toEqual(none);
-    expect(await readerFlags(db, friend)).toEqual({ isOwner: false, canBuildOnSiteKeys: true });
-    expect(await readerFlags(db, boss)).toEqual({ isOwner: true, canBuildOnSiteKeys: true });
+    expect(await readerFlags(db, friend)).toEqual({ isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: true });
+    expect(await readerFlags(db, boss)).toEqual({ isSuperadmin: true, isAuthor: true, canBuildOnSiteKeys: true });
 
     // A change by script is seen on the next call.
     await db.updateTable("auth_user").set({ site_keys: false }).where("id", "=", friend).execute();
-    expect(await readerFlags(db, friend)).toEqual(none);
+    expect(await readerFlags(db, friend)).toEqual({ isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: false });
   });
 
   it("does not trust a forged session cookie", async () => {

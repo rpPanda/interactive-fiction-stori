@@ -45,7 +45,7 @@ function buildAuth(db: Db) {
       modelName: "auth_user",
       fields: { emailVerified: "email_verified", createdAt: "created_at", updatedAt: "updated_at" },
       additionalFields: {
-        role: { type: "string", required: false, defaultValue: "user", input: false, fieldName: "role" },
+        role: { type: "string", required: false, defaultValue: "reader", input: false, fieldName: "role" },
         siteKeys: { type: "boolean", required: false, defaultValue: false, input: false, fieldName: "site_keys" },
       },
     },

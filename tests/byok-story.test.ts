@@ -386,7 +386,7 @@ describe("each reader's share of the site's keys in a day", () => {
     // The site's own daily limit is not what is being tried here.
     service.LIMITS.dailyUsd = null;
     for (const reader of ["boss", "reader-a"]) await siteCall(reader, 5);
-    await db.insertInto("auth_user").values({ id: "boss", name: "Boss", email: "boss@example.com", role: "admin", site_keys: false }).execute();
+    await db.insertInto("auth_user").values({ id: "boss", name: "Boss", email: "boss@example.com", role: "superadmin", site_keys: false }).execute();
     await service.writeOn(await story2("boss"));
     expect(play.calls).toBe(1);
     await service.writeOn(await story2(null));

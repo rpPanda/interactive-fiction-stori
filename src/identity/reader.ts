@@ -1,5 +1,6 @@
 // Server code only. Who is reading: a signed-in user, or an anonymous visitor told apart by a cookie only this server sets.
 import { cookies } from "next/headers";
+import { mayAuthor, roleOf } from "@/src/auth/roles";
 import { getSessionUser } from "@/src/auth/session";
 import { READER_COOKIE, validAnonymousId } from "./anonymous-id";
 import type { Db } from "@/src/db";
@@ -8,9 +9,14 @@ import { viewerDb } from "@/src/viewer/queries";
 export type Reader = {
   id: string;
   kind: "anonymous" | "user";
-  isOwner: boolean;
+  /** The superadmin: the owner. */
+  isSuperadmin: boolean;
+  /** An author or the superadmin: the only readers who may bring in a book or build a world. */
+  isAuthor: boolean;
   canBuildOnSiteKeys: boolean;
 };
+
+export type ReaderFlags = Pick<Reader, "isSuperadmin" | "isAuthor" | "canBuildOnSiteKeys">;
 
 export { READER_COOKIE };
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -30,14 +36,17 @@ export async function clearAnonymousReader(): Promise<void> {
   (await cookies()).delete(READER_COOKIE);
 }
 
-/** The rights of a reader id, read from the account row on every call: admin is the owner, site_keys may use the site's keys. */
-export async function readerFlags(db: Db, readerId: string): Promise<{ isOwner: boolean; canBuildOnSiteKeys: boolean }> {
-  const none = { isOwner: false, canBuildOnSiteKeys: false };
+/**
+ * The rights of a reader id, read from the account row on every call (src/auth/roles.ts): the superadmin is the owner, an
+ * author may build, and site_keys lets an author build on the site's keys. site_keys on a reader means nothing.
+ */
+export async function readerFlags(db: Db, readerId: string): Promise<ReaderFlags> {
+  const none = { isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
   if (readerId.startsWith("anon_")) return none;
   const row = await db.selectFrom("auth_user").select(["role", "site_keys"]).where("id", "=", readerId).executeTakeFirst();
   if (!row) return none;
-  const isOwner = row.role === "admin";
-  return { isOwner, canBuildOnSiteKeys: isOwner || row.site_keys };
+  const role = roleOf(row.role);
+  return { isSuperadmin: role === "superadmin", isAuthor: mayAuthor(role), canBuildOnSiteKeys: role === "superadmin" || (role === "author" && row.site_keys) };
 }
 
 /**
@@ -50,7 +59,7 @@ export async function currentReader(options: { create?: boolean } = {}): Promise
     return { id: user.id, kind: "user", ...(await readerFlags(viewerDb(), user.id)) };
   }
 
-  const anonymous = { kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false } as const;
+  const anonymous = { kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false } as const;
   const existing = await anonymousReaderId();
   if (existing) return { id: existing, ...anonymous };
   if (!options.create) return null;

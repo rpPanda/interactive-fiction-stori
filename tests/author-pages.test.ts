@@ -170,8 +170,8 @@ describe("every way into a world, a book or a build goes through the access modu
       return statSync(full).isDirectory() ? files(full, match) : match(name) ? [full] : [];
     });
 
-  const ACCESS = /\b(requireAuthor|requireWorld|requireWork|requireJob|requireAdmin|authorize\w*|visibleWorlds)\b/;
-  const AUTHOR_DIRS = ["app/worlds", "app/looks", "app/bench", "app/works"];
+  const ACCESS = /\b(requireAuthor|requireWorld|requireWork|requireJob|requireSuperadmin|authorize\w*|visibleWorlds)\b/;
+  const AUTHOR_DIRS = ["app/worlds", "app/looks", "app/bench", "app/works", "app/admin"];
 
   /** The pages, and the exported functions of "use server" files, that do not name an access check. */
   function unguarded(sources: Record<string, string>): string[] {

@@ -104,7 +104,7 @@ One place decides: `src/auth/access.ts`. The login work's `requireWorld(worldId)
 - `storyAccess(viewer, story)` → `'admin' | 'owner' | 'open' | null`: admin; else null if its world is private or taken down and the viewer is not the world's owner; else its owner; else null if taken down; else `open` if unlisted or public; else null.
 - Lists: a world is listed when public, ready and not taken down; a story when public, not taken down, and its world is open (unlisted or public) and not taken down. Lists never depend on the viewer.
 
-The viewer is `currentReader()` (reader id, `isOwner` = the admin role) plus the share keys in the `eoo_links` cookie. A share link is `/s/<key>`: a route handler that checks the key belongs to an unlisted or public world, adds it to `eoo_links` (httpOnly, `SameSite=Lax`, `Secure` in production, a year, at most 20 keys, each checked against `^[A-Za-z0-9_-]{22}$` when read), and redirects to the world page, so the key never sits in a page's address or a `Referer`. An unknown key is a plain not-found.
+The viewer is `currentReader()` (reader id, `isSuperadmin` = the owner role) plus the share keys in the `eoo_links` cookie. A share link is `/s/<key>`: a route handler that checks the key belongs to an unlisted or public world, adds it to `eoo_links` (httpOnly, `SameSite=Lax`, `Secure` in production, a year, at most 20 keys, each checked against `^[A-Za-z0-9_-]{22}$` when read), and redirects to the world page, so the key never sits in a page's address or a `Referer`. An unknown key is a plain not-found.
 
 Every reader route and action, after this work. "Open world" means `worldAccess` is not null; "takes stories" adds ready.
 
@@ -122,7 +122,7 @@ Every reader route and action, after this work. "Open world" means `worldAccess`
 | `setWorldVisibility`, new (Ready page) | world id | `requireWorld` (owner or admin), signed in, not taken down; unlisted or public only when ready with a rating and a rights answer for every book |
 | `setStoryVisibility`, new (reading page, `/books`, `/e/[id]`) | story id | Signed in and the story's owner (or unowned and claimed now); not taken down; unlisted or public only while its world is open to others and chapter one is written |
 | `report`, new | world id or story public id | Signed in, can open it, does not own it; reason from the list; note ≤ 1,000 characters; at most 20 reports a day per account |
-| `/admin/reports`, `takeDown`, `restore`, `dismissReport`, new | world id, story id, report id | `requireAdmin()` (login work; not-found for anyone else) |
+| `/admin/reports`, `takeDown`, `restore`, `dismissReport`, new | world id, story id, report id | `requireSuperadmin()` (login work; not-found for anyone else) |
 | `/worlds/**`, `/works/**`, `/looks/**`, `/bench`, the build runner | — | The login work's author and admin gates, unchanged by publishing |
 
 The engine's own uses of `readyWorlds` (keeping the pool full in `src/story/pool.ts`, `worldIsReady` in `src/story/ask.ts`, drawing covers in `src/plates/draw.ts`) stay as they are: they serve every ready world, private ones included, so an owner can read in their own world. Only what a reader is shown goes through the checks above.

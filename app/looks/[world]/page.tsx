@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading";
-import { requireAdmin } from "@/src/auth/access";
+import { requireSuperadmin } from "@/src/auth/access";
 import { currentLook } from "@/src/looks/current";
 import { readLookDrafts } from "@/src/looks/store";
 import { editingEnabled } from "@/src/world/edits";
@@ -46,7 +46,7 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
 async function Editor({ world }: { world: WorldId }) {
   await connection();
   // The look editor writes server files and drafts on the site's model keys: the owner's alone.
-  await requireAdmin();
+  await requireSuperadmin();
   const [drafts, published] = await Promise.all([readLookDrafts(world), currentLook(world)]);
   return (
     <>

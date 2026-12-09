@@ -4,7 +4,7 @@ import { sql } from "kysely";
 import { keyKind, keysToPush, markerCase, parseDirty, shouldTakeServer, syncedEntries } from "@/src/library/keys";
 import { createTestDb } from "./test-db";
 
-const session = vi.hoisted(() => ({ user: null as { id: string; email: string; name: string; role: "user" | "admin" } | null }));
+const session = vi.hoisted(() => ({ user: null as { id: string; email: string; name: string; role: "reader" | "author" | "superadmin" } | null }));
 vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => session.user }));
 
 const saved = { DATABASE_URL: process.env.DATABASE_URL };
@@ -18,7 +18,7 @@ const pull = (as = believed()) => actions.pullLibrary(as);
 const forget = (key: string, as = believed()) => actions.forgetLibraryKey(as, key);
 
 const edition = (readAt: number, extra: Record<string, unknown> = {}) => JSON.stringify({ title: "A title", number: 413, readAt, ...extra });
-const signInAs = (id: string) => void (session.user = { id, email: `${id}@example.com`, name: id, role: "user" });
+const signInAs = (id: string) => void (session.user = { id, email: `${id}@example.com`, name: id, role: "reader" });
 const stored = async (userId: string) => Object.fromEntries((await testDb.db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).execute()).map((r) => [r.key, r.value]));
 const rowCount = async (userId?: string) => {
   let query = testDb.db.selectFrom("reader_store").select(sql<string>`count(*)`.as("n"));

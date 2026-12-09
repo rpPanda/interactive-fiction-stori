@@ -71,7 +71,7 @@ async function Settings() {
     <>
       <h1 className={styles.headline}>Your own key</h1>
       <p className={styles.lede}>
-        Bring a key from OpenAI, Anthropic or OpenCode, and your stories, the titles you ask for and the books you build are
+        Bring a key from OpenAI, Anthropic or OpenCode, and your stories, the titles you ask for{reader?.isAuthor ? " and the books you build" : ""} are
         paid for on your own account instead of the site’s.
       </p>
 
@@ -128,7 +128,7 @@ async function Settings() {
         </h2>
         <ul className={styles.notes}>
           <li>
-            Your key is used for your stories, the titles you ask for and your book builds. Covers are drawn with your OpenAI key, or by
+            Your key is used for your stories, the titles you ask for{reader?.isAuthor ? " and your book builds" : ""}. Covers are drawn with your OpenAI key, or by
             the site if your key is from Anthropic or OpenCode.
           </li>
           <li>It is saved encrypted, used only on our server, and never shown again. Only its first and last few characters are kept to show you.</li>

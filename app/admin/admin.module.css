@@ -1,0 +1,146 @@
+/* The superadmin's page, in the builder's room: ruled rows on the proof sheet, the same buttons and fields as the author's screens. */
+
+.stack {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+
+.row > label,
+.row > input {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.made {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-left: 3px solid var(--ink);
+  background: var(--wash);
+}
+
+.made .row > input {
+  flex: 1 1 20rem;
+  max-width: 40rem;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.8125rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 2px solid var(--ink);
+}
+
+.table th,
+.table td {
+  padding: 0.75rem 0.75rem 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.table td:last-child,
+.table th:last-child {
+  text-align: right;
+  padding-right: 0;
+}
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+/* A status is a word, with weight rather than colour; the live one is inked in. */
+.status {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.status[data-status="pending"] {
+  padding: 0.1rem 0.4rem;
+  background: var(--ink);
+  color: var(--proof);
+}
+
+.status:not([data-status="pending"]) {
+  color: var(--ink-2);
+}
+
+.quiet {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  text-decoration-thickness: 3px;
+}
+
+.quiet:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .table td {
+    padding: 0.125rem 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .table td:last-child {
+    text-align: left;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}

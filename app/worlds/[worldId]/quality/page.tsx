@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { requireAdmin, requireWorld } from "@/src/auth/access";
+import { requireSuperadmin, requireWorld } from "@/src/auth/access";
 import { getChecks, getQuality, getSample, precisionOf, SAMPLE_KINDS } from "@/src/viewer/quality";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { currentState } from "@/src/world/edits";
@@ -37,7 +37,7 @@ async function Quality({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  await requireAdmin();
+  await requireSuperadmin();
   const world = await requireWorld(worldId, "view");
   const [q, state, checks] = await Promise.all([getQuality(db, worldId), currentState(db, worldId), getChecks(db, worldId)]);
   const precision = precisionOf(await getSample(db, worldId, state), checks);

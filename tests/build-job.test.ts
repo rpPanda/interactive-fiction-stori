@@ -434,6 +434,14 @@ describe("the cap", () => {
 describe("who pays for a build", () => {
   const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
   const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
+  const NOT_AUTHOR = "Building a world is for authors, and this account is no longer one.";
+
+  // A build runs for an author; these are the accounts the jobs below were started by.
+  beforeAll(async () => {
+    for (const id of ["reader-gone", "reader-own", "reader-other"]) {
+      await db.insertInto("auth_user").values({ id, name: id, email: `${id}@example.com`, role: "author", site_keys: false }).execute();
+    }
+  });
 
   it("pauses, rather than falling back to the site's keys, when the reader's own key is gone, and going on never changes who pays", async () => {
     const { job } = await newJob(5);
@@ -489,10 +497,21 @@ describe("who pays for a build", () => {
     const { job } = await newJob(5);
     await db.updateTable("build_job").set({ reader_id: "reader-x" }).where("id", "=", job.id).execute();
     await runJob(db, job.id, { stages: stubs([]) });
-    expect(await row(job.id)).toMatchObject({ status: "paused", error: SITE_NOT_OPEN, key_owner: null });
+    expect(await row(job.id)).toMatchObject({ status: "paused", error: NOT_AUTHOR, key_owner: null });
 
-    await db.insertInto("auth_user").values({ id: "reader-x", name: "Owner", email: "reader-x@example.com", role: "admin", site_keys: false }).execute();
+    await db.insertInto("auth_user").values({ id: "reader-x", name: "Owner", email: "reader-x@example.com", role: "author", site_keys: false }).execute();
     try {
+      await db.updateTable("build_job").set({ status: "queued" }).where("id", "=", job.id).execute();
+      await runJob(db, job.id, { stages: stubs([]) });
+      expect(await row(job.id)).toMatchObject({ status: "paused", error: SITE_NOT_OPEN });
+
+      // Made a reader again, the account's build pauses whoever pays; a superadmin goes through.
+      await db.updateTable("auth_user").set({ role: "reader" }).where("id", "=", "reader-x").execute();
+      await db.updateTable("build_job").set({ status: "queued" }).where("id", "=", job.id).execute();
+      await runJob(db, job.id, { stages: stubs([]) });
+      expect(await row(job.id)).toMatchObject({ status: "paused", error: NOT_AUTHOR });
+
+      await db.updateTable("auth_user").set({ role: "superadmin" }).where("id", "=", "reader-x").execute();
       await db.updateTable("build_job").set({ status: "queued" }).where("id", "=", job.id).execute();
       await runJob(db, job.id, { stages: stubs([]) });
       expect(await row(job.id)).toMatchObject({ status: "done" });

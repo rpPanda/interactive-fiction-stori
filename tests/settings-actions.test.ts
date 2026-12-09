@@ -15,7 +15,7 @@ vi.mock("@/src/story/service", () => ({ storyDb: () => held.db }));
 const { deleteKey, saveCap, saveKey, saveModels, testKey } = await import("@/app/settings/actions");
 
 const KEY = "sk-proj-READERKEY0123456789abcdef";
-const reader: Reader = { id: "anon_settingsTestReader0000000001", kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false };
+const reader: Reader = { id: "anon_settingsTestReader0000000001", kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();

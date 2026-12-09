@@ -6,6 +6,7 @@ import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { signOutClearing, SIGN_OUT_UNSAVED, UnsavedBooksError } from "@/lib/library-sync";
 import { NETWORK } from "@/app/sign-in/messages";
 import { authClient } from "@/src/auth/client";
+import { mayAuthor, roleOf } from "@/src/auth/roles";
 import { safeNext } from "@/src/auth/safe-next";
 import styles from "./AccountMenu.module.css";
 
@@ -49,6 +50,9 @@ function Menu() {
       </Link>
     );
   }
+
+  // The session carries the role Better Auth reads from the account row. Hiding a link is a courtesy: every author page checks the role itself.
+  const role = roleOf((user as { role?: unknown }).role);
 
   async function signOut() {
     setLeaving(true);
@@ -96,6 +100,20 @@ function Menu() {
               Your books
             </Link>
           </li>
+          {mayAuthor(role) ? (
+            <li>
+              <Link href="/worlds" onClick={() => setOpen(false)}>
+                Your worlds
+              </Link>
+            </li>
+          ) : null}
+          {role === "superadmin" ? (
+            <li>
+              <Link href="/admin" onClick={() => setOpen(false)}>
+                Authors
+              </Link>
+            </li>
+          ) : null}
           <li>
             <Link href="/account" onClick={() => setOpen(false)}>
               Account

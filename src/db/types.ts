@@ -50,6 +50,18 @@ export interface AuthRateLimit {
   last_request: Int8;
 }
 
+export interface AuthorInvite {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  email: string;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  revoked_at: Timestamp | null;
+  token_hash: string;
+  used_at: Timestamp | null;
+  used_by: string | null;
+}
+
 export interface AuthSession {
   created_at: Generated<Timestamp>;
   expires_at: Timestamp;
@@ -483,6 +495,7 @@ export interface DB {
   auth_rate_limit: AuthRateLimit;
   auth_session: AuthSession;
   auth_user: AuthUser;
+  author_invite: AuthorInvite;
   auth_verification: AuthVerification;
   block: Block;
   build_job: BuildJob;

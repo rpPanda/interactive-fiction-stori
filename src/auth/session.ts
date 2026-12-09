@@ -1,8 +1,9 @@
 // Server code only. The signed-in user for this request, as Better Auth reads it from its own session table.
 import { headers } from "next/headers";
+import { roleOf, type Role } from "./roles";
 import { getAuth } from "./server";
 
-export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; siteKeys: boolean };
+export type SessionUser = { id: string; email: string; name: string; role: Role; siteKeys: boolean };
 
 /**
  * Never reads the cookie itself: Better Auth checks the signed token against a live session row. The rights come from
@@ -14,5 +15,5 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name, role, siteKeys } = session.user;
-  return { id, email, name, role: role === "admin" ? "admin" : "user", siteKeys: siteKeys === true };
+  return { id, email, name, role: roleOf(role), siteKeys: siteKeys === true };
 }

@@ -69,6 +69,7 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
 
 const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
 const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
+const NOT_AUTHOR = "Building a world is for authors, and this account is no longer one.";
 
 /** The runner's lease was taken over: nothing more of this runner may be written. */
 class LeaseLost extends Error {}
@@ -105,9 +106,12 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
     // Who pays was fixed when the job was started (key_owner; null is the site) and is never switched here: a key that
     // is gone or cannot be read, or a site build the account is no longer allowed, pauses the job instead.
     const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
-    const refusal = claimed.key_owner
-      ? payer.readerPaid ? null : KEY_GONE
-      : claimed.reader_id && !(await readerFlags(db, claimed.reader_id)).canBuildOnSiteKeys ? SITE_NOT_OPEN : null;
+    const who = claimed.reader_id ? await readerFlags(db, claimed.reader_id) : null;
+    const refusal = who && !who.isAuthor
+      ? NOT_AUTHOR
+      : claimed.key_owner
+        ? payer.readerPaid ? null : KEY_GONE
+        : who && !who.canBuildOnSiteKeys ? SITE_NOT_OPEN : null;
     if (refusal) {
       await owned().set({ status: "paused", error: refusal }).where("status", "=", "running").execute();
       return;

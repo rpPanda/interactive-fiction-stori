@@ -8,6 +8,8 @@ The author is anyone with their own book. **The core journey, built first:** the
 
 **Screenshots of today** are in `/private/var/folders/2y/fvc2nn_n1rj4fcv3m1qnr3qw0000gn/T/opencode/journeys/author/now/` (`1440-*.png`, `390-*.png`), of the mockups in `…/journeys/author/designed/`. They are working files, not committed.
 
+**Who is an author (10 December 2026).** The author side is not for everyone who signs up. Readers are the default and never see it. An author is made by the superadmin's invitation (a link the superadmin sends; the invitee makes an account or signs in with that address and accepts) or by promotion, and builds on their own key unless the superadmin lets them use the site's. See `docs/AUTH.md`, "Revised 10 December 2026".
+
 ## 1. The journey today
 
 Walked through on the running app (port 3455, `WORLD_EDITING=on`, model keys unset so nothing could spend), against the Pride and Prejudice world (`902907b5`).

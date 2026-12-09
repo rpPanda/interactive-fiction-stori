@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Suspense, type ReactElement } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { show, type Load } from "./show-page";
 import { createTestDb } from "./test-db";
 
-type TestReader = { id: string; kind: "user"; isOwner: boolean; canBuildOnSiteKeys: boolean };
+type TestReader = { id: string; kind: "user"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
 
 const mocked = vi.hoisted(() => ({
   reader: null as unknown,
@@ -67,7 +67,7 @@ const NOT_FOUND = "NEXT_NOT_FOUND";
 const KEY_MESSAGE = "Add your own key in Settings to do this.";
 const EDITING_OFF = "Editing is switched off on this server.";
 const noReader = null;
-const user = (id: string, flags: Partial<Pick<TestReader, "isOwner" | "canBuildOnSiteKeys">> = {}): TestReader => ({ id, kind: "user", isOwner: false, canBuildOnSiteKeys: false, ...flags });
+const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin" | "isAuthor" | "canBuildOnSiteKeys">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: false, ...flags });
 
 const saved = { DATABASE_URL: process.env.DATABASE_URL, WORLD_EDITING: process.env.WORLD_EDITING, PLATES_DIR: process.env.PLATES_DIR };
 const platesDir = mkdtempSync(path.join(tmpdir(), "plates-"));
@@ -87,7 +87,7 @@ const raw = readFileSync("fixtures/books/synthetic-small.txt", "utf8");
 const as = (who: TestReader | null) => void (mocked.reader = who);
 const A = () => as(user(ids.A));
 const B = () => as(user(ids.B));
-const ADM = () => as(user(ids.ADM, { isOwner: true, canBuildOnSiteKeys: true }));
+const ADM = () => as(user(ids.ADM, { isSuperadmin: true, canBuildOnSiteKeys: true }));
 
 const form = (fields: Record<string, string | File>) => {
   const data = new FormData();
@@ -98,30 +98,6 @@ const form = (fields: Record<string, string | File>) => {
 const count = async (table: "build_job" | "work" | "builder_run" | "model_call" | "operation") =>
   Number((await db.selectFrom(table).select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n);
 
-/** Calls a page the way Next does: the default export, then what sits inside its Suspense. Returns every string it would show. */
-async function show(load: Load, props: Record<string, unknown>): Promise<string> {
-  const page = (await load()).default as (props: unknown) => unknown;
-  const strings: string[] = [];
-  const pending: Promise<unknown>[] = [];
-  const walk = (node: unknown, depth = 0): void => {
-    if (depth > 12 || node === null || node === undefined) return;
-    if (typeof node === "string") strings.push(node);
-    else if (Array.isArray(node)) node.forEach((n) => walk(n, depth + 1));
-    else if (typeof node === "object" && "props" in node) {
-      const element = node as ReactElement<Record<string, unknown>>;
-      if (element.type === Suspense) pending.push(callChild(element.props.children));
-      for (const [key, value] of Object.entries(element.props)) if (key !== "fallback") walk(value, depth + 1);
-    } else if (typeof node === "object") Object.values(node).forEach((v) => walk(v, depth + 1));
-  };
-  const callChild = async (child: unknown) => {
-    const element = child as ReactElement<Record<string, unknown>>;
-    if (typeof element?.type === "function") walk(await (element.type as (p: unknown) => unknown)(element.props), 1);
-  };
-  walk(await page(props));
-  await Promise.all(pending);
-  return strings.join("\n");
-}
-
 const pageProps = (params: Record<string, string>, searchParams: Record<string, string> = {}) => ({ params: Promise.resolve(params), searchParams: Promise.resolve(searchParams) });
 
 const pagesUnder = (dir: string): string[] =>
@@ -129,7 +105,6 @@ const pagesUnder = (dir: string): string[] =>
     const full = path.join(dir, name);
     return statSync(full).isDirectory() ? pagesUnder(full) : name === "page.tsx" ? [full] : [];
   });
-type Load = () => Promise<{ default: (props: never) => unknown }>;
 /** Every page of a world, found on disk so that one added later is held to the same test. */
 const worldPages: [string, Load][] = pagesUnder("app/worlds/[worldId]").map((file) => [file, () => import(/* @vite-ignore */ path.resolve(file))]);
 
@@ -141,7 +116,7 @@ beforeAll(async () => {
   process.env.WORLD_EDITING = "on";
 
   for (const [key, id] of Object.entries(ids)) {
-    await db.insertInto("auth_user").values({ id, name: key, email: `${key.toLowerCase()}@example.com`, role: key === "ADM" ? "admin" : "user", site_keys: key === "C" }).execute();
+    await db.insertInto("auth_user").values({ id, name: key, email: `${key.toLowerCase()}@example.com`, role: key === "ADM" ? "superadmin" : "author", site_keys: key === "C" }).execute();
   }
   const { ingestBook } = await import("@/src/corpus/store");
   works.open = (await ingestBook(db, { raw, slug: "open-book", rightsBasis: "public_domain_us" })).workId;
@@ -244,34 +219,83 @@ describe("2. a world nobody owns", () => {
   });
 });
 
-describe("3. nobody signed in", () => {
-  it("is refused by every author action, with nothing written and no work scheduled", async () => {
-    const actions = await import("@/app/worlds/actions");
-    const books = await import("@/app/worlds/book-actions");
-    const ready = await import("@/app/worlds/ready-actions");
-    const world = { worldId: worlds.A };
-    const file = new File([raw], "book.txt");
-    const before = [await count("build_job"), await count("work"), await count("builder_run"), await count("model_call"), await count("operation")];
+/** Every author action, called as the current reader would; each must be refused with nothing written and no work scheduled. */
+async function everyAuthorActionIsRefused() {
+  const actions = await import("@/app/worlds/actions");
+  const books = await import("@/app/worlds/book-actions");
+  const ready = await import("@/app/worlds/ready-actions");
+  const world = { worldId: worlds.A };
+  const file = new File([raw], "book.txt");
+  const before = [await count("build_job"), await count("work"), await count("builder_run"), await count("model_call"), await count("operation")];
 
-    const results = [
-      await actions.edit(null, form({ ...world, intent: "rename", entityId: someId, name: "Z" })),
-      await actions.ask(null, form({ ...world, instruction: "Rename someone." })),
-      await actions.answer({ ...world, proposalId: someId, answer: { kind: "keep" } }),
-      await actions.keepAsRead({ ...world, ids: [someId] }),
-      await actions.takeBack({ ...world, undo: { decisions: [] } }),
-      await actions.notQuite(null, form({ ...world, entityId: someId, kind: "character", field: "x", feeling: "y" })),
-      await books.suggest(null, form({ file })),
-      await books.bringIn(null, form({ file, rights: "wrote_it", title: "Mine" })),
-      await books.startReading(null, form({ workId: works.A, rights: "wrote_it", cap: "1" })),
-      await books.answerBuild(null, form({ jobId: jobs.A, intent: "stop" })),
-      await ready.chooseRating(null, form({ ...world, rating: "teens" })),
-      await ready.markWorldReady(null, form(world)),
-      await ready.takeOffShelf(null, form(world)),
-    ];
-    const refused = (result: unknown) => typeof result === "object" && result !== null && ("error" in result || (result as { ok?: unknown }).ok === false);
-    for (const result of results) expect(refused(result), JSON.stringify(result)).toBe(true);
-    expect([await count("build_job"), await count("work"), await count("builder_run"), await count("model_call"), await count("operation")]).toEqual(before);
-    expect(mocked.scheduled).toBe(0);
+  const results = [
+    await actions.edit(null, form({ ...world, intent: "rename", entityId: someId, name: "Z" })),
+    await actions.ask(null, form({ ...world, instruction: "Rename someone." })),
+    await actions.answer({ ...world, proposalId: someId, answer: { kind: "keep" } }),
+    await actions.keepAsRead({ ...world, ids: [someId] }),
+    await actions.takeBack({ ...world, undo: { decisions: [] } }),
+    await actions.notQuite(null, form({ ...world, entityId: someId, kind: "character", field: "x", feeling: "y" })),
+    await books.suggest(null, form({ file })),
+    await books.bringIn(null, form({ file, rights: "wrote_it", title: "Mine" })),
+    await books.startReading(null, form({ workId: works.A, rights: "wrote_it", cap: "1" })),
+    await books.answerBuild(null, form({ jobId: jobs.A, intent: "stop" })),
+    await ready.chooseRating(null, form({ ...world, rating: "teens" })),
+    await ready.markWorldReady(null, form(world)),
+    await ready.takeOffShelf(null, form(world)),
+  ];
+  const refused = (result: unknown) => typeof result === "object" && result !== null && ("error" in result || (result as { ok?: unknown }).ok === false);
+  for (const result of results) expect(refused(result), JSON.stringify(result)).toBe(true);
+  expect([await count("build_job"), await count("work"), await count("builder_run"), await count("model_call"), await count("operation")]).toEqual(before);
+  expect(mocked.scheduled).toBe(0);
+}
+
+describe("3. nobody signed in", () => {
+  it("is refused by every author action, with nothing written and no work scheduled", everyAuthorActionIsRefused);
+});
+
+describe("3b. a reader, who is not an author", () => {
+  const reader = () => as(user(ids.A, { isAuthor: false }));
+  const params = { worldId: worlds.A, entityId: someId, a: someId, b: randomUUID() };
+
+  it("is refused every author action even on a world and book that were once their own", async () => {
+    reader();
+    await everyAuthorActionIsRefused();
+  });
+
+  it.each(worldPages.map(([file, load]) => [file.replace("app/worlds/[worldId]", "").replace("/page.tsx", "") || "(world)", load] as const))(
+    "gets 404 on %s of a world they own",
+    async (_, load) => {
+      reader();
+      await expect(show(load, pageProps(params))).rejects.toThrow(NOT_FOUND);
+    },
+  );
+
+  it("gets 404 on the list, the way to bring a book in, the book's check and the build's page, and sees no worlds or builds", async () => {
+    const { visibleBuilds, visibleWorlds } = await import("@/src/auth/access");
+    reader();
+    for (const [load, props] of [
+      [() => import("@/app/worlds/page"), {}],
+      [() => import("@/app/worlds/new/page"), {}],
+      [() => import("@/app/worlds/new/[workId]/page"), pageProps({ workId: works.A })],
+      [() => import("@/app/worlds/reading/[jobId]/page"), pageProps({ jobId: jobs.A })],
+    ] as const) {
+      await expect(show(load as Load, props)).rejects.toThrow(NOT_FOUND);
+    }
+    await expect(visibleWorlds()).rejects.toThrow(NOT_FOUND);
+    expect(await visibleBuilds().catch((e: Error) => e.message)).toBe(NOT_FOUND);
+    expect(mocked.resumed).toEqual([]);
+  });
+
+  it("cannot read the manuscript of their own uploaded book on the author's source page", async () => {
+    reader();
+    const { authorizeWork } = await import("@/src/auth/access");
+    expect(await authorizeWork(works.A, "view")).toMatchObject({ ok: false });
+  });
+
+  it("is an author again the moment the role says so", async () => {
+    const [, home] = worldPages.find(([file]) => file.endsWith("[worldId]/page.tsx"))!;
+    A();
+    await expect(show(home, pageProps({ worldId: worlds.A }))).resolves.toContain("Alpha");
   });
 });
 

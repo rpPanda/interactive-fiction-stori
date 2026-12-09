@@ -37,7 +37,7 @@ describe("accounts", () => {
     expect(inn.status).toBe(200);
 
     const seen = await call(auth, "/get-session", { cookie: inn.cookie });
-    expect(seen.body.user).toMatchObject({ email: "reader@example.com", name: "Reader", role: "user", siteKeys: false });
+    expect(seen.body.user).toMatchObject({ email: "reader@example.com", name: "Reader", role: "reader", siteKeys: false });
 
     expect((await call(auth, "/sign-out", { body: {}, cookie: inn.cookie })).status).toBe(200);
     expect((await call(auth, "/get-session", { cookie: inn.cookie })).body).toBeNull();
@@ -55,22 +55,22 @@ describe("accounts", () => {
     // The address of an owner, and a body that asks for rights: neither changes what the new account may do.
     const owner = await signUp(auth, { email: "owner@example.com", password: PASSWORD, name: "Owner" });
     expect(owner.status).toBe(200);
-    expect(await rights("owner@example.com")).toEqual({ role: "user", site_keys: false });
+    expect(await rights("owner@example.com")).toEqual({ role: "reader", site_keys: false });
 
-    const sneaky = await signUp(auth, { email: "sneaky@example.com", password: PASSWORD, name: "Sneaky", role: "admin", siteKeys: true, site_keys: true });
-    expect(sneaky.body.user).toMatchObject({ role: "user", siteKeys: false });
-    expect(await rights("sneaky@example.com")).toEqual({ role: "user", site_keys: false });
+    const sneaky = await signUp(auth, { email: "sneaky@example.com", password: PASSWORD, name: "Sneaky", role: "superadmin", siteKeys: true, site_keys: true });
+    expect(sneaky.body.user).toMatchObject({ role: "reader", siteKeys: false });
+    expect(await rights("sneaky@example.com")).toEqual({ role: "reader", site_keys: false });
   });
 
   it("makes an account with rights by script, and refuses a second one for the address", async () => {
-    await createUser({ email: "Boss@Example.com", password: PASSWORD, role: "admin" }, auth);
+    await createUser({ email: "Boss@Example.com", password: PASSWORD, role: "superadmin" }, auth);
     await createUser({ email: "friend@example.com", password: PASSWORD, siteKeys: true }, auth);
-    expect(await rights("boss@example.com")).toEqual({ role: "admin", site_keys: false });
-    expect(await rights("friend@example.com")).toEqual({ role: "user", site_keys: true });
+    expect(await rights("boss@example.com")).toEqual({ role: "superadmin", site_keys: false });
+    expect(await rights("friend@example.com")).toEqual({ role: "reader", site_keys: true });
 
     const inn = await signIn(auth, "boss@example.com", PASSWORD);
     expect(inn.status).toBe(200);
-    expect((await call(auth, "/get-session", { cookie: inn.cookie })).body.user.role).toBe("admin");
+    expect((await call(auth, "/get-session", { cookie: inn.cookie })).body.user.role).toBe("superadmin");
     await expect(createUser({ email: "boss@example.com", password: PASSWORD }, auth)).rejects.toThrow(/already/);
   });
 

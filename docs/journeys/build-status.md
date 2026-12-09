@@ -86,7 +86,7 @@ As of main, 9 December 2026. Covers the two approved designs, [reader.md](reader
 
 ### Bringing a book in and building its world
 
-- **What:** an author uploads a book and watches it become a world. The author pages sit behind `WORLD_EDITING=on`; with it off they are not found, and an uploaded manuscript's world is neither listed nor readable.
+- **What:** an author uploads a book and watches it become a world. The author pages sit behind `WORLD_EDITING=on` and, since the invitation work, behind the author role (a reader gets 404); with the switch off they are not found, and an uploaded manuscript's world is neither listed nor readable.
 - **How:**
   - **Upload (`/worlds/new`):** `.txt` or `.md`, up to 5 MB, treated as untrusted.
     - The parser divides it into chapters. Markdown headings become divisions, and two-line "CHAPTER I." / title headings are recognised.

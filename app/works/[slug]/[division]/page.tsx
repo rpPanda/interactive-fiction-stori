@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { authorizeWork, authorizeWorld } from "@/src/auth/access";
+import { authorizeAuthor, authorizeWork, authorizeWorld } from "@/src/auth/access";
 import { namesPattern } from "@/src/viewer/highlight";
 import { entityForms } from "@/src/viewer/map";
 import { getDivisionBody, getDivisionHead, UUID, viewerDb } from "@/src/viewer/queries";
@@ -13,6 +13,9 @@ import s from "../../../worlds/viewer.module.css";
 import { ScrollToHash } from "./scroll-to-hash";
 
 export const metadata: Metadata = { title: "Source text" };
+
+/** A public-domain book's text is for any reader; its masthead leads to the builder only for those who may build. */
+const HOME = { href: "/", label: "Edition of One" };
 
 type Props = {
   params: Promise<{ slug: string; division: string }>;
@@ -24,7 +27,7 @@ export default function DivisionPage(props: Props) {
     <Suspense
       fallback={
         <>
-          <Masthead />
+          <Masthead house={HOME} />
           <main className={s.page}>
             <p className={s.meta}>Opening the text…</p>
           </main>
@@ -61,7 +64,7 @@ async function Division({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={world ?? undefined} />
+      <Masthead world={world ?? undefined} house={(await authorizeAuthor()).ok ? undefined : HOME} />
       <main className={s.page}>
         <div>
           <h1 className={s.title}>{division.label}</h1>

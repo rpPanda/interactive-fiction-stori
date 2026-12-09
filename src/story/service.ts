@@ -83,7 +83,7 @@ const COST = {
  */
 async function readerOverShare(db: Db, readerId: string | null): Promise<boolean> {
   const share = siteUserDailyUsd();
-  if (share === null || !readerId || (await readerFlags(db, readerId)).isOwner) return false;
+  if (share === null || !readerId || (await readerFlags(db, readerId)).isSuperadmin) return false;
   return (await readerSiteSpend24h(db, readerId)) >= share;
 }
 

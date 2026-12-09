@@ -20,7 +20,7 @@ import { markReady, setRating } from "@/src/world/ready";
 import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
-type TestReader = { id: string; kind: "user" | "anonymous"; isOwner: boolean; canBuildOnSiteKeys: boolean };
+type TestReader = { id: string; kind: "user" | "anonymous"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
 
 const mocked = vi.hoisted(() => {
   process.env.STORY_BEGINS_PER_HOUR = "1000";
@@ -72,7 +72,7 @@ vi.mock("@/src/looks/current", async (original) => ({
 const NOT_FOUND = "NEXT_NOT_FOUND";
 const look = Object.values(PUBLISHED)[0];
 const actor = "author:test";
-const user = (id: string, flags: Partial<Pick<TestReader, "isOwner">> = {}): TestReader => ({ id, kind: "user", isOwner: false, canBuildOnSiteKeys: false, ...flags });
+const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: false, ...flags });
 const anonymousId = `anon_${"a".repeat(22)}`;
 
 const ids = { owner: "userOwner", other: "userOther", admin: "userAdmin" };
@@ -93,8 +93,8 @@ const viewers: Record<string, { reader: TestReader | null; keys: () => string[] 
   owner: { reader: user(ids.owner), keys: () => [] },
   "another user": { reader: user(ids.other), keys: () => [] },
   "signed out": { reader: null, keys: () => [] },
-  anonymous: { reader: { id: anonymousId, kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false }, keys: () => [] },
-  admin: { reader: user(ids.admin, { isOwner: true }), keys: () => [] },
+  anonymous: { reader: { id: anonymousId, kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false }, keys: () => [] },
+  admin: { reader: user(ids.admin, { isSuperadmin: true }), keys: () => [] },
   "holder of the link": { reader: null, keys: () => KINDS.map((k) => world[k].key) },
   "holder of a wrong key": { reader: null, keys: () => [newShareKey()] },
 };
@@ -150,7 +150,7 @@ beforeAll(async () => {
   process.env.WORLD_EDITING = "on";
 
   for (const [key, id] of Object.entries(ids)) {
-    await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "admin" : "user", site_keys: false }).execute();
+    await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: false }).execute();
   }
   const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" });
 

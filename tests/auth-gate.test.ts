@@ -63,8 +63,8 @@ describe("with the sign-in gate on", () => {
     expect(await outcome(request("/worlds", { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
   });
 
-  it("lets through the sign-in pages, the auth API, and the worker route", async () => {
-    for (const open of ["/sign-in", "/sign-up", "/sign-in/", "/api/auth/get-session", "/internal/work"]) {
+  it("lets through the sign-in pages, the invitation page, the auth API, and the worker route", async () => {
+    for (const open of ["/sign-in", "/sign-up", "/sign-in/", "/invite/a-token", "/api/auth/get-session", "/internal/work"]) {
       expect(await outcome(request(open)), open).toEqual({ kind: "next" });
     }
     // The prefix is a path segment, not a string prefix.

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import styles from "../sign-in/card.module.css";
 import { Stage } from "../sign-in/stage";
+import { ROLE_WORDS } from "@/src/auth/roles";
 import { getSessionUser } from "@/src/auth/session";
 import { ChangePassword, SignOutButton } from "./forms";
 
@@ -39,6 +40,10 @@ async function Account() {
         <div>
           <dt>Email</dt>
           <dd>{user.email}</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd>{ROLE_WORDS[user.role]}</dd>
         </div>
       </dl>
 

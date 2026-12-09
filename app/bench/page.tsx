@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { requireAdmin } from "@/src/auth/access";
+import { requireSuperadmin } from "@/src/auth/access";
 import { Bench } from "./bench";
 import s from "./bench.module.css";
 import { blindScenes, latestRun } from "./runs";
@@ -36,7 +36,7 @@ export default function BenchPage() {
 async function LatestRun() {
   await connection();
   // The bench reads the owner's run files and names the writers behind each chapter: the owner's alone.
-  await requireAdmin();
+  await requireSuperadmin();
   const run = await latestRun();
   if (!run) {
     return (

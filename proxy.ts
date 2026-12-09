@@ -10,7 +10,7 @@ import { siteSigninRequired } from "@/src/auth/site";
  * Bringing a book in and watching it be read are the author's, behind WORLD_EDITING=on. The pages check the switch too, but a
  * page that has begun to stream cannot change its status, so without editing these answer 404 here.
  *
- * With SITE_SIGNIN_REQUIRED=on, every request but the sign-in pages, the auth API and the deploy branch's worker-to-worker
+ * With SITE_SIGNIN_REQUIRED=on, every request but the sign-in pages, the invitation page, the auth API and the deploy branch's worker-to-worker
  * /internal routes needs a session cookie carrying Better Auth's genuine signature (src/auth/cookie-gate.ts, Web Crypto
  * only). The signature is all that is checked: a session revoked on the server, say by a password change elsewhere, still
  * passes this gate until its cookie expires. Every author page, server action and account page does the full database
@@ -43,9 +43,9 @@ export async function proxy(request: NextRequest) {
 
 const isAuthorOnly = (pathname: string) => ["/worlds/new", "/worlds/reading"].some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
-const OPEN = ["/sign-in", "/sign-up", "/api/auth", "/internal"];
+const OPEN = ["/sign-in", "/sign-up", "/invite", "/api/auth", "/internal"];
 
-/** The pages that sign a person in, the auth API, and the worker route that carries its own secret. */
+/** The pages that sign a person in, the invitation page (it says whom the link is for before they have an account), the auth API, and the worker route that carries its own secret. */
 const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pathname.startsWith(`${open}/`));
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */

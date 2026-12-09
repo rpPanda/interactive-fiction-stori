@@ -4,8 +4,10 @@
 // What a reader may do with a world, a book or a build: "view" it, "edit" it, or "spend" on it (a model call).
 //   - Editing off (WORLD_EDITING): the author side is read-only and needs no account. "view" of a world follows the old
 //     public rule (every book public domain); everything else is refused.
-//   - Editing on: the reader must be signed in, and own the row or be an admin. A row with no owner is an admin's alone.
-//     "spend" adds a key: the site's (admin, or granted site keys) or the reader's own.
+//   - Editing on: the reader must be signed in, be an author (or the superadmin), and own the row or be the superadmin. A row
+//     with no owner is the superadmin's alone. A reader, and an author who has been made a reader again, get the answer a
+//     stranger's row gets: the author side does not exist for them.
+//     "spend" adds a key: the site's (the superadmin, or an author granted site keys) or the reader's own.
 // A refusal says the same thing whether the row is missing or somebody else's.
 import { notFound } from "next/navigation";
 import type { Selectable } from "kysely";
@@ -22,22 +24,23 @@ import { editingEnabled, EditingOff } from "@/src/world/edits";
 export type Need = "view" | "edit" | "spend";
 
 const SIGN_IN = "Sign in to bring in a book.";
+const NOT_AUTHOR = "Bringing in a book is for authors, by invitation.";
 export const NEEDS_KEY = "Add your own key in Settings to do this.";
 const EDITING_OFF = new EditingOff().message;
 const MISSING = { world: "We can't find this world.", book: "We can't find this book.", reading: "We can't find this reading." } as const;
 
-export type Refusal = { ok: false; reason: "editing_off" | "not_found" | "needs_key"; message: string };
+export type Refusal = { ok: false; reason: "editing_off" | "not_found" | "not_author" | "needs_key"; message: string };
 export type Allowed<T> = { ok: true; reader: Reader | null; row: T };
 export type Verdict<T> = Allowed<T> | Refusal;
 
 const refuse = (reason: Refusal["reason"], kind: keyof typeof MISSING): Refusal => ({
   ok: false,
   reason,
-  message: reason === "editing_off" ? EDITING_OFF : reason === "needs_key" ? NEEDS_KEY : MISSING[kind],
+  message: reason === "editing_off" ? EDITING_OFF : reason === "needs_key" ? NEEDS_KEY : reason === "not_author" ? NOT_AUTHOR : MISSING[kind],
 });
 
-/** An admin, or the row's owner. NULL matches nobody but an admin; compared here in JS on the loaded row. */
-const mayUse = (reader: Reader, ownerId: string | null) => reader.isOwner || (ownerId !== null && ownerId === reader.id);
+/** The superadmin, or the row's owner. NULL matches nobody but the superadmin; compared here in JS on the loaded row. */
+const mayUse = (reader: Reader, ownerId: string | null) => reader.isSuperadmin || (ownerId !== null && ownerId === reader.id);
 
 async function paysItself(db: Db, reader: Reader): Promise<boolean> {
   return reader.canBuildOnSiteKeys || (await hasReaderKey(db, reader.id));
@@ -48,11 +51,12 @@ async function signedIn(): Promise<Reader | null> {
   return reader?.kind === "user" ? reader : null;
 }
 
-/** Any signed-in user, with editing on. */
+/** A signed-in author or the superadmin, with editing on. A signed-in reader is refused: the author side is not theirs. */
 export async function authorizeAuthor(): Promise<Verdict<Reader>> {
   if (!editingEnabled()) return refuse("editing_off", "world");
   const reader = await signedIn();
-  return reader ? { ok: true, reader, row: reader } : { ...refuse("not_found", "world"), message: SIGN_IN };
+  if (!reader) return { ...refuse("not_found", "world"), message: SIGN_IN };
+  return reader.isAuthor ? { ok: true, reader, row: reader } : refuse("not_author", "world");
 }
 
 export async function requireAuthor(): Promise<Reader> {
@@ -61,14 +65,14 @@ export async function requireAuthor(): Promise<Reader> {
   return found.row;
 }
 
-/** Only an admin, whatever the editing switch says (the pages that read server files or show what the owner spends). */
-export async function authorizeAdmin(): Promise<Verdict<Reader>> {
+/** Only the superadmin, whatever the editing switch says (the pages that read server files or show what the owner spends). */
+export async function authorizeSuperadmin(): Promise<Verdict<Reader>> {
   const reader = await signedIn();
-  return reader?.isOwner ? { ok: true, reader, row: reader } : refuse("not_found", "world");
+  return reader?.isSuperadmin ? { ok: true, reader, row: reader } : refuse("not_found", "world");
 }
 
-export async function requireAdmin(): Promise<Reader> {
-  const found = await authorizeAdmin();
+export async function requireSuperadmin(): Promise<Reader> {
+  const found = await authorizeSuperadmin();
   if (!found.ok) notFound();
   return found.row;
 }
@@ -81,7 +85,7 @@ async function ownedRow<T extends { owner_id: string | null }>(
 ): Promise<Verdict<T>> {
   if (!editingEnabled()) return refuse(need === "view" ? "not_found" : "editing_off", kind);
   const reader = await signedIn();
-  if (!reader) return refuse("not_found", kind);
+  if (!reader?.isAuthor) return refuse("not_found", kind);
   const row = await load(db);
   if (!row || !mayUse(reader, row.owner_id)) return refuse("not_found", kind);
   if (need === "spend" && !(await paysItself(db, reader))) return refuse("needs_key", kind);
@@ -142,10 +146,10 @@ export async function requireJob(jobId: string, need: Need = "view"): Promise<Ow
   return found.row;
 }
 
-/** Who is looking, for the reader side: the reader id (none for a visitor with no cookie), the admin role, and the share keys this browser holds. */
+/** Who is looking, for the reader side: the reader id (none for a visitor with no cookie), whether it is the superadmin, and the share keys this browser holds. */
 export async function currentViewer(): Promise<Viewer> {
   const reader = await currentReader();
-  return { readerId: reader?.id ?? null, isAdmin: reader?.isOwner ?? false, linkKeys: await readLinkKeys() };
+  return { readerId: reader?.id ?? null, isAdmin: reader?.isSuperadmin ?? false, linkKeys: await readLinkKeys() };
 }
 
 /** What the reader side needs of a world to decide, with its name. */
@@ -170,7 +174,7 @@ export async function requireReadableWorld(worldId: string) {
 }
 
 /**
- * The worlds this reader may list: with editing on, their own (an admin: all); with editing off, the public ones, to anyone.
+ * The worlds this reader may list: with editing on, their own (the superadmin: all); with editing off, the public ones, to anyone.
  * Not-found for an anonymous reader with editing on, as for every author page.
  */
 export async function visibleWorlds(db: Db = viewerDb()) {
@@ -186,5 +190,5 @@ export async function visibleBuilds(db: Db = viewerDb()) {
 async function listScope(): Promise<OwnerScope> {
   if (!editingEnabled()) return "all";
   const reader = await requireAuthor();
-  return reader.isOwner ? "all" : { ownerId: reader.id };
+  return reader.isSuperadmin ? "all" : { ownerId: reader.id };
 }

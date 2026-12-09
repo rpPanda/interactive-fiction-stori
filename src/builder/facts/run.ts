@@ -534,8 +534,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   /** The narrated fact with this key that holds at a position, else an open claim of it; null when neither. */
   const holding = (key: string, at: [number, number], speaker: string | null): Open | null =>
     intervals.find((o) => keyOf(resolved(o.fact)) === key && before(startOf(o), at) <= 0 && (o.fact.until === null || part(o.fact.until) > at[0])) ??
-    // Else a claim of it: preferably another speaker's (a confirmation), earliest first.
-    [...(claims.get(key) ?? [])].sort((a, b) => Number(resolved(a.fact).says === speaker) - Number(resolved(b.fact).says === speaker) || before(startOf(a), startOf(b)))[0] ??
+    // Else a claim of it not ended by the narration since: preferably another speaker's (a confirmation), earliest first.
+    [...(claims.get(key) ?? [])].filter((o) => !endedBetween(key, startOf(o), at)).sort((a, b) => Number(resolved(a.fact).says === speaker) - Number(resolved(b.fact).says === speaker) || before(startOf(a), startOf(b)))[0] ??
     null;
   const touch = (o: Open, by: Candidate) => {
     if (!o.candidate) o.touchedBy = by.id;
@@ -585,10 +585,10 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   const candidates = input.filter((c) => c.proposal.kind === "fact" && c.proposal.op && c.status !== "rejected").sort((a, b) => before(pos(a), pos(b)));
   /** Narrated endings of a fact that did not hold where they were told. */
   const unheld: { c: Candidate; key: string; at: string; passages: string[]; pos: [number, number]; doubt: string | null }[] = [];
-  /** Whether a narrated ending of this fact is told between two positions: then two tellings are two stretches. */
+  /** Whether an undoubted narrated ending of this fact is told between two positions: then two tellings are two stretches. */
   const endedBetween = (key: string, a: [number, number], b: [number, number]) => {
     const [lo, hi] = before(a, b) < 0 ? [a, b] : [b, a];
-    return unheld.some((u) => u.key === key && before(u.pos, lo) > 0 && before(u.pos, hi) < 0);
+    return unheld.some((u) => u.key === key && !u.doubt && before(u.pos, lo) > 0 && before(u.pos, hi) < 0);
   };
 
   for (const c of candidates) {
@@ -633,8 +633,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       c.reason = `refused by the world: ${e.message}`;
       continue;
     }
-    // A claim told again after the narration ended it is a new stretch, not more evidence for the first.
-    if (earlier && !(earlier.fact.says && endedBetween(key, startOf(earlier), pos(c)))) {
+    if (earlier) {
       const speaker = resolved(f).says;
       const claimed = resolved(earlier.fact).says;
       // Narration, or a second speaker, confirms a claim: it becomes a fact, and then ends its rivals like one.

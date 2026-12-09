@@ -27,6 +27,7 @@ const KINDS = [
   ["all", "Everything"],
   ["moment", "Moments"],
   ["fact", "Facts"],
+  ["ending", "Endings"],
   ["event", "Events"],
   ["what someone knows", "What people know"],
   ["claims", "Claims"],

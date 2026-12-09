@@ -334,9 +334,21 @@ describe("fact merge", () => {
     const first = supported(fact(ann, "engaged_to", ben, "w/1", { says: ann }));
     const broken = fact(ann, "engaged_to", ben, "w/2", { change: "ends" });
     const again = supported(fact(ann, "engaged_to", ben, "w/3", { says: ann }));
-    mergeFacts([first, broken, again], state, position);
+    const onceMore = supported(fact(ann, "engaged_to", ben, "w/4", { says: ann }));
+    mergeFacts([first, broken, again, onceMore], state, position);
     expect(again.proposal.mergedInto).toBeUndefined();
+    expect(onceMore.proposal.mergedInto).toBe(op(again).factId);
     expect([op(first).until, op(again).until]).toEqual(["w/2", null]);
+
+    // A doubted ending ends nothing by itself: one stretch, and the ending waits for a person as the revision it would make.
+    const told = supported(fact(ann, "engaged_to", cal, "w/1", { says: ann }));
+    const doubted = fact(ann, "engaged_to", cal, "w/2", { change: "ends" });
+    doubted.status = "flagged";
+    doubted.reason = "judged partly: unclear";
+    const toldAgain = supported(fact(ann, "engaged_to", cal, "w/3", { says: ann }));
+    mergeFacts([told, doubted, toldAgain], state, position);
+    expect(toldAgain.proposal.mergedInto).toBe(op(told).factId);
+    expect(doubted).toMatchObject({ status: "flagged", reason: "judged partly: unclear", proposal: { op: { kind: "fact.revise", factId: op(told).factId, until: "w/2" } } });
   });
 
   it("ends a party's own account where the narration later ends it", () => {

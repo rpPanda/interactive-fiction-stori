@@ -36,7 +36,7 @@ type Tab = AuthorTab | WorkingsTab;
 // Until the Questions, People, Places and The story pages are built, each leads to the page that holds its material today.
 const TABS: [AuthorTab, string, string][] = [
   ["overview", "Overview", ""],
-  ["questions", "Questions", "/review"],
+  ["questions", "Questions", "/questions"],
   ["people", "People", "/map"],
   ["places", "Places", "/map?kind=place"],
   ["story", "The story", "/timeline"],

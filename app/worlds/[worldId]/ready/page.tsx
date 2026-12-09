@@ -87,7 +87,7 @@ async function Ready({ params, searchParams }: Props) {
       title: "Questions that shape stories",
       now: <p>{open ? "Mark it ready now and stories leave those readings out; answer them later and stories from then on use your answers." : "Nothing is waiting for an answer."}</p>,
       change: (
-        <Link href={`${base}/review`} className={a.link}>
+        <Link href={`${base}/questions`} className={a.link}>
           Questions
         </Link>
       ),

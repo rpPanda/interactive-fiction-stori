@@ -8,6 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
 import { passageForQuote } from "@/src/builder/extract/common";
+import { answerQuestion, keepStrengthDoubts, undoAnswers, type Undo } from "@/src/builder/extract/answer";
 import { acceptFlagged, rejectFlagged, reopenRejected, settleRivals, syncReviewed } from "@/src/builder/extract/review";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
@@ -520,7 +521,7 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
 
 export type AskResult = { error: string } | null;
 
-/** Starts an instruction run and goes to Proposals; the model call finishes after the response. */
+/** Starts an instruction run and goes to Proposals, or back to the page that sent it; the model call finishes after the response. */
 export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
   let target: string;
   try {
@@ -536,11 +537,63 @@ export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, focus);
     after(() => proposeEdits(db, worldId, runId, instruction, focus));
-    target = `/worlds/${worldId}/proposals#run-${runId}`;
+    // The Questions page asks from its own form, and the answers come back there as questions.
+    target = form.get("back") === "questions" ? `/worlds/${worldId}/questions` : `/worlds/${worldId}/proposals#run-${runId}`;
   } catch (e) {
     if (e instanceof EditingOff) return { error: e.message };
     if (e instanceof z.ZodError) return { error: e.issues.map((i) => i.message).join("; ") };
     throw e;
   }
   redirect(target);
+}
+
+/** `left` is how many of a bulk keep could not be kept. */
+export type AnswerResult = { ok: true; undo: Undo; left?: number } | { ok: false; error: string };
+
+const AnswerInput = z.object({
+  worldId: id,
+  proposalId: id,
+  answer: z.discriminatedUnion("kind", [z.object({ kind: z.literal("keep") }), z.object({ kind: z.literal("leave") }), z.object({ kind: z.literal("change"), picks: z.partialRecord(z.enum(AXES), z.string().max(40)) })]),
+});
+
+const UndoToken = z.object({ seqs: z.array(z.number().int().positive()).max(300), reopen: z.array(id).max(300) });
+
+/** The result of an answer, or why it could not be given; Zod and editing-off errors become words. */
+async function answering(run: () => Promise<AnswerResult>): Promise<AnswerResult> {
+  try {
+    assertEditing();
+    const result = await run();
+    refresh();
+    return result;
+  } catch (e) {
+    if (e instanceof EditingOff) return { ok: false, error: e.message };
+    if (e instanceof z.ZodError) return { ok: false, error: e.issues.map((i) => i.message).join("; ") };
+    throw e;
+  }
+}
+
+/** One answer to one question: keep it as read, change it on its scale, or leave it out. */
+export async function answer(input: unknown): Promise<AnswerResult> {
+  return answering(async () => {
+    const { worldId, proposalId, answer: given } = AnswerInput.parse(input);
+    return answerQuestion(viewerDb(), worldId, proposalId, given);
+  });
+}
+
+/** Keeps as read the listed questions where only the strength of a word was doubted. */
+export async function keepAsRead(input: unknown): Promise<AnswerResult> {
+  return answering(async () => {
+    const { worldId, ids } = z.object({ worldId: id, ids: z.array(id).max(300) }).parse(input);
+    const done = await keepStrengthDoubts(viewerDb(), worldId, ids);
+    return done.kept ? { ok: true, undo: done.undo, left: done.left } : { ok: false, error: "None of these could be kept as read." };
+  });
+}
+
+/** Takes an answer or a bulk keep back. */
+export async function takeBack(input: unknown): Promise<AnswerResult> {
+  return answering(async () => {
+    const { worldId, undo } = z.object({ worldId: id, undo: UndoToken }).parse(input);
+    const done = await undoAnswers(viewerDb(), worldId, undo);
+    return done.ok ? { ok: true, undo: { seqs: [], reopen: [] } } : done;
+  });
 }

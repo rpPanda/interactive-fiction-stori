@@ -150,8 +150,11 @@ export function acceptedAs(state: WorldState, op: FactState, order: Map<string, 
   return told;
 }
 
-/** Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision. */
-export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
+/**
+ * Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision.
+ * `revise` changes the operation before it applies: an answer that is neither "as read" nor "leave it out".
+ */
+export async function acceptFlagged(db: Db, worldId: string, proposalId: string, revise?: (op: OperationBody) => OperationBody): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
   return db.transaction().execute(async (trx) => {
     // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
     await lockWorld(trx, worldId);
@@ -165,8 +168,9 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
       .executeTakeFirst();
     if (!row) return { ok: false, error: "No such proposal." };
     if (row.status !== "flagged") return { ok: false, error: `This is already ${row.status}.` };
-    const op = operationOf(row.stage, row.payload);
-    if (!op) return { ok: false, error: "This cannot be applied." };
+    const read = operationOf(row.stage, row.payload);
+    if (!read) return { ok: false, error: "This cannot be applied." };
+    const op = revise ? revise(read) : read;
     const state = replay(await loadOperations(trx, worldId));
     if (named(op).some((id) => !resolveEntity(state, id))) return { ok: false, error: "Something it names is retired; restore it first." };
     const ops: OperationBody[] = [op];

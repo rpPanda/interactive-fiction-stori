@@ -80,7 +80,7 @@ async function Review({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={world} current="questions" />
+      <Masthead world={world} current="workings" />
       {editing ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}

@@ -15,6 +15,7 @@ const PAGES = [
   ["/map", "Map", "The presence chart for every kind: people, places, groups, things, and pairs."],
   ["/material", "Material", "Ways in, unsettled matters and what is always true, with their edits."],
   ["/profile", "Profile", "What the world is and how its book sounds, line by line with its passages."],
+  ["/review", "Review", "What the builder found in the book but a check doubted, waiting for accept or reject. Authors answer these under Questions."],
   ["/proposals", "Proposals", "Changes the model proposed from an instruction, waiting to be accepted."],
   ["/quality", "Quality", "Sampled precision, answer-key recall, evidence and coverage."],
   ["/report", "Report", "Tokens, windows and model calls of the build."],

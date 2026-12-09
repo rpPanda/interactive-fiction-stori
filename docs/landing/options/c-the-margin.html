@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>Landing option C · The Margin (mockup)</title>
+<style>
+/* The way in's tokens, as in DESIGN.md, shared by the landing mockups. */
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-style: normal; src: url(../../journeys/reader/src/assets/schibsted-grotesk.woff2) format("woff2"); }
+@font-face { font-family: "Zilla Slab"; font-weight: 700; src: url(../../journeys/reader/src/assets/zilla-slab-700.woff2) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; src: url(../../journeys/reader/src/assets/literata-400.woff2) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; font-style: italic; src: url(../../journeys/reader/src/assets/literata-400i.woff2) format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --greyboard: #c6c8c3; --greyboard-deep: #b3b5af; --greyboard-lift: #d3d5d0;
+  --ink: #111111; --ink-2: #363833;
+  --mystery: #f2b705; --mystery-ink: #111111;
+  --romance: #b3123a; --romance-ink: #ffffff;
+  --adventure: #2337c6; --adventure-ink: #ffffff;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --pad: clamp(1rem, 4vw, 3rem);
+  --cover-ratio: 1.55;
+  --lift: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: "Schibsted Grotesk", system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-height: 100svh; font-size: 1.0625rem; line-height: 1.5; font-variant-numeric: lining-nums; }
+h1, h2, h3, p, dl, dd, figure, ol, ul, blockquote { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration-thickness: 0.08em; text-underline-offset: 0.22em; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 3px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
+  min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0;
+  background: var(--ink); color: var(--greyboard-lift);
+  font-weight: 700; font-size: 1.0625rem; letter-spacing: -0.005em; text-decoration: none; cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.button:hover { background: #2a2a2a; }
+.textlink {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; border: 0; background: none;
+  font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; cursor: pointer;
+}
+.textlink:hover { text-decoration-thickness: 3px; }
+
+/* Cover: the fixed frame, 1 : 1.55, four parts */
+.cover {
+  container-type: inline-size; position: relative; display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto; aspect-ratio: 1 / var(--cover-ratio); width: 100%;
+  overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: var(--lift);
+}
+.cover .top { grid-row: 1; display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; }
+.cover .mk { height: 9.5cqw; width: auto; flex: none; fill: currentColor; }
+.cover .series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; }
+.cover .no { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cover .blank { display: inline-block; min-width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; text-align: center; min-height: 1em; }
+.cover .picture { grid-row: 3; position: relative; min-height: 0; overflow: hidden; background: color-mix(in oklab, var(--band) 16%, #e2e3df); }
+.cover .picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover .bottom { grid-row: 4; padding: 5cqw 6cqw 6cqw; }
+.cover .title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; }
+.cover .hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; letter-spacing: -0.003em; }
+.mystery { --band: var(--mystery); --band-ink: var(--mystery-ink); }
+.romance { --band: var(--romance); --band-ink: var(--romance-ink); }
+
+.coverlink { display: block; text-decoration: none; transition: transform 420ms var(--ease-out); }
+.coverlink:hover, .coverlink:focus-visible { transform: translateY(-0.375rem); }
+.coverlink:focus-visible { outline-offset: 6px; }
+.coverlink:hover .blank[data-no]::after, .coverlink:focus-visible .blank[data-no]::after { content: attr(data-no); animation: stamp 700ms var(--ease-out) both; display: inline-block; }
+@keyframes stamp { from { opacity: 0; filter: blur(3px); transform: translateY(0.35em); } to { opacity: 1; filter: none; transform: none; } }
+.caption { display: flex; flex-direction: column; gap: 0.125rem; margin-top: 1rem; line-height: 1.3; }
+.caption b { font-weight: 650; }
+.caption small, .small { font-size: 0.875rem; color: var(--ink-2); }
+
+.mocknotes { margin-top: 4rem; padding: 1.5rem var(--pad) 3rem; border-top: 1px dashed currentColor; font-size: 0.875rem; line-height: 1.45; font-family: "Schibsted Grotesk", system-ui, sans-serif; font-weight: 400; font-style: normal; }
+.mocknotes .in { max-width: 76rem; margin: 0 auto; display: grid; gap: 0.6rem; }
+.mocknotes p { max-width: 62rem; }
+.mocknotes strong { font-weight: 800; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  .coverlink:hover, .coverlink:focus-visible { transform: none; }
+}
+
+:root { color-scheme: dark; --t: #d3d5d0; --t2: #a9aca6; --line: #3a3c38; --hi: var(--mystery); }
+html { --focus: #fff; background: var(--ink); color: var(--t); }
+body { background: var(--ink); }
+::selection { background: var(--mystery); color: var(--ink); }
+.wide { max-width: calc(76rem + 2 * var(--pad)); margin: 0 auto; padding-inline: var(--pad); }
+.serif { font-family: "Literata", Georgia, serif; font-variant-numeric: oldstyle-nums; }
+.wm { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1; color: #fff; }
+.masthead { display: flex; align-items: center; gap: 1.5rem; min-height: 4.5rem; padding-block: 0.75rem; }
+.logo { display: inline-flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; text-decoration: none; color: #fff; }
+.logo svg { height: 1.5rem; width: auto; display: block; }
+.masthead nav { margin-left: auto; display: flex; gap: 1.75rem; align-items: center; }
+
+/* Buttons on ink */
+.go { display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0.75rem 1.75rem; background: var(--mystery); color: var(--ink); font-weight: 800; font-size: 1.125rem; text-decoration: none; transition: background-color 160ms var(--ease-out); }
+.go:hover { background: #ffc61a; }
+.go.out { background: transparent; color: var(--t); box-shadow: inset 0 0 0 2px var(--t); }
+.go.out:hover { background: var(--t); color: var(--ink); }
+.textlink { color: var(--t); }
+
+/* Hero */
+.hero { padding-top: clamp(2rem, 8vh, 5.5rem); }
+.kicker { font-size: 0.875rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--t2); }
+h1.mega { margin-top: 1rem; font-size: clamp(2.75rem, 8.2vw, 7.25rem); font-weight: 800; line-height: 0.93; letter-spacing: -0.045em; color: #fff; text-wrap: balance; }
+h1.mega mark { background: var(--mystery); color: var(--ink); display: inline-block; line-height: 0.84; padding: 0.04em 0.09em 0.07em; margin-inline: -0.04em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.hero .row { margin-top: clamp(1.75rem, 5vh, 3rem); display: grid; grid-template-columns: minmax(0, 36rem) auto; gap: 1.5rem 4rem; align-items: end; justify-content: space-between; }
+.hero .lede { font-size: 1.25rem; line-height: 1.45; color: var(--t); }
+.hero .lede span { color: var(--t2); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.75rem; }
+.entry { margin-top: 0.75rem; font-size: 0.875rem; color: var(--t2); text-align: right; }
+
+/* The margin demo */
+.demo { margin-top: clamp(4rem, 11vh, 7rem); }
+.demo-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding-bottom: 0.9rem; border-bottom: 2px solid var(--t); }
+.headline { font-size: clamp(2rem, 4.5vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: #fff; }
+.demo-head p { max-width: 30rem; color: var(--t2); }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); margin-top: 0; }
+.pane { padding: 1.75rem clamp(0.5rem, 3vw, 3rem) 2rem 0; }
+.pane + .pane { padding: 1.75rem 0 2rem clamp(1.5rem, 3vw, 3rem); border-left: 1px solid var(--line); }
+.pane .tag { display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: baseline; font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--t2); }
+.pane .tag b { color: var(--t); }
+.pane .src { font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 0.9375rem; }
+.pane .text { margin-top: 1rem; font-size: 1.25rem; line-height: 1.75; max-width: 34rem; }
+.pane .text p + p { margin-top: 1rem; }
+.pane .text .q { color: #fff; font-size: 1.5rem; line-height: 1.5; }
+.t { font: inherit; color: inherit; padding: 0.05em 0.14em; margin: 0 -0.08em; border: 0; border-radius: 0; background: transparent; cursor: pointer; text-align: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+.t[data-from="book"] { background: color-mix(in oklab, var(--mystery) 26%, transparent); box-shadow: inset 0 -2px 0 var(--mystery); }
+.t[data-from="book"]:hover { background: color-mix(in oklab, var(--mystery) 48%, transparent); }
+.t[data-from="new"] { box-shadow: inset 0 -2px 0 var(--t); background: transparent; }
+.t[data-from="new"]:hover { background: color-mix(in oklab, var(--t) 18%, transparent); }
+.t[aria-pressed="true"] { background: var(--mystery); color: var(--ink); box-shadow: none; }
+.t[data-from="new"][aria-pressed="true"] { background: var(--t); color: var(--ink); }
+.t:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.75rem; margin-top: 1.25rem; font-size: 0.9375rem; color: var(--t2); }
+.legend i { display: inline-block; width: 2.2rem; height: 0.8rem; margin-right: 0.5rem; vertical-align: -0.05rem; }
+.legend .b i { background: var(--mystery); }
+.legend .n i { box-shadow: inset 0 -2px 0 var(--t); }
+
+.ledger { border-top: 2px solid var(--t); display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.75rem 3rem; padding: 1.5rem 0 0.5rem; min-height: 11rem; }
+.ledger .kind { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+.ledger .kind span { display: inline-block; margin-top: 0.4rem; padding: 0.2rem 0.55rem; }
+.ledger .kind .b { background: var(--mystery); color: var(--ink); }
+.ledger .kind .n { box-shadow: inset 0 0 0 2px var(--t); }
+.ledger h3 { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: #fff; }
+.ledger p { margin-top: 0.6rem; font-size: 1.1875rem; line-height: 1.5; max-width: 38rem; }
+.ledger .anim { animation: rise 600ms var(--ease-out) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(0.4em); } to { opacity: 1; transform: none; } }
+.demo .cap { margin-top: 0.75rem; font-size: 0.875rem; color: var(--t2); }
+
+/* Stories */
+.list { margin-top: clamp(4rem, 11vh, 7rem); }
+.list-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding-bottom: 0.9rem; border-bottom: 2px solid var(--t); }
+.list-head p { max-width: 30rem; color: var(--t2); }
+.rows li a { display: grid; grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 24rem) auto; gap: 0 clamp(1.25rem, 3vw, 3rem); align-items: center; padding: 1.25rem 0; border-bottom: 1px solid var(--line); text-decoration: none; transition: background-color 160ms var(--ease-out), padding 420ms var(--ease-out); }
+.rows li a:hover { background: color-mix(in oklab, var(--t) 7%, transparent); padding-inline: 1rem; }
+.rows .pic { aspect-ratio: 3 / 2; overflow: hidden; background: #222; }
+.rows .pic img { width: 100%; height: 100%; object-fit: cover; }
+.rows h3 { font-size: clamp(1.5rem, 2.8vw, 2.25rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: #fff; }
+.rows .world { margin-top: 0.4rem; font-weight: 600; color: var(--t2); }
+.rows .hook { color: var(--t); line-height: 1.4; }
+.rows .go-t { font-weight: 800; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.5rem; }
+.rows .go-t::after { content: "\2192"; transition: transform 420ms var(--ease-out); }
+.rows a:hover .go-t::after { transform: translateX(0.35rem); }
+.drafted { display: block; margin-top: 0.35rem; font-size: 0.8125rem; color: var(--t2); font-weight: 400; }
+.more { margin-top: 1.5rem; color: var(--t2); max-width: 44rem; }
+
+/* Endings strip */
+.ends { margin-top: clamp(4rem, 11vh, 7rem); display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr); gap: 2rem clamp(2rem, 6vw, 6rem); align-items: start; }
+.ends p.l { margin-top: 1rem; color: var(--t2); max-width: 26rem; font-size: 1.125rem; line-height: 1.45; }
+.ends ul li { padding: 1.1rem 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.4rem 1.5rem; align-items: baseline; }
+.ends ul li:first-child { border-top: 2px solid var(--t); }
+.ends b { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--t2); }
+.ends blockquote { font-family: "Literata", Georgia, serif; font-style: italic; font-size: 1.25rem; line-height: 1.45; color: #fff; }
+.ends cite { display: block; margin-top: 0.3rem; font-family: "Schibsted Grotesk", sans-serif; font-style: normal; font-size: 0.875rem; color: var(--t2); }
+
+/* Author flood */
+.flood { --focus: var(--ink); margin-top: clamp(4rem, 12vh, 8rem); background: var(--mystery); color: var(--mystery-ink); padding-block: clamp(3rem, 10vh, 6rem); }
+.flood .in { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem clamp(2rem, 6vw, 6rem); align-items: start; }
+.flood h2 { font-size: clamp(2.5rem, 6.4vw, 5.75rem); font-weight: 800; line-height: 0.93; letter-spacing: -0.045em; text-wrap: balance; }
+.flood .lede { font-size: 1.25rem; line-height: 1.45; max-width: 30rem; }
+.flood ol { margin-top: 1.5rem; counter-reset: s; }
+.flood ol li { counter-increment: s; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); border-top: 2px solid var(--ink); padding: 0.7rem 0; }
+.flood ol li::before { content: counter(s); font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.flood ol b { font-weight: 800; font-size: 1.125rem; }
+.flood ol span { display: block; line-height: 1.4; }
+.flood .actions { margin-top: 1.75rem; }
+.flood .go { background: var(--ink); color: var(--mystery); }
+.flood .go:hover { background: #2a2a2a; }
+.flood .textlink { color: var(--ink); }
+.flood .entry { text-align: left; color: #3d3100; }
+
+.colophon { padding-block: 2rem 2.5rem; display: flex; flex-wrap: wrap; gap: 1.25rem 3rem; justify-content: space-between; color: var(--t2); }
+.colophon .id { max-width: 22rem; }
+.colophon .id .wm { font-size: 1.5rem; }
+.colophon .id p { margin-top: 0.4rem; }
+.colophon .who { max-width: 34rem; }
+.colophon .who b { color: var(--t); }
+.colophon nav { display: flex; flex-direction: column; align-items: flex-start; }
+.colophon nav a { color: var(--t); font-weight: 600; min-height: 2.75rem; display: inline-flex; align-items: center; }
+.mocknotes { color: var(--t2); border-top-color: var(--line); }
+html[data-name="ifstori"] .wm { letter-spacing: -0.05em; }
+
+@media (max-width: 980px) {
+  .hero .row { grid-template-columns: 1fr; }
+  .entry { text-align: left; }
+  .panes { grid-template-columns: 1fr; }
+  .pane + .pane { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; }
+  .pane { padding-right: 0; }
+  .ledger { grid-template-columns: 1fr; }
+  .rows li a { grid-template-columns: 7rem minmax(0, 1fr); gap: 0.75rem 1.25rem; }
+  .rows .hook, .rows .go-t { grid-column: 2; }
+  .ends { grid-template-columns: 1fr; }
+  .flood .in { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .masthead nav .hide-sm { display: none; }
+  .ends ul li { grid-template-columns: 1fr; }
+  .actions .go { width: 100%; }
+  .pane .text { font-size: 1.125rem; }
+  .pane .text .q { font-size: 1.3125rem; }
+  .rows li a { grid-template-columns: 5.5rem minmax(0, 1fr); align-items: start; }
+  .rows .hook, .rows .go-t { grid-column: 1 / -1; }
+  .rows .hook { font-size: 0.9375rem; }
+}
+</style>
+</head>
+<body>
+<header class="wide masthead">
+  <a class="logo" href="#top" aria-label="Home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" class="mk" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>
+<span class="wm" data-brand>Edition of One</span></a>
+  <nav aria-label="Account"><a class="textlink hide-sm" href="#authors">Bring your book</a><a class="textlink" href="/sign-in">Sign in</a></nav>
+</header>
+
+<main id="top">
+  <section class="wide hero" aria-labelledby="h1">
+    <p class="kicker"><span data-series>Edition of One</span> · Interactive fiction, read like a novel</p>
+    <h1 class="mega" id="h1">Stories that keep <mark>faith</mark> with the book.</h1>
+    <div class="row">
+      <p class="lede">Read a chapter, choose what happens next, and the story ends where it should. <span>Every world is read out of a real book, so when a story is written for you, the people, the places and the period stay true to it.</span></p>
+      <div>
+        <div class="actions"><a class="go" href="/sign-in">Start reading</a><a class="go out" href="#authors">Bring your book</a></div>
+        <p class="entry">Make an account or sign in to begin.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wide demo" aria-labelledby="demo-h">
+    <div class="demo-head"><h2 class="headline" id="demo-h">The book on one side. The story on the other.</h2><p>Touch a marked name to see what the world knows about it.</p></div>
+    <div class="panes">
+      <div class="pane">
+        <p class="tag"><b>The book</b><span class="src">Pride and Prejudice, Jane Austen, 1813</span></p>
+        <div class="text serif">
+          <p class="q">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</p>
+          <p><button class="t" data-from="book" data-k="sirwilliam" type="button" aria-pressed="false">Sir William</button> had removed with his family to a house about a mile from <button class="t" data-from="book" data-k="meryton" type="button" aria-pressed="false">Meryton</button>, denominated from that period <button class="t" data-from="book" data-k="lucas" type="button" aria-pressed="false">Lucas Lodge</button>.</p>
+        </div>
+      </div>
+      <div class="pane">
+        <p class="tag"><b>A story written for you</b><span class="src">The Warning at Lucas Lodge, chapter one</span></p>
+        <div class="text serif">
+          <p>At nine o’clock on Monday morning, the breakfast-room at <button class="t" data-from="book" data-k="lucas" type="button" aria-pressed="false">Lucas Lodge</button> contained more company than was usual at that hour. <button class="t" data-from="book" data-k="ladylucas" type="button" aria-pressed="false">Lady Lucas</button> had invited <button class="t" data-from="new" data-k="fenwick" type="button" aria-pressed="true">Mrs. Fenwick</button> and <button class="t" data-from="new" data-k="pritchard" type="button" aria-pressed="false">Miss Pritchard</button> to take tea with her before they went on to <button class="t" data-from="book" data-k="meryton" type="button" aria-pressed="false">Meryton</button>, where there was some question of a new grate for the schoolroom. <button class="t" data-from="book" data-k="charlotte" type="button" aria-pressed="false">Charlotte</button> had placed the cups herself, and <button class="t" data-from="book" data-k="sirwilliam" type="button" aria-pressed="false">Sir William</button>, who considered a morning devoted to public usefulness very handsomely begun, had given up his accustomed seat near the window to Mrs. Fenwick.</p>
+        </div>
+      </div>
+    </div>
+    <p class="legend"><span class="b"><i></i>In the book</span><span class="n"><i></i>New to this story</span></p>
+    <div class="ledger" aria-live="polite" id="ledger"></div>
+    <p class="cap">The book passages are Austen’s own. The story text is from a story written as a test on 9 December 2026. The ledger entries are illustrations, written for this mockup, of how a world points back to its book.</p>
+  </section>
+
+  <section class="wide list" id="tonight" aria-labelledby="list-h">
+    <div class="list-head"><h2 class="headline" id="list-h">Three stories to begin with.</h2><p>Each is a short story of about three chapters, planned to end.</p></div>
+    <ol class="rows">
+      <li><a href="/sign-in" aria-label="The Altered Order. Start reading.">
+        <div class="pic"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/5350d4ee-c3fe-4d0b-bc58-1a95eecbb789/8eabee22-7a5a-5ad8-a5cd-d66a75a249b1.webp" alt="A wet City street under the dome of St Paul’s."></div>
+        <div><h3>The Altered Order</h3><p class="world">Mystery · Sherlock Holmes’s London</p></div>
+        <p class="hook">A signed warehouse order returns to Leadenhall Street with a destination Agnes’s father insists he never wrote.</p>
+        <span class="go-t">Start reading</span></a></li>
+      <li><a href="/sign-in" aria-label="The Warning at Lucas Lodge. Start reading.">
+        <div class="pic"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/902907b5-edd4-463d-b188-05a1c6cf2e9c/8c5f4b81-fc88-563e-a0ba-eaf1cc1d564f.webp" alt="A Hertfordshire house in cut-paper silhouette."></div>
+        <div><h3>The Warning at Lucas Lodge</h3><p class="world">Mystery · Pride and Prejudice</p></div>
+        <p class="hook">A letter in Catherine Harville’s father’s name advises Lady Lucas to stop supporting the little school in Meryton.</p>
+        <span class="go-t">Start reading</span></a></li>
+      <li><a href="/sign-in" aria-label="The Retraction. Start reading.">
+        <div class="pic"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/5350d4ee-c3fe-4d0b-bc58-1a95eecbb789/300c7ad3-b731-54e8-8cc0-bea6c0089636.webp" alt="A misty street of tall brick buildings with a spire."></div>
+        <div><h3>The Retraction</h3><p class="world">Mystery · Sherlock Holmes’s London</p></div>
+        <p class="hook">A widow comes to the Evening Standard to deny a letter that Thomas Penrose has been told to put into print.</p>
+        <span class="go-t">Start reading</span></a></li>
+    </ol>
+    <p class="more">A third world, <strong>The Mysterious Affair at Styles</strong> (Agatha Christie, 1920), has its own pictures and no stories read through yet.</p>
+  </section>
+
+  <section class="wide ends" aria-labelledby="end-h">
+    <div><h2 class="headline" id="end-h">Every ending is a real ending.</h2><p class="l">No score, no game over. Hopeful, bittersweet or dark, a story closes properly. The last lines of three stories read through:</p></div>
+    <ul>
+      <li><b>Hopeful</b><blockquote>Agnes had her new post, though the five shillings were still missing from the household purse.<cite>The Altered Order</cite></blockquote></li>
+      <li><b>Bittersweet</b><blockquote>He could put right what the paper had nearly printed; there was no sentence he could write that would put Mrs. Hales back at her table of collars.<cite>The Retraction</cite></blockquote></li>
+      <li><b>Dark</b><blockquote>Miss Pritchard left Meryton to seek teaching elsewhere. The school did not reopen.<cite>The Warning at Lucas Lodge</cite></blockquote></li>
+    </ul>
+  </section>
+
+  <section class="flood" id="authors" aria-labelledby="auth-h">
+    <div class="wide in">
+      <div><h2 id="auth-h">Bring your own book.</h2><p class="lede" style="margin-top:1.25rem">It is read into a world, you check what was found, and then readers can have a story set in it. Your book stays private until you publish it.</p></div>
+      <div>
+        <ol>
+          <li><div><b>Bring it in.</b><span>Upload it and confirm you have the rights.</span></div></li>
+          <li><div><b>Watch it being read.</b><span>Pride and Prejudice took about half an hour.</span></div></li>
+          <li><div><b>Check what it found.</b><span>The people, the places, the story. Say what’s wrong in your own words.</span></div></li>
+          <li><div><b>Publish it</b><span>and anyone can read a story set in your world.</span></div></li>
+        </ol>
+        <div class="actions"><a class="go" href="/sign-in?next=/worlds/new">Bring your book</a><a class="textlink" href="/sign-in">Sign in</a></div>
+        <p class="entry">Make an account or sign in first.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="wide colophon">
+    <div class="id"><span class="wm" data-brand>Edition of One</span><p data-tagline>Every story is printed once, for one reader.</p></div>
+    <p class="who"><b>Who writes it?</b> A language model writes each chapter from a plan it cannot change. The world, built from the book, keeps the story true to it. The books in the worlds above are in the public domain.</p>
+    <nav aria-label="Elsewhere"><a href="/sign-in">Sign in</a><a href="/sign-up">Make an account</a><a href="#authors">Bring your book</a></nav>
+  </footer>
+</main>
+
+<aside class="mocknotes"><div class="in">
+  <p><strong>Mockup notes, not part of the design.</strong> Option C, “The Margin”, is the way in’s ink and one face turned up: ink ground, the cover’s yellow band as a highlighter and as the final flood, book passages in Literata. Name switch: <code>?name=first</code> or <code>?name=ifstori</code>.</p>
+  <p><strong>Real:</strong> the Austen sentences (the Lucas Lodge sentence is abridged from chapter 5, wording in Austen’s order), the story’s opening paragraph, titles, hooks, endings, plates. <strong>Synthetic or drafted:</strong> every ledger entry (written to show the idea; a built world has its own wording and passage references), which names are marked new (Mrs. Fenwick and Miss Pritchard are the story’s inventions, the rest are in the book), the half-hour build time (measured on P&amp;P), “about three chapters” (the real stories’ length).</p>
+</div></aside>
+
+<script>
+const NAMES = {
+  eoo: { name: "Edition of One", tag: "Every story is printed once, for one reader.", series: "Edition of One" },
+  first: { name: "First Edition", tag: "Every story is printed once, for one reader.", series: "First Edition" },
+  ifstori: { name: "ifstori", tag: "Every book an edition of one.", series: "Edition of One" },
+};
+const key = new URLSearchParams(location.search).get("name");
+const N = NAMES[key] || NAMES.eoo;
+document.documentElement.dataset.name = NAMES[key] ? key : "eoo";
+document.querySelectorAll("[data-brand]").forEach((e) => (e.textContent = N.name));
+document.querySelectorAll("[data-tagline]").forEach((e) => (e.textContent = N.tag));
+document.querySelectorAll("[data-series]").forEach((e) => (e.textContent = N.series));
+document.title = "Landing option C · " + N.name + " (mockup)";
+
+const BOOK = (kind, name, text) => ({ from: "book", kind, name, text });
+const NEW = (kind, name, text) => ({ from: "new", kind, name, text });
+const L = {
+  lucas: BOOK("Place", "Lucas Lodge", "The book names the house: “about a mile from Meryton, denominated from that period Lucas Lodge”. The story opens in its breakfast-room, in a place the book already has."),
+  ladylucas: BOOK("Person", "Lady Lucas", "A neighbour of the Bennets in the book. Here she keeps what the book gives her: who she is, where she lives, who she knows."),
+  meryton: BOOK("Place", "Meryton", "The market town the Lucases live near. The school in this story is the story’s own; the town is the book’s."),
+  sirwilliam: BOOK("Person", "Sir William Lucas", "A person in the book: the head of the Lucas family, who moved them to that house near Meryton. The story keeps what the book says of him and does not contradict it."),
+  charlotte: BOOK("Person", "Charlotte Lucas", "A person in the book, and a friend of the Bennets. The story sets her in her family’s house, where the book has her."),
+  fenwick: NEW("Person", "Mrs. Fenwick", "Not in the book. The story invented her, and the world marks her as new to this story, so she is never mistaken for one of Austen’s people."),
+  pritchard: NEW("Person", "Miss Pritchard", "Not in the book. New to this story, like Mrs. Fenwick, and kept out of the book’s own record."),
+};
+const ledger = document.getElementById("ledger");
+function show(k) {
+  const d = L[k];
+  ledger.innerHTML = `<div class="kind anim">${d.kind}<br><span class="${d.from === "book" ? "b" : "n"}">${d.from === "book" ? "In the book" : "New to this story"}</span></div><div class="anim"><h3>${d.name}</h3><p>${d.text}</p></div>`;
+  document.querySelectorAll(".t").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
+}
+document.querySelectorAll(".t").forEach((b) => { b.setAttribute("aria-label", b.textContent + ", " + (b.dataset.from === "book" ? "in the book" : "new to this story")); b.addEventListener("click", () => show(b.dataset.k)); });
+show("fenwick");
+</script>
+</body>
+</html>

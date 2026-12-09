@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { landingAfterSignIn } from "@/src/auth/safe-next";
+import { getSessionUser } from "@/src/auth/session";
+import { siteSigninRequired } from "@/src/auth/site";
+import styles from "./card.module.css";
+import { AuthForm } from "./form";
+import { Stage } from "./stage";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+type Props = { searchParams: Promise<{ next?: string | string[] }> };
+
+export default function SignInPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={null}>
+      <SignIn searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function SignIn({ searchParams }: Props) {
+  const { next } = await searchParams;
+  const target = landingAfterSignIn(Array.isArray(next) ? next[0] : next);
+  if (await getSessionUser()) redirect(target);
+  const google = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
+  return (
+    <Stage
+      running="Sign in"
+      heading="Back to your books."
+      lede={
+        <>
+          <p className={styles.lede}>
+            {siteSigninRequired() ? "While we're in beta, reading takes an account." : "Reading stays open without an account."}{" "}
+            <strong>An account keeps your books and settings on every browser you use.</strong>
+          </p>
+          <p className={styles.lede}>Books saved in this browser move to your account when you sign in.</p>
+        </>
+      }
+    >
+      <AuthForm mode="sign-in" next={target} google={google} />
+    </Stage>
+  );
+}

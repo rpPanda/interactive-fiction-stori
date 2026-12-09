@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { passageLabel, unitWord } from "@/src/viewer/map";
-import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { getPair, pairKey, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { getFlagged } from "@/src/viewer/review";
 import { AXIS_LABEL, STANDING_LABEL, standingWords } from "@/src/world/describe";
@@ -43,6 +44,7 @@ async function Pair({ params, searchParams }: Props) {
   const { worldId, a, b } = await params;
   const query = await searchParams;
   if (![worldId, a, b].every((x) => UUID.test(x)) || a === b) notFound();
+  const world = await requireWorld(worldId, "view");
   const db = viewerDb();
   // The page, its forms and their tokens all come from one snapshot: the log and its projections commit together, so a
   // repeatable read sees them agree, and a form can never pair a newer token with an older moment.
@@ -50,15 +52,14 @@ async function Pair({ params, searchParams }: Props) {
     .transaction()
     .setIsolationLevel("repeatable read")
     .execute(async (trx) => {
-      const world = await getWorld(trx, worldId);
-      const pair = world ? await getPair(trx, worldId, a, b) : null;
-      if (!world || !pair) return null;
+      const pair = await getPair(trx, worldId, a, b);
+      if (!pair) return null;
       const flagged = (await getFlagged(trx, worldId)).filter((f) => f.pair === pairKey(a, b));
       const state = editingEnabled() ? await currentState(trx, worldId) : null;
-      return { world, pair, flagged, state };
+      return { pair, flagged, state };
     });
   if (!read) notFound();
-  const { world, pair, flagged } = read;
+  const { pair, flagged } = read;
   const { first, second, columns, interactions, texts } = pair;
   const unit = unitWord(columns.map((c) => c.label));
   const editing = editingEnabled() && first.status === "active" && second.status === "active";

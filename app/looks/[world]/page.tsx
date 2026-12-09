@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading";
+import { requireAdmin } from "@/src/auth/access";
 import { currentLook } from "@/src/looks/current";
 import { readLookDrafts } from "@/src/looks/store";
 import { editingEnabled } from "@/src/world/edits";
@@ -35,6 +36,19 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
   const world = worldOf((await params).world);
   if (!world) notFound();
   return (
+    <Suspense fallback={<main className={styles.layout} />}>
+      <Editor world={world} />
+    </Suspense>
+  );
+}
+
+/** Drafted looks are files a drafting run rewrites, and the world's logged look is in the database, so both are read per request. */
+async function Editor({ world }: { world: WorldId }) {
+  await connection();
+  // The look editor writes server files and drafts on the site's model keys: the owner's alone.
+  await requireAdmin();
+  const [drafts, published] = await Promise.all([readLookDrafts(world), currentLook(world)]);
+  return (
     <>
       <Masthead
         aside={
@@ -46,30 +60,19 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
         <span>Look editor</span>
         <span>{WORLDS[world].name}</span>
       </Masthead>
-      <Suspense fallback={<main className={styles.layout} />}>
-        <Editor world={world} />
-      </Suspense>
+      <LookEditor
+        key={world}
+        world={world}
+        worldName={WORLDS[world].name}
+        published={published}
+        sampleSlug={SAMPLE_TITLE[world]}
+        places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
+        otherWorlds={(Object.keys(WORLDS) as WorldId[])
+          .filter((w) => w !== world)
+          .map((w) => ({ id: w, name: WORLDS[w].name }))}
+        drafts={drafts ? { drafted: drafts.drafted, steer: drafts.steer, candidates: drafts.candidates, dropped: drafts.dropped.length } : null}
+        canDraft={editingEnabled()}
+      />
     </>
-  );
-}
-
-/** Drafted looks are files a drafting run rewrites, and the world's logged look is in the database, so both are read per request. */
-async function Editor({ world }: { world: WorldId }) {
-  await connection();
-  const [drafts, published] = await Promise.all([readLookDrafts(world), currentLook(world)]);
-  return (
-    <LookEditor
-      key={world}
-      world={world}
-      worldName={WORLDS[world].name}
-      published={published}
-      sampleSlug={SAMPLE_TITLE[world]}
-      places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
-      otherWorlds={(Object.keys(WORLDS) as WorldId[])
-        .filter((w) => w !== world)
-        .map((w) => ({ id: w, name: WORLDS[w].name }))}
-      drafts={drafts ? { drafted: drafts.drafted, steer: drafts.steer, candidates: drafts.candidates, dropped: drafts.dropped.length } : null}
-      canDraft={editingEnabled()}
-    />
   );
 }

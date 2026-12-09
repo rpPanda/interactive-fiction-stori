@@ -63,7 +63,7 @@ describe("a world built from an uploaded manuscript, with editing off", () => {
 
   it("is not listed on the worlds list, and every page that opens it (Questions among them) finds nothing", async () => {
     delete process.env.WORLD_EDITING;
-    expect((await listWorlds(db)).map((w) => w.id)).toEqual([publicWorld]);
+    expect((await listWorlds(db, "all")).map((w) => w.id)).toEqual([publicWorld]);
     expect(await getWorld(db, manuscriptWorld)).toBeUndefined();
     expect(await worldVisible(db, manuscriptWorld)).toBe(false);
     // The map page opens a world through its own loader, not getWorld.
@@ -74,7 +74,7 @@ describe("a world built from an uploaded manuscript, with editing off", () => {
 
   it("is listed and opens as before with editing on", async () => {
     process.env.WORLD_EDITING = "on";
-    expect((await listWorlds(db)).map((w) => w.id).sort()).toEqual([publicWorld, manuscriptWorld].sort());
+    expect((await listWorlds(db, "all")).map((w) => w.id).sort()).toEqual([publicWorld, manuscriptWorld].sort());
     expect((await getWorld(db, manuscriptWorld))?.id).toBe(manuscriptWorld);
   });
 });
@@ -160,5 +160,46 @@ describe("the editing switch on a page", () => {
       return /\b(editingEnabled|assertEditing)\(\)/.test(source) && !/await connection\(\)/.test(source);
     });
     expect(unsafe).toEqual([]);
+  });
+});
+
+describe("every way into a world, a book or a build goes through the access module (docs/AUTH.md section 3)", () => {
+  const files = (dir: string, match: (name: string) => boolean): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      return statSync(full).isDirectory() ? files(full, match) : match(name) ? [full] : [];
+    });
+
+  const ACCESS = /\b(requireAuthor|requireWorld|requireWork|requireJob|requireAdmin|authorize\w*|visibleWorlds)\b/;
+  const AUTHOR_DIRS = ["app/worlds", "app/looks", "app/bench", "app/works"];
+
+  /** The pages, and the exported functions of "use server" files, that do not name an access check. */
+  function unguarded(sources: Record<string, string>): string[] {
+    return Object.entries(sources).flatMap(([file, source]) => {
+      if (file.endsWith("page.tsx")) return ACCESS.test(source) ? [] : [file];
+      if (!/^["']use server["']/.test(source)) return [];
+      // An exported function runs from its `export` to the closing brace in the first column.
+      return [...source.matchAll(/^export (?:async )?function (\w+)[\s\S]*?\n}\n/gm)].filter((m) => !ACCESS.test(m[0])).map((m) => `${file}: ${m[1]}`);
+    });
+  }
+
+  it("has a check in every page and in every exported action of the author side", () => {
+    const sources = Object.fromEntries(
+      AUTHOR_DIRS.flatMap((dir) => files(dir, (n) => n === "page.tsx" || n.endsWith("actions.ts"))).map((f) => [f, readFileSync(f, "utf8")]),
+    );
+    expect(Object.keys(sources).length).toBeGreaterThan(20);
+    expect(unguarded(sources)).toEqual([]);
+  });
+
+  it("notices a page under [worldId] that leaves the check out, and an action that does", () => {
+    expect(unguarded({ "app/worlds/[worldId]/new/page.tsx": "const world = await getThing(id);\n" })).toEqual(["app/worlds/[worldId]/new/page.tsx"]);
+    expect(unguarded({ "app/worlds/[worldId]/new/page.tsx": 'const world = await requireWorld(id, "view");\n' })).toEqual([]);
+    const action = '"use server";\nexport async function open(form) {\n  return 1;\n}\nexport async function safe(form) {\n  await authorizeWorld(id, "edit");\n}\n';
+    expect(unguarded({ "app/worlds/actions.ts": action })).toEqual(["app/worlds/actions.ts: open"]);
+  });
+
+  it("lets nothing under app/ reach the unscoped world queries except through the access module", () => {
+    const direct = files("app", (n) => /\.(ts|tsx)$/.test(n)).filter((f) => /\b(getWorld|worldVisible|listWorlds|listBuilds)\b/.test(readFileSync(f, "utf8")));
+    expect(direct).toEqual([]);
   });
 });

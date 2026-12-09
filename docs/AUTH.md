@@ -1,0 +1,359 @@
+# Accounts and access: security design
+
+Status: design for `build/auth`, 9 December 2026. Better Auth 1.7.x on the Kysely/pg adapter, tables `auth_user`,
+`auth_session`, `auth_account`, `auth_verification`, `auth_rate_limit`. Email and password; Google wired but off; no email
+is sent. Reading stays anonymous. Runs on Cloudflare Workers (Hyperdrive) and locally. Line numbers are from `e0dc516`.
+
+Settled decisions this document hardens, not reopens: nullable `owner_id` on `world` and `work`; admin (`auth_user.role =
+'admin'`) sees all; NULL-owner worlds are admin-only; a non-owner gets 404; `WORLD_EDITING` stays the global switch for the
+author side; `currentReader()` is the identity seam; library sync through `reader_store`; `moveReaderKeys` at sign-in; one DAL for
+authorization, proved by a source-scan test.
+
+**Revised 9 December 2026 (standard flow).** Everyone signs up through the form; nobody is matched by email. Rights are
+two columns on the `auth_user` row, `role` (`user` or `admin`) and `site_keys` (boolean), set only by script
+(`npm run auth:grant -- <email> admin|site-keys`, or `--admin` / `--site-keys` on `npm run auth:user`), never by sign-up
+input and never by comparing an address to an environment variable. `OWNER_EMAIL` and `SITE_KEY_ALLOWLIST` no longer
+exist.
+
+## 1. Assets, actors, threats
+
+| Asset | Why it matters |
+|---|---|
+| Site model keys and the monthly site budget (`plan/byok.md` "Spending") | Every site-key call is the owner's money. |
+| Reader keys (`reader_key`, AES-GCM, AAD `reader_id + "\n" + provider`) | A leak spends someone else's provider account. |
+| Uploaded manuscripts (`work`, `block`, `division` with `rights_basis <> 'public_domain_us'`) and everything derived (worlds, proposals, looks) | Private by default (PRODUCT.md "Uploaded books are private by default"). |
+| Sessions (`auth_session.token`), password hashes (`auth_account.password`) | Account takeover; admin takeover is total. |
+| Reader library (`reader_store`, editions incl. `storyId`) | `storyId` is a bearer capability for a live story (`app/t/[slug]/read/actions.ts:42-76`). |
+
+| Actor | Trust |
+|---|---|
+| Anonymous reader (`eoo_reader` cookie or none) | Untrusted. May read ready worlds and their own stories. Nothing on the author side. |
+| Signed-in user | Untrusted beyond their own rows. Author side only on worlds/works/jobs they own; model calls only on their own key unless `site_keys` or admin. |
+| User with `site_keys` | As a user, plus may spend site keys on their own worlds. |
+| Admin (the owner) | Everything, including NULL-owner worlds, `/looks`, `/bench`. |
+| Cross-site page, crawler, link unfurler | Can make the browser send GETs and top-level navigations with Lax cookies. |
+| Someone else at the same browser | Shared device: inherits whatever the browser holds. |
+
+| # | Threat | Control (section) |
+|---|---|---|
+| T1 | User A reads or edits user B's world/work/job by id (IDOR) | One DAL, every entry point (3) |
+| T2 | Anyone triggers paid model work on site keys | `requireSpend` on every model-calling action; no paid work on GET (3) |
+| T3 | Uploaded manuscript text served to strangers | `/works` gate on work owner, dedupe scoped per owner (3) |
+| T4 | A user gives themselves rights | `role` and `site_keys` not writable from input, set only by script; rights read from the row per request (2) |
+| T5 | Password brute force, credential stuffing | DB-backed rate limits keyed on `cf-connecting-ip`, generic errors (2, 5) |
+| T6 | CSRF on actions, open redirect on `?next=` | Origin checks, Lax cookies, path-only `next` (5) |
+| T7 | Library sync abused as storage or to plant data | Key allowlist, schema, size and count caps (5) |
+| T8 | Anonymous key or library moved to the wrong account | Marker, transactional move with re-encryption, idempotent (4) |
+| T9 | Secrets in repo, chat, logs | Worker secrets, never echoed (6) |
+
+## 2. Sessions
+
+**Better Auth session cookie.** `advanced.useSecureCookies: true` in production, so the name is
+`__Secure-better-auth.session_token`: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, signed with `BETTER_AUTH_SECRET`.
+- `session.expiresIn`: 30 days; `session.updateAge`: 1 day (sliding). The token rotates on every sign-in (no fixation:
+  a new session row is made; the pre-sign-in cookie, if any, is never promoted).
+- `session.cookieCache`: **off**. `isOwner` and `canBuildOnSiteKeys` must come from the `auth_user` row on each request
+  (decision), and a cached cookie would carry a stale role for its max age. One indexed session lookup per author request
+  over Hyperdrive is acceptable; reading pages do not call it unless they need the reader id.
+- Sign-out is a POST and deletes the session row. Password change uses `revokeOtherSessions: true`.
+- Expired `auth_session` rows: delete in the existing maintenance path (or a scheduled `delete ... where expires_at < now()`).
+
+**Anonymous cookie `eoo_reader`.** Value `anon_` + 22 chars base64url of 16 bytes from `crypto.getRandomValues` (Web Crypto:
+same code on Node and Workers). `HttpOnly`, `Secure` (production), `SameSite=Lax`, `Path=/`, `Max-Age` 400 days (the
+browser cap). Not signed: it is an unguessable bearer id, and signing adds nothing an attacker without the value can use.
+- Parse strictly with `/^anon_[A-Za-z0-9_-]{22}$/`; anything else is "no anonymous reader" (never an error, never a row).
+- Set only with `currentReader({ create: true })` from a server action or route handler (a page render cannot set cookies).
+- Better Auth user ids are alphanumeric without `_`, so `anon_` ids and user ids cannot collide in `reader_key.reader_id`,
+  `model_call.key_owner` or `reader_store`. Keep it so: do not configure a custom id generator that emits `anon_`.
+- `currentReader()` precedence: a valid session wins; the anonymous cookie is ignored (and cleared, section 4) once a user
+  is signed in.
+
+**Workers specifics.**
+- Secrets: `BETTER_AUTH_SECRET` (`openssl rand -base64 32`, different per environment) and `BETTER_AUTH_URL`
+  (`https://<production host>`) set with `npx wrangler secret put`; locally in `.env.local` (gitignored). Better Auth reads
+  them from `process.env`, which the Worker fills (`cloudflare/worker.ts:27` on `build/deploy` already sets
+  `DATABASE_URL` from `env.HYPERDRIVE`). Missing secret in production: fail closed (throw at first use), never fall back
+  to a default.
+- Database: construct the Better Auth instance lazily, after `process.env.DATABASE_URL` is set, with
+  `database: { db: viewerDb(), type: "postgres" }` and `modelName` mapping to the `auth_*` tables. `createDb` on
+  `build/deploy` (`src/db/index.ts`) already uses `maxUses: 1` under workerd so no connection crosses requests.
+- Rate limits: `rateLimit: { enabled: true, storage: "database", modelName: "auth_rate_limit" }`. Memory storage is per
+  isolate on Workers and would not limit anything. `enabled: true` explicitly: it is off by default outside production,
+  and the negative tests need it on.
+- **`auth.api.*` calls from server code are not rate limited** (Better Auth docs, "Rate Limit"). Sign-in and sign-up must
+  go through the HTTP handler (`app/api/auth/[...all]/route.ts`, client `authClient.signIn.email`), not a server action
+  that calls `auth.api.signInEmail`. If a server action is ever used, it must call our own limiter first.
+- Client IP: `advanced.ipAddress.ipAddressHeaders: ["cf-connecting-ip"]`. Cloudflare sets it and overwrites a client
+  value, and the Worker is reachable only through Cloudflare (`workers_dev` URL included). Do not list
+  `x-forwarded-for`. Locally Better Auth uses `127.0.0.1`. IPv6 is counted per /64 (default; keep).
+- `trustedOrigins: [BETTER_AUTH_URL]`, plus `http://localhost:3000` only when `NODE_ENV !== "production"`. No wildcards.
+
+**Passwords.** Better Auth's default hash is scrypt (pure JS, `@noble/hashes`). Keep scrypt and its parameters; do not
+lower them to save CPU. Risk: each hash costs tens of ms or more of Worker CPU (not measured here); `build/deploy`'s
+`wrangler.jsonc` sets `limits.cpu_ms: 120000`, so it will not time out, but every sign-in/sign-up attempt is billable CPU
+and a cheap DoS amplifier. The control is the rate limit above. Measure p50 on Workers before launch; if it is too slow,
+a custom `password.hash/verify` on `node:crypto` scrypt (nodejs_compat, native) with the same parameters and output
+format is the fallback, never a weaker algorithm. Policy: `minPasswordLength: 10`, `maxPasswordLength: 128` (bounds hash
+input), no composition rules, no expiry. Script-made admin and site-key accounts get generated passwords of 24+ chars.
+Passwords are hashed with salted scrypt (node:crypto on Node, pure JS on Workers) and never stored reversibly.
+
+**What users can write about themselves.** `role` and `siteKeys` (column `site_keys`) are `additionalFields` with
+`input: false`, so sign-up and `updateUser` cannot set them; only `npm run auth:user` and `npm run auth:grant` write them.
+Rights come from the `auth_user` row behind the session on every request, so a grant or revoke applies at once. A user may
+sign up with any address, including one that looks like the owner's: it grants nothing. `deleteUser` off until the owner
+decides (section 8).
+
+**Spend cap per user.** Everyone except admins has a daily cap on site-key spend, `SITE_USER_DAILY_USD` (default 0.50,
+per user per UTC day). The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
+
+**Site switches** (`src/auth/site.ts`, read per request): `SITE_SIGNIN_REQUIRED=on` makes every page except the sign-in
+pages and the auth API need a signed-in user (off by default). `proxy.ts` checks only the session cookie's signature
+(`src/auth/cookie-gate.ts`, Web Crypto, no database: the proxy may import nothing that touches pg or Better Auth, or the
+Cloudflare build fails every request). A session revoked on the server, e.g. by a password change elsewhere, still passes
+that gate until its cookie expires; every author page, server action and account page does the full database session
+check. `SIGNUP=off` closes web sign-up (accounts are then made with
+`npm run auth:user`).
+
+## 3. Authorization
+
+One module, e.g. `src/auth/access.ts`, is the only place that turns an id from a request into a permitted row. Pages call
+it and `notFound()` on refusal; actions call it and return their usual error words. Layouts and `proxy.ts` never authorize:
+`proxy.ts` may only redirect a request without a validly signed session cookie to `/sign-in?next=...` (optimistic: signature
+only, no database lookup).
+
+```
+requireAuthor()                      editingEnabled() else 404; currentReader() is kind 'user' else 404
+requireWorld(worldId, need)          requireAuthor; UUID; world row; reader.isOwner || world.owner_id === reader.id else 404
+requireWork(workId, need)            same on work.owner_id
+requireJob(jobId, need)              same on (select work.owner_id from build_job join work) - never build_job.world_id
+need = "view" | "edit" | "spend"     "spend" adds: reader.canBuildOnSiteKeys || await hasReaderKey(reader.id), else
+                                     "Add your own key in Settings to do this."
+```
+- NULL `owner_id` matches nobody but admin (`=` against NULL is false; write the comparison in JS on the loaded row, not
+  `where owner_id = $reader` with an admin bypass in SQL that could be dropped).
+- Refusal is the same 404 / "We can't find this world." whether the row is missing or someone else's.
+- `canBuildOnSiteKeys` = `role === 'admin'` or `auth_user.site_keys`, read from the DB row behind the session on every
+  request (`readerFlags` in `src/identity/reader.ts`), never from a form, cookie or email.
+- Second-level ids (proposalId, entityId, runId, itemId, a/b) stay scoped by `world_id` in their queries, as today
+  (e.g. `src/builder/extract/answer.ts:41`, `:71`). Keep that; the DAL authorizes the world, the query binds the child.
+- A spend check passes the payer to the work: the job/run records `key_owner` (null = site key) from the reader at start;
+  the runner never re-derives it from a later request.
+
+### Matrix (every entry under `app/` touching worlds, works, jobs, looks)
+
+Key: **A** = `requireAuthor`; **W/K/J(view|edit|spend)** = `requireWorld/Work/Job`; **Adm** = admin only; **Pub** = no account.
+"Today" is the current gate; **HOLE** marks what is open today once accounts exist.
+
+| Entry (file:line) | Id taken | Today | Required |
+|---|---|---|---|
+| `app/worlds/page.tsx:53` list | none | `listWorlds` (all; with editing on `worldVisible` is true for all, `src/viewer/queries.ts:28-29`), `listBuilds` (all, `src/viewer/author.ts:140`) | A; both queries filtered `owner_id = reader.id` unless admin. **HOLE**: lists every author's worlds and books. |
+| `app/worlds/new/page.tsx:30` | none | editing | A (proxy also redirects to sign-in) |
+| `app/worlds/new/[workId]/page.tsx:46-53` | workId | editing + UUID | K(view). **HOLE**: shows any work's chapters, report, estimate. `jobForWork` redirect only after K. |
+| `app/worlds/reading/[jobId]/page.tsx:65-71` | jobId | editing + UUID; **calls `resumeIfIdle` on GET (:70)** | J(view) before anything; then resume only if J(spend) passes for the job's recorded payer (key still present, or payer has `site_keys` or is admin). **HOLE**: any GET (prefetch, unfurler, cross-site link) restarts paid work on any job. |
+| `app/worlds/[worldId]/page.tsx:59` | worldId | `getWorld` | W(view) |
+| `.../workings/page.tsx:44` | worldId | `getWorld` only, no editing check | W(view) **HOLE** (admin-oriented page; owner decides whether authors see it, default W(view)) |
+| `.../quality/page.tsx:39` | worldId | `getWorld` only, no editing check; shows cost | W(view) **HOLE** |
+| `.../quality/sample/page.tsx:40` | worldId | `getWorld` only | W(view); its verdict form posts to `edit` (below) |
+| `.../ready/page.tsx:53`, `profile:180`, `review:59`, `people:37`, `people/[entityId]:44`, `places:40`, `places/[entityId]:46`, `history:49`, `report:70`, `timeline:46`, `material:44`, `story:69`, `entities/[entityId]:51`, `proposals:47`, `questions:50`, `pairs/[a]/[b]:53` | worldId (+ entity/pair ids) | `getWorld` = `worldVisible`: with editing on, **every** world | W(view). **HOLE** with editing on (all worlds visible to all). |
+| `.../map/page.tsx:57` | worldId | `getWorldMap` → `worldVisible` (`src/viewer/map.ts:182`) | W(view) **HOLE** as above |
+| `app/worlds/actions.ts:329` `edit` (all intents incl. accept/reject/reopen/look.set/sample verdicts) | worldId, proposalId, entityId | `assertEditing` (:338) | W(edit). `back` redirect already pinned to `/worlds/${worldId}/` (:349); keep. |
+| `actions.ts:540` `ask` | worldId, entityId | `assertEditing` | W(spend) — model call (`proposeEdits` in `after`) |
+| `actions.ts:591` `answer`, `:599` `keepAsRead`, `:608` `takeBack` | worldId, proposalId(s), undo token | `assertEditing` (:579) | W(edit). Undo token's proposal ids stay world-scoped. |
+| `actions.ts:622` `notQuite` | worldId, entityId | `assertEditing` | W(spend) |
+| `app/worlds/book-actions.ts:32` `suggest` | none (file) | editing | A; no storage, no spend. Size check before read (:25) stays. |
+| `book-actions.ts:46` `bringIn` | none → new work | editing | A; insert `work.owner_id = reader.id`. **HOLE**: dedupe by `file_sha256` is global (`src/corpus/upload.ts:139-141`) and returns another author's title and `/worlds/new/<their workId>`; scope the lookup to `owner_id = reader.id` (unique index `(owner_id, file_sha256)`, not global). Same for slug collision probe (:161), harmless once `/works` is gated. |
+| `book-actions.ts:68` `startReading` | workId | editing | K(spend); record payer on the job. **HOLE**: any workId → paid build on site keys. |
+| `book-actions.ts:95` `answerBuild` (stop / try-again / carry-on) | jobId | editing | stop: J(edit); try-again and carry-on: J(spend). **HOLE**: stop or raise the cap of anyone's build. |
+| `app/worlds/ready-actions.ts:31` `chooseRating`, `:50` `takeOffShelf` | worldId | editing | W(edit) |
+| `ready-actions.ts:39` `markWorldReady` | worldId | editing | W(spend) (its `refillPool` is paid). See owner decision 8.3 on who pays for strangers' stories afterwards. |
+| `app/looks/[world]/page.tsx:34`, `actions.ts:20` `draftLooksAction` | curated world key (`WORLDS`) | editing (action only); writes server files (`src/looks/store.ts:58`) | Adm on both. **HOLE**: page ungated; action paid for any signed-in user once editing is on. |
+| `app/works/[slug]/[division]/page.tsx:47` | slug, `?world=`, `?entity=` | `sourceServable(rights, editingEnabled())` (`src/viewer/author.ts:151`) | Pub if `public_domain_us`; else K(view) on the division's work. `?world=` goes through a non-throwing `canViewWorld` (null when not permitted) instead of `getWorld` (:53). **HOLE**: with editing on, any manuscript is served to anyone who guesses the slug (slug = slugified title). |
+| `app/bench/page.tsx:36`, `actions.ts:9` `revealRun` | runId | none | Adm (reads `eval/prose-bench/runs`). **HOLE** today, low value. |
+| `app/plates/[world]/[place]/route.ts:14` | world id, place | file exists + rating set | Pub, with no owner check: the Next image optimizer fetches plates with no cookies. A picture is served only if it exists and a rating is set, so a not-yet-ready world's pictures are public to anyone holding the world UUID (accepted residual). |
+| `app/w/actions.ts:22` `askForAnother`, `:34` `askedStatus` | world slug/id, askKey | ready worlds only (`worldBySlug` → `readySlugged`) | Pub (reading side). Unchanged. |
+| `app/t/[slug]/read/actions.ts:25-76` | storyId (bearer) | UUID check | Pub, unchanged. Never log storyIds; `reader_store` holds them only under the owning user. |
+| `app/api/auth/[...all]/route.ts` (new) | — | — | Better Auth handler: rate limited, Origin-checked. |
+| Library sync actions (new, section 5) | none from client | — | Signed-in user; user id from session only. |
+| `build/deploy` `app/internal/work/route.ts` | job/story ids | `x-work-secret` | Unchanged; resolves payer from the row, never from the message. |
+
+Other places that make worlds/works must set the owner: `src/builder/job/stages.ts:214-221` (`createWorldFor`) copies
+`work.owner_id` into `world.owner_id` in the same transaction — the job has no `world_id` until this stage runs, so
+before it only the work can authorize the job. `scripts/survey.ts:27`, `scripts/copy-world.ts:17` leave NULL (admin-only).
+
+**Source-scan test** (extend `tests/author-pages.test.ts:152-160`): every `page.tsx` under `app/worlds/`, `app/looks/`,
+`app/bench/`, `app/works/`, and every exported function in a `"use server"` file under those dirs, references one of
+`requireAuthor|requireWorld|requireWork|requireJob|requireAdmin`; and no file under `app/` imports `getWorld`,
+`worldVisible`, `listWorlds` or `listBuilds` except through the DAL. A scan proves presence, not order: the behavioural
+tests in section 7 prove the check runs before the work.
+
+`worldVisible`'s public-domain rule (`src/viewer/queries.ts:19-32`) and its test ("a world built from an uploaded
+manuscript, with editing off", `tests/author-pages.test.ts`) conflict with "non-owner gets 404": see 8.1.
+
+## 4. Anonymous → account
+
+Two independent movers, both idempotent.
+
+**A. Server rows (`moveReaderKeys(trx, anonId, userId)`).** Runs in a Better Auth `hooks.after` on `/sign-in/email`,
+`/sign-up/email` and `/callback/:id`, only when `ctx.context.newSession` exists and the request carries a valid
+`eoo_reader`.
+1. `begin`; `select ... from reader_key where reader_id = anonId for update` (and the user's rows `for update`).
+2. For each anon key: if the user has no key for that provider, decrypt with AAD `anonId\nprovider` and re-encrypt with
+   AAD `userId\nprovider`, fresh IV, insert for the user. A plain `update reader_id` would make every moved key
+   undecryptable (`plan/byok.md` "Storage"). If the user already has one for that provider, the account's key wins.
+   Delete the anon row either way. A key that fails to decrypt (changed master key) is deleted, not moved.
+3. `update model_call set key_owner = userId where key_owner = anonId`; same for any story/build `key_owner` columns.
+4. `commit`. Then clear `eoo_reader` (`Max-Age=0`) on the same response.
+
+Failure: if the transaction fails, sign-in still succeeds, the cookie is **not** cleared, and the error is logged without
+key material. `currentReader()` ignores the anonymous cookie while signed in, so nothing is spent under it; the next
+sign-in, or a `claimAnonymous()` server action the client calls once after sign-in, retries. Replay: a second run finds
+no anon rows and is a no-op; two concurrent sign-ins serialize on the row locks. The anon id is only ever read from the
+HttpOnly cookie, never from a parameter.
+
+**B. Browser library (`reader_store`).** Client-side, after a session is known (`eoo:owner` = marker key):
+1. `marker === userId`: push local synced keys, pull, done.
+2. `marker` set and `!== userId`: the browser holds another account's leftovers. Delete all synced keys locally (no push),
+   pull, set marker.
+3. No marker (anonymous library): push all synced keys, pull, set marker **after** both succeed.
+4. Pull writes through `write()` (`lib/edition.ts:79`) so the `eoo:change` listeners update.
+Merge (server, one transaction per push, `insert ... on conflict (user_id, key) do update ... where`):
+`eoo:edition:*` newer `readAt` wins (ties: keep server); `eoo:next-number` = `greatest`; `eoo:current`,
+`eoo:whole-chapter` last write wins. Server clamps incoming `readAt` to `now() + 5 min` so a forged future time cannot pin
+an edition. Deletion: `removeEdition` (`lib/edition.ts:121`) also calls `forgetLibraryKey(key)`; without it a removed book
+returns from another device.
+Failure: a failed push or pull leaves localStorage untouched and the marker unset (case 3) or unchanged; the next load
+retries; the merge rules make a repeated push harmless.
+Sign-out: client deletes synced keys and `eoo:owner`, then POSTs sign-out. If the script never runs, case 2 catches it.
+
+**Shared device.** Whoever signs in first on a browser with an anonymous library or anonymous key takes both (case 3 and
+mover A). That is the decided behaviour; the copy at sign-in should say so ("Books and the key saved in this browser will
+move to your account"). See 8.4.
+
+## 5. Request-level controls
+
+**CSRF / Origin.** Server actions are POSTs; Next.js rejects an action whose `Origin` does not match the host. Do not set
+`experimental.serverActions.allowedOrigins`. Better Auth checks `Origin` against `trustedOrigins` on its POST endpoints.
+`SameSite=Lax` keeps both cookies off cross-site POSTs. GETs must have no side effects: the one today is
+`resumeIfIdle` on the reading page (section 3). Sign-out is POST only.
+
+**`?next=` and `callbackURL`.** One `safeNext(raw)`: string ≤ 512 chars; starts with `/`; not `//` or `/\`; no control
+characters or backslash; `new URL(raw, BETTER_AUTH_URL).origin === new URL(BETTER_AUTH_URL).origin`; return
+`pathname + search + hash`, else `/`. Use it for sign-in, sign-up and Google `callbackURL`. Better Auth also validates `callbackURL` against `trustedOrigins`; keep that list exact.
+
+**Enumeration (no email sending).** Sign-in: one message, "That email and password don't match", for unknown email and
+wrong password (Better Auth default; verify it also hashes on unknown email so timing matches). Sign-up: Better Auth
+answers "user already exists" for a taken email; without email verification there is no inbox-based way to hide that,
+and it is acceptable here (beta, low-value accounts) given the sign-up rate limit. No address is reserved, so there is no
+list to probe. `databaseHooks.user.create.before` covers every creation path, Google included, for the `SIGNUP=off` check.
+
+**Brute force.** `customRules`: `/sign-in/email` 5 per 60 s per IP; `/sign-up/email` 3 per 10 min per IP;
+`/sign-in/social` 10 per 60 s; default 100 per 60 s. No per-account lockout (it lets anyone lock the owner out); the
+owner's generated password makes online guessing hopeless. A distributed stuffing attack on user accounts is accepted
+for the beta; add a per-email failure counter later if it shows up in `auth_rate_limit`.
+
+**Library sync limits** (validated once, server-side, zod):
+- Keys: exactly `eoo:current`, `eoo:next-number`, `eoo:whole-chapter`, or `^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$`.
+  Anything else rejected (not silently dropped, so client bugs show).
+- Values: edition = JSON object matching an `Edition` schema built from `lib/edition.ts:15-43` (each string ≤ 2 KB,
+  `made` ≤ 200 entries, `storyId`/`beginKey` UUID, numbers finite); counter = integer 0..1,000,000; current = a key-safe
+  slug ≤ 160; whole-chapter = the literal values the client writes. Each value ≤ 16 KB serialized.
+- Per call ≤ 500 entries and ≤ 1 MB body (Next's server action default limit; do not raise it). Per user ≤ 2,000 keys and
+  ≤ 5 MB total, checked inside the transaction; over the cap → refuse the push with a message, keep local data.
+- `user_id` comes from the session; no parameter names a user.
+
+## 6. Secrets and Google OAuth
+
+- Never in the repo, prompts, chat, logs, errors or the client bundle. Production: `npx wrangler secret put NAME`.
+  Local: `.env.local`. An agent that needs one uses the secret card, never asks in chat.
+- Names: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `SITE_SIGNIN_REQUIRED`, `SIGNUP`, `SITE_USER_DAILY_USD`,
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_GOOGLE` (`on` to enable). `KEY_ENCRYPTION_KEY` is BYOK's and separate.
+- Rotating `BETTER_AUTH_SECRET` signs everyone out; do it on suspicion of a leak. DB read access equals session
+  theft (session tokens are stored server-side): keep Hyperdrive/Neon credentials as secrets only.
+- Do not log request headers, cookies, `auth_*` rows or `reader_store` values. Workers observability is on
+  (`wrangler.jsonc`); log ids and outcomes only.
+
+**Google (owner's steps, when turning it on).**
+1. console.cloud.google.com → create or pick a project.
+2. APIs & Services → OAuth consent screen: External; app name, support email; scopes `openid`, `email`, `profile` only;
+   while in Testing, add the beta testers as test users.
+3. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
+   Authorized JavaScript origins: `https://<production host>`, `http://localhost:3000`.
+   Authorized redirect URIs: `https://<production host>/api/auth/callback/google`,
+   `http://localhost:3000/api/auth/callback/google`.
+4. Copy client id and secret straight into `npx wrangler secret put GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   (and `.env.local` for local). Set `AUTH_GOOGLE=on`.
+5. The provider is registered only when all three are present. Account linking: allow implicit linking for `google` only
+   when Google reports `email_verified`; verify Better Auth 1.7's behaviour with a test (7.16) before enabling.
+
+## 7. Negative tests the implementers must write
+
+Each runs against the test database (`tests/test-db.ts`) with `WORLD_EDITING=on` unless stated; A and B are users,
+Adm is admin; "404" means `notFound()` for pages and the not-found error words for actions.
+
+1. Setup A owns world W. Action: B calls every page in section 3 for W (table-driven). Expect 404, same as a random UUID.
+2. Setup W owner NULL. Action: A loads `/worlds/W` and calls `edit`. Expect 404 / refusal; Adm succeeds.
+3. Setup none signed in. Action: each author action with a valid W. Expect refusal, no row written, no `after` scheduled.
+4. Setup A owns W, `WORLD_EDITING` unset. Action: A loads `/worlds/W`, calls `edit`. Expect 404 / "Editing is switched off".
+5. Setup A owns work K (job J queued, no world yet). Action: B loads `/worlds/reading/J`. Expect 404 and `resumeIfIdle`
+   not called (spy) and no lease taken.
+6. Setup A owns J; A without `site_keys`, no reader key. Action: A loads `/worlds/reading/J`. Expect page renders, job not
+   resumed, "add your key" shown.
+7. Setup A without `site_keys`, no key, owns K. Action: `startReading(K)`, `ask`, `notQuite`, `markWorldReady`,
+   `answerBuild(carry-on|try-again)`. Expect each refused with the key message; no `build_job`/`builder_run` row, no
+   `model_call`.
+8. Setup B owns K. Action: A `startReading(workId=K)`, `answerBuild(jobId=B's job, stop)`. Expect not found; B's job unchanged.
+9. Setup A owns W1, B owns W2 with proposal P. Action: A `answer({worldId: W1, proposalId: P})`, `edit` with W1 and P.
+   Expect refusal; P unchanged.
+10. Setup B uploaded file F. Action: A `bringIn(F)`. Expect A gets a new work (or A's own duplicate message), response
+    contains neither B's title nor B's work id.
+11. Setup B's non-public-domain work with slug S. Action: anonymous and A GET `/works/S/<division>`. Expect 404; B and Adm 200;
+    a `public_domain_us` work 200 for anonymous.
+12. Setup B owns W. Action: A GET `/works/<public slug>/<div>?world=W&entity=E`. Expect page renders without W's name or links.
+13. Action: web sign-up with any address, including one that looks like the owner's, with `role: "admin"` and
+    `siteKeys: true` in the body. Expect role `user`, `site_keys` false, `canBuildOnSiteKeys` false (`tests/auth-accounts.test.ts`).
+14. Action: signed-in A calls `updateUser({ role: "admin", siteKeys: true })`. Expect both ignored; rights unchanged.
+15. Setup A has `site_keys`; then a script clears it. Action: `startReading`. Expect refusal (read per request).
+16. Setup Google mocked; Google email = the address of an existing password account, with `email_verified: false`. Expect
+    no account created and no link to the existing user.
+17. Action: 6 sign-in attempts from one `cf-connecting-ip` in 60 s. Expect 6th is 429; a differing `x-forwarded-for` does
+    not reset it; counter row in `auth_rate_limit` (proves DB storage).
+18. Action: sign-in with unknown email vs wrong password. Expect same status and body.
+19. Action: sign-in with `next` = `//evil.com`, `/\evil.com`, `https://evil.com`, `/%0d%0aLocation:x`, `javascript:x`.
+    Expect redirect to `/`. `/worlds/W?x=1#y` preserved.
+20. Action: POST a server action and the Better Auth sign-out with `Origin: https://evil.example`. Expect rejected.
+21. Setup anon cookie X with an OpenAI key and `model_call` rows. Action: sign up as A. Expect key decrypts under A,
+    no row for X, `key_owner` moved, `eoo_reader` cleared. Run the mover again: no change.
+22. Setup as 21 but A already has an OpenAI key. Expect A's key kept, X's deleted.
+23. Setup mover forced to throw. Expect sign-in succeeds, cookie kept, A has no X rows half-moved (transaction rolled back).
+24. Action: sync push with keys `eoo:edition:ask:k`, `eoo:look-draft:x`, `__proto__`, 501 entries, a 17 KB value, an
+    edition with `readAt` year 3000, and as anonymous. Expect each refused (the future `readAt` clamped, not trusted);
+    nothing written for the anonymous call.
+25. Setup A at the 2,000-key cap. Action: push one more. Expect refusal, existing rows unchanged.
+26. Setup localStorage marker = A, A's editions present. Action: B signs in on that browser. Expect A's editions removed
+    locally, not present in B's `reader_store`.
+27. Action: anonymous `/looks/<world>`, A `draftLooksAction`, A `/bench`, A `revealRun`. Expect 404 / refusal; Adm allowed.
+28. Setup A's world W not ready, rating chosen, plate exists. Action: anonymous GET `/plates/W/<place>`. Expect 404.
+29. Source scan (section 3) fails when a new `page.tsx` under `app/worlds/[worldId]/` omits the DAL call.
+
+## Next step: email
+
+No email is sent yet, so there is no address verification and no "forgot password" link. Email comes next: verification
+(a link proves the address is the user's, so `email_verified` means something and Google accounts can link safely) and
+password reset by link (users reset their own password; it ends their other sessions). Until then, when a reader forgets
+their password the owner runs `AUTH_PASSWORD=... npm run auth:password -- --email a@b.com` (without `AUTH_PASSWORD` it asks
+at a hidden prompt, never argv), which sets the password and ends that account's sessions.
+
+## 8. For the owner to decide
+
+1. Today, with editing off, a world built only from public-domain books is visible read-only to everyone
+   (`src/viewer/queries.ts:19-32`, tested in `tests/author-pages.test.ts`). The decisions (editing gates the author side;
+   non-owner 404) end that. This design follows the decisions; say if public-domain builder pages should stay public.
+2. Production `wrangler.jsonc` has `WORLD_EDITING: "off"`. Authors can build in production only once it is `on`, which
+   is safe only after every HOLE in section 3 is closed.
+3. Once a user's world is marked ready, strangers' stories in it are planned and written on site keys
+   (`refillPool`, `askForAnother`, `beginLiveStory`). Decide whether only admin may mark ready, or whose key pays.
+4. Shared device: the anonymous key and library move automatically to whoever signs in first. A confirm step would avoid
+   it, at the cost of one more screen.
+5. Account deletion: off. If turned on, choose whether the user's works and worlds are deleted (private manuscripts) or
+   become NULL-owner (admin-only).
+6. Whether authors see `/workings` and `/quality` at all (they describe themselves as the builder's own pages).

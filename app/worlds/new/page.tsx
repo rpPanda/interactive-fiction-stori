@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { editingEnabled } from "@/src/world/edits";
+import { requireAuthor } from "@/src/auth/access";
 import { BringInForm } from "../book-forms";
 import { Masthead } from "../room";
 import a from "../author.module.css";
@@ -27,7 +26,7 @@ export default function BringInPage() {
 async function BringIn() {
   // Read per request: the switch is the server's environment when it starts, not when it was built.
   await connection();
-  if (!editingEnabled()) notFound();
+  await requireAuthor();
   return (
     <>
       <Masthead yourWorlds />

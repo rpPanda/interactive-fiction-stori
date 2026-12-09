@@ -12,6 +12,8 @@ export interface IngestRequest {
   /** What the person who brought the book in confirmed, used in place of what the file says. */
   title?: string;
   author?: string | null;
+  /** The account the book belongs to. Absent for scripts and the corpus, which leave it with nobody (admin only). */
+  ownerId?: string | null;
 }
 
 export type IngestOutcome =
@@ -34,9 +36,11 @@ export async function ingestBook(db: Db, request: IngestRequest): Promise<Ingest
   const title = request.title ?? parsed.meta.title;
   const slug = request.slug ?? slugify(title ?? "untitled");
 
-  const existing = await db.selectFrom("work").select(["id", "file_sha256"]).where("slug", "=", slug).executeTakeFirst();
+  const existing = await db.selectFrom("work").select(["id", "file_sha256", "owner_id"]).where("slug", "=", slug).executeTakeFirst();
   if (existing) {
-    if (existing.file_sha256 === fileSha256) return { status: "unchanged", workId: existing.id, slug };
+    // With an owner named, the same file under the same slug is "unchanged" only if it is that owner's own book.
+    const mine = request.ownerId === undefined || existing.owner_id === request.ownerId;
+    if (existing.file_sha256 === fileSha256 && mine) return { status: "unchanged", workId: existing.id, slug };
     throw new Error(`work "${slug}" exists with a different file; re-ingesting a revised file is not supported yet`);
   }
   if (parsed.report.emptyDivisions.length) {
@@ -58,6 +62,7 @@ export async function ingestBook(db: Db, request: IngestRequest): Promise<Ingest
           request.sourceUrl ??
           (parsed.meta.sourceId ? `https://www.gutenberg.org/ebooks/${parsed.meta.sourceId}` : null),
         file_sha256: fileSha256,
+        owner_id: request.ownerId ?? null,
         rights_basis: request.rightsBasis,
         report: JSON.stringify(parsed.report),
       })

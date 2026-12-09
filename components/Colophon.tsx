@@ -10,6 +10,9 @@ export function Colophon() {
       </p>
       <nav aria-label="More">
         <Link href="/books">Your books</Link>
+        <Link href="/settings" style={{ marginLeft: "1.5rem" }}>
+          Your own key
+        </Link>
       </nav>
     </footer>
   );

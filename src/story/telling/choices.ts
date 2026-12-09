@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { warns, type Action, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffer, acceptedOffers, applyStory, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
@@ -17,7 +17,7 @@ const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 
 /** Shortens text to a limit at a word boundary. */
 const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, "")}…`);
-const SMALL = () => namedChoice("openai", "gpt-6-luna", "low");
+const SMALL = () => roleChoice("small", "low");
 
 /** A choice as the reader sees it, and as the story remembers it once made. */
 export interface WordedChoice {

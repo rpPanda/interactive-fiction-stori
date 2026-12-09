@@ -126,6 +126,8 @@ export interface UploadRequest {
   title: string;
   author: string | null;
   rights: RightsAnswer;
+  /** Whose book it is: a file already brought in is found only among that account's books, never another's. */
+  ownerId?: string | null;
 }
 
 /** Brings the book in: nothing is read for meaning and nothing is spent. */
@@ -137,7 +139,13 @@ export async function ingestUpload(db: Db, request: UploadRequest): Promise<({ o
   if (!isRightsAnswer(request.rights)) throw new Error(`unknown rights answer: ${String(request.rights)}`);
 
   const fileSha = sha256(read.text);
-  const same = await db.selectFrom("work").select(["id", "title"]).where("file_sha256", "=", fileSha).executeTakeFirst();
+  const ownerId = request.ownerId ?? null;
+  const same = await db
+    .selectFrom("work")
+    .select(["id", "title"])
+    .where("file_sha256", "=", fileSha)
+    .where("owner_id", ownerId === null ? "is" : "=", ownerId)
+    .executeTakeFirst();
   if (same) return refuse("already_in", `This file is already brought in as "${same.title}": go on with that one, or choose a different file.`, same.id);
 
   const tooMany = refuse("too_many_headings", `This file has more than ${MAX_DIVISIONS.toLocaleString("en-US")} headings, which is more than any book has chapters: give only each chapter its own heading line, and bring it in again.`);
@@ -159,10 +167,15 @@ export async function ingestUpload(db: Db, request: UploadRequest): Promise<({ o
   }
 
   const base = slugify(title) || "untitled";
-  const taken = await db.selectFrom("work").select("id").where("slug", "=", base).executeTakeFirst();
+  // Slugs are global (a public address); one taken by anybody's book, this one's included, gets the file's hash and then a count.
+  let slug = base;
+  for (let n = 0; (await db.selectFrom("work").select("id").where("slug", "=", slug).executeTakeFirst()); n++) {
+    slug = `${base}-${fileSha.slice(0, 6)}${n ? `-${n + 1}` : ""}`;
+  }
   const outcome = await ingestBook(db, {
     raw: read.text,
-    slug: taken ? `${base}-${fileSha.slice(0, 6)}` : base,
+    slug,
+    ownerId,
     rightsBasis: rightsBasisOf(request.rights),
     format: read.format,
     title,

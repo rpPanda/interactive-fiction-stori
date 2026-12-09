@@ -349,7 +349,7 @@ When a reader begins, `startFromPool` claims the oldest free plan in one transac
 
 ### Cover pictures
 
-`src/plates` draws one picture per place per world, for the places that open a title on the shelf, with `npm run draw-plates` (paid: OpenAI Images, its own $2.00 cap counted from `model_call` where stage is `plate`; each request is recorded at a fixed ceiling, $0.06, before it is sent and admitted only if spend plus the ceiling fits, then settled to the measured cost). Files are kept in `.data/plates/<world>/<place>.webp` (not in git) and served by `app/plates/[world]/[place]`. A sidecar `<place>.json` records the rating the picture was drawn under, and it is not shown (type only) if it has no sidecar or the world's rating is stricter, and the route revalidates every request; `npm run draw-plates -- --backfill-ratings` writes sidecars for older pictures that `model_call` records as drawn; `plateFor` reads only what is drawn, and a cover with none stays type only.
+`src/plates` draws one picture per place per world, for the places that open a title on the shelf, with `npm run draw-plates` (paid: OpenAI Images, its own $2.00 cap counted from `model_call` where stage is `plate`; each request is recorded at a fixed ceiling, $0.06, before it is sent and admitted only if spend plus the ceiling fits, then settled to the measured cost). Files are kept in `.data/plates/<world>/<place>.webp` (not in git) and served by `app/plates/[world]/[place]`. A sidecar `<place>.json` records the rating the picture was drawn under, and it is not shown (type only) if it has no sidecar or the world's rating is stricter, and the route revalidates every request; `npm run draw-plates -- --backfill-ratings` writes sidecars for older pictures that `model_call` records as drawn; `plateFor` reads only what is drawn, and a cover with none stays type only. Who pays for a cover, and the limits that apply to each payer, are in "Providers, models, keys and the budget".
 
 ### The story log
 
@@ -402,15 +402,14 @@ Of the secrets, only `secrets.truth` reaches a brief, and only in the final chap
 
 ### Spend safety
 
-Before accounts and per-reader caps (S4), `src/story/service.ts` holds the reading page's story work to global limits. These limits apply to work started from the page; the terminal scripts (`plan-story`, `plan-pool`, `play`) call the engine directly and are bounded only by the per-call ceilings.
+`src/story/service.ts` holds the reading page's story work to limits. The terminal scripts (`plan-story`, `plan-pool`, `play`) call the engine directly and are bounded only by the per-call ceilings. Who pays decides which limits apply; "Providers, models, keys and the budget" below sets out the payers, the monthly budget and the per-reader limits. This section covers what applies to every call.
 
-- **Every story call has ceilings.** An input ceiling refuses a request whose size, counted generously in UTF-8 bytes, is above it, without calling the model (`tokenBound` in `src/llm/call.ts`); an output cap is sent as `max_completion_tokens`. Plans: 60 KB in, 24,000 tokens out. Chapters: 80 KB in, 10,000 out. Choices and titles: 20 KB in, 4,000 and 2,000 out. Spoiler check: 60 KB in, 8,000 out. World-builder calls have no such ceilings.
-- **Budget is reserved before work starts**, at the most the work could cost at those caps, against a daily limit (`STORY_DAILY_USD`, $5 by default). Reservations are taken one at a time, so concurrent work cannot all slip under it. The spend already made is summed from `model_call`.
-- **A call that was sent but never priced** (a timeout, a failed connection) counts as $0.20 against the day's limit, the most a capped call can cost, since it may still have been billed. A usage report without token counts prices as unknown, not zero.
-- **Other limits:** 12 stories begun an hour (`STORY_BEGINS_PER_HOUR`) and 4 stories being written at once (`STORY_WRITING_AT_ONCE`). Over a limit, nothing new starts; what is written stays readable.
+- **Every story call has ceilings.** An input ceiling refuses a request whose size, counted generously in UTF-8 bytes, is above it, without calling the model (`tokenBound` in `src/llm/call.ts`); an output cap is sent in the form the provider's transport takes (`capped`: `max_completion_tokens` on OpenAI chat completions, the native cap elsewhere). Plans: 60 KB in, 24,000 tokens out. Chapters: 80 KB in, 10,000 out. Choices and titles: 20 KB in, 4,000 and 2,000 out. Spoiler check: 60 KB in, 8,000 out. World-builder calls have no such ceilings.
+- **Site-paid work reserves its budget before it starts**, at the most the work could cost at those caps. The reservation is a row in `spend_reservation`, written under a Postgres advisory lock, so every Worker and queue consumer sees the others' reservations. Work is admitted only if what the site has spent, plus every live reservation, plus this one, fits the monthly budget (and the daily limit, when one is set). The reservation is released when the work ends; its real cost is then in `model_call`. A reservation counts for 30 minutes only (`RESERVATION_MINUTES`, `src/llm/spend.ts`); a release that fails is swallowed and the row is left to expire, so finished work never turns into a failure.
+- **Work on a reader's own key reserves nothing from the site.** It is held only to that reader's own monthly cap, if they set one.
+- **A call that was sent but never priced** (a timeout, a failed connection) counts as $0.20 against the site's day and month, the most a capped call can cost, since it may still have been billed. A usage report without token counts prices as unknown, not zero.
+- **Other limits:** 12 stories begun an hour (`STORY_BEGINS_PER_HOUR`) and 4 stories being written at once (`STORY_WRITING_AT_ONCE`), which hold for every payer. Over a limit, nothing new starts; what is written stays readable.
 - **Writing ahead keeps its reservation** until every branch has settled (`3c0cb25`).
-
-The reservation lives in the server process. Several servers would need it in the database; that is noted for S4.
 
 ## How the director works, and what decides what happens next
 
@@ -440,9 +439,133 @@ What decides what happens next, in order:
 
 The director in the plan (story-creator.md, "The director at run time") does much more: clocks, cascades, beats picked from a pool by pacing, cooldowns, canon handling, re-planning at each gate. None of that is built yet; see the next section for where each would go.
 
+## Providers, models, keys and the budget
+
+The site runs on its own keys. A reader can instead save a key of their own on `/settings` (bring your own key, BYOK), choose the models, and pay the provider directly. With no setting made, nothing changes: the same models, the same requests, the same limits. The design is in `plan/byok.md`; the deploy side (variables, the master key, the monthly counter) is in `docs/DEPLOY.md`.
+
+### Roles and the site default
+
+A call site asks for a **role**, not a model. There are three:
+
+- **strong**: the story planner and the world builder's strong stages.
+- **prose**: the chapter writer.
+- **small**: spoiler checks, choice wording, titles, story memory, grading, and the builder's small stages.
+
+`roleChoice(role, effort)` in `src/llm/providers.ts` returns the model. With no reader key in scope it returns the **site default**: gpt-6.1-terra for strong and prose, gpt-6-luna for small, through `@ai-sdk/openai-compatible` and the site's `OPENAI_API_KEY`. That is what the story calls used before. The world builder keeps its own tier lookup, `modelsFor(tier)`, read from `LLM_PRIMARY_*` (and `LLM_FALLBACK_*`) in the environment. With a reader key in scope, both ask the reader's saved model for the role, and the builder has no fallback provider. Reasoning effort stays per call site, as calibrated; a reader chooses models, not effort.
+
+### Providers
+
+The list is fixed in `src/llm/catalog.ts`. A base URL is a constant and never comes from input.
+
+| Provider | Text goes through | Base URL |
+|---|---|---|
+| `openai` | `@ai-sdk/openai-compatible`, chat completions, as the site does | `https://api.openai.com/v1` |
+| `anthropic` | `@ai-sdk/anthropic`, with `effort` and adaptive thinking | `https://api.anthropic.com/v1` |
+| `opencode`, GPT models | `@ai-sdk/openai`, Responses API | `https://opencode.ai/inference/openai/v1` |
+| `opencode`, Claude models | `@ai-sdk/anthropic`, key sent as a Bearer token | `https://opencode.ai/inference/anthropic/v1` |
+
+`opencode` means the OpenCode Console, pay-as-you-go. OpenCode Go is not supported: it is a subscription for OpenCode's own coding agent, and its terms limit it to coding-agent traffic, so an app's calls do not belong on it. The settings page tells readers to use a Console key. Each call's output cap and reasoning setting are sent the way its transport takes them (`capped` and `providerOptionsFor` in `src/llm/call.ts`).
+
+### Models and presets
+
+A model is offered only if it is **pinned** in the catalog for that provider and has a price in `src/llm/prices.ts`. A stored setting naming anything else is refused when the call is built (`scopedChoice`), so no call can be sent that cannot be costed. Each provider has three presets, each a model per role, and an advanced choice of a model per role from the provider's pinned list.
+
+| Provider | Preset | strong | prose | small |
+|---|---|---|---|---|
+| openai | best | gpt-6.2-astra | gpt-6.2-sol | gpt-6-luna |
+| openai | balanced (the site default) | gpt-6.1-terra | gpt-6.1-terra | gpt-6-luna |
+| openai | thrifty | gpt-6.1-terra | gpt-6-luna | gpt-6-luna |
+| anthropic | best | claude-opus-5-5 | claude-opus-5-5 | claude-haiku-5-5 |
+| anthropic | balanced | claude-sonnet-5-5 | claude-sonnet-5-5 | claude-haiku-5-5 |
+| anthropic | thrifty | claude-haiku-5-5 | claude-haiku-5-5 | claude-haiku-5-5 |
+| opencode | best | gpt-6.2-astra | claude-opus-5-5 | gpt-6-luna |
+| opencode | balanced | gpt-6.2-sol | gpt-6.2-sol | gpt-6-luna |
+| opencode | thrifty | gpt-6-luna | gpt-6-luna | gpt-6-luna |
+
+Pinned lists: openai has astra, sol, terra and luna; anthropic has claude-fable-5-2, opus-5-5, sonnet-5-5 and haiku-5-5; opencode has the GPT ones except terra (OpenCode does not serve it) and the four Claude ones. OpenCode sells these at the providers' own prices, so one price table serves both.
+
+**The live model list only hides models.** On `/settings` the server asks the provider which models the key can use (`src/llm/models-live.ts`: OpenAI `GET /v1/models`, Anthropic `GET /v1/models?limit=100`, OpenCode's public list) and hides pinned models the account cannot use or that the list marks retired. It never adds one. If the list cannot be had within 5 seconds, every pinned model is shown. The answer is cached for 10 minutes under a hash of the key, never the key.
+
+### Keys
+
+- **Storage.** Table `reader_key`, one row per reader id. The key is encrypted with AES-256-GCM through Web Crypto (it runs in Node and in Workers), a random 12-byte IV per write, and the master key from `KEY_ENCRYPTION_KEY` (32 bytes, base64; a Worker secret in the cloud). The additional authenticated data is the reader id and the provider, so a ciphertext moved to another row or provider does not open. `key_kid`, the first 16 hex characters of the master key's SHA-256, records which master key sealed it. A changed master key is therefore noticed and shown as "enter the key again", never a crash. Without `KEY_ENCRYPTION_KEY` the settings page says keys cannot be saved here, and nothing else changes.
+- **Shown masked.** `key_hint` is made once, when the key is saved: its known prefix (`sk-`, `sk-ant-`, `oc_sk_`), then `…`, then the last four characters. Keys under 12 characters are refused.
+- **Never sent back.** The settings page and its actions read the provider, hint, preset, models, cap and timestamps; nothing that feeds a page selects the ciphertext. The input is `type=password` and is not filled in again after a failed save.
+- **Never logged or recorded.** Provider errors pass through `redactSecrets` (`src/llm/redact.ts`) before they are stored or thrown: the exact key, and anything shaped like `sk-…`, `oc_sk_…` or a Bearer token, becomes `[redacted key]`. `model_call` has no header or key column, and telemetry records no inputs.
+- **Decrypted only in the key scope.** `payerFor` (`src/keys/run.ts`) opens the key and runs the work inside `withKeyScope`, an `AsyncLocalStorage` scope (`src/llm/scope.ts`). The key lives in that object until a provider constructor takes it; call sites need no new parameters. Queue messages carry ids only, never a key: the consumer reads the owner from the story, job or request row and opens the key itself.
+- **Deleting a key.** Deleting removes the row. A story that named it falls back to the site's keys, and so to the site's budget and the reader's daily share. A build that named it **pauses** instead; it never falls back to the site's keys, because a build is far larger than a chapter. A build started for a reader with no key (paid by the site) that pauses because the site's keys are not open to that account is the one change allowed in the other direction: "Carry on" or "Try again" by the reader it was started for, who now has a readable key, sets `key_owner` to them. Only from null; an owner is never changed, and a job never goes back to the site. A key that cannot be opened (a changed master key, a damaged row) is treated the same way.
+
+### Identity
+
+Keys and the `key_owner` and `reader_id` columns are keyed to the reader id of `currentReader()` (`src/identity/reader.ts`, the login seam). A signed-in reader's id is the same in every browser, so their key follows them. An anonymous reader's id is a cookie, so their key stays with that browser. On sign-in, the login merge calls `moveReaderKeys(trx, from, to)` in its transaction: the anonymous key becomes the account's (re-sealed for the new id), unless the account already has one, in which case the account's wins and the anonymous key is deleted. Every `key_owner` and `reader_id` on stories, pool titles, build jobs and `model_call` rows moves with it. `KEY_ENCRYPTION_KEY` is made once by `scripts/cloud/env.sh` into `~/.config/ifstori/deploy.env` and sent with the other secrets by `npm run cloud:secrets` (see `docs/DEPLOY.md`).
+
+### Who pays and who caused
+
+Two columns say two different things, on `model_call` and on `story`, `story_plan_pool` and `build_job`:
+
+- **`key_owner`**: whose own key paid. Null means the site's key. The site's budget counts exactly the rows where it is null.
+- **`reader_id`**: the reader whose action caused the call, whoever's key paid. The per-reader daily share counts the rows where it matches and `key_owner` is null. Null for work with no reader (shelf refills, the first chapters of shelf titles), and for builds started by scripts or before readers were recorded on them; a build started from the web makes a reader first).
+
+A story's `key_owner` is set when a reader with a saved key begins it, and again by `choose`: choosing with a key sets `key_owner` to the choosing reader inside the same transaction as the choice, so the chapters that follow, written ahead included, are paid by the reader who chose them. An ask for a title is paid by the asking reader's key when they have one.
+
+### Covers and embeddings
+
+- **Covers** go through `generateImage` with `@ai-sdk/openai` (gpt-image-2.5-flare, medium quality, 1024 by 1024), priced from the usage the Images API reports. A reader with an OpenAI key draws the covers of the titles they ask for on that key. Anthropic has no image models, and OpenCode's list has none pinned, so those readers' asked covers, and everything not asked, are drawn on the site's key.
+- **Embeddings** are fixed: `text-embedding-3-small`, stored in `vector(1536)`. Any other embedding model, even at 1536 dimensions, would need every stored vector re-embedded. A reader with an OpenAI key embeds on it (same model, same endpoint, recorded with their `key_owner`); everyone else embeds on the site's key. Embedding requests are admitted like other paid work: their ceiling (`EMBED_MAX_USD` a request) is part of the reservation of the work that makes them, and on a reader's key they count toward that reader's cap.
+
+### Budgets
+
+All of these apply to the site's keys unless they say otherwise.
+
+| Limit | What it counts | Applies to |
+|---|---|---|
+| `STORY_MONTHLY_USD` (production: 10) | Site-key spend in the current **UTC calendar month**: `model_call` rows with `key_owner` null and `site` equal to `SPEND_SITE` | Story work, asks, covers, and builds |
+| `STORY_DAILY_USD` | Site-key story spend in the last 24 hours | Story work, only when `STORY_MONTHLY_USD` is unset (default 5) or `STORY_DAILY_USD` is set explicitly |
+| `SITE_USER_DAILY_USD` (off unless set; production sets 0.50) | What the site's keys spent in the last 24 hours on work one reader caused (`reader_id`, `key_owner` null) | Story work, asks, and the covers they ask for. The owner is exempt, and so are builds |
+| Reader's own monthly cap (optional) | That reader's own-key spend in the UTC month, estimated from our prices | Every call on their key, checked per call |
+| Build job cap (`build_job.cap_usd`) | Spend on the world being built | Every build, whoever pays |
+| `PLATE_CAP_USD` ($2) | Site-paid cover spend (`model_call` stage `plate`) | Site-paid covers only |
+
+How they work:
+
+- **The month counts only this site's own spend.** `SPEND_SITE` is set on the deployed Worker (`cloudflare`) and each call writes it to `model_call.site`. Rows copied from the local database have `site` null, so they never count and nothing is deleted. Locally `SPEND_SITE` is unset and the month is not filtered by it.
+- **Reservations are in the database.** `spend_reservation` and its advisory lock (see "Spend safety") are shared by every Worker and queue consumer, so concurrent work cannot all pass the check. This replaces the earlier per-instance reservation and its known limit.
+- **The daily share counts spend, not reservations.** A reader who has spent their share is refused new story work and asks until old spend ages out of the 24 hours; a chapter whose reservation alone is above the share still runs for a reader who has spent nothing.
+- **A reader's cap is enforced per call**, through the same budget object builds use (`BuildBudget`). When a call would pass it, their work stops quietly and what is written stays readable. Their spend is an estimate: a call with no cost recorded counts as nothing.
+- **Builds** keep their per-job cap. A site-paid build is also held to what is left of the month; if the month is what stops it, the job pauses with "The site's monthly budget is spent." A build on a reader's own key has only the job cap. Building on the site's keys is for the owner's account and an allowlist (`canBuildOnSiteKeys`); anyone else builds on their own key.
+- **Covers** are held to `PLATE_CAP_USD` and the month only when the site pays. A cover on a reader's OpenAI key is held only to their own cap. `PLATE_CAP_USD` counts `model_call` rows with stage `plate` and `key_owner` null; when `SPEND_SITE` is set (read per call) only rows with `site = SPEND_SITE` count, so rows copied from local (`site` null) or made by another deployment do not, and when unset there is no site filter. Unlike the month, it is not windowed: it counts all such rows to date.
+- Per-story and per-book guards (retries per day, begins per hour, writers at once, build caps) are unchanged.
+
+#### Known limits
+
+- Covers, site-paid builds and site embeddings admit under their own checks, not the shared story reservation: the month can be passed by about one cover ($0.06), one build call reservation or one embedding ($0.008) per concurrent path.
+- A story's reservation stays held while its calls are recorded: it may refuse new work early, never overspends; a billed call whose `model_call` insert fails is not counted.
+- A reader without a key choosing on someone else's story link is counted against the story's reader (`story.reader_id`) for the per-reader daily share; site embeddings under Anthropic/OpenCode work skip the per-reader share.
+- A writer already running when a choice commits can bill the next chapter to the previous payer.
+- A reader's own monthly cap: two concurrent jobs on the same key can both admit (over by up to one call reservation); "Test this key" is not under the cap.
+- Builds paused for a removed key or the site's month resume only through Carry on (raising the cap); at the $1,000 maximum there is no resume path.
+
+## Accounts
+
+Readers sign in with email and password, or Google, through Better Auth (`src/auth/server.ts`, mounted at `/api/auth/*`) over this database's `auth_*` tables (`0012_auth.sql`). Sessions last 30 days, refreshed daily, with no cookie cache, so a revoked session stops working at once. `currentReader()` (`src/identity/reader.ts`) returns the signed-in user, else an anonymous reader named by the `eoo_reader` cookie.
+
+| Variable | Meaning |
+|---|---|
+| `BETTER_AUTH_SECRET` | Required in production, at least 32 characters (`openssl rand -base64 32`); the app refuses to start accounts without it. Dev and tests use a fixed string. |
+| `BETTER_AUTH_URL` | The site's public URL. Cookies are `Secure` when it is https; it is also the one trusted origin. `BETTER_AUTH_TRUSTED_ORIGINS` adds more, comma separated. |
+| `SIGNUP` | `off` closes web sign-up; accounts are then made with `npm run auth:user`. Read per request (`src/auth/site.ts`). |
+| `SITE_SIGNIN_REQUIRED` | `on` makes every page except sign-in and the auth API need a signed-in user. Off by default. |
+| `SITE_USER_DAILY_USD` | Daily site-key spend cap per reader (anonymous or signed in) on story work and asks, off unless set (production sets 0.50), for everyone except admins; see "Budgets" above. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in appears only when both are set. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/google`. |
+| `BETTER_AUTH_IP_HEADER` | The one header the proxy sets with the client's address (`cf-connecting-ip` behind Cloudflare). Limits (5 sign-ins a minute, 3 sign-ups in ten minutes) are kept per address; if no address is found, every visitor shares one limit. |
+
+On Workers the secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`) are Worker secrets, not vars. Everyone signs up through the form; no address is special. Rights are two columns on the user row, `role` (`admin` is the owner) and `site_keys` (may build on the site's own keys), set only by script and read from the row on every request: `npm run auth:grant -- <email> admin|site-keys`. Other scripts: `AUTH_PASSWORD=... npm run auth:user -- --email a@b.com --name "A B" [--admin] [--site-keys]` and `npm run auth:password -- --email a@b.com` (the reset for a forgotten password; it also ends that account's sessions); without `AUTH_PASSWORD` they ask at a hidden prompt. Passwords are salted scrypt hashes, never stored reversibly. Email verification and reset by email are the next step (`docs/AUTH.md`).
+
 ## Which models are used where
 
 All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked for truncation and empty output) or `src/story/telling/stream.ts` (`streamProse`, for prose). Every call, failed ones included, is a row in `model_call` with its prompt ID and version, model, reasoning effort, tokens, cost and latency. Prices are in `src/llm/prices.ts`.
+
+The table shows the **site default**, what runs when no reader key is in scope. When a reader's key is in scope, each row runs on that reader's model for its role instead (see "Providers, models, keys and the budget"): the story plan is strong, the chapter is prose, and every other story row is small; the world-builder rows follow their tier the same way. The reasoning level and prompt do not change.
 
 | Where | Model | Reasoning | Prompt | Typical cost and time per call |
 |---|---|---|---|---|
@@ -470,9 +593,9 @@ The costs for the world-builder rows (frame onward) are averages over the calls 
 
 How models are chosen:
 
-- **The story calls name their model** (`namedChoice` in `src/llm/providers.ts`), chosen on evidence, with no fallback provider. Terra at high reasoning writes chapters because of the prose bench (`eval/prose-bench/verdict-2026-12-09.md`). Its first run compared five writers over 50 chapters with blind Sol 6.2 judges, and Terra at medium reasoning came first. A second blind run put Terra high against Terra medium: high broke the brief 0 times in 10 chapters against medium's 3, for about 50 s to the first words instead of 17 s. You chose high, with writing ahead to hide the wait. Terra writes plans at high reasoning because plans need deliberate thought and are made ahead anyway.
+- **The story calls ask for a role** (`roleChoice` in `src/llm/providers.ts`), and the site default for each role was chosen on evidence, with no fallback provider. Terra at high reasoning writes chapters because of the prose bench (`eval/prose-bench/verdict-2026-12-09.md`). Its first run compared five writers over 50 chapters with blind Sol 6.2 judges, and Terra at medium reasoning came first. A second blind run put Terra high against Terra medium: high broke the brief 0 times in 10 chapters against medium's 3, for about 50 s to the first words instead of 17 s. You chose high, with writing ahead to hide the wait. Terra writes plans at high reasoning because plans need deliberate thought and are made ahead anyway.
 - **The world builder uses tiers.** `modelsFor(tier)` reads the primary provider from the environment: by default OpenAI with gpt-6-luna for both tiers, at high reasoning for `strong` and low for `small`. If `ANTHROPIC_API_KEY` is set, Anthropic's claude-haiku-5-5 is the fallback after two failed attempts.
-- **Embeddings: none on `main`.** The `vector` extension is enabled (the database image is `pgvector/pgvector:pg18`) but nothing uses it yet. The memory branch adds text-embedding-3-small (see below).
+- **Embeddings** are fixed at text-embedding-3-small (`vector(1536)`), on the reader's OpenAI key when they have one, else the site's (see "Providers, models, keys and the budget" and the memory section below).
 - **Reviews and the bench judge** use gpt-6.2-sol, outside the product.
 
 **Cost per story, from `model_call`.** Measured on the five stories written for this document:

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { requireWorld } from "@/src/auth/access";
 import "@/lib/font-faces.css";
 import { lookStyle } from "@/lib/look";
 import { freePlans } from "@/src/story/pool";
@@ -11,7 +12,7 @@ import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSente
 import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { peopleChecked } from "@/src/viewer/people";
-import { getProfile, getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
+import { getProfile, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
@@ -50,8 +51,7 @@ async function Ready({ params, searchParams }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),

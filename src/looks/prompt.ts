@@ -1,6 +1,7 @@
 // The look-drafting prompts. The model answers in a flat candidate shape whose only hard
 // limits are the font and mark lists; checkLook holds the rest, so a near miss can be repaired.
 import { z } from "zod";
+import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
 import { CHOICE_MARKS, CLOSES, FONTS, PLATE_FRAMES, type Look } from "@/lib/look";
 
@@ -93,16 +94,16 @@ ${LOOK_GUIDE}`,
   render: (input) =>
     [
       "<world>",
-      `Name: ${input.worldName}`,
+      `Name: ${asData(input.worldName)}`,
       "Profile:",
-      ...input.profile.map((l) => `- ${l.label}: ${l.text}`),
+      ...input.profile.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
       "Voice:",
-      ...input.voice.map((l) => `- ${l.label}: ${l.text}`),
-      ...(input.devices.length ? ["Devices the book uses:", ...input.devices.map((d) => `- ${d.name}: ${d.text}`)] : []),
+      ...input.voice.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
+      ...(input.devices.length ? ["Devices the book uses:", ...input.devices.map((d) => `- ${asData(d.name)}: ${asData(d.text)}`)] : []),
       "Passages from the book:",
-      ...input.passages.map((p) => `> ${p}`),
+      ...input.passages.map((p) => `> ${asData(p)}`),
       "</world>",
-      ...(input.steer ? ["<direction>", input.steer, "</direction>"] : []),
+      ...(input.steer ? ["<direction>", asData(input.steer), "</direction>"] : []),
     ].join("\n"),
 };
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
 import { ENTITY_KINDS, PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
 
@@ -97,20 +98,20 @@ export const proposePrompt: PromptModule<ProposeInput, ProposeOutput> = {
   render: (input) =>
     [
       "<world>",
-      `World: ${input.worldName} (from ${input.books})`,
+      `World: ${asData(input.worldName)} (from ${asData(input.books)})`,
       "Entities:",
-      ...input.entities,
+      ...input.entities.map(asData),
       "Profile:",
-      ...(input.profile.length ? input.profile : ["(empty)"]),
+      ...(input.profile.length ? input.profile.map(asData) : ["(empty)"]),
       "Voice:",
-      ...(input.voice.length ? input.voice : ["(empty)"]),
+      ...(input.voice.length ? input.voice.map(asData) : ["(empty)"]),
       "Devices:",
-      ...(input.devices.length ? input.devices : ["(none)"]),
-      ...(input.moments.length ? ["Moments of the focus character:", ...input.moments] : []),
+      ...(input.devices.length ? input.devices.map(asData) : ["(none)"]),
+      ...(input.moments.length ? ["Moments of the focus character:", ...input.moments.map(asData)] : []),
       "</world>",
       input.focus ? `Focus entity: ${input.focus}` : "Focus entity: none (the person is looking at the whole world)",
       "<instruction>",
-      input.instruction,
+      asData(input.instruction),
       "</instruction>",
     ].join("\n"),
 };

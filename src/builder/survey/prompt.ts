@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
 
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -62,10 +63,10 @@ export const surveyPrompt: PromptModule<SurveyInput, SurveyOutput> = {
   schema: SurveyOutput,
   render: (input) =>
     [
-      `Book: ${input.workTitle}`,
-      `Window ${input.windowIndex + 1} of ${input.windowCount}: ${input.divisionLabels.join("; ")}`,
+      `Book: ${asData(input.workTitle)}`,
+      `Window ${input.windowIndex + 1} of ${input.windowCount}: ${asData(input.divisionLabels.join("; "))}`,
       "<book_text>",
-      input.text,
+      asData(input.text),
       "</book_text>",
     ].join("\n"),
 };

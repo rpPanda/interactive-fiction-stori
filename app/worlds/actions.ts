@@ -30,6 +30,7 @@ import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/qualit
 import { looksFor } from "@/src/viewer/look";
 import { loadColumns } from "@/src/viewer/map";
 import { eventCorrection } from "@/src/viewer/story";
+import { notQuiteInstruction } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -613,8 +614,8 @@ export async function takeBack(input: unknown): Promise<AnswerResult> {
 }
 
 /**
- * "Not quite" on a line of a page: the author's words about the line go to the model as an instruction about that entity,
- * and the changes it proposes wait in Questions. The page stays where it is.
+ * "Not quite" on a line of a page: the author's words about the line go to the model as an instruction about that entity
+ * (never the line's own text, which comes from the book), and the changes it proposes wait in Questions. The page stays.
  */
 export type NotQuiteResult = { error: string } | { sent: true } | null;
 
@@ -623,16 +624,13 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
     assertEditing();
     const worldId = id.parse(form.get("worldId"));
     const entityId = id.parse(form.get("entityId"));
-    const said = z.string().trim().min(1, "Say what is not quite right first.").parse(form.get("said") ?? "");
-    const line = String(form.get("line") ?? "").trim().slice(0, 120);
-    const text = String(form.get("text") ?? "").trim().slice(0, 300);
-    const instruction = `On this page, the line \u201c${line}\u201d reads \u201c${text}\u201d; the author says it is not quite right: ${said}`.slice(0, INSTRUCTION_MAX);
+    const instruction = notQuiteInstruction(form);
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, entityId);
     after(() => proposeEdits(db, worldId, runId, instruction, entityId));
     return { sent: true };
   } catch (e) {
-    if (e instanceof EditingOff) return { error: e.message };
+    if (e instanceof EditingOff || e instanceof OperationRejected) return { error: e.message };
     if (e instanceof z.ZodError) return { error: e.issues.map((i) => i.message).join("; ") };
     throw e;
   }

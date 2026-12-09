@@ -1,6 +1,7 @@
 // What a person's or a place's page reads: the sheet in the order a stranger would read it, which pages the author has
 // called right, and which characters stories meet most. Server code only.
 import type { Db } from "@/src/db";
+import { OperationRejected } from "@/src/world/reducer";
 import { SHEET_FIELDS, type OperationBody, type SheetSnapshot } from "@/src/world/operations";
 
 /** A sheet's lines in reading order, each with the words an author sees. A kind's fields not listed here are not shown on its page. */
@@ -102,4 +103,20 @@ export async function mainPeople(db: Db, worldId: string): Promise<MainPerson[]>
 export async function peopleChecked(db: Db, worldId: string): Promise<{ checked: number; total: number }> {
   const people = await mainPeople(db, worldId);
   return { checked: people.filter((p) => p.checked).length, total: people.length };
+}
+
+export const NOT_QUITE_MAX = 500;
+
+/**
+ * The instruction "Not quite" sends: the author's own words about a line, named by its label on the sheet. What the page
+ * showed on that line is never part of it (the form's other fields are ignored), so nothing derived from the book can
+ * reach the model as an instruction.
+ */
+export function notQuiteInstruction(form: FormData): string {
+  const field = String(form.get("field") ?? "");
+  const said = String(form.get("said") ?? "").trim();
+  if (!said) throw new OperationRejected("Say what is not quite right first.");
+  const label = sheetLines(String(form.get("kind") ?? "")).find(([f]) => f === field)?.[1];
+  if (!label) throw new OperationRejected("That is not a line of a page.");
+  return `The author says the \u201c${label}\u201d line on this page is not quite right: ${said.slice(0, NOT_QUITE_MAX)}`;
 }

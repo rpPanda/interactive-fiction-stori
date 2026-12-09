@@ -43,7 +43,14 @@
     "review:apply": "tsx scripts/apply-review.ts",
     "review:promote": "tsx scripts/promote-accepted-claims.ts",
     "world:copy": "tsx scripts/copy-world.ts",
-    "export-story": "tsx scripts/export-story.ts"
+    "export-story": "tsx scripts/export-story.ts",
+    "cf:build": "opennextjs-cloudflare build",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview --port 3461",
+    "cloud:setup": "bash scripts/cloud/setup.sh",
+    "cloud:secrets": "bash scripts/cloud/secrets.sh",
+    "cloud:copy": "tsx scripts/cloud-copy.ts",
+    "cloud:plates": "tsx scripts/cloud-plates.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

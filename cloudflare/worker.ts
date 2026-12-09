@@ -1,0 +1,101 @@
+// The Worker entry (wrangler.jsonc "main"): OpenNext's generated worker, plus what this app needs around it.
+// Only the parts of the Workers API used here are typed, so @cloudflare/workers-types stays out of the app's global types.
+import openNext from "../.open-next/worker.js";
+import { handleImageRequest } from "../.open-next/cloudflare/images.js";
+import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
+
+type Env = OpenNextEnv;
+interface Context {
+  waitUntil(promise: Promise<unknown>): void;
+}
+interface QueueMessage {
+  body: unknown;
+  ack(): void;
+  retry(): void;
+}
+interface QueueBatch {
+  messages: readonly QueueMessage[];
+}
+
+// A drawn place picture: /plates/<world>/<place>.webp. The pictures that ship in public/ have one segment and are static assets.
+const DRAWN_PLATE = /^\/plates\/[^/?#]+\/[^/?#]+\.webp(\?[^#]*)?$/;
+// What Next's optimizer sends for an image whose origin sets no lifetime (minimumCacheTTL, 4 hours).
+const PLATE_CACHE_CONTROL = "public, max-age=14400, must-revalidate";
+
+// The pool never reuses a connection across requests (src/db), and Hyperdrive does the pooling.
+function pointAtHyperdrive(env: Env) {
+  process.env.DATABASE_URL = env.HYPERDRIVE.connectionString;
+}
+
+/**
+ * OpenNext's image handler reads local images from static assets only; a drawn plate comes from the /plates route, so its bytes
+ * are fetched through this worker (with the visitor's cookie) and handed to the handler as if they were the asset. A picture
+ * that cannot be resized is sent as it is.
+ */
+async function optimizePlate(request: Request, env: Env, ctx: Context): Promise<Response> {
+  const url = new URL(request.url);
+  let original: { bytes: ArrayBuffer; headers: Headers } | undefined;
+  const assets = {
+    async fetch(target: URL | Request) {
+      const cookie = request.headers.get("cookie");
+      const response = await worker.fetch(new Request(target, cookie ? { headers: { cookie } } : undefined), env, ctx);
+      if (!response.ok) return response;
+      original = { bytes: await response.arrayBuffer(), headers: response.headers };
+      return new Response(original.bytes, { headers: { "content-type": "image/webp" } });
+    },
+  };
+  let response: Response;
+  try {
+    // The handler relies on globals the generated worker sets up on its first request.
+    response = await runWithCloudflareRequestContext(request, env, ctx, () =>
+      handleImageRequest(url, request.headers, { ...env, ASSETS: assets }),
+    );
+  } catch (error) {
+    if (!original) throw error;
+    console.error("plate resize failed:", error);
+    response = new Response(original.bytes, { headers: { "content-type": "image/webp", vary: "Accept" } });
+  }
+  if (response.ok && !response.headers.has("cache-control")) response.headers.set("cache-control", PLATE_CACHE_CONTROL);
+  return response;
+}
+
+const worker = {
+  async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
+    pointAtHyperdrive(env);
+    const url = new URL(request.url);
+    if (url.pathname === "/_next/image") {
+      const sources = url.searchParams.getAll("url");
+      if (sources.length === 1 && DRAWN_PLATE.test(sources[0])) return optimizePlate(request, env, ctx);
+    }
+    return openNext.fetch(request, env, ctx);
+  },
+
+  // The queue (wrangler.jsonc) carries long work; the app's internal route does it, so it runs under the same runtime as a page.
+  async queue(batch: QueueBatch, env: Env, ctx: Context): Promise<void> {
+    pointAtHyperdrive(env);
+    for (const message of batch.messages) {
+      try {
+        const response = await worker.fetch(
+          new Request("https://ifstori.internal/internal/work", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-work-secret": env.WORK_SECRET },
+            body: JSON.stringify(message.body),
+          }),
+          env,
+          ctx,
+        );
+        await response.body?.cancel();
+        if (response.ok) message.ack();
+        else {
+          console.error(`work answered ${response.status}`);
+          message.retry();
+        }
+      } catch (error) {
+        console.error("work failed:", error);
+        message.retry();
+      }
+    }
+  },
+};
+
+export default worker;

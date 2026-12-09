@@ -17,7 +17,7 @@ export interface InteractionRow {
 }
 
 /** A world's interactions in book order, each placed in its column. Optionally only those of one character. */
-async function loadInteractions(db: Db, worldId: string, entityId?: string) {
+export async function loadInteractions(db: Db, worldId: string, entityId?: string) {
   const { columns, columnOf } = await loadColumns(db, worldId);
   let query = db
     .selectFrom("relationship_interaction as ri")

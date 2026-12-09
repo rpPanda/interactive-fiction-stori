@@ -393,21 +393,29 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   return { runId, ...report };
 }
 
-/** The paragraph of a part that holds a quote typed by the builder, or why there is none. */
-export async function passageForQuote(db: Db, worldId: string, at: string, quote: string): Promise<{ address: string } | { error: string }> {
-  const paragraphs = await db
+/**
+ * The paragraph that holds a quote typed by a person or proposed from an instruction, and the part it lies in.
+ * With `at`, only that part is searched.
+ */
+export async function passageForQuote(db: Db, worldId: string, at: string | null, quote: string): Promise<{ address: string; at: string } | { error: string }> {
+  const { columns, columnOf } = await loadColumns(db, worldId);
+  const column = new Map(columns.map((c) => [c.id, c.address]));
+  const rows = await db
     .selectFrom("block")
-    .innerJoin("division", "division.id", "block.division_id")
     .innerJoin("world_source", "world_source.work_id", "block.work_id")
-    .select(["block.id as blockId", "block.address", "block.text"])
+    .select(["block.id as blockId", "block.address", "block.text", "block.division_id"])
     .where("world_source.world_id", "=", worldId)
     .where("block.kind", "=", "paragraph")
-    .where((eb) => eb.or([eb("division.address", "=", at), eb("division.address", "like", `${at}.%`)]))
+    .orderBy("world_source.in_world_order")
     .orderBy("block.position")
     .execute();
-  const usable = paragraphs.filter((p): p is UnitParagraph => !!p.address);
-  const found = findQuote(quote, usable.map((_, i) => i), usable);
-  return "error" in found ? { error: found.error.replace("the cited paragraphs or next to them", "that part of the book") } : { address: usable[found.found].address };
+  const placed = rows.flatMap((r) => {
+    const part = r.division_id ? column.get(columnOf.get(r.division_id) ?? "") : undefined;
+    return r.address && part && (!at || part === at) ? [{ blockId: r.blockId, address: r.address, text: r.text, part }] : [];
+  });
+  const found = findQuote(quote, placed.map((_, i) => i), placed);
+  if ("error" in found) return { error: found.error.replace("the cited paragraphs or next to them", at ? "that part of the book" : "the book") };
+  return { address: placed[found.found].address, at: placed[found.found].part };
 }
 
 /**

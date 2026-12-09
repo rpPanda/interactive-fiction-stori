@@ -370,8 +370,9 @@ describe("operation log", () => {
       ],
       "builder:test",
     );
-    expect(await passageForQuote(db, worldId, "the-lantern-keepers/1", "let him in without another word")).toEqual({ address: "the-lantern-keepers/1/p2" });
+    expect(await passageForQuote(db, worldId, "the-lantern-keepers/1", "let him in without another word")).toEqual({ address: "the-lantern-keepers/1/p2", at: "the-lantern-keepers/1" });
     expect(await passageForQuote(db, worldId, "the-lantern-keepers/2", "let him in without another word")).toHaveProperty("error");
+    expect(await passageForQuote(db, worldId, null, "who had written his name in a book")).toEqual({ address: "the-lantern-keepers/3/p2", at: "the-lantern-keepers/3" });
     await expect(
       applyEdits(db, worldId, [{ kind: "relationship.remove", interactionId: moment }, { kind: "relationship.interact", interactionId: moment, fromId: keeper, towardId: harrow, at: "the-lantern-keepers/9", summary: "x", standings: [{ axis: "fear", word: "afraid" }], passages: [], quote: "", certainty: "stated" }], "builder:test"),
     ).rejects.toThrow(/no such part/);

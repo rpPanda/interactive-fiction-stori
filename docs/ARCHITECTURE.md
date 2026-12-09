@@ -1,6 +1,6 @@
 # Edition of One: architecture
 
-Written 9 December 2026 against `main` at `3c0cb25`. It describes what is on `main`, in plain words, with the file behind each part. Work that is built but not landed is kept apart, in [In flight, not on main](#in-flight-not-on-main). Five stories written by this engine for you to read are in [Stories to vet](#stories-to-vet).
+Written 9 December 2026 against `main` at `f72cc2a` (the story engine is unchanged since `3c0cb25`, where the stories below were written). It describes what is on `main`, in plain words, with the file behind each part. Work that is built but not landed is kept apart, in [In flight, not on main](#in-flight-not-on-main). Five stories written by this engine for you to read are in [Stories to vet](#stories-to-vet).
 
 The plan documents are [PLAN.md](../PLAN.md), [plan/world-creator.md](../plan/world-creator.md), [plan/world-builder-build.md](../plan/world-builder-build.md), [plan/story-creator.md](../plan/story-creator.md) and [PRODUCT.md](../PRODUCT.md).
 
@@ -17,8 +17,9 @@ flowchart LR
     ASK[Ask for a change:<br/>Luna proposes] --> ACC{Builder accepts,<br/>code re-checks}
     ACC --> OL
     P[Profile and voice drafting<br/>src/builder/profile] --> OL
+    RX[Relationship extraction:<br/>Luna proposes, code and<br/>a judge check<br/>src/builder/relationships] --> OL
     OL --> R[Reducer: replay the log<br/>src/world/reducer.ts]
-    R --> PR[(Projections: entity,<br/>entity_alias, entity_mention,<br/>world_profile)]
+    R --> PR[(Projections: entity,<br/>entity_alias, entity_mention,<br/>world_profile,<br/>relationship_interaction)]
   end
   subgraph Story creator
     PR --> WM[World material<br/>src/story/world.ts]
@@ -64,15 +65,15 @@ flowchart LR
   L --> RP[replay: the whole log<br/>gives WorldState]
   RP --> H[stateHash]
   RP --> PJ[projectInTransaction<br/>src/world/projection.ts]
-  PJ --> T[(entity, entity_alias,<br/>entity_mention, world_profile,<br/>projection_state)]
+  PJ --> T[(entity, entity_alias,<br/>entity_mention, world_profile,<br/>relationship_interaction,<br/>projection_state)]
 ```
 
-- **Operations** are defined in `src/world/operations.ts` (`OperationBody`). On `main` there are entity operations (`entity.add`, `entity.alias.add`, `entity.alias.remove`, `entity.rename`, `entity.describe`, `entity.merge`, `entity.split`, `entity.retire`, `entity.restore`), profile and voice operations (`world.profile.set`, `world.voice.set`, `world.device.set`, `world.device.remove`), `undo` and `version.publish`.
+- **Operations** are defined in `src/world/operations.ts` (`OperationBody`). On `main` there are entity operations (`entity.add`, `entity.alias.add`, `entity.alias.remove`, `entity.rename`, `entity.describe`, `entity.merge`, `entity.split`, `entity.retire`, `entity.restore`), profile and voice operations (`world.profile.set`, `world.voice.set`, `world.device.set`, `world.device.remove`), relationship operations (`relationship.interact`, `relationship.revise`, `relationship.remove`, below), `undo` and `version.publish`.
 - **Each operation is in one of two layers:** `extracted` (the builder produced it) or `curator` (a person's correction). A person's corrections are kept by entity ID, so a rebuild does not wipe them.
 - **The log** is the `operation` table. Database triggers refuse UPDATE, DELETE and TRUNCATE on it (`operation_is_append_only` in `0001_init.sql`). `appendOperations` in `src/world/log.ts` locks the world row, replays the log, applies each new operation and writes only the ones that pass.
 - **The reducer** (`apply` and `replay` in `src/world/reducer.ts`) is a pure function: no clock, no randomness, no I/O. It refuses an operation that makes no sense in the current state ("unknown entity", "cannot merge a character into a place", "nothing changed"). Names, aliases, descriptions, retire reasons and profile, voice and device text pass the safety scan (`checkText`, using `src/safety/scan.ts`), which refuses text that looks aimed at a model, such as "ignore previous instructions", role markers or hidden characters. `stateHash` gives a fingerprint, so two builds can be shown to be identical.
 - **Undo** is another operation. It carries the before and after of what it puts back, and applies only while the world still looks as that operation left it (`undoChanges`). `diffStates` works out what changed.
-- **The projection** (`src/world/projection.ts`) replays the log and rewrites the tables that pages and the story creator read: `entity`, `entity_alias`, `entity_mention` and `world_profile`. Mentions (where each entity is named in the book) are worked out in code by `src/world/mentions.ts`, from the entity's names, and are what sorts characters by importance (`mention_count`).
+- **The projection** (`src/world/projection.ts`) replays the log and rewrites the tables that pages and the story creator read: `entity`, `entity_alias`, `entity_mention`, `world_profile` and `relationship_interaction`. Mentions (where each entity is named in the book) are worked out in code by `src/world/mentions.ts`, from the entity's names, and are what sorts characters by importance (`mention_count`).
 
 ### Entities and places
 
@@ -103,12 +104,25 @@ A world's look (paper, inks, type, choice marks) dresses the reading page. It is
 
 ## How relationships are modelled
 
-On `main`, relationships exist as **storage only**. Migration `db/migrations/0005_relationships.sql` adds:
+Relationships landed on `main` at `f72cc2a`. A relationship is not one stored value: it is the sequence of **moments** in the book that show how one character regards another, each recorded as a world operation like everything else.
 
-- `relationship_interaction`: one row per moment that shows how one character regards another. It holds who (`from_id`), toward whom (`toward_id`), where in the book (`division_id`, `block_id`), a `summary`, the `standings` it leaves (JSON), the `passages` and a `quote` as evidence, and whether it is `stated` or `implied`. Both characters must be entities of the same world.
-- `sample_check`: a person's yes or no on a sampled item, for the quality report's precision figure.
+```mermaid
+flowchart LR
+  T[A part of the book] --> X[Luna high proposes moments<br/>relationships.extract]
+  X --> CC{Code: known characters,<br/>a standing, the quote is<br/>really in that part}
+  CC -- fails --> RJ[Rejected]
+  CC -- passes --> J{Luna low judges:<br/>does the passage<br/>support it?}
+  J -- supports --> OP[relationship.interact<br/>extracted layer]
+  J -- partly, no, or a party<br/>never named there --> RV[Review tab: a person<br/>accepts or rejects]
+  RV -- accepts --> OP2[relationship.interact<br/>curator layer]
+  OP & OP2 --> LOG[(World operation log)]
+  LOG --> PRJ[(relationship_interaction)]
+  PRJ --> PAIR[Pair page: standings<br/>over the book]
+```
 
-The rule agreed overnight is **standing recorded as words, the latest word wins**. Each interaction records, for each axis it shows, one word from a fixed ladder; there are no hidden numbers, and the current standing on an axis is the word from the latest interaction. The ladders are:
+**A moment** (`InteractionSnapshot` in `src/world/operations.ts`) says how `fromId` regards `towardId` at a part of the book (`at`, a division address): a one-line summary, the standing it leaves on each axis it shows, up to three passages inside that part, a quote of up to 300 characters, and whether it is `stated` or `implied`. Relationships have a direction: how Elizabeth regards Darcy and how Darcy regards Elizabeth are separate moments.
+
+**Standing is recorded as words from a fixed ladder, and the latest word wins.** For each axis a moment shows, it records one word from that axis's ladder. There are no hidden numbers. Where a pair stands on an axis at any point in the book is the word from the latest moment before it that shows that axis (`src/viewer/relationships.ts`). The ladders are `STANDINGS` in `src/world/operations.ts`:
 
 | Axis | Ladder, low to high |
 |---|---|
@@ -117,9 +131,27 @@ The rule agreed overnight is **standing recorded as words, the latest word wins*
 | respect | despises, disdains, accepts, respects, admires |
 | fear | unafraid, uneasy, afraid, terrified |
 
-These ladders are `STANDINGS` in `src/world/operations.ts`, **but on the W2 branch, not on `main` yet**. The operation that writes an interaction, the reducer and projection code that fill `relationship_interaction`, and the extraction that finds interactions in a book are all on `feat/world-builder-w1` (see [W2: relationships extraction](#w2-relationships-extraction)). On `main` nothing writes to `relationship_interaction`, and the story creator does not read it.
+This is the owner's "Words only" answer, and differs on purpose from world-builder-build.md, which had moments "move relationship axes by fixed steps, summed and clamped". The overnight log names the way back: add a numeric score beside each word, or derive the standing from several moments.
 
-This differs from the plan in one deliberate way. world-builder-build.md had interactions "move relationship axes by fixed steps, summed and clamped"; the owner's "Words only" answer replaced that with words and latest-wins. The overnight log names the way back: add a numeric score beside each word, or derive the standing from several interactions.
+**Operations.** `relationship.interact` adds a moment, `relationship.revise` replaces one whole, and `relationship.remove` takes one out; `undo` works on them as on everything else. The reducer (`src/world/reducer.ts`) refuses a moment unless both parties are active characters and different, each axis appears once, and its passages lie inside its part of the book; the summary and quote pass the safety scan.
+
+**Storage.** Migration `db/migrations/0005_relationships.sql` adds `relationship_interaction`, which the projection rewrites from the log with everything else (`interactionProjection` in `src/world/projection.ts`). Parties are followed through merges: a moment with a merged character moves to the one it was merged into, and one that a merge turned onto a single character, or whose party is retired, is left out. `appendAndProject` appends operations and rewrites projections in one transaction, so no page sees the log ahead of its tables. The same migration adds `sample_check`, for a person's yes or no on a sampled item; nothing writes to it yet.
+
+**Extraction** (`src/builder/relationships/`, `npm run relationships -- --world <id>`):
+
+1. The book is cut into units at division boundaries, a division above 6,000 words split at paragraph boundaries (`UNIT_MAX_WORDS`).
+2. Luna at high reasoning (`relationships.extract` v1, tier `strong`) gets the unit's text with paragraph numbers and a cast: the characters named in that part plus the ten most-named in the book. It refers to characters by short references, never free names.
+3. Code checks each proposal (`checkItem` in `run.ts`, `check.ts`): known and different characters, at least one standing, a cited paragraph, and a quote of at least 12 letters found, word-bounded and after folding spacing and punctuation, in that part of the book. A failure rejects it. A party never named in the part only flags it, because people in conversation are rarely named beside their own words.
+4. A judge, Luna at low reasoning (`relationships.judge` v1, tier `small`, twelve moments a call), sees the passage and the proposal but not the extractor's notes. Anything other than "supports" is flagged.
+5. What passes becomes `relationship.interact` in the `extracted` layer. Flagged moments wait on the world's **Review** tab, where a person accepts (a curator operation) or rejects each one.
+
+Extracting a part again is refused unless forced (`--force`); a forced re-run can record the same moment twice, and nothing merges them. Stored model outputs can be reused (`--reuse-run`), so a re-run with the same prompt costs nothing.
+
+**In the viewer:** a Pairs list on each world, a pair page (`app/worlds/[worldId]/pairs/[a]/[b]/`) showing each direction's standings moment by moment with the quotes and edit forms, relationships on each character's page, and the Review tab. "Ask for a change" can also add or remove a moment (`add_moment`, `remove_moment` in `src/builder/edit/prompt.ts`), as a proposal the builder accepts. **Answer keys** for relationships (`eval/relationship-keys/*.json`, drafted by an agent for you to correct) are scored by `npm run key-recall`.
+
+**In the database now:** the live Pride and Prejudice world holds 371 moments and the live Holmes world 141.
+
+**The story creator does not read relationships yet.** `loadWorldMaterial` (`src/story/world.ts`) reads no relationship data, so none of the stories below used them. That is the first place to add a mechanism; see [Where more mechanisms could go first](#where-more-mechanisms-could-go-first).
 
 ## How a story is generated
 
@@ -135,7 +167,7 @@ sequenceDiagram
   Pool->>Terra: plan a story (about 3 min)
   Terra-->>Pool: plan with {{protagonist}}
   Pool->>Pool: code checks, every route played, Luna spoiler check
-  Reader->>Engine: begin (name, about, tone; third person on the page)
+  Reader->>Engine: begin with name, about-line and tone (page writes in third person)
   Engine->>Pool: claim a free plan, put the reader's name in
   Engine->>Luna: title chapter 1
   Engine->>Luna: word the choices after chapter 1
@@ -285,6 +317,8 @@ All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked
 | World survey | gpt-6-luna | high | `survey.registry` v3 | about $0.08 a book |
 | Profile and voice drafting | gpt-6-luna | high | `profile.observe`, `profile.combine` v1 | $0.02 to $0.03 a book |
 | Ask for a change | gpt-6-luna | high | `edit.propose` v1 | under $0.001 |
+| Relationship extraction | gpt-6-luna | high | `relationships.extract` v1 | about $0.004 a part of the book |
+| Relationship judge | gpt-6-luna | low | `relationships.judge` v1 | under $0.001 a batch of twelve |
 | Look drafting | gpt-6-luna | high | `looks.draft` v1, `looks.repair` v1 | about $0.0015 a world |
 
 How models are chosen:
@@ -339,7 +373,7 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | Contradiction checker, reader bots, layered grading, review loop | S2 | Built on `feat/story-memory` (see below) |
 | Incidental details flowing back as proposals (story-creator.md step 6, "Record") | S2 | After `writeChapter` completes, a Luna call proposing `fact.record` operations; on the memory branch |
 | Multiple playbooks, blending with knots, a share per thread | S3 | New files beside `src/story/playbooks/mystery.ts`; `StoryPlan` would gain `threads` and `knots`; `planner.ts` takes the playbook as input instead of importing `MYSTERY` |
-| Casting by score from traits and relationships (Wildermyth, CK3 traits) | S3 | A code step before `planStory` that scores world characters for each role and passes a shortlist; needs W2 relationships and W3 sheets. The hard age rule (`age` is already in `CastMember`) belongs in `checkPlan` for romance roles |
+| Casting by score from traits and relationships (Wildermyth, CK3 traits) | S3 | A code step before `planStory` that scores world characters for each role and passes a shortlist; can use the relationships now on `main`; needs W3 sheets for traits. The hard age rule (`age` is already in `CastMember`) belongs in `checkPlan` for romance roles |
 | Premises: three back covers to choose from | S3 | A Luna or Terra call before the plan; pooled plans could each carry their premise, so the page offers three free plans |
 | Spine with gates; coarse outline re-planned at each gate (StoryAssembler, DOC, Re3) | S3 | `Act` would gain a `gate` (a condition over `StoryState`); a re-plan call at each gate keeping `secrets` fixed; `briefFor` reads the current act's detail only |
 | Medium and novel lengths; arcs as small state machines (CK3 story cycles) | S3 | `Act.number` is fixed at 1 to 3 and `Action.after` at 1 or 2 today; both widen, and `endingAfter` moves from "after chapter 2" to "at the final gate" |
@@ -373,7 +407,7 @@ Two plan rules are only partly kept today:
 
 Ordered by what would most improve the stories you can read today:
 
-1. **Read relationships into the plan.** Once W2 lands, `loadWorldMaterial` can add each major character's current standings toward others. The planner then casts a suspect with a real grudge from the book, and the writer's character sheet can quote it. One query, no new model call.
+1. **Read relationships into the plan.** They are on `main` now. `loadWorldMaterial` can add, for the characters it already sends, their standings toward each other where the book leaves them (from `relationship_interaction`). The planner then casts a suspect with a real grudge from the book, and the writer's character sheet can quote it. One query, no new model call.
 2. **Record what each chapter introduced.** The S2 memory branch does this; landing it gives later chapters names and details from earlier ones without sending every chapter in full.
 3. **A second playbook.** The engine is already playbook-shaped (`MYSTERY` is the only import). A romance playbook would test the genre separation the plan rests on, and would need the age rule in code.
 4. **Gates and lengths.** Making `Act` and `Action.after` open-ended is the step from a short story to a medium one; headless runs already exist to check every route.
@@ -411,29 +445,14 @@ Luna at medium reasoning proposes the facts after each chapter (`story.memory.re
 
 Since run 2, the repair was widened (paragraph plus neighbours, three tries) and repaired all five of run 2's leftovers on a recheck. The plant set was changed: six of the ten plants changed (`eval/stress/plants/669842ce-v2.json`, tightened at the branch tip `5b9be26`): the three ambiguous event plants were rewritten as retellings of the same occasion, and three other event plants were replaced by status plants, so the set mixes event, detail and status; whether that is fair is your call. No full run has passed yet: a run after these changes stopped at 98 chapters (its log is `eval/stress/runs/2026-12-09-5de3183f-aborted.log`, uncommitted), and another was running while this was written. Its report will be in `eval/stress/runs/` on that branch.
 
-### W2: relationships extraction
+### W2: the rest of extraction
 
-State at 11:00 IST on 9 December: branch `feat/world-builder-w1` at `d1c7af6`, seven commits ahead of `main`, not landed, and still moving (more uncommitted changes sat in its worktree). In order:
+Relationships are on `main` (above). The rest of W2 in world-builder-build.md is not:
 
-- `4dd3477`: the relationship operations, projection and extraction with code checks and a judge;
-- `6416244`: relationships in the viewer: a Pairs tab, a pair page with standings over time and edits, and a review queue;
-- `6778cf4`: Ask for a change can add or remove a relationship moment;
-- `d96ac8f`: relationship answer keys and their recall in `npm run key-recall`;
-- `23ed31f`, `224d044`, `d1c7af6`: review fixes (word-bounded quotes checked against the whole part of the book, writes in one transaction, consistent reads on the pair page).
-
-Tests for the relationship operations and answer keys are in `tests/world.test.ts` and `tests/eval-keys.test.ts` on the branch. A full extraction over scratch copies of both books was running.
-
-**World operations** (`src/world/operations.ts` on the branch): `relationship.interact`, `relationship.revise` and `relationship.remove`. An interaction says how `fromId` regards `towardId` at a point in the book (`at`, a division address), with a summary, one standing word per axis it shows (from `STANDINGS`, above), its passages, a quote of up to 300 characters, and whether it is stated or implied. The reducer refuses an interaction unless both parties are active characters and different, each axis appears once, and its passages lie inside its part of the book; summary and quote pass the safety scan. The projection rewrites `relationship_interaction` from the log with the rest. The view works out the standing after each interaction in turn: the latest word on each axis wins.
-
-**Extraction** (`src/builder/relationships/`, `npm run relationships`):
-
-1. The book is cut into units at division boundaries, split above about 6,000 words.
-2. Luna at high reasoning (`relationships.extract` v1, tier `strong`) is given the unit's text with paragraph numbers and a cast: the characters named in it plus the ten most-named in the book. It proposes interactions by short references, never free names.
-3. Code checks each one (`check.ts`, `checkItem` in `run.ts`): known, different characters; at least one standing; a cited paragraph; and the quote found, word-bounded, after folding spacing and punctuation, anywhere in the whole part of the book the unit was cut from (so a cut never hides a neighbouring paragraph). A failure rejects the item. A party never named in that part only flags it, because people in conversation are rarely named beside their own words.
-4. A judge, Luna at low reasoning (`relationships.judge` v1, tier `small`, twelve items a call), sees the passage and the proposal but not the extractor's notes. Anything other than "supports" goes to a person.
-5. Accepted items become `relationship.interact` operations in the `extracted` layer; flagged ones wait for a person to accept or reject.
-
-The pilot over three chapters cost $0.012. One gap worth knowing before it lands: extracting a part twice is refused unless forced (`--force`), but when forced, the same moment found twice becomes two interactions; nothing merges them.
+- **facts, claims, events and knowledge** (`fact.state`, `claim.state`, `event.add`, `knowledge.learn` and the others), extracted in focused passes and verified in four layers;
+- **the vocabulary of link types**: at the time of writing, uncommitted work in the `world-builder-w1` worktree adds core link types in code (`CORE_LINKS`) and a `vocab.declare` operation for a world's own link types. It is not on `main`;
+- **the timeline outline and the time slider** (the world as it stands at any chapter);
+- **the quality report**: evidence pass rate, sampled precision (the `sample_check` table is ready for it), answer-key recall and coverage.
 
 ## Stories to vet
 

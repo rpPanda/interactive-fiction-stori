@@ -2,13 +2,13 @@
 
 // The live title's link to the story engine. A story id is a random UUID held only by the reader's browser: until
 // accounts exist (S4), knowing it is what lets a reader read and choose.
-import { after } from "next/server";
 import { z } from "zod";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
-import { begin, choose, needsWriting, read, refillPool, retryFailed, storyDb, writeOn } from "@/src/story/service";
+import { begin, choose, needsWriting, read, retryFailed, storyDb } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
+import { later } from "@/src/work";
 
 const StoryId = z.uuid();
 
@@ -32,10 +32,7 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
     return { error: begun.reason === "not-ready" ? "This world is not ready for a story yet." : "This title is not on the shelf." };
   }
-  after(async () => {
-    await writeOn(begun.storyId);
-    await refillPool(begun.worldId);
-  });
+  later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
 }
 
@@ -44,7 +41,7 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   if (!StoryId.safeParse(storyId).success) return null;
   const view = await read(storyId);
   // A story begun under the old rules is read as written and never continued.
-  if (view && !view.closed && (await needsWriting(storyId))) after(() => writeOn(storyId));
+  if (view && !view.closed && (await needsWriting(storyId))) later({ kind: "write", storyId });
   return view;
 }
 
@@ -62,7 +59,7 @@ export async function chooseLive(storyId: string, action: string): Promise<Choos
   try {
     const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
     if (!story) return { error: "No such story." };
-    after(() => writeOn(storyId));
+    later({ kind: "write", storyId });
     return { story };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };
@@ -74,6 +71,6 @@ export async function chooseLive(storyId: string, action: string): Promise<Choos
 export async function retryLiveChapter(storyId: string): Promise<boolean> {
   if (!StoryId.safeParse(storyId).success) return false;
   const cleared = await retryFailed(storyId);
-  if (cleared) after(() => writeOn(storyId));
+  if (cleared) later({ kind: "write", storyId });
   return cleared;
 }

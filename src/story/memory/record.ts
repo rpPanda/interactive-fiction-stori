@@ -1,8 +1,8 @@
 // After a chapter: check it against what the story has established, then record what it established
 // (plan/story-creator.md, "One chapter, step by step", step 6). A small model proposes; code checks every proposal.
-import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { withAdvisoryLock } from "@/src/db/lock";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
@@ -365,20 +365,11 @@ async function append(db: Db, storyId: string, ops: StoryOperationBody[]): Promi
 }
 
 /**
- * Holds a chapter's memory work under a session advisory lock, so two workers never both pay for it. The work gets
- * the locked connection and runs every query on it, so holding the lock never waits on a second pooled connection.
+ * Holds a chapter's memory work under an advisory lock, so two workers never both pay for it. The lock sits on a
+ * connection of its own; the work runs on the ordinary db, so what it records commits at once.
  */
-async function claimed<T>(db: Db, storyId: string, number: number, work: (conn: Db) => Promise<T>): Promise<T | null> {
-  return db.connection().execute(async (conn) => {
-    const key = `edition-of-one:memory:${storyId}:${number}`;
-    const got = await sql<{ ok: boolean }>`select pg_try_advisory_lock(hashtext(${key})) as ok`.execute(conn);
-    if (!got.rows[0]?.ok) return null;
-    try {
-      return await work(conn);
-    } finally {
-      await sql`select pg_advisory_unlock(hashtext(${key}))`.execute(conn);
-    }
-  });
+async function claimed<T>(db: Db, storyId: string, number: number, work: () => Promise<T>): Promise<T | null> {
+  return withAdvisoryLock(db, `edition-of-one:memory:${storyId}:${number}`, { wait: false }, work);
 }
 
 export interface Remembered {
@@ -402,9 +393,9 @@ export async function remember(
   chapter: string,
   { checked }: { checked?: Finding[] } = {},
 ): Promise<Remembered> {
-  const result = await claimed(db, storyId, number, async (conn) => {
-    if (await givenUp(conn, storyId, number)) return { done: false, givenUp: true, findings: [], facts: [] };
-    return rememberHeld(conn, storyId, number, chapter, AbortSignal.timeout(MEMORY_MS), checked);
+  const result = await claimed(db, storyId, number, async () => {
+    if (await givenUp(db, storyId, number)) return { done: false, givenUp: true, findings: [], facts: [] };
+    return rememberHeld(db, storyId, number, chapter, AbortSignal.timeout(MEMORY_MS), checked);
   });
   if (result) return result;
   const state = await loadStory(db, storyId);

@@ -1,5 +1,6 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
+import { closeTo } from "@/lib/titles";
 import { CANONS, LENGTH_LABEL, TONE_LABEL, TONES, type Canon, type Tone } from "@/src/story/terms";
 
 export { CANONS };
@@ -21,11 +22,9 @@ export function isCanon(value: string): value is Canon {
   return (CANONS as readonly string[]).includes(value);
 }
 
-const stories = (author: string | null) => (author ? `${author}’s stories` : "the books");
-
-/** The option shown for each degree of closeness to the books. */
+/** The option shown for each degree of closeness to the books; worded as the back cover's defaults line words it. */
 export function canonLabel(canon: Canon, author: string | null) {
-  if (canon === "keep") return `Close to ${stories(author)}`;
+  if (canon === "keep") return `Close to ${closeTo(author)}`;
   return canon === "depart" ? "May depart from them" : "Begins after they end";
 }
 
@@ -34,12 +33,12 @@ export function canonHint(world: string, author: string | null) {
 }
 
 const CANON_IN_LINE: Record<Canon, (author: string | null) => string> = {
-  keep: (author) => `close to ${stories(author)}`,
+  keep: (author) => `close to ${closeTo(author)}`,
   depart: () => "free to depart from the books",
   after: () => "beginning after the books end",
 };
 
-/** "A short story of about 20 minutes, close to Doyle’s stories, and tense." */
+/** "A short story of about 20 minutes, close to Doyle’s book, and tense." */
 export function termsLine({ canon, tone, author }: { canon: Canon; tone: Tone; author: string | null }) {
   return `A ${LENGTH_LABEL.short.toLowerCase()} of about ${SHORT_MINUTES} minutes, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
 }

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { canonHint, canonLabel, isCanon, isTone, termsLine } from "@/app/t/[slug]/edition/terms";
 
 describe("the edition's printed terms", () => {
-  it("prints the terms as one line, naming the author's stories when the title has an author", () => {
+  it("prints the terms as one line, naming the author's book as the back cover does", () => {
     expect(termsLine({ canon: "keep", tone: "tense", author: "Arthur Conan Doyle" })).toBe(
-      "A short story of about 20 minutes, close to Arthur Conan Doyle’s stories, and tense.",
+      "A short story of about 20 minutes, close to Doyle’s book, and tense.",
     );
     expect(termsLine({ canon: "depart", tone: "wry", author: null })).toBe(
       "A short story of about 20 minutes, free to depart from the books, and wry.",
@@ -15,8 +15,8 @@ describe("the edition's printed terms", () => {
   });
 
   it("words how close to the books without an engine term, with or without an author", () => {
-    expect(canonLabel("keep", "Jane Austen")).toBe("Close to Jane Austen’s stories");
-    expect(canonLabel("keep", null)).toBe("Close to the books");
+    expect(canonLabel("keep", "Jane Austen")).toBe("Close to Austen’s book");
+    expect(canonLabel("keep", null)).toBe("Close to the book");
     expect(canonLabel("depart", null)).toBe("May depart from them");
     expect(canonLabel("after", null)).toBe("Begins after they end");
     expect(canonHint("Longbourn", "Jane Austen")).toBe("Longbourn as Jane Austen wrote it, or freer.");

@@ -47,8 +47,19 @@ export function coverOf(
   };
 }
 
-/** Who a world's stories are for, as the pages say it. */
+/** Who a world's stories are for, after a "For" label (the facts lists). */
+export const AGES = { everyone: "All ages", teens: "12 and over", adults: "Adults" } as const;
+
+/** Who a world's stories are for, as a line of its own. */
 export const FOR = { everyone: "For all ages", teens: "For 12 and over", adults: "For adults" } as const;
+
+/** "From The Adventures of Sherlock Holmes, by Arthur Conan Doyle"; "From the book by …" when the world bears the book's name. */
+export function sourceLine(world: string, book: string | null, author: string | null) {
+  if (!book) return null;
+  const by = author ? ` by ${author}` : "";
+  if (book.trim().toLowerCase() === world.trim().toLowerCase()) return author ? `From the book${by}` : null;
+  return `From ${book}${author ? `,${by}` : ""}`;
+}
 
 export const LENGTH_LINE = "A short story of about 20 minutes";
 

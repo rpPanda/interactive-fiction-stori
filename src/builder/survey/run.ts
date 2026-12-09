@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { appendOperations, type NewOperation } from "@/src/world/log";
+import type { NewOperation } from "@/src/world/log";
 import { normalizeForMatch } from "@/src/world/mentions";
-import { writeProjections } from "@/src/world/projection";
+import { appendAndProject } from "@/src/world/projection";
 import { assembleSurvey, type SurveyAssembly } from "./assemble";
 import { surveyPrompt, type SurveyInput, type SurveyOutput } from "./prompt";
 import { buildWindows, type SurveyWindow } from "./windows";
@@ -179,12 +179,12 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
     actor: STAGE,
     proposalId: proposalIds.get(e.candidateKeys[0]) ?? null,
   }));
-  const appended = await appendOperations(db, options.worldId, ops);
+  const appended = await appendAndProject(db, options.worldId, ops);
   for (const r of appended.rejected) {
     const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
     if (keys.length) await db.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
   }
-  const { hash } = await writeProjections(db, options.worldId);
+  const { hash } = appended;
   log(`appended ${appended.applied.length} operations, ${appended.rejected.length} rejected`);
 
   const report = await buildReport(db, {

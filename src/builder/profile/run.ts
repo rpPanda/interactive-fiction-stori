@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { estimateTokens } from "@/src/builder/survey/windows";
-import { appendOperations, type NewOperation } from "@/src/world/log";
+import type { NewOperation } from "@/src/world/log";
 import { PASSAGES_MAX, TEXT_MAX } from "@/src/world/operations";
-import { writeProjections } from "@/src/world/projection";
+import { appendAndProject } from "@/src/world/projection";
 import { combinePrompt, observePrompt, type WindowOutput } from "./prompt";
 
 const STAGE = "profile";
@@ -149,8 +149,8 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
       }),
     ),
   ];
-  const appended = await appendOperations(db, options.worldId, ops);
-  const { hash } = await writeProjections(db, options.worldId);
+  const appended = await appendAndProject(db, options.worldId, ops);
+  const { hash } = appended;
   const report = {
     windows: windows.length,
     observations: notes.length,

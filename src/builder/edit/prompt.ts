@@ -16,18 +16,26 @@ export const EDIT_ACTIONS = [
   "set_voice",
   "set_device",
   "remove_device",
+  "add_moment",
+  "remove_moment",
 ] as const;
 
 /** Flat on purpose: every field is present, empty when the action does not use it, so both providers' strict modes accept it. */
 export const ProposedChange = z.object({
   action: z.enum(EDIT_ACTIONS),
   entity: z.string().describe('The ref of the entity changed, such as "e12"; empty when none'),
-  target: z.string().describe('merge: the ref of the entity it merges into; set_device and remove_device: the device ref, empty for a new device; otherwise empty'),
+  target: z
+    .string()
+    .describe("merge: the ref of the entity it merges into; set_device and remove_device: the device ref, empty for a new device; add_moment: the ref of the character regarded; remove_moment: the moment ref; otherwise empty"),
   kind: z.enum([...ENTITY_KINDS, ""] as const).describe("add_entity: the new entity's kind; otherwise empty"),
-  name: z.string().describe("rename, add_name, remove_name, split, add_entity, set_device: the name; otherwise empty"),
-  names: z.array(z.string()).describe("split: the existing names that move to the new entity; add_entity: its other names; otherwise empty"),
+  name: z.string().describe("rename, add_name, remove_name, split, add_entity, set_device: the name; add_moment: words copied exactly from the book that show it; otherwise empty"),
+  names: z
+    .array(z.string())
+    .describe("split: the existing names that move to the new entity; add_entity: its other names; add_moment: the standings it shows, such as [\"trusts\", \"fond\"]; otherwise empty"),
   field: z.enum(["", ...PROFILE_FIELDS, ...VOICE_ASPECTS] as const).describe("set_profile: the profile field; set_voice: the voice aspect; otherwise empty"),
-  text: z.string().describe("describe, split, add_entity: a one-line description under 200 characters; set_profile, set_voice, set_device: the full new text; retire: the reason; otherwise empty"),
+  text: z
+    .string()
+    .describe("describe, split, add_entity: a one-line description under 200 characters; set_profile, set_voice, set_device: the full new text; retire: the reason; add_moment: the moment in one line; otherwise empty"),
   why: z.string().describe("One sentence: how this change follows from the instruction"),
 });
 
@@ -49,6 +57,8 @@ export interface ProposeInput {
   profile: string[];
   voice: string[];
   devices: string[];
+  /** The focus character's recorded moments: "ref | from → toward | standings | moment". */
+  moments: string[];
 }
 
 const SYSTEM = `You help a person edit a story world that was built from a book. They type an instruction; you propose the changes that carry it out. You change nothing yourself: code checks each change and the person accepts or rejects each one.
@@ -67,6 +77,8 @@ Actions:
 - set_voice: rewrite one voice aspect (field) with text. Aspects: pointOfView, tense, rhythm, diction.
 - set_device: add (empty target) or rewrite (target = device ref) a literary device the book itself uses: name and text.
 - remove_device: target is the device ref.
+- add_moment: a moment in the book that shows how one character (entity) regards another (target). names: the standings it leaves, from these words only: trust: distrusts, doubts, unsure, trusts, confides; affection: hates, dislikes, indifferent, fond, loves; respect: despises, disdains, accepts, respects, admires; fear: unafraid, uneasy, afraid, terrified. At most one word per axis. name: words copied exactly from the book that show it, so code can find the passage; text: the moment in one line. Only when the instruction gives or clearly points to such a moment.
+- remove_moment: target is the ref of one of the focus character's moments.
 
 Rules:
 - Propose only what the instruction asks for, and everything it asks for. Several changes are fine.
@@ -78,7 +90,7 @@ Rules:
 
 export const proposePrompt: PromptModule<ProposeInput, ProposeOutput> = {
   id: "edit.propose",
-  version: 1,
+  version: 2,
   system: SYSTEM,
   schemaName: "proposed_changes",
   schema: ProposeOutput,
@@ -94,6 +106,7 @@ export const proposePrompt: PromptModule<ProposeInput, ProposeOutput> = {
       ...(input.voice.length ? input.voice : ["(empty)"]),
       "Devices:",
       ...(input.devices.length ? input.devices : ["(none)"]),
+      ...(input.moments.length ? ["Moments of the focus character:", ...input.moments] : []),
       "</world>",
       input.focus ? `Focus entity: ${input.focus}` : "Focus entity: none (the person is looking at the whole world)",
       "<instruction>",

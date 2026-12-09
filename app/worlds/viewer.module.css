@@ -1185,3 +1185,54 @@ textarea.input {
     left: -0.75rem;
   }
 }
+
+/* Relationships and the timeline */
+
+.afterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem 2.5rem;
+}
+
+.afterGrid h3 {
+  margin-top: 0.75rem;
+}
+
+.axisFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.standings {
+  width: 100%;
+  max-width: 44rem;
+  border-collapse: collapse;
+  border-top: 2px solid var(--ink);
+}
+
+.standings th,
+.standings td {
+  padding: 0.625rem 1rem 0.625rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.standings thead th {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.standings tbody th {
+  width: 7rem;
+  font-weight: 800;
+}
+
+.standings td > * {
+  display: block;
+}

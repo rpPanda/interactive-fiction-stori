@@ -2,7 +2,19 @@
 
 import { createHash } from "node:crypto";
 import { scanText } from "@/src/safety/scan";
-import { OperationBody, type Operation, type StateChange } from "./operations";
+import {
+  AXES,
+  CORE_LINKS,
+  OperationBody,
+  type EventSnapshot,
+  type FactSnapshot,
+  type InteractionSnapshot,
+  type KnowledgeSnapshot,
+  type LinkTypeDef,
+  type Operation,
+  type RuleSnapshot,
+  type StateChange,
+} from "./operations";
 
 export interface EntityState {
   id: string;
@@ -31,12 +43,38 @@ export interface WorldState {
   profile: Record<string, Passaged>;
   voice: Record<string, Passaged>;
   devices: Record<string, Device>;
+  interactions: Record<string, Interaction>;
+  /** Link types this world declared, beyond the core ones every world has. */
+  links: Record<string, LinkTypeDef>;
+  facts: Record<string, FactSnapshot>;
+  events: Record<string, EventSnapshot>;
+  knowledge: Record<string, KnowledgeSnapshot>;
+  rules: Record<string, RuleSnapshot>;
   versions: { label: string; seq: number }[];
 }
 
+export type Interaction = InteractionSnapshot;
+
 export class OperationRejected extends Error {}
 
-export const emptyWorld = (): WorldState => ({ seq: 0, entities: {}, profile: {}, voice: {}, devices: {}, versions: [] });
+export const emptyWorld = (): WorldState => ({
+  seq: 0,
+  entities: {},
+  profile: {},
+  voice: {},
+  devices: {},
+  interactions: {},
+  links: {},
+  facts: {},
+  events: {},
+  knowledge: {},
+  rules: {},
+  versions: [],
+});
+
+/** A link type by name: the core ones, then the world's own. */
+export const linkType = (state: WorldState, name: string): LinkTypeDef | undefined =>
+  Object.hasOwn(CORE_LINKS, name) ? CORE_LINKS[name] : Object.hasOwn(state.links, name) ? state.links[name] : undefined;
 
 const sortedUnique = (values: string[]) => [...new Set(values)].sort();
 
@@ -184,6 +222,70 @@ export function apply(state: WorldState, op: Operation): WorldState {
       delete devices[body.deviceId];
       return next({ devices });
     }
+    case "relationship.interact": {
+      if (state.interactions[body.interactionId]) throw new OperationRejected(`interaction ${body.interactionId} exists`);
+      return next({ interactions: { ...state.interactions, [body.interactionId]: interaction(state, body) } });
+    }
+    case "relationship.revise": {
+      const was = state.interactions[body.interactionId];
+      if (!was) throw new OperationRejected(`unknown interaction ${body.interactionId}`);
+      const line = interaction(state, body);
+      if (same(was, line)) throw new OperationRejected("nothing changed");
+      return next({ interactions: { ...state.interactions, [body.interactionId]: line } });
+    }
+    case "relationship.remove": {
+      if (!state.interactions[body.interactionId]) throw new OperationRejected(`unknown interaction ${body.interactionId}`);
+      const interactions = { ...state.interactions };
+      delete interactions[body.interactionId];
+      return next({ interactions });
+    }
+    case "vocab.declare": {
+      const links = { ...state.links };
+      for (const { name, ...def } of body.links) {
+        if (linkType(state, name) || links[name]) throw new OperationRejected(`link ${name} is already declared`);
+        checkText(def.label);
+        links[name] = { ...def, from: [...new Set(def.from)].sort(), to: [...new Set(def.to)].sort() };
+      }
+      return next({ links });
+    }
+    case "fact.state":
+    case "fact.revise": {
+      const { kind, factId, ...snapshot } = body;
+      return next({ facts: putRecord(state.facts, factId, fact(state, snapshot), kind === "fact.revise", "fact") });
+    }
+    case "fact.remove":
+      return next({ facts: dropRecord(state.facts, body.factId, "fact") });
+    case "event.add":
+    case "event.revise": {
+      const { kind, eventId, ...snapshot } = body;
+      return next({ events: putRecord(state.events, eventId, event(state, eventId, snapshot), kind === "event.revise", "event") });
+    }
+    case "event.remove": {
+      if (Object.values(state.events).some((e) => e.after === body.eventId)) throw new OperationRejected("another event is placed after it; move that first");
+      return next({ events: dropRecord(state.events, body.eventId, "event") });
+    }
+    case "knowledge.record":
+    case "knowledge.revise": {
+      const { kind, knowledgeId, ...snapshot } = body;
+      return next({ knowledge: putRecord(state.knowledge, knowledgeId, knowing(state, snapshot), kind === "knowledge.revise", "knowledge") });
+    }
+    case "knowledge.remove":
+      return next({ knowledge: dropRecord(state.knowledge, body.knowledgeId, "knowledge") });
+    case "world.rule.set": {
+      checkText(body.text);
+      const line = { text: body.text, binding: body.binding, passages: [...new Set(body.passages)] };
+      const ruleId = body.ruleId;
+      if (state.rules[ruleId] && same(state.rules[ruleId], line)) throw new OperationRejected("nothing changed");
+      return next({ rules: { ...state.rules, [ruleId]: line } });
+    }
+    case "world.rule.remove":
+      return next({ rules: dropRecord(state.rules, body.ruleId, "rule") });
+    case "batch": {
+      // Each part applies in turn to the state the one before left; one refusal refuses the whole decision.
+      let inner: WorldState = { ...next({}), seq: state.seq };
+      for (const part of body.bodies) inner = apply(inner, { ...op, seq: inner.seq + 1, body: part });
+      return { ...inner, seq: op.seq };
+    }
     case "undo":
       return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":
@@ -191,8 +293,132 @@ export function apply(state: WorldState, op: Operation): WorldState {
   }
 }
 
+/** The entity an ID now stands for, following merges; null when it is unknown or retired. */
+export function resolveEntity(state: WorldState, id: string): string | null {
+  const seen = new Set<string>();
+  let entity = state.entities[id];
+  while (entity?.status === "merged" && entity.mergedInto && !seen.has(entity.id)) {
+    seen.add(entity.id);
+    entity = state.entities[entity.mergedInto];
+  }
+  return entity?.status === "active" ? entity.id : null;
+}
+
+/**
+ * An interaction as stored: between two characters, each axis once and in a fixed order, passages inside its part.
+ * Its parties keep the IDs they were recorded with; they are checked as the active characters those IDs now stand for,
+ * so a moment revised after a merge still follows an undo of that merge.
+ */
+function interaction(state: WorldState, body: InteractionSnapshot): Interaction {
+  const party = (id: string) => {
+    const resolved = resolveEntity(state, id);
+    if (!resolved) throw new OperationRejected(`entity ${id} is not an active entity`);
+    return state.entities[resolved];
+  };
+  const from = party(body.fromId);
+  const toward = party(body.towardId);
+  if (from.kind !== "character" || toward.kind !== "character") throw new OperationRejected("a relationship is between two characters");
+  if (from.id === toward.id) throw new OperationRejected("a relationship needs two different characters");
+  const axes = body.standings.map((s) => s.axis);
+  if (new Set(axes).size !== axes.length) throw new OperationRejected("each axis may appear once");
+  const outside = body.passages.filter((p) => !p.startsWith(`${body.at}/`) && !p.startsWith(`${body.at}.`));
+  if (outside.length) throw new OperationRejected(`passages outside ${body.at}: ${outside.join(", ")}`);
+  checkText(body.summary, body.quote);
+  return {
+    fromId: body.fromId,
+    towardId: body.towardId,
+    at: body.at,
+    summary: body.summary,
+    standings: [...body.standings].sort((a, b) => AXES.indexOf(a.axis) - AXES.indexOf(b.axis)),
+    passages: [...new Set(body.passages)],
+    quote: body.quote,
+    certainty: body.certainty,
+  };
+}
+
+/** A record added (`revise` false: refused if it exists) or replaced whole (`revise` true: refused if missing or unchanged). */
+function putRecord<T>(records: Record<string, T>, id: string, value: T, revise: boolean, what: string): Record<string, T> {
+  if (!revise && records[id]) throw new OperationRejected(`${what} ${id} exists`);
+  if (revise && !records[id]) throw new OperationRejected(`unknown ${what} ${id}`);
+  if (revise && same(records[id], value)) throw new OperationRejected("nothing changed");
+  return { ...records, [id]: value };
+}
+
+function dropRecord<T>(records: Record<string, T>, id: string, what: string): Record<string, T> {
+  if (!records[id]) throw new OperationRejected(`unknown ${what} ${id}`);
+  const out = { ...records };
+  delete out[id];
+  return out;
+}
+
+/** An entity a record names, as the active entity it stands for now. */
+function party(state: WorldState, id: string, kinds?: readonly string[]) {
+  const resolved = resolveEntity(state, id);
+  if (!resolved) throw new OperationRejected(`entity ${id} is not an active entity`);
+  const entity = state.entities[resolved];
+  if (kinds && !kinds.includes(entity.kind)) throw new OperationRejected(`${entity.name} is a ${entity.kind}, not a ${kinds.join(" or ")}`);
+  return entity;
+}
+
+function inPart(at: string, passages: string[]) {
+  const outside = passages.filter((p) => !p.startsWith(`${at}/`) && !p.startsWith(`${at}.`));
+  if (outside.length) throw new OperationRejected(`passages outside ${at}: ${outside.join(", ")}`);
+  return [...new Set(passages)];
+}
+
+/** A fact whose link is declared and fits what it joins: a place cannot be married. */
+function fact(state: WorldState, f: FactSnapshot): FactSnapshot {
+  const type = linkType(state, f.link);
+  if (!type) throw new OperationRejected(`link ${f.link} is not declared`);
+  const subject = party(state, f.subjectId, type.from);
+  const object = party(state, f.objectId, type.to);
+  if (subject.id === object.id) throw new OperationRejected("a fact needs two different entities");
+  if (f.says) party(state, f.says, ["character"]);
+  checkText(f.note, f.quote);
+  // A fact found in several parts keeps evidence from each, so its passages may lie beyond the part where it starts.
+  return { ...f, passages: [...new Set(f.passages)] };
+}
+
+function event(state: WorldState, id: string, e: EventSnapshot): EventSnapshot {
+  const participants = [...new Set(e.participants)];
+  participants.forEach((p) => party(state, p));
+  if (e.placeId) party(state, e.placeId, ["place"]);
+  if (e.after) {
+    if (e.after === id) throw new OperationRejected("an event cannot follow itself");
+    if (!state.events[e.after]) throw new OperationRejected(`unknown event ${e.after}`);
+    // Placing it after another must not make a loop.
+    for (let cursor: string | null = e.after, hops = 0; cursor; cursor = state.events[cursor]?.after ?? null, hops++) {
+      if (cursor === id || hops > 10_000) throw new OperationRejected("that order makes a loop");
+    }
+  }
+  checkText(e.summary, e.quote);
+  return { ...e, participants, passages: inPart(e.at, e.passages) };
+}
+
+function knowing(state: WorldState, k: KnowledgeSnapshot): KnowledgeSnapshot {
+  party(state, k.whoId, ["character"]);
+  if (k.otherId) {
+    if (resolveEntity(state, k.otherId) === resolveEntity(state, k.whoId)) throw new OperationRejected("someone reveals or conceals to another");
+    party(state, k.otherId, ["character"]);
+  }
+  checkText(k.what, k.quote);
+  return { ...k, passages: inPart(k.at, k.passages) };
+}
+
 type Part = StateChange["part"];
-const PARTS: Record<Part, "entities" | "profile" | "voice" | "devices"> = { entity: "entities", profile: "profile", voice: "voice", device: "devices" };
+type RecordName = "entities" | "profile" | "voice" | "devices" | "interactions" | "links" | "facts" | "events" | "knowledge" | "rules";
+const PARTS: Record<Part, RecordName> = {
+  entity: "entities",
+  profile: "profile",
+  voice: "voice",
+  device: "devices",
+  interaction: "interactions",
+  link: "links",
+  fact: "facts",
+  event: "events",
+  knowledge: "knowledge",
+  rule: "rules",
+};
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
 /** Puts each piece back as it was before operation `seq`, if it is still as that operation left it. */
@@ -217,6 +443,24 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
       throw new OperationRejected(`entity ${e.id} is merged into it; undo that merge first`);
     }
   }
+  // Nothing may be left naming an entity, event or link type that the undo takes away.
+  const named = [
+    ...Object.values(out.interactions ?? state.interactions).flatMap((i) => [i.fromId, i.towardId]),
+    ...Object.values(out.facts ?? state.facts).flatMap((f) => [f.subjectId, f.objectId, ...(f.says ? [f.says] : [])]),
+    ...Object.values(out.events ?? state.events).flatMap((e) => [...e.participants, ...(e.placeId ? [e.placeId] : [])]),
+    ...Object.values(out.knowledge ?? state.knowledge).flatMap((k) => [k.whoId, ...(k.otherId ? [k.otherId] : [])]),
+  ];
+  if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
+  const events = out.events ?? state.events;
+  if (Object.values(events).some((e) => e.after && !events[e.after])) throw new OperationRejected("another event is placed after it; move that first");
+  // Putting an order back must not make a loop with orders set since.
+  for (const id of Object.keys(events)) {
+    for (let cursor = events[id].after, hops = 0; cursor; cursor = events[cursor]?.after ?? null, hops++) {
+      if (cursor === id || hops > Object.keys(events).length) throw new OperationRejected("that would put events in a loop; change the later order first");
+    }
+  }
+  const links = out.links ?? state.links;
+  if (Object.values(out.facts ?? state.facts).some((f) => !Object.hasOwn(CORE_LINKS, f.link) && !Object.hasOwn(links, f.link))) throw new OperationRejected("a fact uses that link; remove it first");
   return out;
 }
 
@@ -259,6 +503,24 @@ function canonical(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/** A short fingerprint of one piece of state, for a form to prove it was made from what is still there. */
+export function snapshotToken(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonical(value ?? null))).digest("hex").slice(0, 16);
+}
+
+/** A moment's fingerprint: its record and the characters it stands for now, which a merge or its undo can change. */
+export function interactionToken(state: WorldState, id: string): string {
+  const i = state.interactions[id];
+  return snapshotToken(i ? { i, parties: [resolveEntity(state, i.fromId), resolveEntity(state, i.towardId)] } : null);
+}
+
+/** A fingerprint of a fact, event or piece of knowledge and the entities it names as they resolve now. */
+export function recordToken(state: WorldState, part: "fact" | "event" | "knowledge", id: string): string {
+  const record = part === "fact" ? state.facts[id] : part === "event" ? state.events[id] : state.knowledge[id];
+  const ids = !record ? [] : part === "fact" ? [state.facts[id].subjectId, state.facts[id].objectId, state.facts[id].says] : part === "event" ? state.events[id].participants : [state.knowledge[id].whoId, state.knowledge[id].otherId];
+  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolveEntity(state, x) : null)) } : null);
 }
 
 export function stateHash(state: WorldState): string {

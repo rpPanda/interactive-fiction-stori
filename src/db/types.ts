@@ -151,6 +151,7 @@ export interface Proposal {
 
 export interface RelationshipInteraction {
   block_id: string | null;
+  book_order: Generated<number>;
   certainty: string;
   division_id: string;
   from_id: string;
@@ -250,10 +251,77 @@ export interface World {
   name: string;
 }
 
+export interface WorldEvent {
+  after_id: string | null;
+  block_id: string | null;
+  book_order: Generated<number>;
+  division_id: string;
+  id: string;
+  participants: string[];
+  passages: string[];
+  place_id: string | null;
+  placed: Generated<boolean>;
+  quote: string;
+  summary: string;
+  told: string;
+  world_id: string;
+}
+
+export interface WorldFact {
+  block_id: string | null;
+  book_order: Generated<number>;
+  certainty: string;
+  division_id: string;
+  id: string;
+  link: string;
+  note: string;
+  object_id: string;
+  passages: string[];
+  quote: string;
+  says_id: string | null;
+  status: string;
+  subject_id: string;
+  until_division_id: string | null;
+  world_id: string;
+}
+
+export interface WorldKnowledge {
+  act: string;
+  block_id: string | null;
+  book_order: Generated<number>;
+  certainty: string;
+  division_id: string;
+  id: string;
+  other_id: string | null;
+  passages: string[];
+  quote: string;
+  what: string;
+  who_id: string;
+  world_id: string;
+}
+
+export interface WorldLink {
+  both_ways: boolean;
+  from_kinds: string[];
+  holds: string;
+  label: string;
+  name: string;
+  to_kinds: string[];
+  world_id: string;
+}
+
 export interface WorldProfile {
   devices: Json;
   profile: Json;
   voice: Json;
+  world_id: string;
+}
+
+export interface WorldRule {
+  binding: string;
+  id: string;
+  passages: string[];
+  text: string;
   world_id: string;
 }
 
@@ -285,6 +353,11 @@ export interface DB {
   story_plan_pool: StoryPlanPool;
   work: Work;
   world: World;
+  world_event: WorldEvent;
+  world_fact: WorldFact;
+  world_knowledge: WorldKnowledge;
+  world_link: WorldLink;
   world_profile: WorldProfile;
+  world_rule: WorldRule;
   world_source: WorldSource;
 }

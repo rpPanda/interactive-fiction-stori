@@ -1,0 +1,21 @@
+// Usage: npm run chronology -- --world <world id> [--reuse-run <run id>[,...]]
+// Places each event the book tells after the fact into story order. Run after npm run facts.
+import { parseArgs } from "node:util";
+import { createDb } from "@/src/db";
+import { placeRecalled } from "@/src/builder/facts/order";
+
+async function main() {
+  const { values } = parseArgs({ options: { world: { type: "string" }, "reuse-run": { type: "string" } } });
+  if (!values.world) throw new Error("--world <id> is required");
+  const db = createDb();
+  try {
+    await placeRecalled(db, { worldId: values.world, reuseRunIds: values["reuse-run"]?.split(",").map((r) => r.trim()).filter(Boolean), log: (m) => console.log(m) });
+  } finally {
+    await db.destroy();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,0 +1,26 @@
+{
+  "work": "the-adventures-of-sherlock-holmes",
+  "note": "Relationships any reader of the twelve stories would name. Each entry is one direction and one axis. 'when': 'any' means some moment in the book shows one of the words; 'end' means the last word the world holds for that axis is one of them. Drafted by the agent from knowledge of the book, then corrected by the owner's reviewer on 9 December 2026 against the Gutenberg text (see CHANGES.md).",
+  "entries": [
+    { "from": "Dr. Watson", "toward": "Sherlock Holmes", "axis": "respect", "words": ["admires", "respects"], "when": "end" },
+    { "from": "Sherlock Holmes", "toward": "Dr. Watson", "axis": "trust", "words": ["trusts", "confides"], "when": "any", "note": "A Scandal in Bohemia: 'It is both, or none'" },
+    { "from": "Sherlock Holmes", "toward": "Irene Adler", "axis": "respect", "words": ["admires", "respects"], "when": "any", "note": "\"the woman\"; ends A Scandal in Bohemia" },
+    { "from": "King of Bohemia", "toward": "Irene Adler", "axis": "trust", "words": ["distrusts", "doubts"], "when": "any", "note": "'I know that she will do it... a soul of steel'" },
+    { "from": "Helen Stoner", "toward": "Grimesby Roylott", "axis": "fear", "words": ["afraid", "terrified"], "when": "any", "note": "'It is fear, Mr. Holmes. It is terror.'" },
+    { "from": "Alexander Holder", "toward": "Arthur", "axis": "trust", "words": ["distrusts", "doubts"], "when": "any", "note": "'I could not trust him'; 'you villain! you thief!'" },
+    { "from": "Mary Holder", "toward": "Sir George Burnwell", "axis": "affection", "words": ["loves", "fond"], "when": "any", "note": "Holmes: 'an understanding between Sir George Burnwell and your niece Mary... they have fled together'" },
+    { "from": "Jabez Wilson", "toward": "John Clay", "axis": "trust", "words": ["trusts", "confides"], "when": "any", "note": "his assistant 'Vincent Spaulding'; 'I should not wish a smarter assistant'" },
+    { "from": "Mary Sutherland", "toward": "Hosmer Angel", "axis": "affection", "words": ["loves", "fond"], "when": "any", "note": "she loves the persona 'Hosmer Angel'; 'I shall be true to Hosmer.' Hosmer Angel is James Windibank in disguise: this name resolves to whichever world entity holds it, merged or not" },
+    { "from": "Violet Hunter", "toward": "Jephro Rucastle", "axis": "fear", "words": ["afraid", "terrified"], "when": "any", "note": "'frightened of the house, of the man'" },
+    { "from": "Miss Turner", "toward": "James McCarthy", "axis": "affection", "words": ["loves", "fond"], "when": "any", "note": "'James and I have always loved each other as brother and sister'" },
+    { "from": "Victor Hatherley", "toward": "Lysander Stark", "axis": "fear", "words": ["uneasy", "afraid", "terrified"], "when": "any", "note": "'a feeling of repulsion, and of something akin to fear'" },
+    { "from": "Mrs. St. Clair", "toward": "Neville St. Clair", "axis": "affection", "words": ["loves", "fond"], "when": "any" },
+    { "from": "Sherlock Holmes", "toward": "Grimesby Roylott", "axis": "fear", "words": ["unafraid"], "when": "any", "note": "straightens the poker" },
+    { "from": "King of Bohemia", "toward": "Irene Adler", "axis": "trust", "words": ["trusts"], "when": "end", "note": "'I know that her word is inviolate. The photograph is now as safe as if it were in the fire.'" },
+    { "from": "Irene Adler", "toward": "King of Bohemia", "axis": "trust", "words": ["distrusts", "doubts"], "when": "any", "note": "her letter: 'I keep it only to safeguard myself... any steps which he might take'" },
+    { "from": "Sherlock Holmes", "toward": "James Windibank", "axis": "respect", "words": ["despises", "disdains"], "when": "any", "note": "'as cruel and selfish and heartless a trick... as ever came before me'" },
+    { "from": "Alexander Holder", "toward": "Arthur", "axis": "trust", "words": ["trusts"], "when": "end", "note": "'How cruelly I have misjudged him!... I must fly to my dear boy'" },
+    { "from": "James McCarthy", "toward": "Miss Turner", "axis": "affection", "words": ["loves"], "when": "any", "note": "Holmes: 'madly, insanely, in love with her'" },
+    { "from": "Arthur", "toward": "Mary Holder", "axis": "affection", "words": ["loves", "fond"], "when": "any", "note": "Holmes: 'As he loved his cousin'" }
+  ]
+}

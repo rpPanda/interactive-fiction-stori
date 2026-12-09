@@ -1,0 +1,247 @@
+{
+  "work": "the-adventures-of-sherlock-holmes",
+  "note": "Facts any reader of the book would know, as links between key entities. 'links' lists the link types that count; 'when': 'any' means the world records it at some point, 'end' that it still holds at the end. Symmetric links count either way round. Drafted by the agent from knowledge of the book, then corrected by the owner's reviewer on 9 December 2026 against the Gutenberg text (see CHANGES.md).",
+  "entries": [
+    {
+      "subject": "Sherlock Holmes",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Baker Street",
+      "when": "any"
+    },
+    {
+      "subject": "Dr. Watson",
+      "links": [
+        "knows"
+      ],
+      "object": "Sherlock Holmes",
+      "when": "any"
+    },
+    {
+      "subject": "Irene Adler",
+      "links": [
+        "married_to"
+      ],
+      "object": "Godfrey Norton",
+      "when": "end"
+    },
+    {
+      "subject": "Irene Adler",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Briony Lodge",
+      "when": "any"
+    },
+    {
+      "subject": "John Clay",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jabez Wilson",
+      "when": "any",
+      "note": "as the assistant Vincent Spaulding"
+    },
+    {
+      "subject": "Jabez Wilson",
+      "links": [
+        "member_of",
+        "employed_by"
+      ],
+      "object": "Red-headed League",
+      "when": "any",
+      "note": "he is taken on by the league; the league is a hoax, so borderline"
+    },
+    {
+      "subject": "Charles McCarthy",
+      "links": [
+        "parent_of"
+      ],
+      "object": "James McCarthy",
+      "when": "any"
+    },
+    {
+      "subject": "John Turner",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Miss Turner",
+      "when": "any"
+    },
+    {
+      "subject": "Charles McCarthy",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Boscombe Valley",
+      "when": "any",
+      "note": "he rents Hatherley Farm in Boscombe Valley; borderline, the farm is not in the entity key"
+    },
+    {
+      "subject": "Elias",
+      "links": [
+        "sibling_of"
+      ],
+      "object": "Joseph",
+      "when": "any"
+    },
+    {
+      "subject": "Joseph",
+      "links": [
+        "parent_of"
+      ],
+      "object": "John Openshaw",
+      "when": "any"
+    },
+    {
+      "subject": "Mrs. St. Clair",
+      "links": [
+        "married_to"
+      ],
+      "object": "Neville St. Clair",
+      "when": "any"
+    },
+    {
+      "subject": "Neville St. Clair",
+      "links": [
+        "lives_at"
+      ],
+      "object": "The Cedars",
+      "when": "any"
+    },
+    {
+      "subject": "Helen Stoner",
+      "links": [
+        "sibling_of"
+      ],
+      "object": "Julia",
+      "when": "any"
+    },
+    {
+      "subject": "Grimesby Roylott",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Stoke Moran",
+      "when": "any"
+    },
+    {
+      "subject": "Helen Stoner",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Stoke Moran",
+      "when": "any"
+    },
+    {
+      "subject": "Hatty Doran",
+      "links": [
+        "married_to"
+      ],
+      "object": "Francis Hay Moulton",
+      "when": "end"
+    },
+    {
+      "subject": "Alexander Holder",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Arthur",
+      "when": "any"
+    },
+    {
+      "subject": "Alexander Holder",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Streatham",
+      "when": "any",
+      "note": "His house is Fairbank, at Streatham ('Fairbank, the modest residence of the great financier'; 'my house at Streatham'). A world that says he lives at Fairbank is right; the key format cannot name two objects, so the scorer should follow part_of from Fairbank to Streatham once the world records it."
+    },
+    {
+      "subject": "Violet Hunter",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jephro Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Jephro Rucastle",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Alice Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Jephro Rucastle",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Copper Beeches",
+      "when": "any"
+    },
+    {
+      "subject": "Toller",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jephro Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Lestrade",
+      "links": [
+        "member_of"
+      ],
+      "object": "Scotland Yard",
+      "when": "any"
+    },
+    {
+      "subject": "Victor Hatherley",
+      "links": [
+        "located_at"
+      ],
+      "object": "Eyford",
+      "when": "any"
+    },
+    {
+      "subject": "John Openshaw",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Horsham",
+      "when": "any",
+      "note": "'I have lived happily at Horsham'"
+    },
+    {
+      "subject": "Lord Robert St. Simon",
+      "links": [
+        "married_to"
+      ],
+      "object": "Hatty Doran",
+      "when": "any",
+      "note": "the wedding at St. George's; later shown void, so 'any'"
+    },
+    {
+      "subject": "Peter Jones",
+      "links": [
+        "member_of"
+      ],
+      "object": "Scotland Yard",
+      "when": "any",
+      "note": "'Mr. Jones, of Scotland Yard'"
+    },
+    {
+      "subject": "Charles McCarthy",
+      "links": [
+        "located_at"
+      ],
+      "object": "Boscombe Pool",
+      "when": "any",
+      "note": "he is killed at the pool"
+    }
+  ]
+}

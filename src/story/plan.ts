@@ -121,6 +121,11 @@ export function tellingLine(telling: Telling): string {
   }
 }
 
+/** What is at stake, in one line. */
+export const Stakes = line;
+/** The back-cover paragraph. */
+export const Blurb = z.string().trim().min(1).max(900);
+
 export const StoryPlan = z.object({
   title: z.string().trim().min(1).max(80),
   /** The back-cover line. */
@@ -128,9 +133,9 @@ export const StoryPlan = z.object({
   /** The central question the story answers. */
   question: line,
   /** What is at stake, in one line, spoiler-free. Null on plans made before it was asked for. */
-  stakes: line.nullable().default(null),
+  stakes: Stakes.nullable().default(null),
   /** The back-cover paragraph: who, where and what is wrong, spoiler-free. Null on plans made before it was asked for. */
-  blurb: z.string().trim().min(1).max(900).nullable().default(null),
+  blurb: Blurb.nullable().default(null),
   /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
   telling: Telling.nullable().default(null),
   cast: z.array(CastMember).min(2).max(8),
@@ -160,8 +165,8 @@ export type StoryPlan = z.infer<typeof StoryPlan>;
 
 /** What the planner returns: the same plan, with the signature, stakes, blurb and telling required. */
 export const PlannedStory = StoryPlan.extend({
-  stakes: line,
-  blurb: StoryPlan.shape.blurb.unwrap().unwrap(),
+  stakes: Stakes,
+  blurb: Blurb,
   telling: Telling,
   signature: Signature,
 });

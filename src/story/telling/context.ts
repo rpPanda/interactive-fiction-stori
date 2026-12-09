@@ -4,6 +4,7 @@ import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
 import type { StoryState } from "@/src/story/state";
+import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, type WorldMaterial } from "@/src/story/world";
 import type { ChapterContext } from "./prompt";
 
@@ -55,7 +56,7 @@ export function chapterContext(
     .map((p) => ({ name: p.name, description: p.description, passages: [] }));
   return {
     voice: {
-      profile: voiceProfile(world),
+      profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       genreNotes: [MYSTERY.telling],
       tone: settings.tone,
       narration: { person: settings.person, tense: "past", focus: hero },

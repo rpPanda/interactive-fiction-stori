@@ -49,3 +49,6 @@ next-env.d.ts
 # OpenChamber browser screenshots
 /.openchamber/
 /.impeccable/questions/
+
+# Drawn place pictures for covers (src/plates); served by app/plates
+/.data/

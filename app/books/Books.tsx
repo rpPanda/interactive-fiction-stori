@@ -1,0 +1,251 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Cover, type CoverTitle } from "@/components/Cover";
+import { formatNumber } from "@/lib/catalogue";
+import {
+  finishedLine,
+  placeLines,
+  plate,
+  sortBooks,
+  tally,
+  whenLine,
+  type Asked,
+  type Book,
+  type StoryGlance,
+} from "@/lib/books";
+import { beginNewEdition, useEditions } from "@/lib/edition";
+import { readLiveStory } from "@/app/t/[slug]/read/actions";
+import styles from "./books.module.css";
+
+const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
+const SLOW_ASK = 15 * 60_000; // a title asked for that has taken longer than this says so
+
+const coverOf = (book: Book): CoverTitle => ({
+  slug: book.slug,
+  title: book.title,
+  hook: book.hook,
+  genre: book.genre,
+  question: book.question,
+  cover: { src: null, alt: book.question ? `Type-only cover: the question “${book.question}” set large on ink.` : "" },
+});
+
+const noop = () => () => {};
+
+/** The moment this page was opened, which only the browser knows; null while the server renders. */
+function useOpenedAt() {
+  const at = useRef<number | null>(null);
+  return useSyncExternalStore(
+    noop,
+    () => (at.current ??= Date.now()),
+    () => null,
+  );
+}
+
+export function Books() {
+  const records = useEditions();
+  const router = useRouter();
+  const now = useOpenedAt();
+  const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
+  const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
+
+  // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
+  const ids = shelf ? [...shelf.reading, ...shelf.finished].map((b) => b.storyId) : [];
+  const key = ids.join(",");
+  const setting = shelf?.reading.some((b) => {
+    const s = stories[b.storyId];
+    return s && !s.chapters.at(-1)?.complete;
+  });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!setting) return;
+    const every = window.setInterval(() => setTick((n) => n + 1), REFRESH);
+    return () => window.clearInterval(every);
+  }, [setting]);
+  useEffect(() => {
+    let stop = false;
+    for (const id of key.split(",").filter(Boolean)) {
+      readLiveStory(id)
+        .catch(() => null)
+        .then((story) => {
+          if (!stop) setStories((s) => ({ ...s, [id]: story ?? s[id] ?? null }));
+        });
+    }
+    return () => {
+      stop = true;
+    };
+  }, [key, tick]);
+
+  if (!shelf || now === null) return null;
+  const p = plate(shelf);
+  const empty = p.editions === 0 && shelf.asked.length === 0;
+
+  return (
+    <>
+      <section className={styles.plate} aria-label="Your bookplate">
+        <div>
+          <p className={styles.printedFor}>Printed for</p>
+          <h1 className={styles.headline}>{p.name ?? "You"}</h1>
+          <p className={styles.tally}>{tally(p, now)}</p>
+        </div>
+        <p className={styles.cardline}>Kept in this browser, on this device.</p>
+      </section>
+
+      {shelf.asked.length ? (
+        <section aria-labelledby="planning">
+          <h2 className={styles.shelfHeading} id="planning">
+            Being planned <span>{shelf.asked.length}</span>
+          </h2>
+          <ul className={styles.books}>
+            {shelf.asked.map((a) => (
+              <AskedRow key={a.key} ask={a} now={now} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {shelf.reading.length ? (
+        <section aria-labelledby="reading">
+          <h2 className={styles.shelfHeading} id="reading">
+            Reading now <span>{shelf.reading.length}</span>
+          </h2>
+          <ul className={styles.books}>
+            {shelf.reading.map((b, i) => (
+              <ReadingRow key={b.slug} book={b} story={stories[b.storyId] ?? null} now={now} primary={i === 0} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {shelf.finished.length ? (
+        <section aria-labelledby="finished">
+          <h2 className={styles.shelfHeading} id="finished">
+            Finished <span>{shelf.finished.length}</span>
+          </h2>
+          <ul className={styles.books}>
+            {shelf.finished.map((b) => (
+              <FinishedRow
+                key={b.slug}
+                book={b}
+                story={stories[b.storyId] ?? null}
+                now={now}
+                onNewEdition={() => {
+                  beginNewEdition(b.slug);
+                  router.push(b.href);
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {empty ? (
+        <section className={styles.empty} aria-label="No books yet">
+          <p>Every book you open stands here, finished or not, with your place kept.</p>
+          <Link href="/" className="textlink">
+            Tonight’s titles
+          </Link>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function Edition({ book }: { book: Book }) {
+  const rest = [book.world, book.telling].filter(Boolean).join(" · ");
+  return (
+    <p className={styles.ed}>
+      {book.number ? formatNumber(book.number) : "No. ____"}
+      {rest ? <span> · {rest}</span> : null}
+    </p>
+  );
+}
+
+function CoverLink({ book }: { book: Book }) {
+  // The title beside it is the link's name; the cover is the same link for a pointer.
+  return (
+    <Link href={book.href} className={styles.coverLink} aria-hidden="true" tabIndex={-1}>
+      <Cover title={coverOf(book)} number={book.number} heading="p" sizes="9.5rem" />
+    </Link>
+  );
+}
+
+function ReadingRow({ book, story, now, primary }: { book: Book; story: StoryGlance | null; now: number; primary: boolean }) {
+  const lines = placeLines(book, story, now);
+  return (
+    <li className={styles.book}>
+      <CoverLink book={book} />
+      <div>
+        <h3 className={styles.t}>{book.title}</h3>
+        <Edition book={book} />
+        <p className={styles.where}>{lines.where}</p>
+        <p className={styles.when}>{lines.when}</p>
+      </div>
+      <div className={styles.acts}>
+        <Link href={book.href} className={primary ? "button" : "textlink"} aria-label={`Continue ${book.title}`}>
+          Continue
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+function FinishedRow({
+  book,
+  story,
+  now,
+  onNewEdition,
+}: {
+  book: Book;
+  story: StoryGlance | null;
+  now: number;
+  onNewEdition: () => void;
+}) {
+  const line = finishedLine(book, story, now);
+  return (
+    <li className={`${styles.book} ${styles.done}`}>
+      <CoverLink book={book} />
+      <div>
+        <h3 className={styles.t}>{book.title}</h3>
+        <Edition book={book} />
+        {story?.ending ? <p className={styles.ended}>{story.ending.line}</p> : null}
+        {line ? <p className={styles.when}>{line}</p> : null}
+      </div>
+      <div className={styles.acts}>
+        <Link href={`${book.href}?again=1`} className="textlink" aria-label={`Read ${book.title} again`}>
+          Read it again
+        </Link>
+        <button type="button" className="textlink" onClick={onNewEdition} aria-label={`Begin a new edition of ${book.title}`}>
+          Begin a new edition
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function AskedRow({ ask, now }: { ask: Asked; now: number }) {
+  const slow = now - ask.at > SLOW_ASK;
+  const blank: CoverTitle = {
+    slug: `ask-${ask.key}`,
+    title: "Being planned",
+    hook: "",
+    genre: "mystery",
+    question: "",
+    cover: { src: null, alt: "A cover not yet printed" },
+  };
+  return (
+    <li className={styles.book}>
+      <div className={styles.coverLink} aria-hidden="true">
+        <Cover title={blank} stage="blank" heading="p" sizes="9.5rem" />
+      </div>
+      <div>
+        <h3 className={styles.t}>A new title in {ask.world}</h3>
+        <p className={styles.ed}>Asked {whenLine(ask.at, now)}</p>
+        <p className={styles.where}>{slow ? "This is taking longer than usual." : "Being planned for you. About three minutes."}</p>
+        <p className={styles.when}>It will open here when it is ready.</p>
+      </div>
+    </li>
+  );
+}

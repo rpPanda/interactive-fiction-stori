@@ -129,6 +129,7 @@ The frontmatter and the sections through Do's and Don'ts describe the way-in sur
 **Key Characteristics:**
 - Greyboard ground, ink text, colour only in genre bands.
 - A fixed cover frame at a fixed proportion (1 : 1.55) reused wherever a title appears.
+- A cover's picture is the place its story opens in, drawn once per world in the world's look (`src/plates`); type only where none is drawn.
 - One typeface, hierarchy by weight and size; tight negative tracking on Extra Bold.
 - Square corners everywhere; no gradients; one soft lift under covers.
 - Printed controls: ink rectangles, ruled underlines, ruled blanks, ink-filled chosen options.
@@ -238,6 +239,14 @@ A single thin row: the wordmark at the left, then the page's name or "Tonight's 
 
 ### Cast list and back cover
 The back cover is one flat field in the genre colour at cover size, holding the question in Extra Bold, the stakes, a blurb, the cast and a ruled facts list. The cast list is rows with a bold name and an ink-2 part, divided by hairlines; the reader's own entry is set off by a 2px ink rule and filled in with printed blanks.
+
+### Your books (`/books`)
+The reader's library, on the board's ground and in the way in's own face. It opens with a bookplate between two 2px ink rules: "Printed for" in ink 2, the reader's name as a headline (or "You" when no book carries one), a tally ("Four editions since 2 December. One finished."), and "Kept in this browser, on this device." at the far end. Below, ruled sections (hairlines, no boxes) headed "Being planned" (a title asked for and not yet planned: a blank cover with its bands printed and "Asked today at 18:34"), "Reading now" and "Finished", each with a count in ink 2. A book is a row: its type-only cover at the left (9.5rem, 6.5rem when finished; 6rem on a phone, where the hook is dropped), then the title as a heading, "No. 0421 · world · how it is told", "A short story. Chapter 2 of about 3.", and either "Last read yesterday at 23:10. Your place is kept." or "Chapter three is ready for you.". A finished row quotes the ending's line and says "Three chapters. Finished 6 December." One ink button per page: the most recently read book's Continue; every other action is an underlined text link ("Continue", "Read it again", "Begin a new edition"). On a phone the actions drop under the text. Empty, it says what will stand here and links to tonight's titles. The cover link is a pointer's convenience only (hidden from assistive technology and the tab order); the title row's Continue is the control.
+
+The masthead carries "Your books" at the right on the front page, with the count in ink 2 once there is one. On the reading page the running head's way out reads "Your books" once the reader has more than one, "Tonight's titles" before.
+
+### Your edition
+One page, `/t/[slug]/edition`, replacing the cast, note and title-page screens: the cover standing beside a title page that is still being filled in, with every field already holding its default, so Open the book works at once. The title in Extra Bold, the terms as one printed line in semibold ("A short story of about 20 minutes, close to Doyle's stories, and tense.") with a text link, Change, beside it, and the world in ink-2 beneath. Change opens the terms in place as printed option groups (Length, How close to the books, Mood) under a hairline, and the link goes; only "Short story" is offered until longer stories are planned. A 2px ink rule then sets off How it is told (the story's own line, printed, never editable), and another sets off Printed for, a large printed blank for the reader's name, optional, with the edition number below it as a blank rule ("No. ____ issued when you open it"). On Open the number is stamped on the cover and the page (a 700ms blurred rise), the form locks and is left a beat, then the cover floods as in Opening. On a phone the cover stands above the title at 46vw with its hook dropped, since the hook would be too small to read.
 
 ### Opening (signature motion)
 On Open, the picture panel grows to fill the screen while the top and bottom bands slide away, then the page floods with the cover's band colour (about 950ms grow, flood from 700ms, exponential ease-out) and the opening continues in that colour with ink-on-band text. Reduced motion is a 450ms cross-fade to the band colour.

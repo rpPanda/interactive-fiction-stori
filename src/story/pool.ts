@@ -8,8 +8,9 @@ import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
 import { recentPlans, repeatProblems } from "./recent";
-import type { Settings } from "./state";
-import { createStoryIn } from "./store";
+import type { Settings, StoryOperationBody } from "./state";
+import { DEFAULT_CANON, DEFAULT_TONE, Terms } from "./terms";
+import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
@@ -34,6 +35,10 @@ export function personalise(plan: unknown, name: string): StoryPlan | null {
 export const titled = sql<boolean>`plan->'endings'->>'hopeful' is not null
   and jsonb_typeof(plan->'telling') = 'object' and jsonb_typeof(plan->'blurb') = 'string' and jsonb_typeof(plan->'stakes') = 'string'`;
 
+/** What a reader may open: a title on the shelf, or one planned for a reader who asked (its begin key says so, and it is not on the shelf). */
+export const ASK_PREFIX = "ask/";
+export const openable = sql<boolean>`(${titled}) and (taken_at is null or begin_key like ${`${ASK_PREFIX}%`})`;
+
 /** A plan's viewpoint character, whose name stands for the placeholder once a story is begun. Null for a plan that does not say. */
 export const protagonistOf = (plan: StoryPlan) => plan.telling?.viewpoints[0] ?? null;
 
@@ -49,19 +54,45 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
   return Number(row.n);
 }
 
-/** Plans one story ahead and keeps it if it passes every check. False if the planner could not produce one. */
-export async function planAhead(db: Db, worldId: string): Promise<boolean> {
+/** Plans a story with the placeholder protagonist and checks it against the world's recent plans. */
+async function makePlan(db: Db, worldId: string): Promise<Awaited<ReturnType<typeof planStory>>> {
   const world = await loadWorldMaterial(db, worldId);
-  const result = await planStory(db, { world, settings: AHEAD, recent: await recentPlans(db, worldId) }, `pool/${worldId}/${Date.now()}`);
-  if (!result.ok) return false;
-  // Plans made at the same moment (the service and plan-pool) were each compared with history that lacked the other, so
-  // the last look is under a lock, just before the plan is kept.
+  return planStory(db, { world, settings: AHEAD, recent: await recentPlans(db, worldId) }, `pool/${worldId}/${Date.now()}`);
+}
+
+/**
+ * Keeps a planned story with `save`, after a last look at what the world's plans have become. Plans made at the same
+ * moment (the service and plan-pool) were each compared with history that lacked the other, so the look is under a lock.
+ */
+async function keepPlan(db: Db, worldId: string, plan: StoryPlan, save: (trx: Db) => Promise<void>): Promise<boolean> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
-    if (repeatProblems(result.plan, await recentPlans(trx, worldId)).length) return false;
-    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+    if (repeatProblems(plan, await recentPlans(trx, worldId)).length) return false;
+    await save(trx);
     return true;
   });
+}
+
+/** Plans one story ahead and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
+export async function planAhead(db: Db, worldId: string): Promise<boolean> {
+  const result = await makePlan(db, worldId);
+  if (!result.ok) return false;
+  return keepPlan(db, worldId, result.plan, async (trx) => {
+    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+  });
+}
+
+/**
+ * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
+ * Returns why not when it could not be planned.
+ */
+export async function planAsked(db: Db, rowId: string, worldId: string): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+  const result = await makePlan(db, worldId);
+  if (!result.ok) return { ok: false, problems: result.problems };
+  const kept = await keepPlan(db, worldId, result.plan, async (trx) => {
+    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan) }).where("id", "=", rowId).execute();
+  });
+  return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
 }
 
 /** Tops the pool up to `target` free plans, one plan at a time, at most target × 2 attempts. */
@@ -75,9 +106,21 @@ export async function fillPool(db: Db, worldId: string, target: number, allowed:
 
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" };
 
-/** What a reader chooses when they open a title (S2 adds length, canon and a printed-for name). */
-export interface Terms {
-  tone: string;
+/**
+ * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
+ * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
+ */
+export async function templateOf(db: Db, templateId: string | null): Promise<{ tone: string; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
+  if (!templateId) return { tone: DEFAULT_TONE, first: null, offer: null };
+  const ops = await loadStoryOperations(db, templateId);
+  const start = ops.find((op) => op.body.kind === "story.start")?.body;
+  const offer = ops.find((op) => op.body.kind === "choice.offer" && op.body.after === 1)?.body ?? null;
+  const row = await db.selectFrom("story_chapter").select(["title", "brief", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
+  return {
+    tone: start?.kind === "story.start" ? start.settings.tone : DEFAULT_TONE,
+    first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[] } : null,
+    offer,
+  };
 }
 
 /**
@@ -98,14 +141,29 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !viewpoint) return { none: "gone" as const };
     const plan = personalise(row.plan, viewpoint.name);
-    const settings: Settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: terms.tone, person: plan?.telling?.person ?? "third" };
+    const template = await templateOf(trx, row.story_id);
+    const tone = terms.tone ?? template.tone;
+    const canon = terms.canon ?? DEFAULT_CANON;
+    const settings: Settings = {
+      protagonist: { name: viewpoint.name, about: viewpoint.about },
+      tone,
+      person: plan?.telling?.person ?? "third",
+      canon,
+      ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
+    };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
+    // offer after it, in rows of its own. On any other terms it is written fresh.
+    if (template.first && template.offer && tone === template.tone && canon === DEFAULT_CANON) {
+      await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
+      await appendIn(trx, storyId, [template.offer], "director");
+    }
     await trx
       .insertInto("story_plan_pool")
       .values({ id: randomUUID(), world_id: row.world_id, plan: JSON.stringify({ copyOf: planId }), taken_at: sql`now()`, story_id: storyId, begin_key: beginKey })

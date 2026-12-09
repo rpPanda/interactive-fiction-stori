@@ -37,7 +37,7 @@
   font-weight: 600;
 }
 
-.middle :where(h1, h2) {
+.middle :where(h1, h2, strong) {
   font-size: inherit;
   font-weight: 700;
   min-width: 0;

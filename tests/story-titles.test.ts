@@ -8,6 +8,10 @@ import type { Db } from "@/src/db";
 import { PROTAGONIST, freePlans, personalise, startFromTitle } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { loadStory } from "@/src/story/store";
+import { plannerPrompt } from "@/src/story/planner";
+import { CANON_LINE } from "@/src/story/terms";
+import { chapterContext } from "@/src/story/telling/context";
+import { storyView } from "@/src/story/view";
 import { findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
@@ -151,7 +155,7 @@ describe("titles", () => {
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third" });
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep" });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
 
@@ -176,6 +180,32 @@ describe("titles", () => {
     expect(await startFromTitle(db, planId, { tone: "tense" }, randomUUID(), begun + 1)).toMatchObject({ fresh: true });
     expect(await startFromTitle(db, planId, { tone: "tense" }, randomUUID(), begun + 1)).toEqual({ none: "busy" });
     expect(await startFromTitle(db, randomUUID(), { tone: "tense" }, randomUUID())).toEqual({ none: "gone" });
+  });
+
+  it("carries the edition's terms: canon reaches the writer, the printed-for name reaches only the colophon", async () => {
+    const worldId = await worldWith("Terms world", true);
+    const id = await shelve(worldId, shelved("Terms Title"));
+    const { begin } = await import("@/src/story/service");
+    const slug = titleSlug("Terms Title", id);
+    expect(await begin(slug, { tone: "gloomy" as "dark" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+
+    const begun = await begin(slug, { canon: "after", printedFor: "  Ines Hart " }, randomUUID());
+    if (!begun.ok) throw new Error("begin failed");
+    const state = await loadStory(db, begun.storyId);
+    expect(state.settings).toMatchObject({ canon: "after", printedFor: "Ines Hart", tone: "tense" });
+    expect((await storyView(db, begun.storyId))?.printedFor).toBe("Ines Hart");
+
+    const world = { id: worldId, name: "Terms world", rating: null, profile: [], voice: [], characters: [], places: [] };
+    const brief = { chapter: { number: 1, of: 3 }, setting: { place: "", time: "" }, present: [], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 };
+    const context = chapterContext(state, brief, world, [], "", false);
+    expect(context.voice.profile).toContain(CANON_LINE.after);
+    expect(JSON.stringify(context)).not.toContain("Ines Hart");
+    expect(JSON.stringify(plannerPrompt.render({ world, settings: state.settings! }))).not.toContain("Ines Hart");
+
+    const plain = await begin(slug, {}, randomUUID());
+    if (!plain.ok) throw new Error("begin failed");
+    expect((await storyView(db, plain.storyId))?.printedFor).toBeNull();
+    expect((await loadStory(db, plain.storyId)).settings).toMatchObject({ canon: "keep" });
   });
 
   it("personalises a plan's placeholder with the name given", () => {

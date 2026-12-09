@@ -16,9 +16,11 @@ import {
   saveEdition,
   setWholeChapter,
   useEdition,
+  useEditions,
   useWholeChapter,
   type Edition,
 } from "@/lib/edition";
+import { bookCount, sortBooks } from "@/lib/books";
 import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
@@ -144,7 +146,8 @@ export function Reader(props: Props) {
   const params = useSearchParams();
   const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
   const preview = params.get("preview") === "draft";
-  return <Book key={`${sample ?? "reading"}-${preview}`} {...props} sample={sample} preview={preview} />;
+  const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
+  return <Book key={`${sample ?? "reading"}-${preview}`} {...props} sample={sample} preview={preview} again={again} />;
 }
 
 function Book({
@@ -154,9 +157,13 @@ function Book({
   samples = false,
   sample,
   preview,
-}: Props & { sample?: SampleState; preview: boolean }) {
+  again,
+}: Props & { sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
+  const editions = useEditions();
+  // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
+  const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world);
   const look = preview && draft ? draft : published;
   const edition = useEdition(t.slug);
@@ -450,6 +457,7 @@ function Book({
     // A live story lands once its pages have come from the engine.
     if (isLive && storyId && !liveView) return;
     landedRef.current = true;
+    if (again) return;
     if (sample === "resume" || sample === "elsewhere") {
       keptRef.current?.scrollIntoView({ block: "center" });
       return;
@@ -798,8 +806,8 @@ function Book({
       data-journal={journalOpen || undefined}
     >
       <header className={styles.running}>
-        <Link href="/" className={styles.wayOut}>
-          Tonight’s titles
+        <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
+          {manyBooks ? "Your books" : "Tonight’s titles"}
         </Link>
         <p className={styles.runningTitle}>{t.title}</p>
         <button

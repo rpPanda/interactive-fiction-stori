@@ -41,6 +41,24 @@ const PRICES: Record<string, Price> = {
   },
 };
 
+/** Image models, USD per million tokens (OpenAI pricing, Standard tier, checked 9 December 2026). */
+const IMAGE_PRICES: Record<string, { textInput: number; imageInput: number; imageOutput: number }> = {
+  "gpt-image-2.5-flare": { textInput: 5, imageInput: 8, imageOutput: 30 },
+};
+
+export interface ImageUsage {
+  textInputTokens: number;
+  imageInputTokens: number;
+  outputTokens: number;
+}
+
+/** Cost in USD of one image request from the usage the Images API reports, or null for a model with no price entry. */
+export function imageCostOf(model: string, usage: ImageUsage): number | null {
+  const price = IMAGE_PRICES[model];
+  if (!price) return null;
+  return (usage.textInputTokens * price.textInput + usage.imageInputTokens * price.imageInput + usage.outputTokens * price.imageOutput) / 1_000_000;
+}
+
 /** Cost in USD, or null when the model has no price entry or the usage lacks token counts. */
 export function costOf(model: string, usage: LanguageModelUsage): number | null {
   const price = PRICES[model];

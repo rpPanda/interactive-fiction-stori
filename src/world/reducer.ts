@@ -14,6 +14,7 @@ import {
   type KnowledgeSnapshot,
   type LinkTypeDef,
   type Operation,
+  type Rating,
   type InvariantSnapshot,
   type RuleSnapshot,
   type SeatSnapshot,
@@ -68,6 +69,12 @@ export interface WorldState {
   personas: Record<string, string>;
   /** Kept under one key so an undo can put it back like any other piece. */
   look: Partial<Record<"look", WorldLook>>;
+  /**
+   * The author's rating for the world, and whether they called it ready for a story. Left out until set, so a world that
+   * never used them keeps its hash, and outside StateChange's parts, so no undo can put them back.
+   */
+  rating?: Rating;
+  ready?: true;
   versions: { label: string; seq: number }[];
 }
 
@@ -396,6 +403,14 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
       return next({ look: { look: value } });
     }
+    case "world.rating.set":
+      if (state.rating === body.rating) throw new OperationRejected("nothing changed");
+      return next({ rating: body.rating });
+    case "world.ready":
+      if (state.ready) throw new OperationRejected("nothing changed");
+      if (!state.rating) throw new OperationRejected("a world needs a rating before it is ready for a story");
+      if (!state.look.look) throw new OperationRejected("a world needs a look before it is ready for a story");
+      return next({ ready: true });
     case "entity.persona": {
       // Set and clear the disguise of whatever the persona ID now stands for: every mapping that resolves to it.
       const persona = party(state, body.personaId, ["character"]);
@@ -415,6 +430,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "undo": {
       const after = next(undoChanges(state, body.seq, body.changes));
+      if (after.ready && !after.look.look) throw new OperationRejected("the look cannot be taken away from a world that is ready for a story");
       checkPersonas(after);
       return after;
     }

@@ -1,5 +1,5 @@
 // Operations in words, for History, Proposals and the line an edit leaves behind.
-import { CORE_LINKS, type Axis, type OperationBody, type Standing, type STANDINGS } from "./operations";
+import { CORE_LINKS, RATING_LABEL, type Axis, type OperationBody, type Standing, type STANDINGS } from "./operations";
 import type { PROFILE_FIELDS, VOICE_ASPECTS } from "./operations";
 
 export const AXIS_LABEL: Record<Axis, string> = { trust: "Trust", affection: "Affection", respect: "Respect", fear: "Fear" };
@@ -140,6 +140,10 @@ export function describeOperation(
       return "Removed a rule";
     case "look.set":
       return `Chose the look ${quote(body.look.name)}`;
+    case "world.rating.set":
+      return `Rated the world ${quote(RATING_LABEL[body.rating])}`;
+    case "world.ready":
+      return "Marked the world ready for a story";
     case "entity.persona":
       return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":

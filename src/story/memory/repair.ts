@@ -45,7 +45,14 @@ export function acceptRewrite(original: string | undefined, text: string): boole
 }
 
 /** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. */
-export async function repairChapter(db: Db, state: StoryState, paragraphs: string[], findings: Finding[], unit: string): Promise<string[] | null> {
+export async function repairChapter(
+  db: Db,
+  state: StoryState,
+  paragraphs: string[],
+  findings: Finding[],
+  unit: string,
+  signal?: AbortSignal,
+): Promise<string[] | null> {
   const flagged = paragraphs
     .map((p, index) => ({
       index,
@@ -56,7 +63,7 @@ export async function repairChapter(db: Db, state: StoryState, paragraphs: strin
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
   const result = await callStructured(
-    { db, stage: "story-memory", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: 60_000 },
+    { db, stage: "story-memory", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: 60_000, signal },
     repairPrompt,
     { paragraphs, flagged },
   );

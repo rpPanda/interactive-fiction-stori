@@ -21,6 +21,7 @@ async function main() {
       chapters: { type: "string", default: "100" },
       plants: { type: "string", default: "eval/stress/plants/669842ce-v2.json" },
       "old-plants": { type: "string", default: "eval/stress/plants/669842ce-run2.json" },
+      "guard-plants": { type: "string", default: "eval/stress/plants/669842ce-guard.json" },
       world: { type: "string", default: "The Adventures of Sherlock Holmes" },
     },
   });
@@ -41,7 +42,7 @@ async function main() {
       chapters,
       onChapter: (r, id) =>
         console.log(
-          `${String(r.number).padStart(3)}  ${r.error ?? `${r.words} words, ${r.facts} facts${r.repaired ? `, ${r.repaired} repaired` : ""}${r.remembered ? "" : ", NOT REMEMBERED"}`}  ${r.findings.length ? `CONTRADICTIONS ${r.findings.map((f) => `${f.factId}: "${f.quote}"`).join("; ")}` : ""}  $${r.costUsd.toFixed(4)}  [${id.slice(0, 8)}]`,
+          `${String(r.number).padStart(3)}  ${r.error ?? `${r.words} words, ${r.facts} facts${r.repaired ? `, ${r.repaired} repaired` : ""}${r.remembered ? "" : ", NOT REMEMBERED"}`}  ${r.split.length ? `split ${r.split.map((f) => f.factId).join(",")} ` : ""}${r.findings.length ? `CONTRADICTIONS ${r.findings.map((f) => `${f.factId}: "${f.quote}"`).join("; ")}` : ""}  $${r.costUsd.toFixed(4)}  [${id.slice(0, 8)}]`,
         ),
     });
     const found = run.results.flatMap((r) => r.findings.map((f) => ({ chapter: r.number, ...f })));
@@ -50,6 +51,8 @@ async function main() {
     const tally = (r: PlantResult[]) => ({ planted: r.length, found: r.filter((x) => x.caught).length, results: r });
     const planted = tally(await checkPlants(db, plantSet, `stress/${run.storyId}/plants`));
     // The set used before 9 December, scored the same way, so a change of plants is visible next to the gate's.
+    // What check prompt v5's exemption must still catch, scored apart from the gate.
+    const guardPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["guard-plants"]!, "utf8"))), `stress/${run.storyId}/guard-plants`));
     const oldPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["old-plants"]!, "utf8"))), `stress/${run.storyId}/old-plants`));
     // The gate (plan, S2): every chapter written, checked and recorded with nothing the checker still finds, and the
     // checker shown to catch most contradictions planted on purpose.
@@ -70,6 +73,8 @@ async function main() {
       plantSet: values.plants,
       planted,
       oldPlants: { file: values["old-plants"], ...oldPlants },
+      guardPlants: { file: values["guard-plants"], ...guardPlants },
+      split: run.results.flatMap((r) => r.split.map((f) => ({ chapter: r.number, ...f }))),
       costUsd: run.results.reduce((n, r) => n + r.costUsd, 0),
       minutes: Math.round((Date.now() - started) / 60_000),
     };
@@ -83,6 +88,8 @@ async function main() {
       console.log(`plants (${values.plants}): ${planted.found} of ${planted.planted} caught`);
       for (const m of planted.results.filter((x) => !x.caught)) console.log(`  missed ${m.kind} ${m.factId}: ${m.sentence}`);
       console.log(`old plants (${values["old-plants"]}): ${oldPlants.found} of ${oldPlants.planted} caught`);
+      console.log(`guard plants (${values["guard-plants"]}): ${guardPlants.found} of ${guardPlants.planted} caught`);
+      for (const m of guardPlants.results.filter((x) => !x.caught)) console.log(`  missed guard ${m.kind} ${m.factId}: ${m.sentence}`);
     }
     if (gate && !pass) process.exitCode = 1;
   } finally {

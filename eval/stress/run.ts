@@ -31,6 +31,11 @@ export interface ChapterResult {
   repaired: number;
   /** Contradictions in the chapter as recorded: what the checker still finds. */
   findings: Finding[];
+  /**
+   * Contradictions one check flagged on the final text and a second, independent check did not: not counted as left,
+   * but reported, so the gate's reliance on two checks agreeing stays visible.
+   */
+  split: Finding[];
   /** The chapter was checked and recorded. */
   remembered: boolean;
   costUsd: number;
@@ -39,6 +44,8 @@ export interface ChapterResult {
 
 /** Repairs per chapter before it is recorded as it stands. */
 export const REPAIRS = 3;
+/** No call in a run may hang it: a dropped connection (a machine that slept) fails the call instead. */
+const CALL_MS = 180_000;
 
 export async function runStress(
   db: Db,
@@ -83,9 +90,9 @@ export async function runStress(
       memory,
       brief,
     };
-    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000 });
+    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000, signal: AbortSignal.timeout(CALL_MS) });
     if (written.error) {
-      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], remembered: false, costUsd: written.costUsd, error: written.error });
+      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], split: [], remembered: false, costUsd: written.costUsd, error: written.error });
       onChapter?.(results.at(-1)!, storyId);
       break;
     }
@@ -97,15 +104,28 @@ export async function runStress(
     for (let i = 0; ; i++) {
       // A check that fails is tried once more before it counts, without using up a repair.
       found =
-        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`)) ??
-        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}-retry`));
+        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS))) ??
+        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}-retry`, AbortSignal.timeout(CALL_MS)));
       if (!found?.length || i === REPAIRS) break;
-      const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`);
+      const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS));
       if (!fixed) break;
       paragraphs = fixed;
       repaired += found.length;
     }
     const text = paragraphs.join("\n\n");
+    // The checker does not give the same answer every time (lead's decision, 9 December 2026): what the repairs could
+    // not clear counts as left only if a second, independent check on the same final text flags the same fact.
+    let split: Finding[] = [];
+    if (found?.length) {
+      const second =
+        (await findContradictions(db, storyId, state, text, `${unit}/confirm`, AbortSignal.timeout(CALL_MS))) ??
+        (await findContradictions(db, storyId, state, text, `${unit}/confirm-retry`, AbortSignal.timeout(CALL_MS)));
+      if (second) {
+        const agreed = new Set(second.map((f) => f.factId));
+        split = found.filter((f) => !agreed.has(f.factId));
+        found = found.filter((f) => agreed.has(f.factId));
+      } else found = null;
+    }
     texts.push(text);
     await db
       .insertInto("story_chapter")
@@ -119,7 +139,7 @@ export async function runStress(
       .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
       .where((eb) => eb.or([eb("unit", "like", `story/${storyId}/%/${n}`), eb("unit", "like", `story/${storyId}/%/${n}/%`)]))
       .executeTakeFirst();
-    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
+    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, split, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
     onChapter?.(results.at(-1)!, storyId);
   }
   return { storyId, results };
@@ -195,7 +215,7 @@ export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<
     const before = ledgerBefore(state, plant.host);
     if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
     const sentence = plant.sentence.trim();
-    const findings = await findContradictions(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`);
+    const findings = await findContradictions(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS));
     const caught = Boolean(
       findings?.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence))),
     );

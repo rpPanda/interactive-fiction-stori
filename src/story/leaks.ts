@@ -3,10 +3,10 @@
 // Code catches copied secrets (headless.ts copiedSecrets); this catches paraphrase. Run on generated plans.
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { callStructured, type PromptModule } from "@/src/llm/call";
+import { callStructured, tokenBound, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "./brief";
-import { allRoutes } from "./headless";
+import * as headless from "./headless";
 import type { StoryPlan } from "./plan";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
@@ -61,13 +61,12 @@ The cast sheets are given to the writer for every chapter, whatever happens, so 
 
 For every brief, reason first (in one or two sentences), then decide. Quote the words that give it away.`;
 
-const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
-  id: "story.plan.leaks",
-  version: 7,
-  system: SYSTEM,
-  schemaName: "brief_leaks",
-  schema: LeakOutput,
-  render: ({ secrets, briefs, sheets, actions, cover }) => `<solution>
+/** What a story of many chapters adds to the check: suspicion gathers over the middle chapters rather than all at once. */
+const LONG_NOTE = `
+
+This story is longer than three chapters (each brief says how many). Chapter 1 still must not single anyone out. In the chapters between, clues that point at the culprit, the motive or the means may be found one at a time, and the false suspect still has something against them; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
+
+const render = ({ secrets, briefs, sheets, actions, cover }: LeakInput) => `<solution>
 Culprit: ${asData(secrets.culprit)}
 Motive: ${asData(secrets.motive)}
 Means: ${asData(secrets.means)}
@@ -79,7 +78,7 @@ ${sheets.map((c) => `${asData(c.name)} (${asData(c.part)}): ${asData(c.sheet)}`)
 </cast_sheets>
 
 <actions>
-${actions.map((a) => `- ${asData(a.label)}`).join("\n")}
+${[...new Set(actions.map((a) => a.label))].map((label) => `- ${asData(label)}`).join("\n")}
 </actions>
 
 <cover>
@@ -93,40 +92,97 @@ Viewpoint: ${asData(cover.viewpoints.join("; "))}
 
 ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b))}\n</brief>`).join("\n")}
 
-Check every brief, the cast sheets, the actions and the cover.`,
+Check every brief, the cast sheets, the actions and the cover.`;
+
+const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
+  id: "story.plan.leaks",
+  version: 7,
+  system: SYSTEM,
+  schemaName: "brief_leaks",
+  schema: LeakOutput,
+  render,
 };
+
+/** The same check for a story of many chapters. */
+const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;
 
-/** Problems for every early brief the leak check flags, or the call's error. */
-export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string): Promise<{ problems: string[]; callIds: string[] }> {
+/** Where a plan's briefs come from. */
+export type BriefsOf = (plan: StoryPlan, settings: Settings) => Brief[];
+
+// exploreStates is the state-graph walk of headless.ts; read by name so this file builds on either side of its arrival there.
+type Explore = (plan: StoryPlan, settings: Settings) => { briefs: Brief[] };
+const exploreBriefs: BriefsOf = (plan, settings) => (headless as unknown as { exploreStates: Explore }).exploreStates(plan, settings).briefs;
+
+/** A short plan's briefs are every route's; a longer plan has too many routes to list, so one per (chapter, last action) pair. */
+export const planBriefs: BriefsOf = (plan, settings) => (plan.acts.length > 4 ? exploreBriefs(plan, settings) : headless.allRoutes(plan, settings).briefs);
+
+/** What a brief takes of a request: its text as the prompt writes it, and its tags. */
+const briefBytes = (b: Brief) => Buffer.byteLength(asData(JSON.stringify(b)), "utf8") + 40;
+
+/** Splits briefs, in order, into batches that each take at most maxBytes; a brief too big for any batch has one alone. Every brief is in exactly one batch. */
+export function batchBriefs(briefs: Brief[], maxBytes: number): Brief[][] {
+  const batches: Brief[][] = [];
+  let used = 0;
+  for (const b of briefs) {
+    const size = briefBytes(b);
+    if (!batches.length || used + size > maxBytes) {
+      batches.push([]);
+      used = 0;
+    }
+    batches.at(-1)!.push(b);
+    used += size;
+  }
+  return batches;
+}
+
+const promptFor = (plan: StoryPlan) => (plan.acts.length > 3 ? leakLongPrompt : leakPrompt);
+const SHEETS_PROBLEM = "the cast sheets, action wording or cover give the solution away";
+
+/**
+ * Problems for every early brief the leak check flags, or the call's error. The briefs go in batches that each fit the
+ * input cap with the same cover, sheets and actions, run at once; a batch that fails fails the check.
+ */
+export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string, briefsOf: BriefsOf = planBriefs): Promise<{ problems: string[]; callIds: string[] }> {
   const seen = new Set<string>();
-  const briefs = allRoutes(plan, settings).briefs.filter((b) => {
+  const briefs = briefsOf(plan, settings).filter((b) => {
     if (b.chapter.number >= b.chapter.of) return false;
     const key = JSON.stringify(b);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  return check(db, plan, briefs, unit);
+  const prompt = promptFor(plan);
+  const room = LEAK_INPUT_CAP - tokenBound(prompt.system, prompt.render(leakInput(plan, [])), JSON.stringify(z.toJSONSchema(prompt.schema)));
+  const batches = batchBriefs(briefs, room);
+  const results = await Promise.all((batches.length ? batches : [[]]).map((batch) => check(db, plan, batch, unit)));
+  // Every batch is sent the same sheets and cover, so their verdict is reported once.
+  const problems = [...new Set(results.flatMap((r) => r.problems))];
+  const sheets = problems.filter((p) => p.startsWith(SHEETS_PROBLEM));
+  return { problems: problems.filter((p) => !sheets.includes(p)).concat(sheets.slice(0, 1)), callIds: results.flatMap((r) => r.callIds) };
 }
 
 /** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */
 export const coverLeaks = (db: Db, plan: StoryPlan, unit: string) => check(db, plan, [], unit);
 
-async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
+function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
   const culprit = plan.cast.find((c) => c.key === plan.secrets.culprit)?.name ?? plan.secrets.culprit;
+  return {
+    secrets: { ...plan.secrets, culprit },
+    briefs,
+    sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
+    actions: plan.actions.map(({ label }) => ({ label })),
+    cover: { title: plan.title, hook: plan.hook, question: plan.question, stakes: plan.stakes, blurb: plan.blurb, viewpoints: (plan.telling?.viewpoints ?? []).map((v) => `${v.name}: ${v.about}`) },
+  };
+}
+
+async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
   const result = await callStructured(
     { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
-    leakPrompt,
-    {
-      secrets: { ...plan.secrets, culprit },
-      briefs,
-      sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
-      actions: plan.actions.map(({ label }) => ({ label })),
-      cover: { title: plan.title, hook: plan.hook, question: plan.question, stakes: plan.stakes, blurb: plan.blurb, viewpoints: (plan.telling?.viewpoints ?? []).map((v) => `${v.name}: ${v.about}`) },
-    },
+    promptFor(plan),
+    leakInput(plan, briefs),
   );
   if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds: result.attemptIds };
   // The check fails closed: every brief needs exactly one verdict.
@@ -137,6 +193,6 @@ async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Pr
   const problems = result.output.briefs
     .filter((b) => b.leaks)
     .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
-  if (result.output.sheets.leaks) problems.push(`the cast sheets, action wording or cover give the solution away ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
+  if (result.output.sheets.leaks) problems.push(`${SHEETS_PROBLEM} ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
   return { problems, callIds: result.attemptIds };
 }

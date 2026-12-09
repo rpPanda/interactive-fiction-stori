@@ -1,0 +1,300 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import type { Db } from "@/src/db";
+import { tokenBound } from "@/src/llm/call";
+import type { Brief } from "@/src/story/brief";
+import type { CastingMaterial } from "@/src/story/casting";
+import { batchBriefs, LEAK_INPUT_CAP, modelLeaks } from "@/src/story/leaks";
+import { checkPlan, type Action, type StoryPlan } from "@/src/story/plan";
+import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
+import {
+  assembleLong,
+  attributeProblems,
+  partOutputProblems,
+  partPrompt,
+  PartOutput,
+  planCost,
+  planLongStory,
+  spinePrompt,
+  Spine,
+  spineProblems,
+  SpineOutput,
+} from "@/src/story/planner-long";
+import { z } from "zod";
+
+// The model answers by prompt id, from what a test sets; every call is counted.
+const model = vi.hoisted(() => ({ calls: [] as string[], answer: null as unknown as (id: string, input: unknown) => unknown }));
+vi.mock("@/src/llm/call", async (original) => ({
+  ...(await original<typeof import("@/src/llm/call")>()),
+  callStructured: vi.fn(async (_ctx: unknown, prompt: { id: string }, input: unknown) => {
+    model.calls.push(prompt.id);
+    const output = model.answer(prompt.id, input);
+    return output ? { ok: true, output, callId: "c", costUsd: null, attemptIds: [`${prompt.id}#${model.calls.length}`] } : { ok: false, error: "stubbed", callId: "c", attemptIds: [] };
+  }),
+}));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
+
+const casting: CastingMaterial = { candidates: [], bonds: [] };
+const medium = [
+  [1, 3],
+  [4, 5],
+  [6, 8],
+  [9, 10],
+] as const;
+const finds = [["unbolted-door", "debt-letter"], ["green-ink"], ["lisle-key"], []];
+
+/** A ten-chapter spine in four parts, in the settlement story's cast and clues, with the cast taken from no book. */
+function makeSpine(parts: readonly (readonly [number, number])[] = medium, fat = false): Spine {
+  const text = (n: number) => "word ".repeat(n).trim();
+  const rest = Spine.omit({ parts: true }).parse(PLAN);
+  return {
+    ...rest,
+    cast: rest.cast.map((c) => ({ ...c, worldName: null, sheet: fat ? text(200) : c.sheet })),
+    parts: parts.map(([from, to], i) => ({
+      title: `Part ${i + 1}`,
+      from,
+      to,
+      purpose: fat ? text(50) : `What turns in part ${i + 1}.`,
+      findsClues: finds[i] ?? [],
+      chapters: Array.from({ length: to - from + 1 }, (_, j) => ({
+        number: from + j,
+        place: `Place ${from + j}`,
+        time: `Day ${from + j}`,
+        present: ["holmes"],
+        beats: fat ? [text(60), text(60), text(60), text(60)] : [`Something happens in chapter ${from + j}.`],
+        mustNot: fat ? [text(40), text(40)] : ["Say nothing of the truth."],
+        hook: from + j === parts.at(-1)![1] ? null : `Chapter ${from + j} ends.`,
+      })),
+    })),
+  };
+}
+
+const last = (spine: Spine) => spine.parts.at(-1)!.to - 1;
+
+/** What a part returns for a spine: its chapters with a beat more, and two open actions after each, three at the last choice. */
+function makeOutput(spine: Spine, i: number, change: (actions: Action[]) => Action[] = (a) => a): PartOutput {
+  const part = spine.parts[i];
+  const action = (c: number, suffix: string, over: Partial<Action>): Action => ({
+    key: `p${i + 1}-c${c}-${suffix}`,
+    after: c,
+    kind: "deed",
+    label: `Hester looks into matter ${c}${suffix}`,
+    accuses: null,
+    requires: { clues: [], flags: [] },
+    effects: { clues: [], flags: [], cost: null },
+    outcome: `Chapter ${c + 1} opens differently${suffix}.`,
+    place: null,
+    present: [],
+    ...over,
+  });
+  const actions = Array.from({ length: Math.min(part.to, last(spine)) - part.from + 1 }, (_, j) => part.from + j).flatMap((c) =>
+    c === last(spine)
+      ? [
+          action(c, "a", { label: "Hester names Mr. Hurd to Mr. Farrant", accuses: "hurd" }),
+          action(c, "b", { label: "Hester names Mr. Lisle to Mr. Farrant", accuses: "lisle", effects: { clues: [], flags: [], cost: "Lisle is shamed." } }),
+          action(c, "c", { kind: "course", label: "Go home and say nothing" }),
+        ]
+      : [
+          action(c, "a", {}),
+          action(c, "b", { kind: "course", label: `Go to the lane at chapter ${c}`, place: `Elsewhere ${c}`, effects: { clues: [], flags: [], cost: "Something is lost." } }),
+        ],
+  );
+  // Each clue the part finds is found by the first action after the chapter its place in the list gives it.
+  part.findsClues.forEach((clue, k) => {
+    const found = actions.find((a) => a.after === part.from + Math.floor(k / 2) && a.key.endsWith(k % 2 ? "b" : "a"))!;
+    found.effects.clues.push(clue);
+  });
+  return { reasoning: "ok", chapters: part.chapters.map((c) => ({ ...c, beats: [...c.beats, "A little more."] })), actions: change(actions) };
+}
+
+const outputs = (spine: Spine) => spine.parts.map((_, i) => makeOutput(spine, i));
+const settings = SETTINGS;
+
+describe("the spine and the parts", () => {
+  it("parse a hand-made ten-chapter example, and the example is a spine code accepts", () => {
+    const spine = makeSpine();
+    expect(SpineOutput.safeParse({ reasoning: "ok", spine }).success).toBe(true);
+    for (const o of outputs(spine)) expect(PartOutput.safeParse(o).success).toBe(true);
+    expect(spineProblems(spine, "medium")).toEqual([]);
+    const shut = makeSpine(medium);
+    shut.parts[1].findsClues = ["lisle-key", "debt-letter"];
+    expect(spineProblems(shut, "medium").join("\n")).toMatch(/assigned to 2 parts|assigned to 0 parts/);
+  });
+
+  it("are joined into a plan: chapters renumbered, parts from their ranges, and checkPlan has nothing to say", () => {
+    const spine = makeSpine();
+    const plan = assembleLong(spine, outputs(spine), casting, settings, "medium");
+    expect(plan.acts.map((a) => a.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(plan.parts).toEqual(spine.parts.map(({ title, from, to, purpose }) => ({ title, from, to, purpose })));
+    expect(plan.length).toBe("medium");
+    expect(checkPlan(plan)).toEqual([]);
+    // A part that returns the wrong number of chapters keeps the spine's, so the rest still lines up.
+    const short = outputs(spine);
+    short[2] = { ...short[2], chapters: short[2].chapters.slice(1) };
+    expect(assembleLong(spine, short, casting, settings, "medium").acts.map((a) => a.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(partOutputProblems(spine, 2, short[2]).join("\n")).toContain("part 3 has 3 chapters");
+  });
+
+  it("find what a part got wrong by itself: another part's prefix, a clue outside its list, a flag nothing sets", () => {
+    const spine = makeSpine();
+    expect(partOutputProblems(spine, 1, outputs(spine)[1])).toEqual([]);
+    const bad = makeOutput(spine, 1, (actions) => actions.map((a, i) => (i === 0 ? { ...a, key: "p3-x", effects: { ...a.effects, clues: ["lisle-key"] }, requires: { clues: [], flags: ["f"] } } : a)));
+    const problems = partOutputProblems(spine, 1, bad).join("\n");
+    expect(problems).toContain('keys in part 2 begin with "p2-"');
+    expect(problems).toContain('"lisle-key", which is not one of part 2');
+    expect(problems).toContain('requires flag "f"');
+  });
+
+  it("fit the input cap for a novel at the most the schemas allow", () => {
+    const novel = [[1, 3], [4, 7], [8, 11], [12, 15], [16, 19], [20, 22]] as const;
+    const spine = makeSpine(novel, true);
+    const size = (p: { system: string; schema: z.ZodType }, prompt: string) => tokenBound(p.system, prompt, JSON.stringify(z.toJSONSchema(p.schema)));
+    const request = partPrompt.render({ spine, index: 2, settings, world: { rating: null } });
+    expect(size(partPrompt, request)).toBeLessThan(PLAN_INPUT_CAP);
+    expect(request).toContain('Begin every action key with "p3-"');
+    const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
+    expect(spinePrompt.render({ world, settings, length: "novel" })).toContain("about 20 chapters (18 to 22) in 6 parts");
+  });
+});
+
+describe("who a problem belongs to", () => {
+  const spine = makeSpine();
+  const plan = assembleLong(spine, outputs(spine), casting, settings, "medium");
+  const spans = spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues }));
+  const owners = (problem: string) => {
+    const r = attributeProblems([problem], plan, spans);
+    return r.spine.length ? "spine" : [...r.byPart].filter(([, ps]) => ps.length).map(([i]) => i + 1);
+  };
+
+  it("gives a problem to the part its action key or its chapter number names", () => {
+    expect(owners('action "p2-c4-a": unknown clue "x"')).toEqual([2]);
+    expect(owners("after chapter 7: at least two actions must be open whatever happened before")).toEqual([3]);
+    expect(owners("the brief for chapter 9 gives the solution away (\"he did it\"): said so")).toEqual([4]);
+    expect(owners('action "p1-c1-a" can never be offered: its requirements are never met')).toEqual([1]);
+    expect(owners('clue "green-ink" can never be found')).toEqual([2]);
+  });
+
+  it("gives what the whole plan breaks to every part, and what only the spine can change to the spine", () => {
+    expect(owners("no route reaches a dark ending")).toEqual([1, 2, 3, 4]);
+    expect(owners("only 1 route(s) reach a hopeful ending; at least 3 must")).toEqual([1, 2, 3, 4]);
+    expect(owners("no action accuses the culprit")).toEqual([4]);
+    expect(owners('cast member "Zed" has worldName "Zed", which is not one of the world\'s characters')).toBe("spine");
+    expect(owners("the plan repeats the recent plan")).toBe("spine");
+    expect(owners("the spoiler check failed: stubbed")).toBe("spine");
+    expect(owners("proofNeeded is 5 but only 3 clues point at the truth")).toBe("spine");
+  });
+
+  it("follows quoted words to the part that holds them: an action's label, else the spine", () => {
+    const named = plan.actions.find((a) => a.key === "p3-c7-b")!;
+    expect(owners(`the cast sheets, action wording or cover give the solution away ("${named.label}"): reasons`)).toEqual([3]);
+    expect(owners('the cast sheets, action wording or cover give the solution away ("tall thin hawk-nosed"): reasons')).toBe("spine");
+  });
+});
+
+const brief = (n: number, words: number): Brief => ({
+  chapter: { number: n, of: 10 },
+  setting: { place: "a place", time: "a time" },
+  present: ["Hester"],
+  must: ["word ".repeat(words).trim()],
+  should: [],
+  may: [],
+  mustNot: [],
+  hook: "",
+  targetWords: 100,
+});
+
+describe("batching briefs for the spoiler check", () => {
+  it("splits by size in order, puts a brief too big for any batch alone, and keeps every brief once", () => {
+    const briefs = [100, 100, 100, 100, 100, 1000, 100].map((w, i) => brief(i + 1, w));
+    const sizes = briefs.map((b) => Buffer.byteLength(JSON.stringify(b)) + 40);
+    const batches = batchBriefs(briefs, sizes[0] * 2 + 10);
+    expect(batches.flat()).toEqual(briefs);
+    expect(batches.map((b) => b.length)).toEqual([2, 2, 1, 1, 1]);
+    expect(batchBriefs([], 1000)).toEqual([]);
+    for (const batch of batches.filter((b) => b.length > 1)) expect(batch.reduce((n, b) => n + Buffer.byteLength(JSON.stringify(b)) + 40, 0)).toBeLessThanOrEqual(sizes[0] * 2 + 10);
+  });
+});
+
+describe("the spoiler check over batches", () => {
+  it("sends each batch the same sheets, runs them together, reports a sheet leak once and fails closed on a batch that fails", async () => {
+    const spine = makeSpine();
+    const plan = assembleLong(spine, outputs(spine), casting, settings, "medium");
+    const briefs = Array.from({ length: 6 }, (_, i) => brief(i + 1, 3_000));
+    const sent: { briefs: Brief[]; actions: unknown[] }[] = [];
+    model.calls = [];
+    model.answer = (_id, given) => {
+      const input = given as { briefs: Brief[]; actions: unknown[] };
+      sent.push(input);
+      if (input.briefs.some((b) => b.chapter.number === 3)) return null;
+      return {
+        briefs: input.briefs.map((b, index) => ({ index, reasoning: "it names him", leaks: b.chapter.number === 5, quote: "q" })),
+        sheets: { reasoning: "sheet", leaks: true, quote: "s" },
+      };
+    };
+    const result = await modelLeaks({} as Db, plan, settings, "u", () => briefs);
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.flatMap((s) => s.briefs.map((b) => b.chapter.number)).sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(new Set(sent.map((s) => JSON.stringify(s.actions))).size).toBe(1);
+    expect(result.problems.filter((p) => p.startsWith("the spoiler check failed"))).toHaveLength(1);
+    expect(result.problems.filter((p) => p.startsWith("the brief for chapter 5"))).toHaveLength(1);
+    expect(result.problems.filter((p) => p.startsWith("the cast sheets"))).toHaveLength(1);
+  });
+});
+
+describe("planning a long story", () => {
+  const spine = makeSpine();
+  const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
+  const input = { world, settings, casting, recent: [], length: "medium" as const };
+  const briefs = Array.from({ length: 10 }, (_, i) => brief(i + 1, 10));
+  const leaksAnswer = (given: unknown) => ({
+    briefs: (given as { briefs: Brief[] }).briefs.map((_, index) => ({ index, reasoning: "fine", leaks: false, quote: "" })),
+    sheets: { reasoning: "fine", leaks: false, quote: "" },
+  });
+  /** The spine and good parts, but the third part's first answer offers two actions under one label after chapter 7. */
+  const answers = (calls: Record<string, number>) => (id: string, given: unknown) => {
+    calls[id] = (calls[id] ?? 0) + 1;
+    if (id === "story.plan.spine") return { reasoning: "ok", spine };
+    if (id === "story.plan.leaks.long") return leaksAnswer(given);
+    const i = (given as { index: number }).index;
+    const output = makeOutput(spine, i);
+    if (id === "story.plan.part" && i === 2) output.actions.find((a) => a.key === "p3-c7-b")!.label = output.actions.find((a) => a.key === "p3-c7-a")!.label;
+    return output;
+  };
+  const deps = (route: (plan: StoryPlan) => string[] = checkPlan) => ({ briefsOf: () => briefs, routeProblems: route });
+  const counts = () => model.calls.reduce<Record<string, number>>((n, id) => ({ ...n, [id]: (n[id] ?? 0) + 1 }), {});
+
+  beforeEach(() => {
+    model.calls = [];
+  });
+
+  it("runs again only the parts a problem names, and accepts the plan once they are fixed", async () => {
+    model.answer = answers({});
+    const result = await planLongStory({} as Db, input, "u", deps());
+    expect(result.ok).toBe(true);
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 1 });
+    if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
+  });
+
+  it("runs every part again for a problem of the whole plan, and gives up after the one round", async () => {
+    model.answer = answers({});
+    const result = await planLongStory({} as Db, input, "u", deps(() => ["no route reaches a dark ending"]));
+    expect(result.ok).toBe(false);
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 4 });
+    if (!result.ok) expect(result.problems).toEqual(["no route reaches a dark ending"]);
+  });
+
+  it("ends the attempt, with no part paid for twice, on a problem only the spine could fix", async () => {
+    model.answer = answers({});
+    const result = await planLongStory({} as Db, input, "u", deps(() => ['a story told "close" has exactly 1 viewpoint']));
+    expect(result.ok).toBe(false);
+    expect(model.calls).toEqual(["story.plan.spine", "story.plan.part", "story.plan.part", "story.plan.part", "story.plan.part"]);
+  });
+
+  it("states the most a plan can cost at its caps", () => {
+    const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
+    expect(planCost("short")).toBeCloseTo(2 * call + 4 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6), 6);
+    // Spine and four parts, twice, and 3 batches of spoiler checks twice over two attempts; the novel's seven calls and 7 batches.
+    expect(planCost("medium")).toBeCloseTo(10 * call + 12 * 0.01, 6);
+    expect(planCost("novel")).toBeCloseTo(14 * call + 28 * 0.01, 6);
+  });
+});

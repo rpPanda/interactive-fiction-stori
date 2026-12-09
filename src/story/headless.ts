@@ -61,6 +61,10 @@ const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? 
  * Code's share of the spoiler check: a brief before the last chapter may not repeat eight words in a row from a
  * fixed secret or a clue's meaning, or a whole secret shorter than that. Paraphrase is the model leak check's job (planner.ts).
  */
+/** Whether a text repeats a fixed secret as copiedSecrets judges it, for text that is not a brief (a cast sheet, a fact). */
+export const repeatsSecret = (plan: StoryPlan, text: string) =>
+  copiedSecrets(plan, [{ chapter: { number: 1, of: 2 }, setting: { place: "", time: "" }, present: [], must: [text], should: [], may: [], mustNot: [], hook: "", targetWords: 1 }]).length > 0;
+
 export function copiedSecrets(plan: StoryPlan, briefs: Brief[]): string[] {
   const secrets = [plan.secrets.truth, plan.secrets.motive, plan.secrets.means, ...plan.clues.map((c) => c.meaning)];
   // Eight words in a row, or the whole secret when it is shorter than that.

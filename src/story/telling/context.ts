@@ -1,6 +1,7 @@
 // What the writer gets for one chapter: the voice sheet, the sheets of those on stage, the world's places and
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
 import type { Brief } from "@/src/story/brief";
+import { repeatsSecret } from "@/src/story/headless";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
 import type { StoryState } from "@/src/story/state";
 import type { WorldMaterial } from "@/src/story/world";
@@ -39,7 +40,11 @@ export function chapterContext(
   const characters = brief.present.map((name) => {
     if (name === hero) return { name, sheet: `${hero} (the protagonist). ${settings.protagonist.about}`.trim() };
     const member = plan.cast.find((c) => c.name === name);
-    return { name, sheet: member ? `${member.name}: ${member.part}. ${member.sheet}` : name };
+    if (!member) return { name, sheet: name };
+    // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
+    const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
+    const hidden = brief.chapter.number < brief.chapter.of && repeatsSecret(plan, sheet);
+    return { name, sheet: hidden ? member.name : sheet };
   });
   const where = brief.setting.place.toLowerCase();
   const places = world.places

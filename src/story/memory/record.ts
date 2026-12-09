@@ -8,7 +8,7 @@ import { namedChoice } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
-import { copiedSecrets } from "@/src/story/headless";
+import { repeatsSecret } from "@/src/story/headless";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
 
 const SMALL = () => namedChoice("openai", "gpt-6-luna", "medium");
@@ -152,6 +152,37 @@ export function unsupported(text: string, evidence: string, known: string[] = []
 /** A quote as models copy it, without the quotation marks they often wrap round it, so it can be found in the text. */
 export const cleanQuote = (q: string) => q.trim().replace(/^[“”"‘'\s]+/, "").replace(/[“”"’'\s]+$/, "").trim();
 
+/**
+ * The chapter's own words for a quote: the whole sentence or sentences it falls in, with their dialogue marks and
+ * attribution ("“It is an old wound,” Watson said."), at most 400 characters. Null if the quote is not in the chapter.
+ */
+export function sourceExcerpt(chapter: string, quote: string): string | null {
+  const exact = quote.trim();
+  const found = chapter.includes(exact) ? exact : cleanQuote(quote);
+  const at = found ? chapter.indexOf(found) : -1;
+  if (at < 0) return null;
+  const end = /[.!?…][”’"']*(?=\s|$)/g;
+  let start = 0;
+  for (const m of chapter.slice(0, at).matchAll(end)) start = m.index + m[0].length;
+  // From the quote's last character, so a quote that ends its sentence ends the excerpt there.
+  end.lastIndex = at + found.length - 1;
+  const close = end.exec(chapter);
+  let stop = close ? close.index + close[0].length : chapter.length;
+  // A speech that began in an earlier sentence, or goes on past this one, is taken whole, with what follows its close.
+  const count = (t: string, c: string) => t.split(c).length - 1;
+  let piece = chapter.slice(start, stop);
+  if (count(piece, "”") > count(piece, "“")) start = Math.max(chapter.lastIndexOf("\n", start) + 1, chapter.lastIndexOf("“", start));
+  piece = chapter.slice(start, stop);
+  if (count(piece, "“") > count(piece, "”")) {
+    const shut = chapter.indexOf("”", stop);
+    end.lastIndex = shut < 0 ? stop : shut - 1;
+    const after = end.exec(chapter);
+    if (shut >= 0) stop = after ? after.index + after[0].length : chapter.length;
+  }
+  const excerpt = chapter.slice(start, stop).trim();
+  return excerpt.length <= 400 && !excerpt.includes("\n") ? excerpt : found;
+}
+
 const NEGATIONS = new Set(["not", "never", "no", "nor", "nothing", "nobody", "none", "neither", "without", "cannot"]);
 const negated = (text: string) => words(text).some((w) => NEGATIONS.has(w) || w.endsWith("n't") || w.endsWith("n’t"));
 
@@ -187,6 +218,9 @@ export function acceptFact(
   const quote = cleanQuote(proposed.quote);
   const subject = proposed.subject.trim();
   if (quote.length < 8 || !proposed.text.trim()) return null;
+  // What the writer is shown: the chapter's sentence with its dialogue marks and attribution, not the model's copy.
+  const excerpt = sourceExcerpt(chapter, proposed.quote);
+  if (!excerpt) return null;
   const named = names.some((n) => n === subject || n.split(" ").at(-1) === subject) || chapter.includes(subject);
   if (!named) return null;
   // The quoted words must be in the chapter, and near the subject: in its paragraph or the one before, unless the
@@ -200,7 +234,7 @@ export function acceptFact(
   const cast = names.filter((n) => mentions(chapter, n));
   if (unsupported(proposed.text, near, [subject, proposed.holder ?? "", ...cast]).length || flipsPolarity(proposed.text, quote)) return null;
   // Checked as the writer will read it: the note and its quoted words together.
-  if (secret([subject, proposed.holder ?? "", proposed.text, quote].join(" "))) return null;
+  if (secret([subject, proposed.holder ?? "", proposed.text, excerpt].join(" "))) return null;
   const cites = proposed.cites.filter((c) => known.has(c));
   if (proposed.kind === "belief" && (!proposed.holder?.trim() || !cites.length)) return null;
   const parsed = {
@@ -212,7 +246,7 @@ export function acceptFact(
     cites,
     knownToProtagonist: proposed.knownToProtagonist,
     importance: Math.min(3, Math.max(1, Math.round(proposed.importance))) as 1 | 2 | 3,
-    quote: quote.slice(0, 400),
+    quote: excerpt.slice(0, 400),
   };
   return parsed;
 }
@@ -349,7 +383,7 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   // Before the last chapter, a fact that repeats a fixed secret is refused: the writer would be handed it.
   const plan = state.plan!;
   const final = state.ending !== null && number === state.chapter;
-  const secret = (text: string) => !final && copiedSecrets(plan, [{ ...secretProbe, must: [text] }]).length > 0;
+  const secret = (text: string) => !final && repeatsSecret(plan, text);
   const facts: Fact[] = [];
   for (const p of result.output.facts.slice(0, MAX_NEW_FACTS)) {
     const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret);
@@ -368,6 +402,3 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const committed = Object.values(after.facts).filter((f) => f.chapter === number);
   return { done: after.recorded.includes(number), findings, facts: committed };
 }
-
-/** A brief-shaped probe, so copiedSecrets can check one text. */
-const secretProbe = { chapter: { number: 1, of: 2 }, setting: { place: "", time: "" }, present: ["x"], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 1 };

@@ -4,6 +4,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { acceptFact, acceptFinding } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
+import { chapterContext } from "@/src/story/telling/context";
 import { currentFacts, replayStory, StoryOperationRejected, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
@@ -70,6 +71,19 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFact({ ...proposed, text: "Closed his day-book at six." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, text: "Closed his green day-book." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, quote: "“Hurd closed the day-book.”" }, "f2", new Set(), names, chapter)?.quote).toBe("Hurd closed the day-book.");
+    // The writer gets the chapter's sentence, dialogue marks and attribution included, not the model's copy of it.
+    const said = "Rain fell. “I never touched the ledger,” Hurd said. He went out.";
+    expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, said)?.quote).toBe(
+      "“I never touched the ledger,” Hurd said.",
+    );
+    const long = "Rain fell. “I was out. I never touched the ledger,” Hurd said. He went out.";
+    expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, long)?.quote).toBe(
+      "“I was out. I never touched the ledger,” Hurd said.",
+    );
+    const ends = "Rain fell. Hurd said, “I never touched the ledger. I was out.” He went out.";
+    expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, ends)?.quote).toBe(
+      "Hurd said, “I never touched the ledger. I was out.”",
+    );
     const denied = "Hurd did not steal the ledger.";
     expect(acceptFact({ ...proposed, quote: denied, text: "Stole the ledger." }, "f2", new Set(), names, denied)).toBeNull();
     expect(acceptFact({ ...proposed, quote: denied, text: "Did not steal the ledger." }, "f2", new Set(), names, denied)).not.toBeNull();
@@ -119,5 +133,17 @@ describe("code's grading layer", () => {
     expect(codeGrade(brief, [words(100), "{{protagonist}} left."], PLAN).problems).toContain("the protagonist placeholder is in the prose");
     expect(codeGrade(brief, [words(60), PLAN.secrets.means], PLAN).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
     expect(codeGrade({ ...brief, chapter: { number: 3, of: 3 } }, [words(100)], PLAN).problems).toContain("the last chapter has 0 epilogue marks, not one");
+  });
+});
+
+describe("the writer's cast sheets", () => {
+  it("leave out a sheet that repeats a fixed secret before the last chapter", () => {
+    const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
+    const state = { ...replayStory(ops(start)), plan };
+    const name = plan.cast[0].name;
+    const brief = (number: number) => ({ chapter: { number, of: 3 }, setting: { place: "", time: "" }, present: [name], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 });
+    const world = { id: "w", name: "w", profile: [], voice: [], characters: [], places: [] };
+    expect(chapterContext(state, brief(1), world, [], "").characters[0].sheet).toBe(name);
+    expect(chapterContext(state, brief(3), world, [], "").characters[0].sheet).toContain(PLAN.secrets.truth);
   });
 });

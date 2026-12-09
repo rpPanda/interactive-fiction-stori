@@ -56,7 +56,7 @@ export async function recall(
   const [query] = (await embedTexts(db, [text], unit, signal)) ?? [];
   signal?.throwIfAborted();
   const similarity = new Map<string, number>();
-  if (query) for (const r of await nearestFacts(db, storyId, query, Object.keys(state.facts).length)) similarity.set(r.fact_id, Number(r.similarity));
+  if (query) for (const r of await nearestFacts(db, storyId, query, candidates.map((f) => f.id), candidates.length)) similarity.set(r.fact_id, Number(r.similarity));
   const now = Math.max(state.chapter, ...candidates.map((f) => f.chapter));
   return candidates
     .map((f) => ({

@@ -84,13 +84,15 @@ export async function storeFactEmbeddings(db: Db, storyId: string, rows: { factI
     .execute();
 }
 
-/** The stored facts nearest a text's embedding, with their cosine similarity. */
-export async function nearestFacts(db: Db, storyId: string, embedding: number[], limit: number) {
+/** Of the given facts, the stored ones nearest a text's embedding, with their cosine similarity. */
+export async function nearestFacts(db: Db, storyId: string, embedding: number[], factIds: string[], limit: number) {
+  if (!factIds.length) return [];
   const vector = `[${embedding.join(",")}]`;
   return db
     .selectFrom("story_fact_embedding")
     .select(["fact_id", sql<number>`1 - (embedding <=> ${vector}::vector)`.as("similarity")])
     .where("story_id", "=", storyId)
+    .where("fact_id", "in", factIds)
     .orderBy(sql`embedding <=> ${vector}::vector`)
     .limit(limit)
     .execute();

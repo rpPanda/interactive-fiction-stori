@@ -533,8 +533,17 @@ How they work:
 - **The daily share counts spend, not reservations.** A reader who has spent their share is refused new story work and asks until old spend ages out of the 24 hours; a chapter whose reservation alone is above the share still runs for a reader who has spent nothing.
 - **A reader's cap is enforced per call**, through the same budget object builds use (`BuildBudget`). When a call would pass it, their work stops quietly and what is written stays readable. Their spend is an estimate: a call with no cost recorded counts as nothing.
 - **Builds** keep their per-job cap. A site-paid build is also held to what is left of the month; if the month is what stops it, the job pauses with "The site's monthly budget is spent." A build on a reader's own key has only the job cap. Building on the site's keys is for the owner's account and an allowlist (`canBuildOnSiteKeys`); anyone else builds on their own key.
-- **Covers** are held to `PLATE_CAP_USD` and the month only when the site pays. A cover on a reader's OpenAI key is held only to their own cap.
+- **Covers** are held to `PLATE_CAP_USD` and the month only when the site pays. A cover on a reader's OpenAI key is held only to their own cap. `PLATE_CAP_USD` counts `model_call` rows with stage `plate` and `key_owner` null; when `SPEND_SITE` is set (read per call) only rows with `site = SPEND_SITE` count, so rows copied from local (`site` null) or made by another deployment do not, and when unset there is no site filter. Unlike the month, it is not windowed: it counts all such rows to date.
 - Per-story and per-book guards (retries per day, begins per hour, writers at once, build caps) are unchanged.
+
+#### Known limits
+
+- Covers, site-paid builds and site embeddings admit under their own checks, not the shared story reservation: the month can be passed by about one cover ($0.06), one build call reservation or one embedding ($0.008) per concurrent path.
+- A story's reservation stays held while its calls are recorded: it may refuse new work early, never overspends; a billed call whose `model_call` insert fails is not counted.
+- A reader without a key choosing on someone else's story link is counted against the story's reader (`story.reader_id`) for the per-reader daily share; site embeddings under Anthropic/OpenCode work skip the per-reader share.
+- A writer already running when a choice commits can bill the next chapter to the previous payer.
+- A reader's own monthly cap: two concurrent jobs on the same key can both admit (over by up to one call reservation); "Test this key" is not under the cap.
+- Builds paused for a removed key or the site's month resume only through Carry on (raising the cap); at the $1,000 maximum there is no resume path.
 
 ## Which models are used where
 

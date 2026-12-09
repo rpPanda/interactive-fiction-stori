@@ -141,7 +141,7 @@ describe("drawing place pictures", () => {
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
-    expect(await plateFor(db, title, dir)).toEqual({ src: `/plates/${worldId}/${ids.baker}.webp?r=teens`, alt: "Baker Street, where the story opens" });
+    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens" });
     expect((await platesFor(db, [title], dir))[title.slug]).not.toBeNull();
 
     const again = await drawPlates(db, { limit: 5, dir, apiKey: "test-key", fetch });
@@ -428,6 +428,12 @@ describe("drawing place pictures", () => {
     await writePlate(worldId, redo, WEBP, "everyone", dir);
     const file = path.join(dir, worldId, `${redo}.webp`);
     const NEW = Buffer.concat([WEBP, Buffer.from("-second-picture")]);
+    const titleId = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: titleId, world_id: worldId, plan: JSON.stringify(opening("Redo Title", "Redo Row")), created_at: new Date("2026-01-01") }).execute();
+    await writeTemplate(db, titleId);
+    const redoTitle = (await titlesInWorld(db, worldId)).find((t) => t.planId === titleId)!;
+    const srcBefore = (await plateFor(db, redoTitle, dir))?.src;
+    expect(srcBefore).toMatch(/\?v=[0-9a-f]{8}-everyone$/);
     const side = async () => JSON.parse(await readFile(path.join(dir, worldId, `${redo}.json`), "utf8"));
 
     const never = vi.fn();
@@ -439,6 +445,7 @@ describe("drawing place pictures", () => {
     const broken = vi.fn(async () => new Response("upstream trouble", { status: 503 }));
     const failed = await redrawPlace(db, worldId, redo, { dir, apiKey: "k", fetch: broken });
     expect(failed.failed).toHaveLength(1);
+    expect((await plateFor(db, redoTitle, dir))?.src).toBe(srcBefore);
     expect(await readFile(file)).toEqual(WEBP);
     expect(await side()).toEqual({ rating: "everyone" });
 
@@ -453,6 +460,9 @@ describe("drawing place pictures", () => {
     expect(done.drawn).toHaveLength(1);
     expect(await readFile(file)).toEqual(NEW);
     expect(await side()).toEqual({ rating: "teens" });
+    const srcAfter = (await plateFor(db, redoTitle, dir))?.src;
+    expect(srcAfter).toMatch(/\?v=[0-9a-f]{8}-teens$/);
+    expect(srcAfter).not.toBe(srcBefore);
     await expect(redrawPlace(db, worldId, randomUUID(), { dir, apiKey: "k", fetch: again })).rejects.toThrow(/no place/);
   });
 

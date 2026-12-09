@@ -1,5 +1,6 @@
 // Where drawn place pictures live: one webp per place, per world, outside public/ because Next serves public/ only as
 // it was at build time. Not in git. Server code only.
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { RATINGS, type Rating } from "@/src/world/operations";
@@ -16,8 +17,20 @@ export function plateFile(worldId: string, placeKey: string, dir = platesDir()):
   return isPlateId(worldId) && isPlateId(placeKey) ? path.join(dir, worldId, `${placeKey}.webp`) : null;
 }
 
-/** The address a picture is served at; the rating it was drawn under is a version, so a changed picture is a new image address. */
-export const plateSrc = (worldId: string, placeKey: string, drawnUnder: Rating) => `/plates/${worldId}/${placeKey}.webp?r=${drawnUnder}`;
+/** The address a picture is served at. The version names this picture (a hash of its mtime and size) and the rating it was drawn under, so a redrawn or re-rated picture is a new image address and never a cached old one. */
+export const plateSrc = (worldId: string, placeKey: string, version: string) => `/plates/${worldId}/${placeKey}.webp?v=${version}`;
+
+/** The version for a drawn picture's address, or null if there is no picture. A stat, no read of the picture. */
+export async function plateVersion(worldId: string, placeKey: string, drawnUnder: Rating, dir = platesDir()): Promise<string | null> {
+  const file = plateFile(worldId, placeKey, dir);
+  if (!file) return null;
+  try {
+    const { mtimeMs, size } = await stat(file);
+    return size > 0 ? `${createHash("sha1").update(`${mtimeMs}:${size}`).digest("hex").slice(0, 8)}-${drawnUnder}` : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function isDrawn(worldId: string, placeKey: string, dir = platesDir()): Promise<boolean> {
   const file = plateFile(worldId, placeKey, dir);

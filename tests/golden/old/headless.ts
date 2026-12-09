@@ -3,7 +3,7 @@
 // edit it, and do not import it from src.
 // Headless runs: every state a plan can reach, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
-import type { Brief } from "@/src/story/brief";
+import type { Brief } from "./brief";
 import { briefFor } from "./director";
 import { checkPlan, ENDING_KINDS, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, tellingLine, type EndingKind, type StoryPlan } from "./plan";
 import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";

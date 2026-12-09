@@ -7,8 +7,7 @@
 // there is no losing and no early end (owner's decisions, 9 December 2026). Strict-schema friendly: every field is
 // required; "none" is null or [].
 import { z } from "zod";
-import { AXES } from "@/src/world/operations";
-import { CANONS, LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
+import { AXES, CANONS, LENGTH_CHAPTERS, LENGTHS } from "./terms";
 
 /** The most chapters a plan has. */
 export const MAX_CHAPTERS = 24;

@@ -4,7 +4,7 @@
 // The director: turns the plan and the state into the brief for a chapter. Pure code in S1.
 // Fixed secrets (culprit, motive, means, what clues mean) reach the brief only in the final chapter, which every route
 // reaches and which always tells the truth. What earlier choices cost reaches later briefs, to be felt in the prose.
-import type { Brief } from "@/src/story/brief";
+import type { Brief } from "./brief";
 import { MYSTERY } from "./playbooks/mystery";
 import { midWords, wordRange } from "./playbooks/words";
 import { actorOf, partOf, tellerOf, type Action, type Bond, type StoryPlan } from "./plan";

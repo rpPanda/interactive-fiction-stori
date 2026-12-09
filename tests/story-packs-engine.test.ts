@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
-import { OfferRule, type GenrePack } from "@/src/packs/schema";
+import { GENERATED_PACKS } from "@/src/packs/generated";
+import { GenrePack, OfferRule, ToneRules } from "@/src/packs/schema";
+import type { Rule } from "@/src/story/rules";
 import { StageRule } from "@/src/story/stages";
 import { briefFor } from "@/src/story/director";
-import { checkPlan } from "@/src/story/plan";
-import { checkOffer, emptyStory, legalActions, StoryOperationRejected, takeAction, type StoryState } from "@/src/story/state";
+import { checkPlan, type StoryPlan } from "@/src/story/plan";
+import { checkOffer, emptyStory, endingsReachable, legalActions, reckoning, StoryOperationRejected, stateSignature, takeAction, type StoryState } from "@/src/story/state";
 
 // The engine reads the genre's rules from the pack a plan names, so a pack with other rules gives other behaviour with no
 // code change: here mystery@1 with a stage rule that adds a flag and a note once the protagonist has found a reveal, a
@@ -15,11 +17,14 @@ vi.mock("@/src/packs", async (original) => {
   return {
     ...real,
     getPack: (kind: string, id: string, version?: number) => {
-      const pack = real.getPack(kind as "genre", id, version) as GenrePack | undefined;
+      const pack = real.getPack(kind as "genre", id, version) as unknown as GenrePack | undefined;
       return pack && extra.rules ? { ...pack, ...extra.rules } : pack;
     },
   };
 });
+
+/** The mystery pack's one kind of thread, as the pack file has it. */
+const PACK_KIND = GenrePack.parse(GENERATED_PACKS.find((p) => p.id === "mystery")!.data).threadKinds[0];
 
 const start = (): StoryState => ({ ...emptyStory(), plan: structuredClone(PLAN), settings: SETTINGS });
 /** A pack's rules as the pack build reads them, defaults and all. */
@@ -62,6 +67,82 @@ describe("a genre's stage rules and offer rules", () => {
       expect(legalActions(takeAction(state, "search-room"))).toEqual([]);
       expect(legalActions(takeAction(state, "ask-lisle")).length).toBeGreaterThan(0);
       expect(checkPlan(state.plan!)).toEqual([]);
+    } finally {
+      extra.rules = null;
+    }
+  });
+});
+
+describe("a genre's rules that read more than the truth-pointing reveals", () => {
+  /** Every ending some route from here reaches, found by walking them all with no memo. */
+  const walked = (state: StoryState): string[] => {
+    const found = new Set<string>();
+    const walk = (s: StoryState) => (s.ending ? found.add(s.ending) : legalActions(s).forEach((a) => walk(takeAction(s, a.key))));
+    walk(state);
+    return [...found].sort();
+  };
+  /** The settlement plan with one more first choice: it finds what following Ned finds, and one more reveal that points away from the truth. */
+  const withRoute = (): StoryState => {
+    const plan = structuredClone(PLAN);
+    const ned = plan.actions.find((a) => a.key === "follow-ned")!;
+    plan.actions.push({ ...ned, key: "follow-ned-further", label: "Follow Ned Kettle, and then the man who meets him", effects: { ...ned.effects, reveals: [...ned.effects.reveals, "lisle-key"] }, outcome: "Hester follows Ned, and the man who meets him." });
+    return { ...start(), plan };
+  };
+
+  it("keeps apart two states that differ only by a reveal pointing away from the truth, when a rule counts every reveal", () => {
+    extra.rules = {
+      toneRules: ToneRules.parse({
+        tones: [{ key: "hopeful", upTo: 0 }, { key: "bittersweet", upTo: 2 }, { key: "dark" }],
+        darken: [{ key: "little-found", when: { kind: "not", rule: { kind: "revealed", thread: "whodunit", atLeast: 3 } }, shades: 1, why: "Less than three things were found." }],
+      }),
+    };
+    try {
+      // Whichever is looked at first, each state gets the endings its own route reaches: three reveals found, or two.
+      for (const order of [["follow-ned", "follow-ned-further"], ["follow-ned-further", "follow-ned"]]) {
+        const state = withRoute();
+        const [a, b] = order.map((key) => takeAction(state, key));
+        expect(stateSignature(a)).not.toBe(stateSignature(b));
+        for (const s of [a, b]) expect([...endingsReachable(s)].sort()).toEqual(walked(s));
+        expect(walked(takeAction(state, "follow-ned"))).toEqual(["bittersweet"]);
+        expect(walked(takeAction(state, "follow-ned-further"))).toEqual(["hopeful"]);
+      }
+    } finally {
+      extra.rules = null;
+    }
+  });
+
+  it("settles a thread's outcome after the outcomes its rules read, whatever order the plan lists them in, and refuses a plan whose threads wait on each other", () => {
+    const real = start().plan!;
+    const kind = { ...structuredClone(PACK_KIND), key: "side", briefs: { ...PACK_KIND.briefs, outcomes: { followed: "{hero} follows the lead.", alone: "{hero} is on their own." } } };
+    extra.rules = { threadKinds: [PACK_KIND, kind] };
+    // A second thread, listed first, whose outcome depends on how the first came out.
+    const side = (when: Rule): StoryPlan["threads"][number] => ({
+      key: "side",
+      kind: "side",
+      question: "Who else knew?",
+      answer: { target: null, text: "No one knew.", details: [] },
+      suspects: [],
+      reveals: [{ key: "side-clue", text: "A line in a ledger.", meaning: "It was nothing.", pointsTo: "culprit" }],
+      proofNeeded: 1,
+      opensIn: 1,
+      resolvesIn: 3,
+      outcomes: [
+        { key: "followed", when, line: "" },
+        { key: "alone", when: { kind: "not", rule: when }, line: "" },
+      ],
+    });
+    const pieced: Rule = { kind: "outcome", thread: "whodunit", key: "pieced-together" };
+    try {
+      const plan: StoryPlan = { ...real, threads: [side(pieced), real.threads[0]] };
+      const end = (...route: string[]) => route.reduce(takeAction, { ...start(), plan });
+      // Following Ned finds enough to piece it together; asking Lisle does not.
+      expect(reckoning(end("follow-ned", "accuse-hurd")).threads).toEqual({ side: { outcome: "followed", named: undefined }, whodunit: { outcome: "pieced-together", named: "hurd" } });
+      expect(reckoning(end("ask-lisle", "accuse-hurd")).threads.side.outcome).toBe("alone");
+      // Two threads that each wait on the other have no order to be settled in.
+      const dependent = { ...real.threads[0], outcomes: [{ key: "pieced-together", when: { kind: "outcome", thread: "side", key: "followed" } as Rule, line: "" }, real.threads[0].outcomes[1]] };
+      const cyclic: StoryPlan = { ...real, threads: [side(pieced), dependent] };
+      expect(checkPlan(cyclic).some((p) => /wait on each other's outcomes/.test(p))).toBe(true);
+      expect(checkPlan(plan).some((p) => /wait on each other's outcomes/.test(p))).toBe(false);
     } finally {
       extra.rules = null;
     }

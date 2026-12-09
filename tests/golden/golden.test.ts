@@ -151,6 +151,17 @@ describe("the golden test: the engine in src/story against the frozen engine", (
     }
   });
 
+  it("shows a planner only a plan its whodunit form can hold exactly, and refuses one with more rules or effects than that", () => {
+    const plan = StoryPlan.parse(GOLDEN_PLANS[0].plan);
+    expect(() => toV2(plan)).not.toThrow();
+    const standing = { from: "holmes", toward: "watson", axis: "trust", word: "trusts" } as const;
+    const richer = (change: Partial<typeof plan>) => ({ ...plan, ...change });
+    expect(() => toV2(richer({ actions: plan.actions.map((a, i) => (i === 0 ? { ...a, effects: { ...a.effects, standings: [standing] } } : a)) }))).toThrow(/cannot hold/);
+    expect(() => toV2(richer({ cast: plan.cast.map((c, i) => (i === 0 ? { ...c, role: "ally" } : c)) }))).toThrow(/cannot hold/);
+    expect(() => toV2(richer({ threads: [{ ...plan.threads[0], outcomes: [...plan.threads[0].outcomes, { key: "third", when: { kind: "flag", key: "x" }, line: "" }] }] }))).toThrow(/cannot hold/);
+    expect(() => toV2(richer({ threads: [plan.threads[0], { ...plan.threads[0], key: "other" }] }))).toThrow();
+  });
+
   it("covered every tone of ending, and a good many routes", () => {
     console.log(per.join("\n"));
     console.log(`golden: ${GOLDEN_PLANS.length} plans, ${totals.routes} routes, ${totals.states} states, ${totals.briefs} briefs, ${totals.offers} offer verdicts; endings ${JSON.stringify(totals.endings)}`);

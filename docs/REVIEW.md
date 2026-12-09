@@ -22,37 +22,37 @@ PLAN.md lists eleven steps. Here is each one.
 | # | Step (PLAN.md) | Status | What exists | The plan's "done when", and where it stands |
 |---|---|---|---|---|
 | 1 | **W1** World format, operation log, ingest, survey, viewer | **On main** | Books are cut into chapters and paragraphs with stable addresses [`src/corpus/`]. Every change to a world is a typed, logged operation, replayed to give the world [`src/world/reducer.ts`]. A survey finds the characters, places, factions and items [`src/builder/survey/`]. A viewer browses them with the passage behind each [`app/worlds/`] | Two books each give a cast and place list you recognise. Both match their answer keys: Holmes 69 of 69, Pride and Prejudice 45 of 45 [`eval/keys/`, `npm run key-recall`]. Met |
-| 2 | **W2** Extract, check evidence, merge, time slider, edits, quality report | **On main** | Relationships between characters, as moments in the book with a word for where they stand [`src/builder/relationships/`]. Facts, events and what each character knows [`src/builder/facts/`]. A frame step for the world's own link types and rules [`src/builder/frame/`]. Events put in story order [`src/builder/facts/order.ts`]. A time slider [`app/worlds/[worldId]/timeline/`]. A review queue, edit forms with undo, and a Quality page [`app/worlds/[worldId]/review/`, `quality/`]. A re-merge that re-decides a run from stored calls at no cost [`src/builder/facts/remerge.ts`] | Both books are browsable worlds with no book-specific code (a test enforces it) [`tests/boundaries.test.ts`]. "You accept the measured precision and recall" is **not yet closed**: relationships 20 of 20 (Holmes) and 21 of 22 (Pride and Prejudice); facts 15 of 29 (52%) and 30 of 37 (81%) (database, latest stored quality runs). The pass rates were accepted on your behalf by the Opus review. Left: 180 (Holmes) and 235 (Pride and Prejudice) flagged items in Review, still undecided (database) |
-| 3 | **W3** Derive: sheets, places, voice, entry seats, tensions | **On main** (fixes held) | Character and place sheets with cited lines. Entry seats, tensions, and what each event depends on. Invariants, proposed for you to confirm. Disguises. A world's look as a logged choice. All editable, all undoable [`src/builder/derive/`, `app/worlds/[worldId]/material/`] | "You would recognise each major character from their sheet alone." Pride and Prejudice passes (13 of 13). Holmes does not: 7 of 26 major characters have no sheet, and 7 stated ages read "Unknown" (the Opus review of 9 December). Fixes held. All 8 proposed invariants are still unconfirmed and cite no passage (database) |
-| 4 | **S1** A first short story with an ending, and the reading page | **On main** | One mystery playbook, three chapters, two choices, five possible endings decided by rules. Plans are written ahead and kept in a pool. A story is written paragraph by paragraph while you read, with the next chapters written ahead. A reading page with a look for each world [`src/story/`, `app/t/[slug]/read/`] | "You finish a short story and want to start another." That is yours to judge: five stories to read are in [`docs/stories-to-vet/`](stories-to-vet/). A story costs about $0.26 to $0.30 |
-| 5 | **S2** Memory and the test harness | **In flight** | Facts recorded after each chapter, recalled by relevance, importance and recency; two contradiction checks; reader bots; layered grading; a review loop; a 100-chapter stress run [branch `feat/story-memory`, `src/story/memory/`] | "A 100-chapter run with no contradiction the checker can find." **Not met.** Five runs, none passed; the latest left 4 real slips by your "0 real slips left" bar [`eval/stress/runs/2026-12-09-d9925547.json` on the branch] |
-| 6 | **S3** The full plot layer | **Not started** (held) | Nothing yet beyond the single mystery playbook. Its inputs (sheets, seats, tensions, standings) are built | "One world yields a mystery and a romance-led story that read as different genres." Not started |
+| 2 | **W2** Extract, check evidence, merge, time slider, edits, quality report | **On main** | Relationships between characters, as moments in the book with a word for where they stand [`src/builder/relationships/`]. Facts, events and what each character knows [`src/builder/facts/`]. A frame step for the world's own link types and rules [`src/builder/frame/`]. Events put in story order [`src/builder/facts/order.ts`]. A time slider [`app/worlds/[worldId]/timeline/`]. A review queue, edit forms with undo, and a Quality page [`app/worlds/[worldId]/review/`, `quality/`]. A re-merge that re-decides a run from stored calls at no cost [`src/builder/facts/remerge.ts`] | Both books are browsable worlds with no book-specific code (a test enforces it) [`tests/boundaries.test.ts`]. "You accept the measured precision and recall" is **not yet closed**: relationships 20 of 20 (Holmes) and 21 of 22 (Pride and Prejudice); facts 16 of 29 (55%) and 30 of 37 (81%) (database, latest stored quality runs). The pass rates were accepted on your behalf by the Opus review, and the Review queue was decided and applied the same way: no flagged items are left (database). A further change to lift fact recall is in flight (overnight log) |
+| 3 | **W3** Derive: sheets, places, voice, entry seats, tensions | **On main** (fixes in flight) | Character and place sheets with cited lines. Entry seats, tensions, and what each event depends on. Invariants, proposed for you to confirm. Disguises. A world's look as a logged choice. All undoable; sheets are edited on each entity's page, the rest on the Material tab [`src/builder/derive/`, `app/worlds/entity-sheet.tsx`, `app/worlds/[worldId]/material/`] | "You would recognise each major character from their sheet alone." Pride and Prejudice passes (13 of 13). Holmes does not: 7 of 26 major characters have no sheet, and 7 stated ages read "Unknown" (the Opus review of 9 December). Fixes are in flight, not on main. W3 fixes are with the world builder. All 8 proposed invariants are still unconfirmed and cite no passage (database) |
+| 4 | **S1** A first short story with an ending, and the reading page | **On main** | One mystery playbook, three chapters with a choice after each of the first two (two chapters if the protagonist is caught after the first), five possible endings decided by rules. Plans are written ahead and kept in a pool. A story is written paragraph by paragraph while you read, with the next chapters written ahead. A reading page with a look for each world [`src/story/`, `app/t/[slug]/read/`] | "You finish a short story and want to start another." That is yours to judge: five stories to read are in [`docs/stories-to-vet/`](stories-to-vet/). A story costs about $0.26 to $0.30 |
+| 5 | **S2** Memory and the test harness | **In flight** | Facts recorded after each chapter, recalled by relevance, importance and recency; two contradiction checks; reader bots; layered grading; a review loop; a 100-chapter stress run [branch `feat/story-memory` at `f82ec62`, `src/story/memory/`] | "A 100-chapter run with no contradiction the checker can find." **Not met yet.** Five runs, none passed; the fifth left 4 real slips by your "0 real slips left" bar [`eval/stress/runs/2026-12-09-d9925547.json` on the branch]. A writer-prompt fix aimed at their cause is committed (`f82ec62`) and awaits a new run |
+| 6 | **S3** The full plot layer | **Not started** (held) | Only the single mystery playbook, with S1's small versions of some S3 parts: fixed secrets in the plan, early failure, endings read from state, and checks that play every route without prose [`src/story/plan.ts`, `state.ts`, `headless.ts`]. Its inputs (sheets, seats, tensions, standings) are built | "One world yields a mystery and a romance-led story that read as different genres, and headless runs all end in range." Not met |
 | 7 | **S4** Beta readiness | **Not started** | Only groundwork: daily, hourly and concurrent limits on story spending [`src/story/service.ts`]. No accounts, no content-rating check on output | Beta opens with one or two curated worlds. Not started |
-| 8 | **W4** Other people's books | **Not started** (held) | Nothing. The facts extractor refuses to extract the same part twice, because re-extracting is meant to become a diff a person reviews, a W4 job [`src/builder/facts/run.ts`] | A friend builds a world from their own book. Not started |
-| 9 | **S5** Atmosphere | **Partly on main**, ahead of its place | Each world's type and colour, a journal and cast panel on the reading page [`lib/look.ts`, `app/t/[slug]/read/Journal.tsx`]. No illustrations, no sound | A beta reader finishes a session without prompting. Not tested |
-| 10 | **W5** Generated and hand-built worlds | **Not started** | Nothing | Not started |
-| 11 | **S6** Publishing, carry-over, typed actions | **Not started** | Nothing | Not started |
+| 8 | **W4** Other people's books | **Not started** (held) | Developer-only pieces: a command-line ingest with a rights flag [`scripts/ingest.ts`], the review queue for the world builder, and a refusal to extract the same part twice, because re-extracting is meant to become a diff a person reviews [`src/builder/facts/run.ts`]. No upload flow, no changed-chapters rebuild | A friend builds a world from their own book. Not started |
+| 9 | **S5** Atmosphere | **Partly on main**, ahead of its place | Each world's type and colour, a journal and cast panel on the reading page [`lib/look.ts`, `app/t/[slug]/read/Journal.tsx`]. The sample story has illustrated places; live stories have no generated illustrations, and there is no sound | A beta reader finishes a session without prompting. Not tested |
+| 10 | **W5** Generated and hand-built worlds | **Not started** | Nothing | "A generated world passes the same validation as a built one." Not started |
+| 11 | **S6** Publishing, carry-over, typed actions | **Not started** | Nothing | "Someone else publishes a world you can read." Not started |
 
 Three more things exist that the plan does not list as steps: a **prose bench** that chose the writing model by blind judging [`eval/prose-bench/verdict-2026-12-09.md`, `/bench`], a **look drafting** tool that proposes three looks per world [`src/looks/draft.ts`, `/looks/[world]`], and the **design system** [`DESIGN.md`].
 
-What is in the two real worlds (database):
+What is in the two real worlds (database, after the Review decisions were applied). The marks are the sample drawn before the decisions; after them the overnight log reports fact accuracy of 89% (Holmes) and 87% (Pride and Prejudice); the Quality page redraws the sample:
 
 | | Holmes | Pride and Prejudice |
 |---|---|---|
 | Entities | 390 | 144 |
-| Facts, claims | 104, 34 | 168, 21 |
-| Events, knowledge records | 145, 85 | 317, 209 |
+| Facts, claims | 136, 71 | 229, 68 |
+| Events, knowledge records | 190, 138 | 365, 273 |
 | Relationship moments | 187 | 487 |
 | Sheets, seats, tensions | 34, 5, 12 | 24, 5, 11 |
 | Disguise | Hosmer Angel worn by Windibank | none |
 | Look chosen | Fog proof | Silhouette |
-| Precision marks (items judged to hold) | facts 46 of 50, moments 15 of 15, events 8 of 8, knowledge 7 of 7 | facts 43 of 50, 15 of 15, 8 of 8, 7 of 7 |
+| Accuracy marks recorded (items judged correct) | facts 46 of 50, moments 15 of 15, events 8 of 8, knowledge 7 of 7 | facts 43 of 50, 15 of 15, 8 of 8, 7 of 7 |
 
 ### Where the build differs from the plan
 
 These are choices the build made. Each is in the overnight decision log.
 
-- **Relationship standing is words, not numbers.** The plan said moments would move axes by fixed formula. The build records one word from a fixed ladder per axis, and the latest word wins [`STANDINGS` in `src/world/operations.ts`]. One cost: the latest word alone ends Pride and Prejudice with Elizabeth "doubting" Darcy, so W3's sheets judge standing from the whole run of moments instead.
+- **Relationship standing is words, not numbers.** The plan said moments would move axes by fixed formula. The build records one word from a fixed ladder per axis, and the latest word wins [`STANDINGS` in `src/world/operations.ts`]. One cost: when this was decided, the latest word alone would have ended Pride and Prejudice with Elizabeth "doubting" Darcy, so W3's sheets judge standing from the whole run of moments instead.
 - **Plans are written ahead.** The plan has the planner run when a reader starts. A plan takes about three minutes, so plans are made in advance with a placeholder for the reader's name [`src/story/pool.ts`].
 - **Every offered choice is written ahead.** About 60% of the writing cost is for chapters the reader never opens, to hide the wait [`src/story/play.ts`].
 - **Contradictions in memory are caught by two checks, not one.** A contradiction counts if either flags it. One check caught 78% of planted slips; two caught 90% [branch `feat/story-memory`].
@@ -69,9 +69,9 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 |---|---|---|---|
 | Storylets with prerequisites and effects (Fallen London, Emily Short) | A small piece of story that is offered only when some things are true, and changes things when taken | **Partly.** Each action has requirements and effects; there is no pool of storylets, just a fixed menu per chapter | `Action.requires`, `Action.effects` in `src/story/plan.ts` |
 | Storylets anchored to turns (Suzerain) | Pieces tied to a particular turn, so the pace is controlled | **Partly.** Each action belongs to the chapter it follows | `Action.after` in `src/story/plan.ts` |
-| Acts as bottlenecks (branch and bottleneck, Sam Ashwell) | Branches spread out, then rejoin at fixed points | **Used**, in small form: three acts; every route shares each act's beats | `Act` in `src/story/plan.ts`, `src/story/director.ts` |
-| A few ending passages become many endings by reading state (branch-and-bottleneck example, Telltale) | One closing scene is told differently depending on what the reader did | **Used.** Five endings, each chosen by rules, never by the model | `endingAfter` in `src/story/state.ts` |
-| Priority tiers so the main story always lands (Hades) | The most important beats are guaranteed; lesser ones come and go | **Partly.** Every route reaching an act gets that act's beats; there are no tiers | `briefFor` in `src/story/director.ts` |
+| Acts as bottlenecks (branch and bottleneck, Sam Ashwell) | Branches spread out, then rejoin at fixed points | **Used**, in small form: three acts; routes share each act's beats, except that an early ending skips them | `Act` in `src/story/plan.ts`, `src/story/director.ts` |
+| A few ending passages become many endings by reading state (branch-and-bottleneck example, Telltale) | One closing scene is told differently depending on what the reader did | **Used**, in a simple form: five separately planned endings, chosen by rules, never by the model; there is no smaller set of passages recombined | `endingAfter` in `src/story/state.ts` |
+| Priority tiers so the main story always lands (Hades) | The most important beats are guaranteed; lesser ones come and go | **Partly.** Every route reaching an act normally gets that act's beats; there are no tiers | `briefFor` in `src/story/director.ts` |
 | Flags and callbacks inside shared scenes (Telltale) | A choice sets a mark that later scenes check or refer back to | **Used.** Actions set and require flags; each earlier choice gets a callback line in the brief | `effects.flags`, `should` in `src/story/director.ts` |
 | Choosing only among legal moves (knowledge-graph walkers, LLM-ARK) | The model picks from a list the code produced, never invents a move | **Used.** Code lists legal actions; an offer that hides every way to win is refused | `legalActions`, `checkFairOffer` in `src/story/state.ts` |
 | Spine of goals the director works toward (StoryAssembler) | A chain of goals the story is steered along | **Not used yet.** Needs S3's gates | |
@@ -86,7 +86,7 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 | Timers that force progress (Drama Llama, Kreminski) | A clock that makes something happen if the reader dawdles | **Not used yet.** Danger is a counter that can end the story, not a timer | |
 | Pacing by frequency, with relax periods (Left 4 Dead's AI Director) | Control how often trouble comes, with rests between | **Not used yet** | |
 | Damping to stop runaway cascades (Dwarf Fortress) | A cap so one event cannot set off an endless chain | **Not used yet.** No cascades exist | |
-| Clocks at different speeds, daily reflection (Project Sid, inZOI) | Scenes move every chapter; off-screen people move once a day | **Not used yet** | |
+| Clocks at different speeds, daily reflection (Project Sid, inZOI) | Scenes move every chapter; off-screen people move once a day, when they reflect and adjust their plans; factions and places move more slowly still | **Not used yet** | |
 | Selectable storyteller temperaments (RimWorld, later) | A steady, a gentle and a wild storyteller to choose from | **Not used yet.** Listed under "Later, maybe" | |
 | Casting characters into the roles of a play (Wildermyth) | Score each character for each role in the plot | **Not used yet.** A model chooses the cast from the 40 most-mentioned characters; the sheets and relationships that scoring would use now exist but nothing reads them | `src/story/planner.ts` |
 | Trait profiles that scale reactions (Crusader Kings 3) | A character's traits decide how strongly they react | **Not used yet.** Traits are on sheets; nothing reads them | `sheet.set` in `src/world/operations.ts` |
@@ -98,7 +98,7 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 | Memory scored by recency, importance, relevance (Generative Agents, Park et al.) | Pick what the writer remembers by how recent, important and on-topic it is | **In flight** (0.5 relevance, 0.3 importance, 0.2 recency) | `src/story/memory/recall.ts` on `feat/story-memory` |
 | Three memory tiers by authority; retrieval filtered by story state (the three-layer memory pattern, state-gated GraphRAG) | Engine facts first, then recent chapters, then recalled details, and only what is true now and known to the hero | **In flight** | `src/story/memory/recall.ts` on the branch |
 | Reflections that cite events (audit of the Generative Agents code) | A character's conclusion must point at the events behind it | **In flight.** A belief fact must cite the facts it rests on | `Fact` in `src/story/state.ts` on the branch |
-| Facts with validity ranges (Zep/Graphiti) | Each fact says from when to when it was true; old truths are ended, not erased | **Used** in the world: every fact has a start and an end part. **In flight** for stories | `FactSnapshot` in `src/world/operations.ts` |
+| Facts with validity ranges (Zep/Graphiti) | Each fact says from when to when it was true; old truths are ended, not erased | **Used** in the world: every fact has a start part and, when it stops holding, an end part (it can stay open). **In flight** for stories | `FactSnapshot` in `src/world/operations.ts` |
 | Facts as links between entities, closed lists of valid entities (lore triples, graph-constrained decoding) | A fact is "this person, this relationship, that person", over a fixed list of allowed kinds | **Used** in the world builder; **partly** in stories | `CORE_LINKS`, `vocab.declare` in `src/world/operations.ts`; `checkPlan` in `src/story/plan.ts` |
 | Authored text compiled offline into story material (Adaptive Narrative Strategy, arXiv 2611.01954) | Turn the books into ready-to-use story material before any story starts | **Partly.** W3 builds sheets, seats and tensions once per world. Native situations are not built, and stories do not read any of it yet | `src/builder/derive/run.ts` |
 
@@ -112,9 +112,9 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 | Must, should, may and must not, with cooldowns (PUBG Ally's reactivity priors) | Tell the writer what must happen, what to try for, what is optional and what is forbidden | **Used**; cooldowns not built | `Brief` in `src/story/brief.ts` |
 | One point of decision feeding prose and state (Project Sid's cognitive controller) | The same decision drives the text and the state, so they cannot drift apart | **Partly.** State decides, the brief carries it; the prose cannot change state | `src/story/director.ts` |
 | The model renders text from an engine's state; hand-written playbooks (Hidden Door) | A person writes the shape of each genre; the model dresses it in prose | **Used** | `src/story/playbooks/mystery.ts` |
-| Strict schemas, reasoning first, truncation checks, small schemas (the constrained-decoding section) | Force structured answers, check them for cut-off, keep each call small | **Used** | `src/llm/call.ts` |
+| Strict schemas, reasoning first, truncation checks, small schemas (the constrained-decoding section) | Force structured answers, check them for cut-off, keep each call small | **Mostly used.** Every structured call is strict-schema and checked for cut-off and empty output, and calls are small; a reasoning field comes first in the story schemas but not in every builder schema | `src/llm/call.ts` |
 | One batch of changes per call (sandboxed code agents; the cost of tool loops) | One call, one answer; no multi-round tool loops | **Used** | no tool loops anywhere |
-| Think early, write fast; the best model for pivotal chapters | Spend the thinking on planning; keep writing quick; save the strongest model for the key chapters | **Partly.** Plans are made ahead at high reasoning; the writer also runs at high reasoning (chosen on the bench), and one model writes every chapter | `proseModel()` in `src/story/telling/write.ts` |
+| Think early, write fast; the best model for pivotal chapters (the latency and unit-economics sections of the second document) | Spend the thinking on planning; keep writing quick; save the strongest model for the key chapters | **Partly.** Plans are made ahead at high reasoning; the writer also runs at high reasoning (chosen on the bench), and one model writes every chapter | `proseModel()` in `src/story/telling/write.ts` |
 | Stable prompt prefix (prefix caching) | Put what never changes first so the provider can reuse it | **Used** | `src/story/telling/prompt.ts` |
 
 ### Safety and testing
@@ -134,22 +134,29 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 | Idea | In one sentence | Used? | Where |
 |---|---|---|---|
 | Tensions and entry seats as the bridge between a world and its stories | A world records unresolved conflicts and places a newcomer could enter, which any genre can use | **Built, unread.** They exist in both worlds; no story reads them | `tension.set`, `seat.set` in `src/world/operations.ts` |
-| Evidence checking in four layers | The quote must exist, the people must be named, the types must fit, and a second model must agree the passage supports it | **Used** | `src/builder/facts/run.ts`, `src/builder/relationships/run.ts` |
-| Claims kept apart from facts | What a character says is not true until narration or a second speaker confirms it | **Used** | `mergeFacts` in `src/builder/facts/run.ts` |
+| Evidence checking in four layers | The quote must exist, the people must be named, the types must fit, and a second model must agree the passage supports it | **Used.** A person or entity never named in the part flags an item for review rather than rejecting it | `src/builder/facts/run.ts`, `src/builder/relationships/run.ts` |
 | Blending two playbooks with knots | A romance with a mystery thread, tied together at one or two points | **Not used yet.** Needs S3 | |
+
+### In the world plan, not in PLAN.md's lists
+
+| Idea | In one sentence | Used? | Where |
+|---|---|---|---|
+| Claims kept apart from facts (plan/world-creator.md) | What a character says is not true until narration or a second speaker confirms it, or a person takes it as true | **Used** | `mergeFacts` in `src/builder/facts/run.ts`; "Take as true" in Review |
 
 ### Sources named in the plan's links, and the product examples
 
 | Source | What the plan takes from it | Used? | Where |
 |---|---|---|---|
-| Choice of Games' rules for choices | Choices that state their risk; no obviously best option | **Used.** Every offered choice carries a stated risk | `OfferedChoice.risk` in `src/story/state.ts` |
+| Choice of Games' rules for choices | Choices that state their risk; no obviously best option | **Partly.** Every offered choice must carry a stated risk (the schema requires it); "no obviously best option" is an instruction to the planner, not a check in code | `OfferedChoice.risk` in `src/story/state.ts`, `src/story/planner.ts` |
 | Pentiment's fonts | A world sets its own type, so the page has a voice | **Used.** Each world has its own type and colour, checked for readability | `lib/look.ts`, `lib/published-looks.ts` |
 | Line length research (Baymard) | A reading column of comfortable width | **Used.** A look must keep its measure inside a set range | `checkLook` in `lib/look.ts`, DESIGN.md "Readability Floor Rule" |
 | Why AI role-play prose turns to slop | A banned-phrase check and a rewrite | **Partly.** The check and rewrite prompt are written and tested but the live writer does not call them; the writer is only told to avoid the phrases. Held | `src/story/telling/stock-phrases.ts` |
 | PANGeA (validating free text against rules) | Check what a person types against the world's rules | **Not used yet.** Typed text is S6 | |
 | Jon Ingold on reading in games; Friends & Fables; AI Dungeon context; static versus agentic game master | Background reading | **Not used as a named mechanism.** The plan lists them as sources and names no specific idea taken | |
 | Telltale's games, Suzerain, Roadwarden, Disco Elysium (PRODUCT.md) | Examples of text-heavy work that succeeds, "to learn from, not a look to copy" | Nothing specific to point at | |
-| The plan's "Later, maybe" list (a tuned voice, reader profile, second character, typed actions, voice narration, generative music) | Ideas parked until after the beta | **Not used yet**, by design | |
+| Vercel AI SDK structured output | How to get strict-schema answers | **Used.** The model wrapper is built on the AI SDK | `src/llm/call.ts` |
+| Public domain 2026, Character.AI removing Harry Potter characters, Authors Guild v. OpenAI | Legal background for what books can be used | Background only; nothing in code | |
+| The plan's "Later, maybe" list (a tuned voice, reader profile, second character, typed actions with a map to the nearest legal action and a long-window classifier for slow attacks (Promptfoo, Garak, PyRIT, unverified), voice narration, generative music) | Ideas parked until after the beta | **Not used yet**, by design | |
 
 ## C. Open decisions and held work
 
@@ -160,7 +167,7 @@ You asked for a review before more is built. These are the pauses, what each is,
 | Question | Where it stands |
 |---|---|
 | **S2 (memory): what now?** | Run 5 left 7 findings; a blind Sol label counts 4 as real slips (a pencil and a key that turn up somewhere the page never showed them moving) and excuses 3. You set the bar at "0 real slips left"; three planted test slips had also been rewritten, by the lead and the Opus review on your behalf. The branch cannot land until a run passes, or you change the bar again or the approach. Details in ARCHITECTURE.md, "S2: story memory" |
-| **The 180 and 235 flagged items in Review** | The Opus review is to decide them for you in a second phase. The precision marks from that phase are recorded (database); the Review decisions are not applied. Fact recall for Holmes is 52% today, with about 72% (21 of 29) expected after Review |
+| **Fact recall and "where is X now"** | The Review queue is decided and applied. Fact recall is 55% (Holmes) and 81% (Pride and Prejudice). A change that lets an accepted own-account count as told is in flight (expected about 20 of 29 and 31 of 37). A suggestion is held for you: close a character's stay at a place when they leave off the page, since all 11 sample failures were stays that never end; until then stories should not read "where X is now" from an open "is at" fact (overnight log) |
 | **The 8 proposed invariants** | The Opus review recommended confirming 2 of 4 for Pride and Prejudice and 1 of 4 (reworded) for Holmes, with a citation on each. Not applied |
 | **Pushing** | Nothing has been pushed. When to push stays with you |
 
@@ -190,12 +197,13 @@ From PLAN.md and the two part files:
 
 ### Looking at it yourself
 
-Start the database (`npm run db:up`), then `npm run dev`. Nothing here spends money except where marked.
+Start the database (`npm run db:up`), then `npm run dev`. Browsing spends nothing. Three actions spend OpenAI money when used, and are marked: writing a story, "Ask for a change" on a world page (needs `WORLD_EDITING=on`; under $0.001), and drafting looks in the looks editor (about $0.0015 a world).
 
 | To see | Open |
 |---|---|
 | The two worlds, with sources, timeline slider and relationships | `/worlds` (set `WORLD_EDITING=on` for edit forms) |
-| Sheets, seats, tensions and invariants | each world's **Material** tab |
+| Sheets | each character's or place's own page |
+| Seats, tensions and invariants | each world's **Material** tab |
 | Quality numbers and the sample to mark | each world's **Quality** tab |
 | The review queue | each world's **Review** tab |
 | A live story (writing costs money) | `/commission/titles`, "A Case of Your Own" |

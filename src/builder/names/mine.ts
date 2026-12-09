@@ -1,6 +1,6 @@
 // Name lists from a book's own characters, by code alone: the given names and surnames its people carry, so a person a
-// story invents sounds like the book's. Each character's name and aliases are split after any honorific ("Miss Elizabeth
-// Bennet": given Elizabeth, surname Bennet), and an honorific says which given names are a man's or a woman's.
+// story invents sounds like the book's. Each character's name and aliases are split after any honorific ("Miss Agnes
+// Thorne": given Agnes, surname Thorne), and an honorific says which given names are a man's or a woman's.
 import { NAMES_MAX, type NameLists } from "@/src/world/operations";
 
 type Sex = "masculine" | "feminine";
@@ -81,7 +81,7 @@ function read(text: string): Reading {
     sex = sex ?? HONORIFICS[honorific].sex ?? null;
   }
   const words = tokens.filter((t) => !SUFFIX.test(t)).map(bare);
-  // Capitalised words, with lower-case particles between them: not "the lady of the house", not "Darcy's".
+  // Capitalised words, with lower-case particles between them: not "the lady of the house", not "Thorne's".
   const name = words.length > 0 && words.every((w, i) => (WORD.test(w) && !/['’]s$/i.test(w)) || (PARTICLES.has(w) && i > 0 && i < words.length - 1));
   return { honorific, sex, words: name ? words : null };
 }
@@ -97,7 +97,7 @@ function surnameStart(words: string[]): number {
  * characters given, most important first: past `NAMES_MAX` a list keeps the names of the first characters. A name of two
  * words or more is split into given names and surname. One word after an honorific is a surname after Mr, Mrs, Miss or
  * Dr, a given name after Sir or Dame, and after Lord or Lady whichever the book shows it to be elsewhere; after Miss,
- * Master, Aunt or Uncle it is a given name when the book shows it is one elsewhere ("Miss Elizabeth", for "Elizabeth Bennet"). One word with no honorific is left out: nothing says which it is.
+ * Master, Aunt or Uncle it is a given name when the book shows it is one elsewhere ("Miss Agnes", for "Agnes Thorne"). One word with no honorific is left out: nothing says which it is.
  */
 export function mineNames(characters: { name: string; aliases: string[] }[]): NameLists {
   const readings = characters.map((c) => [c.name, ...c.aliases].map(read));

@@ -9,7 +9,7 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { actorOf, warns, type Action, type StoryPlan } from "@/src/story/plan";
-import { acceptedOffer, acceptedOffers, applyStory, hopefulOffer, hopefulOffers, hopeLeft, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { acceptedOffer, acceptedOffers, applyStory, hopefulOffer, hopefulOffers, hopeLeft, legalActions, maxChoices, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 
 /** In bytes, as tokenBound measures, for choice wording and titles. */
@@ -234,7 +234,7 @@ export function offerProblem(state: StoryState, offer: string[] | WordedChoice[]
 /** Code's own pick: the largest offer, up to four, that checkOffer accepts and that leaves hope open on enough routes, preferring actions in plan order. */
 export function fallbackPick(state: StoryState): Action[] {
   const legal = legalActions(state);
-  return hopefulOffer(state) ?? acceptedOffer(state) ?? legal.slice(0, Math.min(MAX_CHOICES, legal.length));
+  return hopefulOffer(state) ?? acceptedOffer(state) ?? legal.slice(0, Math.min(maxChoices(state.plan!), legal.length));
 }
 
 /**
@@ -253,7 +253,7 @@ export async function wordChoices(
   const legal = legalActions(state);
   // The choice is what whoever acts in the next chapter does: the protagonist, or the second viewpoint in their chapters.
   const hero = actorOf(plan.telling, state.settings!.protagonist.name, state.chapter + 1);
-  const count = Math.min(MAX_CHOICES, legal.length);
+  const count = Math.min(maxChoices(plan), legal.length);
   const plain = (a: Action) => withoutUnmet(a.label, plan, hero, read, a.place);
   const { people, words } = unmet(plan, hero, read);
   // How a choice may call the person it names: by name once met, else as the plan describes them.

@@ -259,7 +259,7 @@ export const StoryPlan = z.object({
   acts: z.array(Act).min(3).max(MAX_CHAPTERS),
   /** The parts a longer story is divided into, in order, covering every chapter: the novel's acts. Absent on a short story. */
   parts: z.array(Part).min(2).max(8).optional(),
-  actions: z.array(Action).min(6).max(16),
+  actions: z.array(Action).min(6).max(80),
   /** How many clues pointing at the culprit, motive or means the protagonist needs to have pieced the truth together. */
   proofNeeded: z.number().int().min(1).max(6),
   /** How the truth comes to light in the last chapter when the protagonist has not pieced it together. */

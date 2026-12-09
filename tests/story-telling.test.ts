@@ -55,10 +55,10 @@ describe("who stories are for", () => {
 });
 
 describe("stock phrases", () => {
-  it("finds none in the eight vetted stories, which the live writer wrote", () => {
-    const dirs = ["docs/stories-to-vet", "docs/stories-to-vet/novel-first"];
+  it("finds none in the vetted stories, which the live writer wrote", () => {
+    const dirs = ["docs/stories-to-vet", "docs/stories-to-vet/novel-first", "docs/stories-to-vet/s3"];
     const files = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`));
-    expect(files).toHaveLength(8);
+    expect(files.length).toBeGreaterThanOrEqual(8);
     for (const f of files) expect(findStockPhrases(readFileSync(f, "utf8")), f).toEqual([]);
   });
 

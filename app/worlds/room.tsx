@@ -33,12 +33,12 @@ type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "rea
 type WorkingsTab = "material" | "profile" | "proposals" | "quality" | "report" | "workings";
 type Tab = AuthorTab | WorkingsTab;
 
-// Until the Questions, People, Places and The story pages are built, each leads to the page that holds its material today.
+// Until the Questions and The story pages are built, each leads to the page that holds its material today.
 const TABS: [AuthorTab, string, string][] = [
   ["overview", "Overview", ""],
   ["questions", "Questions", "/review"],
-  ["people", "People", "/map"],
-  ["places", "Places", "/map?kind=place"],
+  ["people", "People", "/people"],
+  ["places", "Places", "/places"],
   ["story", "The story", "/timeline"],
   ["ready", "Ready for a story", "/ready"],
   ["history", "History", "/history"],

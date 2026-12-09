@@ -14,7 +14,7 @@ import { apply, diffStates, OperationRejected, replay, stateHash } from "@/src/w
 import { createTestDb } from "./test-db";
 
 const actor = "author:test";
-const [ann, ben, cass, hall, yard] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [ann, ben, cass, hall, yard]: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const add = (entityId: string, entityKind: "character" | "place", name: string): OperationBody => ({ kind: "entity.add", entityId, entityKind, name, description: "", aliases: [], sourceDivisions: [] });
 const sheet = (entityId: string, field: string, text: string): OperationBody => ({ kind: "sheet.set", entityId, field, text, passages: [] });
 
@@ -137,7 +137,7 @@ describe("who is found at a place", () => {
       fact({ subjectId: ben, subject: "Ben", link: "owns", from: 1 }),
       fact({ subjectId: cass, subject: "Cass", link: "located_at", from: 8, until: 9 }),
       fact({ subjectId: randomUUID(), subject: "A lantern", link: "located_at", from: 2 }),
-      fact({ subjectId: ben, subject: "Ben", link: "lives_at", from: 1, says: ann }),
+      fact({ subjectId: ben, subject: "Ben", link: "lives_at", from: 1, says: { id: ann, name: "Ann" } }),
       fact({ subjectId: yard, subject: "The Yard", link: "located_at", objectId: hall, from: 0 }),
     ];
     const events = [event({ column: 5, participants: [{ id: cass, name: "Cass" }, { id: ann, name: "Ann" }] }), event({ place: { id: yard, name: "The Yard" }, participants: [{ id: ben, name: "Ben" }] })];
@@ -149,7 +149,7 @@ describe("who is found at a place", () => {
   });
 
   it("leaves out claims and disputed facts, and names ranges of parts as a person would", () => {
-    const facts = [fact({ says: ben }), fact({ subjectId: cass, subject: "Cass", status: "disputed" })];
+    const facts = [fact({ says: { id: ben, name: "Ben" } }), fact({ subjectId: cass, subject: "Cass", status: "disputed" })];
     expect(gatherFoundThere(hall, facts, [], isPerson)).toEqual([]);
     expect(numberRanges([8, 42, 43, 44, 45, 52, 61, 61])).toBe("8, 42–45, 52, 61");
   });
@@ -190,7 +190,7 @@ describe("two entries that may be one place", () => {
   it("does not suggest places that only share a larger place or an owner", () => {
     const places = [
       brief({ id: "a", name: "North Field", owners: ["x"] }),
-      brief({ id: "b", name: "South Field", owners: ["y"], parent: "p" }),
+      brief({ id: "b", name: "South Field", owners: ["z"], parent: "p" }),
       brief({ id: "c", name: "Barn", owners: ["x"] }),
       brief({ id: "d", name: "Well", owners: ["y"], parent: "p" }),
     ];

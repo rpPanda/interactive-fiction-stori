@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Column, MapRow } from "@/src/viewer/map";
 import { inkStep } from "@/src/viewer/map";
 import { GridKeys } from "./grid-keys";
-import { StatusMark } from "./marks";
+import { StatusMark, Tick } from "./marks";
 import s from "./viewer.module.css";
 
 type Props = {
@@ -22,6 +22,8 @@ type Props = {
   rowHref?: (rowId: string) => string;
   /** What a cell counts, singular and plural. */
   counts?: [string, string];
+  /** Rows whose page the author has checked get a drawn tick in the marks column. */
+  checked?: Set<string>;
 };
 
 export function PresenceChart({
@@ -37,6 +39,7 @@ export function PresenceChart({
   bare = false,
   rowHref = (id) => `/worlds/${worldId}/entities/${id}`,
   counts = ["mention", "mentions"],
+  checked,
 }: Props) {
   const visible = showOnce ? [...rows, ...namedOnce] : rows;
   const firstInked = (() => {
@@ -54,8 +57,9 @@ export function PresenceChart({
             <Link href={rowHref(row.id)} prefetch={false} title={row.description || undefined}>
               {row.name}
             </Link>
-            {row.status.length ? (
+            {row.status.length || checked?.has(row.id) ? (
               <span className={s.inlineMarks}>
+                {checked?.has(row.id) ? <Tick /> : null}
                 {row.status.map((status) => (
                   <StatusMark key={status} status={status} />
                 ))}
@@ -64,6 +68,7 @@ export function PresenceChart({
           </th>
           <td className={s.gutterCell}>
             <span className={s.marks}>
+              {checked?.has(row.id) ? <Tick /> : null}
               {row.status.map((status) => (
                 <StatusMark key={status} status={status} />
               ))}

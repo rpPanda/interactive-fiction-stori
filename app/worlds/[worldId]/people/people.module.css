@@ -1,0 +1,579 @@
+/* A person's or a place's page, and their indexes. Same room as the other author screens; the mockups are 06 and 07. */
+
+.page {
+  padding: 1.75rem var(--pad) 4rem;
+  display: grid;
+  gap: 2rem;
+  align-content: start;
+  max-width: calc(72rem + 2 * var(--pad));
+}
+
+.page > * {
+  min-width: 0;
+}
+
+.title {
+  font-size: 2.25rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 44rem;
+  color: var(--ink-2);
+}
+
+.heading {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.link:hover {
+  text-decoration-thickness: 3px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  background: var(--ink);
+  color: var(--proof);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.button:hover {
+  background: var(--ink-hover);
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The head: where this sits, the name, how often it is named. */
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 2rem;
+  align-items: end;
+}
+
+.crumb {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.crumb a {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.presence {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 2px;
+}
+
+.strip > i {
+  display: block;
+  height: 1.125rem;
+  background: var(--wash);
+}
+
+.strip > i[data-s="1"] {
+  background: var(--ink-step-1);
+}
+
+.strip > i[data-s="2"] {
+  background: var(--ink-step-2);
+}
+
+.strip > i[data-s="3"] {
+  background: var(--ink-step-3);
+}
+
+.strip > i[data-s="4"] {
+  background: var(--ink-step-4);
+}
+
+/* "This is them": the one question the page asks, and its answer. */
+
+.confirm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 2rem;
+  align-items: center;
+  padding: 1rem 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+
+.confirm h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.confirm p {
+  max-width: 40rem;
+  color: var(--ink-2);
+}
+
+.tick {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 2rem 3.5rem;
+  align-items: start;
+}
+
+.main {
+  display: grid;
+  gap: 3rem;
+  min-width: 0;
+}
+
+/* The sheet: a label, the line as a stranger would read it, and the passages it rests on. */
+
+.sheet {
+  display: grid;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.4rem 1.5rem;
+  padding: 1rem 0 1.1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.line > h3 {
+  padding-top: 0.1rem;
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.lineBody {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.text {
+  max-width: 38rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.cites {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cite {
+  display: grid;
+  grid-template-columns: minmax(0, 36rem) auto;
+  gap: 0.25rem 1.5rem;
+  align-items: start;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.cite blockquote {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--ink);
+}
+
+.cite a {
+  justify-self: end;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+  white-space: nowrap;
+}
+
+.lineActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+}
+
+.sent {
+  font-size: 0.875rem;
+}
+
+.ask {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 38rem;
+}
+
+.ask .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+.owner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.owner a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* A page that has been joined into another, or retired. */
+
+.gone {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 40rem;
+  padding: 1rem 0;
+  border-top: 2px solid var(--ink);
+}
+
+/* Two entries that may be one place. */
+
+.same {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.same > p {
+  max-width: 42rem;
+  color: var(--ink-2);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 2rem;
+}
+
+.pair > div {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pair h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.pair h3 span {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pair .cite {
+  grid-template-columns: 1fr;
+}
+
+.pair .cite a {
+  justify-self: start;
+}
+
+/* The side: standing, names, where it sits, the rare fixes. */
+
+.side {
+  display: grid;
+  gap: 2rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.sideSection {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows li > a {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rows li > a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.rows li > span {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.rows li > small {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+.stand li {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.stand li a {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.stand li a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.stand li span {
+  font-size: 0.875rem;
+}
+
+.stand li small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+.sits li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.875rem;
+}
+
+.sits small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+.others li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.875rem;
+}
+
+.others li a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.others li a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.others li span {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.others li[aria-current="true"] {
+  padding-left: 0.6rem;
+  padding-right: 0.4rem;
+  background: var(--wash);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.others li[aria-current="true"] a {
+  font-weight: 800;
+}
+
+.rare > li {
+  padding: 0.1rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+/* The indexes. */
+
+.index li {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) auto;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.index li > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.index li > a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.index li > p {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.index li > span {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.indexHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+}
+
+.section {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+@media (max-width: 1000px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 700px) {
+  .head {
+    grid-template-columns: 1fr;
+  }
+
+  .title {
+    font-size: 1.75rem;
+  }
+
+  .confirm {
+    grid-template-columns: 1fr;
+  }
+
+  .confirm .button {
+    justify-self: start;
+  }
+
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cite {
+    grid-template-columns: 1fr;
+  }
+
+  .cite a {
+    justify-self: start;
+  }
+
+  .pair {
+    grid-template-columns: 1fr;
+  }
+
+  .index li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .index li > p {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

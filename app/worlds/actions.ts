@@ -566,7 +566,7 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
     const said = z.string().trim().min(1, "Say what is not quite right first.").parse(form.get("said") ?? "");
     const line = String(form.get("line") ?? "").trim().slice(0, 120);
     const text = String(form.get("text") ?? "").trim().slice(0, 300);
-    const instruction = `On this page, the line \u201c${line}\u201d reads \u201c${text}\u201d. The author says it is not quite right: ${said}`.slice(0, INSTRUCTION_MAX);
+    const instruction = `On this page, the line \u201c${line}\u201d reads \u201c${text}\u201d; the author says it is not quite right: ${said}`.slice(0, INSTRUCTION_MAX);
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, entityId);
     after(() => proposeEdits(db, worldId, runId, instruction, entityId));

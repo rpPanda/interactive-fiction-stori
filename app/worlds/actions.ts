@@ -110,6 +110,16 @@ function bodyFor(intent: string, form: FormData, state: WorldState): OperationBo
       };
     case "device.remove":
       return { kind: "world.device.remove", deviceId: id.parse(get("deviceId")) };
+    case "rule.set":
+      return {
+        kind: "world.rule.set",
+        ruleId: get("ruleId") ? id.parse(get("ruleId")) : randomUUID(),
+        text: field("Rule").parse(get("text")).trim(),
+        binding: z.enum(["hard", "lore"]).parse(get("binding")),
+        passages: passages(),
+      };
+    case "rule.remove":
+      return { kind: "world.rule.remove", ruleId: id.parse(get("ruleId")) };
     default:
       throw new OperationRejected(`Unknown edit: ${intent}`);
   }

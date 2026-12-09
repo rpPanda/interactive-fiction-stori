@@ -2,7 +2,7 @@ import { embedMany } from "ai";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
-import { admitUsd, recordCall } from "@/src/llm/meter";
+import { admitUsd, isRejected, recordCall } from "@/src/llm/meter";
 import { EMBEDDING_MODEL, embeddingModel } from "@/src/llm/providers";
 import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
@@ -54,14 +54,31 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       let tokens: number | undefined;
       let error: string | null = null;
       let embedder: ReturnType<typeof embeddingModel> | undefined;
+      let sent = false;
+      let rejected = false;
       try {
         embedder = embeddingModel();
+        sent = true;
         const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: "story.embed", recordInputs: false, recordOutputs: false } });
         embeddings = result.embeddings;
         tokens = result.usage.tokens;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
+        rejected = isRejected(e);
       }
+      const usage =
+        tokens === undefined
+          ? undefined
+          : {
+              inputTokens: tokens,
+              outputTokens: 0,
+              totalTokens: tokens,
+              inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
+              outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
+            };
+      // A request that went out and came back with no usage (a timeout, a dropped connection) may still have been billed:
+      // it is charged what was reserved for it, so the run's cap does not lend that headroom out again.
+      const chargeUsd = sent ? admission.chargeUsd(EMBEDDING_MODEL, usage, rejected) : undefined;
       const { costUsd } = await recordCall(db, {
         stage: "story-memory",
         unit,
@@ -72,16 +89,8 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
         rawOutput: null,
         parsed: undefined,
         finishReason: embeddings ? "stop" : null,
-        usage:
-          tokens === undefined
-            ? undefined
-            : {
-                inputTokens: tokens,
-                outputTokens: 0,
-                totalTokens: tokens,
-                inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
-                outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
-              },
+        usage,
+        chargeUsd,
         latencyMs: Math.round(performance.now() - started),
         attempt,
         fallbackUsed: false,

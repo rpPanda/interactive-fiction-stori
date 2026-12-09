@@ -371,6 +371,29 @@ describe("runAgent", () => {
     }
   });
 
+  it("charges a site-key embedding whose response was lost what it reserved, so the run's cap does not lend it out again", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-site-0000000000000000");
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      sent.push(String(input instanceof Request ? input.url : input));
+      throw new TypeError("connection reset");
+    });
+    try {
+      const embed = tool({ description: "Embed.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => ((await embedTexts(db, [q], "agent-embed-lost")) ? "embedded" : "none") });
+      // Each attempt reserves $0.004. The first embedding's two attempts are sent and lost, so each is charged that; the
+      // second embedding's first attempt no longer fits the cap and is never sent. Charged nothing, it would have gone out.
+      const model = scripted([reply([call("embed", { q: "a" }, "e1")]), reply([call("embed", { q: "b" }, "e2")]), final("never")]);
+      const result = await runAgent(base(model, { stage: "agent-embed-lost", tools: { embed }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+      expect(result).toMatchObject({ ok: false, outcome: "out_of_budget" });
+      expect(sent).toHaveLength(2);
+      const rows = await db.selectFrom("model_call").select(["cost_usd"]).where("unit", "=", "agent-embed-lost").execute();
+      expect(rows.map((r) => Number(r.cost_usd))).toEqual([0.004, 0.004]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is refused over the build's cap before the model is called, with the outcome out_of_budget", async () => {
     const model = scripted([final("x")]);
     const budget = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 0, stopped: false }) });

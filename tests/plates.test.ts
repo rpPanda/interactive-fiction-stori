@@ -264,9 +264,10 @@ describe("drawing place pictures", () => {
   });
 
   it("draws with the style the world's kit names: its medium and what it avoids in the prompt, and no places when its kinds leave them out", async () => {
-    await shelve("Lane Title", "Chancery Lane at noon");
-    const dry = async () => (await drawPlates(db, { worldId, limit: 5, dryRun: true, dir })).wouldDraw;
-    const lane = async () => (await dry()).find((w) => w.placeName === "Chancery Lane");
+    await addPlace(randomUUID(), "Craven Court", "A paved court off the Strand.");
+    await shelve("Court Title", "Craven Court at noon");
+    const dry = async () => (await drawPlates(db, { worldId, limit: 50, dryRun: true, dir })).wouldDraw;
+    const lane = async () => (await dry()).find((w) => w.placeName === "Craven Court");
     expect((await lane())?.prompt).not.toContain("Medium:");
     try {
       asked.style = { medium: "Chalk on slate", avoid: ["gold"] };

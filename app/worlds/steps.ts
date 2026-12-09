@@ -26,3 +26,6 @@ export const STEPS: Step[] = STAGES.flatMap((stage): Step[] => {
 });
 
 export const usd = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
+
+/** An estimate in words: "about $0.87", or "under $0.01" rather than "about under $0.01". */
+export const aboutUsd = (n: number) => (n < 0.01 ? usd(n) : `about ${usd(n)}`);

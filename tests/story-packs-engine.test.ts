@@ -111,6 +111,42 @@ describe("a genre's rules that read more than the truth-pointing reveals", () =>
     }
   });
 
+  it("keeps apart two states that hold different reveals pointing away from the truth in equal number, when a later action adds one of them", () => {
+    extra.rules = {
+      toneRules: ToneRules.parse({
+        tones: [{ key: "hopeful", upTo: 0 }, { key: "bittersweet", upTo: 2 }, { key: "dark" }],
+        darken: [{ key: "little-found", when: { kind: "not", rule: { kind: "revealed", thread: "whodunit", atLeast: 2 } }, shades: 1, why: "Less than two things were found." }],
+      }),
+    };
+    try {
+      // Two more things to find, neither pointing at the truth. One first choice finds the first, another the second, and
+      // the choice to wait finds the first again at the end: for a reader who has it already that adds nothing.
+      const plan = structuredClone(PLAN);
+      const [lead] = plan.threads;
+      lead.reveals.push({ key: "note-one", text: "A note on the blotter.", meaning: "It is an old one.", pointsTo: "false-suspect" }, { key: "note-two", text: "A note in the grate.", meaning: "It is nothing.", pointsTo: "false-suspect" });
+      const ned = plan.actions.find((a) => a.key === "follow-ned")!;
+      plan.actions.push(
+        { ...ned, key: "note-one", label: "Hester reads the note on the blotter", effects: { reveals: ["note-one"], flags: [], cost: null }, outcome: "Hester reads the note on the blotter." },
+        { ...ned, key: "note-two", label: "Hester reads the note in the grate", effects: { reveals: ["note-two"], flags: [], cost: null }, outcome: "Hester reads the note in the grate." },
+      );
+      const wait = plan.actions.find((a) => a.key === "wait-holmes")!;
+      wait.effects = { ...wait.effects, reveals: ["note-one"] };
+      for (const order of [["note-one", "note-two"], ["note-two", "note-one"]]) {
+        const state: StoryState = { ...start(), plan: structuredClone(plan) };
+        const [a, b] = order.map((key) => takeAction(state, key));
+        expect(a.reveals).toHaveLength(b.reveals.length);
+        expect(stateSignature(a)).not.toBe(stateSignature(b));
+        for (const s of [a, b]) expect([...endingsReachable(s)].sort()).toEqual(walked(s));
+      }
+      const state: StoryState = { ...start(), plan };
+      // Holding the first note already, waiting adds nothing: one thing found, whatever ending. Holding the second, it adds a second.
+      expect(walked(takeAction(state, "note-one"))).toEqual(["bittersweet"]);
+      expect(walked(takeAction(state, "note-two"))).toEqual(["bittersweet", "hopeful"]);
+    } finally {
+      extra.rules = null;
+    }
+  });
+
   it("settles a thread's outcome after the outcomes its rules read, whatever order the plan lists them in, and refuses a plan whose threads wait on each other", () => {
     const real = start().plan!;
     const kind = { ...structuredClone(PACK_KIND), key: "side", briefs: { ...PACK_KIND.briefs, outcomes: { followed: "{hero} follows the lead.", alone: "{hero} is on their own." } } };

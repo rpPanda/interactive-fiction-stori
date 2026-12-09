@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import type { EventRow, FactRow } from "@/src/viewer/facts";
-import { checkedEntities, mainPeople, peopleChecked, sheetLines } from "@/src/viewer/people";
+import { checkedEntities, mainPeople, peopleChecked, savedLine, sheetLines } from "@/src/viewer/people";
 import { gatherFoundThere, numberRanges, ownersOf, placeLinks, possiblySame, type PlaceBrief } from "@/src/viewer/places";
 import { describeOperation } from "@/src/world/describe";
 import { applyEdits, editHistory, undoBody } from "@/src/world/edits";
@@ -68,6 +68,12 @@ describe("checking a page", () => {
     await applyEdits(db, worldId, [{ kind: "entity.check", entityId: ann }], actor);
     await agrees();
     expect((await editHistory(db, worldId)).entries[0]).toMatchObject({ op: { body: { kind: "entity.check", entityId: ann } }, blocked: null });
+  });
+
+  it("gives \"Not quite\" the saved text of a line, read from the world and not from the page", async () => {
+    expect(await savedLine(db, worldId, ann, "summary")).toBe("A lamplighter.");
+    expect(await savedLine(db, worldId, ann, "fears")).toBeNull();
+    expect(await savedLine(db, worldId, ann, "constructor")).toBeNull();
   });
 
   it("counts a check against the main people: the characters the build wrote a sheet for", async () => {

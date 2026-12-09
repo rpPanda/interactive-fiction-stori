@@ -200,7 +200,14 @@ export async function createEditRun(db: Db, worldId: string, instruction: string
 }
 
 /** Makes the model call for a run and stores each proposed change as a pending or flagged proposal. Writes the run's report last. */
-export async function proposeEdits(db: Db, worldId: string, runId: string, instruction: string, focusEntityId: string | null): Promise<EditRunReport> {
+export async function proposeEdits(
+  db: Db,
+  worldId: string,
+  runId: string,
+  instruction: string,
+  focusEntityId: string | null,
+  line: { label: string; text: string } | null = null,
+): Promise<EditRunReport> {
   const finish = async (report: EditRunReport) => {
     await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
     return report;
@@ -224,6 +231,7 @@ export async function proposeEdits(db: Db, worldId: string, runId: string, instr
       worldName: world.name,
       books: works.map((w) => w.title).join(", "),
       instruction,
+      line,
       focus: focusEntityId ? (refOf.get(focusEntityId) ?? null) : null,
       entities: refs.entities.map(
         (e) => `${refOf.get(e.id)} | ${e.kind} | ${e.name} | ${e.aliases.join(", ") || "-"} | ${e.description || "-"}${e.status === "retired" ? " (retired)" : ""}`,

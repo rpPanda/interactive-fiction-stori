@@ -30,7 +30,7 @@ import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/qualit
 import { looksFor } from "@/src/viewer/look";
 import { loadColumns } from "@/src/viewer/map";
 import { eventCorrection } from "@/src/viewer/story";
-import { notQuiteInstruction } from "@/src/viewer/people";
+import { notQuiteInstruction, savedLine, sheetLines } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -625,9 +625,11 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
     const worldId = id.parse(form.get("worldId"));
     const entityId = id.parse(form.get("entityId"));
     const instruction = notQuiteInstruction(form);
+    const label = sheetLines(String(form.get("kind"))).find(([f]) => f === form.get("field"))?.[1] ?? "";
+    const text = await savedLine(viewerDb(), worldId, entityId, String(form.get("field")));
     const db = viewerDb();
     const runId = await createEditRun(db, worldId, instruction, entityId);
-    after(() => proposeEdits(db, worldId, runId, instruction, entityId));
+    after(() => proposeEdits(db, worldId, runId, instruction, entityId, text ? { label, text } : null));
     return { sent: true };
   } catch (e) {
     if (e instanceof EditingOff || e instanceof OperationRejected) return { error: e.message };

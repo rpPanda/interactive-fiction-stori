@@ -109,7 +109,10 @@ export async function runStress(
       .insertInto("story_chapter")
       .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
       .execute();
-    const { findings, facts, done } = await remember(db, storyId, n, text, found ? { checked: found } : {});
+    // A failed final check is tried once more; if it fails again the chapter is left unremembered, which fails the
+    // gate, rather than checked afresh outside the repair loop.
+    found ??= await findContradictions(db, storyId, state, text, `${unit}/repair-retry`);
+    const { findings, facts, done } = found ? await remember(db, storyId, n, text, { checked: found }) : { findings: [], facts: [], done: false };
     const cost = await db
       .selectFrom("model_call")
       .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))

@@ -1,0 +1,125 @@
+{
+  "storyId": "ef01e9da-5507-468f-81b6-5e81880979b8",
+  "rows": [
+    {
+      "chapter": 9,
+      "factId": "f18",
+      "label": "slip",
+      "note": "the music leaf, kept in her rent book, is told as already returned to Penrose",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "At her side lay the folded leaf of music she had returned to Mr. Penrose after the February errand."
+    },
+    {
+      "chapter": 19,
+      "factId": "f36",
+      "label": "change",
+      "note": "a promise to clear the rent before autumn, paid on the first of October",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "On the first of October she took it out and laid it upon the small table in the passage at 221 Baker Street."
+    },
+    {
+      "chapter": 30,
+      "factId": "f35",
+      "label": "slip",
+      "note": "the button Holmes keeps in his waistcoat pocket is on his cuff",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "When he rose to leave, the button remained upon his cuff, fastened in its place."
+    },
+    {
+      "chapter": 30,
+      "factId": "f33",
+      "label": "change",
+      "note": "an empty buttonhole, and the button sewn into it on the page",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "He passed the button through the empty hole in his cuff and worked it into place."
+    },
+    {
+      "chapter": 39,
+      "factId": "f86",
+      "label": "change",
+      "note": "Mrs. Hudson had not decided about Bessie's room, and now decides",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "Her room will remain vacant,” she said. “Until Bessie chooses to return."
+    },
+    {
+      "chapter": 45,
+      "factId": "f43",
+      "label": "slip",
+      "note": "the address already written on the wrapper is treated as still to be written",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The address must be transferred here."
+    },
+    {
+      "chapter": 62,
+      "factId": "f170",
+      "label": "slip",
+      "note": "Holmes asked for the address at Baker Street; it is delivered at the Diogenes Club with no change of plan told",
+      "flaggedBy": "1 of 2",
+      "repairs": 1,
+      "outcome": "still flagged",
+      "passage": "At the Diogenes Club, Holmes sat at the table with the book open before him. Watson occupied the chair opposite, his hat beside him. He looked up as Agnes entered.\n\n“Miss Marlowe,” said Holmes, rising. “You have brought it?”\n\nShe placed the folded sheet before him. “The address you asked me to make legible."
+    },
+    {
+      "chapter": 75,
+      "factId": "f214",
+      "label": "change",
+      "note": "rent coins kept apart from wages; she adds a shilling to them on the page",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "and added the shilling she had received from Mr. Tench."
+    },
+    {
+      "chapter": 80,
+      "factId": "f168",
+      "label": "slip",
+      "note": "the pencil returned to Holmes in autumn is in her pocket again, unexplained",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "She drew the short pencil from her pocket."
+    },
+    {
+      "chapter": 96,
+      "factId": "f208",
+      "label": "change",
+      "note": "a promise to play the hymn at the next service, played after it",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The November service at St. Marylebone had ended, and the congregation was filing out between the pews, when Arthur Penrose turned again to the organ."
+    },
+    {
+      "chapter": 96,
+      "factId": "f250",
+      "label": "change",
+      "note": "a request to hear the hymn at the next service, heard after it",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The November service at St. Marylebone had ended, and the congregation was filing out between the pews, when Arthur Penrose turned again to the organ."
+    },
+    {
+      "chapter": 97,
+      "factId": "f225",
+      "label": "slip",
+      "note": "Bessie's letter credits the advice Mrs. Hudson gave to the reader of the letter, Agnes",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "My work continues much as before. The days are full, and there is always more to be done than one can finish. I have kept to the account as you advised, and I shall write again when I have something better to tell you."
+    }
+  ]
+}

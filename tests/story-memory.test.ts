@@ -113,6 +113,9 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFinding(found, state, chapter)).toEqual({ kind: "contradiction", ...found });
     expect(acceptFinding({ ...found, quote: "Hurd wrote in blue." }, state, chapter)).toBeNull();
     expect(acceptFinding({ ...found, factId: "f7" }, state, chapter)).toBeNull();
+    // A quote shortened with an ellipsis counts when its pieces are in one paragraph, in order.
+    expect(acceptFinding({ ...found, quote: "Hurd closed ... Tom Pike went by." }, state, chapter)?.quote).toBe(chapter);
+    expect(acceptFinding({ ...found, quote: "Tom Pike ... Hurd closed" }, state, chapter)).toBeNull();
   });
 });
 

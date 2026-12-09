@@ -24,6 +24,7 @@
     "play": "tsx scripts/play.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
     "stress": "tsx scripts/stress.ts",
+    "stress-recheck": "tsx scripts/stress-recheck.ts",
     "bot-run": "tsx scripts/bot-run.ts",
     "profile": "tsx scripts/profile.ts"
   },

@@ -1,11 +1,11 @@
 ---
 name: fog-proof
-description: "Load when choosing, drafting or checking the look of Holmes's London, or any world of fog, gaslight and case-notes, or when asked what \"Fog proof\" is meant to feel like."
+description: "Load when choosing, drafting or checking the look of a Victorian London of fog, gaslight and case-notes, or when asked what \"Fog proof\" is meant to feel like."
 ---
 
 # Fog proof
 
-The look of Holmes's London: a two-colour lithograph, lamp-black ink on fog-green stock. It is the owner's chosen proof for the Sherlock Holmes world (9 December 2026), kept as written.
+The look of a fogbound Victorian London: a two-colour lithograph, lamp-black ink on fog-green stock. It is the owner's chosen proof for the detective-stories world (9 December 2026), kept as written.
 
 ## What it is for
 

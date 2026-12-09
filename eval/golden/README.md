@@ -14,7 +14,7 @@ Case = {
   adversarial,    // true exactly when kind is adversarial
   target?,        // the prompt this case aims at, when it differs from the set's
   source, why,    // where the input comes from; what the case proves
-  input,          // what the target takes (src/eval/targets.ts, TARGET_INPUTS)
+  input,          // what the target takes (eval/runner/targets.ts, TARGET_INPUTS)
   checks: [ { id, path, op, value?, flags?, ci?, why? } ],   // programmatic, run first
   rubric?: { question, passWhen, failWhen }                   // narrow judge, only when the checks pass
 }

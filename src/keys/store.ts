@@ -157,24 +157,29 @@ export async function hasReaderKey(db: Db, readerId: string): Promise<boolean> {
   return !!row && row.key_kid === (await masterKid());
 }
 
-// Tables whose key_owner says whose key paid for a row. Their migration is not on this branch yet.
-const KEY_OWNER_TABLES = ["story", "story_plan_pool", "build_job", "model_call"];
+// Tables whose key_owner says whose key paid for a row, and whose reader_id says which reader caused it.
+const KEY_OWNER_TABLES = ["story", "story_plan_pool", "build_job", "model_call"] as const;
 
 /**
  * Sign-in merge: the anonymous reader's key and the rows it paid for become the account's. The account's own key wins:
- * the anonymous one is then deleted. A key that cannot be read now is left where it is rather than lost.
+ * the anonymous one is then deleted. A key that cannot be read now is deleted too, since it could not be used again.
+ * Both key rows are locked first, in id order, so two sign-ins at once take turns; a second call with the same ids does nothing.
  */
 export async function moveReaderKeys(trx: Db, fromReaderId: string, toReaderId: string): Promise<void> {
   if (fromReaderId === toReaderId) return;
 
-  const from = await trx.selectFrom("reader_key").selectAll().where("reader_id", "=", fromReaderId).forUpdate().executeTakeFirst();
+  const rows = await trx
+    .selectFrom("reader_key")
+    .selectAll()
+    .where("reader_id", "in", [fromReaderId, toReaderId])
+    .orderBy("reader_id")
+    .forUpdate()
+    .execute();
+  const from = rows.find((row) => row.reader_id === fromReaderId);
   if (from) {
-    const target = await trx.selectFrom("reader_key").select("reader_id").where("reader_id", "=", toReaderId).forUpdate().executeTakeFirst();
-    if (target) {
-      await trx.deleteFrom("reader_key").where("reader_id", "=", fromReaderId).execute();
-    } else {
-      const provider = from.provider as KeyProvider;
-      let apiKey: string | null = null;
+    const provider = from.provider as KeyProvider;
+    let apiKey: string | null = null;
+    if (!rows.some((row) => row.reader_id === toReaderId)) {
       try {
         apiKey = await decryptKey(
           { ciphertext: new Uint8Array(from.key_ciphertext), iv: new Uint8Array(from.key_iv), kid: from.key_kid },
@@ -184,33 +189,30 @@ export async function moveReaderKeys(trx: Db, fromReaderId: string, toReaderId: 
         if (!(error instanceof KeyUnreadable)) throw error;
         console.warn("reader key unreadable");
       }
-      if (apiKey !== null) {
-        const sealed = await encryptKey(apiKey, keyAad(toReaderId, provider));
-        await trx
-          .insertInto("reader_key")
-          .values({
-            reader_id: toReaderId,
-            provider,
-            key_ciphertext: Buffer.from(sealed.ciphertext),
-            key_iv: Buffer.from(sealed.iv),
-            key_kid: sealed.kid,
-            key_hint: from.key_hint,
-            preset: from.preset,
-            models: JSON.stringify(from.models),
-            cap_usd: from.cap_usd,
-          })
-          .execute();
-        await trx.deleteFrom("reader_key").where("reader_id", "=", fromReaderId).execute();
-      }
+    }
+    // The row is deleted before the account's is made, so the primary key is never held by two rows of one reader.
+    await trx.deleteFrom("reader_key").where("reader_id", "=", fromReaderId).execute();
+    if (apiKey !== null) {
+      const sealed = await encryptKey(apiKey, keyAad(toReaderId, provider));
+      await trx
+        .insertInto("reader_key")
+        .values({
+          reader_id: toReaderId,
+          provider,
+          key_ciphertext: Buffer.from(sealed.ciphertext),
+          key_iv: Buffer.from(sealed.iv),
+          key_kid: sealed.kid,
+          key_hint: from.key_hint,
+          preset: from.preset,
+          models: JSON.stringify(from.models),
+          cap_usd: from.cap_usd,
+        })
+        .execute();
     }
   }
 
-  // The key_owner columns come from another migration. Drop this guard once both migrations are on one branch.
-  const present = await sql<{ table_name: string }>`
-    select table_name from information_schema.columns
-    where table_schema = current_schema() and column_name = 'key_owner' and table_name in (${sql.join(KEY_OWNER_TABLES)})
-  `.execute(trx);
-  for (const { table_name } of present.rows) {
-    await sql`update ${sql.table(table_name)} set key_owner = ${toReaderId} where key_owner = ${fromReaderId}`.execute(trx);
+  for (const table of KEY_OWNER_TABLES) {
+    await trx.updateTable(table).set({ key_owner: toReaderId }).where("key_owner", "=", fromReaderId).execute();
+    await trx.updateTable(table).set({ reader_id: toReaderId }).where("reader_id", "=", fromReaderId).execute();
   }
 }

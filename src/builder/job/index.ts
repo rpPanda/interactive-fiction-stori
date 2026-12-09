@@ -35,6 +35,9 @@ export interface StartRequest {
   capUsd?: number;
   /** The author's answer, which must be the one the book was brought in with. */
   rights: RightsAnswer;
+  /** The reader who started the build, and the one whose own key pays for it if they have a key (the site's keys otherwise). */
+  readerId?: string | null;
+  keyOwner?: string | null;
 }
 
 /**
@@ -61,6 +64,7 @@ export async function startBuild(db: Db, request: StartRequest): Promise<BuildJo
           status: "queued",
           error: null,
           finished_at: null,
+          ...(request.keyOwner ? { key_owner: request.keyOwner } : {}),
         }))
         .where("id", "=", existing.id)
         .returningAll()
@@ -70,7 +74,7 @@ export async function startBuild(db: Db, request: StartRequest): Promise<BuildJo
     if (existing) return toSummary(existing);
     const row = await trx
       .insertInto("build_job")
-      .values({ id: randomUUID(), work_id: request.workId, status: "queued", cap_usd: capUsd, rights_answer: request.rights })
+      .values({ id: randomUUID(), work_id: request.workId, status: "queued", cap_usd: capUsd, rights_answer: request.rights, key_owner: request.keyOwner ?? null, reader_id: request.readerId ?? null })
       .returningAll()
       .executeTakeFirstOrThrow();
     return toSummary(row);
@@ -123,14 +127,14 @@ export interface CapOffer {
  * offer after the author stopped the build, does nothing. Then call resumeIfIdle or
  * runJob. Null when the offer no longer holds.
  */
-export async function carryOn(db: Db, jobId: string, offer: CapOffer): Promise<BuildJobSummary | null> {
+export async function carryOn(db: Db, jobId: string, offer: CapOffer, keyOwner: string | null = null): Promise<BuildJobSummary | null> {
   const cents = (usd: number) => Math.round(usd * 100) / 100;
   const from = cents(offer.fromCapUsd);
   const to = cents(offer.toCapUsd);
   if (![from, to].every(Number.isFinite) || to < from || to > MAX_CAP_USD) throw new Error("The new limit must be dollars, no less than the old one.");
   const row = await db
     .updateTable("build_job")
-    .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null })
+    .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null, ...(keyOwner ? { key_owner: keyOwner } : {}) })
     .where("id", "=", jobId)
     .where("status", "=", offer.status)
     .where("cap_usd", "=", from.toFixed(2))
@@ -160,12 +164,12 @@ function giveUpsAnotherGo(progress: JobRecord): JobRecord {
 }
 
 /** Queues a failed build for another go. Null when it had not failed. */
-export async function tryAgain(db: Db, jobId: string): Promise<BuildJobSummary | null> {
+export async function tryAgain(db: Db, jobId: string, keyOwner: string | null = null): Promise<BuildJobSummary | null> {
   const job = await db.selectFrom("build_job").select("progress").where("id", "=", jobId).where("status", "=", "failed").executeTakeFirst();
   if (!job) return null;
   const row = await db
     .updateTable("build_job")
-    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null })
+    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null, ...(keyOwner ? { key_owner: keyOwner } : {}) })
     .where("id", "=", jobId)
     .where("status", "=", "failed")
     .returningAll()

@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 import { sql, type UpdateQueryBuilder, type UpdateResult, type Updateable } from "kysely";
 import type { Db } from "@/src/db";
 import type { BuildJob, DB } from "@/src/db/types";
+import { payerFor } from "@/src/keys/run";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
+import { limitFromEnv, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
 import type { JobRecord, StageRecord } from "./types";
@@ -58,7 +60,7 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
     .where("id", "=", jobId)
     .where("status", "in", ["queued", "running"])
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
-    .returning(["id", "work_id", "world_id", "cap_usd", "progress"])
+    .returning(["id", "work_id", "world_id", "cap_usd", "progress", "key_owner", "reader_id"])
     .executeTakeFirst();
 }
 
@@ -96,6 +98,8 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
   try {
     const worldId = claimed.world_id ?? (await createWorld(write, db, claimed.work_id));
     const buildRunId = await buildRun(db, jobId, worldId);
+    // Who pays is read once, here: the job's own cap is the only limit a build on a reader's key has.
+    const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
     const budget = new BuildBudget({
       fallbackRunId: buildRunId,
       check: async () => {
@@ -105,7 +109,12 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
           .where("id", "=", jobId)
           .executeTakeFirstOrThrow();
         // A runner that lost the job is told to stop the way one the author stopped is.
-        return { spentUsd: await spentOnWorld(db, worldId), capUsd: Number(job.cap_usd), stopped: job.status === "stopped" || job.token !== token };
+        const spentUsd = await spentOnWorld(db, worldId);
+        const stopped = job.status === "stopped" || job.token !== token;
+        // On the site's keys a build is also held to what is left of the month.
+        const monthly = payer.readerPaid ? null : limitFromEnv("STORY_MONTHLY_USD");
+        const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month"))));
+        return { spentUsd, capUsd, stopped };
       },
     });
     const keep = async (key: string, value: unknown) => {
@@ -117,7 +126,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
     const record = (name: StageName) => (progress[name] ??= fresh());
     const usable = (name: StageName) => record(name).state === "done" || record(name).state === "partial";
 
-    const halted = await withBudget(budget, async () => {
+    const halted = await payer.run(() => withBudget(budget, async () => {
       for (;;) {
         let ran = false;
         for (const def of defs) {
@@ -158,7 +167,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
         }
         if (!ran) return null;
       }
-    });
+    }));
 
     await settle(owned, progress, halted, defs, await budget.source.check());
   } catch (e) {

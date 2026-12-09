@@ -3,6 +3,7 @@
 // The world page's link to the story engine: ask for a title planned for this reader alone, and see how it is going.
 import { after } from "next/server";
 import { z } from "zod";
+import { whoNow } from "@/src/keys/reader";
 import { plateFor, type Plate } from "@/src/plates";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { askedTitle } from "@/src/story/ask";
@@ -24,7 +25,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
   const db = storyDb();
   const worldId = z.uuid().safeParse(worldSlugOrId).success ? worldSlugOrId : (await worldBySlug(db, worldSlugOrId))?.id;
   if (!worldId) return { error: "This world is not ready for a story yet." };
-  const asked = await ask(worldId, askKey);
+  const asked = await ask(worldId, askKey, await whoNow(db));
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: "This world is not ready for a story yet." };
   after(() => plan(askKey));
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };

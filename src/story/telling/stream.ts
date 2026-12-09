@@ -3,9 +3,10 @@ import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
 import { admitCall, isRejected, recordCall, tokenBound } from "@/src/llm/meter";
-import type { ModelChoice } from "@/src/llm/providers";
+import { siteFallback, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
+import { STORY_STAGES } from "@/src/llm/spend";
 import type { PromptText } from "./prompt";
 
 /** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
@@ -25,11 +26,12 @@ export interface StreamedCall {
 
 /**
  * One streamed prose call, recorded in model_call with its latency. Checked for truncation and empty output:
- * one retry, then the failure is returned (PLAN.md, "Rules for model calls").
+ * one retry, then the failure is returned (PLAN.md, "Rules for model calls"). On the site's key a story stage gets one
+ * more attempt on the fallback provider when one is set, as callStructured does; a reader's own key has none.
  */
 export async function streamProse(
   db: Db,
-  choice: ModelChoice,
+  primary: ModelChoice,
   prompt: PromptText,
   meta: {
     stage: string;
@@ -65,7 +67,10 @@ export async function streamProse(
   const firstStarted = performance.now();
   const budget = currentBudget();
   const inputTokens = budget ? tokenBound(prompt.system, prompt.prompt) : 0;
-  for (const attempt of meta.noRetry ? [1] : [1, 2]) {
+  const fallback = !meta.noRetry && primary.keyOwner == null && STORY_STAGES.includes(meta.stage) ? siteFallback("strong") : null;
+  const attempts = meta.noRetry ? [primary] : [primary, primary, ...(fallback ? [fallback] : [])];
+  for (const [index, choice] of attempts.entries()) {
+    const attempt = index + 1;
     // Under a budget every attempt is paid for, so each is admitted against the cap first, as callStructured does.
     const admission = await admitCall(budget, choice.model, inputTokens, meta.maxOutputTokens);
     try {
@@ -136,7 +141,7 @@ export async function streamProse(
         usage,
         latencyMs,
         attempt: meta.attempt ?? attempt,
-        fallbackUsed: false,
+        fallbackUsed: choice !== primary,
         error,
         chargeUsd,
       });

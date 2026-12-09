@@ -1,21 +1,34 @@
 // One agent run: a multi-step tool loop on the ai SDK's ToolLoopAgent, its model chosen by role, every step metered and
 // recorded, and a structured final answer. Code owns the truth: the agent proposes, the caller checks what comes back.
 // There is no chat history across runs: a run starts from the prompt it is given and returns its result.
-import { hasToolCall, isStepCount, NoObjectGeneratedError, Output, RetryError, ToolLoopAgent, type Instructions, type StopCondition, type ToolSet } from "ai";
+import {
+  isStepCount,
+  NoObjectGeneratedError,
+  NoOutputGeneratedError,
+  Output,
+  RetryError,
+  tool,
+  ToolLoopAgent,
+  type Instructions,
+  type ModelMessage,
+  type StopCondition,
+  type ToolSet,
+} from "ai";
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { BUILD_MAX_OUTPUT_TOKENS, BuildHalt, currentBudget } from "@/src/llm/budget";
+import { BUILD_MAX_OUTPUT_TOKENS, BuildHalt, currentBudget, RunBudget, withBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
 import type { Role } from "@/src/llm/catalog";
 import { roleChoice, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { agentModel, type StepLog } from "@/src/llm/steps";
-import { LOAD_SKILL, loadedLabels, loadSkillTool, skillInstructions, type LoadedSkills, type SkillSource } from "./skills";
+import { asData } from "@/src/story/untrusted";
+import { breakpointAfterSkills, LOAD_SKILL, loadSkillTool, skillInstructions, type LoadedSkills, type SkillSource } from "./skills";
 import { DEFAULT_TRIM, trimUsedResults, type TrimOptions } from "./trim";
 
-/** A tool of this name ends the run when it is called (a caller's tool that validates and hands in a result). */
+/** The tool that hands in the answer when the agent has a checker: made with submitTool, which is how the run knows it was accepted. */
 export const SUBMIT = "submit";
 /** Small and mid models choose worse among more tools than this (MAI): at most this many are offered at one step. */
 export const MAX_VISIBLE_TOOLS = 8;
@@ -32,7 +45,11 @@ export interface AgentRun<O> {
   /** The task: the first message the agent reads. */
   prompt: string;
   instructions: string;
-  /** Read tools, and optionally a `submit` tool. Writes go through code validators, never a tool. */
+  /**
+   * Read tools, and optionally `submit` (made with submitTool). A tool answers what the model can fix, such as an
+   * unknown id, as a result it can read; a tool that throws has failed for real (the database is down) and ends the run
+   * as failed. Writes go through code validators, never a tool.
+   */
   tools?: ToolSet;
   /**
    * What each tool may read, by tool name, validated by the tool's contextSchema: the world, the version, the point in
@@ -40,7 +57,7 @@ export interface AgentRun<O> {
    */
   toolsContext?: Record<string, unknown>;
   skills?: SkillSource;
-  /** The shape of the final answer: native structured output, then this schema at the boundary. */
+  /** The shape of the answer: native structured output, then this schema at the boundary; or what `submit` hands in. */
   output: z.ZodType<O>;
   maxSteps: number;
   /** The model_call stage of every step, agent-<name>. */
@@ -48,15 +65,19 @@ export interface AgentRun<O> {
   unit?: string;
   runId?: string;
   signal?: AbortSignal;
-  /** Answer a step from a stored successful call of this stage with the same request instead of sending it. */
+  /**
+   * Answer a step from a stored whole call with the same request instead of sending it, for a run that resumes: the same
+   * stage, unit and run, paid by the same key, for the same reader, on the same model and prompt version.
+   */
   reuse?: boolean;
   /** Which tools to offer at a step (the others are hidden); skills and `submit` are always offered. */
   activeTools?: (step: number) => string[];
-  /** Stop with out_of_budget once the run's own steps have cost this much. */
+  /** The run's own cap: each paid attempt, retries and sub-agents' calls included, is reserved against it first. */
   maxCostUsd?: number;
   /** The most one step may write. */
   maxOutputTokens?: number;
   stepTimeoutMs?: number;
+  /** From the run's start; a repair gets what is left of it. */
   totalTimeoutMs?: number;
   /** How used tool results are cut down; see trim.ts. */
   trim?: Partial<TrimOptions>;
@@ -82,8 +103,48 @@ export type AgentResult<O> = ({ ok: true; output: O } | { ok: false; error: stri
 /** A sub-agent as a function: what `asTool` calls with the parent's input and abort signal. */
 export type SubAgent<I, O> = (input: I, signal?: AbortSignal) => Promise<AgentResult<O>>;
 
-const halted = (e: unknown) => e instanceof BuildHalt || (RetryError.isInstance(e) && e.lastError instanceof BuildHalt);
+const SUBMIT_TOOLS = new WeakSet<object>();
+
+/**
+ * The `submit` tool: the agent hands in its answer and `check` answers with problems, which go back to the agent to fix
+ * while the loop goes on. The run ends as submitted only when this tool accepted the answer, so a rejected or failed
+ * submit never counts.
+ */
+export function submitTool<O>({ description, schema, check }: { description: string; schema: z.ZodType<O>; check?: (output: O) => string[] | Promise<string[]> }) {
+  const submit = tool({
+    description,
+    inputSchema: schema,
+    execute: async (output: O) => {
+      const problems = (await check?.(output)) ?? [];
+      return problems.length ? { accepted: false as const, problems: problems.map(asData) } : { accepted: true as const, output };
+    },
+  });
+  SUBMIT_TOOLS.add(submit);
+  return submit;
+}
+
+const accepted = z.object({ accepted: z.literal(true), output: z.unknown() });
+type StepLike = { toolResults: readonly { toolName: string; output: unknown }[] };
+const acceptedIn = (step: StepLike | undefined) => {
+  for (const r of step?.toolResults ?? []) {
+    const hit = r.toolName === SUBMIT ? accepted.safeParse(r.output) : null;
+    if (hit?.success) return hit.data;
+  }
+  return undefined;
+};
+
+const asHalt = (e: unknown): BuildHalt | undefined => {
+  for (let x: unknown = e, depth = 0; x && depth < 4; depth++) {
+    if (x instanceof BuildHalt) return x;
+    x = RetryError.isInstance(x) ? x.lastError : x instanceof Error ? x.cause : undefined;
+  }
+  return undefined;
+};
 const timedOut = (e: unknown) => e instanceof Error && e.name === "TimeoutError";
+const message = (e: unknown) => redactSecrets(e instanceof Error ? e.message : String(e), currentKeyScope()?.apiKey);
+
+/** A name the structured-output API accepts (OpenAI: letters, digits, underscore and dash, 64 at most), made from the run's id. */
+export const schemaNameFor = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
 
 /** The instructions, with an Anthropic prompt-cache breakpoint after them: every step resends them and the tool list. */
 function instructionsFor(choice: ModelChoice, text: string): Instructions {
@@ -91,10 +152,18 @@ function instructionsFor(choice: ModelChoice, text: string): Instructions {
   return { role: "system", content: text, providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } };
 }
 
+/** Why a final answer cannot be taken as it stands, from how the model finished, or null for a normal stop. */
+function finishProblem(reason: string): string | null {
+  if (reason === "stop") return null;
+  if (reason === "length") return "truncated: finish reason length";
+  if (reason === "content-filter") return "refused: the model declined to answer";
+  return `unfinished: finish reason ${reason}`;
+}
+
 /** Why a final answer that did not parse cannot be repaired by asking again, or null when it can. */
 function unrepairable(e: NoObjectGeneratedError): string | null {
-  if (e.finishReason === "length") return "truncated: finish reason length";
-  if (e.finishReason === "content-filter") return "refused: the model declined to answer";
+  const finish = e.finishReason ? finishProblem(e.finishReason) : null;
+  if (finish) return finish;
   if (!e.text?.trim()) return "empty output";
   return null;
 }
@@ -102,24 +171,40 @@ function unrepairable(e: NoObjectGeneratedError): string | null {
 export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   const choice = run.choice ?? roleChoice(run.role, run.effort);
   const budget = currentBudget();
-  const maxOutputTokens = run.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
+  const maxOutputTokens = run.maxOutputTokens ?? (budget || run.maxCostUsd !== undefined ? BUILD_MAX_OUTPUT_TOKENS : undefined);
   const log: StepLog = { calls: [], replayed: 0 };
-  const loaded: LoadedSkills = new Map();
+  const loaded: LoadedSkills = new Set();
   const promptId = `agent.${run.stage}`;
   const trim: TrimOptions = { ...DEFAULT_TRIM, ...run.trim, keep: [LOAD_SKILL, ...(run.trim?.keep ?? [])] };
   const spent = () => log.calls.reduce((n, c) => n + (c.costUsd ?? 0), 0);
+  const started = performance.now();
+  const runBudget = run.maxCostUsd === undefined ? undefined : new RunBudget(run.maxCostUsd, budget);
+  const inRun = <T>(work: () => Promise<T>) => (runBudget ? withBudget(runBudget, work) : work());
 
   if (run.tools && Object.hasOwn(run.tools, LOAD_SKILL)) throw new Error(`${LOAD_SKILL} is a tool every agent with skills has`);
+  const submit = run.tools && Object.hasOwn(run.tools, SUBMIT) ? run.tools[SUBMIT] : undefined;
+  if (submit && !SUBMIT_TOOLS.has(submit)) throw new Error("a submit tool is made with submitTool, so the run knows when it accepted the answer");
   const skillTools: ToolSet = run.skills ? { [LOAD_SKILL]: loadSkillTool(run.skills, loaded) } : {};
   const tools: ToolSet = { ...run.tools, ...skillTools };
-  const always = [...Object.keys(skillTools), ...(run.tools && Object.hasOwn(run.tools, SUBMIT) ? [SUBMIT] : [])];
+  const always = [...Object.keys(skillTools), ...(submit ? [SUBMIT] : [])];
   const visible = (step: number) => (run.activeTools ? [...new Set([...run.activeTools(step), ...always])] : Object.keys(tools));
   if (!run.activeTools && Object.keys(tools).length > MAX_VISIBLE_TOOLS) {
     throw new Error(`${Object.keys(tools).length} tools is more than the ${MAX_VISIBLE_TOOLS} an agent sees at one step: phase them with activeTools`);
   }
 
   let repairing = false;
-  const overBudget: StopCondition<ToolSet> = () => run.maxCostUsd !== undefined && spent() >= run.maxCostUsd;
+  const state: { fatal?: { error: unknown } } = {};
+  /** The messages the last step was sent: what a repair has to go on. */
+  let seen: ModelMessage[] = [];
+  const stopped: StopCondition<ToolSet> = ({ steps }) =>
+    state.fatal !== undefined || acceptedIn(steps.at(-1)) !== undefined || (run.maxCostUsd !== undefined && spent() >= run.maxCostUsd);
+  const validFinal = (text: string) => {
+    try {
+      return run.output.safeParse(JSON.parse(text)).success;
+    } catch {
+      return false;
+    }
+  };
   const agent = new ToolLoopAgent({
     model: agentModel(
       {
@@ -131,7 +216,8 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
         promptId,
         promptVersion: run.version ?? 1,
         maxOutputTokens,
-        settings: () => (loaded.size ? { skills: loadedLabels(loaded) } : {}),
+        settings: () => (loaded.size ? { skills: [...loaded] } : {}),
+        validFinal: submit ? undefined : validFinal,
         log,
       },
       run.reuse ?? false,
@@ -139,14 +225,21 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     instructions: instructionsFor(choice, [run.instructions, run.skills ? skillInstructions(run.skills) : ""].filter(Boolean).join("\n\n")),
     tools,
     toolsContext: run.toolsContext as never,
-    output: Output.object({ schema: run.output, name: promptId }),
-    stopWhen: [isStepCount(run.maxSteps), hasToolCall(SUBMIT), overBudget],
+    // With a submit tool the answer comes through it, checked; without one it is the model's own final answer.
+    ...(submit ? {} : { output: Output.object({ schema: run.output, name: schemaNameFor(promptId) }) }),
+    stopWhen: [isStepCount(run.maxSteps), stopped],
     prepareStep: ({ stepNumber, messages }) => {
       // A repair is one more answer, with no tools: the agent has already done its work.
       const active = repairing ? [] : visible(stepNumber);
       if (active.length > MAX_VISIBLE_TOOLS) throw new Error(`step ${stepNumber} offers ${active.length} tools; at most ${MAX_VISIBLE_TOOLS}`);
-      const trimmed = trimUsedResults(messages, trim);
-      return { activeTools: active, ...(trimmed ? { messages: trimmed } : {}) };
+      let next = trimUsedResults(messages, trim) ?? messages;
+      if (choice.transport === "anthropic") next = breakpointAfterSkills(next);
+      seen = next;
+      return { activeTools: active, ...(next !== messages ? { messages: next } : {}) };
+    },
+    // Any tool that throws has failed for real: the run ends, whatever the model would have made of the error.
+    onToolExecutionEnd: ({ toolOutput }) => {
+      if (toolOutput.type === "tool-error") state.fatal ??= { error: toolOutput.error };
     },
     ...capped(choice, maxOutputTokens),
     maxRetries: 1,
@@ -160,8 +253,9 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     if (last) await run.db.updateTable("model_call").set({ settings: sql`settings || ${JSON.stringify({ outcome })}::jsonb` }).where("id", "=", last.id).execute();
     return { ...answer, outcome, steps, costUsd: spent(), callIds: log.calls.map((c) => c.id), replayed: log.replayed };
   };
-  const generate = (input: { prompt: string } | { messages: { role: "user" | "assistant"; content: string }[] }) =>
-    agent.generate({ ...input, abortSignal: run.signal, timeout: { stepMs: run.stepTimeoutMs ?? STEP_TIMEOUT_MS, totalMs: run.totalTimeoutMs } });
+  const remainingMs = () => (run.totalTimeoutMs === undefined ? undefined : run.totalTimeoutMs - (performance.now() - started));
+  const generate = (input: { prompt: string } | { messages: ModelMessage[] }) =>
+    inRun(() => agent.generate({ ...input, abortSignal: run.signal, timeout: { stepMs: run.stepTimeoutMs ?? STEP_TIMEOUT_MS, totalMs: remainingMs() } }));
   const taken = () => log.calls.length + log.replayed;
 
   try {
@@ -172,35 +266,55 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
       if (!NoObjectGeneratedError.isInstance(e)) throw e;
       const why = unrepairable(e);
       if (why) return await finish("failed", taken(), { ok: false, error: why });
-      // At most one repair: the answer back to the agent with what was wrong, and no tools.
+      // At most one repair, inside what the run has left: its steps, its spend, its time.
+      if (taken() >= run.maxSteps) return await finish("failed", taken(), { ok: false, error: "the answer did not fit the required format, and no step is left to correct it" });
+      if (run.maxCostUsd !== undefined && spent() >= run.maxCostUsd) return await finish("out_of_budget", taken(), { ok: false, error: `the run's budget of $${run.maxCostUsd} is spent` });
+      if ((remainingMs() ?? 1) <= 0) return await finish("timed_out", taken(), { ok: false, error: "the run's time is spent" });
       repairing = true;
+      // What the agent found stays, as summaries with their source ids; the answer and what was wrong with it go last.
+      const draft: ModelMessage[] = [...seen, { role: "assistant", content: e.text! }];
       const problem = e.cause instanceof Error ? e.cause.message : e.message;
       result = await generate({
         messages: [
-          { role: "user", content: run.prompt },
-          { role: "assistant", content: e.text! },
+          ...(trimUsedResults(draft, { ...trim, afterChars: 0 }) ?? draft),
           { role: "user", content: `That answer did not fit the required format (${problem}). Answer again with the corrected answer only.` },
         ],
       });
     }
     const steps = result.steps.length;
-    const submit = result.steps.at(-1)?.toolCalls.find((c) => c.toolName === SUBMIT && !c.invalid);
-    if (submit) {
-      const parsed = run.output.safeParse(submit.input);
-      return await finish(parsed.success ? "submitted" : "failed", steps, parsed.success ? { ok: true, output: parsed.data } : { ok: false, error: `submit did not match the answer format: ${parsed.error.message}` });
+    if (state.fatal) {
+      const halt = asHalt(state.fatal.error);
+      if (halt && halt !== runBudget?.halt) throw halt;
+      if (halt) return await finish("out_of_budget", steps, { ok: false, error: `the run's budget of $${run.maxCostUsd} is spent` });
+      return await finish("failed", steps, { ok: false, error: `a tool failed: ${message(state.fatal.error)}` });
+    }
+    const handed = acceptedIn(result.steps.at(-1));
+    if (handed) {
+      const parsed = run.output.safeParse(handed.output);
+      return await finish(parsed.success ? "submitted" : "failed", steps, parsed.success ? { ok: true, output: parsed.data } : { ok: false, error: `the accepted answer did not match the answer format: ${parsed.error.message}` });
     }
     if (result.stoppedBy === "stop-condition") {
       const out = run.maxCostUsd !== undefined && spent() >= run.maxCostUsd;
       return await finish(out ? "out_of_budget" : "capped", steps, { ok: false, error: out ? `the run's budget of $${run.maxCostUsd} is spent` : `no answer within ${run.maxSteps} steps` });
     }
-    return await finish("submitted", steps, { ok: true, output: result.output as O });
+    // The model stopped on its own. How it finished comes before what it wrote: cut-off and refused answers can still parse.
+    const finishing = finishProblem(result.finishReason);
+    if (finishing) return await finish("failed", steps, { ok: false, error: finishing });
+    if (submit) return await finish("failed", steps, { ok: false, error: "the agent finished without an accepted submit" });
+    try {
+      return await finish("submitted", steps, { ok: true, output: result.output as O });
+    } catch (e) {
+      if (!NoOutputGeneratedError.isInstance(e)) throw e;
+      return await finish("failed", steps, { ok: false, error: "empty output" });
+    }
   } catch (e) {
-    if (halted(e)) {
+    const halt = asHalt(e);
+    if (halt && halt === runBudget?.halt) return finish("out_of_budget", taken(), { ok: false, error: `the run's budget of $${run.maxCostUsd} is spent` });
+    if (halt) {
       await finish("out_of_budget", taken(), { ok: false, error: "the build's cap" });
-      throw e;
+      throw halt;
     }
     if (run.signal?.aborted) return finish("aborted", taken(), { ok: false, error: "aborted" });
-    const error = redactSecrets(e instanceof Error ? e.message : String(e), currentKeyScope()?.apiKey);
-    return finish(timedOut(e) ? "timed_out" : "failed", taken(), { ok: false, error });
+    return finish(timedOut(e) ? "timed_out" : "failed", taken(), { ok: false, error: message(e) });
   }
 }

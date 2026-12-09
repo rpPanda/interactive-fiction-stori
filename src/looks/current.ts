@@ -6,9 +6,11 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
 import { builderWorldFor } from "./world";
 
-/** A request waits no longer than this for a connection or an answer; the page then wears the published look. */
+/** A request waits no longer than this for the whole read; the page then wears the published look. */
 const LIMIT_MS = 2000;
-export const READ_LIMITS = { max: 2, connectionTimeoutMillis: LIMIT_MS, statement_timeout: LIMIT_MS };
+// The pool limits free what a stalled read holds on the server; the race above them is what bounds the wait when a
+// connection stops answering altogether.
+export const READ_LIMITS = { max: 2, connectionTimeoutMillis: LIMIT_MS, statement_timeout: LIMIT_MS, keepAlive: true };
 
 // Its own small pool, so a database that stalls cannot hold the connections the rest of the app uses.
 const globalForDb = globalThis as unknown as { lookDb?: Db };
@@ -24,10 +26,11 @@ export async function loggedLook(db: Db, world: WorldId): Promise<Look | null> {
 }
 
 /** The logged look, or the published one when none applies or the database cannot answer in time. */
-export async function currentLook(world: WorldId, db: Db = lookDb()): Promise<Look> {
-  try {
-    return (await loggedLook(db, world)) ?? PUBLISHED[world];
-  } catch {
-    return PUBLISHED[world];
-  }
+export async function currentLook(world: WorldId, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<Look> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = loggedLook(db, world).catch(() => null);
+  const limit = new Promise<null>((resolve) => (timer = setTimeout(resolve, limitMs, null)));
+  const look = await Promise.race([read, limit]);
+  clearTimeout(timer);
+  return look ?? PUBLISHED[world];
 }

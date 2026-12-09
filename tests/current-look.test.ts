@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createServer, type Socket } from "node:net";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import SOURCES from "@/lib/look-drafts/sources.json";
@@ -66,6 +67,23 @@ describe("the look a world wears", () => {
       });
     } finally {
       await limited.destroy();
+    }
+  });
+
+  it("falls back when a connection is made but never answers", async () => {
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => sockets.push(socket));
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const { port } = silent.address() as { port: number };
+    const stuck = createDb(`postgres://eoo:eoo@127.0.0.1:${port}/eoo`, { ...READ_LIMITS, connectionTimeoutMillis: 60_000 });
+    try {
+      const started = Date.now();
+      expect(await currentLook("austen", stuck, 300)).toEqual(PUBLISHED.austen);
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      sockets.forEach((socket) => socket.destroy());
+      await stuck.destroy().catch(() => {});
+      silent.close();
     }
   });
 });

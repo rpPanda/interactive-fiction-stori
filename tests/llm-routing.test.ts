@@ -118,6 +118,42 @@ describe("with no reader key in scope", () => {
   });
 });
 
+describe("the fallback provider", () => {
+  const down = (url: string) =>
+    url.startsWith("https://api.openai.com")
+      ? new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 503, headers: { "content-type": "application/json" } })
+      : new Response(JSON.stringify(chatCompletion), { status: 200, headers: { "content-type": "application/json" } });
+
+  it("a story call on the site's key that names its model falls back after two failed attempts, other stages do not", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-site-000000000");
+    const seen = stubNetwork(down);
+    const story = await callStructured({ db, stage: "story-choices", tier: "small", choice: roleChoice("small", "low"), maxOutputTokens: 300 }, prompt, { n: 8 });
+    expect(story.ok).toBe(true);
+    expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com", "api.anthropic.com"]);
+    expect(await lastRow()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", fallback_used: true, attempt: 3, key_owner: null });
+
+    seen.length = 0;
+    const other = await callStructured({ db, stage: "t", tier: "small", choice: roleChoice("small", "low"), maxOutputTokens: 300 }, prompt, { n: 9 });
+    expect(other.ok).toBe(false);
+    expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com"]);
+  });
+
+  it("a story call on a reader's key has none, and a plan call that makes one attempt still makes one", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-site-000000000");
+    const seen = stubNetwork(down);
+    const reader = await withKeyScope(scope("openai"), () =>
+      callStructured({ db, stage: "story-choices", tier: "small", choice: roleChoice("small", "low"), maxOutputTokens: 300 }, prompt, { n: 10 }),
+    );
+    expect(reader.ok).toBe(false);
+    expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com"]);
+
+    seen.length = 0;
+    const once = await callStructured({ db, stage: "story-plan", tier: "strong", choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: 300 }, prompt, { n: 11 });
+    expect(once.ok).toBe(false);
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe("with a reader key in scope", () => {
   it("OpenAI: the site's transport and URL on the reader's key, recorded against the reader", async () => {
     const seen = stubNetwork();

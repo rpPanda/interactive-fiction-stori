@@ -1,12 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
-import { APICallError, generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
+import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, reserveFor } from "./budget";
-import { costOf } from "./prices";
-import { modelsFor, type ModelChoice, type Tier } from "./providers";
+import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
+import { admitCall, isRejected, recordCall, tokenBound } from "./meter";
+import { modelsFor, siteFallback, type ModelChoice, type Tier } from "./providers";
 import { redactSecrets } from "./redact";
-import { currentKeyScope, currentReaderId } from "./scope";
+import { currentKeyScope } from "./scope";
+import { STORY_STAGES } from "./spend";
+
+export { recordCall, tokenBound, type CallRecord } from "./meter";
 
 type ProviderOptions = Parameters<typeof generateText>[0]["providerOptions"];
 
@@ -27,7 +29,10 @@ export interface CallContext {
   tier: Tier;
   runId?: string;
   unit?: string;
-  /** A named model instead of the tier's configured ones, with no fallback: for a model chosen on evidence, such as the story planner. */
+  /**
+   * A named model instead of the tier's configured ones, for a model chosen on evidence, such as the story planner. It has
+   * no fallback, except on a story stage paid by the site's keys, which gets the tier's fallback provider when one is set.
+   */
   choice?: ModelChoice;
   /** One attempt only, for a caller that keeps its own retry budget across several calls. */
   noRetry?: boolean;
@@ -43,75 +48,6 @@ export interface CallContext {
 export type CallResult<O> =
   | { ok: true; output: O; callId: string; costUsd: number | null; attemptIds: string[] }
   | { ok: false; error: string; callId: string; attemptIds: string[] };
-
-export interface CallRecord {
-  runId?: string;
-  stage: string;
-  unit?: string;
-  promptId: string;
-  promptVersion: number;
-  choice: ModelChoice;
-  request: { system: string; prompt: string; schemaName?: string };
-  rawOutput: string | null;
-  parsed: unknown;
-  finishReason: string | null;
-  usage: LanguageModelUsage | undefined;
-  latencyMs: number;
-  attempt: number;
-  fallbackUsed: boolean;
-  error: string | null;
-  /** The cost to record when the call reported none, for an attempt that may still have been billed. */
-  chargeUsd?: number;
-}
-
-/** Writes one model_call row. Every call is recorded, including failures. */
-export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; costUsd: number | null }> {
-  const id = randomUUID();
-  const costUsd = (r.usage ? costOf(r.choice.model, r.usage) : null) ?? r.chargeUsd ?? null;
-  const settings = { reasoningEffort: r.choice.reasoningEffort };
-  const requestSha256 = createHash("sha256")
-    .update(JSON.stringify({ model: r.choice.model, settings, ...r.request }))
-    .digest("hex");
-  await db
-    .insertInto("model_call")
-    .values({
-      id,
-      run_id: r.runId ?? null,
-      stage: r.stage,
-      unit: r.unit ?? null,
-      prompt_id: r.promptId,
-      prompt_version: r.promptVersion,
-      provider: r.choice.provider,
-      model: r.choice.model,
-      settings: JSON.stringify(settings),
-      request_sha256: requestSha256,
-      request: JSON.stringify(r.request),
-      raw_output: r.rawOutput,
-      parsed: r.parsed === undefined ? null : JSON.stringify(r.parsed),
-      finish_reason: r.finishReason,
-      input_tokens: r.usage?.inputTokens ?? null,
-      cached_input_tokens: r.usage?.inputTokenDetails.cacheReadTokens ?? null,
-      cache_write_tokens: r.usage?.inputTokenDetails.cacheWriteTokens ?? null,
-      output_tokens: r.usage?.outputTokens ?? null,
-      reasoning_tokens: r.usage?.outputTokenDetails.reasoningTokens ?? null,
-      cost_usd: costUsd === null ? null : costUsd.toFixed(6),
-      latency_ms: r.latencyMs,
-      attempt: r.attempt,
-      fallback_used: r.fallbackUsed,
-      error: r.error === null ? null : redactSecrets(r.error, currentKeyScope()?.apiKey),
-      key_owner: r.choice.keyOwner ?? null,
-      reader_id: currentReaderId(),
-      site: process.env.SPEND_SITE || null,
-    })
-    .execute();
-  return { id, costUsd };
-}
-
-/**
- * An upper bound on a request's input tokens: its UTF-8 bytes, since no token is shorter than a byte, plus a margin
- * for message framing. English runs about four bytes a token, so this overstates on purpose.
- */
-export const tokenBound = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p, "utf8"), 0) + 200;
 
 /**
  * Every call has its output cap sent the way its transport takes it. OpenAI's reasoning models take max_completion_tokens
@@ -148,7 +84,9 @@ export async function callStructured<I, O>(
   prompt: PromptModule<I, O>,
   input: I,
 ): Promise<CallResult<O>> {
-  const { primary, fallback } = ctx.choice ? { primary: ctx.choice, fallback: null } : modelsFor(ctx.tier);
+  const { primary, fallback } = ctx.choice
+    ? { primary: ctx.choice, fallback: ctx.choice.keyOwner == null && STORY_STAGES.includes(ctx.stage) ? siteFallback(ctx.tier) : null }
+    : modelsFor(ctx.tier);
   const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = ctx.noRetry
     ? [{ choice: primary, fallbackUsed: false }]
     : [
@@ -172,9 +110,7 @@ export async function callStructured<I, O>(
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     if (ctx.signal?.aborted) break;
     // Every attempt is paid for, so each is admitted against the build's cap when there is one.
-    const reserve = budget ? reserveFor(choice.model, inputTokens, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS) : null;
-    if (budget && reserve === null) throw new Error(`No price is known for ${choice.model}, so what it costs cannot be kept to the cap.`);
-    const release = budget ? await budget.admit(reserve!) : null;
+    const admission = await admitCall(budget, choice.model, inputTokens, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS);
     try {
       let rejected = false;
       const started = performance.now();
@@ -210,13 +146,12 @@ export async function callStructured<I, O>(
           error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
         } else {
           error = e instanceof Error ? e.message : String(e);
-          // A request the provider answered with an error was not billed; one that was cut off may have been.
-          rejected = APICallError.isInstance(e) && e.statusCode !== undefined;
+          rejected = isRejected(e);
         }
       }
       if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
       // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
-      const chargeUsd = !rejected && reserve !== null && (usage === undefined || costOf(choice.model, usage) === null) ? reserve : undefined;
+      const chargeUsd = admission.chargeUsd(choice.model, usage, rejected);
 
       const { id, costUsd } = await recordCall(ctx.db, {
         runId,
@@ -241,7 +176,7 @@ export async function callStructured<I, O>(
       lastError = error;
       lastCallId = id;
     } finally {
-      release?.();
+      admission.release();
     }
   }
   return { ok: false, error: lastError, callId: lastCallId, attemptIds };

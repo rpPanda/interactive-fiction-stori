@@ -128,11 +128,17 @@ export function embeddingModel() {
   };
 }
 
+/** The site's fallback model for a tier, when one is configured. A reader's key has none: it pays for its own provider only. */
+export function siteFallback(tier: Tier): ModelChoice | null {
+  if (currentKeyScope()) return null;
+  const fallback = readProvider("LLM_FALLBACK");
+  return fallback ? toChoice(fallback, tier) : null;
+}
+
 /** The primary model for a tier, then the fallback if one is configured. A reader's key in scope replaces both. */
 export function modelsFor(tier: Tier): { primary: ModelChoice; fallback: ModelChoice | null } {
   if (currentKeyScope()) return { primary: roleChoice(tier === "strong" ? "strong" : "small", reasoningFor("LLM_PRIMARY", tier)), fallback: null };
   const primary = readProvider("LLM_PRIMARY");
   if (!primary) throw new Error("No model provider configured: set OPENAI_API_KEY or LLM_PRIMARY_API_KEY");
-  const fallback = readProvider("LLM_FALLBACK");
-  return { primary: toChoice(primary, tier), fallback: fallback ? toChoice(fallback, tier) : null };
+  return { primary: toChoice(primary, tier), fallback: siteFallback(tier) };
 }

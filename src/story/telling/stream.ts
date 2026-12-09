@@ -1,8 +1,8 @@
-import { APICallError, streamText, type LanguageModelUsage } from "ai";
+import { streamText, type LanguageModelUsage } from "ai";
 import type { Db } from "@/src/db";
-import { currentBudget, reserveFor } from "@/src/llm/budget";
-import { capped, recordCall, tokenBound } from "@/src/llm/call";
-import { costOf } from "@/src/llm/prices";
+import { currentBudget } from "@/src/llm/budget";
+import { capped } from "@/src/llm/call";
+import { admitCall, isRejected, recordCall, tokenBound } from "@/src/llm/meter";
 import type { ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
@@ -67,9 +67,7 @@ export async function streamProse(
   const inputTokens = budget ? tokenBound(prompt.system, prompt.prompt) : 0;
   for (const attempt of meta.noRetry ? [1] : [1, 2]) {
     // Under a budget every attempt is paid for, so each is admitted against the cap first, as callStructured does.
-    const reserve = budget ? reserveFor(choice.model, inputTokens, meta.maxOutputTokens) : null;
-    if (budget && reserve === null) throw new Error(`No price is known for ${choice.model}, so what it costs cannot be kept to the cap.`);
-    const release = budget ? await budget.admit(reserve!) : null;
+    const admission = await admitCall(budget, choice.model, inputTokens, meta.maxOutputTokens);
     try {
       const started = performance.now();
       let firstTextMs: number | null = null;
@@ -111,7 +109,7 @@ export async function streamProse(
         });
         if (streamError !== undefined) {
           error = streamError instanceof Error ? streamError.message : String(streamError);
-          rejected = APICallError.isInstance(streamError) && streamError.statusCode !== undefined;
+          rejected = isRejected(streamError);
         }
         else if (finishReason === "length") error = "truncated: finish reason length";
         // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
@@ -119,11 +117,11 @@ export async function streamProse(
         else if (!text.trim()) error = "empty output";
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
-        rejected = APICallError.isInstance(e) && e.statusCode !== undefined;
+        rejected = isRejected(e);
       }
       if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
       // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
-      const chargeUsd = !rejected && reserve !== null && (usage === undefined || costOf(choice.model, usage) === null) ? reserve : undefined;
+      const chargeUsd = admission.chargeUsd(choice.model, usage, rejected);
       const latencyMs = Math.round(performance.now() - started);
       const { id, costUsd } = await recordCall(db, {
         stage: meta.stage,
@@ -155,7 +153,7 @@ export async function streamProse(
       total.error = error;
       if (!error) return total;
     } finally {
-      release?.();
+      admission.release();
     }
   }
   return total;

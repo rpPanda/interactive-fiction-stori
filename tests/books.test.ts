@@ -23,6 +23,7 @@ describe("sortBooks", () => {
     ["done", opened("Done", { ended: "hopeful", endedOn: "2026-12-06", readAt: at(6), begunAt: at(3) })],
     ["ask:abc", { ask: { key: "abc", world: "Sherlock Holmes’s London", at: at(9, 11, 40) } }],
     ["a-case-of-your-own", { storyId: "old-story", name: "Hester", arrivedAt: at(4) }], // made by the retired live title
+    ["planned-for-you", { title: "Planned For You", world: "Sherlock Holmes’s London", readAt: at(9, 11, 50), picture: { src: "/plates/w/p.webp", alt: "A street." } }], // asked for, planned, not opened
   ];
   const shelf = sortBooks(records);
 
@@ -30,6 +31,7 @@ describe("sortBooks", () => {
     expect(shelf.reading.map((b) => b.slug)).toEqual(["newer", "older", "a-case-of-your-own"]);
     expect(shelf.finished.map((b) => b.slug)).toEqual(["done"]);
     expect(shelf.asked).toHaveLength(1);
+    expect(shelf.ready.map((b) => [b.slug, b.href, b.picture?.src])).toEqual([["planned-for-you", "/t/planned-for-you", "/plates/w/p.webp"]]);
     expect(bookCount(shelf)).toBe(4);
   });
 

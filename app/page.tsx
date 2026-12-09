@@ -6,9 +6,11 @@ import { Masthead } from "@/components/Masthead";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { cardOf, coverOf, FOR, worldSlug } from "@/lib/titles";
+import { coverOf, FOR } from "@/lib/titles";
+import { platesFor } from "@/src/plates";
+import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
-import { nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
+import { nightOf, readyWorldsWithTitles, tonightsTitles, worldSlug } from "@/src/story/titles";
 import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
@@ -27,8 +29,9 @@ async function Tonight() {
   const now = new Date();
   const db = storyDb();
   const [tonight, worlds] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);
+  const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = tonight.map((t) => {
-    const card = cardOf(t);
+    const card = cardOf(t, plates[t.slug]);
     return { ...coverOf(card), href: `/t/${card.slug}`, kind: `Mystery · ${card.world.name}`, note: "From about 20 minutes" };
   });
 

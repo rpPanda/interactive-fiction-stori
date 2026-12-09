@@ -1,24 +1,24 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
-import { LENGTHS, TONES, type Canon, type Tone } from "@/lib/catalogue";
+import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
+import { CANONS, LENGTH_LABEL, TONE_LABEL, TONES, type Canon, type Tone } from "@/src/story/terms";
+
+export { CANONS };
 
 /** Printed when the reader leaves "Printed for" blank. */
-export const DEFAULT_PRINTED_FOR = "a reader";
-
-export const CANONS: Canon[] = ["keep", "depart", "after"];
-export const MOOD_DEFAULT: Tone = "tense";
+export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
 
 /** Until S3 plans longer stories, a short story is the only length. */
 export const SHORT_MINUTES = 20;
 export const SHORT_DETAIL = `three chapters, about ${SHORT_MINUTES} minutes`;
 
-export const toneLabel = (tone: Tone) => tone[0].toUpperCase() + tone.slice(1);
+export const toneLabel = (tone: Tone) => TONE_LABEL[tone];
 
 export function isTone(value: string): value is Tone {
-  return (TONES as string[]).includes(value);
+  return (TONES as readonly string[]).includes(value);
 }
 
 export function isCanon(value: string): value is Canon {
-  return (CANONS as string[]).includes(value);
+  return (CANONS as readonly string[]).includes(value);
 }
 
 const stories = (author: string | null) => (author ? `${author}’s stories` : "the books");
@@ -41,5 +41,5 @@ const CANON_IN_LINE: Record<Canon, (author: string | null) => string> = {
 
 /** "A short story of about 20 minutes, close to Doyle’s stories, and tense." */
 export function termsLine({ canon, tone, author }: { canon: Canon; tone: Tone; author: string | null }) {
-  return `A ${LENGTHS.short.label.toLowerCase()} of about ${SHORT_MINUTES} minutes, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
+  return `A ${LENGTH_LABEL.short.toLowerCase()} of about ${SHORT_MINUTES} minutes, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
 }

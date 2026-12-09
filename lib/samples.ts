@@ -13,7 +13,7 @@ export function sampleShelfTitle(t: Title): ShelfTitle {
     cover: t.cover,
     href: `/samples/${t.slug}`,
     kind: genreLine(t),
-    note: t.live ? "Written for you as you read" : "Sample title, synthetic",
+    note: t.live ? "Live story, retired" : "Sample title, synthetic",
   };
 }
 

@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
-import { askSlug, removeEdition, saveEdition, useEditions } from "@/lib/edition";
+import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
 import { askPhase, POLL_MS, type AskPhase } from "./rules";
 import styles from "./world.module.css";
@@ -54,8 +54,7 @@ export function Another({ world, worldName }: Props) {
   }
 
   function done(key: string, title: CoverTitle & { tellingLine: string }) {
-    saveEdition(title.slug, { title: title.title, hook: title.hook, question: title.question, world: worldName, telling: title.tellingLine });
-    removeEdition(askSlug(key));
+    keepAskedTitle(key, worldName, title);
     setKept(null);
     setReady(title);
   }

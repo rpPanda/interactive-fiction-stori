@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Cover, type CoverTitle } from "@/components/Cover";
+import { Cover } from "@/components/Cover";
 import { Options } from "@/components/Options";
-import { LENGTHS, TONES, type Canon, type Tone } from "@/lib/catalogue";
-import { ARRIVE_KEY, issueNumber, saveEdition, useEdition, type Edition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as keepEdition, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
+import { coverOf, type TitleCard } from "@/lib/titles";
+import { LENGTH_LABEL, TONES, type Canon, type Tone } from "@/src/story/terms";
 import styles from "./edition.module.css";
 import {
   canonHint,
@@ -21,34 +22,23 @@ import {
   toneLabel,
 } from "./terms";
 
-export type EditionTitle = {
-  slug: string;
-  title: string;
-  hook: string;
-  question: string;
-  world: string;
-  author: string | null;
-  telling: string;
-  defaultTone: Tone;
-};
-
 // The number is stamped and left a moment on the cover and the page before the cover opens.
 const STAMP_PAUSE = 900;
 const STAMP_PAUSE_REDUCED = 400;
 
-export function EditionForm(props: { title: EditionTitle }) {
+export function EditionForm(props: { title: TitleCard }) {
   const edition = useEdition(props.title.slug);
   // Remount once the browser's copy has been read, so the blanks start from it.
   return <EditionPage key={edition === undefined ? "reading" : "read"} {...props} edition={edition ?? null} />;
 }
 
-function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edition | null }) {
+function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition | null }) {
   const router = useRouter();
   const coverRef = useRef<HTMLDivElement>(null);
   const termsRef = useRef<HTMLDivElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
-  const [tone, setTone] = useState<Tone>(edition?.tone ?? t.defaultTone);
-  const [canon, setCanon] = useState<Canon>(edition?.canon ?? "keep");
+  const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
+  const [canon, setCanon] = useState<Canon>(edition?.canon ?? t.canon);
   const [name, setName] = useState(edition?.name && edition.name !== DEFAULT_PRINTED_FOR ? edition.name : "");
   const [changing, setChanging] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -83,19 +73,8 @@ function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edit
     if (locked) return;
     setOpening(true);
     setChanging(false);
-    saveEdition(t.slug, {
-      name: printedName,
-      tone,
-      canon,
-      length: "short",
-      set: true,
-      title: t.title,
-      hook: t.hook,
-      question: t.question,
-      world: t.world,
-      telling: t.telling,
-    });
-    setIssued(issueNumber(t.slug));
+    // The same record the back cover's Open the book writes, with the terms the reader chose.
+    setIssued(keepEdition(t, { name: printedName, tone, canon }).number ?? null);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     await new Promise((resolve) => window.setTimeout(resolve, reduced ? STAMP_PAUSE_REDUCED : STAMP_PAUSE));
     const figure = coverRef.current?.querySelector("figure");
@@ -110,14 +89,7 @@ function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edit
     router.push(`/t/${t.slug}/read`);
   }
 
-  const cover: CoverTitle = {
-    slug: t.slug,
-    title: t.title,
-    hook: t.hook,
-    genre: "mystery",
-    question: t.question,
-    cover: { src: null, alt: t.question },
-  };
+  const cover = coverOf(t);
 
   return (
     <main className={styles.page} data-opened={number ? "" : undefined}>
@@ -135,7 +107,7 @@ function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edit
             </button>
           ) : null}
         </div>
-        <p className={styles.world}>Set in {t.world}.</p>
+        <p className={styles.world}>Set in {t.world.name}.</p>
 
         {changing ? (
           <div className={styles.choose} ref={termsRef} onChange={pick}>
@@ -146,7 +118,7 @@ function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edit
               options={[
                 {
                   value: "short",
-                  label: LENGTHS.short.label,
+                  label: LENGTH_LABEL.short,
                   detail: SHORT_DETAIL,
                 },
               ]}
@@ -155,7 +127,7 @@ function EditionPage({ title: t, edition }: { title: EditionTitle; edition: Edit
             <Options
               name="canon"
               legend="How close to the books"
-              hint={canonHint(t.world, t.author)}
+              hint={canonHint(t.world.name, t.author)}
               columns={3}
               options={CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
               defaultValue={canon}

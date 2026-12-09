@@ -45,7 +45,7 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
 
   return (
     <>
-      <button type="button" className="button" disabled={opening} onClick={open}>
+      <button type="button" className="button" aria-disabled={opening} onClick={open}>
         {begun ? "Continue" : "Open the book"}
       </button>
       {begun ? null : (

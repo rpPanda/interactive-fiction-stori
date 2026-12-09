@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { ReadTitle } from "@/lib/read-title";
-import { fill, numberWord } from "@/lib/reading";
+import { fill, numberWord } from "@/lib/reading-text";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { lengthOfChapters, type Length } from "@/src/story/terms";
 import styles from "./read.module.css";
@@ -24,7 +24,9 @@ type Props = {
 
 // A side leaf beside the column on a wide screen, so reading can go on; a sheet over the
 // page on a phone, where there is no room beside it.
-const WIDE = "(min-width: 1100px)";
+export const JOURNAL_LEAF = "(min-width: 1100px)";
+
+const present = (dialog: HTMLDialogElement) => (window.matchMedia(JOURNAL_LEAF).matches ? dialog.show() : dialog.showModal());
 
 const LENGTH_WORDS: Record<Length, string> = { short: "a short story", medium: "a story of medium length", novel: "a novel" };
 
@@ -48,21 +50,19 @@ export function Journal({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    const wide = window.matchMedia(WIDE);
-    const present = () => (wide.matches ? dialog.show() : dialog.showModal());
+    const wide = window.matchMedia(JOURNAL_LEAF);
     if (open && !dialog.open) {
-      present();
+      present(dialog);
       dialog.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     } else if (!open && dialog.open) {
       dialog.close();
     }
-    // Crossing the breakpoint while open swaps a sheet for a leaf, or back.
+    // Crossing the breakpoint while open swaps a sheet for a leaf, or back: close it, and
+    // present it again when its close event arrives (the event is queued, not synchronous).
     const onChange = () => {
       if (!dialog.open) return;
       switching.current = true;
       dialog.close();
-      present();
-      switching.current = false;
     };
     wide.addEventListener("change", onChange);
     return () => wide.removeEventListener("change", onChange);
@@ -78,7 +78,10 @@ export function Journal({
       }
     };
     const onCloseEvent = () => {
-      if (!switching.current) onClose();
+      if (!switching.current) return onClose();
+      switching.current = false;
+      present(dialog);
+      dialog.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     };
     dialog.addEventListener("close", onCloseEvent);
     dialog.addEventListener("keydown", onEscape);
@@ -102,6 +105,7 @@ export function Journal({
   return (
     <dialog
       ref={ref}
+      id="journal"
       className={styles.journal}
       aria-labelledby="journal-heading"
       onClick={(e) => {
@@ -134,10 +138,7 @@ export function Journal({
               ? `${numberWord(number).replace(/^./, (c) => c.toUpperCase())} chapters in all.`
               : `${LENGTH_WORDS[lengthOfChapters(target)].replace(/^./, (c) => c.toUpperCase())}, about ${numberWord(target)} chapters.`}
           </p>
-          <ol
-            className={styles.marks}
-            aria-label={ended ? `All ${number} chapters read` : `In chapter ${number}, of about ${target}`}
-          >
+          <ol className={styles.marks} aria-hidden="true">
             {Array.from({ length: ended || chapter?.last ? number : marks }, (_, i) => (
               <li
                 key={i}
@@ -196,12 +197,15 @@ export function Journal({
               type="checkbox"
               checked={wholeChapter || reduced}
               disabled={reduced}
+              aria-describedby={reduced ? "j-reduced" : undefined}
               onChange={(e) => onWholeChapter(e.target.checked)}
             />
             <span>Show each chapter whole, instead of a paragraph at a time</span>
           </label>
           {reduced ? (
-            <p className={styles.journalEmpty}>On, because this device asks for reduced motion.</p>
+            <p className={styles.journalEmpty} id="j-reduced">
+              On, because this device asks for reduced motion.
+            </p>
           ) : null}
         </section>
       </div>

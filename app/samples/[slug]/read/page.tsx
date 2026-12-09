@@ -6,7 +6,8 @@ import { Suspense } from "react";
 import { allTitles, getTitle, type Title } from "@/lib/catalogue";
 import { lookFontFiles } from "@/lib/look";
 import { sampleReadTitle } from "@/lib/read-title";
-import { getStory } from "@/lib/reading";
+import { getStory, SAMPLE_PATHS } from "@/lib/reading";
+import { PLACES } from "@/lib/reading-text";
 import type { SampleStory } from "@/lib/story";
 import { currentLook } from "@/src/looks/current";
 import { Reader, ReaderShell } from "@/app/t/[slug]/read/Reader";
@@ -42,7 +43,7 @@ async function Edition({ title, story }: { title: Title; story: SampleStory | nu
 
   return (
     <Suspense fallback={<ReaderShell look={look} />}>
-      <Reader slug={title.slug} title={sampleReadTitle(title)} story={story} look={look} samples />
+      <Reader slug={title.slug} title={sampleReadTitle(title)} story={story} look={look} samples sampleData={{ places: PLACES[title.world], paths: SAMPLE_PATHS }} />
     </Suspense>
   );
 }

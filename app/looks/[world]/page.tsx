@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
-import { PLACES } from "@/lib/reading";
+import { PLACES } from "@/lib/reading-text";
 import { requireSuperadmin } from "@/src/auth/access";
 import { currentLook } from "@/src/looks/current";
 import { readLookDrafts } from "@/src/looks/store";

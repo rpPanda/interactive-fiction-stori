@@ -26,12 +26,13 @@ import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
-import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
+import type { SamplePaths } from "@/lib/reading";
+import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
-import { Journal } from "./Journal";
+import { Journal, JOURNAL_LEAF } from "./Journal";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -67,8 +68,7 @@ const RETIRED_TEXT =
 const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
-const LONG_WAIT_TEXT =
-  "This chapter is taking longer than usual. Your place is kept, so you can close the book and come back to it.";
+const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
@@ -77,8 +77,8 @@ type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: num
 const ALL = Number.MAX_SAFE_INTEGER;
 
 // What each sample state shows, fixed so the state reads the same for everyone.
-function sampleProgress(state: SampleState | undefined, slug: string): Progress {
-  const paths = SAMPLE_PATHS[slug];
+function sampleProgress(state: SampleState | undefined, slug: string, samplePaths: SamplePaths): Progress {
+  const paths = samplePaths[slug];
   if (!state || !paths) return { made: [], beat: 0 };
   if (state === "resume" || state === "elsewhere") return { made: [], beat: KEPT_AT };
   if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 0, turnAt: -1 };
@@ -144,7 +144,19 @@ function useArriving(slug: string) {
  * `title` is null when the title has left the shelf; the page then goes on with what the reader's own edition kept of it.
  * `samples`: a synthetic title under /samples, the only place the demonstration states and sample labels appear.
  */
-type Props = { slug: string; title: ReadTitle | null; story: SampleStory | null; look: Look; samples?: boolean; after?: After };
+type Props = {
+  slug: string;
+  title: ReadTitle | null;
+  story: SampleStory | null;
+  look: Look;
+  samples?: boolean;
+  /** The sample world's place plates and each sample's state paths: sent only by the samples route, so a real reading page carries none. */
+  sampleData?: { places: Record<string, Place>; paths: SamplePaths };
+  after?: After;
+};
+
+const NO_PLACES: Record<string, Place> = {};
+const NO_PATHS: SamplePaths = {};
 
 /** The page's still ground, shown only while a first load works out its address. */
 export function ReaderShell({ look }: { look: Look }) {
@@ -186,6 +198,7 @@ function Book({
   story,
   look: published,
   samples = false,
+  sampleData,
   sample,
   preview,
   again,
@@ -194,6 +207,8 @@ function Book({
 }: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
+  const places = sampleData?.places ?? NO_PLACES;
+  const samplePaths = sampleData?.paths ?? NO_PATHS;
   const editions = useEditions();
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
@@ -204,7 +219,8 @@ function Book({
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
   const [settled, setSettled] = useState(false);
-  const [local, setLocal] = useState<Progress>(() => sampleProgress(sample, t.slug));
+  const [arrived, setArrived] = useState(false); // the arrival has played out
+  const [local, setLocal] = useState<Progress>(() => sampleProgress(sample, t.slug, samplePaths));
   const [localWhole, setLocalWhole] = useState<boolean | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
   const [live, setLive] = useState(false); // the reader has turned a page here
@@ -255,8 +271,10 @@ function Book({
       ? { ...stored, turnAt: edition?.turnAt, arrivedAt: edition?.arrivedAt }
       : local;
   // The edition and choice path this page is showing; writes and requests are made against it.
-  const basis = `${number ?? ""}|${progress.made.join(">")}`;
-  const view: StoryView | null = isLive ? liveView : story ? compile(story, progress.made) : null;
+  const madeKey = progress.made.join(">");
+  const basis = `${number ?? ""}|${madeKey}`;
+  const sampleView = useMemo(() => (story && !isLive ? compile(story, madeKey ? madeKey.split(">") : []) : null), [story, isLive, madeKey]);
+  const view: StoryView | null = isLive ? liveView : sampleView;
   const ci = view ? view.chapters.length - 1 : 0;
   const current = view?.chapters[ci] ?? null;
   const ending = current?.last ? (view?.ending ?? null) : null;
@@ -273,7 +291,6 @@ function Book({
       : turnAt < 0 || !now || unavailable || sample === "slow"
         ? 0
         : setBy(now - turnAt, seq.length);
-  const longWait = turnAt !== undefined && turnAt >= 0 && now > 0 && now - turnAt > LONG_WAIT && set === 0;
   // A closed edition will never be written further, so all it holds counts as set.
   const allSet = set >= seq.length && (closed || (current?.complete ?? true));
   const showAll = Boolean(wholeChapter || reduced || preview);
@@ -290,6 +307,10 @@ function Book({
   const shown = showAll ? set : Math.max(revealed, answer ?? 0);
   const waiting = !showAll && askedAfter !== null && answer === undefined && revealed <= askedAfter;
   const blank = !unavailable && !allSet && (showAll || waiting);
+  // The wait counts from when the sample's chapter began to be written, or, for a live story,
+  // from when this chapter arrived.
+  const waitSince = turnAt !== undefined ? (turnAt >= 0 ? turnAt : undefined) : isLive ? progress.arrivedAt : undefined;
+  const longWait = blank && set === 0 && waitSince !== undefined && now > 0 && now - waitSince > LONG_WAIT;
   const passageStart = showAll ? Math.max(0, shown - 1) : (ends.filter((e) => e < shown).at(-1) ?? 0);
   // Continue asks for the next passage even before it is set; the reader then waits at a blank.
   const canContinue =
@@ -297,6 +318,7 @@ function Book({
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
   const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed;
+  const question = isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name);
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
@@ -348,24 +370,37 @@ function Book({
   const liveCurrent = liveView?.chapters.at(-1);
   const liveSettled = Boolean(liveView && (liveView.closed || (liveCurrent?.complete && (liveView.ending || liveCurrent.choices.length || liveCurrent.chosen))));
   const storedMade = stored.made.join(">");
+  // A poll that brings the story already held leaves the page alone.
+  const heldLive = useRef("");
+  const holdLive = useCallback((id: string, next: ReaderStory) => {
+    const json = JSON.stringify({ id, next });
+    if (json === heldLive.current) return;
+    heldLive.current = json;
+    setLiveRead({ storyId: id, view: next });
+  }, []);
   useEffect(() => {
     if (!storyId || liveView?.ending) return;
     let stop = false;
     const tick = async () => {
+      if (document.hidden) return;
       const next = await readLiveStory(storyId).catch(() => null);
       if (stop || !next) return;
       // Only a story has chapters; the other answer says its world is closed.
       if (!("chapters" in next)) return setClosedStory(storyId);
       setClosedStory(null);
-      setLiveRead({ storyId, view: next });
+      holdLive(storyId, next);
     };
+    // A hidden tab reads nothing; coming back reads at once.
+    const back = () => void tick();
     void tick();
     const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    document.addEventListener("visibilitychange", back);
     return () => {
       stop = true;
       window.clearInterval(every);
+      document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, liveSettled, liveView?.ending, storedMade, refresh]);
+  }, [storyId, liveSettled, liveView?.ending, storedMade, refresh, holdLive]);
 
   // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
@@ -383,8 +418,11 @@ function Book({
       } catch {}
     };
     const frame = requestAnimationFrame(() => requestAnimationFrame(() => setSettled(true)));
-    // The flag is read on every render, so it stays until the settle has played.
-    const timer = window.setTimeout(forget, 2500);
+    // The flag is read on every render, so it stays until the settle has played; then the page is told it is over.
+    const timer = window.setTimeout(() => {
+      forget();
+      setArrived(true);
+    }, 2500);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
@@ -441,7 +479,9 @@ function Book({
       // seconds, or, for the long wait, just past the point where the sentence appears.
       if (turnAt < 0)
         return setLocal((p) => ({ ...p, turnAt: at - (sample === "slow" ? LONG_WAIT + 1000 : FIRST_PARAGRAPH - 4000) }));
-      setNow(at);
+      // The clock is read often, but the page changes only when a paragraph lands or the long wait begins.
+      const moment = (t: number) => `${setBy(t - turnAt, total)}|${t - turnAt > LONG_WAIT}`;
+      setNow((was) => (was && moment(was) === moment(at) ? was : at));
       if (sample !== "slow" && setBy(at - turnAt, total) >= total) {
         if (persist) saveIfCurrent(ek, basis, { turnAt: undefined });
         else setLocal((p) => ({ ...p, turnAt: undefined }));
@@ -454,6 +494,13 @@ function Book({
       window.clearInterval(every);
     };
   }, [turnAt, unavailable, sample, total, persist, ek, basis]);
+
+  // A live story has no clock to read; it needs one only to know when a wait for its next words turns long.
+  useEffect(() => {
+    if (!isLive || !blank || set > 0 || waitSince === undefined) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(waitSince + LONG_WAIT - Date.now(), 0) + 100);
+    return () => window.clearTimeout(timer);
+  }, [isLive, blank, set, waitSince]);
 
   // Bring a new passage and what follows it into view; if both cannot fit, the passage's top
   // wins, so a new plate is never half above the screen.
@@ -474,16 +521,20 @@ function Book({
   }, [newest, newestLast, reduced]);
 
   // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
-  // whatever took its place instead of falling back to the page.
+  // whatever took its place instead of falling back to the page. The choices, once the reader
+  // has been turning pages, take focus (at their legend) whenever it is on the page itself.
+  const wasChoosing = useRef(false);
   useEffect(() => {
-    if (!followFocusRef.current) return;
+    const arrivedAtChoices = choosing && !wasChoosing.current;
+    wasChoosing.current = choosing;
+    if (!followFocusRef.current && !(arrivedAtChoices && live)) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const next = finished ? boundRef.current : followRef.current;
     if (!next?.isConnected) return;
-    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("button") : next;
+    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next;
     target?.focus({ preventScroll: true });
-  }, [shown, blank, choosing, finished, canContinue]);
+  }, [shown, blank, choosing, finished, canContinue, live]);
 
   // A returning reader lands at the kept place.
   useEffect(() => {
@@ -531,7 +582,7 @@ function Book({
     const now = readEdition(ek);
     if (now?.storyId !== storyId) return;
     setLiveNote(null);
-    setLiveRead({ storyId, view: result.story });
+    holdLive(storyId, result.story);
     const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
     if (made.length <= readProgress(now).made.length) return;
     saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
@@ -574,8 +625,8 @@ function Book({
     return (
       <div className={styles.unavailable} ref={follow} tabIndex={-1}>
         <p className={styles.waiting}>
-          This edition was begun before the press changed how its stories are made, and it can’t be carried on.
-          Everything written for it stays here to read.
+          This edition was begun before the press changed how its stories are made, so it can’t be carried on, but
+          everything written for it stays here to read.
         </p>
         <button type="button" className={styles.textControl} onClick={newEdition}>
           Begin a new edition of {t.title}
@@ -616,13 +667,14 @@ function Book({
   }, [look]);
 
   // Space continues and J opens the journal. Typing is left alone; a focused control keeps
-  // its own Space.
+  // its own Space. The journal as a sheet is modal and takes every key; as a leaf beside the
+  // column it leaves the page alive, so Space goes on continuing.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (journalOpen) {
         if (e.key === "Escape") closeJournal();
-        return;
+        if (e.key !== " " || !window.matchMedia(JOURNAL_LEAF).matches) return;
       }
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select, [contenteditable]")) return;
@@ -638,7 +690,6 @@ function Book({
     return () => window.removeEventListener("keydown", onKey);
   }, [journalOpen, closeJournal, openJournal, canContinue]);
 
-  const places = t.world ? PLACES[t.world] : {};
   const seenPlaces = new Set<string>();
   const read: Paragraph[] = view
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
@@ -741,8 +792,7 @@ function Book({
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-
-            <p className={longWait ? styles.waiting : "visually-hidden"}>{longWait ? LONG_WAIT_TEXT : SETTING_TEXT}</p>
+            {longWait ? <p className={styles.waiting}>{LONG_WAIT_TEXT}</p> : null}
           </div>
         ) : null}
 
@@ -751,7 +801,7 @@ function Book({
         ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
             <p className={styles.waiting}>
-              This chapter can’t be set right now. Everything you have read stays here, and your place is kept.
+              This chapter can’t be set right now, but everything you have read stays here and your place is kept.
             </p>
             {isLive ? (
               <>
@@ -782,6 +832,7 @@ function Book({
             id="continue"
             ref={follow}
             className={styles.continue}
+            aria-keyshortcuts="Space"
             onClick={(e) => {
               followFocusRef.current = document.activeElement === e.currentTarget;
               advance();
@@ -793,8 +844,8 @@ function Book({
 
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
-            <legend className={styles.choicesLegend}>
-              {isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name)}
+            <legend className={styles.choicesLegend} tabIndex={-1}>
+              {question}
             </legend>
             {isLive && liveNote ? (
               <p className={styles.waiting} role="status">
@@ -839,7 +890,7 @@ function Book({
       data-choice={look.marks.choice}
       data-close={look.marks.close}
       data-frame={look.marks.plateFrame}
-      data-arrive={arriving ? (settled ? "settle" : "flood") : undefined}
+      data-arrive={arriving && !arrived ? (settled ? "settle" : "flood") : undefined}
       data-ready={ready || undefined}
       data-journal={journalOpen || undefined}
     >
@@ -852,6 +903,9 @@ function Book({
           type="button"
           className={styles.journalButton}
           aria-expanded={journalOpen}
+          aria-controls="journal"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="J"
           onClick={() => (journalOpen ? closeJournal() : openJournal())}
         >
           Journal
@@ -924,6 +978,7 @@ function Book({
           <BoundEdition
             title={t}
             samples={samples}
+            samplePaths={samplePaths}
             view={view}
             ending={ending}
             name={name}
@@ -940,7 +995,7 @@ function Book({
           <nav className={styles.samples} aria-labelledby="sample-states">
             <p id="sample-states">Other states of this page, as samples:</p>
             <ul>
-              {SAMPLE_LINKS.filter((s) => !ENDINGS.includes(s.state as EndingTone) || SAMPLE_PATHS[t.slug]?.[s.state as EndingTone]).map((s) => (
+              {SAMPLE_LINKS.filter((s) => !ENDINGS.includes(s.state as EndingTone) || samplePaths[t.slug]?.[s.state as EndingTone]).map((s) => (
                 <li key={s.label}>
                   <Link
                     href={s.state ? `${root}/${t.slug}/read?state=${s.state}` : `${root}/${t.slug}/read`}
@@ -955,19 +1010,21 @@ function Book({
         ) : null}
       </article>
 
-      {/* A live region, always in the page: the story itself (each new passage, a wait, the end). */}
+      {/* A live region, always in the page: a short cue for what has changed (a passage, a wait, the choices, the end). The prose itself is read in the column. */}
       <p className="visually-hidden" role="status">
         {finished
-          ? `${fresh.length ? fill(fresh.map((x) => x.text).join(" "), name) + " " : ""}The end. The bound edition follows.`
-          : waiting && blank
-            ? longWait
-              ? LONG_WAIT_TEXT
-              : SETTING_TEXT
-            : fresh.length
-              ? fill(fresh.map((x) => x.text).join(" "), name)
-              : blank
-                ? SETTING_TEXT
-                : ""}
+          ? `${fresh.length ? "Passage added. " : ""}The end. The bound edition follows.`
+          : choosing
+            ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+            : waiting && blank
+              ? longWait
+                ? LONG_WAIT_TEXT
+                : SETTING_TEXT
+              : fresh.length
+                ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
+                : blank
+                  ? SETTING_TEXT
+                  : ""}
       </p>
 
       <Journal
@@ -1038,6 +1095,7 @@ function Onward({ after }: { after?: After }) {
 function BoundEdition({
   title: t,
   samples,
+  samplePaths,
   view,
   ending,
   name,
@@ -1050,6 +1108,7 @@ function BoundEdition({
 }: {
   title: ReadTitle;
   samples: boolean;
+  samplePaths: SamplePaths;
   after?: After;
   view: StoryView;
   ending: EndingView;
@@ -1121,7 +1180,7 @@ function BoundEdition({
                 <Cover title={x} heading="p" sizes="(max-width: 700px) 42vw, 12rem" />
               </Link>
               <p className={styles.afterCaption}>
-                {SAMPLE_PATHS[x.slug] ? "Sample story, synthetic" : "First page only, synthetic"}
+                {samplePaths[x.slug] ? "Sample story, synthetic" : "First page only, synthetic"}
               </p>
             </li>
           ))}

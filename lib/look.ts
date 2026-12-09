@@ -74,6 +74,13 @@ export const CONTRAST_PAIRS: { field: string; fg: keyof Look["colors"]; bg: keyo
 
 export const MIN_CONTRAST = 4.5;
 
+/** The genre bands and their inks, as app/globals.css sets them. The arrival flood sets band ink on the band, so the floor holds for it too. */
+export const BANDS: Record<string, { band: string; ink: string }> = {
+  mystery: { band: "#f2b705", ink: "#111111" },
+  romance: { band: "#b3123a", ink: "#ffffff" },
+  adventure: { band: "#2337c6", ink: "#ffffff" },
+};
+
 export function fontByFamily(family: string) {
   return FONTS.find((f) => f.family === family);
 }
@@ -94,6 +101,13 @@ export function checkLook(input: unknown): { look: Look | null; problems: Proble
     const ratio = contrast(look.colors[p.fg], look.colors[p.bg]);
     if (ratio < MIN_CONTRAST) {
       problems.push({ field: p.field, message: `${p.label} is ${ratio.toFixed(1)}:1; it needs ${MIN_CONTRAST}:1.` });
+    }
+  }
+
+  for (const [genre, { band, ink }] of Object.entries(BANDS)) {
+    const ratio = contrast(ink, band);
+    if (ratio < MIN_CONTRAST) {
+      problems.push({ field: `band.${genre}`, message: `Band ink on the ${genre} band is ${ratio.toFixed(1)}:1; it needs ${MIN_CONTRAST}:1.` });
     }
   }
 

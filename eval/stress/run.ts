@@ -96,7 +96,10 @@ export async function runStress(
     let repaired = 0;
     let found: Finding[] | null = null;
     for (let i = 0; ; i++) {
-      found = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`);
+      // A check that fails is tried once more before it counts, without using up a repair.
+      found =
+        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`)) ??
+        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}-retry`));
       if (!found?.length || i === REPAIRS) break;
       const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`);
       if (!fixed) break;
@@ -109,9 +112,8 @@ export async function runStress(
       .insertInto("story_chapter")
       .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
       .execute();
-    // A failed final check is tried once more; if it fails again the chapter is left unremembered, which fails the
-    // gate, rather than checked afresh outside the repair loop.
-    found ??= await findContradictions(db, storyId, state, text, `${unit}/repair-retry`);
+    // A check that failed twice leaves the chapter unremembered, which fails the gate, rather than checked afresh
+    // outside the repair loop.
     const { findings, facts, done } = found ? await remember(db, storyId, n, text, { checked: found }) : { findings: [], facts: [], done: false };
     const cost = await db
       .selectFrom("model_call")

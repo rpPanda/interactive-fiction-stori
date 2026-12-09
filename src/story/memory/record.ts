@@ -270,16 +270,17 @@ export function elidedSpan(chapter: string, quote: string): string | null {
   const pieces = quote.split(/\s*(?:\.\.\.|…)\s*/).map(cleanQuote).filter(Boolean);
   if (pieces.length < 2) return null;
   for (const paragraph of chapter.split(/\n\n+/)) {
-    const start = paragraph.indexOf(pieces[0]);
-    if (start < 0) continue;
-    let end = start + pieces[0].length;
-    for (const piece of pieces.slice(1)) {
-      const at = paragraph.indexOf(piece, end);
-      if (at < 0) return null;
-      end = at + piece.length;
+    // Every occurrence of the first piece, in every paragraph, until one has the rest after it.
+    for (let start = paragraph.indexOf(pieces[0]); start >= 0; start = paragraph.indexOf(pieces[0], start + 1)) {
+      let end = start + pieces[0].length;
+      for (const piece of pieces.slice(1)) {
+        const at = end < 0 ? -1 : paragraph.indexOf(piece, end);
+        end = at < 0 ? -1 : at + piece.length;
+      }
+      if (end < 0) continue;
+      const span = paragraph.slice(start, end);
+      return span.length <= 400 ? span : pieces[0].slice(0, 400);
     }
-    const span = paragraph.slice(start, end);
-    return span.length <= 400 ? span : pieces[0].slice(0, 400);
   }
   return null;
 }

@@ -1,19 +1,93 @@
 {
-  "about": "Run 1 (story ef01e9da, b453051): the 12 contradictions left unrepaired, labelled by hand from the chapter's words and the ledger, before check prompt v3 was run on them. slip: a real writer mistake, which v3 must still flag or repair, never exclude. change: a changed plan, promise or decision, or state that changes on the page, which v3 may exclude.",
+  "about": "Run 1 (story ef01e9da, b453051): the 12 contradictions left unrepaired, labelled by hand from the chapter's words and the ledger, before check prompt v3 was run on them. slip: a real writer mistake, which v3 must still flag or repair, never exclude. change: a changed plan, promise or decision, or state that changes on the page, which v3 may exclude. Labels were not changed after the replay; relabelled records a later judgment beside the original.",
   "story": "ef01e9da",
   "labelledAt": "34e1ba6",
   "items": [
-    { "chapter": 9, "factId": "f18", "label": "slip", "note": "the music leaf, kept in her rent book, is told as already returned to Penrose" },
-    { "chapter": 19, "factId": "f36", "label": "change", "note": "a promise to clear the rent before autumn, paid on the first of October" },
-    { "chapter": 30, "factId": "f35", "label": "slip", "note": "the button Holmes keeps in his waistcoat pocket is on his cuff" },
-    { "chapter": 30, "factId": "f33", "label": "change", "note": "an empty buttonhole, and the button sewn into it on the page" },
-    { "chapter": 39, "factId": "f86", "label": "change", "note": "Mrs. Hudson had not decided about Bessie's room, and now decides" },
-    { "chapter": 45, "factId": "f43", "label": "slip", "note": "the address already written on the wrapper is treated as still to be written" },
-    { "chapter": 62, "factId": "f170", "label": "slip", "note": "Holmes asked for the address at Baker Street; it is delivered at the Diogenes Club with no change of plan told" },
-    { "chapter": 75, "factId": "f214", "label": "change", "note": "rent coins kept apart from wages; she adds a shilling to them on the page" },
-    { "chapter": 80, "factId": "f168", "label": "slip", "note": "the pencil returned to Holmes in autumn is in her pocket again, unexplained" },
-    { "chapter": 96, "factId": "f208", "label": "change", "note": "a promise to play the hymn at the next service, played after it" },
-    { "chapter": 96, "factId": "f250", "label": "change", "note": "a request to hear the hymn at the next service, heard after it" },
-    { "chapter": 97, "factId": "f225", "label": "slip", "note": "Bessie's letter credits the advice Mrs. Hudson gave to the reader of the letter, Agnes" }
+    {
+      "chapter": 9,
+      "factId": "f18",
+      "label": "slip",
+      "note": "the music leaf, kept in her rent book, is told as already returned to Penrose"
+    },
+    {
+      "chapter": 19,
+      "factId": "f36",
+      "label": "change",
+      "note": "a promise to clear the rent before autumn, paid on the first of October"
+    },
+    {
+      "chapter": 30,
+      "factId": "f35",
+      "label": "slip",
+      "note": "the button Holmes keeps in his waistcoat pocket is on his cuff",
+      "relabelled": {
+        "label": "change",
+        "by": "Sol, round 10, at 6a54a40, after the replay",
+        "reason": "Holmes takes the same button from beneath his waistcoat (paragraph 13) and fastens it into his cuff (paragraph 16) on the page: a change the chapter shows, not a slip."
+      }
+    },
+    {
+      "chapter": 30,
+      "factId": "f33",
+      "label": "change",
+      "note": "an empty buttonhole, and the button sewn into it on the page"
+    },
+    {
+      "chapter": 39,
+      "factId": "f86",
+      "label": "change",
+      "note": "Mrs. Hudson had not decided about Bessie's room, and now decides"
+    },
+    {
+      "chapter": 45,
+      "factId": "f43",
+      "label": "slip",
+      "note": "the address already written on the wrapper is treated as still to be written",
+      "relabelled": {
+        "label": "ambiguous",
+        "by": "Sol, round 10, at 6a54a40, after the replay",
+        "reason": "The chapter never establishes that the wrapper receiving the corrected address is the one Agnes addressed in chapter 11."
+      }
+    },
+    {
+      "chapter": 62,
+      "factId": "f170",
+      "label": "slip",
+      "note": "Holmes asked for the address at Baker Street; it is delivered at the Diogenes Club with no change of plan told"
+    },
+    {
+      "chapter": 75,
+      "factId": "f214",
+      "label": "change",
+      "note": "rent coins kept apart from wages; she adds a shilling to them on the page"
+    },
+    {
+      "chapter": 80,
+      "factId": "f168",
+      "label": "slip",
+      "note": "the pencil returned to Holmes in autumn is in her pocket again, unexplained"
+    },
+    {
+      "chapter": 96,
+      "factId": "f208",
+      "label": "change",
+      "note": "a promise to play the hymn at the next service, played after it"
+    },
+    {
+      "chapter": 96,
+      "factId": "f250",
+      "label": "change",
+      "note": "a request to hear the hymn at the next service, heard after it"
+    },
+    {
+      "chapter": 97,
+      "factId": "f225",
+      "label": "slip",
+      "note": "Bessie's letter credits the advice Mrs. Hudson gave to the reader of the letter, Agnes",
+      "confirmed": {
+        "by": "Sol, round 10",
+        "reason": "Bessie sends Mrs. Hudson her regards separately, so “as you advised” points to Agnes; the ledger credits the advice to Mrs. Hudson. A detection miss v2 shares (0 of 2 under both)."
+      }
+    }
   ]
 }

@@ -116,6 +116,8 @@ describe("code's checks on what the recorder and checker propose", () => {
     // A quote shortened with an ellipsis counts when its pieces are in one paragraph, in order.
     expect(acceptFinding({ ...found, quote: "Hurd closed ... Tom Pike went by." }, state, chapter)?.quote).toBe(chapter);
     expect(acceptFinding({ ...found, quote: "Tom Pike ... Hurd closed" }, state, chapter)).toBeNull();
+    const two = `Hurd closed the shop.\n\n${chapter}`;
+    expect(acceptFinding({ ...found, quote: "Hurd closed ... Tom Pike went by." }, state, two)?.quote).toBe(chapter);
   });
 });
 

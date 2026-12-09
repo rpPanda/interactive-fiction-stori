@@ -3,8 +3,8 @@ import { z } from "zod";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { validatePlan } from "./headless";
-import { consequence, genreOf, isProof, lastChoice, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
-import { evaluate, readsOf, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
+import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
+import { evaluate, readsOfAll, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
@@ -165,6 +165,10 @@ interface PlanInfo {
   costCap: number;
   /** Whether any rule reads standings. */
   readsStandings: boolean;
+  /** For each thread, the most reveals any rule counts, of whatever kind: how many a state has found matters up to this. */
+  counts: [string, number][];
+  /** The threads whose naming any rule reads. */
+  readsNamed: string[];
 }
 const infos = new WeakMap<StoryPlan, PlanInfo>();
 function infoOf(plan: StoryPlan): PlanInfo {
@@ -172,12 +176,15 @@ function infoOf(plan: StoryPlan): PlanInfo {
   if (!info) {
     const pack = genreOf(plan);
     const rules: Rule[] = [...packRules(pack, plan.length ?? "short"), ...plan.threads.flatMap((t) => t.outcomes.map((o) => o.when))];
-    const reads = rules.map(readsOf);
+    const reads = readsOfAll(rules);
     info = {
       proof: new Set(plan.threads.flatMap((t) => t.reveals.filter((r) => isProof(pack, t, r)).map((r) => r.key))),
-      ruleFlags: new Set(reads.flatMap((r) => r.flags)),
-      costCap: Math.max(0, ...reads.map((r) => r.costs)),
-      readsStandings: reads.some((r) => r.standings),
+      ruleFlags: new Set(reads.flags),
+      costCap: reads.costs,
+      readsStandings: reads.standings,
+      counts: Object.entries(reads.counts),
+      // The last choice ends the story, so a naming only tells states apart when an action before it can name.
+      readsNamed: reads.named.filter((thread) => plan.actions.some((a) => a.after < lastChoice(plan) && a.effects.names?.thread === thread)),
     };
     infos.set(plan, info);
   }
@@ -262,10 +269,17 @@ export function reckoning(state: Pick<StoryState, "plan" | "chosen" | "reveals" 
   const pack = genreOf(plan);
   const taken = state.chosen.map((c) => actionByKey(plan, c.action));
   const ctx = contextOf(plan, taken, state.reveals, state.flags, state.standings);
-  const outcomes = Object.fromEntries(plan.threads.map((t) => [t.key, t.outcomes.find((o) => evaluate(o.when, ctx))?.key ?? null]));
-  const withOutcomes: RuleContext = { ...ctx, threads: Object.fromEntries(Object.entries(ctx.threads).map(([k, t]) => [k, { ...t, ...(outcomes[k] ? { outcome: outcomes[k]! } : {}) }])) };
+  // Each thread comes to its outcome once the threads whose outcomes its rules read have come to theirs.
+  const outcomes: Record<string, string | null> = {};
+  const threads: Record<string, ThreadReading> = { ...ctx.threads };
+  const settled: RuleContext = { ...ctx, threads };
+  for (const key of outcomeOrder(plan).order) {
+    const thread = plan.threads.find((t) => t.key === key)!;
+    outcomes[key] = thread.outcomes.find((o) => evaluate(o.when, settled))?.key ?? null;
+    if (outcomes[key]) threads[key] = { ...threads[key], outcome: outcomes[key]! };
+  }
   return {
-    tone: toneOf(pack.toneRules, withOutcomes, plan.length ?? "short") as EndingKind,
+    tone: toneOf(pack.toneRules, settled, plan.length ?? "short") as EndingKind,
     threads: Object.fromEntries(plan.threads.map((t) => [t.key, { outcome: outcomes[t.key], named: ctx.threads[t.key].named }])),
     costs: costsPaid(taken),
   };
@@ -327,8 +341,11 @@ const signatures = new WeakMap<StoryState, string>();
 /**
  * What decides how a story goes on from a state: the chapter, the reveals found and flags set that a later action can still
  * read or add to, how many other truth-pointing reveals are held (up to what proof needs, for each thread), and the costs paid
- * up to the point where more make no difference (and, where a rule reads standings, the standings). Two states with the same
- * signature have the same legal actions and the same endings ahead, so walks over a long plan visit each signature once.
+ * up to the point where more make no difference. It holds as well everything else any rule of the genre or the plan can
+ * observe (rules.ts, readsOf): how many reveals of a thread, of whatever kind, a rule counts (up to the most it asks for),
+ * whom was named, and how people stand. Two states with the same signature have the same legal actions and the same
+ * endings ahead, so walks over a long plan visit each signature once; a rule that reads something the signature leaves
+ * out would be wrong here, so the signature is built from what the rules read.
  */
 export function stateSignature(state: StoryState): string {
   const plan = state.plan!;
@@ -343,8 +360,11 @@ export function stateSignature(state: StoryState): string {
   const rest = state.reveals.filter((k) => !needs.reveals.has(k));
   const settled = plan.threads.map((t) => Math.min(t.proofNeeded, proofFound(plan, t, rest)));
   const flags = state.flags.filter((f) => needs.flags.has(f)).sort();
+  // Whatever else a rule reads is part of what the state is: a count of every reveal found (not only the truth-pointing ones), whom was named, how people stand.
+  const counted = info.counts.length ? `|${info.counts.map(([key, cap]) => Math.min(cap, state.reveals.filter((k) => plan.threads.find((t) => t.key === key)?.reveals.some((r) => r.key === k)).length))}` : "";
+  const named = info.readsNamed.length ? `|${JSON.stringify(info.readsNamed.map((key) => taken.findLast((a) => a.effects.names?.thread === key)?.effects.names?.target))}` : "";
   const standings = info.readsStandings ? `|${JSON.stringify(state.standings.map((s) => [s.from, s.toward, s.axis, s.word]))}` : "";
-  const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${standings}`;
+  const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${counted}${named}${standings}`;
   signatures.set(state, signature);
   return signature;
 }

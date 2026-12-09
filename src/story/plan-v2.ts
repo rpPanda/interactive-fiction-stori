@@ -157,7 +157,16 @@ export function fromV2(old: StoryPlanV2): StoryPlan {
   };
 }
 
-/** The version-2 form of a plan that has one whodunit thread (what the mystery planner makes), or an error for any other. */
+/** A value as JSON with every object's keys in order, to tell whether two plans are the same plan. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y))) : v));
+
+/**
+ * The version-2 form of a plan, for the planner interchange only: the repair prompt shows a planner the plan it made, in the
+ * form it wrote it. That form can hold exactly what fromV2 makes of it (one whodunit thread, its two outcomes, a motive and a
+ * means, naming only at the last choice, no standings and no other roles), so this throws for any plan that would not come
+ * back the same through fromV2: a plan with more rules or effects than the form has would lose them silently otherwise.
+ */
 export function toV2(plan: StoryPlan): StoryPlanV2 {
   const [thread, ...others] = plan.threads;
   if (!thread || others.length || thread.kind !== WHODUNIT || plan.genre.id !== MYSTERY.id) throw new Error("only a mystery with one whodunit thread has a version-2 form");
@@ -166,7 +175,7 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
   const reveal = thread.outcomes.find((o) => o.key === "by-events")?.line;
   if (!thread.answer.target || !motive || !means || reveal === undefined) throw new Error("the whodunit thread lacks a culprit, motive, means or reveal");
   // Built in the order the planner's schema has them, so what a planner is shown reads as what it wrote.
-  return {
+  const form: StoryPlanV2 = {
     title: plan.title,
     hook: plan.hook,
     question: plan.question,
@@ -199,4 +208,6 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
     ...(plan.length ? { length: plan.length } : {}),
     ...(plan.canon ? { canon: plan.canon } : {}),
   };
+  if (canonical(fromV2(form)) !== canonical(plan)) throw new Error("this plan has rules, effects, roles or threads that the planner's whodunit form cannot hold");
+  return form;
 }

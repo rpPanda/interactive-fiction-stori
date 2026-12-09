@@ -103,26 +103,62 @@ export function threadsRead(rule: Rule): string[] {
   }
 }
 
-/** What a rule reads besides threads: the flags it asks for, the largest cost count it compares with (0 if it reads none), and whether it reads standings. */
-export function readsOf(rule: Rule): { flags: string[]; costs: number; standings: boolean } {
+/** What a rule reads of a story, beyond which threads it names: everything its answer can depend on. */
+export interface Reads {
+  /** The flags it asks for. */
+  flags: string[];
+  /** The largest cost count it compares with (0 if it reads none). */
+  costs: number;
+  /** Whether it reads standings. */
+  standings: boolean;
+  /** For each thread, the largest number of reveals it counts, however they point (a rule that asks for proof reads only the proof ones). */
+  counts: Record<string, number>;
+  /** The threads whose naming it reads. */
+  named: string[];
+  /** The threads whose outcome it reads. */
+  outcomes: string[];
+}
+
+const NOTHING: Reads = { flags: [], costs: 0, standings: false, counts: {}, named: [], outcomes: [] };
+
+function merge(reads: Reads[]): Reads {
+  const counts: Record<string, number> = {};
+  for (const r of reads) for (const [thread, n] of Object.entries(r.counts)) counts[thread] = Math.max(counts[thread] ?? 0, n);
+  return {
+    flags: [...new Set(reads.flatMap((r) => r.flags))],
+    costs: Math.max(0, ...reads.map((r) => r.costs)),
+    standings: reads.some((r) => r.standings),
+    counts,
+    named: [...new Set(reads.flatMap((r) => r.named))],
+    outcomes: [...new Set(reads.flatMap((r) => r.outcomes))],
+  };
+}
+
+/** What a rule reads of a story. A state may be merged with another (walks over a long plan visit one state for every signature) only if they agree on everything the genre's and the plan's rules read here. */
+export function readsOf(rule: Rule): Reads {
   switch (rule.kind) {
     case "all":
-    case "any": {
-      const each = rule.rules.map(readsOf);
-      return { flags: [...new Set(each.flatMap((r) => r.flags))], costs: Math.max(0, ...each.map((r) => r.costs)), standings: each.some((r) => r.standings) };
-    }
+    case "any":
+      return merge(rule.rules.map(readsOf));
     case "not":
       return readsOf(rule.rule);
     case "flag":
-      return { flags: [rule.key], costs: 0, standings: false };
+      return { ...NOTHING, flags: [rule.key] };
     case "costs":
-      return { flags: [], costs: rule.atLeast, standings: false };
+      return { ...NOTHING, costs: rule.atLeast };
     case "standing":
-      return { flags: [], costs: 0, standings: true };
-    default:
-      return { flags: [], costs: 0, standings: false };
+      return { ...NOTHING, standings: true };
+    case "revealed":
+      return typeof rule.atLeast === "number" ? { ...NOTHING, counts: { [rule.thread]: rule.atLeast } } : NOTHING;
+    case "named":
+      return { ...NOTHING, named: [rule.thread] };
+    case "outcome":
+      return { ...NOTHING, outcomes: [rule.thread] };
   }
 }
+
+/** The reads of a number of rules together. */
+export const readsOfAll = (rules: Rule[]): Reads => merge(rules.map(readsOf));
 
 /** Whether a rule holds. Anything it names that the context does not have (a thread, a flag, a standing) does not hold. */
 export function evaluate(rule: Rule, ctx: RuleContext): boolean {

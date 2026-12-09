@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { validatePlan } from "./headless";
 import { consequence, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, StoryPlan, type Action, type EndingKind } from "./plan";
-import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "@/src/story/terms";
+import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
 /**
  * 2: stories under the novel rules (every route a whole story, no stated risks). A story whose log holds version 1

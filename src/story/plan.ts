@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { getPack, type LoadedPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
-import { Rule, readsOf, threadsRead } from "./rules";
+import { Rule, readsOf, readsOfAll, threadsRead } from "./rules";
 import { StandingEffect } from "./stages";
 import {
   ACTION_KINDS,
@@ -212,6 +212,27 @@ export function isProof(pack: Pick<GenrePack, "threadKinds">, thread: Thread, re
 export const hiddenTexts = (plan: Pick<StoryPlan, "threads">): string[] =>
   plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning)]);
 
+/**
+ * The order the threads' outcomes can be settled in: a thread whose outcome rules read another thread's outcome (the
+ * rule `outcome`) comes after it, and otherwise threads keep the plan's order. Threads that wait on each other, or on
+ * themselves, have no order: they are returned as `cyclic`, in plan order after the rest, and checkPlan refuses the plan.
+ */
+export function outcomeOrder(plan: Pick<StoryPlan, "threads">): { order: string[]; cyclic: string[] } {
+  const keys = plan.threads.map((t) => t.key);
+  const waitsFor = new Map(plan.threads.map((t) => [t.key, readsOfAll(t.outcomes.map((o) => o.when)).outcomes.filter((k) => keys.includes(k))]));
+  const order: string[] = [];
+  for (let progressed = true; progressed; ) {
+    progressed = false;
+    for (const k of keys) {
+      if (!order.includes(k) && waitsFor.get(k)!.every((d) => order.includes(d))) {
+        order.push(k);
+        progressed = true;
+      }
+    }
+  }
+  return { order: [...order, ...keys.filter((k) => !order.includes(k))], cyclic: keys.filter((k) => !order.includes(k)) };
+}
+
 /** The chapter whose choice ends the story: the one after the second to last. Every plan's reckoning is here. */
 export const lastChoice = (plan: Pick<StoryPlan, "acts">) => plan.acts.length - 1;
 
@@ -316,6 +337,8 @@ function threadProblems(plan: StoryPlan, pack: LoadedPack<"genre">): string[] {
     for (const k of Object.keys(kind.briefs.outcomes)) if (!outcomes.includes(k)) problems.push(`thread "${t.key}" has no outcome "${k}", which a ${t.kind} thread's resolving chapter is written for`);
     for (const o of outcomes) if (!(o in kind.briefs.outcomes)) problems.push(`outcome "${o}" of thread "${t.key}" is not one a ${t.kind} thread has`);
   }
+  const { cyclic } = outcomeOrder(plan);
+  if (cyclic.length) problems.push(`the outcomes of ${cyclic.map((k) => `"${k}"`).join(" and ")} wait on each other's outcomes: no thread can be settled first`);
   return problems;
 }
 

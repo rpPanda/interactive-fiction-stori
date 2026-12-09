@@ -259,9 +259,10 @@ export function QuestionList({ worldId, questions, bulkIds, bulkAbout, editing }
       setBusy(null);
       if (!result.ok) return fail("bulk", result.error);
       clear(["bulk"]);
-      const kept = new Set(keepable);
-      setSettled((s) => ({ ...s, ...Object.fromEntries(seen.filter((x) => x.strengthOnly && kept.has(x.id)).map((x) => [x.id, { how: "kept" as const, picks: {}, undo: null }])) }));
-      setBulk({ ids: keepable, kept: keepable.length - (result.left ?? 0), left: result.left ?? 0, undo: result.undo });
+      // Only what the server kept is settled here; the rest stays open to answer.
+      const kept = result.kept ?? [];
+      setSettled((s) => ({ ...s, ...Object.fromEntries(kept.map((id) => [id, { how: "kept" as const, picks: {}, undo: null }])) }));
+      setBulk({ ids: kept, kept: kept.length, left: result.left ?? 0, undo: result.undo });
     });
   };
 

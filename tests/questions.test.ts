@@ -5,7 +5,7 @@ import { answerQuestion, keepStrengthDoubts, undoAnswers } from "@/src/builder/e
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { authorWords, getQuestions } from "@/src/viewer/questions";
-import { excerptOf, groupQuestions, shapesStories, wordQuestion, type AskedInput, type DoubtInput, type Question } from "@/src/viewer/question-words";
+import { excerptOf, groupQuestions, queueIsEmpty, shapesStories, wordQuestion, type AskedInput, type DoubtInput, type Question } from "@/src/viewer/question-words";
 import { currentState } from "@/src/world/edits";
 import { appendOperations } from "@/src/world/log";
 import { writeProjections } from "@/src/world/projection";
@@ -71,6 +71,15 @@ describe("question wording, one entry per kind", () => {
     ]);
     expect(excerptOf(paragraph, "You are late, she said")).toEqual([{ text: "You are late, she said", mark: true }]);
     expect(excerptOf(undefined, "")).toEqual([]);
+  });
+});
+
+describe("the queue when its last question is answered", () => {
+  it("keeps a group or the can-wait list on the page, with its answers and Undo, rather than saying nothing waits", () => {
+    expect(queueIsEmpty(0, {})).toBe(true);
+    expect(queueIsEmpty(0, { show: "wait" })).toBe(false);
+    expect(queueIsEmpty(0, { group: "a.b" })).toBe(false);
+    expect(queueIsEmpty(3, {})).toBe(false);
   });
 });
 
@@ -148,7 +157,7 @@ describe("answers and their undo", () => {
     const { questions } = await getQuestions(db, worldId);
     const kept = await keepStrengthDoubts(db, worldId, questions.map((x) => x.id));
     expect(kept.kept).toBe(1);
-    expect(kept.undo.seqs).toHaveLength(1);
+    expect(kept.undo.decisions).toHaveLength(1);
     const left = await getQuestions(db, worldId);
     expect(left.questions.map((x) => x.kind).sort()).toEqual(["feeling", "who"]);
     // Taking it back puts the doubt back to wait for an answer.
@@ -171,6 +180,54 @@ describe("answers and their undo", () => {
     // A word that is not on the scale is refused, and nothing is recorded.
     expect(await answerQuestion(db, worldId, id, { kind: "change", picks: { trust: "adores" } })).toMatchObject({ ok: false });
     expect(await status(id)).toBe("flagged");
+  });
+
+  it("binds an Undo to the decision it was given for: one taken back and decided again is not undone by the first Undo", async () => {
+    const { id, interactionId } = await flag([{ axis: "trust", word: "trusts" }], partly);
+    const first = await answerQuestion(db, worldId, id, { kind: "keep" });
+    if (!first.ok) throw new Error(first.error);
+    expect(await undoAnswers(db, worldId, first.undo)).toEqual({ ok: true });
+    const second = await answerQuestion(db, worldId, id, { kind: "keep" });
+    if (!second.ok) throw new Error(second.error);
+    // The first answer's Undo is old: the later decision stands.
+    expect(await undoAnswers(db, worldId, first.undo)).toMatchObject({ ok: false });
+    expect((await currentState(db, worldId)).interactions[interactionId]).toBeDefined();
+    expect(await status(id)).toBe("accepted");
+    expect(await undoAnswers(db, worldId, second.undo)).toEqual({ ok: true });
+
+    // The same for a reading left out and asked again.
+    const left = await answerQuestion(db, worldId, id, { kind: "leave" });
+    if (!left.ok) throw new Error(left.error);
+    expect(await undoAnswers(db, worldId, left.undo)).toEqual({ ok: true });
+    const leftAgain = await answerQuestion(db, worldId, id, { kind: "leave" });
+    if (!leftAgain.ok) throw new Error(leftAgain.error);
+    const kept = await answerQuestion(db, worldId, id, { kind: "keep" });
+    expect(kept).toMatchObject({ ok: false });
+    expect(await undoAnswers(db, worldId, left.undo)).toMatchObject({ ok: false });
+    expect(await status(id)).toBe("rejected");
+    expect(await undoAnswers(db, worldId, leftAgain.undo)).toEqual({ ok: true });
+  });
+
+  it("takes back a bulk keep whole or not at all", async () => {
+    const [one, two] = [await flag([{ axis: "trust", word: "trusts" }], partly), await flag([{ axis: "respect", word: "respects" }], partly)];
+    const kept = await keepStrengthDoubts(db, worldId, [one.id, two.id]);
+    expect(kept.kept).toBe(2);
+    expect(await undoAnswers(db, worldId, kept.undo)).toEqual({ ok: true });
+    // The second is decided again by itself; the bulk Undo no longer fits the first, so it changes neither.
+    const again = await answerQuestion(db, worldId, two.id, { kind: "keep" });
+    expect(again.ok).toBe(true);
+    expect(await undoAnswers(db, worldId, kept.undo)).toMatchObject({ ok: false });
+    expect(await status(one.id)).toBe("flagged");
+    expect((await currentState(db, worldId)).interactions[two.interactionId]).toBeDefined();
+    expect(await status(two.id)).toBe("accepted");
+  });
+
+  it("settles after a bulk keep only the questions the server kept", async () => {
+    const [good, gone] = [await flag([{ axis: "trust", word: "trusts" }], partly), await flag([{ axis: "respect", word: "respects" }], partly)];
+    await db.updateTable("proposal").set({ status: "rejected" }).where("id", "=", gone.id).execute();
+    const kept = await keepStrengthDoubts(db, worldId, [good.id, gone.id]);
+    expect(kept.keptIds).toEqual([good.id]);
+    expect(await undoAnswers(db, worldId, kept.undo)).toEqual({ ok: true });
   });
 
   it("leaves a reading out and asks it again on undo; and answers a change asked for in the author's own words", async () => {

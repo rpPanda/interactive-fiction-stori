@@ -341,6 +341,12 @@ export function shapesStories(people: Pick<Person, "id">[], asked: boolean, main
   return asked || (people.length > 0 && people.every((p) => main.has(p.id)));
 }
 
+/**
+ * Whether the page says nothing is waiting instead of showing the queue. Not while a group or the "can wait" list is in
+ * view: answering its last question leaves its answers, with their Undo, where they are.
+ */
+export const queueIsEmpty = (total: number, view: { group?: string; show?: string }) => total === 0 && !view.group && !view.show;
+
 export interface Group<Q> {
   key: string;
   label: string;

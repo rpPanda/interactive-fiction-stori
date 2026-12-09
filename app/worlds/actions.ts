@@ -561,8 +561,8 @@ export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
   redirect(target);
 }
 
-/** `left` is how many of a bulk keep could not be kept. */
-export type AnswerResult = { ok: true; undo: Undo; left?: number } | { ok: false; error: string };
+/** `kept` and `left` are, for a bulk keep, the questions it kept and how many it could not. */
+export type AnswerResult = { ok: true; undo: Undo; kept?: string[]; left?: number } | { ok: false; error: string };
 
 const AnswerInput = z.object({
   worldId: id,
@@ -570,7 +570,7 @@ const AnswerInput = z.object({
   answer: z.discriminatedUnion("kind", [z.object({ kind: z.literal("keep") }), z.object({ kind: z.literal("leave") }), z.object({ kind: z.literal("change"), picks: z.partialRecord(z.enum(AXES), z.string().max(40)) })]),
 });
 
-const UndoToken = z.object({ seqs: z.array(z.number().int().positive()).max(300), reopen: z.array(id).max(300) });
+const UndoToken = z.object({ decisions: z.array(z.object({ proposalId: id, seq: z.number().int().positive().nullable(), version: z.string().regex(/^\d{1,20}$/).optional() })).max(300) });
 
 /** The result of an answer, or why it could not be given; Zod and editing-off errors become words. */
 async function answering(run: () => Promise<AnswerResult>): Promise<AnswerResult> {
@@ -599,7 +599,7 @@ export async function keepAsRead(input: unknown): Promise<AnswerResult> {
   return answering(async () => {
     const { worldId, ids } = z.object({ worldId: id, ids: z.array(id).max(300) }).parse(input);
     const done = await keepStrengthDoubts(viewerDb(), worldId, ids);
-    return done.kept ? { ok: true, undo: done.undo, left: done.left } : { ok: false, error: "None of these could be kept as read." };
+    return done.kept ? { ok: true, undo: done.undo, kept: done.keptIds, left: done.left } : { ok: false, error: "None of these could be kept as read." };
   });
 }
 
@@ -608,7 +608,7 @@ export async function takeBack(input: unknown): Promise<AnswerResult> {
   return answering(async () => {
     const { worldId, undo } = z.object({ worldId: id, undo: UndoToken }).parse(input);
     const done = await undoAnswers(viewerDb(), worldId, undo);
-    return done.ok ? { ok: true, undo: { seqs: [], reopen: [] } } : done;
+    return done.ok ? { ok: true, undo: { decisions: [] } } : done;
   });
 }
 

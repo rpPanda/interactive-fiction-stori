@@ -624,6 +624,8 @@ The facts re-merge is on `main`, as the table says. These W2 and W3 pieces from 
 
 ## Stories to vet
 
+Three newer stories, written under the novel rules (one per tone: hopeful, dark, bittersweet), are in [stories-to-vet/novel-first/](stories-to-vet/novel-first/), each with notes on whether it reads like a novel; `npm run export-story` writes them out. The five below were written under the old, game-like rules.
+
 Five short stories, written on 9 December 2026 by the engine on `main` at `3c0cb25`, before the story fixes of `c1ccec5`, for you to read and judge. After each point below is a note on whether `main` has since changed it. Each was planned with `npm run plan-story` (Terra high, with the same checks the pool uses) for a protagonist chosen for the test, then played with `npm run play -- --plan <file> --world "<world>" --choose <action>,<action>`. That drives the same writing and choosing code as the reading page, but starts the story directly rather than from the pool, and waits for all writing ahead to finish before each choice, so the telling times below are the time to write a whole story, not a reader's wait. The routes were picked so the five reach five different endings. Each file gives the world, the settings, the choices taken, the cost and time from `model_call`, what looked odd, and, folded at the end, the plan's secrets.
 
 | # | Story | World | Protagonist, tone, person | Choices taken | Ending | Plan | Telling | Total | Time to write (plan + telling) |

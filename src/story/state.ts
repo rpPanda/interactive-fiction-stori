@@ -161,6 +161,8 @@ interface PlanInfo {
   proof: Set<string>;
   /** The flags any rule of the genre or the plan reads. */
   ruleFlags: Set<string>;
+  /** The reveals the genre's own stage rules can add, whichever action is taken. */
+  ruleReveals: Set<string>;
   /** The most costs any rule compares with: beyond it, more costs make no difference. */
   costCap: number;
   /** Whether any rule reads standings. */
@@ -180,6 +182,7 @@ function infoOf(plan: StoryPlan): PlanInfo {
     info = {
       proof: new Set(plan.threads.flatMap((t) => t.reveals.filter((r) => isProof(pack, t, r)).map((r) => r.key))),
       ruleFlags: new Set(reads.flags),
+      ruleReveals: new Set(pack.stageRules.flatMap((s) => (s.does.kind === "add" || s.does.kind === "replace" ? s.does.effects.reveals : []))),
       costCap: reads.costs,
       readsStandings: reads.standings,
       counts: Object.entries(reads.counts),
@@ -318,17 +321,22 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   return { ...next, ending: action.after === lastChoice(plan) ? reckoning(next).tone : null };
 }
 
-/** For each chapter, the flags and reveals that can still make a difference from it on: what later actions require or set, what the genre's rules read, and the truth-pointing reveals later actions can find. */
-const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; reveals: Set<string> }[]>();
+/**
+ * For each chapter, the flags and reveals that can still make a difference from it on: what later actions require or set,
+ * what the genre's rules read, and the truth-pointing reveals later actions can find. `addable` is every reveal a later
+ * action or a stage rule can add, of whatever kind: holding one of them or not changes what adding it does to a count.
+ */
+const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; reveals: Set<string>; addable: Set<string> }[]>();
 function needsFrom(plan: StoryPlan, chapter: number) {
   let needs = needsByPlan.get(plan);
   if (!needs) {
-    const { proof, ruleFlags } = infoOf(plan);
+    const { proof, ruleFlags, ruleReveals } = infoOf(plan);
     needs = Array.from({ length: plan.acts.length + 1 }, (_, c) => {
       const later = plan.actions.filter((a) => a.after >= c);
       return {
         flags: new Set([...later.flatMap((a) => [...a.requires.flags, ...a.effects.flags]), ...ruleFlags]),
         reveals: new Set([...later.flatMap((a) => [...a.requires.reveals, ...a.effects.reveals.filter((k) => proof.has(k))])]),
+        addable: new Set([...later.flatMap((a) => a.effects.reveals), ...ruleReveals]),
       };
     });
     needsByPlan.set(plan, needs);
@@ -360,8 +368,17 @@ export function stateSignature(state: StoryState): string {
   const rest = state.reveals.filter((k) => !needs.reveals.has(k));
   const settled = plan.threads.map((t) => Math.min(t.proofNeeded, proofFound(plan, t, rest)));
   const flags = state.flags.filter((f) => needs.flags.has(f)).sort();
-  // Whatever else a rule reads is part of what the state is: a count of every reveal found (not only the truth-pointing ones), whom was named, how people stand.
-  const counted = info.counts.length ? `|${info.counts.map(([key, cap]) => Math.min(cap, state.reveals.filter((k) => plan.threads.find((t) => t.key === key)?.reveals.some((r) => r.key === k)).length))}` : "";
+  // Whatever else a rule reads is part of what the state is: whom was named, how people stand, and for a thread whose reveals
+  // a rule counts, of every kind: which of the reveals that can still be added are held (adding a held one changes nothing,
+  // adding another adds one), and how many of the rest are, up to the most a rule asks for.
+  const counted = info.counts.length
+    ? `|${info.counts
+        .map(([key, cap]) => {
+          const held = state.reveals.filter((k) => plan.threads.find((t) => t.key === key)?.reveals.some((r) => r.key === k));
+          return `${held.filter((k) => needs.addable.has(k)).sort()}/${Math.min(cap, held.filter((k) => !needs.addable.has(k)).length)}`;
+        })
+        .join(";")}`
+    : "";
   const named = info.readsNamed.length ? `|${JSON.stringify(info.readsNamed.map((key) => taken.findLast((a) => a.effects.names?.thread === key)?.effects.names?.target))}` : "";
   const standings = info.readsStandings ? `|${JSON.stringify(state.standings.map((s) => [s.from, s.toward, s.axis, s.word]))}` : "";
   const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${counted}${named}${standings}`;

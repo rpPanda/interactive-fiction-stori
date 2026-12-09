@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { plannerPrompt } from "@/src/story/planner";
@@ -9,7 +9,7 @@ import { voiceProfile } from "@/src/story/telling/context";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { emptyStory, takeAction } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
-import { fallbackPick, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
+import { fallbackPick, namesPlainly, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
 import { warns } from "@/src/story/plan";
 import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
 import { acceptRewrite, releasable } from "@/src/story/telling/polish";
@@ -20,6 +20,14 @@ import { storyView } from "@/src/story/view";
 import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { createTestDb } from "./test-db";
+
+// The choice-wording model answers what a test sets, or fails so that code words the choices.
+const model = vi.hoisted(() => ({ choices: null as unknown }));
+vi.mock("@/src/llm/call", async (original) => ({
+  ...(await original<typeof import("@/src/llm/call")>()),
+  callStructured: vi.fn(async () => (model.choices ? { ok: true, output: model.choices, attemptIds: [] } : { ok: false, error: "stubbed", attemptIds: [] })),
+}));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
 const worded = (action: string) => ({ action, label: `Do ${action}`, told: `Hester did ${action}.`, title: `After ${action}` });
@@ -99,7 +107,9 @@ describe("choices", () => {
     const read = ["Hester Dunn climbed the stair to Holmes's rooms, where Watson rose. She worked, she said, for Mr. Hurd's shop in Chancery Lane."];
     const choice = (label: string, told = `${hero} did it.`) => ({ action: "follow-ned", label, told, title: "A Night Walk" });
     expect(unmetNames(PLAN, hero, read, [choice("Follow Ned Kettle when he goes out tonight")])).toEqual(["Ned", "Kettle"]);
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Hester followed him to the Bar of Gold.")])).toEqual(["Bar", "Gold"]);
+    // A choice may name the place it leads to; another choice may not.
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Hester followed him to the Bar of Gold.")])).toEqual([]);
+    expect(unmetNames(PLAN, hero, read, [{ ...choice("Follow the junior clerk", "Hester followed him to the Bar of Gold."), action: "ask-lisle" }])).toEqual(["Bar", "Gold"]);
     expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Hester went, though Mr. Hurd and Holmes would not like it.")])).toEqual([]);
     expect(unmetNames(PLAN, hero, [...read, "Ned Kettle left the shop."], [choice("Follow Ned Kettle when he goes out tonight")])).toEqual([]);
 
@@ -109,7 +119,13 @@ describe("choices", () => {
     // A title is in capitals, so a place's word in one is no name; a person's still is. Accented names and shorter names inside longer ones are told apart.
     expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "Gold and Swandam" })))).toEqual([]);
     expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "Kettle's Night" })))).toEqual(["Kettle"]);
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "The Bar of Gold" })))).toEqual(["bar of gold"]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, action: "search-room", title: "The Bar of Gold" })))).toEqual(["bar of gold"]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "The Bar of Gold" })))).toEqual([]);
+    // Code's wording keeps where a choice goes, but not a place that leans on someone unmet ("Farrant and Royce").
+    const nedPlace = PLAN.actions.find((a) => a.key === "follow-ned")!.place;
+    expect(withoutUnmet("Follow Ned Kettle to the Bar of Gold in Upper Swandam Lane", PLAN, hero, read, nedPlace)).toBe("Follow the junior copying clerk at Hurd's to the Bar of Gold in Upper Swandam Lane");
+    expect(withoutUnmet("Go to Farrant and Royce in Lincoln's Inn Fields", PLAN, hero, read, PLAN.actions.find((a) => a.key === "ask-lisle")!.place)).not.toMatch(/Farrant|Royce/);
+    expect(withoutUnmet("Go to Farrant and Royce in Lincoln's Inn Fields", PLAN, hero, read, PLAN.actions.find((a) => a.key === "ask-lisle")!.place)).toMatch(/Lincoln's Inn Fields/);
     const accented = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "ned" ? { ...c, name: "Mr. Étienne Ann" } : c)) };
     expect(withoutUnmet("Follow Étienne Ann home, then Anne", accented, hero, read)).toBe("Follow the junior copying clerk at Hurd's home, then Anne");
     // Whatever code words, the reader meets no one new in it.
@@ -117,6 +133,36 @@ describe("choices", () => {
       const label = withoutUnmet(action.label, PLAN, hero, read);
       expect(unmetNames(PLAN, hero, read, [choice(label)]), action.key).toEqual([]);
     }
+  });
+
+  it("says plainly whom a choice names: a softened label is replaced by code's, in the model's offer or the plan's", async () => {
+    expect(namesPlainly("Hester confronts Mr. Hurd with what she has found", "Mr. Josiah Hurd")).toBe(true);
+    expect(namesPlainly("Hester tells Mr. Farrant that Mr. Lisle sold the settlement", "Mr. Edmund Lisle")).toBe(true);
+    expect(namesPlainly("Thomas accuses Mordaunt to his face", "Mr. Mordaunt")).toBe(true);
+    expect(namesPlainly("Catherine asks Miss Pritchard to speak again", "Miss Pritchard")).toBe(false);
+    expect(namesPlainly("Catherine asks Miss Pritchard to name the writer", "Miss Pritchard")).toBe(false);
+    expect(namesPlainly("Hester names the clerk to Mr. Farrant", "", ["the clerk"])).toBe(true);
+
+    const two = takeAction(started(), "follow-ned");
+    const read = ["Hester Dunn climbed the stair to Holmes's rooms. Mr. Hurd's shop. Mr. Edmund Lisle. Ned Kettle. Mr. Farrant."];
+    model.choices = {
+      reasoning: "r",
+      choices: [
+        { action: "accuse-hurd", label: "Hester asks Mr. Hurd about the paper", told: "Hester asked Mr. Hurd about the paper.", title: "The Shop at Nine" },
+        { action: "accuse-lisle", label: "Hester tells Mr. Farrant that Mr. Lisle sold it", told: "Hester told Mr. Farrant.", title: "Lincoln's Inn" },
+        { action: "wait-holmes", label: "Wait for Mr. Holmes on Thursday", told: "Hester waited.", title: "Thursday" },
+        { action: "search-desk", label: "Hester goes through the desk that night", told: "Hester went through the desk.", title: "By Candle" },
+      ],
+    };
+    const { choices } = await wordChoices(null as never, two, "test", read, true);
+    model.choices = null;
+    const hurd = choices.find((c) => c.action === "accuse-hurd")!;
+    expect(hurd).toEqual({ action: "accuse-hurd", label: "Hester confronts Mr. Hurd with what she has found", told: "Hester confronts Mr. Hurd with what she has found.", title: "The Shop at Nine" });
+    expect(choices.find((c) => c.action === "accuse-lisle")!.label).toBe("Hester tells Mr. Farrant that Mr. Lisle sold it");
+    // A plan whose own label is soft (made before the rule) gets a plain line from code.
+    const soft = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "accuse-hurd" ? { ...a, label: "Hester asks Mr. Hurd about the paper" } : a)) };
+    const coded = await wordChoices(null as never, { ...two, plan: soft }, "test", read, false);
+    expect(coded.choices.find((c) => c.action === "accuse-hurd")?.label).toBe("Hester Dunn names Mr. Josiah Hurd as the one behind it");
   });
 });
 

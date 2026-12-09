@@ -38,6 +38,11 @@ Worlds come from three places, all built into the same format:
 | Showing a choice's risk (9 Dec) | Felt, not shown. Choices matter and later chapters remember them, but nothing is labelled with a risk or a cost |
 | Kinds of choice (9 Dec) | A mix: what the protagonist does or says ("Agnes keeps the letter to herself") and where the story goes ("Follow Tench to the docks") |
 | Next genre (9 Dec) | Stay with mystery and make it read like a novel first (S3). Romance and other playbooks come later (S7) |
+| Agents for decisions (10 Dec) | A decision that needs looking things up (a showrunner's act plan, continuity, casting) is made by an agent: a bounded multi-step loop with read-only tools and a checked `submit`, in `src/agents`. This replaces "no multi-round tool loops" for those decisions only; every other call stays one call, one batch of changes. Code owns the truth: the only write is a submit that code validates, and no agent holds a tool that sends anything out |
+| Packs as skills (10 Dec) | A genre, a writing style or an art look is a pack (`packs/<kind>/<id>@<version>`): `pack.json` holds the rules code enforces, `SKILL.md` the guidance an agent loads when it needs it. First-party packs are trusted instructions; anyone else's reach a model only as data until reviewed |
+| Pinned world versions (10 Dec) | A story pins its world to one point of the world's log (the latest published version, else its current seq), and everything that reads the world for the story, prompts and agents alike, reads that snapshot, never the live projection |
+| A novel, not a game, unchanged (10 Dec) | Agents and packs change how a book is made, not what it is: every route is a whole story, no losing, no early end, choices felt and not shown, and a reader's choices are still made only among legal actions |
+| Evals before wording (10 Dec) | A change to a prompt, model or loop is measured on its golden set before and after (`eval/golden`, `npm run eval`), several runs a case, with a dollar cap set before it starts. A prompt that ships has been through the review of `plan/book-engine`, J9 |
 | First audience | Private beta within a few months |
 | Stack | TypeScript end to end |
 | Medium | Text only. No voice |
@@ -83,7 +88,7 @@ Three consequences:
 
 - **Strict schema mode** for every structured call, never JSON requested in the prompt. Each schema puts a short reasoning field before the decision and ships with a few borderline examples.
 - **Small schemas.** Several focused calls beat one call with a large schema.
-- **One call, one batch of changes.** No multi-round tool loops; each round resends the whole prompt.
+- **One call, one batch of changes.** No multi-round tool loops, except in an agent (see Decisions made): each round resends the prompt, so an agent's instructions go first and are cached, its tools are few, and a tool result it has used is cut down to a summary.
 - **Check every response** for truncated or empty output. One retry, then a safe fallback. Retry rate is tracked as a cost.
 - **Think early, write fast.** Deliberate reasoning goes into planning. The prose call runs with little or no reasoning so the first paragraph arrives quickly.
 - **Protect the cache.** Nothing that changes (dates, reader IDs) goes before the changing part of a prompt.

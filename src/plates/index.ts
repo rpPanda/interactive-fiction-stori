@@ -2,7 +2,6 @@
 // Server code only.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { worldListed } from "@/src/publishing/visibility";
 import type { Title } from "@/src/story/titles";
 import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
@@ -10,7 +9,7 @@ import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 export interface Plate {
   src: string;
   alt: string;
-  /** Set for a world that is not listed: its pictures need the visitor's cookies, which the image optimizer does not send. */
+  /** Always set: pictures are served by /plates itself, so closing a world takes effect at once (the image optimizer would keep a copy for hours and sends no cookies). */
   unoptimized?: true;
 }
 
@@ -32,7 +31,7 @@ async function drawnPlate(world: Title["world"], rating: Title["rating"], place:
   if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
   const version = await plateVersion(worldId, place.id, drawnUnder, dir);
   if (!version) return null;
-  return { src: plateSrc(worldId, place.id, version), alt: `${place.name}, where the story opens`, ...(worldListed(world.gate) ? {} : { unoptimized: true as const }) };
+  return { src: plateSrc(worldId, place.id, version), alt: `${place.name}, where the story opens`, unoptimized: true as const };
 }
 
 /** The place in the title's world that its first chapter opens in, if the world has it. */

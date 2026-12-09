@@ -344,7 +344,7 @@ async function Ready({ params, searchParams }: Props) {
               </Link>
             </div>
             {editing ? <TakeOffShelf worldId={worldId} name={world.name} /> : null}
-            <p className={a.hint}>Only you can begin stories in it for now. A correction reaches stories planned after it.</p>
+            <p className={a.hint}>A correction reaches stories planned after it.</p>
           </section>
         ) : (
           <section className={a.press} aria-labelledby="press-h">

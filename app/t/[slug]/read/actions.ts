@@ -34,6 +34,8 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
+  // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.
+  if (await closed(begun.storyId)) return { error: WORLD_CLOSED };
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
 }

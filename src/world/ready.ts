@@ -1,0 +1,79 @@
+// Whether an author has rated a world and called it ready for a story. Server code only.
+import type { Db } from "@/src/db";
+import { applyEdits } from "./edits";
+import type { OperationBody, Rating } from "./operations";
+import { OperationRejected } from "./reducer";
+
+const KINDS = ["world.rating.set", "world.ready"];
+
+export interface Readiness {
+  rating: Rating | null;
+  readyAt: Date | null;
+}
+
+/** Folds a world's rating and ready operations, oldest first, into what the reducer would hold. */
+function fold(rows: { kind: string; payload: unknown; created_at: Date }[]): Readiness {
+  const out: Readiness = { rating: null, readyAt: null };
+  for (const row of rows) {
+    if (row.kind === "world.rating.set") out.rating = (row.payload as Extract<OperationBody, { kind: "world.rating.set" }>).rating;
+    else out.readyAt ??= row.created_at;
+  }
+  return out;
+}
+
+/** A world's rating and when it was marked ready, from the log's rating and ready operations alone. */
+export async function readiness(db: Db, worldId: string): Promise<Readiness> {
+  const rows = await db
+    .selectFrom("operation")
+    .select(["kind", "payload", "created_at"])
+    .where("world_id", "=", worldId)
+    .where("kind", "in", KINDS)
+    .orderBy("seq")
+    .execute();
+  return fold(rows);
+}
+
+/** The worlds an author has marked ready, not archived ones, oldest first. A world is ready only once, and keeps its latest rating. */
+export async function readyWorlds(db: Db): Promise<Array<{ id: string; name: string; rating: Rating; readyAt: Date }>> {
+  const rows = await db
+    .selectFrom("operation")
+    .innerJoin("world", "world.id", "operation.world_id")
+    .select(["operation.world_id", "world.name", "operation.kind", "operation.payload", "operation.created_at"])
+    .where("world.archived_at", "is", null)
+    .where("operation.kind", "in", KINDS)
+    .orderBy("operation.world_id")
+    .orderBy("operation.seq")
+    .execute();
+  const byWorld = new Map<string, { name: string; rows: typeof rows }>();
+  for (const row of rows) {
+    const entry = byWorld.get(row.world_id) ?? { name: row.name, rows: [] };
+    entry.rows.push(row);
+    byWorld.set(row.world_id, entry);
+  }
+  const ready = [];
+  for (const [id, { name, rows: own }] of byWorld) {
+    const { rating, readyAt } = fold(own);
+    if (rating && readyAt) ready.push({ id, name, rating, readyAt });
+  }
+  return ready.sort((a, b) => a.readyAt.getTime() - b.readyAt.getTime() || (a.id < b.id ? -1 : 1));
+}
+
+async function append(db: Db, worldId: string, body: OperationBody, actor: string) {
+  const { rejected } = await applyEdits(db, worldId, [body], actor);
+  if (rejected.length) throw new OperationRejected(rejected[0].reason);
+}
+
+/** Sets the world's rating as a curator edit; a later call replaces it. Setting the rating it already has changes nothing. */
+export async function setRating(db: Db, worldId: string, rating: Rating, actor: string): Promise<void> {
+  if ((await readiness(db, worldId)).rating === rating) return;
+  await append(db, worldId, { kind: "world.rating.set", rating }, actor);
+}
+
+/**
+ * Marks the world ready for a story. Throws OperationRejected, in plain words, when it has no rating or no look.
+ * Already ready changes nothing.
+ */
+export async function markReady(db: Db, worldId: string, actor: string): Promise<void> {
+  if ((await readiness(db, worldId)).readyAt) return;
+  await append(db, worldId, { kind: "world.ready" }, actor);
+}

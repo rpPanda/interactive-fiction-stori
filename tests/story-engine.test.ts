@@ -3,12 +3,14 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
-import { briefFor } from "@/src/story/director";
-import { allRoutes, castSheetProblems, failedEndingProblems, validatePlan } from "@/src/story/headless";
-import { checkPlan, StoryPlan } from "@/src/story/plan";
+import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
+import { allRoutes, castSheetProblems, validatePlan } from "@/src/story/headless";
+import { checkPlan, StoryPlan, type Action } from "@/src/story/plan";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
-import { emptyStory, replayStory, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
+import { emptyStory, replayStory, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
+import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
@@ -16,17 +18,59 @@ const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((b
 const offer = (after: number, actions: string[]): StoryOperationBody => ({
   kind: "choice.offer",
   after,
-  choices: actions.map((action) => ({ action, label: action, risk: "a risk", told: action, changed: "a change", title: "A title" })),
+  choices: actions.map((action) => ({ action, label: action, told: action, title: "A title" })),
 });
+const withActions = (change: (a: Action) => Action | null): StoryPlan => ({ ...PLAN, actions: PLAN.actions.flatMap((a) => change(a) ?? []) });
 
 describe("story plan", () => {
-  it("the fixture is a valid plan whose every route ends within three chapters, solvable and losable", () => {
+  it("the fixture is a valid plan whose every route reads all three chapters to a whole ending, of every tone", () => {
     expect(StoryPlan.parse(PLAN)).toBeTruthy();
     expect(validatePlan(PLAN, SETTINGS)).toEqual([]);
     const { routes } = allRoutes(PLAN, SETTINGS);
-    expect(new Set(routes.map((r) => r.ending))).toEqual(new Set(["solved", "unproven", "wrong", "escaped", "caught"]));
-    expect(routes.filter((r) => r.actions.join() === "follow-ned,accuse-hurd").map((r) => r.ending)).toEqual(["solved"]);
-    expect(routes.filter((r) => r.actions.join() === "ask-lisle,accuse-hurd").map((r) => r.ending)).toEqual(["unproven"]);
+    for (const r of routes) {
+      expect(r.chapters, r.actions.join()).toBe(3);
+      expect(r.ending, r.actions.join()).not.toBeNull();
+    }
+    expect(new Set(routes.map((r) => r.ending))).toEqual(new Set(["hopeful", "bittersweet", "dark"]));
+  });
+
+  it("decides the tone by rule: whom the protagonist names, whether they pieced it together, and what it cost", () => {
+    const ending = (...actions: string[]) => actions.reduce(takeAction, started()).ending;
+    // Named the culprit with enough found, one cost paid: hopeful.
+    expect(ending("follow-ned", "accuse-hurd")).toBe("hopeful");
+    // Named the culprit without enough found: the truth comes out by other means.
+    expect(ending("ask-lisle", "accuse-hurd")).toBe("bittersweet");
+    // Named no one, with enough found.
+    expect(ending("follow-ned", "wait-holmes")).toBe("bittersweet");
+    // Named no one, and paid two costs along the way.
+    expect(ending("follow-ned", "search-desk")).toBe("bittersweet");
+    // Named an innocent person, without enough found.
+    expect(ending("ask-lisle", "accuse-lisle")).toBe("dark");
+    // Named someone else with enough found, and paid two costs.
+    expect(ending("follow-ned", "accuse-ned")).toBe("dark");
+    // No first choice ends the story, however much it costs.
+    for (const first of ["search-room", "follow-ned", "ask-lisle"]) expect(takeAction(started(), first).ending).toBeNull();
+    const costly = withActions((a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It costs something." } }));
+    expect(takeAction({ ...started(), plan: costly }, "search-room").ending).toBeNull();
+  });
+
+  it("rejects a plan where a route stops short of an ending, or some tone of ending is out of reach", () => {
+    // Nothing after chapter 2 is open to a reader who only asked Lisle: that route would stop in chapter 2.
+    const stuck = withActions((a) => (a.after === 2 ? { ...a, requires: { clues: ["green-ink"], flags: [] } } : a));
+    expect(allRoutes(stuck, SETTINGS).deadEnds).toContain("route [ask-lisle] stops in chapter 2 with no ending");
+    const weak: StoryPlan = { ...PLAN, proofNeeded: 3 };
+    expect(validatePlan(weak, SETTINGS)).toContain("no route reaches a hopeful ending");
+    const kind = withActions((a) => (a.accuses !== null && a.accuses !== "hurd" ? null : a));
+    expect(checkPlan(kind)).toContain("no action makes a wrong accusation");
+  });
+
+  it("rejects a plan whose choices are not story moments, not a mix, or come to the same thing", () => {
+    const warned = withActions((a) => (a.key === "ask-lisle" ? { ...a, label: "Go to Mr. Lisle, at the risk of warning him" } : a));
+    expect(checkPlan(warned)).toContain('action "ask-lisle": its label states a risk or a cost; let the story show it');
+    const allCourses = withActions((a) => (a.key === "search-room" ? { ...a, kind: "course" } : a));
+    expect(checkPlan(allCourses)).toContain("after chapter 1: at least one deed must be open whatever happened before");
+    const twins = withActions((a) => (a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : a));
+    expect(checkPlan(twins)).toContain('actions "search-desk" and "wait-holmes" lead to the same thing: a choice between them would not matter');
   });
 
   it("rejects a plan that cannot be solved fairly or whose clues cannot be found", () => {
@@ -34,8 +78,6 @@ describe("story plan", () => {
     expect(checkPlan(unfair)).toContain("no action accuses the culprit");
     const hidden: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a) => ({ ...a, effects: { ...a.effects, clues: a.effects.clues.filter((c) => c !== "debt-letter") } })) };
     expect(checkPlan(hidden)).toContain('clue "debt-letter" can never be found');
-    const weak: StoryPlan = { ...PLAN, proofNeeded: 3 };
-    expect(validatePlan(weak, SETTINGS)).toContain("no route solves the mystery: it is not fair");
   });
 
   it("rejects a plan whose early chapters would hand the writer a fixed secret", () => {
@@ -48,19 +90,17 @@ describe("story plan", () => {
     expect(() => replayStory(ops({ kind: "story.start", plan: leaky, settings: SETTINGS }))).toThrow(/fails its checks/);
   });
 
-  it("rejects a plan whose failed ending tells the truth, without refusing stored plans that did", () => {
-    expect(failedEndingProblems(PLAN, SETTINGS)).toEqual([]);
-    const told: StoryPlan = { ...PLAN, endings: { ...PLAN.endings, caught: `Hester is dismissed. ${PLAN.secrets.truth}` } };
-    expect(failedEndingProblems(told, SETTINGS)[0]).toMatch(/^in a story the protagonist fails, the brief for chapter \d repeats a fixed secret/);
-    expect(validatePlan(told, SETTINGS)).toEqual([]);
+  it("rejects a cost the writer would be handed before the last chapter if it repeats a fixed secret", () => {
+    const told = withActions((a) => (a.key === "search-room" ? { ...a, effects: { ...a.effects, cost: PLAN.secrets.motive } } : a));
+    expect(validatePlan(told, SETTINGS).some((p) => p.startsWith("the brief for chapter 2 repeats a fixed secret"))).toBe(true);
   });
 
   it("rejects a cast sheet that copies a secret, and reads a stored plan that has no signature", () => {
     expect(castSheetProblems(PLAN)).toEqual([]);
     const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
-    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet or an action.s label or risk repeats a fixed secret/);
-    const risky: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, risk: `${a.risk} ${PLAN.secrets.truth}` } : a)) };
-    expect(castSheetProblems(risky)[0]).toMatch(/^a cast sheet or an action's label or risk repeats/);
+    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet or an action.s label repeats a fixed secret/);
+    const labelled: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, label: `${a.label}. ${PLAN.secrets.truth}` } : a)) };
+    expect(castSheetProblems(labelled)[0]).toMatch(/^a cast sheet or an action's label repeats/);
     const { signature, ...stored } = PLAN;
     expect(signature).not.toBeNull();
     expect(StoryPlan.parse(stored).signature).toBeNull();
@@ -82,7 +122,7 @@ describe("story plan", () => {
 });
 
 describe("story state", () => {
-  const log = ops({ kind: "story.start", plan: PLAN, settings: SETTINGS }, offer(1, ["follow-ned", "ask-lisle"]), { kind: "choice.make", after: 1, action: "follow-ned" });
+  const log = ops({ kind: "story.start", plan: PLAN, settings: SETTINGS }, offer(1, ["search-room", "follow-ned"]), { kind: "choice.make", after: 1, action: "follow-ned" });
 
   it("only offered, legal choices can be made, and replay gives the same state", () => {
     const state = replayStory(log);
@@ -90,19 +130,37 @@ describe("story state", () => {
     expect(state.chapter).toBe(2);
     expect(state.clues.sort()).toEqual(["green-ink", "unbolted-door"]);
     expect(() => replayStory(ops(...log.map((o) => o.body), offer(2, ["accuse-hurd", "search-room"])))).toThrow(StoryOperationRejected);
-    expect(() => replayStory(ops(log[0].body, offer(1, ["follow-ned", "ask-lisle"]), { kind: "choice.make", after: 1, action: "search-room" }))).toThrow(/not offered/);
-    expect(() => replayStory(ops(log[0].body, offer(1, ["follow-ned", "ask-lisle"]), offer(1, ["search-room", "ask-lisle"])))).toThrow(/already offered/);
+    expect(() => replayStory(ops(log[0].body, offer(1, ["search-room", "follow-ned"]), { kind: "choice.make", after: 1, action: "ask-lisle" }))).toThrow(/not offered/);
+    expect(() => replayStory(ops(log[0].body, offer(1, ["search-room", "follow-ned"]), offer(1, ["search-room", "ask-lisle"])))).toThrow(/already offered/);
     expect(() => replayStory(ops(log[0].body, offer(1, ["green-ink-to-holmes", "ask-lisle"])))).toThrow(/not a legal action/);
   });
 
-  it("never offers a menu that hides the way to solve it, or leaves the culprit the only one to accuse", () => {
-    // Having only asked Lisle, nothing can solve it any more, so the menu need not keep an accusation of the culprit.
-    const viaLisle = [log[0].body, offer(1, ["ask-lisle", "follow-ned"]), { kind: "choice.make", after: 1, action: "ask-lisle" } as StoryOperationBody];
-    expect(replayStory(ops(...viaLisle, offer(2, ["accuse-lisle", "wait-holmes"]))).offered[2]).toHaveLength(2);
-    const toTwo = [...log.map((o) => o.body)];
-    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-lisle", "wait-holmes"])))).toThrow(/leaves out every way to solve/);
+  it("offers a mix of story moments that each matter and lead on, and never gives the answer away", () => {
+    const toTwo = log.map((o) => o.body);
+    const at = (plan: StoryPlan, made: string[]) => made.reduce(takeAction, { ...started(), plan });
+    // Deeds and courses together, while both are open.
+    expect(() => replayStory(ops(log[0].body, offer(1, ["follow-ned", "ask-lisle"])))).toThrow(/the offer has no deed/);
+    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "accuse-lisle"])))).toThrow(/the offer has no course/);
+    // The reader may always name whom they suspect, and the culprit is never the only one to name.
+    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-lisle", "wait-holmes"])))).toThrow(/no way to name the culprit/);
     expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "wait-holmes"])))).toThrow(/the only one to accuse/);
-    expect(replayStory(ops(...toTwo, offer(2, ["green-ink-to-holmes", "accuse-ned", "wait-holmes"]))).offered[2]).toHaveLength(3);
+    expect(replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned"]))).offered[2]).toHaveLength(3);
+    // Two choices that come to the same thing are one choice.
+    const twins = withActions((a) => (a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : a));
+    expect(offerProblem(at(twins, ["follow-ned"]), ["accuse-hurd", "accuse-lisle", "search-desk", "wait-holmes"])).toBe("two offered choices come to the same thing");
+    // A choice that would leave the next chapter without a real choice is not offered.
+    const narrow = withActions((a) => (a.after === 2 && a.key !== "accuse-hurd" ? { ...a, requires: { clues: ["debt-letter"], flags: [] } } : a));
+    expect(offerProblem(at(narrow, []), ["search-room", "follow-ned"])).toBe('"follow-ned" leads to a chapter with no real choice after it');
+  });
+
+  it("code's own offer passes the same checks at every chapter of every route", () => {
+    const walk = (state: StoryState) => {
+      if (state.ending) return;
+      const picked = fallbackPick(state).map((a) => a.key);
+      expect(offerProblem(state, picked), `after chapter ${state.chapter}`).toBeNull();
+      for (const a of picked) walk(takeAction(state, a));
+    };
+    walk(started());
   });
 });
 
@@ -120,38 +178,33 @@ describe("director", () => {
     expect(briefFor(two).present).toEqual(["Hester Dunn", "Mr. Edmund Lisle", "Ned Kettle"]);
   });
 
-  it("ends early in the chapter the reader is in, not the planned last act", () => {
-    const risky: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "search-room" ? { ...a, effects: { ...a.effects, danger: 2 } } : a)) };
-    const caught = takeAction({ ...started(), plan: risky }, "search-room");
-    expect(caught.ending).toBe("caught");
-    const brief = briefFor(caught);
-    expect(brief.chapter).toEqual({ number: 2, of: 2 });
-    expect(brief.setting).toEqual({ place: risky.actions[0].place, time: PLAN.acts[1].time });
-    expect(brief.must[0]).toBe(risky.actions[0].outcome);
-    expect(brief.must).not.toContain(PLAN.acts[2].beats[0]);
+  it("carries what a choice cost into the chapters after it, to be felt and never stated as a cost", () => {
+    const cost = PLAN.actions.find((a) => a.key === "search-room")!.effects.cost!;
+    const two = takeAction(started(), "search-room");
+    expect(briefFor(two).chapter).toEqual({ number: 2, of: 3 });
+    expect(briefFor(two).must.some((m) => m.includes(cost) && m.includes("rather than stated"))).toBe(true);
+    const three = takeAction(two, "wait-holmes");
+    expect(briefFor(three).should.some((m) => m.includes(cost))).toBe(true);
+    expect(briefFor(three).must.some((m) => m.includes(cost))).toBe(true);
   });
 
-  it("gives the last chapter its ending, the truth and no hook", () => {
-    const end = takeAction(takeAction(started(), "ask-lisle"), "accuse-hurd");
-    expect(end.ending).toBe("unproven");
-    const brief = briefFor(end);
-    expect(brief.must.slice(0, 2)).toEqual([PLAN.actions.find((a) => a.key === "accuse-hurd")!.outcome, `Then, because of it: ${PLAN.endings.unproven}`]);
-    expect(brief.chapter).toEqual({ number: 3, of: 3 });
-  });
-
-  it("tells the truth only when the protagonist solves it, and keeps the failed endings with the protagonist", () => {
-    const secrets = [PLAN.secrets.truth, PLAN.secrets.motive, PLAN.secrets.means, ...PLAN.clues.map((c) => c.meaning)];
-    const solved = briefFor(takeAction(takeAction(started(), "follow-ned"), "accuse-hurd"));
-    expect(solved.must.join(" ")).toContain(PLAN.secrets.truth);
-    for (const [first, second] of [["ask-lisle", "accuse-hurd"], ["ask-lisle", "accuse-lisle"], ["ask-lisle", "wait-holmes"], ["search-room", "wait-holmes"]]) {
-      const end = takeAction(takeAction(started(), first), second);
-      expect(end.ending).not.toBe("solved");
+  it("gives every last chapter the truth, its tone's ending, a closing passage and no hook", () => {
+    for (const route of allRoutes(PLAN, SETTINGS).routes) {
+      const end = route.actions.reduce(takeAction, started());
       const brief = briefFor(end);
-      for (const secret of secrets) expect(JSON.stringify(brief)).not.toContain(secret);
-      expect(brief.must.join(" ")).toContain("does not learn the answer");
-      expect(brief.mustNot.join(" ")).toMatch(/never learned/);
-      expect(brief.mustNot.join(" ")).toMatch(/out of Hester Dunn's sight/);
+      const must = brief.must.join(" ");
+      expect(brief.chapter).toEqual({ number: 3, of: 3 });
+      expect(must, route.actions.join()).toContain(PLAN.secrets.truth);
+      expect(must).toContain(PLAN.endings[end.ending!]);
+      expect(must).toContain(EPILOGUE_MARK);
+      expect(brief.hook).toMatch(/No hook/);
     }
+    const unpieced = briefFor(takeAction(takeAction(started(), "ask-lisle"), "accuse-hurd")).must.join(" ");
+    expect(unpieced).toContain(PLAN.reveal);
+    const pieced = briefFor(takeAction(takeAction(started(), "follow-ned"), "accuse-hurd")).must.join(" ");
+    expect(pieced).not.toContain(PLAN.reveal);
+    const wronged = briefFor(takeAction(takeAction(started(), "ask-lisle"), "accuse-lisle")).must.join(" ");
+    expect(wronged).toContain("Mr. Edmund Lisle, whom Hester Dunn named, is shown not to be the one behind it");
   });
 });
 
@@ -168,13 +221,52 @@ describe("story store", () => {
 
   it("appends a batch whole or not at all, and keeps the log append-only", async () => {
     const id = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
-    await expect(appendStoryOperations(db, id, [offer(1, ["follow-ned", "ask-lisle"]), offer(1, ["search-room", "ask-lisle"])], "test")).rejects.toThrow(
+    await expect(appendStoryOperations(db, id, [offer(1, ["search-room", "ask-lisle"]), offer(1, ["search-room", "follow-ned"])], "test")).rejects.toThrow(
       /already offered/,
     );
     expect((await loadStory(db, id)).seq).toBe(1);
-    const state = await appendStoryOperations(db, id, [offer(1, ["follow-ned", "ask-lisle"]), { kind: "choice.make", after: 1, action: "ask-lisle" }], "test");
+    const state = await appendStoryOperations(db, id, [offer(1, ["search-room", "ask-lisle"]), { kind: "choice.make", after: 1, action: "ask-lisle" }], "test");
     expect(state.chapter).toBe(2);
     expect(await loadStory(db, id)).toEqual(state);
     await expect(sql`delete from story_operation where story_id = ${id}`.execute(db)).rejects.toThrow(/append-only/);
+  });
+
+  it("reads a story begun under the old rules as far as it was written, and never continues it", async () => {
+    // The old rules' plan, as it was stored: risks, a danger limit, five endings.
+    const old = {
+      ...PLAN,
+      actions: PLAN.actions.map((a) => ({ ...a, kind: undefined, risk: "A risk.", effects: { clues: a.effects.clues, flags: a.effects.flags, danger: a.key === "search-room" ? 2 : 0 } })),
+      dangerLimit: 2,
+      endings: { solved: "Solved.", unproven: "Unproven.", wrong: "Wrong.", escaped: "Escaped.", caught: "Hester is caught. Holmes is too late." },
+    };
+    const id = randomUUID();
+    await db.insertInto("story").values({ id, world_id: worldId }).execute();
+    const bodies = [
+      { kind: "story.start", plan: old, settings: SETTINGS },
+      { kind: "choice.offer", after: 1, choices: ["search-room", "ask-lisle"].map((action) => ({ action, label: action, risk: "A risk.", told: `Hester did ${action}.` })) },
+      { kind: "choice.make", after: 1, action: "search-room" },
+    ];
+    await db
+      .insertInto("story_operation")
+      .values(bodies.map((body, i) => ({ story_id: id, seq: i + 1, id: randomUUID(), kind: body.kind, schema_version: 1, payload: JSON.stringify(body), actor: "test" })))
+      .execute();
+    await db
+      .insertInto("story_chapter")
+      .values([
+        { story_id: id, number: 1, branch: "", brief: "{}", title: "One", paragraphs: JSON.stringify(["The first."]), complete: true },
+        { story_id: id, number: 2, branch: "search-room", brief: "{}", title: "Two", paragraphs: JSON.stringify(["The second.", "* * *", "After."]), complete: true },
+      ])
+      .execute();
+    await expect(loadStory(db, id)).rejects.toThrow(StoryClosed);
+    await expect(appendStoryOperations(db, id, [{ kind: "choice.make", after: 2, action: "accuse-hurd" }], "test")).rejects.toThrow(StoryClosed);
+    const view = (await storyView(db, id))!;
+    expect(view.closed).toBe(true);
+    expect(view.chapters.map((c) => [c.title, c.paragraphs.map((p) => p.text), c.choices])).toEqual([
+      ["One", ["The first."], []],
+      ["Two", ["The second."], []],
+    ]);
+    expect(view.chapters[0].chosen).toEqual({ id: "search-room", told: "Hester did search-room." });
+    // It reached the old rules' early ending: shown as it was written, as the tone it amounts to.
+    expect(view.ending).toEqual({ tone: "dark", line: "Hester is caught.", epilogue: [{ id: "2.e1", text: "After." }] });
   });
 });

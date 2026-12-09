@@ -21,9 +21,9 @@ export interface CodeVerdict {
 
 /**
  * The rule checks: length, the epilogue mark only where it belongs, no placeholder, and no fixed secret unless the
- * chapter ends the story solved (a failed story's last chapter keeps the answer hidden too).
+ * chapter ends the story (every ending tells the truth).
  */
-export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, solved: boolean): CodeVerdict {
+export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, last: boolean): CodeVerdict {
   const problems: string[] = [];
   const text = paragraphs.join("\n\n");
   const words = text.split(/\s+/).filter(Boolean).length;
@@ -33,7 +33,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, s
   if (final && marks !== 1) problems.push(`the last chapter has ${marks} epilogue marks, not one`);
   if (!final && marks) problems.push("an epilogue mark before the last chapter");
   if (text.includes(PROTAGONIST)) problems.push("the protagonist placeholder is in the prose");
-  if (!solved) {
+  if (!last) {
     const asBrief = { ...brief, must: [text], should: [], may: [], mustNot: [] };
     problems.push(...copiedSecrets(plan, [asBrief]).map((p) => p.replace("the brief for", "the prose of")));
   }
@@ -99,7 +99,7 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const brief = Brief.parse(row.brief);
   const paragraphs = row.paragraphs as string[];
   const state = await loadStory(db, storyId);
-  const code = codeGrade(brief, paragraphs, plan, number === state.chapter && branch === (state.chosen.at(-1)?.action ?? "") && state.ending === "solved");
+  const code = codeGrade(brief, paragraphs, plan, number === state.chapter && branch === (state.chosen.at(-1)?.action ?? "") && state.ending !== null);
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(

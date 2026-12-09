@@ -17,12 +17,15 @@ export type ChapterView = {
   last: boolean; // the engine has made this the final chapter
   paragraphs: Paragraph[]; // whole paragraphs written so far, in order
   complete: boolean; // the writer has finished: no more paragraphs, and choices (or the ending) are final
-  choices: { id: string; label: string; risk: string }[]; // empty on the last chapter
-  chosen: { id: string; told: string; changed: string } | null;
+  choices: { id: string; label: string }[]; // empty on the last chapter; a moment of the story, never a stated risk
+  chosen: { id: string; told: string } | null;
 };
 
+// Every ending closes the story; the tone is never shown as a verdict, only felt in the prose.
+export type EndingTone = "hopeful" | "bittersweet" | "dark";
+
 export type EndingView = {
-  outcome: "won" | "lost";
+  tone: EndingTone;
   line: string; // how it came out, in one sentence
   epilogue: Paragraph[];
 };
@@ -44,9 +47,7 @@ export type SampleParagraph = Paragraph & {
 export type SampleChoice = {
   id: string;
   label: string;
-  risk: string;
   told: string; // the choice, once made, as one line of the story
-  changed: string; // what is now true, in one plain sentence
   next: string; // the next chapter's id
 };
 
@@ -64,7 +65,7 @@ export type SampleStory = {
   target: number;
   start: string;
   chapters: Record<string, SampleChapter>;
-  endings: Record<string, { outcome: "won" | "lost"; line: string; epilogue: Paragraph[] }>;
+  endings: Record<string, EndingView>;
   people: Record<string, string>;
 };
 
@@ -99,8 +100,8 @@ export function compile(story: SampleStory, made: string[]): StoryView {
       last: Boolean(c.ending),
       paragraphs: c.paragraphs.filter((p) => keep(p, walked)).map(strip),
       complete: true,
-      choices: (c.choices ?? []).map(({ id, label, risk }) => ({ id, label, risk })),
-      chosen: choice ? { id: choice.id, told: choice.told, changed: choice.changed } : null,
+      choices: (c.choices ?? []).map(({ id, label }) => ({ id, label })),
+      chosen: choice ? { id: choice.id, told: choice.told } : null,
     });
     if (c.ending) {
       const which =

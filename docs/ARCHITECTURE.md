@@ -282,7 +282,7 @@ Covered above, under [Looks](#looks): `look.set` is a world operation, checked b
 
 ## How a story is generated
 
-A story has two layers that never mix: **plot** decides what happens and produces data; **telling** turns it into prose and cannot change what happens. On `main` there is one playbook (mystery) and one length: three chapters with a choice after the first two, unless the protagonist is caught after chapter 1, which ends the story in two chapters.
+A story has two layers that never mix: **plot** decides what happens and produces data; **telling** turns it into prose and cannot change what happens. On `main` there is one playbook (mystery) and one length: three chapters with a choice after the first two. Since 9 December 2026 it reads as a novel with choices, not a game (the owner's four decisions): every route reads all three chapters to a whole ending, the truth always comes out in the last one, endings differ in tone (hopeful, bittersweet, dark), choices are story moments with no stated risk, and what a choice costs is felt in later chapters, never shown.
 
 ```mermaid
 sequenceDiagram
@@ -303,10 +303,10 @@ sequenceDiagram
   Reader->>Engine: choose
   Engine->>Luna: word the choices after chapter 2, from its text
   Engine->>Terra: write chapter 3 for every offered choice
-  Reader->>Engine: choose: the ending is decided by rules
+  Reader->>Engine: choose: the ending's tone is decided by rules
 ```
 
-**What reaches the engine from the reader.** `Settings` (`src/story/state.ts`) holds the protagonist's name and about-line, the tone and the person. `beginLiveStory` (`app/t/[slug]/read/actions.ts`) sends the name, about-line and tone, and fixes the person at third. The edition's note page also asks for a length and a canon setting and keeps them in the browser (`lib/edition.ts`, `app/t/[slug]/note/NoteForm.tsx`), but neither is sent to the engine, so every live story is planned as the one three-chapter length (two if the protagonist is caught after chapter 1) and canon is not a setting the engine knows. Sending them is one of the three accepted suggestions, and is held.
+**What reaches the engine from the reader.** `Settings` (`src/story/state.ts`) holds the protagonist's name and about-line, the tone and the person. `beginLiveStory` (`app/t/[slug]/read/actions.ts`) sends the name, about-line and tone, and fixes the person at third. The edition's note page also asks for a length and a canon setting and keeps them in the browser (`lib/edition.ts`, `app/t/[slug]/note/NoteForm.tsx`), but neither is sent to the engine, so every live story is planned as the one three-chapter length and canon is not a setting the engine knows. Sending them is one of the three accepted suggestions, and is held.
 
 ### What the story reads from the world
 
@@ -323,25 +323,27 @@ The plan schema is `StoryPlan` in `src/story/plan.ts`. A plan holds:
 - **fixed secrets**: culprit, motive, means and the whole truth;
 - suspects, and clues (3 to 8), each pointing at the culprit, motive, means or a false suspect, each with a `meaning` that no brief before the last chapter may give away (the director never puts `meaning` itself into a brief);
 - three acts, each with a place, a time, who is present, beats that happen whatever was chosen, things it must not show, and a hook;
-- actions (6 to 16): what the protagonist may do after chapter 1 or 2, what it requires (clues, flags), what it does (clues found, flags set, danger 0 to 3), its stated risk and what happens next because of it;
-- `proofNeeded`, `dangerLimit`, and what each of the five endings (solved, unproven, wrong, escaped, caught) must make happen. Only the solved ending's brief supplies the solution; the four failed-ending briefs instruct the writer to withhold it;
+- actions (6 to 16): what the protagonist may do after chapter 1 or 2, each a `deed` (what the protagonist does or says: "Agnes keeps the letter to herself") or a `course` (where the story goes: "Follow Tench to the docks"), with a label that is that moment of the story and never a risk, what it requires (clues, flags), what it does (clues found, flags set, and a `cost`: what it costs the protagonist or someone near them, as later chapters will feel it, or null), whom it names (after chapter 2 only) and what happens next because of it;
+- `proofNeeded` (how many truth-pointing clues the protagonist needs to piece it together), `reveal` (how the truth comes out when they have not), and where each of the three endings (hopeful, bittersweet, dark) leaves the protagonist. Every ending's brief tells the truth;
 - a `signature`: the kind of wrong (`crime`) and where the thing it turns on was kept (`hiding`), each from a short fixed list, which the planner is compared on. Plans made before it existed have `signature: null` (the schema defaults it), so stored stories still replay; the planner's own schema (`PlannedStory`) requires it.
 
-**The planner** (`planStory` in `src/story/planner.ts`) is one Terra call at high reasoning (`story.plan` v5), given the mystery playbook (`src/story/playbooks/mystery.ts`), the world material, the reader's settings and what the world's latest twelve plans used (`recentPlans` in `src/story/recent.ts`: each one's title, question, signature and invented characters, from the pool and from stories begun some other way). The prompt puts a short reasoning field before the plan, lists every rule the plan is checked against, and gives borderline examples. Book text and the reader's words are wrapped as data (`asData` in `src/story/untrusted.ts` stops them opening or closing a tag).
+**The planner** (`planStory` in `src/story/planner.ts`) is one Terra call at high reasoning (`story.plan` v6), given the mystery playbook (`src/story/playbooks/mystery.ts`), the world material, the reader's settings and what the world's latest twelve plans used (`recentPlans` in `src/story/recent.ts`: each one's title, question, signature and invented characters, from the pool and from stories begun some other way). The prompt puts a short reasoning field before the plan, lists every rule the plan is checked against, and gives borderline examples. Book text and the reader's words are wrapped as data (`asData` in `src/story/untrusted.ts` stops them opening or closing a tag).
 
 **The plan's checks**, all before any reader sees it:
 
-1. `checkPlan` (`plan.ts`): every key exists; the culprit is a suspect; accusations come only after chapter 2, at least one accuses the culprit, one accuses someone else and one accuses nobody; at least two actions are open after each chapter whatever happened; no clue found too late; every clue can be found; enough clues point at the truth to reach `proofNeeded`.
-2. `validatePlan` (`src/story/headless.ts`) plays **every route** through the plan with no prose (`allRoutes`), the "headless runs" of the plan: no dead ends, every action reachable, no route longer than three chapters, at least one route solves it and at least one fails. The protagonist may not be in the cast.
-3. `copiedSecrets` (`headless.ts`): no brief before the last chapter may repeat eight words in a row from a secret or a clue's meaning. A plan being made (not a stored one being replayed, so no story already begun is refused) is also checked with `failedEndingProblems`: the same rule for the last chapter of every route the protagonist fails.
+1. `checkPlan` (`plan.ts`): every key exists; the culprit is a suspect; naming someone comes only after chapter 2, at least one action names the culprit, one names someone else and one names nobody; at least two actions are open after each chapter whatever happened, among them at least one deed and one course; no two actions after the same chapter come to the same thing (`consequence`: clues, flags, whether it costs, whom it names, kind and place); no label states a risk or cost (`warns`); no clue found too late; every clue can be found; enough clues point at the truth to reach `proofNeeded`.
+2. `validatePlan` (`src/story/headless.ts`) plays **every route** through the plan with no prose (`allRoutes`), the "headless runs" of the plan: no route stops short of an ending, every route reads all three chapters, no chapter has fewer than two choices, every action is reachable, and each of the three tones is reached by some route. The protagonist may not be in the cast.
+3. `copiedSecrets` (`headless.ts`): no brief before the last chapter may repeat eight words in a row from a secret or a clue's meaning. Costs reach those briefs, so they are covered too.
 4. `repeatProblems` (`src/story/recent.ts`), at plan time only: an invented character may not have the surname of one invented in the world's recent plans (the world's own characters may recur); the plan's kind of wrong may not be the latest plan's, and its kind of wrong together with where the thing was kept may not repeat any recent plan's.
-5. `modelLeaks` (`src/story/leaks.ts`): Luna at medium reasoning (`story.plan.leaks` v5) reads every distinct early brief and the last chapter of every failed route (marked `failed-ending`), and the cast sheets the writer is given every chapter and each action's label and risk (`castSheetProblems` in `headless.ts` is the code half of that), with the solution, and says whether any gives the answer away by paraphrase. For a failed ending it also flags a letter, report, aside or scene out of the protagonist's sight that supplies the answer. It fails closed: one verdict per brief or the plan is rejected.
+5. `modelLeaks` (`src/story/leaks.ts`): Luna at medium reasoning (`story.plan.leaks` v6) reads every distinct brief before the last chapter, and the cast sheets the writer is given every chapter and each action's label (`castSheetProblems` in `headless.ts` is the code half of that), with the solution, and says whether any gives the answer away by paraphrase. Last chapters are not checked: every one tells the truth. It fails closed: one verdict per brief or the plan is rejected.
 
-There are two planning requests at most. If the first answer fails its checks, the second is a repair (`story.plan.repair` v5) with the problems listed; if the first call itself failed (no usable answer), the second is the same request again. If the second fails too, the plan is dropped.
+There are two planning requests at most. If the first answer fails its checks, the second is a repair (`story.plan.repair` v6) with the problems listed; if the first call itself failed (no usable answer), the second is the same request again. If the second fails too, the plan is dropped.
 
 ### The plan pool
 
 A plan takes Terra about three minutes at high reasoning, too long to keep a reader waiting. So plans are made ahead (`src/story/pool.ts`), with the protagonist written as `{{protagonist}}`, and kept in `story_plan_pool` (migration `0007_story_plan_pool.sql`). `npm run plan-pool` tops a world up by hand. After each begin, and when a reader finds the pool empty, the service tries to top it up to two free plans (`refillPool` in `src/story/service.ts`), one plan at a time, at most four attempts, each only if the daily budget can reserve it. When no free plan fits a reader (for example, because a cast member has their name), it first tries up to two more plans, made the same generic way, stopping once one fits.
+
+Plans made before 9 December 2026 under the old, game-like rules (five endings, a danger limit, stated risks) are retired: they stay in the table untouched but are never counted or taken (`novelRules` in `pool.ts` takes only plans whose endings are tones). They still count as recent plans, so their invented people and kinds of wrong are not reused.
 
 When a reader begins, `startFromPool` claims the oldest free plan in one transaction, puts the reader's name in (`personalise`), checks it again for this reader (a cast member with the reader's name makes it unfit, so it is left for someone else), and creates the story. The browser makes one begin key per edition, so beginning twice with the same key (two tabs, a retry) gives the same story.
 
@@ -350,10 +352,12 @@ When a reader begins, `startFromPool` claims the oldest free plan in one transac
 A story is a log like a world (migration `0006_story.sql`: `story`, `story_operation`, append-only by the same trigger). `src/story/state.ts` defines three operations:
 
 - `story.start`: the plan and the reader's settings. The plan's checks run again here.
-- `choice.offer`: the two to four choices shown after a chapter. Code refuses an offer that holds an illegal action, offers one twice, or is unfair: it must keep a way to solve the mystery while one exists, and, when accusing someone other than the culprit is legal, must keep such an accusation, so the culprit is never the only one to accuse (`checkFairOffer`).
+- `choice.offer`: the two to four choices shown after a chapter. Code refuses an offer that holds an illegal action or offers one twice, and (`checkOffer`) one whose choices do not each matter and lead on: two that come to the same thing; one that would leave the next chapter without a real choice; one that narrows the endings still open to one while the legal actions keep more; one that drops the deeds or the courses while both are legal; or one that, while naming them is legal, leaves out naming the culprit (the reader may always name whom they suspect) or naming someone else (the culprit alone would give the answer away).
 - `choice.make`: the reader's pick. It is accepted only for an offered action, and only once the chapter before it is wholly written (`makeChoice` in `src/story/play.ts`).
 
-`applyStory` and `replayStory` are pure. Taking an action adds its clues and flags and its danger; `endingAfter` then decides, by rule, whether the story ends: reaching `dangerLimit` is **caught**; after chapter 2, accusing nobody is **escaped**, accusing the wrong person is **wrong**, and accusing the culprit is **solved** with at least `proofNeeded` truth-pointing clues and **unproven** with fewer. No model decides how a story ends.
+`applyStory` and `replayStory` are pure. Taking an action adds its clues and flags. Only the choice after chapter 2 ends the story, so every route is read to the end; `reckoning` then decides the tone by rule. The tone darkens a shade for naming no one (two for naming someone other than the culprit), a shade if the protagonist found fewer than `proofNeeded` truth-pointing clues, and a shade if `HEAVY_COSTS` (2) or more costs were paid along the way: no shade is **hopeful**, one or two **bittersweet**, three or more **dark**. No model decides how a story ends.
+
+Operations are logged at `schema_version` 2. A story whose log holds version 1 operations was begun under the old rules and is **closed** (`StoryClosed`): `loadStory` refuses it, so nothing is appended or written for it, and `storyView` reads it from its log as it was accepted, without judging it again, as far as it was written, with the old ending shown as the tone it amounts to. The page offers a new edition beside it.
 
 ### How the story reads and changes the world as it goes
 
@@ -362,23 +366,23 @@ It loads the world's current material once per planning run (a retry or repair r
 | Call | What it is sent | From |
 |---|---|---|
 | Planning (Terra) | The profile and voice lines (not the device lines or any passage), the top 40 characters and top 25 places with their descriptions, the playbook, and what the world's twelve latest plans used (title, question, kind of wrong, invented characters). A plan made ahead for the pool gets `{{protagonist}}` as the name, no about-line and the tone "tense"; the reader's name goes in when the plan is claimed; their about-line reaches only the writer, and their tone the writer and the choice wording. `npm run plan-story` sends a real name, about-line and tone | `worldText` and `protagonistText` in `src/story/planner.ts` |
-| Spoiler check (Luna) | The solution, every early brief, the last chapter of every failed route, the cast sheets and the actions' wording; nothing of the world | `src/story/leaks.ts` |
+| Spoiler check (Luna) | The solution, every brief before the last chapter, the cast sheets and the actions' labels; nothing of the world | `src/story/leaks.ts` |
 | Writing a chapter (Terra) | A voice sheet (the world's voice and device lines minus its own point of view and tense, its period and setting, the playbook's notes for the telling, the tone and the narration); a sheet for each character on stage, from the plan's cast, not the world; the world's places whose name appears in the chapter's place; up to four paragraphs of the book itself, for voice; every earlier chapter in full; and the brief | `chapterContext` in `src/story/telling/context.ts`, `writeChapter` in `src/story/telling/write.ts` |
-| Choice wording and the first title (Luna) | The legal actions (key, label, risk, whether it accuses) with the names of people and places the reader has not met taken out, the protagonist's name, the tone, and the text of the chapter just read; for the title, the first brief's setting, musts and hook. Nothing of the world | `src/story/telling/choices.ts` |
+| Choice wording and the first title (Luna) | The legal actions (key, deed or course, label, whether it names someone) with the names of people and places the reader has not met taken out, the protagonist's name, the tone, and the text of the chapter just read; for the title, the first brief's setting, musts and hook. Nothing of the world | `src/story/telling/choices.ts` |
 
-What changes is the story's own state: clues found, flags set, danger, the chapter reached and the ending, all in the story log. A character from the world appears in a story as a cast member with the planner's own public sheet; the world's entity is only named (`worldName`). Nothing a story invents enters the world, as the plan requires.
+What changes is the story's own state: clues found, flags set, the chapter reached and the ending, all in the story log. A character from the world appears in a story as a cast member with the planner's own public sheet; the world's entity is only named (`worldName`). Nothing a story invents enters the world, as the plan requires.
 
 ### Telling: the director's brief, the writer, writing ahead
 
 **The director** (`briefFor` in `src/story/director.ts`) is plain code. For the chapter the state is on, it writes a **brief**, the plot's contract with the telling (`Brief` in `src/story/brief.ts`). It is not all the writer is given: the writer also gets the plan's public cast sheets for those on stage, the world's places named in the chapter's place, a few book paragraphs for voice, and every earlier chapter in full (`storySoFar`), all assembled by `chapterContext` (`src/story/telling/context.ts`). What the brief holds:
 
-- **must**: the outcome of the last choice, each clue found because of it ("the reader sees it plainly, without anyone explaining what it means"), and the act's beats. In the last chapter also the ending's events (from `plan.endings`) and a closing passage, set apart by `* * *`. When the protagonist solves it, the central question is answered with the plan's `secrets.truth` paragraph and the closing passage covers every character. When the protagonist fails (unproven, wrong, escaped, caught), the truth is not in the brief at all: the question stays open, the closing passage covers the protagonist and those they dealt with as they came to know them, and the must-nots forbid anything the protagonist never learned (no letter, confession, report or narrator's aside) and anything out of their sight.
-- **should**: a callback to each earlier choice.
+- **must**: the outcome of the last choice, each clue found because of it ("the reader sees it plainly, without anyone explaining what it means"), what the choice costs ("shown through people and events rather than stated"), and the act's beats. In the last chapter, every route: the truth (`secrets.truth`), worked out by the protagonist when they found enough, or brought to light by the plan's `reveal` when not; if they named someone other than the culprit, that person is shown not to be the one behind it and the harm is felt; the costs paid along the way; where the ending's tone leaves them (`plan.endings`); and a closing passage for everyone, set apart by `* * *`.
+- **should**: a callback to each earlier choice, carrying its cost where it had one.
 - **may**: clues found earlier, which the protagonist may recall.
 - **must not**: the act's own must-nots, and before the last chapter "do not suggest who is behind it ... do not explain what any clue means" and "do not resolve the central question".
 - the setting (the action's place, or the act's), who is present, the hook, and a target length (1,200 words, 1,400 for the last chapter).
 
-Of the secrets, only `secrets.truth` reaches a brief, and only in the final chapter of a solved story. The culprit, motive, means and the clues' meanings are never passed on their own: they reach the page only as far as the planner wrote them into the truth paragraph, the endings or the last act's beats. Story 1 below shows the cost: its truth paragraph left out the motive, so the motive never appears. An early ending (caught after chapter 1) stays in the chapter's own place and time, takes the last act's restrictions, opens at the chosen action's place if it has one, and carries neither the current act's beats nor its cast, nor the last act's beats.
+Of the secrets, only `secrets.truth` reaches a brief, and only in the final chapter. The culprit, motive, means and the clues' meanings are never passed on their own: they reach the page only as far as the planner wrote them into the truth paragraph, the endings or the last act's beats. Story 1 below shows the cost: its truth paragraph left out the motive, so the motive never appears.
 
 **The writer** (`writeChapter` in `src/story/telling/write.ts`) streams Terra at high reasoning (`telling.chapter` v4, prompt in `src/story/telling/prompt.ts`). The prompt is ordered for caching: fixed instructions, then the voice sheet and world material, then the story so far (every earlier chapter in full) and the brief. The prompt tells the writer to land every must in scene, never hint at a must-not, keep to the characters present, invent only small incidental details, end on the hook and avoid a listed set of stock phrases ("a testament to", "a shiver ran down"…). That is an instruction only. The plan's sameness pass, a banned-phrase check in code (`findStockPhrases`, `src/story/telling/stock-phrases.ts`) followed by a rewrite call (`polishPrompt`, `src/story/telling/prompt.ts`), exists and is tested, and the prose bench uses it (`eval/prose-bench/run.ts`), but `writeChapter` does not call it, so a live chapter is not checked for these phrases. Wiring it in is one of the three accepted suggestions, and is held. Paragraphs are curled and dashed (`typeset.ts`) and stored as each one completes, so the page shows a chapter as it is written.
 
@@ -386,9 +390,9 @@ Of the secrets, only `secrets.truth` reaches a brief, and only in the final chap
 
 **Writing ahead** (`keepWriting` and `prepare` in `src/story/play.ts`). The choices after a chapter are worded from its text, so they are offered once it is written (`prepare` offers nothing before then). When they are offered, the chapter behind **every** offered choice is briefed and titled and all of them are written in parallel. So the next chapter is often ready by the time the reader has read and chosen (the reading page shows the choices only once the chapter behind each is planned), and the unchosen ones are kept only for the cost audit. Every step works out from the log what is missing, so a crash only delays a chapter.
 
-**Choice wording** (`wordChoices` in `src/story/telling/choices.ts`). Code lists the legal actions, in the plan's wording with the names of any cast member or place the chapters read so far never name replaced by how the plan describes them (`withoutUnmet`); Luna at low reasoning (`story.choices` v4) is given the chapter just read, picks up to four and words each one from it: a label, its risk, the line the story will remember it by (`told`), what is now true (`changed`) and the next chapter's title. The whole offer is then checked as `choice.offer` would check it, and for any word of the wording that names a cast member or place the reader has not met (`unmetNames`). If the model's offer fails either check, or the budget is spent, code picks its own fair set (`fallbackPick`). That set's label and risk are the plan's own label and risk, with unmet names taken out the same way; the line the story remembers is "<name> chose to <label>", "what is now true" is the plan's risk sentence again, and the chapter title is a generic "Chapter Two", not a plan's wording. The first chapter's title comes from a separate Luna call (`story.title` v1).
+**Choice wording** (`wordChoices` in `src/story/telling/choices.ts`). Code lists the legal actions, in the plan's wording with the names of any cast member or place the chapters read so far never name replaced by how the plan describes them (`withoutUnmet`); Luna at low reasoning (`story.choices` v5) is given the chapter just read, picks up to four and words each one from it as a moment of the story: a label (a deed with the protagonist's name, a course as an imperative), the line the story will remember it by (`told`) and the next chapter's title. No risk, cost or consequence is worded. The whole offer is then checked as `choice.offer` would check it, for any word that names a cast member or place the reader has not met (`unmetNames`), and for a label that states a risk or cost (`warns`). If the model's offer fails a check, or the budget is spent, code picks its own set (`fallbackPick`: the largest offer, up to four, that `checkOffer` accepts). That set's labels are the plan's own, with unmet names taken out the same way; a deed is remembered as its label, a course as "<name> chose to <label>", and the chapter title is a generic "Chapter Two", not a plan's wording. The first chapter's title comes from a separate Luna call (`story.title` v1).
 
-**The reader's view** (`storyView` in `src/story/view.ts`) holds only what the protagonist could know: chapters reached, whole paragraphs only, the choices with their risks, and the ending once written. No plan, no secrets, no unchosen branch. The reading page is `/t/[slug]/read` (`app/t/[slug]/read/`); the live title is "A Case of Your Own" (`lib/catalogue.ts`), begun from `/commission/titles`. It always writes in the third person.
+**The reader's view** (`storyView` in `src/story/view.ts`) holds only what the protagonist could know: chapters reached, whole paragraphs only, the choices as story moments, and the ending once written. No plan, no secrets, no unchosen branch. The reading page is `/t/[slug]/read` (`app/t/[slug]/read/`); the live title is "A Case of Your Own" (`lib/catalogue.ts`), begun from `/commission/titles`. It always writes in the third person.
 
 `npm run play` (`scripts/play.ts`) drives the same writing and choosing code (`prepare`, `keepWriting`, `makeChoice`) in a terminal, with two differences from the page: it starts a story with `startStory` on a plan given to it (or a fixture), not from the pool, and it waits for all writing ahead to finish before it makes each choice. It also runs outside the service's spend limits below.
 
@@ -412,23 +416,22 @@ On `main` the director is small and entirely code. It does not choose what happe
 flowchart TD
   A[Reader's choice] --> B{Offered? Chapter written?}
   B -- no --> X[Refused]
-  B -- yes --> C[takeAction: add clues, flags, danger]
-  C --> D{endingAfter}
-  D -- danger at limit --> E1[caught]
-  D -- after ch.2, nobody accused --> E2[escaped]
-  D -- after ch.2, wrong person --> E3[wrong]
-  D -- after ch.2, culprit, proof enough --> E4[solved]
-  D -- after ch.2, culprit, proof short --> E5[unproven]
-  D -- story goes on --> F[legalActions for the next offer]
-  E1 & E2 & E3 & E4 & E5 & F --> G[briefFor: the next chapter's brief]
+  B -- yes --> C[takeAction: add clues and flags]
+  C --> D{after chapter 2?}
+  D -- no --> F[legalActions for the next offer]
+  D -- yes --> R{reckoning: shades}
+  R -- none --> E1[hopeful]
+  R -- one or two --> E2[bittersweet]
+  R -- three or more --> E3[dark]
+  E1 & E2 & E3 & F --> G[briefFor: the next chapter's brief]
 ```
 
 What decides what happens next, in order:
 
 1. **The plan**, made once: which actions exist after each chapter, what each requires and does, and what each ending must contain.
 2. **The reader's choice** among the offered actions.
-3. **The rules in code**: requirements (clues and flags), danger against the limit, proof against `proofNeeded`, and the five ending conditions.
-4. **The fair-offer rule**: Luna chooses which legal actions to show and words them, but code refuses any offer that hides every way to win or leaves the culprit as the only one to accuse.
+3. **The rules in code**: requirements (clues and flags), and the reckoning: whom the protagonist names, proof against `proofNeeded`, and the costs paid.
+4. **The offer rules** (`checkOffer`): Luna chooses which legal actions to show and words them, but code refuses any offer whose choices come to the same thing, dead-end, narrow the endings to one, drop the mix of deeds and courses, or give the answer away.
 5. **The director's brief** for the chapter, which the writer must follow.
 
 The director in the plan (story-creator.md, "The director at run time") does much more: clocks, cascades, beats picked from a pool by pacing, cooldowns, canon handling, re-planning at each gate. None of that is built yet; see the next section for where each would go.
@@ -489,7 +492,7 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | Storylets with prerequisites and effects (Fallen London, Emily Short) | `Action.requires` and `Action.effects` in `src/story/plan.ts` |
 | Acts as bottlenecks (branch and bottleneck) | Three fixed acts; every route that does not end early passes through the same act beats |
 | A few endings turned into many by reading state (Telltale) | Five ending kinds chosen by `endingAfter`; the epilogue names each character |
-| Choosing only among legal moves (LLM-ARK) | `legalActions`, `checkFairOffer`, `offerProblem` |
+| Choosing only among legal moves (LLM-ARK) | `legalActions`, `checkOffer`, `offerProblem` |
 | Scripted random playthroughs as tests (ChoiceScript's Randomtest) | `allRoutes` plays every route, not a sample |
 | The model renders text from engine state; hand-written playbooks (Hidden Door) | `src/story/playbooks/mystery.ts`, `src/story/telling/prompt.ts` |
 | Strict schemas, reasoning first, truncation checks, small schemas | `callStructured` for every structured call (strict schema, truncation and empty-output checks); the planner, choice and title schemas put a `reasoning` field first; the spoiler check reasons per brief, and some builder schemas (survey, profile, looks) have none |

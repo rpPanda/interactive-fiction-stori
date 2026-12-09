@@ -3,7 +3,7 @@
 // edition. {name} is the reader's full name, {first} the first word of it.
 
 import type { WorldId } from "./catalogue";
-import type { SampleChoice, SampleStory } from "./story";
+import type { EndingTone, SampleChoice, SampleStory } from "./story";
 
 export type Place = {
   name: string;
@@ -93,25 +93,19 @@ const LEDGER_CRUX: SampleChoice[] = [
   {
     id: "yard",
     label: "Take Pryor to Scotland Yard, to swear against Corder.",
-    risk: "His word against his master’s, and Lestrade likes his sums finished.",
     told: "{first} took Abel Pryor to Scotland Yard, to say what he had carried and to whom.",
-    changed: "Pryor has staked his place at the company on your word.",
     next: "yard",
   },
   {
     id: "office",
-    label: "Get into the Horseferry Road office tonight, for the cut page.",
-    risk: "A lamp found in the company’s office after dark is a thief, or worse.",
+    label: "Go to the Horseferry Road office tonight, for the cut page.",
     told: "{first} went to Horseferry Road after dark, for the page Corder had cut.",
-    changed: "You are alone in the company’s office, and no one knows you are there.",
     next: "office",
   },
   {
     id: "trap",
-    label: "Put out the lamps of Mount Street, and see who comes to look.",
-    risk: "It is the very thing Hardy hangs for, and Corder knows who could do it.",
+    label: "{first} puts out the lamps of Mount Street, and waits to see who comes.",
     told: "{first} turned off the Mount Street regulator at nine, and waited in the dark.",
-    changed: "Mount Street is dark, and only a lamp on the round could have done it.",
     next: "trap",
   },
 ];
@@ -169,26 +163,20 @@ const ledger: SampleStory = {
       choices: [
         {
           id: "tell",
-          label: "Tell Lestrade about the sevens, here, in front of his men.",
-          risk: "He may listen. He may also wonder how you know so much about Hardy’s hand.",
+          label: "{first} tells Lestrade about the sevens, here, in front of his men.",
           told: "{first} told Lestrade about the sevens, in front of his men.",
-          changed: "Lestrade has written your name in his notebook, under Hardy’s.",
           next: "notebook",
         },
         {
           id: "follow",
-          label: "Say nothing, and follow Abel Pryor when he leaves.",
-          risk: "You keep what you know, and lose the page. Lestrade will have Hardy by morning.",
+          label: "Follow Abel Pryor into the fog when he leaves.",
           told: "{first} said nothing, and went after Abel Pryor into the fog.",
-          changed: "Lestrade keeps the forged page, and thinks you saw nothing.",
           next: "hanway",
         },
         {
           id: "holmes",
-          label: "Go to Baker Street tonight, with your own ledger.",
-          risk: "Mr. Holmes may refuse you, and leaving before you are dismissed looks like running.",
+          label: "Go to Baker Street tonight, with the ledger.",
           told: "{first} left Brook Street for Baker Street, with the ledger buttoned inside a coat.",
-          changed: "Lestrade has seen you leave before he dismissed you.",
           next: "sevens",
         },
       ],
@@ -307,7 +295,7 @@ const ledger: SampleStory = {
 
     yard: {
       title: "Lestrade’s Desk",
-      ending: { ifMade: "tell", then: "lost", otherwise: "won" },
+      ending: { ifMade: "tell", then: "dark", otherwise: "hopeful" },
       paragraphs: [
         {
           id: "ly1",
@@ -354,7 +342,7 @@ const ledger: SampleStory = {
 
     office: {
       title: "The Office After Dark",
-      ending: "caught",
+      ending: "bittersweet",
       paragraphs: [
         {
           id: "lo1",
@@ -377,14 +365,14 @@ const ledger: SampleStory = {
         },
         {
           id: "lo5",
-          text: "The cells at Rochester Row had a window too high to see out of. Through it, all Sunday, {first} could hear the lamps being lit along the road at dusk, by somebody else.",
+          text: "The cells at Rochester Row had a window too high to see out of. Through it, all Sunday, {first} could hear the lamps being lit along the road at dusk, by somebody else. But the constable had seen the draft before it went into the stove, sevens and all, and he was a slow, careful man who wrote things down, and who had not liked the way Mr. Corder smiled while it burned.",
         },
       ],
     },
 
     trap: {
       title: "Mount Street Goes Dark",
-      ending: "won",
+      ending: "hopeful",
       paragraphs: [
         {
           id: "lm1",
@@ -418,8 +406,8 @@ const ledger: SampleStory = {
     },
   },
   endings: {
-    won: {
-      outcome: "won",
+    hopeful: {
+      tone: "hopeful",
       line: "Jem Hardy came home to Lambeth on the Monday he was meant to hang.",
       epilogue: [
         {
@@ -432,8 +420,8 @@ const ledger: SampleStory = {
         },
       ],
     },
-    lost: {
-      outcome: "lost",
+    dark: {
+      tone: "dark",
       line: "Jem Hardy was hanged at Newgate on the Monday.",
       epilogue: [
         {
@@ -442,21 +430,21 @@ const ledger: SampleStory = {
         },
         {
           id: "ll2",
-          text: "The lamp outside number 39 was taken down in the spring. {first} still keeps the Brook Street round, and lights the other eleven, and at the far end of the street, every evening, stops for a moment by the railings where there is now no light at all.",
+          text: "In April the company found a new-cut key on Mr. Corder’s ring that opened the Brook Street regulator and was on no list, and let him go quietly, with a month’s salary; nobody thought to tell Lambeth. The lamp outside number 39 was taken down in the spring. {first} still keeps the Brook Street round, and lights the other eleven, and at the far end of the street, every evening, stops for a moment by the railings where there is now no light at all.",
         },
       ],
     },
-    caught: {
-      outcome: "lost",
-      line: "{first} was caught in the company’s office, and Jem Hardy was hanged on the Monday.",
+    bittersweet: {
+      tone: "bittersweet",
+      line: "Jem Hardy was spared on the Monday morning, and {first} lost the Mayfair round for it.",
       epilogue: [
         {
           id: "lc1",
-          text: "They hanged Jem Hardy at Newgate on the Monday, while {first} was still at Rochester Row, and nobody thought to say so until the Tuesday, when the company’s solicitor came to explain that it would not prosecute, out of kindness, and that the Mayfair round had been given to another lamp.",
+          text: "The constable’s notebook reached Lestrade on the Monday morning, an hour before Jem Hardy was to hang, with a drawing of a crossed-out seven in the margin. Mr. Holmes’s proof came on the Wednesday, as he had said it would, and found Mr. Corder already at Rochester Row, in the cell {first} had left.",
         },
         {
           id: "lc2",
-          text: "Mr. Corder was made a director in the spring. Abel Pryor gave his notice the same week, took a place at a gasworks in Leeds, and wrote every month for a year. {first} answered the first letter, and kept the rest.",
+          text: "The company would not keep a lamp who broke into its office, whatever the reason, and gave the Mayfair round to another man. Abel Pryor gave his notice the same week, out of loyalty or temper, and took a place at a gasworks in Leeds. He wrote every month for a year. {first} answered every letter, and in the second spring went north.",
         },
       ],
     },
@@ -465,7 +453,7 @@ const ledger: SampleStory = {
 
 const engagement: SampleStory = {
   slug: "winter-engagement",
-  target: 3,
+  target: 2,
   start: "list",
   people: {},
   chapters: {
@@ -515,33 +503,27 @@ const engagement: SampleStory = {
       choices: [
         {
           id: "receive",
-          label: "Receive Mr. Collins at three, and hear him out.",
-          risk: "Charlotte will know you listened, and his quarters of an hour run long.",
+          label: "{first} receives Mr. Collins at three, and hears him out.",
           told: "{first} sent word that Mr. Collins would be received at three.",
-          changed: "Charlotte knows you mean to hear Mr. Collins out.",
           next: "quarter",
         },
         {
           id: "decline",
-          label: "Decline the call, and tell Charlotte why.",
-          risk: "Your mother will hear of it by dinner, and the list has two names left.",
+          label: "{first} declines the call, and tells Charlotte why.",
           told: "{first} declined Mr. Collins, and told Charlotte the reason.",
-          changed: "Your mother’s list has two names left, and Charlotte knows why.",
           next: "two-names",
         },
         {
           id: "meryton",
           label: "Walk to Meryton, where Mr. Ashby is staying at the inn.",
-          risk: "A lady who seeks out a gentleman is talked of, and he insulted you once.",
           told: "{first} put on a bonnet and walked to Meryton, where Mr. Ashby was said to be staying.",
-          changed: "Meryton will talk of your walk by evening.",
           next: "inn",
         },
       ],
     },
     quarter: {
       title: "A Quarter of an Hour",
-      ending: "lost",
+      ending: "bittersweet",
       paragraphs: [
         {
           id: "wr1",
@@ -561,7 +543,7 @@ const engagement: SampleStory = {
     },
     "two-names": {
       title: "Two Names Left",
-      ending: "won",
+      ending: "hopeful",
       paragraphs: [
         {
           id: "wd1",
@@ -576,7 +558,7 @@ const engagement: SampleStory = {
     },
     inn: {
       title: "The Inn at Meryton",
-      ending: "won",
+      ending: "hopeful",
       paragraphs: [
         {
           id: "wm1",
@@ -593,8 +575,8 @@ const engagement: SampleStory = {
     },
   },
   endings: {
-    won: {
-      outcome: "won",
+    hopeful: {
+      tone: "hopeful",
       line: "{first} was married at Longbourn church in April, to a man who listened.",
       epilogue: [
         {
@@ -607,8 +589,8 @@ const engagement: SampleStory = {
         },
       ],
     },
-    lost: {
-      outcome: "lost",
+    bittersweet: {
+      tone: "bittersweet",
       line: "Every name on the list was married by midsummer, and none of them to {first}.",
       epilogue: [
         {
@@ -630,18 +612,18 @@ export function getStory(slug: string) {
   return stories.find((s) => s.slug === slug) ?? null;
 }
 
-/** The choices behind each sample state, so a state reads the same for everyone. */
-export const SAMPLE_PATHS: Record<string, { won: string[]; lost: string[]; caught?: string[]; turn: string[] }> = {
+/** The choices behind each sample state, so a state reads the same for everyone: one per ending the sample has. */
+export const SAMPLE_PATHS: Record<string, { turn: string[] } & Partial<Record<EndingTone, string[]>>> = {
   "lamplighters-ledger": {
     turn: ["follow"],
-    won: ["holmes", "trap"],
-    lost: ["tell", "yard"],
-    caught: ["follow", "office"],
+    hopeful: ["holmes", "trap"],
+    bittersweet: ["follow", "office"],
+    dark: ["tell", "yard"],
   },
   "winter-engagement": {
     turn: ["meryton"],
-    won: ["meryton"],
-    lost: ["receive"],
+    hopeful: ["meryton"],
+    bittersweet: ["receive"],
   },
 };
 

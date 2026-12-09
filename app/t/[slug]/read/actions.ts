@@ -48,7 +48,8 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
 export async function readLiveStory(storyId: string): Promise<ReaderStory | null> {
   if (!StoryId.safeParse(storyId).success) return null;
   const view = await read(storyId);
-  if (view && (await needsWriting(storyId))) after(() => writeOn(storyId));
+  // A story begun under the old rules is read as written and never continued.
+  if (view && !view.closed && (await needsWriting(storyId))) after(() => writeOn(storyId));
   return view;
 }
 

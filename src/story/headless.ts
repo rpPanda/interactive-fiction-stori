@@ -1,36 +1,31 @@
 // Headless runs: every route through a plan, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, type EndingKind, type StoryPlan } from "./plan";
+import { checkPlan, ENDING_KINDS, type EndingKind, type StoryPlan } from "./plan";
 import { emptyStory, legalActions, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
-  ending: EndingKind;
+  /** The ending the route reaches, or null if it stops short of one (a plan with such a route is refused). */
+  ending: EndingKind | null;
   /** The number of chapters the reader reads. */
   chapters: number;
 }
 
 /** Every route a reader could take if every legal action were offered: the widest the choices can ever be. */
-export function allRoutes(
-  plan: StoryPlan,
-  settings: Settings,
-): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[]; failed: Brief[] } {
+export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[] } {
   const routes: Route[] = [];
   const deadEnds: string[] = [];
   const reachable = new Set<string>();
   const briefs: Brief[] = [];
-  /** The last chapter of every route the protagonist fails, which must not tell the truth either. */
-  const failed: Brief[] = [];
   const walk = (state: StoryState, actions: string[]) => {
-    const brief = briefFor(state);
-    briefs.push(brief);
-    if (state.ending && state.ending !== "solved") failed.push(brief);
-    if (state.ending) {
+    briefs.push(briefFor(state));
+    const legal = legalActions(state);
+    if (state.ending || !legal.length) {
       routes.push({ actions, ending: state.ending, chapters: state.chapter });
+      if (!state.ending) deadEnds.push(`route [${actions.join(", ")}] stops in chapter ${state.chapter} with no ending`);
       return;
     }
-    const legal = legalActions(state);
     if (legal.length < 2) deadEnds.push(`after chapter ${state.chapter} via [${actions.join(", ")}]: ${legal.length} legal action(s)`);
     for (const a of legal) {
       reachable.add(a.key);
@@ -38,7 +33,7 @@ export function allRoutes(
     }
   };
   walk({ ...emptyStory(), plan, settings }, []);
-  return { routes, deadEnds, reachable, briefs, failed };
+  return { routes, deadEnds, reachable, briefs };
 }
 
 /** Rule checks, then headless runs. Empty means the plan is fit to play. */
@@ -51,35 +46,27 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   problems.push(...deadEnds);
   for (const a of plan.actions) if (!reachable.has(a.key)) problems.push(`action "${a.key}" can never be offered: its requirements are never met`);
   problems.push(...copiedSecrets(plan, briefs.filter((b) => b.chapter.number < b.chapter.of)));
-  for (const r of routes) if (r.chapters > plan.acts.length) problems.push(`route [${r.actions.join(", ")}] runs to ${r.chapters} chapters`);
+  // Every route is a whole story: all its chapters, and an ending.
+  for (const r of routes) if (r.ending && r.chapters !== plan.acts.length) problems.push(`route [${r.actions.join(", ")}] ends in chapter ${r.chapters}, not ${plan.acts.length}`);
   const reached = new Set(routes.map((r) => r.ending));
-  if (!reached.has("solved")) problems.push("no route solves the mystery: it is not fair");
-  if (![...reached].some((k) => k !== "solved")) problems.push("no route can fail");
+  for (const kind of ENDING_KINDS) if (!reached.has(kind)) problems.push(`no route reaches a ${kind} ending`);
   return problems;
 }
 
-/**
- * Checks made when a plan is made, not when a stored one is replayed: the last chapter of a failed story may not copy a
- * fixed secret either, since the protagonist never learns it. Paraphrase is the model leak check's job (leaks.ts).
- */
-export function failedEndingProblems(plan: StoryPlan, settings: Settings): string[] {
-  return copiedSecrets(plan, allRoutes(plan, settings).failed).map((p) => `in a story the protagonist fails, ${p}`);
-}
-
-/** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label and risk, so none may copy a fixed secret either. Plan time only. */
+/** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label, so none may copy a fixed secret either. Plan time only. */
 export function castSheetProblems(plan: StoryPlan): string[] {
   const sheets: Brief = {
     chapter: { number: 1, of: 3 },
     setting: { place: "", time: "" },
     present: [],
-    must: [...plan.cast.flatMap((c) => [c.part, c.sheet]), ...plan.actions.flatMap((a) => [a.label, a.risk])],
+    must: [...plan.cast.flatMap((c) => [c.part, c.sheet]), ...plan.actions.map((a) => a.label)],
     should: [],
     may: [],
     mustNot: [],
     hook: "",
     targetWords: 1,
   };
-  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet or an action's label or risk"));
+  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet or an action's label"));
 }
 
 const SHINGLE = 8;

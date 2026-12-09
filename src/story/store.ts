@@ -4,24 +4,36 @@ import {
   applyStory,
   replayStory,
   STORY_OPERATION_SCHEMA_VERSION,
+  StoryClosed,
   StoryOperationRejected,
   type StoryOperation,
   type StoryOperationBody,
   type StoryState,
 } from "./state";
 
-export async function loadStoryOperations(db: Db, storyId: string): Promise<StoryOperation[]> {
+export type StoredOperation = StoryOperation & { schemaVersion: number };
+
+export async function loadStoryOperations(db: Db, storyId: string): Promise<StoredOperation[]> {
   const rows = await db
     .selectFrom("story_operation")
-    .select(["id", "seq", "payload", "actor"])
+    .select(["id", "seq", "payload", "actor", "schema_version"])
     .where("story_id", "=", storyId)
     .orderBy("seq")
     .execute();
-  return rows.map((r) => ({ id: r.id, seq: Number(r.seq), body: r.payload as StoryOperationBody, actor: r.actor }));
+  return rows.map((r) => ({ id: r.id, seq: Number(r.seq), body: r.payload as StoryOperationBody, actor: r.actor, schemaVersion: Number(r.schema_version) }));
 }
 
+/** Whether a stored log was begun under the old rules, and so is closed. */
+export const isClosed = (ops: StoredOperation[]) => ops.some((op) => op.schemaVersion < STORY_OPERATION_SCHEMA_VERSION);
+
+function replayStored(ops: StoredOperation[]): StoryState {
+  if (isClosed(ops)) throw new StoryClosed("this story was begun under the old rules and is closed");
+  return replayStory(ops);
+}
+
+/** The story as its log gives it. Throws StoryClosed for a story begun under the old rules. */
 export async function loadStory(db: Db, storyId: string): Promise<StoryState> {
-  return replayStory(await loadStoryOperations(db, storyId));
+  return replayStored(await loadStoryOperations(db, storyId));
 }
 
 /** Creates a story with its first operation. The plan must already have passed validatePlan. */
@@ -60,7 +72,7 @@ async function appendInTransaction(
   precondition?: (trx: Db, state: StoryState) => Promise<void>,
 ): Promise<StoryState> {
   await trx.selectFrom("story").select("id").where("id", "=", storyId).forUpdate().executeTakeFirstOrThrow();
-  let state = replayStory(await loadStoryOperations(trx, storyId));
+  let state = replayStored(await loadStoryOperations(trx, storyId));
   await precondition?.(trx, state);
   const applied: StoryOperation[] = [];
   for (const body of ops) {

@@ -5,7 +5,8 @@ import type { Db } from "@/src/db";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { emptyStory, takeAction } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
-import { fallbackPick, offerProblem, unmetNames, withoutUnmet } from "@/src/story/telling/choices";
+import { fallbackPick, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
+import { warns } from "@/src/story/plan";
 import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
 import { makeChoice, prepare } from "@/src/story/play";
 import { sql } from "kysely";
@@ -15,7 +16,7 @@ import { recentPlans } from "@/src/story/recent";
 import { createTestDb } from "./test-db";
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
-const worded = (action: string) => ({ action, label: `Do ${action}`, risk: "A risk.", told: `Hester did ${action}.`, changed: `Now ${action}.`, title: `After ${action}` });
+const worded = (action: string) => ({ action, label: `Do ${action}`, told: `Hester did ${action}.`, title: `After ${action}` });
 
 describe("writing", () => {
   it("hands over only whole paragraphs until the stream ends", () => {
@@ -25,7 +26,7 @@ describe("writing", () => {
 });
 
 describe("choices", () => {
-  it("code's own pick is always a fair offer", () => {
+  it("code's own pick is always an offer the checks accept", () => {
     const one = started();
     const two = takeAction(one, "follow-ned");
     for (const state of [one, two, takeAction(one, "ask-lisle")]) {
@@ -34,33 +35,45 @@ describe("choices", () => {
       expect(pick.length).toBeLessThanOrEqual(4);
       expect(offerProblem(state, pick)).toBeNull();
     }
-    expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toMatch(/solve/);
+    expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toMatch(/name the culprit/);
+  });
+
+  it("states no risk or cost in a choice: the model's wording that does is replaced by code's", async () => {
+    expect(warns("Hester searches the desk, risking her place")).toBe(true);
+    expect(warns("Go to Mr. Farrant, if you are wrong it may cost you")).toBe(true);
+    expect(warns("Hester keeps the letter to herself")).toBe(false);
+    expect(warns("Follow the clerk into the fog")).toBe(false);
+    const { choices } = await wordChoices(null as never, started(), "test", ["Hester Dunn climbed the stair to Holmes's rooms."], false);
+    for (const c of choices) {
+      expect(warns(c.label), c.label).toBe(false);
+      expect(Object.keys(c).sort()).toEqual(["action", "label", "title", "told"]);
+    }
+    expect(new Set(choices.map((c) => PLAN.actions.find((a) => a.key === c.action)!.kind))).toEqual(new Set(["deed", "course"]));
   });
 
   it("names no one and nowhere the reader has not met, in the model's wording or in code's", () => {
     const hero = SETTINGS.protagonist.name;
     // Chapter 1 as read: Holmes and Watson, Baker Street, Hurd's shop and Hester herself; no Ned Kettle, no Lisle, no Bar of Gold.
     const read = ["Hester Dunn climbed the stair to Holmes's rooms, where Watson rose. She worked, she said, for Mr. Hurd's shop in Chancery Lane."];
-    const choice = (label: string, risk = "It is risky.") => ({ action: "follow-ned", label, risk, told: `${hero} did it.`, changed: "Now it is done.", title: "A Night Walk" });
+    const choice = (label: string, told = `${hero} did it.`) => ({ action: "follow-ned", label, told, title: "A Night Walk" });
     expect(unmetNames(PLAN, hero, read, [choice("Follow Ned Kettle when he goes out tonight")])).toEqual(["Ned", "Kettle"]);
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "He may lead you to the Bar of Gold.")])).toEqual(["Bar", "Gold"]);
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Mr. Hurd and Holmes would not like it, Watson.")])).toEqual([]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Hester followed him to the Bar of Gold.")])).toEqual(["Bar", "Gold"]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "Hester went, though Mr. Hurd and Holmes would not like it.")])).toEqual([]);
     expect(unmetNames(PLAN, hero, [...read, "Ned Kettle left the shop."], [choice("Follow Ned Kettle when he goes out tonight")])).toEqual([]);
 
     const plain = withoutUnmet("Follow Ned Kettle, the junior clerk, when he goes out tonight", PLAN, hero, read);
     expect(plain).toBe("Follow the junior copying clerk at Hurd's, the junior clerk, when he goes out tonight");
     expect(withoutUnmet("Go to Mr. Lisle at Farrant and Royce and ask who else knew", PLAN, hero, read)).not.toMatch(/Lisle|Farrant|Royce/);
     // A title is in capitals, so a place's word in one is no name; a person's still is. Accented names and shorter names inside longer ones are told apart.
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "A risk.")].map((c) => ({ ...c, title: "Gold and Swandam" })))).toEqual([]);
-    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk", "A risk.")].map((c) => ({ ...c, title: "Kettle's Night" })))).toEqual(["Kettle"]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "Gold and Swandam" })))).toEqual([]);
+    expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "Kettle's Night" })))).toEqual(["Kettle"]);
     expect(unmetNames(PLAN, hero, read, [choice("Follow the junior clerk")].map((c) => ({ ...c, title: "The Bar of Gold" })))).toEqual(["bar of gold"]);
     const accented = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "ned" ? { ...c, name: "Mr. Étienne Ann" } : c)) };
     expect(withoutUnmet("Follow Étienne Ann home, then Anne", accented, hero, read)).toBe("Follow the junior copying clerk at Hurd's home, then Anne");
     // Whatever code words, the reader meets no one new in it.
     for (const action of PLAN.actions) {
       const label = withoutUnmet(action.label, PLAN, hero, read);
-      const risk = withoutUnmet(action.risk, PLAN, hero, read);
-      expect(unmetNames(PLAN, hero, read, [choice(label, risk)]), action.key).toEqual([]);
+      expect(unmetNames(PLAN, hero, read, [choice(label)]), action.key).toEqual([]);
     }
   });
 });
@@ -80,7 +93,7 @@ describe("story view", () => {
         .insertInto("story_chapter")
         .values({ story_id: id, number, branch, brief: JSON.stringify({}), title: `T${number}${branch}`, paragraphs: JSON.stringify(paragraphs), complete })
         .execute();
-    await appendStoryOperations(db, id, [{ kind: "choice.offer", after: 1, choices: ["follow-ned", "ask-lisle"].map(worded) }], "test");
+    await appendStoryOperations(db, id, [{ kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map(worded) }], "test");
     await chapter(1, "", ["Fog.", "Holmes."], false);
     let view = (await storyView(db, id))!;
     expect(view.chapters).toHaveLength(1);
@@ -88,9 +101,12 @@ describe("story view", () => {
 
     await db.updateTable("story_chapter").set({ complete: true }).where("story_id", "=", id).execute();
     await chapter(2, "follow-ned", ["The den."]);
-    await chapter(2, "ask-lisle", ["The office."]);
+    await chapter(2, "search-room", ["The office."]);
     view = (await storyView(db, id))!;
-    expect(view.chapters[0].choices.map((c) => c.id)).toEqual(["follow-ned", "ask-lisle"]);
+    expect(view.chapters[0].choices).toEqual([
+      { id: "search-room", label: "Do search-room" },
+      { id: "follow-ned", label: "Do follow-ned" },
+    ]);
 
     await appendStoryOperations(db, id, [{ kind: "choice.make", after: 1, action: "follow-ned" }], "test");
     await appendStoryOperations(db, id, [{ kind: "choice.offer", after: 2, choices: ["accuse-hurd", "accuse-lisle", "wait-holmes"].map(worded) }], "test");
@@ -99,12 +115,14 @@ describe("story view", () => {
     view = (await storyView(db, id))!;
     expect(view.chapters.map((c) => c.title)).toEqual(["T1", "T2follow-ned", "T3accuse-hurd"]);
     expect(JSON.stringify(view)).not.toContain("The office.");
-    expect(view.chapters[0].chosen).toEqual({ id: "follow-ned", told: "Hester did follow-ned.", changed: "Now follow-ned." });
+    expect(view.chapters[0].chosen).toEqual({ id: "follow-ned", told: "Hester did follow-ned." });
     expect(view.chapters[2].last).toBe(true);
     expect(view.chapters[2].paragraphs.map((p) => p.text)).toEqual(["Hurd falls."]);
-    expect(view.ending).toEqual({ outcome: "won", line: "Hurd is exposed: he sold the settlement to Dr. Roylott for twenty pounds to cover his debts.", epilogue: [{ id: "3.e1", text: "Hester keeps her place." }] });
+    expect(view.ending).toEqual({ tone: "hopeful", line: "Hurd is exposed and leaves Chancery Lane.", epilogue: [{ id: "3.e1", text: "Hester keeps her place." }] });
+    expect(view.closed).toBe(false);
     expect(JSON.stringify(view)).not.toContain(PLAN.secrets.truth);
-    expect((await loadStory(db, id)).ending).toBe("solved");
+    expect(JSON.stringify(view)).not.toMatch(/cost|risk/i);
+    expect((await loadStory(db, id)).ending).toBe("hopeful");
     expect(briefFor(await loadStory(db, id)).must.join(" ")).toContain(EPILOGUE_MARK);
   });
 
@@ -150,7 +168,7 @@ describe("story view", () => {
     const worldId = randomUUID();
     await db.insertInto("world").values({ id: worldId, name: "Choice world" }).execute();
     const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
-    await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: ["follow-ned", "ask-lisle"].map(worded) }], "test");
+    await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map(worded) }], "test");
     await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T" }).execute();
     await expect(makeChoice(db, storyId, "follow-ned")).rejects.toThrow(/not written yet/);
     expect((await loadStory(db, storyId)).chosen).toEqual([]);
@@ -182,6 +200,9 @@ describe("plan pool", () => {
     await db.insertInto("world").values({ id: worldId, name: "Pool world" }).execute();
     const ahead = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
     await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(ahead) }).execute();
+    // A plan made under the old rules stays in the table, retired: never counted, never taken.
+    const retired = { ...ahead, endings: { solved: "S.", unproven: "U.", wrong: "W.", escaped: "E.", caught: "C." }, dangerLimit: 2 };
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(retired), created_at: new Date("2026-01-01") }).execute();
     expect(await freePlans(db, worldId)).toBe(1);
 
     const clash = { ...SETTINGS, protagonist: { name: "Ned Kettle", about: "" } };

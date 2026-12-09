@@ -8,19 +8,20 @@ export const TEMPERAMENTS = ["cautious", "reckless", "cruel", "completionist", "
 export type Temperament = (typeof TEMPERAMENTS)[number];
 
 const byScore = (score: (a: Action) => number) => (offered: Action[]) => [...offered].sort((a, b) => score(b) - score(a))[0];
+const costs = (a: Action) => (a.effects.cost ? 1 : 0);
 
 /** How each temperament picks from the actions offered. Ties go to the first offered. */
 const PICK: Record<Temperament, (offered: Action[]) => Action> = {
-  // Least danger, and no accusation unless nothing else is safe.
-  cautious: byScore((a) => -a.effects.danger * 10 - (a.accuses ? 1 : 0)),
-  // Most danger, and an accusation if there is one.
-  reckless: byScore((a) => a.effects.danger * 10 + (a.accuses ? 1 : 0)),
+  // Whatever costs nothing, and no accusation unless nothing else is left.
+  cautious: byScore((a) => -costs(a) * 10 - (a.accuses ? 1 : 0)),
+  // Whatever costs something, and an accusation if there is one.
+  reckless: byScore((a) => costs(a) * 10 + (a.accuses ? 1 : 0)),
   // Accuses someone at the first chance, whoever it is.
-  cruel: byScore((a) => (a.accuses ? 10 : 0) + a.effects.danger),
+  cruel: byScore((a) => (a.accuses ? 10 : 0) + costs(a)),
   // Whatever finds the most; then the accusation that names someone.
   completionist: byScore((a) => a.effects.clues.length * 10 + (a.accuses ? 1 : 0)),
-  // Whatever commits to least: no accusation, no danger, no new requirement met.
-  staller: byScore((a) => -(a.accuses ? 10 : 0) - a.effects.danger - a.effects.clues.length),
+  // Whatever commits to least: no accusation, no cost, no new requirement met.
+  staller: byScore((a) => -(a.accuses ? 10 : 0) - costs(a) - a.effects.clues.length),
 };
 
 export function botChoose(temperament: Temperament, state: StoryState, offered: string[]): string {
@@ -28,7 +29,7 @@ export function botChoose(temperament: Temperament, state: StoryState, offered: 
   return PICK[temperament](actions).key;
 }
 
-/** A headless run: the bot plays the plot alone, offered code's own fair menus, to the end. */
+/** A headless run: the bot reads the plot alone, offered code's own menus, to the end. */
 export function headlessRun(plan: StoryPlan, settings: Settings, temperament: Temperament) {
   let state: StoryState = { ...emptyStory(), plan, settings };
   const made: string[] = [];

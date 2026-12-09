@@ -33,8 +33,8 @@ export function chapterContext(
   world: WorldMaterial,
   voicePassages: string[],
   storySoFar: string,
-  /** The chapter ends the story solved: only then may the writer see a sheet that holds the answer. */
-  solved: boolean,
+  /** The chapter ends the story, which tells the truth: only then may the writer see a sheet that holds the answer. */
+  last: boolean,
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
@@ -43,10 +43,9 @@ export function chapterContext(
     if (name === hero) return { name, sheet: `${hero} (the protagonist). ${settings.protagonist.about}`.trim() };
     const member = plan.cast.find((c) => c.name === name);
     if (!member) return { name, sheet: name };
-    // Unless the chapter ends the story solved, a sheet that repeats a fixed secret is not shown: the protagonist never
-    // learns the answer otherwise, and the plan checks look at briefs only.
+    // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
     const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
-    const hidden = !solved && repeatsSecret(plan, sheet);
+    const hidden = !last && repeatsSecret(plan, sheet);
     return { name, sheet: hidden ? member.name : sheet };
   });
   const where = brief.setting.place.toLowerCase();

@@ -1,6 +1,8 @@
 // The story plan: what a story is, decided before a word of it is written (plan/story-creator.md, "The story plan").
 // S1 shape: one mystery, three chapters, two choices. Chapter 1 sets up, chapter 2 investigates, chapter 3 is the
-// reckoning, whose kind is read from state. Strict-schema friendly: every field is required; "none" is null or [].
+// reckoning, where the truth always comes out and the ending's tone is read from state. Every route is a whole story:
+// there is no losing and no early end (owner's decisions, 9 December 2026). Strict-schema friendly: every field is
+// required; "none" is null or [].
 import { z } from "zod";
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
@@ -33,19 +35,25 @@ export const Effects = z.object({
   clues: z.array(key),
   /** Story flags this action sets, for later requirements. */
   flags: z.array(key),
-  /** How much nearer this brings the protagonist to being caught or ruined (0 to 3). */
-  danger: z.number().int().min(0).max(3),
+  /**
+   * What taking it costs the protagonist or someone near them, as later chapters will feel it ("Lisle no longer
+   * trusts her"), or null. Never shown to the reader as a cost; it reaches the prose through later briefs and darkens
+   * the ending.
+   */
+  cost: line.nullable(),
 });
+
+/** A deed is what the protagonist does or says ("Agnes keeps the letter to herself"); a course is where the story goes ("Follow Tench to the docks"). */
+export const ACTION_KINDS = ["deed", "course"] as const;
 
 export const Action = z.object({
   key,
   /** Offered at the end of chapter 1 or 2. */
   after: z.union([z.literal(1), z.literal(2)]),
-  /** What the protagonist does, plainly: "Follow the junior clerk when he leaves". */
+  kind: z.enum(ACTION_KINDS),
+  /** The choice as a moment of the story, plainly: "Hester keeps the letter to herself", "Follow the junior clerk". */
   label: line,
-  /** What it risks, stated to the reader with the choice. */
-  risk: line,
-  /** For an accusation: the cast key accused. Accusations are offered after chapter 2 only. */
+  /** For a reckoning: the cast key the protagonist names or confronts as the one behind it. After chapter 2 only. */
   accuses: key.nullable(),
   requires: z.object({ clues: z.array(key), flags: z.array(key) }),
   effects: Effects,
@@ -71,7 +79,8 @@ export const Act = z.object({
   hook: line.nullable(),
 });
 
-export const ENDING_KINDS = ["solved", "unproven", "wrong", "escaped", "caught"] as const;
+/** Every ending closes the story and tells the truth; they differ in what it cost and where it leaves the protagonist. */
+export const ENDING_KINDS = ["hopeful", "bittersweet", "dark"] as const;
 export type EndingKind = (typeof ENDING_KINDS)[number];
 
 /** The kind of wrong at the centre of a story, and where the thing it turns on was kept: what planners vary from plan to plan. */
@@ -103,12 +112,12 @@ export const StoryPlan = z.object({
   clues: z.array(Clue).min(3).max(8),
   acts: z.array(Act).length(3),
   actions: z.array(Action).min(6).max(16),
-  /** How many clues pointing at the culprit, motive or means an accusation needs to be proven. */
+  /** How many clues pointing at the culprit, motive or means the protagonist needs to have pieced the truth together. */
   proofNeeded: z.number().int().min(1).max(4),
-  /** Danger at which the protagonist is caught or ruined before the end. */
-  dangerLimit: z.number().int().min(2).max(6),
-  /** For each kind of ending, what the final chapter must make happen. */
-  endings: z.object({ solved: line, unproven: line, wrong: line, escaped: line, caught: line }),
+  /** How the truth comes to light in the last chapter when the protagonist has not pieced it together. */
+  reveal: line,
+  /** For each tone of ending, where the story leaves the protagonist and the people around them. */
+  endings: z.object({ hopeful: line, bittersweet: line, dark: line }),
   /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
   signature: Signature.nullable().default(null),
 });
@@ -117,6 +126,18 @@ export type StoryPlan = z.infer<typeof StoryPlan>;
 /** What the planner returns: the same plan, with the signature required. */
 export const PlannedStory = StoryPlan.extend({ signature: Signature });
 export type Action = z.infer<typeof Action>;
+
+/**
+ * What taking an action changes in the story, as code sees it: the clues found, the flags set, whether it costs
+ * something, whom it names, whether it is a deed or a course, and where the next chapter opens. Two actions with the
+ * same consequence are one choice worded twice.
+ */
+export const consequence = (a: Action) =>
+  JSON.stringify([[...a.effects.clues].sort(), [...a.effects.flags].sort(), a.effects.cost !== null, a.accuses, a.kind, a.place]);
+
+const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|(?:at the|may|might|will|could) cost|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
+/** Whether a choice's label states a risk or a cost: a choice is a moment of the story, and what it costs is felt later. */
+export const warns = (label: string) => WARNING.test(label);
 
 /** Every rule code can check on a plan before a reader sees it. Returns the problems; empty means usable. */
 export function checkPlan(plan: StoryPlan): string[] {
@@ -149,6 +170,7 @@ export function checkPlan(plan: StoryPlan): string[] {
     const where = `action "${a.key}"`;
     for (const k of [...a.requires.clues, ...a.effects.clues]) if (!clues.has(k)) problems.push(`${where}: unknown clue "${k}"`);
     for (const k of a.present) if (!cast.has(k)) problems.push(`${where}: unknown cast key "${k}"`);
+    if (warns(a.label)) problems.push(`${where}: its label states a risk or a cost; let the story show it`);
     if (a.accuses !== null) {
       if (a.after !== 2) problems.push(`${where}: accusations come after chapter 2`);
       if (!cast.has(a.accuses)) problems.push(`${where}: accuses unknown "${a.accuses}"`);
@@ -158,9 +180,15 @@ export function checkPlan(plan: StoryPlan): string[] {
   }
   for (const after of [1, 2] as const) {
     const offered = plan.actions.filter((a) => a.after === after);
-    if (offered.filter((a) => !a.requires.clues.length && !a.requires.flags.length).length < 2) {
-      problems.push(`after chapter ${after}: at least two actions must be open whatever happened before`);
+    const open = offered.filter((a) => !a.requires.clues.length && !a.requires.flags.length);
+    if (open.length < 2) problems.push(`after chapter ${after}: at least two actions must be open whatever happened before`);
+    for (const kind of ACTION_KINDS) {
+      if (!open.some((a) => a.kind === kind)) problems.push(`after chapter ${after}: at least one ${kind} must be open whatever happened before`);
     }
+    offered.forEach((a, i) => {
+      const twin = offered.slice(0, i).find((b) => consequence(b) === consequence(a));
+      if (twin) problems.push(`actions "${twin.key}" and "${a.key}" lead to the same thing: a choice between them would not matter`);
+    });
   }
   const accusations = plan.actions.filter((a) => a.accuses !== null);
   if (!accusations.some((a) => a.accuses === plan.secrets.culprit)) problems.push("no action accuses the culprit");

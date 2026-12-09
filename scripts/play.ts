@@ -46,12 +46,12 @@ async function main() {
       for (const p of current.paragraphs.slice(shown)) console.log(`${p.text}\n`);
       shown = current.paragraphs.length;
       if (view.ending) {
-        console.log(`\n--- ${view.ending.outcome}: ${view.ending.line}\n`);
+        console.log(`\n--- ${view.ending.tone}: ${view.ending.line}\n`);
         for (const p of view.ending.epilogue) console.log(`${p.text}\n`);
         break;
       }
       if (current.complete && current.choices.length) {
-        current.choices.forEach((c, i) => console.log(`  ${i + 1}. ${c.label} (${c.risk})`));
+        current.choices.forEach((c, i) => console.log(`  ${i + 1}. ${c.label}`));
         const pick = scripted.length
           ? current.choices.find((c) => c.id === scripted[0]) ?? current.choices[0]
           : current.choices[Number(await ask!.question("> ")) - 1] ?? current.choices[0];

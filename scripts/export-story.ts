@@ -1,0 +1,83 @@
+// Writes a played story out as Markdown for a person to vet: its chapters along the chosen route, the choices offered
+// after each, the ending, what it cost, and the plan's secrets folded away at the end. No model calls.
+// npm run export-story -- --story <id> --out docs/stories-to-vet/<name>.md [--heading "Story 1 of 3 · Holmes"]
+import { writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+import { createDb } from "@/src/db";
+import { reckoning, actionsTaken } from "@/src/story/state";
+import { loadStory } from "@/src/story/store";
+import { storyView } from "@/src/story/view";
+
+async function main() {
+  const { values } = parseArgs({ options: { story: { type: "string" }, out: { type: "string" }, heading: { type: "string", default: "" } } });
+  if (!values.story || !values.out) throw new Error("--story and --out are required");
+  const db = createDb();
+  try {
+    const storyId = values.story;
+    const state = await loadStory(db, storyId);
+    const view = (await storyView(db, storyId))!;
+    const plan = state.plan!;
+    const settings = state.settings!;
+    const world = await db.selectFrom("story").innerJoin("world", "world.id", "story.world_id").select("world.name").where("story.id", "=", storyId).executeTakeFirstOrThrow();
+    const calls = await db.selectFrom("model_call").select(["prompt_id", "cost_usd", "error", "created_at"]).where("unit", "like", `story/${storyId}/%`).execute();
+    const usd = (rows: typeof calls) => rows.reduce((n, c) => n + Number(c.cost_usd ?? 0), 0);
+    const chapterRows = await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute();
+    const read = new Set(["1/", ...state.chosen.map((c, i) => `${i + 2}/${c.action}`)]);
+    const unread = chapterRows.filter((r) => !read.has(`${r.number}/${r.branch}`)).length;
+    const words = view.chapters.flatMap((c) => c.paragraphs).concat(view.ending?.epilogue ?? []).map((p) => p.text.split(/\s+/).length).reduce((a, b) => a + b, 0);
+    const end = reckoning(plan, actionsTaken(state), state.clues);
+    const failed = calls.filter((c) => c.error).map((c) => `${c.prompt_id}: ${c.error}`);
+    const name = (key: string | null) => (key ? (plan.cast.find((c) => c.key === key)?.name ?? key) : "no one");
+
+    const out: string[] = [];
+    out.push(`# ${plan.title}`, "", `*${values.heading} · ending: ${state.ending}*`, "");
+    out.push("| | |", "|---|---|");
+    out.push(`| World | ${world.name} |`);
+    out.push(`| Protagonist | ${settings.protagonist.name}${settings.protagonist.about ? `: ${settings.protagonist.about}` : ""} |`);
+    out.push(`| Tone, narration | ${settings.tone}; ${settings.person} person |`);
+    out.push(`| Choices taken | ${state.chosen.map((c) => `\`${c.action}\``).join(" → ")} |`);
+    out.push(`| Ending | **${state.ending}** (named ${name(end.named)}; ${end.understood ? "pieced it together" : "did not piece it together"}; ${end.costs.length} cost(s) paid) |`);
+    out.push(`| Story ID | \`${storyId}\` |`);
+    out.push(`| Telling | ${calls.length} calls (${chapterRows.length} chapters written, ${unread} of them never read): $${usd(calls).toFixed(3)} |`);
+    out.push(`| Length read | about ${words} words |`);
+    if (failed.length) out.push(`| Failed calls | ${failed.join("; ").replace(/\|/g, "/")} |`);
+    out.push("", `> ${plan.hook}`, "", "**Notes** (by the agent that ran it):", "", "- _to be written_", "");
+
+    for (const c of view.chapters) {
+      out.push(`## ${c.number}. ${c.title}`, "");
+      for (const p of c.paragraphs) out.push(p.text, "");
+      const offered = state.offered[c.number];
+      if (offered) {
+        out.push("**Choices offered:**", "");
+        for (const o of offered) out.push(`- ${o.action === c.chosen?.id ? "**chosen:** " : ""}${o.label} (\`${o.action}\`)`);
+        out.push("");
+        if (c.chosen) out.push(`*${c.chosen.told}*`, "");
+      }
+    }
+    if (view.ending) {
+      out.push("* * *", "");
+      for (const p of view.ending.epilogue) out.push(p.text, "");
+      out.push(`*Ending: ${view.ending.tone}. ${plan.endings[state.ending!]}*`, "");
+    }
+    out.push("<details><summary>The plan's secrets (for vetting only; the reader never sees these)</summary>", "");
+    out.push(`- **Question:** ${plan.question}`);
+    out.push(`- **Culprit:** ${name(plan.secrets.culprit)}. **Motive:** ${plan.secrets.motive} **Means:** ${plan.secrets.means}`);
+    out.push(`- **Truth:** ${plan.secrets.truth}`);
+    out.push(`- **Reveal, when the protagonist has not pieced it together:** ${plan.reveal}`);
+    out.push(`- **Cast:** ${plan.cast.map((c) => `${c.name} (${c.part}, ${c.worldName ? "from the book" : "invented"})`).join("; ")}`);
+    out.push(`- **Clues:** ${plan.clues.map((c) => `${c.text} → ${c.pointsTo}`).join(" / ")}`);
+    out.push(`- **Costs on the route taken:** ${end.costs.length ? end.costs.join(" / ") : "none"}`);
+    out.push(`- **Endings:** ${Object.entries(plan.endings).map(([k, v]) => `${k}: ${v}`).join(" / ")}`);
+    out.push(`- **Proof needed:** ${plan.proofNeeded}; **clues found:** ${state.clues.join(", ") || "none"}`);
+    out.push("", "</details>", "");
+    await writeFile(values.out, out.join("\n"));
+    console.log(`wrote ${values.out}`);
+  } finally {
+    await db.destroy();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

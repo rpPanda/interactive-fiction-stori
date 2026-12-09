@@ -93,7 +93,7 @@ export function Journal({
   const metNames = new Set(read.flatMap((b) => b.meets ?? []));
   const parts = new Map([...t.cast.map((c) => [c.name, c.part] as const), ...Object.entries(view?.people ?? {})]);
   const people = [...metNames].filter((n) => parts.has(n));
-  const chosen = (view?.chapters ?? []).filter((c) => c.chosen);
+  const sofar = view?.chapters ?? [];
   // Marks for each chapter so far, and the rest of the target left open; the length is a
   // target, so the open marks are only ever "about".
   const marks = Math.max(target, number);
@@ -146,20 +146,19 @@ export function Journal({
           </ol>
         </section>
 
-        <section className={styles.journalSection} aria-labelledby="j-choices">
-          <h3 id="j-choices">What you chose</h3>
-          {chosen.length ? (
+        <section className={styles.journalSection} aria-labelledby="j-sofar">
+          <h3 id="j-sofar">The story so far</h3>
+          {sofar.length ? (
             <ol className={styles.journalList}>
-              {chosen.map((c) => (
+              {sofar.map((c) => (
                 <li key={c.number}>
-                  <span className={styles.journalChapter}>Chapter {numberWord(c.number)}.</span>{" "}
-                  {fill(c.chosen!.told, name)}
-                  <span className={styles.journalChanged}>{fill(c.chosen!.changed, name)}</span>
+                  <span className={styles.journalChapter}>Chapter {numberWord(c.number)},</span> {c.title}
+                  {c.chosen ? <span className={styles.journalTold}>{fill(c.chosen.told, name)}</span> : null}
                 </li>
               ))}
             </ol>
           ) : (
-            <p className={styles.journalEmpty}>Nothing yet. Each choice is kept here, with what it changed.</p>
+            <p className={styles.journalEmpty}>Nothing yet. Each chapter is kept here, with the turn the story took after it.</p>
           )}
         </section>
 

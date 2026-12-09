@@ -5,8 +5,8 @@ import { acceptFact, acceptFinding } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
-import { endsSolved } from "@/src/story/telling/write";
-import { currentFacts, replayStory, StoryOperationRejected, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
+import { endsStory } from "@/src/story/telling/write";
+import { currentFacts, replayStory, StoryOperationRejected, takeAction, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
 const start: StoryOperationBody = { kind: "story.start", plan: PLAN, settings: SETTINGS };
@@ -123,11 +123,11 @@ describe("code's checks on what the recorder and checker propose", () => {
 });
 
 describe("reader bots", () => {
-  it("every temperament plays the fixture to an ending within its length, and they do not all end alike", () => {
+  it("every temperament reads the fixture through all its chapters to an ending, and they do not all end alike", () => {
     const runs = TEMPERAMENTS.map((t) => ({ t, ...headlessRun(PLAN, SETTINGS, t) }));
-    for (const r of runs) expect(r.chapters).toBeLessThanOrEqual(PLAN.acts.length);
+    for (const r of runs) expect([r.chapters, r.ending === null]).toEqual([PLAN.acts.length, false]);
     expect(new Set(runs.map((r) => r.ending)).size).toBeGreaterThan(1);
-    expect(runs.find((r) => r.t === "staller")!.ending).toBe("escaped");
+    expect(runs.find((r) => r.t === "staller")!.ending).toBe("bittersweet");
     expect(runs.find((r) => r.t === "cruel")!.made[1]).toMatch(/^accuse|green-ink/);
   });
 });
@@ -143,7 +143,7 @@ describe("code's grading layer", () => {
     expect(codeGrade(brief, [words(100), "{{protagonist}} left."], PLAN, false).problems).toContain("the protagonist placeholder is in the prose");
     expect(codeGrade(brief, [words(60), PLAN.secrets.means], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
     expect(codeGrade({ ...brief, chapter: { number: 3, of: 3 } }, [words(100)], PLAN, false).problems).toContain("the last chapter has 0 epilogue marks, not one");
-    // A last chapter may give the answer only when the story is solved.
+    // Only a last chapter may give the answer, and every last chapter does.
     const last = { ...brief, chapter: { number: 3, of: 3 } };
     expect(codeGrade(last, [words(60), PLAN.secrets.means, "* * *"], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
     expect(codeGrade(last, [words(60), PLAN.secrets.means, "* * *"], PLAN, true).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(false);
@@ -151,23 +151,24 @@ describe("code's grading layer", () => {
 });
 
 describe("the writer's cast sheets", () => {
-  it("leave out a sheet that repeats a fixed secret unless the chapter ends the story solved", () => {
+  it("leave out a sheet that repeats a fixed secret unless the chapter ends the story", () => {
     const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
     const state = { ...replayStory(ops(start)), plan };
     const name = plan.cast[0].name;
     const brief = (number: number) => ({ chapter: { number, of: 3 }, setting: { place: "", time: "" }, present: [name], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 });
     const world = { id: "w", name: "w", profile: [], voice: [], characters: [], places: [] };
     expect(chapterContext(state, brief(1), world, [], "", false).characters[0].sheet).toBe(name);
-    // The last chapter shows it only when the story ends solved.
-    expect(chapterContext(state, brief(3), world, [], "", false).characters[0].sheet).toBe(name);
     expect(chapterContext(state, brief(3), world, [], "", true).characters[0].sheet).toContain(PLAN.secrets.truth);
   });
 });
 
 describe("which chapter may show the answer", () => {
-  it("only the chosen branch of a solved ending, never a sibling written ahead", () => {
-    const solved = { ...replayStory(ops(start)), chapter: 3, ending: "solved" as const, chosen: [{ after: 1, action: "a" }, { after: 2, action: "win" }] } as never;
-    expect(endsSolved(solved, { storyId: "s", number: 3, branch: "win" })).toBe(true);
-    expect(endsSolved(solved, { storyId: "s", number: 3, branch: "lose" })).toBe(false);
+  it("only the chosen branch's last chapter, never a sibling written ahead or a chapter before the last", () => {
+    const ended = { ...replayStory(ops(start)), chapter: 3, ending: "dark" as const, chosen: [{ after: 1, action: "a" }, { after: 2, action: "named" }] } as never;
+    expect(endsStory(ended, { storyId: "s", number: 3, branch: "named" })).toBe(true);
+    expect(endsStory(ended, { storyId: "s", number: 3, branch: "sibling" })).toBe(false);
+    const two = takeAction({ ...replayStory(ops(start)) }, "follow-ned");
+    expect(endsStory(two, { storyId: "s", number: 2, branch: "follow-ned" })).toBe(false);
+    expect(endsStory(two, { storyId: "s", number: 3, branch: "wait-holmes" })).toBe(true);
   });
 });

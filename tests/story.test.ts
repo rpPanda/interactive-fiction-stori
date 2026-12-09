@@ -18,10 +18,10 @@ describe("compile", () => {
     const told = compile(ledger, ["tell", "yard"]);
     const spared = compile(ledger, ["holmes", "yard"]);
     expect(told.chapters.map((c) => c.title)).toEqual(["The Unlit Street", "A Name in a Notebook", "Lestrade’s Desk"]);
-    expect(told.chapters[0].chosen?.changed).toMatch(/Lestrade/);
+    expect(told.chapters[0].chosen?.told).toMatch(/Lestrade/);
     expect(told.chapters[2].last).toBe(true);
-    expect(told.ending?.outcome).toBe("lost");
-    expect(spared.ending?.outcome).toBe("won");
+    expect(told.ending?.tone).toBe("dark");
+    expect(spared.ending?.tone).toBe("hopeful");
     expect(told.chapters[2].paragraphs.map((p) => p.id)).toContain("ly3");
     expect(spared.chapters[2].paragraphs.map((p) => p.id)).not.toContain("ly3");
   });
@@ -64,15 +64,17 @@ describe("passages", () => {
 describe("sample stories", () => {
   for (const slug of Object.keys(SAMPLE_PATHS)) {
     const story = getStory(slug) as SampleStory;
-    it(`${slug}: every way through ends, and every sample state is a real path`, () => {
+    it(`${slug}: every way through reads to its full length and a whole ending, and every sample state is a real path`, () => {
       for (const made of paths(story)) {
         const view = compile(story, made);
         expect(view.ending, made.join(" > ")).not.toBeNull();
         expect(view.chapters.at(-1)?.last).toBe(true);
+        expect(view.chapters, made.join(" > ")).toHaveLength(story.target);
+        expect(view.ending!.epilogue.length).toBeGreaterThan(0);
       }
       const { turn, ...ends } = SAMPLE_PATHS[slug];
       expect(compile(story, turn).chapters).toHaveLength(turn.length + 1);
-      for (const made of Object.values(ends)) expect(compile(story, made).ending).not.toBeNull();
+      for (const [tone, made] of Object.entries(ends)) expect(compile(story, made!).ending?.tone).toBe(tone);
     });
   }
 });

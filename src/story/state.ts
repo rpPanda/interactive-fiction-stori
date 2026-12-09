@@ -1,9 +1,13 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
 import { validatePlan } from "./headless";
-import { StoryPlan, type Action, type EndingKind } from "./plan";
+import { consequence, StoryPlan, type Action, type EndingKind } from "./plan";
 
-export const STORY_OPERATION_SCHEMA_VERSION = 1;
+/**
+ * 2: stories under the novel rules (every route a whole story, no stated risks). A story whose log holds version 1
+ * operations was begun under the old game-like rules and is closed: readable as far as it was written, never continued.
+ */
+export const STORY_OPERATION_SCHEMA_VERSION = 2;
 
 /** Room for the reader's background, want and flaw together, as the edition's cast page allows them. */
 export const ABOUT_MAX = 400;
@@ -16,18 +20,14 @@ export const Settings = z.object({
 });
 export type Settings = z.infer<typeof Settings>;
 
-/** A choice as offered to the reader: a legal action, worded. */
+/** A choice as offered to the reader: a legal action, worded as a moment of the story. No risk or cost is shown. */
 export const OfferedChoice = z.object({
   action: z.string(),
   label: z.string().trim().min(1).max(200),
-  risk: z.string().trim().min(1).max(300),
-  // Offers logged before 9 December 2026 have only action, label and risk; readers fall back on those.
   /** The choice once made, as one line of the story. */
-  told: z.string().trim().min(1).max(300).optional(),
-  /** What is now true because of it, in one plain sentence. */
-  changed: z.string().trim().min(1).max(300).optional(),
+  told: z.string().trim().min(1).max(300),
   /** The title of the chapter it leads to. */
-  title: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().min(1).max(80),
 });
 export type OfferedChoice = z.infer<typeof OfferedChoice>;
 
@@ -101,8 +101,7 @@ export interface StoryState {
   chosen: { after: number; action: string }[];
   clues: string[];
   flags: string[];
-  danger: number;
-  /** Set once the final chapter is decided; the final chapter is then `chapter`. */
+  /** Set once the final chapter is decided, after the last choice; the final chapter is then `chapter`. */
   ending: EndingKind | null;
   /** The ledger: every fact recorded, by id, with the chapter it was recorded in and the chapter it was retired in. */
   facts: Record<string, Fact & { chapter: number; retiredIn: number | null }>;
@@ -114,6 +113,9 @@ export interface StoryState {
 
 export class StoryOperationRejected extends Error {}
 
+/** The story was begun under the old rules (operations at schema version 1): it is read as written and never continued. */
+export class StoryClosed extends StoryOperationRejected {}
+
 export const emptyStory = (): StoryState => ({
   seq: 0,
   plan: null,
@@ -123,7 +125,6 @@ export const emptyStory = (): StoryState => ({
   chosen: [],
   clues: [],
   flags: [],
-  danger: 0,
   ending: null,
   facts: {},
   recorded: [],
@@ -147,14 +148,36 @@ export function legalActions(state: StoryState): Action[] {
   );
 }
 
-/** The ending the rules give once this action is taken, or null if the story goes on. */
-function endingAfter(plan: StoryPlan, action: Action, danger: number, clues: string[]): EndingKind | null {
-  if (danger >= plan.dangerLimit) return "caught";
-  if (action.after < 2) return null;
-  if (action.accuses === null) return "escaped";
-  if (action.accuses !== plan.secrets.culprit) return "wrong";
-  return proofFound(plan, clues) >= plan.proofNeeded ? "solved" : "unproven";
+/** Costs paid along the way at which the ending darkens a shade. */
+export const HEAVY_COSTS = 2;
+
+/** Why a story ends as it does: what the director tells the last chapter, and what the tone is read from. */
+export interface Reckoning {
+  tone: EndingKind;
+  /** The protagonist found enough to piece the truth together themselves. */
+  understood: boolean;
+  /** The cast key the protagonist named at the end, or null for no one. */
+  named: string | null;
+  /** The costs paid along the way, in the order they were paid. */
+  costs: string[];
 }
+
+/**
+ * How the story ends, by rule, once the last choice is made. The truth comes out in every ending; the tone darkens
+ * one shade each for naming no one (two for naming an innocent person), for not having pieced it together, and for
+ * having paid HEAVY_COSTS or more along the way. No shade is hopeful, one or two bittersweet, three or more dark.
+ */
+export function reckoning(plan: StoryPlan, taken: Action[], clues: string[]): Reckoning {
+  const last = taken.at(-1)!;
+  const understood = proofFound(plan, clues) >= plan.proofNeeded;
+  const named = last.accuses;
+  const costs = taken.flatMap((a) => (a.effects.cost ? [a.effects.cost] : []));
+  const shade = (named === null ? 1 : named === plan.secrets.culprit ? 0 : 2) + (understood ? 0 : 1) + (costs.length >= HEAVY_COSTS ? 1 : 0);
+  return { tone: shade === 0 ? "hopeful" : shade <= 2 ? "bittersweet" : "dark", understood, named, costs };
+}
+
+/** The actions taken so far, in order. */
+export const actionsTaken = (state: StoryState): Action[] => state.chosen.map((c) => state.plan!.actions.find((a) => a.key === c.action)!);
 
 /** The state after taking an action, without logging it: the director uses this to write ahead for each choice. */
 export function takeAction(state: StoryState, actionKey: string): StoryState {
@@ -163,38 +186,50 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   const action = legalActions(state).find((a) => a.key === actionKey);
   if (!action) throw new StoryOperationRejected(`"${actionKey}" is not a legal action after chapter ${state.chapter}`);
   const clues = union(state.clues, action.effects.clues);
-  const danger = state.danger + action.effects.danger;
-  return {
+  const next: StoryState = {
     ...state,
     chapter: state.chapter + 1,
     chosen: [...state.chosen, { after: state.chapter, action: actionKey }],
     clues,
     flags: union(state.flags, action.effects.flags),
-    danger,
-    ending: endingAfter(plan, action, danger, clues),
   };
+  // Only the reckoning after chapter 2 ends the story, so every route is read to the end.
+  return { ...next, ending: action.after === 2 ? reckoning(plan, actionsTaken(next), clues).tone : null };
 }
 
-/** Whether some sequence of legal actions from here solves the mystery. */
-function canSolve(state: StoryState): boolean {
-  if (state.ending) return state.ending === "solved";
-  return legalActions(state).some((a) => canSolve(takeAction(state, a.key)));
+/** The endings some sequence of legal actions from here reaches. */
+export function endingsReachable(state: StoryState): Set<EndingKind> {
+  if (state.ending) return new Set([state.ending]);
+  return new Set(legalActions(state).flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
 }
 
 /**
- * A menu may not quietly take the truth away or give it away. When some legal action can still lead to solving the
- * mystery, the offer must keep one such action; and when accusing someone other than the culprit is legal, the offer
- * must keep such an accusation, so the culprit is never the only one to accuse.
+ * An offer is a set of story moments that each matter and each lead on. It is refused when two of its choices come to
+ * the same thing; when a choice would leave the next chapter without a real choice of its own; when it narrows the
+ * endings still open to one while the legal actions keep more; when it drops the deeds or the courses while both are
+ * legal (the reader gets a mix of what the protagonist does and where the story goes); or when, while naming them is
+ * legal, it leaves out naming the culprit (the reader may always name whom they suspect) or naming someone else (the
+ * culprit alone would give the answer away).
  */
-function checkFairOffer(state: StoryState, offered: string[]) {
+export function checkOffer(state: StoryState, offered: string[]) {
   const plan = state.plan!;
   const legal = legalActions(state);
-  const winning = legal.filter((a) => canSolve(takeAction(state, a.key))).map((a) => a.key);
-  if (winning.length && !offered.some((k) => winning.includes(k))) throw new StoryOperationRejected("the offer leaves out every way to solve the mystery");
-  const accusesOther = (a: Action) => a.accuses !== null && a.accuses !== plan.secrets.culprit;
-  if (legal.some(accusesOther) && !legal.some((a) => offered.includes(a.key) && accusesOther(a))) {
-    throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
+  const picked = legal.filter((a) => offered.includes(a.key));
+  if (new Set(picked.map(consequence)).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
+  for (const a of picked) {
+    const next = takeAction(state, a.key);
+    if (!next.ending && legalActions(next).length < 2) throw new StoryOperationRejected(`"${a.key}" leads to a chapter with no real choice after it`);
   }
+  const open = new Set(legal.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+  const kept = new Set(picked.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+  if (open.size > 1 && kept.size < 2) throw new StoryOperationRejected("the offer narrows the endings still open to one");
+  for (const kind of ["deed", "course"] as const) {
+    if (legal.some((a) => a.kind === kind) && !picked.some((a) => a.kind === kind)) throw new StoryOperationRejected(`the offer has no ${kind}`);
+  }
+  const accusesCulprit = (a: Action) => a.accuses === plan.secrets.culprit;
+  const accusesOther = (a: Action) => a.accuses !== null && a.accuses !== plan.secrets.culprit;
+  if (legal.some(accusesCulprit) && !picked.some(accusesCulprit)) throw new StoryOperationRejected("the offer leaves no way to name the culprit");
+  if (legal.some(accusesOther) && !picked.some(accusesOther)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
 }
 
 /** Applies one operation. Throws StoryOperationRejected when it is invalid in this state. Does not mutate its input. */
@@ -218,7 +253,7 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       const legal = new Set(legalActions(state).map((a) => a.key));
       for (const c of body.choices) if (!legal.has(c.action)) throw new StoryOperationRejected(`"${c.action}" is not a legal action`);
       if (new Set(body.choices.map((c) => c.action)).size !== body.choices.length) throw new StoryOperationRejected("an action is offered twice");
-      checkFairOffer(state, body.choices.map((c) => c.action));
+      checkOffer(state, body.choices.map((c) => c.action));
       return next({ offered: { ...state.offered, [body.after]: body.choices } });
     }
     case "chapter.open": {

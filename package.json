@@ -38,7 +38,8 @@
     "quality:import-checks": "tsx scripts/import-checks.ts",
     "review:apply": "tsx scripts/apply-review.ts",
     "review:promote": "tsx scripts/promote-accepted-claims.ts",
-    "world:copy": "tsx scripts/copy-world.ts"
+    "world:copy": "tsx scripts/copy-world.ts",
+    "export-story": "tsx scripts/export-story.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

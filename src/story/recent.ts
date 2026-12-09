@@ -2,6 +2,7 @@
 // Without this, plans for one world came out alike: the same invented surnames, the same theft from a locked drawer.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import type { z } from "zod";
 import { StoryPlan } from "./plan";
 
 /** How many of a world's latest plans a new plan is compared with. */
@@ -25,7 +26,10 @@ export function surname(name: string): string {
   return words.at(-1) ?? "";
 }
 
-export function summarise(plan: StoryPlan): RecentPlan {
+/** What a summary reads of a plan: a plan under either the old rules or the novel rules has these. */
+const Summarised = StoryPlan.pick({ title: true, question: true, cast: true, signature: true });
+
+export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
   return {
     title: plan.title,
     question: plan.question,
@@ -55,7 +59,8 @@ export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS)
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const plans: RecentPlan[] = [];
   for (const row of rows) {
-    const parsed = StoryPlan.safeParse(row.plan);
+    // Retired plans made under the old rules still count: their invented people and kinds of wrong stay used.
+    const parsed = Summarised.safeParse(row.plan);
     if (parsed.success) plans.push(summarise(parsed.data));
     if (plans.length === limit) break;
   }

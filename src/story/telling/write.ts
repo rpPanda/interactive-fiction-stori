@@ -41,15 +41,18 @@ export interface ChapterKey {
   branch: string;
 }
 
-/** Whether the chapter being written ends the story solved: the current one, or the one behind an offered choice. */
-export function endsSolved(state: StoryState, k: ChapterKey): boolean {
+/**
+ * Whether the chapter being written ends the story, and so tells the truth: the current one, or the one behind an
+ * offered choice. Every ending tells it; no chapter before the last does.
+ */
+export function endsStory(state: StoryState, k: ChapterKey): boolean {
   // The current chapter is the chosen branch's only: a sibling written ahead before the choice keeps its own ending.
-  if (k.number === state.chapter) return k.branch === (state.chosen.at(-1)?.action ?? "") && state.ending === "solved";
+  if (k.number === state.chapter) return k.branch === (state.chosen.at(-1)?.action ?? "") && state.ending !== null;
   if (k.number !== state.chapter + 1) return false;
   try {
-    return takeAction(state, k.branch).ending === "solved";
+    return takeAction(state, k.branch).ending !== null;
   } catch {
-    // Not a legal next step: treat it as unsolved, which only hides more.
+    // Not a legal next step: treat it as not the last, which only hides more.
     return false;
   }
 }
@@ -174,7 +177,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsSolved(state, k)), memory: inChapterOrder(recalled).map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k)), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;

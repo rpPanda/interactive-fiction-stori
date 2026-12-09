@@ -24,12 +24,19 @@ export function personalise(plan: unknown, name: string): StoryPlan | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * Plans made under the novel rules, whose endings are tones. Plans made before 9 December 2026 under the old,
+ * game-like rules (solved, caught and the rest) are retired: left in the pool table as they are, never counted or taken.
+ */
+const novelRules = sql<boolean>`plan->'endings'->>'hopeful' is not null`;
+
 export async function freePlans(db: Db, worldId: string): Promise<number> {
   const row = await db
     .selectFrom("story_plan_pool")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("world_id", "=", worldId)
     .where("taken_at", "is", null)
+    .where(novelRules)
     .executeTakeFirstOrThrow();
   return Number(row.n);
 }
@@ -86,6 +93,7 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
         .select(["id", "plan"])
         .where("world_id", "=", worldId)
         .where("taken_at", "is", null)
+        .where(novelRules)
         .$if(tried.length > 0, (q) => q.where("id", "not in", tried))
         .orderBy("created_at")
         .forUpdate()
@@ -106,7 +114,7 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
 
 /** Whether some free plan would fit this reader, without taking it. */
 export async function fitsSomeFreePlan(db: Db, worldId: string, settings: Settings): Promise<boolean> {
-  const free = await db.selectFrom("story_plan_pool").select("plan").where("world_id", "=", worldId).where("taken_at", "is", null).execute();
+  const free = await db.selectFrom("story_plan_pool").select("plan").where("world_id", "=", worldId).where("taken_at", "is", null).where(novelRules).execute();
   return free.some((row) => {
     const plan = personalise(row.plan, settings.protagonist.name);
     return plan !== null && validatePlan(plan, settings).length === 0;

@@ -200,7 +200,7 @@ const titles: Title[] = [
     },
     question: "Can you bring Lydia back before the snow shuts the road north?",
     stakes:
-      "If you fail, the scandal reaches every Bennet sister, and the moor does not forgive a wrong turn.",
+      "If it goes wrong, the scandal reaches every Bennet sister, and the moor does not forgive a wrong turn.",
     blurb:
       "Lydia Wickham has slipped away from Pemberley’s Christmas party, and the stable boy says she took the north road. Snow is coming in hard over the gritstone edges. Mr. Darcy is in London and Mr. Bingley cannot ride in a straight line. You can, and you have one night to bring her back before anyone notices she is gone.",
     seat: "a guest at Pemberley who rides better than anyone there",
@@ -314,7 +314,7 @@ const titles: Title[] = [
       alt: "Type-only cover: the question “Who did it, and why?” set large on ink.",
     },
     question: "Who did it, and why? A different wrong each time, decided before the first page.",
-    stakes: "Your place, your name, and someone else’s: the story can be lost, and every choice states its risk.",
+    stakes: "Your place, your name, and someone else’s. Every way through is a whole story and the truth always comes out; what it costs is for the chapters to show.",
     blurb:
       "This title is not a sample. A story plan is chosen for you from those made ahead for this world: a wrong, a culprit, a false suspect and the clues between them, fixed before you read. Then each chapter is written for you while you read the one before, and your two choices decide how it ends.",
     seat: "a Londoner drawn into a case",

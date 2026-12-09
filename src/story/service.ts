@@ -16,7 +16,7 @@ import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
 import { loadStory } from "./store";
-import type { Settings, StoryState } from "./state";
+import { StoryClosed, type Settings, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
 const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
@@ -229,7 +229,11 @@ const MAX_RETRIES_PER_DAY = 3;
  */
 export async function retryFailed(storyId: string): Promise<boolean> {
   const db = storyDb();
-  const state = await loadStory(db, storyId);
+  const state = await loadStory(db, storyId).catch((e: unknown) => {
+    if (e instanceof StoryClosed) return null;
+    throw e;
+  });
+  if (!state) return false;
   const branch = state.chosen.at(-1)?.action ?? "";
   const retries = await db
     .selectFrom("model_call")

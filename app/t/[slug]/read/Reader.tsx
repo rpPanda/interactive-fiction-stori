@@ -22,15 +22,16 @@ import {
 import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
-import { compile, passageEnds, type ChapterView, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
+import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal } from "./Journal";
 import styles from "./read.module.css";
 
-export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | "won" | "lost" | "caught";
+export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
 
-const STATES: SampleState[] = ["resume", "elsewhere", "turn", "slow", "offline", "won", "lost", "caught"];
+const STATES: SampleState[] = ["resume", "elsewhere", "turn", "slow", "offline", "hopeful", "bittersweet", "dark"];
+const ENDINGS: EndingTone[] = ["hopeful", "bittersweet", "dark"];
 
 const SAMPLE_LINKS: { state: SampleState | null; label: string }[] = [
   { state: null, label: "At your place" },
@@ -39,9 +40,9 @@ const SAMPLE_LINKS: { state: SampleState | null; label: string }[] = [
   { state: "turn", label: "The next chapter being set" },
   { state: "slow", label: "A long wait" },
   { state: "offline", label: "Next chapter unavailable" },
-  { state: "won", label: "Ended well" },
-  { state: "lost", label: "Ended badly" },
-  { state: "caught", label: "Caught" },
+  { state: "hopeful", label: "A hopeful ending" },
+  { state: "bittersweet", label: "A bittersweet ending" },
+  { state: "dark", label: "A dark ending" },
 ];
 
 const ROMAN = ["I", "II", "III", "IV"];
@@ -54,7 +55,6 @@ const KEPT_AT = 5; // the resumed samples stopped after this many paragraphs
 const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
-const NOTE_FOR = 6500;
 const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
 const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
@@ -65,7 +65,6 @@ const LONG_WAIT_TEXT =
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
 type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: number };
-type Note = { chapter: number; text: string; leaving: boolean };
 
 const ALL = Number.MAX_SAFE_INTEGER;
 
@@ -75,7 +74,7 @@ function sampleProgress(state: SampleState | undefined, slug: string): Progress 
   if (!state || !paths) return { made: [], beat: 0 };
   if (state === "resume" || state === "elsewhere") return { made: [], beat: KEPT_AT };
   if (state === "turn" || state === "slow" || state === "offline") return { made: paths.turn, beat: 0, turnAt: -1 };
-  return { made: paths[state] ?? paths.lost, beat: ALL };
+  return { made: paths[state] ?? [], beat: ALL };
 }
 
 /**
@@ -176,11 +175,6 @@ function Book({
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const beginning = useRef(false);
-  const [note, setNote] = useState<Note | null>(() => {
-    if (!story || sample !== "turn") return null;
-    const chosen = compile(story, local.made).chapters.at(-2)?.chosen;
-    return chosen ? { chapter: local.made.length, text: chosen.changed, leaving: false } : null;
-  });
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
@@ -221,7 +215,9 @@ function Book({
   const current = view?.chapters[ci] ?? null;
   const ending = current?.last ? (view?.ending ?? null) : null;
   const seq: Paragraph[] = current ? [...current.paragraphs, ...(ending?.epilogue ?? [])] : [];
-  const unavailable = sample === "offline" || Boolean(isLive && liveView?.failed);
+  // A story begun under the old rules is read as far as it was written, and goes no further.
+  const closed = Boolean(isLive && liveView?.closed);
+  const unavailable = sample === "offline" || Boolean(isLive && liveView?.failed) || closed;
   const turnAt = progress.turnAt;
   // How much of the current chapter is set: everything once its turn is over; in the sample,
   // what the writer would have finished by now. A real engine sends what it has written.
@@ -253,7 +249,7 @@ function Book({
     Boolean(current) && !showAll && !waiting && (shown < (ends.at(-1) ?? 0) || (!allSet && !unavailable));
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
-  const choosing = chapterRead && current !== null && !current.last && !current.chosen;
+  const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed;
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
@@ -307,7 +303,7 @@ function Book({
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
   const liveCurrent = liveView?.chapters.at(-1);
-  const liveSettled = Boolean(liveView && liveCurrent?.complete && (liveView.ending || liveCurrent.choices.length || liveCurrent.chosen));
+  const liveSettled = Boolean(liveView && (liveView.closed || (liveCurrent?.complete && (liveView.ending || liveCurrent.choices.length || liveCurrent.chosen))));
   const storedMade = stored.made.join(">");
   useEffect(() => {
     if (!storyId || liveView?.ending) return;
@@ -384,7 +380,7 @@ function Book({
     if (!persist || !finished || !ending || edition?.ended) return;
     const d = new Date();
     const on = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-    saveIfCurrent(t.slug, basis, { ended: ending.outcome, endedOn: on });
+    saveIfCurrent(t.slug, basis, { ended: ending.tone, endedOn: on });
   }, [persist, finished, ending, edition?.ended, t.slug, basis]);
 
   // The sample's writer: while a chapter is being set, read the clock; once it is all set,
@@ -411,18 +407,6 @@ function Book({
       window.clearInterval(every);
     };
   }, [turnAt, unavailable, sample, total, persist, t.slug, basis]);
-
-  // What a choice changed shows once, beside the choice, then goes to the journal.
-  const noteKey = note?.chapter ?? null;
-  useEffect(() => {
-    if (noteKey === null) return;
-    const out = window.setTimeout(() => setNote((n) => (n ? { ...n, leaving: true } : n)), NOTE_FOR);
-    const gone = window.setTimeout(() => setNote(null), NOTE_FOR + 700);
-    return () => {
-      window.clearTimeout(out);
-      window.clearTimeout(gone);
-    };
-  }, [noteKey]);
 
   // Bring a new passage and what follows it into view; if both cannot fit, the passage's top
   // wins, so a new plate is never half above the screen.
@@ -500,12 +484,10 @@ function Book({
     if (now?.storyId !== storyId) return;
     setLiveNote(null);
     setLiveRead({ storyId, view: result.story });
-    const chosen = result.story.chapters[ci]?.chosen;
     const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
     if (made.length <= readProgress(now).made.length) return;
     saveEdition(t.slug, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
     setAsked(null);
-    if (chosen) setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
       if (!told) return;
@@ -531,7 +513,6 @@ function Book({
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
     setNow(at);
     setAsked(null);
-    setNote({ chapter: made.length, text: chosen.changed, leaving: false });
     requestAnimationFrame(() => {
       const told = toldRef.current;
       if (!told) return;
@@ -702,7 +683,17 @@ function Book({
           </div>
         ) : null}
 
-        {isCurrent && unavailable && shown >= set ? (
+        {isCurrent && closed && !ending && shown >= set ? (
+          <div className={styles.unavailable} ref={follow} tabIndex={-1}>
+            <p className={styles.waiting}>
+              This edition was begun before the press changed how its stories are made, and it can’t be carried on.
+              Everything written for it stays here to read.
+            </p>
+            <button type="button" className={styles.textControl} onClick={newEdition}>
+              Begin a new edition of {t.title}
+            </button>
+          </div>
+        ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
             <p className={styles.waiting}>
               This chapter can’t be set right now. Everything you have read stays here, and your place is kept.
@@ -762,11 +753,7 @@ function Book({
                       {look.marks.choice === "ledger" ? ROMAN[k] : null}
                     </span>
                     <span className={styles.choiceText}>
-                      <span className={styles.choiceLabel}>{c.label}</span>
-                      <span className={styles.risk}>
-                        <span className="visually-hidden">Risk: </span>
-                        {c.risk}
-                      </span>
+                      <span className={styles.choiceLabel}>{fill(c.label, name)}</span>
                     </span>
                   </button>
                 </li>
@@ -776,16 +763,13 @@ function Book({
         ) : null}
 
         {ch.chosen ? (
-          <div className={styles.toldRow}>
-            <p
-              className={styles.told}
-              ref={i === ci - 1 ? (el) => void (toldRef.current = el) : undefined}
-              tabIndex={-1}
-            >
-              {fill(ch.chosen.told, name)}
-            </p>
-            {note && note.chapter === i + 1 ? <MarginNote text={fill(note.text, name)} leaving={note.leaving} /> : null}
-          </div>
+          <p
+            className={styles.told}
+            ref={i === ci - 1 ? (el) => void (toldRef.current = el) : undefined}
+            tabIndex={-1}
+          >
+            {fill(ch.chosen.told, name)}
+          </p>
         ) : null}
       </section>
     );
@@ -882,7 +866,7 @@ function Book({
           <nav className={styles.samples} aria-labelledby="sample-states">
             <p id="sample-states">Other states of this page, as samples:</p>
             <ul>
-              {SAMPLE_LINKS.filter((s) => s.state !== "caught" || SAMPLE_PATHS[t.slug]?.caught).map((s) => (
+              {SAMPLE_LINKS.filter((s) => !ENDINGS.includes(s.state as EndingTone) || SAMPLE_PATHS[t.slug]?.[s.state as EndingTone]).map((s) => (
                 <li key={s.label}>
                   <Link
                     href={s.state ? `/t/${t.slug}/read?state=${s.state}` : `/t/${t.slug}/read`}
@@ -897,11 +881,7 @@ function Book({
         ) : null}
       </article>
 
-      {/* Two live regions, always in the page: what a choice changed, and the story itself
-          (each new passage, a wait, the end), so neither masks the other. */}
-      <p className="visually-hidden" role="status">
-        {note && !note.leaving ? fill(note.text, name) : ""}
-      </p>
+      {/* A live region, always in the page: the story itself (each new passage, a wait, the end). */}
       <p className="visually-hidden" role="status">
         {finished
           ? `${fresh.length ? fill(fresh.map((x) => x.text).join(" "), name) + " " : ""}The end. The bound edition follows.`
@@ -944,17 +924,7 @@ function Book({
   );
 }
 
-/** One plain line of what a choice changed, with the proof caret. Shown once, then gone. */
-function MarginNote({ text, leaving }: { text: string; leaving: boolean }) {
-  return (
-    <p className={styles.note} data-leaving={leaving || undefined} aria-hidden="true">
-      <svg className={styles.caret} viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2 13 8 3l6 10" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinejoin="miter" />
-      </svg>
-      <span>{text}</span>
-    </p>
-  );
-}
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
@@ -981,7 +951,6 @@ function BoundEdition({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const chapters = view.chapters.length;
-  const made = view.chapters.filter((c) => c.chosen);
   const others = allTitles().filter((x) => x.batch === "tonight" && x.slug !== t.slug);
   const faces =
     look.heading.family === look.body.family ? look.body.family : `${look.heading.family} and ${look.body.family}`;
@@ -1006,24 +975,20 @@ function BoundEdition({
           {fill(ending.line, name)}
         </p>
         <p className={styles.boundLength} style={step()}>
-          {ending.outcome === "won" ? "Ended well" : "Ended badly"}, in chapter {numberWord(chapters)}.
+          {capital(numberWord(chapters))} {chapters === 1 ? "chapter" : "chapters"}.
         </p>
 
-        {made.length ? (
-          <>
-            <h3 className={styles.boundSub} style={step()}>
-              Made by {made.length === 1 ? "one choice" : `${numberWord(made.length)} choices`}
-            </h3>
-            <ol className={styles.boundChoices}>
-              {made.map((c) => (
-                <li key={c.number} style={step()}>
-                  <span className={styles.boundChapter}>Chapter {numberWord(c.number)}.</span>{" "}
-                  {fill(c.chosen!.told, name)}
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : null}
+        <h3 className={styles.boundSub} style={step()}>
+          Contents
+        </h3>
+        <ol className={styles.boundChoices}>
+          {view.chapters.map((c) => (
+            <li key={c.number} style={step()}>
+              <span className={styles.boundChapter}>{capital(numberWord(c.number))}.</span> {c.title}
+              {c.chosen ? <span className={styles.boundTold}>{fill(c.chosen.told, name)}</span> : null}
+            </li>
+          ))}
+        </ol>
 
         <div className={styles.boundColophon} style={step()}>
           <p className={styles.imprint}>

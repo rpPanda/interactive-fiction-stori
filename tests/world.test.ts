@@ -10,7 +10,7 @@ import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
-import { apply, diffStates, emptyWorld, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
+import { apply, diffStates, emptyWorld, oneValueOverlaps, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
@@ -467,6 +467,26 @@ describe("derived material", () => {
     const merged = apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: twin } });
     expect(resolveForFacts(merged, twin)).toBe(ben);
     expect(() => apply(st, { ...at(7), body: { kind: "entity.merge", fromId: mask, intoId: ben } })).toThrow(/their own disguise/);
+  });
+
+  it("refuses to retire someone in a disguise, or to merge two personas with different wearers", () => {
+    const other = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: other, entityKind: "character", name: "the Veiled Lady", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: { kind: "entity.persona", personaId: mask, wearerId: ben } });
+    st = apply(st, { ...at(7), body: { kind: "entity.persona", personaId: other, wearerId: ann } });
+    expect(() => apply(st, { ...at(8), body: { kind: "entity.retire", entityId: ben, reason: "test" } })).toThrow(/disguise/);
+    expect(() => apply(st, { ...at(8), body: { kind: "entity.merge", fromId: mask, intoId: other } })).toThrow(/two wearers/);
+  });
+
+  it("counts two values of a one-value link at once, through a disguise", () => {
+    const fact = (subjectId: string, objectId: string, at: string) => ({ kind: "fact.state" as const, factId: randomUUID(), subjectId, link: "lives_at", objectId, at, until: null, says: null, certainty: "stated" as const, status: "accepted" as const, note: "", passages: [], quote: "" });
+    const quay = randomUUID();
+    let st = apply(base, { ...at(5), body: { kind: "entity.add", entityId: quay, entityKind: "place", name: "the quay", description: "", aliases: [], sourceDivisions: [] } });
+    st = apply(st, { ...at(6), body: fact(ben, place, "w/1") });
+    st = apply(st, { ...at(7), body: fact(mask, quay, "w/2") });
+    const order = new Map([["w/1", 1], ["w/2", 2]]);
+    expect(oneValueOverlaps(st, order)).toBe(0);
+    expect(oneValueOverlaps(apply(st, { ...at(8), body: { kind: "entity.persona", personaId: mask, wearerId: ben } }), order)).toBe(1);
   });
 
   it("records a chosen look only when it passes the look's checks", () => {

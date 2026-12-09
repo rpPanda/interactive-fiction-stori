@@ -5,7 +5,8 @@ import { entityIdFor } from "./ids";
 import { appendInTransaction, loadOperations, type AppendResult } from "./log";
 import type { Operation, OperationBody, StateChange } from "./operations";
 import { mentionsFor, projectInTransaction } from "./projection";
-import { apply, diffStates, OperationRejected, replay, type WorldState } from "./reducer";
+import { apply, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
+import { loadColumns } from "@/src/viewer/map";
 
 /** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
 export const editingEnabled = () => process.env.WORLD_EDITING === "on";
@@ -142,11 +143,18 @@ export async function applyEditsInTransaction(
   }
   const outside = await outsideBooks(trx, worldId, bodies);
   if (outside) throw new OperationRejected(outside);
+  // Edits that change which entity a fact lands on, or bring facts back, must not put anyone in two places at once.
+  const reshaping = bodies.some((b) => ["undo", "entity.merge", "entity.persona", "entity.split", "batch", "fact.revise", "fact.state"].includes(b.kind));
+  const order = reshaping ? new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i])) : null;
+  const overlapsBefore = order ? oneValueOverlaps(replay(await loadOperations(trx, worldId)), order) : 0;
   const result = await appendInTransaction(
     trx,
     worldId,
     bodies.map((body) => ({ body, layer: "curator", actor, proposalId })),
   );
+  if (order && result.applied.length && oneValueOverlaps(result.state, order) > overlapsBefore) {
+    throw new OperationRejected("that would give someone two values at once of a link they can hold only one of; end one of the facts first");
+  }
   if (result.applied.length) await projectInTransaction(trx, worldId);
   return result;
 }

@@ -159,8 +159,16 @@ export async function derive(db: Db, options: DeriveOptions) {
   const drafted = (id: string) => sheetOps.flat().find((o): o is SheetOp => o.kind === "sheet.set" && o.entityId === id && o.field === "summary");
   const sheetSummary = (id: string) => state.sheets[id]?.summary?.text ?? drafted(id)?.text ?? state.entities[id].description;
   const name = (id: string) => state.entities[resolveEntity(state, id) ?? id]?.name ?? "someone";
-  // Material is derived once; a second run would only duplicate it. Edit or remove it on the Material page instead.
-  const derivedAlready = Object.keys(state.seats).length + Object.keys(state.tensions).length + Object.keys(state.invariants).length > 0;
+  // Each kind of material is derived once: a run fills only the kinds the world has none of, so it never duplicates and a
+  // kind that failed or came back empty is tried again next time. Edit the rest on the Material page.
+  const has = (st: WorldState) => ({
+    seats: Object.keys(st.seats).length > 0,
+    tensions: Object.keys(st.tensions).length > 0,
+    dependencies: Object.keys(st.dependencies).length > 0,
+    invariants: Object.keys(st.invariants).length > 0,
+  });
+  const had = has(state);
+  const derivedAlready = had.seats && had.tensions && had.dependencies;
   const material = derivedAlready
     ? ({ ok: false, error: "already derived", callId: "", attemptIds: [] } as const)
     : await callOrReuse(
@@ -223,8 +231,22 @@ export async function derive(db: Db, options: DeriveOptions) {
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const now = replay(await loadOperations(trx, worldId));
     const unchanged = (o: OperationBody) => o.kind !== "sheet.set" || snapshotToken(now.sheets[o.entityId]?.[o.field] ?? null) === snapshotToken(state.sheets[o.entityId]?.[o.field] ?? null);
-    const materialNow = Object.keys(now.seats).length + Object.keys(now.tensions).length + Object.keys(now.invariants).length > 0;
-    const bodies = [...sheetOps.flat().filter(unchanged), ...(materialNow ? [] : materialOps)];
+    const present = has(now);
+    // Dependencies are checked again against the story order as it is now: a placement made meanwhile counts.
+    const rows = await trx.selectFrom("world_event").select(["id"]).where("world_id", "=", worldId).orderBy("book_order").execute();
+    const nowOrder = new Map(
+      storyOrder(rows.filter((r) => now.events[r.id]).map((r) => ({ id: r.id, column: 0, summary: "", participants: [], place: null, told: now.events[r.id].told, after: now.events[r.id].after, placed: now.events[r.id].placed ?? false, passages: [], quote: "" }))).map((e, i) => [e.id, i]),
+    );
+    const fits = (o: OperationBody) => {
+      if (o.kind === "seat.set") return !present.seats;
+      if (o.kind === "tension.set") return !present.tensions;
+      if (o.kind === "world.invariant.set") return !present.invariants;
+      if (o.kind !== "event.depend") return true;
+      if (present.dependencies || !now.events[o.eventId]) return false;
+      o.on = o.on.filter((d) => now.events[d] && (nowOrder.get(d) ?? Infinity) < (nowOrder.get(o.eventId) ?? -1));
+      return o.on.length > 0;
+    };
+    const bodies = [...sheetOps.flat().filter(unchanged), ...materialOps.filter(fits)];
     const result = await appendInTransaction(trx, worldId, bodies.map((body) => ({ body, layer: "extracted" as const, actor: STAGE })));
     return { ...result, hash: (await projectInTransaction(trx, worldId)).hash, bodies };
   });

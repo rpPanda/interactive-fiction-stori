@@ -223,6 +223,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "entity.retire": {
       const entity = activeEntity(state, body.entityId);
       checkText(body.reason);
+      if (Object.entries(state.personas).some(([p, w]) => [resolveEntity(state, p), resolveEntity(state, w)].includes(entity.id))) {
+        throw new OperationRejected(`${entity.name} is in a disguise; end the disguise first`);
+      }
       entities[entity.id] = { ...entity, status: "retired" };
       return next({});
     }
@@ -394,17 +397,17 @@ export function apply(state: WorldState, op: Operation): WorldState {
       return next({ look: { look: value } });
     }
     case "entity.persona": {
-      const personas = { ...state.personas };
+      // Set and clear the disguise of whatever the persona ID now stands for: every mapping that resolves to it.
+      const persona = party(state, body.personaId, ["character"]);
+      const personas = Object.fromEntries(Object.entries(state.personas).filter(([p]) => resolveEntity(state, p) !== persona.id));
+      const had = Object.keys(personas).length !== Object.keys(state.personas).length;
       if (body.wearerId === null) {
-        if (!personas[body.personaId]) throw new OperationRejected("nothing changed");
-        delete personas[body.personaId];
+        if (!had) throw new OperationRejected("nothing changed");
         return next({ personas });
       }
-      const persona = party(state, body.personaId, ["character"]);
       const wearer = party(state, body.wearerId, ["character"]);
       if (persona.id === wearer.id) throw new OperationRejected("a persona is worn by someone else");
-      if (personas[wearer.id] || Object.values(personas).includes(persona.id)) throw new OperationRejected("a persona cannot wear, or be, another persona");
-      if (personas[persona.id] === wearer.id) throw new OperationRejected("nothing changed");
+      if (resolveForFacts(state, persona.id) === wearer.id && had) throw new OperationRejected("nothing changed");
       personas[persona.id] = wearer.id;
       const after = next({ personas });
       checkPersonas(after);
@@ -706,12 +709,45 @@ export function resolveForFacts(state: WorldState, id: string): string | null {
 
 /** Disguises stay simple: each persona and wearer resolve to two different active characters, and no wearer is a persona. */
 function checkPersonas(state: WorldState) {
-  const personas = new Map(Object.entries(state.personas).map(([p, w]) => [resolveEntity(state, p), resolveEntity(state, w)]));
-  for (const [p, w] of personas) {
-    if (!p || !w) throw new OperationRejected("a disguise names a character who is gone; end the disguise first");
-    if (p === w) throw new OperationRejected("a merge would make a character wear their own disguise; end the disguise first");
-    if (personas.has(w)) throw new OperationRejected("a persona cannot wear, or be, another persona");
+  const wearers = new Map<string | null, Set<string | null>>();
+  for (const [p, w] of Object.entries(state.personas)) {
+    const [rp, rw] = [resolveEntity(state, p), resolveEntity(state, w)];
+    if (!rp || !rw) throw new OperationRejected("a disguise names a character who is gone or retired; end the disguise first");
+    if (rp === rw) throw new OperationRejected("a merge would make a character wear their own disguise; end the disguise first");
+    wearers.set(rp, (wearers.get(rp) ?? new Set()).add(rw));
   }
+  for (const ws of wearers.values()) {
+    if (ws.size > 1) throw new OperationRejected("that would give one persona two wearers; end one disguise first");
+    for (const w of ws) if (wearers.has(w)) throw new OperationRejected("a persona cannot wear, or be, another persona");
+  }
+}
+
+/**
+ * How many pairs of narrated, accepted facts hold two values of a one-value link for the same entity at the same time,
+ * as facts see entities (through merges and disguises). `order` places parts in book order.
+ */
+export function oneValueOverlaps(state: WorldState, order: Map<string, number>): number {
+  const at = (a: string | null) => (a === null ? Number.MAX_SAFE_INTEGER : (order.get(a) ?? Number.MAX_SAFE_INTEGER));
+  const stretches = new Map<string, { object: string | null; from: number; until: number }[]>();
+  for (const f of Object.values(state.facts)) {
+    const type = linkType(state, f.link);
+    if (f.says || f.status !== "accepted" || type?.holds !== "one") continue;
+    const [subject, object] = [resolveForFacts(state, f.subjectId), resolveForFacts(state, f.objectId)];
+    for (const [side, other] of type.symmetric ? [[subject, object], [object, subject]] : [[subject, object]]) {
+      const key = `${f.link}|${side}`;
+      stretches.set(key, [...(stretches.get(key) ?? []), { object: other, from: at(f.at), until: at(f.until) }]);
+    }
+  }
+  let overlaps = 0;
+  for (const list of stretches.values()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = [list[i], list[j]];
+        if (a.object !== b.object && a.from < b.until && b.from < a.until) overlaps += 1;
+      }
+    }
+  }
+  return overlaps;
 }
 
 export function stateHash(state: WorldState): string {

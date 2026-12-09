@@ -10,6 +10,7 @@ import type { SheetSnapshot } from "@/src/world/operations";
 import { snapshotToken } from "@/src/world/reducer";
 import { ActionForm, Editable } from "../../edit-form";
 import { Legend, StatusMark, Tick } from "../../marks";
+import { Prose } from "../../prose";
 import s from "../../viewer.module.css";
 import { NotQuite } from "./not-quite";
 import p from "./people.module.css";
@@ -70,7 +71,7 @@ export function Confirm({
           {what}
           {checked ? " Correct any line that isn’t right." : editing ? " When it’s right, say so; correct any line that isn’t." : ""}
         </p>
-        <p className={p.meta}>As it is by the end of the book. A story set earlier meets it as it was then.</p>
+        <p className={p.meta}>This page is as of the end of the book. A story set earlier starts from the book as it was then.</p>
       </div>
       {editing && !checked ? (
         <ActionForm fields={{ worldId, entityId, back }}>
@@ -104,7 +105,9 @@ function Cites({ passages, texts, unit }: { passages: string[]; texts: Map<strin
         const text = texts.get(a) ?? "";
         return (
           <li key={a} className={p.cite}>
-            <blockquote>{text.length > 320 ? `${text.slice(0, 320).replace(/\s+\S*$/, "")} …` : text}</blockquote>
+            <blockquote>
+              <Prose text={text.length > 320 ? `${text.slice(0, 320).replace(/\s+\S*$/, "")} …` : text} />
+            </blockquote>
             <Link href={passageHref(a)}>{passageLabel(a, unit, false)}</Link>
           </li>
         );

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type CSSProperties } from "react";
-import { INK_STEPS } from "@/src/viewer/map";
+import { INK_STEPS, unitWord } from "@/src/viewer/map";
 import { getWorld, UUID, viewerDb } from "@/src/viewer/queries";
 import { getQuestions, pairStrip } from "@/src/viewer/questions";
 import { groupQuestions, type Question } from "@/src/viewer/question-words";
@@ -67,6 +67,8 @@ async function Questions({ params, searchParams }: Props) {
   const cap = view === "shape" ? IN_GROUP : WAITING;
   const shown = all ? inView : inView.slice(0, cap);
   const strip = group && group.people.length === 2 ? await pairStrip(db, worldId, group.people[0].id, group.people[1].id, group.questions) : null;
+  // The book's own word for its parts, read from where its questions sit ("Chapter 6").
+  const unit = unitWord(group?.questions.map((x) => x.where) ?? []);
   const working = requests.some((r) => r.state === "working");
   const hasFeelings = inView.some((x) => x.kind === "feeling");
   const listed = query.groups === "all" ? shape : shape.slice(0, GROUPS_LISTED).concat(group && !shape.slice(0, GROUPS_LISTED).includes(group) ? [group] : []);
@@ -140,7 +142,7 @@ async function Questions({ params, searchParams }: Props) {
                     : view === "wait"
                     ? "These are about people readers rarely meet. They hold nothing up: your world opens without them, and a story never leans on a reading you haven’t answered."
                     : hasFeelings
-                      ? "How each feels about the other, part by part. Readers who meet them will meet them as they stand at that point in the book."
+                      ? `How each feels about the other, ${unit} by ${unit}. Readers who meet them will meet them as they stand at that point in the book.`
                       : "What we read about them, and where we weren’t sure."}
                 </p>
                 {strip && strip.cells.length ? (
@@ -149,7 +151,7 @@ async function Questions({ params, searchParams }: Props) {
                       className={q.strip}
                       style={{ "--cols": strip.cells.length } as CSSProperties}
                       role="img"
-                      aria-label={`Across ${strip.cells.length} parts of the book: the two share a moment in ${strip.shared}; ${strip.asked} hold a question.`}
+                      aria-label={`Across ${strip.cells.length} ${unit}s of the book: the two share a moment in ${strip.shared}; ${strip.asked} hold a question.`}
                     >
                       {strip.cells.map((c, i) => (
                         <i key={i} data-s={c.step || undefined} data-q={c.question ? "" : undefined} />

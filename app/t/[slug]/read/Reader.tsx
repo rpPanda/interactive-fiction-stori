@@ -68,6 +68,7 @@ const RETIRED_TEXT =
 const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
+const OFFER_TEXT = "The choices are being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
@@ -320,6 +321,8 @@ function Book({
   // The choices are offered only once the engine has made the offer: a written chapter can wait for it.
   const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed && current.choices.length > 0;
   const offerPending = current !== null && !current.last && !current.chosen && !closed && !choosing;
+  // A live chapter read to its end whose choices the engine has not offered yet: the page holds a ruled blank where they will be set.
+  const awaitingOffer = isLive && offerPending && chapterRead && !unavailable;
   const question = isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name);
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
@@ -732,7 +735,7 @@ function Book({
     const isCurrent = i === ci;
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
-    const beingSet = isCurrent && !unavailable && !allSet;
+    const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer);
     // The place of the paragraph being written is known from the brief, so its plate can be
     // set before the prose; the paragraph then arrives under it. Read after the paragraphs
     // above have marked their places seen.
@@ -850,6 +853,12 @@ function Book({
           >
             Continue <span className={styles.key}>Space</span>
           </button>
+        ) : null}
+
+        {isCurrent && awaitingOffer ? (
+          <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
+            <span className={styles.blankRule} aria-hidden="true" />
+          </div>
         ) : null}
 
         {isCurrent && choosing ? (
@@ -1034,7 +1043,9 @@ function Book({
                 ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
                 : blank
                   ? SETTING_TEXT
-                  : ""}
+                  : awaitingOffer
+                    ? OFFER_TEXT
+                    : ""}
       </p>
 
       <Journal

@@ -3,6 +3,8 @@
 // samples in lib/reading.ts are compiled to this shape by compile() below, so real
 // chapters can take their place without the page changing.
 
+import { namedIn } from "./reading-text";
+
 export type Paragraph = {
   id: string;
   text: string; // {name} is the reader's full name, {first} the first word of it
@@ -35,11 +37,14 @@ export type StoryView = {
   chapters: ChapterView[];
   ending: EndingView | null;
   people: Record<string, string>; // name to public part
+  /** Each person met, by name, to what the protagonist knows of them from the chapters before this one, as short lines in story order. */
+  peopleKnown?: Record<string, string[]>;
 };
 
 // The synthetic sample: a small graph of chapters, walked by the reader's choices.
 
 export type SampleParagraph = Paragraph & {
+  learnsOf?: string; // the person the fact it `learns` is about
   after?: string[]; // set only if every one of these choices was made
   unless?: string[]; // left out if any of these choices was made
 };
@@ -87,6 +92,7 @@ function strip({ id, text, place, learns, meets }: SampleParagraph): Paragraph {
 export function compile(story: SampleStory, made: string[]): StoryView {
   const chapters: ChapterView[] = [];
   const walked: string[] = [];
+  const kept: SampleParagraph[][] = [];
   let ending: EndingView | null = null;
   let id: string | undefined = story.start;
 
@@ -94,11 +100,13 @@ export function compile(story: SampleStory, made: string[]): StoryView {
     const c: SampleChapter | undefined = story.chapters[id];
     if (!c) break;
     const choice: SampleChoice | null = c.choices?.find((x) => x.id === made[i]) ?? null;
+    const here = c.paragraphs.filter((p) => keep(p, walked));
+    kept.push(here);
     chapters.push({
       number: i + 1,
       title: c.title,
       last: Boolean(c.ending),
-      paragraphs: c.paragraphs.filter((p) => keep(p, walked)).map(strip),
+      paragraphs: here.map(strip),
       complete: true,
       choices: (c.choices ?? []).map(({ id, label }) => ({ id, label })),
       chosen: choice ? { id: choice.id, told: choice.told } : null,
@@ -113,7 +121,17 @@ export function compile(story: SampleStory, made: string[]): StoryView {
     id = choice?.next;
   }
 
-  return { target: story.target, chapters, ending, people: story.people };
+  // What the protagonist knows of each person met, from the chapters before the one being read.
+  const before = kept.slice(0, -1).flat();
+  const text = before.map((p) => p.text).join("\n");
+  const met = (name: string) => before.some((p) => p.meets?.includes(name)) || namedIn(text, name);
+  const peopleKnown: Record<string, string[]> = {};
+  for (const p of before) {
+    if (!p.learns || !p.learnsOf || !met(p.learnsOf)) continue;
+    const lines = (peopleKnown[p.learnsOf] ??= []);
+    if (!lines.includes(p.learns)) lines.push(p.learns);
+  }
+  return { target: story.target, chapters, ending, people: story.people, peopleKnown };
 }
 
 const PASSAGE_WORDS = 70;

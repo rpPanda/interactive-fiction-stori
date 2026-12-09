@@ -119,3 +119,9 @@ export function numberWord(n: number) {
 export function fill(text: string, name: string) {
   return text.replaceAll("{name}", name).replaceAll("{first}", name.split(/\s+/)[0] || name);
 }
+
+/** Whether a text names a person, by their full name or their surname, as whole words. */
+export function namedIn(text: string, name: string) {
+  const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
+  return word(name).test(text) || word(name.split(" ").at(-1)!).test(text);
+}

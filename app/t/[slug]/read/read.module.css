@@ -488,6 +488,11 @@
   scroll-margin-bottom: 4rem;
 }
 
+/* Where the choices will be set: the same blank, as far down as the choices begin. */
+.offerBlank {
+  margin-top: 2.5rem;
+}
+
 .blankRule {
   display: block;
   height: calc(3 * var(--leading) * 1em);
@@ -925,6 +930,48 @@
 .journalEmpty {
   font-style: italic;
   color: var(--ink-2);
+}
+
+/* A person with more to tell: the name is the control, underlined as the page's other text controls are. */
+.person {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.person strong {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.person:hover strong {
+  text-decoration-thickness: 3px;
+}
+
+.personKnown {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.personKnown[hidden] {
+  display: none;
+}
+
+.personKnown li + li {
+  margin-top: 0.3rem;
 }
 
 .journalChapter {

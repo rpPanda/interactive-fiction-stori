@@ -70,6 +70,7 @@ const ledger: SampleStory = {
           text: "Across the street a young man in a gas-company coat stood under a dead lamp with his collar up, watching the door of number 39 as if it owed him money. Abel Pryor, from the office in Horseferry Road, who signed the rounds book every Friday and found some reason, most Fridays, to walk {first} as far as the corner. He had no business in Mayfair tonight.",
           meets: ["Abel Pryor"],
           learns: "Abel Pryor from the gas office is on Brook Street tonight, and should not be.",
+          learnsOf: "Abel Pryor",
         },
         {
           id: "l8",
@@ -109,6 +110,7 @@ const ledger: SampleStory = {
           id: "lt2",
           text: "Nobody answered him. The constable found something interesting in the fanlight. By the time the cab took the body away, Lestrade had written {first}’s name in his notebook under Jem Hardy’s, with a line between them that might have been a dash, or might have been a join.",
           learns: "Lestrade has written your name under Hardy’s.",
+          learnsOf: "Inspector Lestrade",
         },
         {
           id: "lt3",
@@ -119,16 +121,19 @@ const ledger: SampleStory = {
           place: "horseferry-road",
           text: "At ten {first} walked to the company’s office in Horseferry Road, with a constable some way behind, and asked to see the Mayfair rounds book, as anyone on the round might. The clerk at the counter said it had gone out. Mr. Corder, the district superintendent, had sent for it on Thursday evening and had not sent it back. At the far desk, Abel Pryor had stopped writing.",
           learns: "Mr. Corder, the district superintendent, has had the Mayfair rounds book since Thursday.",
+          learnsOf: "Silas Corder",
         },
         {
           id: "lt5",
           text: "Pryor caught up with {first} in the yard, among the coke carts, without his hat. Mr. Corder had asked for the book to be brought to him at a public house in Hanway Street, he said, which was not where the company kept its books, and when it came back this morning a page had been cut from it, close to the binding, with a knife. “I signed it out,” he said. “If anyone asks who had it last, it was me.”",
           learns: "Pryor carried the rounds book to Corder, and it came back with a page cut out.",
+          learnsOf: "Abel Pryor",
         },
         {
           id: "lt6",
           text: "There were two keys to the Brook Street regulator. One hung on Jem Hardy’s ring, which was now in a drawer at Scotland Yard. The other was on the district ring, which Mr. Corder signed out to himself every evening and back every morning, in a hand nobody had thought to look at twice. Hardy would hang on Monday. It was Saturday, and the fog was coming back.",
           learns: "The only other key to the Brook Street regulator is on Mr. Corder’s ring.",
+          learnsOf: "Silas Corder",
         },
       ],
       choices: LEDGER_CRUX,
@@ -146,6 +151,7 @@ const ledger: SampleStory = {
           id: "lf2",
           text: "Through the gap at the edge of a blind, {first} saw him sit down across from a man in a good grey coat and lay on the table between them a book bound in the gas company’s green cloth. It was a rounds book. Every Friday {first} signed it. Tonight it had a page missing.",
           learns: "Pryor has the rounds book, and it has a page missing.",
+          learnsOf: "Abel Pryor",
         },
         {
           id: "lf3",
@@ -156,16 +162,19 @@ const ledger: SampleStory = {
           text: "{first} knew the coat before the face. Mr. Silas Corder, the district superintendent, who signed the Mayfair keys out to himself every evening and back every morning, and had once fined {first} a shilling for a mantle broken by the wind. He had a house in Mount Street. He had no business in Hanway Street either.",
           meets: ["Silas Corder"],
           learns: "The man in the grey coat is Mr. Corder, the superintendent. He has the rounds book now.",
+          learnsOf: "Silas Corder",
         },
         {
           id: "lf5",
           text: "Pryor came out a minute later and found {first} at the edge of the blind. He did not ask what {first} was doing there, which was either good manners or a bad conscience. Corder had sent for the book at six, he said, to be brought here, and he had brought it, because one did. He had not known about the page until he saw the stub. “You followed me,” he said. “I did.” He considered this. “Good,” he said.",
           learns: "Pryor brought the book because Corder asked. He did not know about the page.",
+          learnsOf: "Abel Pryor",
         },
         {
           id: "lf6",
           text: "Jem Hardy was taken from his bed in Lambeth before it was light. There were two keys to the Brook Street regulator: one on Hardy’s ring, in a drawer at Scotland Yard, and one on the district ring, in Mount Street. Hardy would hang on Monday. It was Saturday, and the fog was coming back.",
           learns: "The only other key to the Brook Street regulator is on Mr. Corder’s ring.",
+          learnsOf: "Silas Corder",
         },
       ],
       choices: LEDGER_CRUX,
@@ -204,6 +213,7 @@ const ledger: SampleStory = {
           id: "lh6",
           text: "Abel Pryor was waiting on the step of {first}’s lodging at six, grey with fog and want of sleep. He had carried the rounds book to Mr. Corder on Thursday night, he said, to a public house in Hanway Street, because he was asked to, and it had come back with a page cut out. He had come to tell someone, and {first} was the someone he had chosen. Hardy would hang on Monday. It was Saturday.",
           learns: "Pryor carried the rounds book to Corder, and it came back with a page cut out.",
+          learnsOf: "Abel Pryor",
         },
       ],
       choices: LEDGER_CRUX,
@@ -269,6 +279,7 @@ const ledger: SampleStory = {
           id: "lo2",
           text: "Corder’s desk was locked, and the lock was a cheap one, which said something about what he kept in it. The rounds book lay in the second drawer, in its green cloth, and at the Brook Street page there was a stub a quarter of an inch wide, cut close with a knife. Under the book, folded small, was a draft of the forged page, sevens and all, in a hand that had been practising.",
           learns: "Corder’s desk holds the rounds book and a practice draft of the forged page.",
+          learnsOf: "Silas Corder",
         },
         {
           id: "lo3",
@@ -385,11 +396,13 @@ const engagement: SampleStory = {
           place: "purvis-lodge",
           text: "The breakfast room faced north, which {first}’s mother held to be healthful, and it was the coldest room in Hertfordshire, which nobody disputed. Three names stood on the list. The first was Mr. William Collins: a living in Kent, a patroness with a title, and, as the margin noted, a claim on the Longbourn entail.",
           learns: "Mr. Collins heads your mother’s list.",
+          learnsOf: "Mr. William Collins",
         },
         {
           id: "w3",
           text: "The second was Captain Denny, of the militia, who had good teeth and a way of standing by the pianoforte as though it might need defending. The third had been written in, struck through, and written in again more firmly: Mr. Ashby, Derbyshire. Nobody at Purvis Lodge had met Mr. Ashby. They had only heard his income.",
           learns: "Mr. Ashby is on the list on the strength of his income alone.",
+          learnsOf: "Mr. Edmund Ashby",
         },
         {
           id: "w4",
@@ -400,6 +413,7 @@ const engagement: SampleStory = {
           id: "w5",
           text: "It was not a secret, it seemed, but it was not yet a fact either: Lizzy had refused him, and Mrs. Bennet had not. A man refused on Wednesday, Charlotte observed, buttering toast that was not hers, was generally a man in want of a second opinion by Saturday. She did not look up when she said it.",
           learns: "Elizabeth refused Mr. Collins on Wednesday. Charlotte expects him to ask again elsewhere.",
+          learnsOf: "Charlotte Lucas",
         },
         {
           id: "w6",
@@ -450,6 +464,7 @@ const engagement: SampleStory = {
           text: "Mr. Collins arrived at five minutes to three, so as not to be late, and sat down so as not to presume, and then stood up again because he had forgotten the first of his reasons. There were, he explained, four.",
           meets: ["Mr. William Collins"],
           learns: "Mr. Collins has four reasons, and has started on the first.",
+          learnsOf: "Mr. William Collins",
         },
         {
           id: "wr3",
@@ -465,6 +480,7 @@ const engagement: SampleStory = {
           id: "wd1",
           text: "The reason took some time to give, and Charlotte heard all of it with her hands folded and her eyes on the frost. “You are quite right,” she said at the end, “for you.” It was the most she said on the subject, then or afterwards.",
           learns: "Charlotte agreed you were right, for you.",
+          learnsOf: "Charlotte Lucas",
         },
         {
           id: "wd2",
@@ -486,6 +502,7 @@ const engagement: SampleStory = {
           id: "wm2",
           text: "It took a moment to remember what had been said about the music, at the assembly, over a shoulder, to Charlotte. It had not been kind. He had evidently been turning it over for a fortnight. “The pianoforte was a quarter-tone flat,” he said, “and I was rude because nobody else had noticed. I came to say so.”",
           learns: "Mr. Ashby came to Meryton to apologise.",
+          learnsOf: "Mr. Edmund Ashby",
         },
       ],
     },

@@ -29,6 +29,7 @@ export type Edition = {
   hook?: string;
   question?: string;
   world?: string; // the name of the world it is set in
+  picture?: { src: string; alt: string }; // its drawn cover, when it had one
   viewpoint?: string; // whom the story is with at the start, for the page to name until the story itself says
   telling?: string; // how it is told, the one line the back cover prints ("Through Agnes Pell’s eyes")
   readAt?: number; // the last time the reader did anything in this edition (ms since 1970); every save sets it
@@ -141,6 +142,9 @@ export function beginNewEdition(slug: string) {
   return number;
 }
 
+/** Printed for, when the reader gives no name. */
+export const PRINTED_FOR_DEFAULT = "a reader";
+
 /** What a back cover knows of a title, to keep with the edition. */
 type Opening = {
   slug: string;
@@ -151,14 +155,19 @@ type Opening = {
   viewpoints: { name: string }[];
   world: { name: string };
   tone: Tone;
+  canon: Canon;
+  picture: { src: string; alt: string } | null;
 };
+
+/** The terms a reader sets on Your edition; left out, they are the title's own defaults. */
+type OpenTerms = { name?: string; tone?: Tone; canon?: Canon };
 
 /**
  * Opens the book on the title's defaults: a short story, close to the books, the title's tone, printed for "a reader"
  * (terms the reader has already set on Your edition stand). The title's own words are kept in the record so Your books
  * can show it once it has left the shelf. An edition already begun is left as it is; the page goes on from its place.
  */
-export function openBook(t: Opening) {
+export function openBook(t: Opening, terms: OpenTerms = {}) {
   const was = readEdition(t.slug);
   if (was?.storyId) return was;
   const next = saveEdition(t.slug, {
@@ -168,14 +177,24 @@ export function openBook(t: Opening) {
     world: t.world.name,
     telling: t.telling,
     viewpoint: t.viewpoints[0]?.name,
-    name: was?.name ?? "a reader",
-    tone: was?.tone ?? t.tone,
-    length: was?.length ?? "short",
-    canon: was?.canon ?? "keep",
+    picture: t.picture ?? undefined,
+    name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
+    tone: terms.tone ?? was?.tone ?? t.tone,
+    length: "short",
+    canon: terms.canon ?? was?.canon ?? t.canon,
     set: true,
   });
   issueNumber(t.slug);
   return readEdition(t.slug) ?? next;
+}
+
+/**
+ * A title asked for turns into its own edition once it is planned: the record kept under askSlug(key) is replaced by
+ * one under the title's slug, holding what Your books needs to list it (it has no story until it is opened).
+ */
+export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string }) {
+  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine });
+  removeEdition(askSlug(askKey));
 }
 
 export function markOpened(slug: string) {

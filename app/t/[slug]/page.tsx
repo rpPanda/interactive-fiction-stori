@@ -6,7 +6,9 @@ import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { cardOf, coverOf, defaultsLine, FOR } from "@/lib/titles";
+import { coverOf, defaultsLine, FOR } from "@/lib/titles";
+import { plateFor } from "@/src/plates";
+import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
 import { OpenBook } from "./OpenBook";
@@ -25,9 +27,10 @@ export default function BackCover({ params }: PageProps<"/t/[slug]">) {
 /** A title is read per request: it is on the shelf only while its plan is free and its world is ready. */
 async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   await connection();
-  const found = await titleBySlug(storyDb(), (await params).slug);
+  const db = storyDb();
+  const found = await titleBySlug(db, (await params).slug);
   if (!found) notFound();
-  const t = cardOf(found);
+  const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
 
   return (

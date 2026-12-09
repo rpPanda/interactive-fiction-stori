@@ -59,6 +59,8 @@ const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
 const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
+const RETIRED_TEXT =
+  "This sample’s live story is retired: it can no longer be begun here. An edition begun earlier still reads, from its place.";
 const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
@@ -297,7 +299,7 @@ function Book({
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
   const beginKey = isLive ? edition?.beginKey : undefined;
   useEffect(() => {
-    if (!isLive || !ready || !edition?.set || storyId) return;
+    if (!isLive || t.retired || !ready || !edition?.set || storyId) return;
     if (!beginKey) {
       saveEdition(t.slug, { beginKey: crypto.randomUUID() });
       return;
@@ -329,7 +331,7 @@ function Book({
       beginning.current = false;
       window.clearTimeout(retry);
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.defaultTone]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.defaultTone, t.retired]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -871,13 +873,15 @@ function Book({
                 <p className={styles.waiting}>
                   {!ready
                     ? ""
-                    : !edition?.set
+                    : t.retired
+                      ? RETIRED_TEXT
+                      : !edition?.set
                       ? "Set your edition from the title’s back cover first, and the story will begin here."
                       : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
                 </p>
-                {ready && !edition?.set ? (
-                  <Link href={`${root}/${t.slug}`} className={styles.textControl}>
-                    The back cover
+                {ready && (t.retired || !edition?.set) ? (
+                  <Link href={t.retired ? "/samples" : `${root}/${t.slug}`} className={styles.textControl}>
+                    {t.retired ? "The samples" : "The back cover"}
                   </Link>
                 ) : null}
               </div>

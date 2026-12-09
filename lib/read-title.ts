@@ -19,6 +19,8 @@ export type ReadTitle = {
   sampleOpening: string | null;
   defaultName: string;
   defaultTone: Tone;
+  /** A sample whose live story can no longer be begun; editions already begun still read. */
+  retired: boolean;
   /** The engine writes this story, rather than the browser walking a sample. */
   live: boolean;
   /** Whom the story is with at the start, until the story itself says. */
@@ -43,6 +45,7 @@ export function sampleReadTitle(t: Title): ReadTitle {
     defaultName: t.suggestion.name,
     defaultTone: t.defaults.tone,
     live: Boolean(t.live),
+    retired: Boolean(t.live),
     viewpoint: null,
   };
 }
@@ -59,6 +62,7 @@ export function liveReadTitle(t: TitleCard): ReadTitle {
     defaultName: "a reader",
     defaultTone: t.tone,
     live: true,
+    retired: false,
     viewpoint: t.viewpoints[0]?.name ?? null,
   };
 }
@@ -77,6 +81,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
     defaultName: "a reader",
     defaultTone: e.tone ?? "tense",
     live: true,
+    retired: false,
     viewpoint: e.viewpoint ?? null,
   };
 }

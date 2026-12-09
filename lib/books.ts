@@ -6,9 +6,10 @@ import { readProgress, type Edition } from "./edition";
 
 export type Book = {
   slug: string;
-  kind: "reading" | "finished";
+  kind: "reading" | "finished" | "ready";
   edition: Edition;
-  storyId: string;
+  /** Empty for a title that is ready and has not been opened. */
+  storyId: string | null;
   title: string;
   hook: string;
   question: string;
@@ -16,6 +17,7 @@ export type Book = {
   world: string | null;
   telling: string | null;
   number: number | null;
+  picture: { src: string; alt: string } | null;
   /** When the reader last did anything here. */
   readAt: number | null;
   /** Where its pages are read: a retired synthetic title still reads under /samples. */
@@ -24,31 +26,33 @@ export type Book = {
 
 export type Asked = { key: string; world: string; at: number };
 
-export type Shelf = { reading: Book[]; finished: Book[]; asked: Asked[] };
+export type Shelf = { reading: Book[]; finished: Book[]; ready: Book[]; asked: Asked[] };
 
 const ASK = "ask:";
 
 /**
  * Which records are books. A record counts once it has a story in the engine: the synthetic samples are read in
  * the browser and never have one, so they stay out. A title asked for and still being planned has no story yet and
- * is listed apart. A record from before titles were stored takes its title from the catalogue, when the catalogue has it.
+ * is listed apart, and so is one that has been planned and not yet opened (it kept its title, and has no story). A
+ * record from before titles were stored takes its title from the catalogue, when the catalogue has it.
  */
 export function sortBooks(records: readonly [string, Edition][]): Shelf {
   const reading: Book[] = [];
   const finished: Book[] = [];
+  const ready: Book[] = [];
   const asked: Asked[] = [];
   for (const [slug, edition] of records) {
     if (slug.startsWith(ASK)) {
       if (edition.ask) asked.push(edition.ask);
       continue;
     }
-    if (!edition.storyId) continue;
+    if (!edition.storyId && !edition.title) continue;
     const known = getTitle(slug);
     const book: Book = {
       slug,
-      kind: edition.ended ? "finished" : "reading",
+      kind: !edition.storyId ? "ready" : edition.ended ? "finished" : "reading",
       edition,
-      storyId: edition.storyId,
+      storyId: edition.storyId ?? null,
       title: edition.title ?? known?.title ?? "Untitled edition",
       hook: edition.hook ?? known?.hook ?? "",
       question: edition.question ?? known?.question ?? "",
@@ -56,16 +60,18 @@ export function sortBooks(records: readonly [string, Edition][]): Shelf {
       world: edition.world ?? null,
       telling: edition.telling ?? null,
       number: edition.number ?? null,
+      picture: edition.picture ?? null,
       readAt: edition.readAt ?? edition.arrivedAt ?? null,
-      href: known ? `/samples/${slug}/read` : `/t/${slug}/read`,
+      href: !edition.storyId ? `/t/${slug}` : known ? `/samples/${slug}/read` : `/t/${slug}/read`,
     };
-    (book.kind === "finished" ? finished : reading).push(book);
+    (book.kind === "finished" ? finished : book.kind === "ready" ? ready : reading).push(book);
   }
   const latest = (b: Book) => b.readAt ?? 0;
   reading.sort((a, b) => latest(b) - latest(a));
+  ready.sort((a, b) => latest(b) - latest(a));
   finished.sort((a, b) => (b.edition.endedOn ?? "").localeCompare(a.edition.endedOn ?? "") || latest(b) - latest(a));
   asked.sort((a, b) => b.at - a.at);
-  return { reading, finished, asked };
+  return { reading, finished, ready, asked };
 }
 
 /** How many books the masthead counts: those standing in Your books, not those still being planned. */

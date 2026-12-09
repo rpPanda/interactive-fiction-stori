@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { afterOf, keptReadTitle } from "@/lib/read-title";
-import { cardOf, closeTo, coverOf, defaultsLine, firstSentence, worldSlug } from "@/lib/titles";
+import { closeTo, coverOf, defaultsLine, firstSentence } from "@/lib/titles";
+import { cardOf } from "@/src/story/card";
 import type { Title } from "@/src/story/titles";
 
 const title = {
@@ -17,6 +18,8 @@ const title = {
   cast: [{ name: "Sherlock Holmes", part: "consulting detective", inWorld: true }],
   telling: { mode: "close", viewpoints: [{ name: "Ruth Ashby", about: "A pawnbroker’s daughter." }], person: "third" },
   tellingLine: "Through Ruth Ashby’s eyes",
+  firstSentence: null,
+  defaults: { tone: "tense", canon: "keep" },
   genre: "mystery",
   rating: "teens",
   length: "short",
@@ -25,23 +28,23 @@ const title = {
 } as Title;
 
 describe("what the pages print of a title", () => {
-  it("makes a world's address word and the defaults line from the title's own data", () => {
-    expect(worldSlug("Sherlock Holmes’s London")).toBe("sherlock-holmess-london");
-    expect(worldSlug("  Pride & Prejudice! ")).toBe("pride-prejudice");
+  it("makes the world's address word and the defaults line from the title's own data", () => {
     const card = cardOf(title);
     expect(card.world.slug).toBe("sherlock-holmess-london");
     expect(defaultsLine(card)).toBe("A short story of about 20 minutes, close to Doyle’s book, told through Ruth Ashby’s eyes.");
     expect(closeTo(null)).toBe("the book");
   });
 
-  it("shows the first sentence and the default tone only when the engine gives them", () => {
-    expect(cardOf(title)).toMatchObject({ firstSentence: null, tone: "tense" });
-    const later = { ...title, firstSentence: "At a quarter to nine, Ruth was folding a letter.", defaults: { tone: "wry" } } as Title;
-    expect(cardOf(later)).toMatchObject({ firstSentence: "At a quarter to nine, Ruth was folding a letter.", tone: "wry" });
+  it("carries the title's own first sentence and default terms", () => {
+    expect(cardOf(title)).toMatchObject({ firstSentence: null, tone: "tense", canon: "keep" });
+    const later = { ...title, firstSentence: "At a quarter to nine, Ruth was folding a letter.", defaults: { tone: "wry", canon: "depart" } } as Title;
+    expect(cardOf(later)).toMatchObject({ firstSentence: "At a quarter to nine, Ruth was folding a letter.", tone: "wry", canon: "depart" });
   });
 
-  it("makes a type-only cover with one place for a picture, and two sentences for the next title", () => {
+  it("makes the cover from the title's picture when it has one and type-only otherwise, and two sentences for the next title", () => {
     expect(coverOf(cardOf(title)).cover?.src).toBeNull();
+    const drawn = { src: "/plates/w1/shop.webp", alt: "A shopfront." };
+    expect(coverOf(cardOf(title, drawn)).cover).toEqual(drawn);
     expect(afterOf(cardOf(title)).next?.lead).toBe("A pledged silver watch vanishes from Ruth Ashby’s locked shop. A short story, ready now.");
     expect(firstSentence("Mr. Dacre came. He sat.")).toBe("Mr. Dacre came.");
   });

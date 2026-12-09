@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { lookFontFiles } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { afterOf, liveReadTitle } from "@/lib/read-title";
-import { cardOf } from "@/lib/titles";
+import { plateFor } from "@/src/plates";
+import { cardOf } from "@/src/story/card";
 import { currentLookForWorld } from "@/src/looks/current";
 import { storyDb } from "@/src/story/service";
 import { nextTitle, titleBySlug } from "@/src/story/titles";
@@ -36,10 +37,11 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const card = found ? cardOf(found) : null;
   const next = found ? await nextTitle(db, found.world.id, slug) : null;
+  const nextCard = next ? cardOf(next, await plateFor(db, next)) : null;
 
   return (
     <Suspense fallback={<ReaderShell look={look} />}>
-      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={look} after={afterOf(next ? cardOf(next) : null)} />
+      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={look} after={afterOf(nextCard)} />
     </Suspense>
   );
 }

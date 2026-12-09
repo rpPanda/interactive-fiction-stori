@@ -2,7 +2,7 @@
 // may hold, and the words the pages use for it. The engine's Title carries the plan's telling and a date; a card keeps
 // only what is printed.
 import type { CoverTitle } from "@/components/Cover";
-import type { Tone } from "./catalogue";
+import type { Canon, Tone } from "@/src/story/terms";
 import type { Title } from "@/src/story/titles";
 
 export type TitleCard = {
@@ -25,55 +25,25 @@ export type TitleCard = {
   rating: Title["rating"];
   /** The terms a reader is offered by default. */
   tone: Tone;
+  canon: Canon;
+  /** The drawn picture for its cover, as src/plates gives it; null while there is none. */
+  picture: { src: string; alt: string } | null;
 };
 
-/** The URL word for a world: lowercase, ascii, non-alphanumerics to single hyphens, trimmed. The engine's `worldSlug` replaces this when it lands. */
-export function worldSlug(name: string) {
-  return name
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-/** `firstSentence` and `defaults` come from the engine in a later step; a card is made with or without them. */
-type Later = { firstSentence?: string | null; defaults?: { tone?: Tone } };
-
-export function cardOf(t: Title): TitleCard {
-  const later = t as Title & Later;
-  return {
-    slug: t.slug,
-    title: t.title,
-    hook: t.hook,
-    question: t.question,
-    stakes: t.stakes,
-    blurb: t.blurb,
-    firstSentence: later.firstSentence ?? null,
-    cast: t.cast,
-    telling: t.tellingLine,
-    viewpoints: t.telling.viewpoints.map((v) => ({ name: v.name, about: v.about })),
-    world: { id: t.world.id, name: t.world.name, slug: worldSlug(t.world.name) },
-    book: t.book,
-    author: t.author,
-    rating: t.rating,
-    tone: later.defaults?.tone ?? "tense",
-  };
-}
-
 /**
- * The one place a title's cover is made. Type-only today: the question set large on ink. A picture, when there is one,
- * is passed as `cover.src` (with its alt text) here, and every cover in the app takes it.
+ * The one place a title's cover is made: its drawn picture when it has one, else the type-only cover (the question set
+ * large on ink). Every cover in the app takes what this returns.
  */
-export function coverOf(t: { slug: string; title: string; hook: string; question: string }): CoverTitle {
+export function coverOf(
+  t: { slug: string; title: string; hook: string; question: string; picture?: { src: string; alt: string } | null },
+): CoverTitle {
   return {
     slug: t.slug,
     title: t.title,
     hook: t.hook,
     question: t.question,
     genre: "mystery",
-    cover: { src: null, alt: t.question ? `Type-only cover: the question “${t.question}” set large on ink.` : "" },
+    cover: t.picture ?? { src: null, alt: t.question ? `Type-only cover: the question “${t.question}” set large on ink.` : "" },
   };
 }
 

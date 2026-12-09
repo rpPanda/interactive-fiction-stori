@@ -16,13 +16,14 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { beginNewEdition, useEditions } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
 import { coverOf } from "@/lib/titles";
 import { readLiveStory } from "@/app/t/[slug]/read/actions";
+import { askedStatus } from "@/app/w/actions";
+import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
 import styles from "./books.module.css";
 
 const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
-const SLOW_ASK = 15 * 60_000; // a title asked for that has taken longer than this says so
 
 const noop = () => () => {};
 
@@ -44,10 +45,10 @@ export function Books() {
   const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
 
   // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
-  const ids = shelf ? [...shelf.reading, ...shelf.finished].map((b) => b.storyId) : [];
+  const ids = shelf ? [...shelf.reading, ...shelf.finished].flatMap((b) => (b.storyId ? [b.storyId] : [])) : [];
   const key = ids.join(",");
   const setting = shelf?.reading.some((b) => {
-    const s = stories[b.storyId];
+    const s = stories[b.storyId ?? ""];
     return s && !s.chapters.at(-1)?.complete;
   });
   const [tick, setTick] = useState(0);
@@ -70,9 +71,38 @@ export function Books() {
     };
   }, [key, tick]);
 
+  // A title asked for turns into its own edition as soon as it is planned, whichever page the reader is on.
+  const [failed, setFailed] = useState<string[]>([]);
+  const waiting = JSON.stringify(shelf?.asked.map((a) => [a.key, a.world]) ?? []);
+  useEffect(() => {
+    let live = true;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const [askKey, world] of JSON.parse(waiting) as [string, string][]) {
+      const poll = async () => {
+        try {
+          const next = await askedStatus(askKey);
+          if (!live) return;
+          if (next === null) return setFailed((f) => [...f, askKey]);
+          if (!("error" in next)) {
+            if (next.status === "ready" && next.title) return keepAskedTitle(askKey, world, next.title);
+            if (next.status === "failed") return setFailed((f) => [...f, askKey]);
+          }
+        } catch {
+          // The connection dropped; the title is still being planned. Ask again shortly.
+        }
+        if (live) timers.push(setTimeout(poll, POLL_MS));
+      };
+      void poll();
+    }
+    return () => {
+      live = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [waiting]);
+
   if (!shelf || now === null) return null;
   const p = plate(shelf);
-  const empty = p.editions === 0 && shelf.asked.length === 0;
+  const empty = p.editions === 0 && shelf.ready.length === 0 && shelf.asked.length === 0;
 
   return (
     <>
@@ -92,7 +122,20 @@ export function Books() {
           </h2>
           <ul className={styles.books}>
             {shelf.asked.map((a) => (
-              <AskedRow key={a.key} ask={a} now={now} />
+              <AskedRow key={a.key} ask={a} now={now} failed={failed.includes(a.key)} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {shelf.ready.length ? (
+        <section aria-labelledby="ready">
+          <h2 className={styles.shelfHeading} id="ready">
+            Ready for you <span>{shelf.ready.length}</span>
+          </h2>
+          <ul className={styles.books}>
+            {shelf.ready.map((b) => (
+              <ReadyRow key={b.slug} book={b} />
             ))}
           </ul>
         </section>
@@ -105,7 +148,7 @@ export function Books() {
           </h2>
           <ul className={styles.books}>
             {shelf.reading.map((b, i) => (
-              <ReadingRow key={b.slug} book={b} story={stories[b.storyId] ?? null} now={now} primary={i === 0} />
+              <ReadingRow key={b.slug} book={b} story={stories[b.storyId ?? ""] ?? null} now={now} primary={i === 0} />
             ))}
           </ul>
         </section>
@@ -121,7 +164,7 @@ export function Books() {
               <FinishedRow
                 key={b.slug}
                 book={b}
-                story={stories[b.storyId] ?? null}
+                story={stories[b.storyId ?? ""] ?? null}
                 now={now}
                 onNewEdition={() => {
                   beginNewEdition(b.slug);
@@ -217,8 +260,28 @@ function FinishedRow({
   );
 }
 
-function AskedRow({ ask, now }: { ask: Asked; now: number }) {
-  const slow = now - ask.at > SLOW_ASK;
+function ReadyRow({ book }: { book: Book }) {
+  const rest = [book.world, book.telling].filter(Boolean).join(" · ");
+  return (
+    <li className={styles.book}>
+      <CoverLink book={book} />
+      <div>
+        <h3 className={styles.t}>{book.title}</h3>
+        {rest ? <p className={styles.ed}>{rest}</p> : null}
+        <p className={styles.where}>Planned for you.</p>
+        <p className={styles.when}>It is ready to open.</p>
+      </div>
+      <div className={styles.acts}>
+        <Link href={book.href} className="textlink" aria-label={`Read the back cover of ${book.title}`}>
+          Read its back cover
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boolean }) {
+  const slow = askPhase(undefined, ask.at, now) === "slow";
   const blank: CoverTitle = {
     slug: `ask-${ask.key}`,
     title: "Being planned",
@@ -235,9 +298,21 @@ function AskedRow({ ask, now }: { ask: Asked; now: number }) {
       <div>
         <h3 className={styles.t}>A new title in {ask.world}</h3>
         <p className={styles.ed}>Asked {whenLine(ask.at, now)}</p>
-        <p className={styles.where}>{slow ? "This is taking longer than usual." : "Being planned for you. About three minutes."}</p>
-        <p className={styles.when}>It will open here when it is ready.</p>
+        <p className={styles.where}>
+          {failed ? "It could not be planned." : slow ? "This is taking longer than usual." : "Being planned for you. About three minutes."}
+        </p>
+        <p className={styles.when}>{failed ? "You can ask again from the world’s page." : "It will open here when it is ready."}</p>
       </div>
+      {failed ? (
+        <div className={styles.acts}>
+          <Link href="/#worlds" className="textlink">
+            The worlds
+          </Link>
+          <button type="button" className="textlink" onClick={() => removeEdition(askSlug(ask.key))}>
+            Remove
+          </button>
+        </div>
+      ) : null}
     </li>
   );
 }

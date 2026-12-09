@@ -127,7 +127,7 @@ async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, i
       .execute();
     for (const row of rows) {
       const parsed = prompt.schema.safeParse(row.parsed);
-      if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, reused: true };
+      if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, attemptIds: [], reused: true };
     }
   }
   return callStructured(ctx, prompt, input);

@@ -6,6 +6,7 @@ import { Suspense, type ReactNode } from "react";
 import "@/lib/font-faces.css";
 import { lookStyle } from "@/lib/look";
 import { freePlans } from "@/src/story/pool";
+import { worldSlug } from "@/src/story/titles";
 import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSentence, suggestRating, testOpening, type TestOpening } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
@@ -290,11 +291,11 @@ async function Ready({ params, searchParams }: Props) {
             </h2>
             <p>
               {plans
-                ? "Its first story plans are made, so a story can begin at once."
-                : "Its first story plans are being made; the first is ready in about 3 minutes, at about $0.05 a plan. You can begin now and we’ll start the moment one is ready."}
+                ? "Its first stories are planned and their first chapters written, so a story can begin at once."
+                : "Its first stories are being planned and their first chapters written; the first is ready in about 3 minutes, at about $0.08 each. You can begin now and we’ll start the moment one is ready."}
             </p>
             <div className={a.actions}>
-              <Link href="/" className={a.button}>
+              <Link href={`/w/${worldSlug(world.name)}`} className={a.button}>
                 Begin a story in it
               </Link>
               <Link href={base} className={a.link}>
@@ -311,7 +312,7 @@ async function Ready({ params, searchParams }: Props) {
               </h2>
               <ul>
                 <li>{world.name} appears among the worlds you can begin a story in.</li>
-                <li>We plan its first stories ahead, so the first one can start without a wait: about 3 minutes and about $0.05 a plan.</li>
+                <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes and about $0.08 each.</li>
                 <li>You can keep correcting it. A correction reaches new stories, and the chapters not yet written of a story already begun.</li>
               </ul>
             </div>

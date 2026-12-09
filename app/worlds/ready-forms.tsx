@@ -67,7 +67,7 @@ export function SayItForm({ worldId }: { worldId: string }) {
       <input type="hidden" name="worldId" value={worldId} />
       <label className={a.field}>
         <span>Say it in your own words</span>
-        <input name="instruction" required maxLength={1000} autoComplete="off" className={a.input} placeholder="e.g. Kitty is Catherine Bennet, the fourth daughter; list her as Kitty Bennet." />
+        <input name="instruction" required maxLength={1000} autoComplete="off" className={a.input} placeholder="e.g. Rosa is Rosalind Marsh, the younger sister; list her as Rosa Marsh." />
       </label>
       <button type="submit" className={a.button} disabled={pending}>
         {pending ? "Sending…" : "Send"}

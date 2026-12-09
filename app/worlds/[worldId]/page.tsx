@@ -10,6 +10,7 @@ import { checkedEntities, mainPeople } from "@/src/viewer/people";
 import { getProfile, getWorld, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { VOICE_LABEL } from "@/src/world/describe";
+import { RATING_LABEL } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { ChartSkeleton, PresenceChart } from "../chart";
 import { Masthead } from "../room";
@@ -143,7 +144,7 @@ async function Overview({ params }: Props) {
                   <i className={a.state} data-done={ready.rating ? "" : undefined} />
                   <b>Choose a rating</b>
                   <span />
-                  {ready.rating ? <small>Chosen.</small> : null}
+                  {ready.rating ? <small>{RATING_LABEL[ready.rating]}.</small> : null}
                 </Link>
               </li>
               <li>

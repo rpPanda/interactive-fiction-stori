@@ -1,0 +1,161 @@
+// The one place that turns an id from a request into a row its reader may use (docs/AUTH.md section 3). Server code only.
+//
+// `authorize*` answer with a result, for actions and route handlers; `require*` call them and end a page with notFound().
+// What a reader may do with a world, a book or a build: "view" it, "edit" it, or "spend" on it (a model call).
+//   - Editing off (WORLD_EDITING): the author side is read-only and needs no account. "view" of a world follows the old
+//     public rule (every book public domain); everything else is refused.
+//   - Editing on: the reader must be signed in, and own the row or be an admin. A row with no owner is an admin's alone.
+//     "spend" adds a key: the site's (admin, or granted site keys) or the reader's own.
+// A refusal says the same thing whether the row is missing or somebody else's.
+import { notFound } from "next/navigation";
+import type { Selectable } from "kysely";
+import type { Db } from "@/src/db";
+import type { BuildJob, Work, World } from "@/src/db/types";
+import { currentReader, type Reader } from "@/src/identity/reader";
+import { hasReaderKey } from "@/src/keys/store";
+import { getWorld, listWorlds, UUID, viewerDb, type OwnerScope } from "@/src/viewer/queries";
+import { listBuilds } from "@/src/viewer/author";
+import { editingEnabled, EditingOff } from "@/src/world/edits";
+
+export type Need = "view" | "edit" | "spend";
+
+const SIGN_IN = "Sign in to bring in a book.";
+export const NEEDS_KEY = "Add your own key in Settings to do this.";
+const EDITING_OFF = new EditingOff().message;
+const MISSING = { world: "We can't find this world.", book: "We can't find this book.", reading: "We can't find this reading." } as const;
+
+export type Refusal = { ok: false; reason: "editing_off" | "not_found" | "needs_key"; message: string };
+export type Allowed<T> = { ok: true; reader: Reader | null; row: T };
+export type Verdict<T> = Allowed<T> | Refusal;
+
+const refuse = (reason: Refusal["reason"], kind: keyof typeof MISSING): Refusal => ({
+  ok: false,
+  reason,
+  message: reason === "editing_off" ? EDITING_OFF : reason === "needs_key" ? NEEDS_KEY : MISSING[kind],
+});
+
+/** An admin, or the row's owner. NULL matches nobody but an admin; compared here in JS on the loaded row. */
+const mayUse = (reader: Reader, ownerId: string | null) => reader.isOwner || (ownerId !== null && ownerId === reader.id);
+
+async function paysItself(db: Db, reader: Reader): Promise<boolean> {
+  return reader.canBuildOnSiteKeys || (await hasReaderKey(db, reader.id));
+}
+
+async function signedIn(): Promise<Reader | null> {
+  const reader = await currentReader();
+  return reader?.kind === "user" ? reader : null;
+}
+
+/** Any signed-in user, with editing on. */
+export async function authorizeAuthor(): Promise<Verdict<Reader>> {
+  if (!editingEnabled()) return refuse("editing_off", "world");
+  const reader = await signedIn();
+  return reader ? { ok: true, reader, row: reader } : { ...refuse("not_found", "world"), message: SIGN_IN };
+}
+
+export async function requireAuthor(): Promise<Reader> {
+  const found = await authorizeAuthor();
+  if (!found.ok) notFound();
+  return found.row;
+}
+
+/** Only an admin, whatever the editing switch says (the pages that read server files or show what the owner spends). */
+export async function authorizeAdmin(): Promise<Verdict<Reader>> {
+  const reader = await signedIn();
+  return reader?.isOwner ? { ok: true, reader, row: reader } : refuse("not_found", "world");
+}
+
+export async function requireAdmin(): Promise<Reader> {
+  const found = await authorizeAdmin();
+  if (!found.ok) notFound();
+  return found.row;
+}
+
+async function ownedRow<T extends { owner_id: string | null }>(
+  kind: keyof typeof MISSING,
+  need: Need,
+  load: (db: Db) => Promise<T | undefined>,
+  db: Db,
+): Promise<Verdict<T>> {
+  if (!editingEnabled()) return refuse(need === "view" ? "not_found" : "editing_off", kind);
+  const reader = await signedIn();
+  if (!reader) return refuse("not_found", kind);
+  const row = await load(db);
+  if (!row || !mayUse(reader, row.owner_id)) return refuse("not_found", kind);
+  if (need === "spend" && !(await paysItself(db, reader))) return refuse("needs_key", kind);
+  return { ok: true, reader, row };
+}
+
+export async function authorizeWorld(worldId: string, need: Need, db: Db = viewerDb()): Promise<Verdict<Selectable<World>>> {
+  if (!UUID.test(worldId)) return refuse("not_found", "world");
+  if (!editingEnabled()) {
+    if (need !== "view") return refuse("editing_off", "world");
+    // Read-only, no account: only a world built wholly from public-domain books, as it has always been.
+    const world = await getWorld(db, worldId);
+    return world ? { ok: true, reader: await currentReader(), row: world } : refuse("not_found", "world");
+  }
+  return ownedRow("world", need, (d) => d.selectFrom("world").selectAll().where("id", "=", worldId).executeTakeFirst(), db);
+}
+
+export async function requireWorld(worldId: string, need: Need = "view"): Promise<Selectable<World>> {
+  const found = await authorizeWorld(worldId, need);
+  if (!found.ok) notFound();
+  return found.row;
+}
+
+export async function authorizeWork(workId: string, need: Need, db: Db = viewerDb()): Promise<Verdict<Selectable<Work>>> {
+  if (!UUID.test(workId)) return refuse("not_found", "book");
+  return ownedRow("book", need, (d) => d.selectFrom("work").selectAll().where("id", "=", workId).executeTakeFirst(), db);
+}
+
+export async function requireWork(workId: string, need: Need = "view"): Promise<Selectable<Work>> {
+  const found = await authorizeWork(workId, need);
+  if (!found.ok) notFound();
+  return found.row;
+}
+
+/** A build, owned through its book: before the world exists, build_job has no world to ask. */
+export type OwnedJob = Selectable<BuildJob> & { owner_id: string | null };
+
+export async function authorizeJob(jobId: string, need: Need, db: Db = viewerDb()): Promise<Verdict<OwnedJob>> {
+  if (!UUID.test(jobId)) return refuse("not_found", "reading");
+  return ownedRow(
+    "reading",
+    need,
+    (d) =>
+      d
+        .selectFrom("build_job")
+        .innerJoin("work", "work.id", "build_job.work_id")
+        .selectAll("build_job")
+        .select("work.owner_id")
+        .where("build_job.id", "=", jobId)
+        .executeTakeFirst(),
+    db,
+  );
+}
+
+export async function requireJob(jobId: string, need: Need = "view"): Promise<OwnedJob> {
+  const found = await authorizeJob(jobId, need);
+  if (!found.ok) notFound();
+  return found.row;
+}
+
+/**
+ * The worlds this reader may list: with editing on, their own (an admin: all); with editing off, the public ones, to anyone.
+ * Not-found for an anonymous reader with editing on, as for every author page.
+ */
+export async function visibleWorlds(db: Db = viewerDb()) {
+  return listWorlds(db, await listScope());
+}
+
+/** Builds still in hand that this reader may see: none with editing off. */
+export async function visibleBuilds(db: Db = viewerDb()) {
+  if (!editingEnabled()) return [];
+  return listBuilds(db, await listScope());
+}
+
+async function listScope(): Promise<OwnerScope> {
+  if (!editingEnabled()) return "all";
+  const reader = await requireAuthor();
+  return reader.isOwner ? "all" : { ownerId: reader.id };
+}

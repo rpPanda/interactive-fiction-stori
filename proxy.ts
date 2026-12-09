@@ -1,33 +1,62 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { gatePassphrase, PASS_COOKIE, validPass } from "@/src/gate";
-
-const isAuthorPath = (path: string) => path === "/worlds/new" || path.startsWith("/worlds/new/") || path.startsWith("/worlds/reading/");
+import { hasSignedSession } from "@/src/auth/cookie-gate";
+import { DEV_SECRET } from "@/src/auth/dev-secret";
+import { safeNext } from "@/src/auth/safe-next";
+import { siteSigninRequired } from "@/src/auth/site";
 
 /**
- * Two rules, both read per request. Bringing a book in and watching it be read are the author's, behind WORLD_EDITING=on: the
- * pages check the switch too, but a page that has begun to stream cannot change its status, so without editing these answer 404
- * here. And where the server has SITE_PASSPHRASE the whole site sits behind it until there are accounts: a page request without
- * the cookie is sent to /enter, and anything else (a server action is a POST) is refused.
+ * Two things happen here, both read per request.
+ *
+ * Bringing a book in and watching it be read are the author's, behind WORLD_EDITING=on. The pages check the switch too, but a
+ * page that has begun to stream cannot change its status, so without editing these answer 404 here.
+ *
+ * With SITE_SIGNIN_REQUIRED=on, every request but the sign-in pages, the auth API and the deploy branch's worker-to-worker
+ * /internal routes needs a session cookie carrying Better Auth's genuine signature (src/auth/cookie-gate.ts, Web Crypto
+ * only). The signature is all that is checked: a session revoked on the server, say by a password change elsewhere, still
+ * passes this gate until its cookie expires. Every author page, server action and account page does the full database
+ * session check itself, and authorization of any one world, book or build is src/auth/access.ts, in the page or action.
+ *
+ * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
+ * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
+ * "Promise.prototype.then called on incompatible receiver". tests/auth-gate.test.ts scans the imports to keep it so.
  */
 export async function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
-  const passphrase = gatePassphrase();
-  // The entry page is only there while the gate is up; like the author's pages, it answers 404 here as a streaming page cannot.
-  if ((isAuthorPath(pathname) && process.env.WORLD_EDITING !== "on") || (pathname === "/enter" && !passphrase)) {
+  const { pathname } = request.nextUrl;
+
+  if (process.env.WORLD_EDITING !== "on" && isAuthorOnly(pathname)) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
-  if (!passphrase) return NextResponse.next();
-  // /internal/work checks its own secret.
-  if (pathname === "/enter" || pathname === "/internal/work") return NextResponse.next();
-  if (await validPass(request.cookies.get(PASS_COOKIE)?.value)) return NextResponse.next();
-  if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Enter the passphrase first.", { status: 401 });
-  const enter = new URL("/enter", request.url);
-  enter.searchParams.set("next", pathname + search);
-  return NextResponse.redirect(enter);
+
+  if (siteSigninRequired() && !isOpen(pathname) && !(await hasSession(request))) {
+    // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
+    if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
+    const here = new URL(request.nextUrl);
+    here.searchParams.delete("_rsc");
+    const to = request.nextUrl.clone();
+    to.pathname = "/sign-in";
+    to.search = `?next=${encodeURIComponent(safeNext(here.pathname + here.search))}`;
+    return NextResponse.redirect(to);
+  }
+
+  return NextResponse.next();
 }
 
-// Everything but the build's own files and the public ones (fonts, covers, the icons, the logo). Plates are here too: the image
-// optimizer fetches them itself, with none of the visitor's cookies, so a gated plate would never load.
+const isAuthorOnly = (pathname: string) => ["/worlds/new", "/worlds/reading"].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+
+const OPEN = ["/sign-in", "/sign-up", "/api/auth", "/internal"];
+
+/** The pages that sign a person in, the auth API, and the worker route that carries its own secret. */
+const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pathname.startsWith(`${open}/`));
+
+/** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
+function hasSession(request: NextRequest): Promise<boolean> {
+  const secret = process.env.NODE_ENV === "production" ? process.env.BETTER_AUTH_SECRET : process.env.BETTER_AUTH_SECRET || DEV_SECRET;
+  return hasSignedSession(request.cookies.getAll(), secret);
+}
+
 export const config = {
+  // Everything but the build's own files and the public ones (fonts, covers, the icons, the logo; the sign-in page needs them).
+  // Plates are left out too: the image optimizer fetches them itself, with none of the visitor's cookies, so a gated plate would
+  // never load. The plates route checks the world's rating itself.
   matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-icon\\.png|logo\\.svg|fonts/|covers/|plates/).*)"],
 };

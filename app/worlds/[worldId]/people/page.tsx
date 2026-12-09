@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { mainPeople } from "@/src/viewer/people";
-import { getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { Masthead } from "../../room";
 import { Tick } from "../../marks";
@@ -34,8 +35,7 @@ async function People({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const [people, total] = await Promise.all([
     mainPeople(db, worldId),
     db.selectFrom("entity").select((eb) => eb.fn.countAll<number>().as("n")).where("world_id", "=", worldId).where("kind", "=", "character").where("status", "=", "active").executeTakeFirstOrThrow(),

@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import type { IngestReport } from "@/src/corpus/parse";
 import type { SurveyReport } from "@/src/builder/survey/run";
 import { KIND_PLURAL } from "@/src/viewer/map";
-import { getReports, getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { getReports, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../ask";
 import { Masthead } from "../../room";
@@ -67,8 +68,7 @@ async function Report({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const { runs, works, curatorEdits } = await getReports(db, worldId);
   const survey = runs.find((r) => r.stage === "survey" && r.report)?.report as unknown as SurveyReport | undefined;
 

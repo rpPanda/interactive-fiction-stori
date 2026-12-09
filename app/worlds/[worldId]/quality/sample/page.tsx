@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { getChecks, getSample } from "@/src/viewer/quality";
-import { getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
+import { passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { ActionForm } from "../../../edit-form";
 import { Masthead } from "../../../room";
@@ -37,8 +38,7 @@ async function Sample({ params }: Props) {
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   // The sample, its fingerprints and the verdicts come from one snapshot, so a verdict is given to what the page shows.
   const { sample, checks, labels } = await db
     .transaction()

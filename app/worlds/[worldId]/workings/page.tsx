@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getWorld, UUID, viewerDb } from "@/src/viewer/queries";
+import { requireAdmin, requireWorld } from "@/src/auth/access";
+import { UUID } from "@/src/viewer/queries";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
@@ -41,8 +42,8 @@ async function Workings({ params }: Props) {
   await connection();
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
-  const world = await getWorld(viewerDb(), worldId);
-  if (!world) notFound();
+  await requireAdmin();
+  const world = await requireWorld(worldId, "view");
   return (
     <>
       <Masthead world={world} current="workings" />

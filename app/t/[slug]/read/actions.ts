@@ -3,9 +3,10 @@
 // The live title's link to the story engine. A story id is a random UUID held only by the reader's browser: until
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { z } from "zod";
+import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
-import { begin, choose, needsWriting, read, retryFailed } from "@/src/story/service";
+import { begin, choose, needsWriting, read, retryFailed, storyDb } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
 import { later } from "@/src/work";
 
@@ -25,7 +26,7 @@ export type BeginResult = { storyId: string } | { busy: true } | { error: string
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey);
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }));
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
@@ -56,7 +57,7 @@ export type ChooseResult = { story: ReaderStory } | { error: string };
 export async function chooseLive(storyId: string, action: string): Promise<ChooseResult> {
   if (!StoryId.safeParse(storyId).success || typeof action !== "string" || action.length > 60) return { error: "No such story." };
   try {
-    const story = await choose(storyId, action);
+    const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
     if (!story) return { error: "No such story." };
     later({ kind: "write", storyId });
     return { story };

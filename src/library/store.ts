@@ -1,0 +1,61 @@
+// Server code only. A signed-in reader's library rows. The user id is always the caller's own, from the session; nothing
+// here takes a user from a request. Entries arrive already checked (src/library/schema.ts).
+import { sql, type SqlBool } from "kysely";
+import type { Db } from "@/src/db";
+import { byteLength, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
+import type { CheckedEntry, Entry } from "./schema";
+
+export const OVER_CAP_MESSAGE = "Your library on the server is full. Remove some books and try again.";
+
+// The one rule per kind for a key that is already stored; a key not stored yet is simply inserted.
+const NEWER_WINS = sql<SqlBool>`coalesce(excluded.read_at, 0) > coalesce(reader_store.read_at, 0)`;
+const GREATER_WINS = sql<SqlBool>`excluded.value::integer > reader_store.value::integer`;
+
+/** Merges a push into the user's rows in one transaction; over a cap, writes nothing. */
+export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (entries.length === 0) return { ok: true };
+  return db.transaction().execute(async (trx) => {
+    // Serializes this user's pushes so the caps below cannot be passed by two at once.
+    const owner = await trx.selectFrom("auth_user").select("id").where("id", "=", userId).forNoKeyUpdate().executeTakeFirst();
+    if (!owner) return { ok: false as const, error: "Sign in to keep a library." };
+
+    const keys = entries.map((entry) => entry.key);
+    const other = await trx
+      .selectFrom("reader_store")
+      .select([sql<string>`count(*)`.as("keys"), sql<string>`coalesce(sum(octet_length(value)), 0)`.as("bytes")])
+      .where("user_id", "=", userId)
+      .where("key", "not in", keys)
+      .executeTakeFirstOrThrow();
+    const keysAfter = Number(other.keys) + entries.length;
+    const bytesAfter = Number(other.bytes) + entries.reduce((sum, entry) => sum + byteLength(entry.value), 0);
+    if (keysAfter > MAX_KEYS_PER_USER || bytesAfter > MAX_BYTES_PER_USER) return { ok: false as const, error: OVER_CAP_MESSAGE };
+
+    for (const kind of ["edition", "counter", "current", "wholeChapter"] as const satisfies KeyKind[]) {
+      const rows = entries.filter((entry) => entry.kind === kind).map((entry) => ({ user_id: userId, key: entry.key, value: entry.value, read_at: entry.readAt }));
+      if (rows.length === 0) continue;
+      await trx
+        .insertInto("reader_store")
+        .values(rows)
+        .onConflict((conflict) => {
+          const update = conflict.columns(["user_id", "key"]).doUpdateSet((eb) => ({
+            value: eb.ref("excluded.value"),
+            read_at: eb.ref("excluded.read_at"),
+            updated_at: sql`now()`,
+          }));
+          if (kind === "edition") return update.where(NEWER_WINS);
+          if (kind === "counter") return update.where(GREATER_WINS);
+          return update;
+        })
+        .execute();
+    }
+    return { ok: true as const };
+  });
+}
+
+export async function pullEntries(db: Db, userId: string): Promise<Entry[]> {
+  return db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute();
+}
+
+export async function forgetEntry(db: Db, userId: string, key: string): Promise<void> {
+  await db.deleteFrom("reader_store").where("user_id", "=", userId).where("key", "=", key).execute();
+}

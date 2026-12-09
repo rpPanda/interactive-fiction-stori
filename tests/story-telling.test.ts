@@ -10,7 +10,8 @@ import { emptyStory, replayStory, takeAction, type StoryOperationBody } from "@/
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { fallbackPick, namesPlainly, offerProblem, unmetNames, withoutUnmet, wordChoices } from "@/src/story/telling/choices";
 import { warns } from "@/src/story/plan";
-import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
+import { BuildHalt } from "@/src/llm/budget";
+import { claim, fenced, wholeParagraphs, writeChapter } from "@/src/story/telling/write";
 import { makeChoice, prepare } from "@/src/story/play";
 import { sql } from "kysely";
 import { storyView } from "@/src/story/view";
@@ -24,7 +25,16 @@ vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
   callStructured: vi.fn(async () => (model.choices ? { ok: true, output: model.choices, attemptIds: [] } : { ok: false, error: "stubbed", attemptIds: [] })),
 }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}), namedChoice: () => ({}) }));
+
+// The model is never reached: a writer's stream is stopped by a reader's limit, and recall finds nothing.
+vi.mock("@/src/story/telling/stream", async (original) => ({
+  ...(await original<typeof import("@/src/story/telling/stream")>()),
+  streamProse: vi.fn(async () => {
+    throw new BuildHalt("cap", "the cap would be passed");
+  }),
+}));
+vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
 const ops = (...bodies: StoryOperationBody[]) => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
@@ -286,6 +296,39 @@ describe("story view", () => {
     await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T" }).execute();
     await expect(makeChoice(db, storyId, "follow-ned")).rejects.toThrow(/not written yet/);
     expect((await loadStory(db, storyId)).chosen).toEqual([]);
+  });
+});
+
+describe("a writer stopped by a reader's limit", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await createTestDb()));
+  afterAll(async () => drop());
+
+  it("lets go of its own chapter's claim and keeps the claims other writers hold on the story's other chapters", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-site-0000000000000000");
+    try {
+      const worldId = randomUUID();
+      await db.insertInto("world").values({ id: worldId, name: "Halt world" }).execute();
+      const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+      await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map(worded) }], "test");
+      const brief = JSON.stringify(briefFor(await loadStory(db, storyId)));
+      for (const [number, branch] of [[1, ""], [2, "search-room"], [2, "follow-ned"]] as const) {
+        await db.insertInto("story_chapter").values({ story_id: storyId, number, branch, brief, title: `T${number}` }).execute();
+      }
+      // Another writer holds the second branch, and its claim is its own.
+      const other = (await claim(db, { storyId, number: 2, branch: "follow-ned" }))!;
+
+      await expect(writeChapter(db, { storyId, number: 1, branch: "" })).rejects.toBeInstanceOf(BuildHalt);
+      const leases = await db.selectFrom("story_chapter").select(["number", "branch", "lease_until", "error", "complete"]).where("story_id", "=", storyId).orderBy("number").orderBy("branch").execute();
+      expect(leases.map((r) => [r.number, r.branch, r.lease_until?.getTime() ?? null, r.error, r.complete])).toEqual([
+        [1, "", null, null, false],
+        [2, "follow-ned", other.getTime(), null, false],
+        [2, "search-room", null, null, false],
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

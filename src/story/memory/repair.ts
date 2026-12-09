@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import type { Finding, StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { evidenceLine } from "./recall";
@@ -63,7 +63,7 @@ export async function repairChapter(
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
   const result = await callStructured(
-    { db, stage: "story-memory", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: 60_000, signal },
+    { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: 60_000, signal },
     repairPrompt,
     { paragraphs, flagged },
   );

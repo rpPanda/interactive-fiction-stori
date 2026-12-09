@@ -27,6 +27,61 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AuthAccount {
+  access_token: string | null;
+  access_token_expires_at: Timestamp | null;
+  account_id: string;
+  created_at: Generated<Timestamp>;
+  id: string;
+  id_token: string | null;
+  password: string | null;
+  provider_id: string;
+  refresh_token: string | null;
+  refresh_token_expires_at: Timestamp | null;
+  scope: string | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface AuthRateLimit {
+  count: number;
+  id: string;
+  key: string;
+  last_request: Int8;
+}
+
+export interface AuthSession {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: string;
+  ip_address: string | null;
+  token: string;
+  updated_at: Generated<Timestamp>;
+  user_agent: string | null;
+  user_id: string;
+}
+
+export interface AuthUser {
+  created_at: Generated<Timestamp>;
+  email: string;
+  email_verified: Generated<boolean>;
+  id: string;
+  image: string | null;
+  name: string;
+  role: Generated<string>;
+  site_keys: Generated<boolean>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AuthVerification {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: string;
+  identifier: string;
+  updated_at: Generated<Timestamp>;
+  value: string;
+}
+
 export interface Block {
   address: string | null;
   division_id: string | null;
@@ -54,8 +109,10 @@ export interface BuildJob {
   error: string | null;
   finished_at: Timestamp | null;
   id: string;
+  key_owner: string | null;
   lease_until: Timestamp | null;
   progress: Generated<Json>;
+  reader_id: string | null;
   report: Generated<Json>;
   rights_answer: string;
   stage: string | null;
@@ -115,6 +172,7 @@ export interface ModelCall {
   finish_reason: string | null;
   id: string;
   input_tokens: number | null;
+  key_owner: string | null;
   latency_ms: number;
   model: string;
   output_tokens: number | null;
@@ -123,11 +181,13 @@ export interface ModelCall {
   prompt_version: number;
   provider: string;
   raw_output: string | null;
+  reader_id: string | null;
   reasoning_tokens: number | null;
   request: Json;
   request_sha256: string;
   run_id: string | null;
   settings: Json;
+  site: string | null;
   stage: string;
   unit: string | null;
 }
@@ -165,6 +225,28 @@ export interface Proposal {
   world_id: string;
 }
 
+export interface ReaderKey {
+  cap_usd: Numeric | null;
+  created_at: Generated<Timestamp>;
+  key_ciphertext: Buffer;
+  key_hint: string;
+  key_iv: Buffer;
+  key_kid: string;
+  models: Json;
+  preset: string;
+  provider: string;
+  reader_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface ReaderStore {
+  key: string;
+  read_at: Int8 | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+  value: string;
+}
+
 export interface RelationshipInteraction {
   block_id: string | null;
   book_order: Generated<number>;
@@ -190,9 +272,20 @@ export interface SampleCheck {
   world_id: string;
 }
 
+export interface SpendReservation {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: string;
+  reader_id: string | null;
+  site: string | null;
+  usd: Numeric;
+}
+
 export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
+  reader_id: string | null;
   world_id: string;
 }
 
@@ -241,7 +334,9 @@ export interface StoryPlanPool {
   begin_key: string | null;
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
   plan: Json;
+  reader_id: string | null;
   story_id: string | null;
   taken_at: Timestamp | null;
   world_id: string;
@@ -253,6 +348,7 @@ export interface Work {
   file_sha256: string;
   id: string;
   ingest_version: Generated<number>;
+  owner_id: string | null;
   report: Json;
   rights_basis: string;
   slug: string;
@@ -265,6 +361,7 @@ export interface World {
   created_at: Generated<Timestamp>;
   id: string;
   name: string;
+  owner_id: string | null;
 }
 
 export interface WorldDerived {
@@ -360,6 +457,11 @@ export interface WorldSource {
 }
 
 export interface DB {
+  auth_account: AuthAccount;
+  auth_rate_limit: AuthRateLimit;
+  auth_session: AuthSession;
+  auth_user: AuthUser;
+  auth_verification: AuthVerification;
   block: Block;
   build_job: BuildJob;
   builder_run: BuilderRun;
@@ -371,8 +473,11 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  reader_key: ReaderKey;
+  reader_store: ReaderStore;
   relationship_interaction: RelationshipInteraction;
   sample_check: SampleCheck;
+  spend_reservation: SpendReservation;
   story: Story;
   story_chapter: StoryChapter;
   story_fact_embedding: StoryFactEmbedding;

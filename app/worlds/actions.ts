@@ -16,6 +16,7 @@ import {
   applyEditsInTransaction,
   assertEditing,
   currentState,
+  editingEnabled,
   EditingOff,
   newDeviceId,
   newEntityId,
@@ -32,6 +33,7 @@ import { loadColumns } from "@/src/viewer/map";
 import { eventCorrection } from "@/src/viewer/story";
 import { notQuiteInstruction, savedLine, sheetLines } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
+import { authorizeWorld } from "@/src/auth/access";
 
 export type EditResult =
   | { ok: true; message: string; undoSeq: number | null; href?: string }
@@ -326,7 +328,16 @@ function confirmedBody(intent: string, form: FormData): OperationBody | null {
   return body;
 }
 
+/** Why this reader may not edit the form's world, as the form's own result; null when they may. */
+async function authorizeEdit(form: FormData): Promise<EditResult> {
+  if (!editingEnabled()) return { ok: false, error: new EditingOff().message };
+  const allowed = await authorizeWorld(String(form.get("worldId") ?? ""), "edit");
+  return allowed.ok ? null : { ok: false, error: allowed.message };
+}
+
 export async function edit(_: EditResult, form: FormData): Promise<EditResult> {
+  const denied = await authorizeEdit(form);
+  if (denied) return denied;
   const result = await submit(form);
   // Edits that remove the form that made them go to a page that says what changed.
   if (result && "goTo" in result) redirect(result.goTo);
@@ -542,6 +553,8 @@ export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
   try {
     assertEditing();
     const worldId = id.parse(form.get("worldId"));
+    const allowed = await authorizeWorld(worldId, "spend");
+    if (!allowed.ok) return { error: allowed.message };
     const focus = form.get("entityId") ? id.parse(form.get("entityId")) : null;
     const instruction = z
       .string()
@@ -573,11 +586,14 @@ const AnswerInput = z.object({
 
 const UndoToken = z.object({ decisions: z.array(z.object({ proposalId: id, seq: z.number().int().positive().nullable(), version: z.string().regex(/^\d{1,20}$/).optional() })).max(300) });
 
-/** The result of an answer, or why it could not be given; Zod and editing-off errors become words. */
-async function answering(run: () => Promise<AnswerResult>): Promise<AnswerResult> {
+/** The result of an answer, or why it could not be given; Zod, editing-off and not-yours errors become words. */
+async function authorizedAnswer<T extends { worldId: string }>(parse: () => T, run: (input: T) => Promise<AnswerResult>): Promise<AnswerResult> {
   try {
     assertEditing();
-    const result = await run();
+    const input = parse();
+    const allowed = await authorizeWorld(input.worldId, "edit");
+    if (!allowed.ok) return { ok: false, error: allowed.message };
+    const result = await run(input);
     refresh();
     return result;
   } catch (e) {
@@ -589,28 +605,32 @@ async function answering(run: () => Promise<AnswerResult>): Promise<AnswerResult
 
 /** One answer to one question: keep it as read, change it on its scale, or leave it out. */
 export async function answer(input: unknown): Promise<AnswerResult> {
-  return answering(async () => {
-    const { worldId, proposalId, answer: given } = AnswerInput.parse(input);
-    return answerQuestion(viewerDb(), worldId, proposalId, given);
-  });
+  return authorizedAnswer(
+    () => AnswerInput.parse(input),
+    async ({ worldId, proposalId, answer: given }) => answerQuestion(viewerDb(), worldId, proposalId, given),
+  );
 }
 
 /** Keeps as read the listed questions where only the strength of a word was doubted. */
 export async function keepAsRead(input: unknown): Promise<AnswerResult> {
-  return answering(async () => {
-    const { worldId, ids } = z.object({ worldId: id, ids: z.array(id).max(300) }).parse(input);
-    const done = await keepStrengthDoubts(viewerDb(), worldId, ids);
-    return done.kept ? { ok: true, undo: done.undo, kept: done.keptIds, left: done.left } : { ok: false, error: "None of these could be kept as read." };
-  });
+  return authorizedAnswer(
+    () => z.object({ worldId: id, ids: z.array(id).max(300) }).parse(input),
+    async ({ worldId, ids }) => {
+      const done = await keepStrengthDoubts(viewerDb(), worldId, ids);
+      return done.kept ? { ok: true, undo: done.undo, kept: done.keptIds, left: done.left } : { ok: false, error: "None of these could be kept as read." };
+    },
+  );
 }
 
 /** Takes an answer or a bulk keep back. */
 export async function takeBack(input: unknown): Promise<AnswerResult> {
-  return answering(async () => {
-    const { worldId, undo } = z.object({ worldId: id, undo: UndoToken }).parse(input);
-    const done = await undoAnswers(viewerDb(), worldId, undo);
-    return done.ok ? { ok: true, undo: { decisions: [] } } : done;
-  });
+  return authorizedAnswer(
+    () => z.object({ worldId: id, undo: UndoToken }).parse(input),
+    async ({ worldId, undo }) => {
+      const done = await undoAnswers(viewerDb(), worldId, undo);
+      return done.ok ? { ok: true, undo: { decisions: [] } } : done;
+    },
+  );
 }
 
 /**
@@ -623,6 +643,8 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
   try {
     assertEditing();
     const worldId = id.parse(form.get("worldId"));
+    const allowed = await authorizeWorld(worldId, "spend");
+    if (!allowed.ok) return { error: allowed.message };
     const entityId = id.parse(form.get("entityId"));
     const instruction = notQuiteInstruction(form);
     const label = sheetLines(String(form.get("kind"))).find(([f]) => f === form.get("field"))?.[1] ?? "";

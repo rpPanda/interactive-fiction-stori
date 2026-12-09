@@ -31,12 +31,14 @@ export default function HistoryPage({ params }: Props) {
 
 const when = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Where an edit came from, in words: a form, an instruction, or a review file. */
+/** Where an edit came from, in words: a form, something the author asked for, an answer, or work done outside these pages. */
 function source(actor: string, instruction: string | undefined): string {
-  if (instruction) return `From the instruction \u201c${instruction}\u201d`;
-  if (actor === "builder:form") return "Edited by hand";
-  if (actor.startsWith("curator:")) return `From the review file (${actor.slice("curator:".length)})`;
-  return actor;
+  if (instruction) return `From what you asked: \u201c${instruction}\u201d`;
+  if (actor === "builder:form") return "Changed on these pages";
+  if (actor === "builder:instruction") return "From something you asked for";
+  if (actor === "builder:review") return "An answer under Questions";
+  if (actor.startsWith("curator:")) return "From a review of the world";
+  return "Changed outside these pages";
 }
 
 async function History({ params }: Props) {
@@ -52,13 +54,13 @@ async function History({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="history" />
-      {editing ? <AskBar worldId={worldId} /> : null}
+      {editing ? <AskBar worldId={worldId} author /> : null}
       <main className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>History</h1>
           <p className={s.lede}>
-            Every change made to this world after it was built, newest first. Nothing is ever deleted: Undo adds an operation that puts the
-            change back.
+            Every change made to this world after your book was read, newest first. Nothing is ever deleted: Undo adds a change that puts
+            the old one back.
           </p>
         </div>
         {entries.length ? (
@@ -91,10 +93,10 @@ async function History({ params }: Props) {
             ))}
           </ol>
         ) : (
-          <p className={s.meta}>No changes since the build.</p>
+          <p className={s.meta}>No changes since your book was read.</p>
         )}
         <p className={s.meta}>
-          Before these, the build itself wrote {extracted} operations: what the survey found in the book.
+          Before these, reading your book made {extracted} entries: what we found in it.
         </p>
       </main>
     </>

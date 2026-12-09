@@ -232,6 +232,31 @@ export function checkOffer(state: StoryState, offered: string[]) {
   if (legal.some(accusesOther) && !picked.some(accusesOther)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
 }
 
+/** The most choices shown after a chapter. */
+export const MAX_CHOICES = 4;
+
+/** Every way to take n of the items, keeping their order, first ones first. */
+function combinations<T>(items: T[], n: number): T[][] {
+  if (n === 0) return [[]];
+  return items.flatMap((x, i) => combinations(items.slice(i + 1), n - 1).map((rest) => [x, ...rest]));
+}
+
+/** The largest offer, up to MAX_CHOICES, that checkOffer accepts, preferring actions in plan order; null if none does. */
+export function acceptedOffer(state: StoryState): Action[] | null {
+  const legal = legalActions(state);
+  for (let n = Math.min(MAX_CHOICES, legal.length); n >= 2; n--) {
+    for (const combo of combinations(legal, n)) {
+      try {
+        checkOffer(state, combo.map((a) => a.key));
+        return combo;
+      } catch (e) {
+        if (!(e instanceof StoryOperationRejected)) throw e;
+      }
+    }
+  }
+  return null;
+}
+
 /** Applies one operation. Throws StoryOperationRejected when it is invalid in this state. Does not mutate its input. */
 export function applyStory(state: StoryState, op: StoryOperation): StoryState {
   if (op.seq !== state.seq + 1) throw new StoryOperationRejected(`expected seq ${state.seq + 1}, got ${op.seq}`);

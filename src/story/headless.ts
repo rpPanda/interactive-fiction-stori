@@ -2,7 +2,7 @@
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
 import { checkPlan, ENDING_KINDS, type EndingKind, type StoryPlan } from "./plan";
-import { emptyStory, legalActions, takeAction, type Settings, type StoryState } from "./state";
+import { acceptedOffer, emptyStory, legalActions, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -27,6 +27,7 @@ export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[
       return;
     }
     if (legal.length < 2) deadEnds.push(`after chapter ${state.chapter} via [${actions.join(", ")}]: ${legal.length} legal action(s)`);
+    else if (!acceptedOffer(state)) deadEnds.push(`after chapter ${state.chapter} via [${actions.join(", ")}]: no offer of the legal actions passes the offer checks`);
     for (const a of legal) {
       reachable.add(a.key);
       walk(takeAction(state, a.key), [...actions, a.key]);

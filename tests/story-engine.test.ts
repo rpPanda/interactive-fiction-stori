@@ -58,6 +58,11 @@ describe("story plan", () => {
     // Nothing after chapter 2 is open to a reader who only asked Lisle: that route would stop in chapter 2.
     const stuck = withActions((a) => (a.after === 2 ? { ...a, requires: { clues: ["green-ink"], flags: [] } } : a));
     expect(allRoutes(stuck, SETTINGS).deadEnds).toContain("route [ask-lisle] stops in chapter 2 with no ending");
+    // Two choices after chapter 2, but they come to the same thing, so no offer of them would pass.
+    const same = withActions((a) =>
+      a.after === 1 || a.key === "search-desk" ? a : a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : null,
+    );
+    expect(allRoutes(same, SETTINGS).deadEnds).toContain("after chapter 2 via [ask-lisle]: no offer of the legal actions passes the offer checks");
     const weak: StoryPlan = { ...PLAN, proofNeeded: 3 };
     expect(validatePlan(weak, SETTINGS)).toContain("no route reaches a hopeful ending");
     const kind = withActions((a) => (a.accuses !== null && a.accuses !== "hurd" ? null : a));

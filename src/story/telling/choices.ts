@@ -8,10 +8,9 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { warns, type Action, type StoryPlan } from "@/src/story/plan";
-import { applyStory, legalActions, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { acceptedOffer, applyStory, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 
-const MAX_CHOICES = 4;
 /** In bytes, as tokenBound measures, for choice wording and titles. */
 export const SMALL_INPUT_CAP = 20_000;
 const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -160,20 +159,10 @@ export function offerProblem(state: StoryState, offer: string[] | WordedChoice[]
   }
 }
 
-/** Every way to take n of the items, keeping their order, first ones first. */
-function combinations<T>(items: T[], n: number): T[][] {
-  if (n === 0) return [[]];
-  return items.flatMap((x, i) => combinations(items.slice(i + 1), n - 1).map((rest) => [x, ...rest]));
-}
-
 /** Code's own pick: the largest offer, up to four, that checkOffer accepts, preferring actions in plan order. */
 export function fallbackPick(state: StoryState): Action[] {
   const legal = legalActions(state);
-  for (let n = Math.min(MAX_CHOICES, legal.length); n >= 2; n--) {
-    const fair = combinations(legal, n).find((combo) => !offerProblem(state, combo.map((a) => a.key)));
-    if (fair) return fair;
-  }
-  return legal.slice(0, Math.min(MAX_CHOICES, legal.length));
+  return acceptedOffer(state) ?? legal.slice(0, Math.min(MAX_CHOICES, legal.length));
 }
 
 /**

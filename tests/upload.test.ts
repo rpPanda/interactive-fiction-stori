@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseBook } from "@/src/corpus/parse";
+import { parseBook, sha256 } from "@/src/corpus/parse";
 import { ingestUpload, rightsBasisOf, suggestFromUpload, type UploadFile } from "@/src/corpus/upload";
 import type { Db } from "@/src/db";
 import { createTestDb } from "./test-db";
@@ -71,6 +71,16 @@ describe("Markdown and plain text divide into chapters", () => {
     ]);
   });
 
+  it("keeps the prose under a lone top-level chapter heading before its first subheading", () => {
+    const prose = Array.from({ length: 3 }, (_, i) => para(i + 1).repeat(2)).join("\n\n");
+    const book = parseBook(`# The Only Chapter\n\n${prose}\n\n## Scene A\n\n${para(7)}\n\n## Scene B\n\n${para(8)}\n`, "markdown");
+    expect(book.divisions.map((d) => [d.level, d.label])).toEqual([[1, "The Only Chapter"], [2, "Scene A"], [2, "Scene B"]]);
+    expect(book.blocks.filter((b) => b.kind === "front_matter")).toEqual([]);
+    expect(book.blocks.filter((b) => b.kind === "paragraph" && b.divisionIndex === 0)).toHaveLength(3);
+    // A division's hash covers its own paragraphs and its children's.
+    expect(book.divisions[0].sha256).toBe(sha256([...prose.split("\n\n"), para(7), para(8)].join("\n")));
+  });
+
   it("divides plain text by its chapter headings as before", () => {
     const book = parseBook(TEXT);
     expect(book.divisions.map((d) => d.label)).toEqual(["CHAPTER I.", "CHAPTER II.", "CHAPTER III."]);
@@ -137,6 +147,14 @@ describe("ingestUpload", () => {
     expect(result.message.split(/(?<=[.:?!]) /).length).toBeLessThanOrEqual(2);
     expect(result.message).toMatch(/\.$/);
     if (reason === "already_in") expect(result.workId).toBeTruthy();
+  });
+
+  it("refuses a file with more headings than a book has chapters, without dividing it", async () => {
+    const md = Array.from({ length: 2001 }, (_, i) => `## Heading ${i}\n\n${para(i)}`).join("\n\n");
+    const result = await ingestUpload(db, { file: file("many.md", md), title: "Many", author: null, rights: "wrote_it" });
+    expect(result).toMatchObject({ ok: false, reason: "too_many_headings" });
+    const fine = await ingestUpload(db, { file: file("many-ok.md", md.split("\n\n").slice(0, 2 * 2000).join("\n\n")), title: "Many ok", author: null, rights: "wrote_it" });
+    expect(fine).toMatchObject({ ok: true });
   });
 
   it("refuses a book with no title", async () => {

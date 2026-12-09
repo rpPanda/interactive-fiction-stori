@@ -6,10 +6,9 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { carryOn as carryOnRunner, ingestUpload, isRightsAnswer, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
-import type { Db } from "@/src/db";
-import type { BuildJobSummary } from "@/src/builder/job";
+import { carryOn, jobProgress, ingestUpload, isRightsAnswer, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
 import { viewerDb } from "@/src/viewer/queries";
+import { carryOnOffer } from "./steps";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 
 export type Suggestion = { ok: true; title: string; author: string | null } | { ok: false; error: string } | null;
@@ -87,11 +86,6 @@ export async function startReading(_: StartResult, form: FormData): Promise<Star
   redirect(target);
 }
 
-/**
- * The runner's carryOn takes the paused job's cap as the page showed it and the cap offered, and applies only if the job is
- * still paused at that cap, so a second press does nothing. Typed here as that shape.
- */
-const carryOn = carryOnRunner as unknown as (db: Db, jobId: string, offer: { fromCapUsd: number; toCapUsd: number }) => Promise<BuildJobSummary | null>;
 
 const money = z.coerce.number().positive().max(1000);
 
@@ -110,10 +104,14 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       if (!(await tryAgain(db, jobId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
       after(() => resumeIfIdle(db, jobId));
     } else {
+      // The form names the offer the page showed; it applies only if it is still the offer the server would make now.
       const fromCapUsd = money.parse(form.get("fromCap"));
       const toCapUsd = money.parse(form.get("toCap"));
-      if (toCapUsd <= fromCapUsd) return { error: "That limit is no higher than the one the reading stopped at." };
-      if (!(await carryOn(db, jobId, { fromCapUsd, toCapUsd }))) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
+      const view = await jobProgress(db, jobId);
+      if (!view) return { error: "We can't find this reading." };
+      const offer = carryOnOffer(view.capUsd, view.moreUsd);
+      if (Math.abs(fromCapUsd - offer.fromCapUsd) > 0.005 || Math.abs(toCapUsd - offer.toCapUsd) > 0.005) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
+      if (!(await carryOn(db, jobId, offer))) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

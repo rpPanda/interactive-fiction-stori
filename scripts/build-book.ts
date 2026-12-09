@@ -29,7 +29,11 @@ async function main() {
     let jobId = values.job;
     if (jobId) {
       if (values.retry) await tryAgain(db, jobId);
-      if (values.more !== undefined) await carryOn(db, jobId, Number(values.more));
+      if (values.more !== undefined) {
+        const job = await db.selectFrom("build_job").select("cap_usd").where("id", "=", jobId).executeTakeFirstOrThrow();
+        const from = Number(job.cap_usd);
+        await carryOn(db, jobId, { fromCapUsd: from, toCapUsd: from + Number(values.more) });
+      }
     } else {
       if (!values.file) throw new Error("--file <path> or --job <id> is required");
       if (!isRightsAnswer(values.rights)) throw new Error("--rights takes wrote_it, permission or public_domain_us");

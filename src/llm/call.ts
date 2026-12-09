@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
+import { APICallError, generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { currentBudget, reserveFor } from "./budget";
+import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, reserveFor } from "./budget";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
 
@@ -56,12 +56,14 @@ export interface CallRecord {
   attempt: number;
   fallbackUsed: boolean;
   error: string | null;
+  /** The cost to record when the call reported none, for an attempt that may still have been billed. */
+  chargeUsd?: number;
 }
 
 /** Writes one model_call row. Every call is recorded, including failures. */
 export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; costUsd: number | null }> {
   const id = randomUUID();
-  const costUsd = r.usage ? costOf(r.choice.model, r.usage) : null;
+  const costUsd = (r.usage ? costOf(r.choice.model, r.usage) : null) ?? r.chargeUsd ?? null;
   const settings = { reasoningEffort: r.choice.reasoningEffort };
   const requestSha256 = createHash("sha256")
     .update(JSON.stringify({ model: r.choice.model, settings, ...r.request }))
@@ -139,7 +141,11 @@ export async function callStructured<I, O>(
   }
   const budget = currentBudget();
   const runId = ctx.runId ?? budget?.runId;
-  const requestBytes = Buffer.byteLength(request.system, "utf8") + Buffer.byteLength(request.prompt, "utf8");
+  // Under a budget every call has an output ceiling, so its cost has a ceiling too; the request is sized with its schema.
+  const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
+  const requestBytes = budget
+    ? [request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))].reduce((n, part) => n + Buffer.byteLength(part, "utf8"), 0)
+    : 0;
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
@@ -147,8 +153,11 @@ export async function callStructured<I, O>(
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     if (ctx.signal?.aborted) break;
     // Every attempt is paid for, so each is admitted against the build's cap when there is one.
-    const release = budget ? await budget.admit(reserveFor(choice.model, requestBytes, ctx.maxOutputTokens)) : null;
+    const reserve = budget ? reserveFor(choice.model, requestBytes, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS) : null;
+    if (budget && reserve === null) throw new Error(`No price is known for ${choice.model}, so what it costs cannot be kept to the cap.`);
+    const release = budget ? await budget.admit(reserve!) : null;
     try {
+      let rejected = false;
       const started = performance.now();
       let rawOutput: string | null = null;
       let parsed: unknown;
@@ -162,7 +171,7 @@ export async function callStructured<I, O>(
           system: request.system,
           prompt: request.prompt,
           output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
-          ...capped(choice, ctx.maxOutputTokens),
+          ...capped(choice, maxOutputTokens),
           maxRetries: 0,
           abortSignal: ctx.signal,
           // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
@@ -182,8 +191,12 @@ export async function callStructured<I, O>(
           error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
         } else {
           error = e instanceof Error ? e.message : String(e);
+          // A request the provider answered with an error was not billed; one that was cut off may have been.
+          rejected = APICallError.isInstance(e) && e.statusCode !== undefined;
         }
       }
+      // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
+      const chargeUsd = !rejected && reserve !== null && (usage === undefined || costOf(choice.model, usage) === null) ? reserve : undefined;
 
       const { id, costUsd } = await recordCall(ctx.db, {
         runId,
@@ -201,6 +214,7 @@ export async function callStructured<I, O>(
         attempt: index + 1,
         fallbackUsed,
         error,
+        chargeUsd,
       });
       attemptIds.push(id);
       if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };

@@ -22,22 +22,26 @@ export interface BudgetSource {
   fallbackRunId?: string;
 }
 
-/** What a call is reserved at when its model has no price entry. */
-const UNPRICED_CALL_USD = 0.02;
-/** The output assumed for a call that sets no cap: reasoning models spend a few thousand tokens. */
-const ASSUMED_OUTPUT_TOKENS = 6_000;
+/**
+ * The most a call under a budget may write. Reservations are made against this ceiling, so it is also the most a call
+ * can cost in output; the longest answer a stage has needed is about 22,000 tokens.
+ */
+export const BUILD_MAX_OUTPUT_TOKENS = 40_000;
 
-/** An estimate of the most a call is likely to cost, from the size of its request. */
-export function reserveFor(model: string, requestBytes: number, maxOutputTokens?: number): number {
-  const input = Math.ceil(requestBytes / 3.5);
+/**
+ * The most a call can cost: its whole request (system, rendered input and schema) at two bytes a token, which overstates
+ * on purpose, and the output ceiling. Null when the model has no price, since its cost cannot then be kept to a cap.
+ */
+export function reserveFor(model: string, requestBytes: number, maxOutputTokens: number): number | null {
+  const input = Math.ceil(requestBytes / 2);
   const usage: LanguageModelUsage = {
     inputTokens: input,
     inputTokenDetails: { noCacheTokens: input, cacheReadTokens: 0, cacheWriteTokens: 0 },
-    outputTokens: maxOutputTokens ?? ASSUMED_OUTPUT_TOKENS,
+    outputTokens: maxOutputTokens,
     outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
     totalTokens: undefined,
   };
-  return costOf(model, usage) ?? UNPRICED_CALL_USD;
+  return costOf(model, usage);
 }
 
 export class BuildBudget {
@@ -59,8 +63,9 @@ export class BuildBudget {
   }
 
   /**
-   * Reserves a call's likely cost, or throws BuildHalt. Admissions are made one at a time, so concurrent calls cannot all
-   * pass the same check. Returns the release to call once the call's own row is recorded.
+   * Reserves a call's cost, or throws BuildHalt. Admissions and releases go through one queue, one at a time, so a call
+   * that ends while an admission holds its snapshot of what was spent is counted in the reservation or in the snapshot,
+   * never in neither. Returns the release to call once the call's own row is recorded.
    */
   admit(usd: number): Promise<() => void> {
     const turn = this.queue.then(async () => {
@@ -76,9 +81,11 @@ export class BuildBudget {
       return () => {
         if (released) return;
         released = true;
-        this.reserved -= usd;
-        this.inFlight -= 1;
-        if (!this.inFlight) for (const wake of this.idle.splice(0)) wake();
+        this.queue = this.queue.then(() => {
+          this.reserved -= usd;
+          this.inFlight -= 1;
+          if (!this.inFlight) for (const wake of this.idle.splice(0)) wake();
+        });
       };
     });
     this.queue = turn.catch(() => undefined);

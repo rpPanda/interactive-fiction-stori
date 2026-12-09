@@ -15,6 +15,8 @@ export const rightsBasisOf = (answer: RightsAnswer): "public_domain_us" | "uploa
   answer === "public_domain_us" ? "public_domain_us" : "uploader_confirmed";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+/** More divisions than this is a file whose headings are not chapters (every line a heading), not a book. */
+export const MAX_DIVISIONS = 2000;
 
 export interface UploadFile {
   name: string;
@@ -29,6 +31,7 @@ export type UploadRefusal =
   | "empty"
   | "no_chapters"
   | "empty_chapters"
+  | "too_many_headings"
   | "already_in"
   | "no_title";
 
@@ -137,7 +140,11 @@ export async function ingestUpload(db: Db, request: UploadRequest): Promise<({ o
   const same = await db.selectFrom("work").select(["id", "title"]).where("file_sha256", "=", fileSha).executeTakeFirst();
   if (same) return refuse("already_in", `This file is already brought in as "${same.title}": go on with that one, or choose a different file.`, same.id);
 
+  const tooMany = refuse("too_many_headings", `This file has more than ${MAX_DIVISIONS.toLocaleString("en-US")} headings, which is more than any book has chapters: give only each chapter its own heading line, and bring it in again.`);
+  // Counted before the file is divided, so a file of nothing but headings costs a pass over its lines and no more.
+  if (read.format === "markdown" && (read.text.match(/^ {0,3}#{1,6}[ \t]+\S/gm) ?? []).length > MAX_DIVISIONS) return tooMany;
   const parsed = parseBook(read.text, read.format);
+  if (parsed.divisions.length > MAX_DIVISIONS) return tooMany;
   if (!parsed.divisions.length) {
     return refuse(
       "no_chapters",

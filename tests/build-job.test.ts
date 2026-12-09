@@ -430,6 +430,45 @@ describe("the cap", () => {
   });
 });
 
+describe("who pays for a build", () => {
+  const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
+  const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
+
+  it("pauses, rather than falling back to the site's keys, when the reader's own key is gone, and going on never changes who pays", async () => {
+    const { job } = await newJob(5);
+    await db.updateTable("build_job").set({ key_owner: "reader-gone", reader_id: "reader-gone" }).where("id", "=", job.id).execute();
+    const log: string[] = [];
+    await runJob(db, job.id, { stages: stubs(log) });
+    expect(log).toEqual([]);
+    expect(await row(job.id)).toMatchObject({ status: "paused", error: KEY_GONE, lease_until: null, key_owner: "reader-gone" });
+    expect(vi.mocked(generateText)).not.toHaveBeenCalled();
+
+    expect(await carryOn(db, job.id, { status: "paused", fromCapUsd: 5, toCapUsd: 6 })).toMatchObject({ status: "queued" });
+    expect(await row(job.id)).toMatchObject({ key_owner: "reader-gone" });
+  });
+
+  it("pauses a site-paid build that the reader who started it may no longer run on the site's keys, and lets the owner and legacy jobs through", async () => {
+    const { job } = await newJob(5);
+    await db.updateTable("build_job").set({ reader_id: "reader-x" }).where("id", "=", job.id).execute();
+    await runJob(db, job.id, { stages: stubs([]) });
+    expect(await row(job.id)).toMatchObject({ status: "paused", error: SITE_NOT_OPEN, key_owner: null });
+
+    vi.stubEnv("OWNER_READER_IDS", "reader-x");
+    try {
+      await db.updateTable("build_job").set({ status: "queued" }).where("id", "=", job.id).execute();
+      await runJob(db, job.id, { stages: stubs([]) });
+      expect(await row(job.id)).toMatchObject({ status: "done" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    const legacy = (await newJob(5)).job;
+    expect(await row(legacy.id)).toMatchObject({ reader_id: null, key_owner: null });
+    await runJob(db, legacy.id, { stages: stubs([]) });
+    expect(await row(legacy.id)).toMatchObject({ status: "done" });
+  });
+});
+
 describe("progress", () => {
   it("counts the chapters a stage has read and the people found so far", async () => {
     const { job } = await newJob();

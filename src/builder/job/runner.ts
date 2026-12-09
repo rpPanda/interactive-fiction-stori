@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { sql, type UpdateQueryBuilder, type UpdateResult, type Updateable } from "kysely";
 import type { Db } from "@/src/db";
 import type { BuildJob, DB } from "@/src/db/types";
+import { readerFlags } from "@/src/identity/reader";
 import { payerFor } from "@/src/keys/run";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
 import { safeMessage } from "@/src/llm/redact";
@@ -66,6 +67,9 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
     .executeTakeFirst();
 }
 
+const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
+const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
+
 /** The runner's lease was taken over: nothing more of this runner may be written. */
 class LeaseLost extends Error {}
 
@@ -98,10 +102,18 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
   beat.unref();
 
   try {
+    // Who pays was fixed when the job was started (key_owner; null is the site) and is never switched here: a key that
+    // is gone or cannot be read, or a site build the account is no longer allowed, pauses the job instead.
+    const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
+    const refusal = claimed.key_owner
+      ? payer.readerPaid ? null : KEY_GONE
+      : claimed.reader_id && !(await readerFlags(db, claimed.reader_id)).canBuildOnSiteKeys ? SITE_NOT_OPEN : null;
+    if (refusal) {
+      await owned().set({ status: "paused", error: refusal }).where("status", "=", "running").execute();
+      return;
+    }
     const worldId = claimed.world_id ?? (await createWorld(write, db, claimed.work_id));
     const buildRunId = await buildRun(db, jobId, worldId);
-    // Who pays is read once, here: the job's own cap is the only limit a build on a reader's key has.
-    const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
     let heldByMonth = false;
     const budget = new BuildBudget({
       fallbackRunId: buildRunId,

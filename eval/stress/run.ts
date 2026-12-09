@@ -31,11 +31,6 @@ export interface ChapterResult {
   repaired: number;
   /** Contradictions in the chapter as recorded: what the checker still finds. */
   findings: Finding[];
-  /**
-   * Contradictions one check flagged on the final text and a second, independent check did not: not counted as left,
-   * but reported, so the gate's reliance on two checks agreeing stays visible.
-   */
-  split: Finding[];
   /** The chapter was checked and recorded. */
   remembered: boolean;
   costUsd: number;
@@ -92,7 +87,7 @@ export async function runStress(
     };
     const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000, signal: AbortSignal.timeout(CALL_MS) });
     if (written.error) {
-      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], split: [], remembered: false, costUsd: written.costUsd, error: written.error });
+      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], remembered: false, costUsd: written.costUsd, error: written.error });
       onChapter?.(results.at(-1)!, storyId);
       break;
     }
@@ -113,19 +108,6 @@ export async function runStress(
       repaired += found.length;
     }
     const text = paragraphs.join("\n\n");
-    // The checker does not give the same answer every time (lead's decision, 9 December 2026): what the repairs could
-    // not clear counts as left only if a second, independent check on the same final text flags the same fact.
-    let split: Finding[] = [];
-    if (found?.length) {
-      const second =
-        (await findContradictions(db, storyId, state, text, `${unit}/confirm`, AbortSignal.timeout(CALL_MS))) ??
-        (await findContradictions(db, storyId, state, text, `${unit}/confirm-retry`, AbortSignal.timeout(CALL_MS)));
-      if (second) {
-        const agreed = new Set(second.map((f) => f.factId));
-        split = found.filter((f) => !agreed.has(f.factId));
-        found = found.filter((f) => agreed.has(f.factId));
-      } else found = null;
-    }
     texts.push(text);
     await db
       .insertInto("story_chapter")
@@ -139,7 +121,7 @@ export async function runStress(
       .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
       .where((eb) => eb.or([eb("unit", "like", `story/${storyId}/%/${n}`), eb("unit", "like", `story/${storyId}/%/${n}/%`)]))
       .executeTakeFirst();
-    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, split, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
+    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
     onChapter?.(results.at(-1)!, storyId);
   }
   return { storyId, results };

@@ -42,7 +42,7 @@ async function main() {
       chapters,
       onChapter: (r, id) =>
         console.log(
-          `${String(r.number).padStart(3)}  ${r.error ?? `${r.words} words, ${r.facts} facts${r.repaired ? `, ${r.repaired} repaired` : ""}${r.remembered ? "" : ", NOT REMEMBERED"}`}  ${r.split.length ? `split ${r.split.map((f) => f.factId).join(",")} ` : ""}${r.findings.length ? `CONTRADICTIONS ${r.findings.map((f) => `${f.factId}: "${f.quote}"`).join("; ")}` : ""}  $${r.costUsd.toFixed(4)}  [${id.slice(0, 8)}]`,
+          `${String(r.number).padStart(3)}  ${r.error ?? `${r.words} words, ${r.facts} facts${r.repaired ? `, ${r.repaired} repaired` : ""}${r.remembered ? "" : ", NOT REMEMBERED"}`}  ${r.findings.length ? `CONTRADICTIONS ${r.findings.map((f) => `${f.factId}: "${f.quote}"`).join("; ")}` : ""}  $${r.costUsd.toFixed(4)}  [${id.slice(0, 8)}]`,
         ),
     });
     const found = run.results.flatMap((r) => r.findings.map((f) => ({ chapter: r.number, ...f })));
@@ -74,7 +74,6 @@ async function main() {
       planted,
       oldPlants: { file: values["old-plants"], ...oldPlants },
       guardPlants: { file: values["guard-plants"], ...guardPlants },
-      split: run.results.flatMap((r) => r.split.map((f) => ({ chapter: r.number, ...f }))),
       costUsd: run.results.reduce((n, r) => n + r.costUsd, 0),
       minutes: Math.round((Date.now() - started) / 60_000),
     };

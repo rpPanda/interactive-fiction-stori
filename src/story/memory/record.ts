@@ -13,8 +13,10 @@ import { evidenceLine, recall, type RecalledFact } from "./recall";
 
 const SMALL = () => namedChoice("openai", "gpt-6-luna", "medium");
 export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
-/** Model calls one remember makes at most (check, record), and embedding requests (two per recall, two recalls). */
-export const MEMORY_CALLS = { structured: 2, embeds: 4 };
+/** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
+export const CHECKS = 2;
+/** Model calls one remember makes at most (the checks and the recording), and embedding requests (two per recall, two recalls). */
+export const MEMORY_CALLS = { structured: CHECKS + 1, embeds: 4 };
 /** How many established facts each step sees: the most relevant to the chapter. */
 const CONTEXT_FACTS = 30;
 const MAX_NEW_FACTS = 25;
@@ -295,7 +297,11 @@ export function acceptFinding(f: z.infer<typeof CheckOutput>["contradictions"][n
   return { kind: "contradiction", factId: f.factId, quote, explanation: f.explanation.trim().slice(0, 600) };
 }
 
-/** The contradictions between a text and the facts true now, checked by code. Null if the check could not run. */
+/**
+ * The contradictions between a text and the facts true now. The checker does not give the same answer every time, so
+ * it runs CHECKS times on the same recalled facts and a contradiction counts if any run flags it (lead's decision,
+ * 9 December 2026); each finding is checked by code. Null if any run failed, so the step is tried again whole.
+ */
 export async function findContradictions(
   db: Db,
   storyId: string,
@@ -306,14 +312,20 @@ export async function findContradictions(
 ): Promise<Finding[] | null> {
   const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
   if (!facts.length) return [];
-  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, checkPrompt, {
-    hero: state.settings!.protagonist.name,
-    names: people(state),
-    facts,
-    chapter,
-  });
-  if (!result.ok) return null;
-  return result.output.contradictions.flatMap((f) => acceptFinding(f, state, chapter) ?? []);
+  const input = { hero: state.settings!.protagonist.name, names: people(state), facts, chapter };
+  const results = await Promise.all(
+    Array.from({ length: CHECKS }, () => callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, checkPrompt, input)),
+  );
+  if (results.some((r) => !r.ok)) return null;
+  const findings = new Map<string, Finding>();
+  for (const r of results) {
+    if (!r.ok) continue;
+    for (const f of r.output.contradictions) {
+      const accepted = acceptFinding(f, state, chapter);
+      if (accepted && !findings.has(accepted.factId)) findings.set(accepted.factId, accepted);
+    }
+  }
+  return [...findings.values()];
 }
 
 const DUPLICATE = /already (recorded|checked)/;

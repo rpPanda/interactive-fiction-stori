@@ -297,6 +297,7 @@ select.blank {
   margin-top: 0.25rem;
   color: var(--ink-2);
   line-height: 1.45;
+  white-space: pre-wrap;
 }
 
 .actions {

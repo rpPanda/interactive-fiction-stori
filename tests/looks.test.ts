@@ -2,9 +2,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { PLATE_SIZE, plateInstruction } from "@/lib/plate-prompt";
 import { PUBLISHED } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
-import type { Candidate } from "@/src/looks/prompt";
+import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
+import { platePrompt } from "@/src/plates/draw";
 
 const good: Candidate = {
   name: "Proof",
@@ -59,5 +61,21 @@ describe("drafted looks", () => {
     expect((await readLookDrafts("austen"))?.candidates).toEqual([]);
     expect(await readLookDrafts("holmes")).toBeNull();
     vi.restoreAllMocks();
+  });
+});
+
+describe("the picture a look asks for", () => {
+  it("is built once, for the editor's preview and the real draw, in the landscape that the size and the looks ask for", () => {
+    const era = { period: "London in 1889", setting: "Victorian London" };
+    const place = { id: "p", name: "Baker Street", description: "A long street of tall brick houses.", mentions: 1, names: ["Baker Street"] };
+    const preview = plateInstruction(PUBLISHED.holmes, { name: place.name, details: [place.description] }, "teens", era);
+    expect(platePrompt(PUBLISHED.holmes, place, undefined, "teens", era)).toBe(preview);
+
+    const [width, height] = PLATE_SIZE.split("x").map(Number);
+    expect(width / height).toBe(1.5);
+    expect(preview).toContain("Wide landscape composition, three across to two high");
+    for (const look of Object.values(PUBLISHED)) expect(look.plate.direction).toMatch(/Wide landscape format\.$/);
+    expect(draftPrompt.system).toContain('"Wide landscape format."');
+    expect(repairPrompt.system).toContain('"Wide landscape format."');
   });
 });

@@ -152,8 +152,3 @@ export function lookFontFiles(look: Look) {
   const body = fontByFamily(look.body.family)?.faces.filter((f) => f.weight === 400);
   return [head?.file, ...(body ?? []).map((f) => f.file)].filter((f): f is string => Boolean(f));
 }
-
-/** A plate's prompt: the look's art direction, then the place. */
-export function platePrompt(look: Look, subject: string) {
-  return `${look.plate.direction} Subject: ${subject} Full-bleed picture with no text, no lettering, no caption, no border, no frame, no signature.`;
-}

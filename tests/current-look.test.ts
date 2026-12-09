@@ -3,11 +3,12 @@ import { createServer, type Socket } from "node:net";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import SOURCES from "@/lib/look-drafts/sources.json";
-import type { Look } from "@/lib/look";
+import { checkLook, type Look } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
-import { currentLook, READ_LIMITS } from "@/src/looks/current";
+import { currentLook, currentLookForWorld, NEUTRAL_LOOK, plateContext, READ_LIMITS } from "@/src/looks/current";
 import { appendAndProject } from "@/src/world/projection";
+import { setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
 
 const chosen = { ...PUBLISHED.austen, name: "Logged proof", colors: { ...PUBLISHED.austen.colors, ground: "#f4efe4", leaf: "#ebe3d2" } };
@@ -67,6 +68,39 @@ describe("the look a world wears", () => {
       });
     } finally {
       await limited.destroy();
+    }
+  });
+
+  it("never shows a title's world another book's look when the database cannot answer", async () => {
+    const unreadable = { ...chosen, colors: { ...chosen.colors, ink: chosen.colors.ground } };
+    await db.updateTable("world_derived").set({ look: JSON.stringify({ look: unreadable, source: "builder" }) as never }).where("world_id", "=", worldId).execute();
+    const down = createDb("postgres://eoo:eoo@127.0.0.1:1/eoo");
+    try {
+      // A world this process has never seen wears the neutral look, which is nobody's published look and passes the floor.
+      expect(checkLook(NEUTRAL_LOOK).problems).toEqual([]);
+      expect(Object.values(PUBLISHED)).not.toContainEqual(NEUTRAL_LOOK);
+      expect(await currentLookForWorld(randomUUID(), down)).toEqual(NEUTRAL_LOOK);
+      // A world that answered once wears its own look after that: here the published look of the book it was built from.
+      expect(await currentLookForWorld(worldId, db)).toEqual(PUBLISHED.austen);
+      expect(await currentLookForWorld(worldId, down)).toEqual(PUBLISHED.austen);
+      // A world with neither a logged nor a published look is neutral even when the database answers.
+      const stranger = randomUUID();
+      await db.insertInto("world").values({ id: stranger, name: "Stranger" }).execute();
+      expect(await currentLookForWorld(stranger, db)).toEqual(NEUTRAL_LOOK);
+    } finally {
+      await down.destroy();
+    }
+  });
+
+  it("gives the editor's prompts the rating and era of the built world, else teens and none", async () => {
+    await setRating(db, worldId, "adults", "test");
+    expect(await plateContext("austen", db)).toEqual({ rating: "adults", era: { period: "A winter.", setting: null } });
+    expect(await plateContext("holmes", db)).toEqual({ rating: "teens", era: { period: null, setting: null } });
+    const down = createDb("postgres://eoo:eoo@127.0.0.1:1/eoo");
+    try {
+      expect(await plateContext("austen", down)).toEqual({ rating: "teens", era: { period: null, setting: null } });
+    } finally {
+      await down.destroy();
     }
   });
 

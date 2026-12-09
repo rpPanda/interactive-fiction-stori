@@ -10,9 +10,10 @@ async function main() {
   if (!values.world) throw new Error("--world <id> is required");
   const db = createDb();
   try {
-    const changed = await promoteAcceptedClaims(db, values.world);
+    const { changed, skipped } = await promoteAcceptedClaims(db, values.world);
     for (const line of changed) console.log(line);
-    console.log(`${changed.length} accepted claims now count`);
+    for (const line of skipped) console.log(`skipped: ${line}`);
+    console.log(`${changed.length} accepted claims now count; ${skipped.length} skipped`);
   } finally {
     await db.destroy();
   }

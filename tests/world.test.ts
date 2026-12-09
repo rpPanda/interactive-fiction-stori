@@ -9,12 +9,12 @@ import { attributeMentions } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
-import type { StateChange } from "@/src/world/operations";
+import type { FactSnapshot, StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, oneValueOverlaps, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, promoteAcceptedClaims, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
+import { acceptedAs, acceptFlagged, promoteAcceptedClaims, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { storyOrder, type EventRow } from "@/src/viewer/facts";
 import { PUBLISHED } from "@/lib/published-looks";
@@ -350,6 +350,20 @@ describe("fact merge", () => {
     mergeFacts([told, doubted, toldAgain], state, position);
     expect(toldAgain.proposal.mergedInto).toBe(op(told).factId);
     expect(doubted).toMatchObject({ status: "flagged", reason: "judged partly: unclear", proposal: { op: { kind: "fact.revise", factId: op(told).factId, until: "w/2" } } });
+  });
+
+  it("accepts a claim in Review as the merge would: confirmed from the later source with both passages, bounded by a later narration", () => {
+    const order = new Map(Array.from({ length: 9 }, (_, i) => [`w/${i}`, i]));
+    const held = (factId: string, f: Partial<FactSnapshot>) =>
+      ({ id: randomUUID(), seq: 0, layer: "extracted" as const, actor: "t", proposalId: null, body: { kind: "fact.state" as const, factId, subjectId: ann, link: "married_to", objectId: ben, at: "w/1", until: null, says: null, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["w/1/p1"], quote: "", ...f } });
+    const withHeld = (...ops: ReturnType<typeof held>[]) => ops.reduce((st, o) => apply(st, { ...o, seq: st.seq + 1 }), state);
+    const claim = { kind: "fact.state" as const, factId: randomUUID(), subjectId: ann, link: "married_to", objectId: ben, at: "w/1", until: null, says: cal, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["w/1/p1"], quote: "first" };
+    // Cal's claim in part 1, Ann's in part 3 (not her own account: Cal speaks of Ann and Ben).
+    const corroborated = withHeld(held(randomUUID(), { at: "w/3", passages: ["w/3/p2"], says: ben, quote: "later" }));
+    expect(acceptedAs(corroborated, { ...claim, says: cal }, order)).toMatchObject({ says: null, at: "w/3", quote: "later", passages: ["w/3/p2", "w/1/p1"] });
+    // Ann's own account from part 1, the same marriage narrated from part 5: two stretches, the first ending at 5.
+    const narratedLater = withHeld(held(randomUUID(), { at: "w/5", passages: ["w/5/p1"] }));
+    expect(acceptedAs(narratedLater, { ...claim, says: ann }, order)).toMatchObject({ says: null, toldBy: ann, until: "w/5" });
   });
 
   it("ends a party's own account where the narration later ends it", () => {
@@ -873,9 +887,9 @@ describe("operation log", () => {
     // Accepted as a claim, as Review did before: promoted as its own builder edit.
     const earlier = await propose(claim(before, "employed_by"), "accepted");
     await applyEdits(db, worldId, [claim(before, "employed_by")], "builder:review", earlier);
-    expect(await promoteAcceptedClaims(db, worldId)).toHaveLength(1);
+    expect((await promoteAcceptedClaims(db, worldId)).changed).toHaveLength(1);
     expect(replay(await loadOperations(db, worldId)).facts[before]).toMatchObject({ says: null, toldBy: pell });
-    expect(await promoteAcceptedClaims(db, worldId)).toEqual([]);
+    expect(await promoteAcceptedClaims(db, worldId)).toEqual({ changed: [], skipped: [] });
   });
 
   it("undoes the removal of an event something depends on, through the checked write path", async () => {

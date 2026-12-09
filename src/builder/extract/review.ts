@@ -7,7 +7,7 @@ import type { FactProposal } from "@/src/builder/facts/run";
 import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder/relationships/run";
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
-import { DESCRIPTION_MAX, FactSnapshot, type OperationBody, type SingleOperationBody } from "@/src/world/operations";
+import { DESCRIPTION_MAX, FactSnapshot, PASSAGES_MAX, type OperationBody, type SingleOperationBody } from "@/src/world/operations";
 import { linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "@/src/viewer/map";
 
@@ -111,26 +111,41 @@ export function acceptedAs(state: WorldState, op: FactState, order: Map<string, 
   const mine = key(op);
   const at = (a: string) => order.get(a) ?? Number.MAX_SAFE_INTEGER;
   const sides = (f: FactSnapshot) => (type?.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveForFacts(state, x));
+  const others = Object.entries(state.facts)
+    .filter(([id, f]) => id !== self && f.status === "accepted")
+    .map(([, f]) => f);
+  const own = op.link !== "located_at" && (speaker === subject || speaker === object);
+  // Another speaker's open claim of the same fact; confirmed, it holds from the later of the two, as the merge confirms.
+  const corroboration = own ? undefined : others.filter((f) => f.says && f.until === null && key(f) === mine && (resolveEntity(state, f.says) ?? f.says) !== speaker).sort((x, y) => at(x.at) - at(y.at))[0];
+  if (!own && !corroboration) return op;
+  const lead = corroboration && at(corroboration.at) > at(op.at) ? corroboration : op;
+  const second = lead === op ? corroboration : op;
+  const start = at(lead.at);
+  // Narration that contradicts it where it starts, or already states it there, keeps it a claim.
   const contradicted =
     type?.holds === "one" &&
-    Object.values(state.facts).some(
-      (f) =>
-        !f.says &&
-        f.status === "accepted" &&
-        f.link === op.link &&
-        key(f) !== mine &&
-        sides(f).some((x) => sides(op).includes(x)) &&
-        (at(f.at) === at(op.at) || (at(f.at) < at(op.at) && (f.until === null || at(f.until) > at(op.at)))),
-    );
-  // Narration that already states it holds there: the claim is evidence of a fact already counted.
-  const counted = Object.entries(state.facts).some(([id, f]) => id !== self && !f.says && f.status === "accepted" && key(f) === mine && at(f.at) <= at(op.at) && (f.until === null || at(f.until) > at(op.at)));
+    others.some((f) => !f.says && f.link === op.link && key(f) !== mine && sides(f).some((x) => sides(op).includes(x)) && (at(f.at) === start || (at(f.at) < start && (f.until === null || at(f.until) > start))));
+  const counted = others.some((f) => !f.says && key(f) === mine && at(f.at) <= start && (f.until === null || at(f.until) > start));
   if (contradicted || counted) return op;
   const name = state.entities[speaker]?.name ?? "a character";
-  if (op.link !== "located_at" && (speaker === subject || speaker === object)) {
-    return { ...op, says: null, toldBy: op.says, note: `Told by ${name}: their own account, accepted in Review.`.slice(0, DESCRIPTION_MAX) };
+  const told: FactState = own
+    ? { ...op, says: null, toldBy: op.says, note: `Told by ${name}: their own account, accepted in Review.`.slice(0, DESCRIPTION_MAX) }
+    : {
+        ...op,
+        says: null,
+        at: lead.at,
+        quote: lead.quote,
+        passages: [...new Set([...lead.passages.slice(0, 1), ...(second?.passages ?? []), ...lead.passages.slice(1)])].slice(0, PASSAGES_MAX),
+        note: "Confirmed by a second speaker, accepted in Review.",
+      };
+  // The same fact narrated later: on a one-value link it starts a stretch of its own, which ends this one; on another
+  // link it is the same fact counted from there, so this stays a claim.
+  const later = others.filter((f) => !f.says && key(f) === mine && at(f.at) > start).sort((x, y) => at(x.at) - at(y.at))[0];
+  if (later) {
+    if (type?.holds !== "one") return op;
+    if (told.until === null || at(later.at) < at(told.until)) told.until = later.at;
   }
-  const confirmed = Object.entries(state.facts).some(([id, f]) => id !== self && f.says && f.status === "accepted" && f.until === null && key(f) === mine && (resolveEntity(state, f.says) ?? f.says) !== speaker);
-  return confirmed ? { ...op, says: null, note: "Confirmed by a second speaker, accepted in Review." } : op;
+  return told;
 }
 
 /** Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision. */
@@ -187,7 +202,7 @@ const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
  * speaker makes: each, while still as accepted, revised to what accepting it makes now, as its own undoable builder
  * edit. Returns the claims changed, in words.
  */
-export async function promoteAcceptedClaims(db: Db, worldId: string): Promise<string[]> {
+export async function promoteAcceptedClaims(db: Db, worldId: string): Promise<{ changed: string[]; skipped: string[] }> {
   const rows = await db
     .selectFrom("proposal")
     .select(["id", "payload"])
@@ -195,12 +210,21 @@ export async function promoteAcceptedClaims(db: Db, worldId: string): Promise<st
     .where("stage", "=", FACTS)
     .where("status", "=", "accepted")
     .where("reason", "like", "Accepted by the builder%")
-    .orderBy("id")
     .execute();
-  const changed: string[] = [];
-  for (const r of rows) {
+  const claims = rows.flatMap((r) => {
     const op = operationOf(FACTS, r.payload);
-    if (op?.kind !== "fact.state" || !op.says) continue;
+    return op?.kind === "fact.state" && op.says ? [{ id: r.id, op, claim: (r.payload as unknown as FactProposal).claim }] : [];
+  });
+  // In book order, part then paragraph, as the merge decides them: each one decided changes what the next can meet.
+  const { columns } = await loadColumns(db, worldId);
+  const order = new Map(columns.map((c, i) => [c.address, i]));
+  const firsts = [...new Set(claims.flatMap((c) => c.op.passages.slice(0, 1)))];
+  const position = new Map(firsts.length ? (await db.selectFrom("block").select(["address", "position"]).where("address", "in", firsts).execute()).map((b) => [b.address!, b.position]) : []);
+  const place = (c: (typeof claims)[number]) => [order.get(c.op.at) ?? Number.MAX_SAFE_INTEGER, position.get(c.op.passages[0] ?? "") ?? Number.MAX_SAFE_INTEGER];
+  claims.sort((x, y) => place(x)[0] - place(y)[0] || place(x)[1] - place(y)[1] || (x.id < y.id ? -1 : 1));
+  const changed: string[] = [];
+  const skipped: string[] = [];
+  for (const { id, op, claim } of claims) {
     await db.transaction().execute(async (trx) => {
       await lockWorld(trx, worldId);
       const state = replay(await loadOperations(trx, worldId));
@@ -208,20 +232,28 @@ export async function promoteAcceptedClaims(db: Db, worldId: string): Promise<st
       // Only a claim still standing as it was accepted; one a person changed since is theirs.
       const accepted = FactSnapshot.parse(Object.fromEntries(Object.entries(op).filter(([k]) => k !== "kind" && k !== "factId")));
       if (!now || snapshotToken(now) !== snapshotToken(accepted)) return;
-      const { columns } = await loadColumns(trx, worldId);
-      const order = new Map(columns.map((c, i) => [c.address, i]));
+      if (named(op).some((e) => !resolveEntity(state, e))) {
+        skipped.push(`${claim} (something it names is retired)`);
+        return;
+      }
       const told = acceptedAs(state, op, order, op.factId);
-      if (!told.says === !op.says) return;
-      const others = { ...state, facts: Object.fromEntries(Object.entries(state.facts).filter(([id]) => id !== op.factId)) };
+      if (told.says) return;
+      const others = { ...state, facts: Object.fromEntries(Object.entries(state.facts).filter(([f]) => f !== op.factId)) };
       const settled = settleRivals(others, { ...told }, order);
       const revise = { ...told, kind: "fact.revise" as const, until: settled.until };
-      const body: OperationBody = settled.ends.length ? { kind: "batch", label: `Counted as told: ${(r.payload as unknown as FactProposal).claim}`.slice(0, 200), bodies: [...settled.ends, revise] } : revise;
-      const result = await applyEditsInTransaction(trx, worldId, [body], "builder:review", r.id);
-      if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
-      changed.push(`${(r.payload as unknown as FactProposal).claim} -> ${told.note}`);
+      const body: OperationBody = settled.ends.length ? { kind: "batch", label: `Counted as told: ${claim}`.slice(0, 200), bodies: [...settled.ends, revise] } : revise;
+      try {
+        const result = await applyEditsInTransaction(trx, worldId, [body], "builder:review", id);
+        if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
+      } catch (e) {
+        if (!(e instanceof OperationRejected)) throw e;
+        skipped.push(`${claim} (${e.message})`);
+        return;
+      }
+      changed.push(`${claim} -> ${told.note}`);
     });
   }
-  return changed;
+  return { changed, skipped };
 }
 
 /**

@@ -55,6 +55,7 @@ export interface BuildJob {
   finished_at: Timestamp | null;
   id: string;
   key_owner: string | null;
+  reader_id: string | null;
   lease_until: Timestamp | null;
   progress: Generated<Json>;
   report: Generated<Json>;
@@ -117,6 +118,7 @@ export interface ModelCall {
   id: string;
   input_tokens: number | null;
   key_owner: string | null;
+  reader_id: string | null;
   latency_ms: number;
   model: string;
   output_tokens: number | null;
@@ -211,6 +213,7 @@ export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
   key_owner: string | null;
+  reader_id: string | null;
   world_id: string;
 }
 
@@ -260,6 +263,7 @@ export interface StoryPlanPool {
   created_at: Generated<Timestamp>;
   id: string;
   key_owner: string | null;
+  reader_id: string | null;
   plan: Json;
   story_id: string | null;
   taken_at: Timestamp | null;

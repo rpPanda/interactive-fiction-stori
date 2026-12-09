@@ -6,7 +6,7 @@ import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, reserveFor } from "./budget";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
 import { redactSecrets } from "./redact";
-import { currentKeyScope } from "./scope";
+import { currentKeyScope, currentReaderId } from "./scope";
 
 type ProviderOptions = Parameters<typeof generateText>[0]["providerOptions"];
 
@@ -100,6 +100,7 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
       fallback_used: r.fallbackUsed,
       error: r.error === null ? null : redactSecrets(r.error, currentKeyScope()?.apiKey),
       key_owner: r.choice.keyOwner ?? null,
+      reader_id: currentReaderId(),
       site: process.env.SPEND_SITE || null,
     })
     .execute();

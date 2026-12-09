@@ -15,5 +15,15 @@ const storage = new AsyncLocalStorage<KeyScope>();
 
 export const currentKeyScope = () => storage.getStore();
 
+const readers = new AsyncLocalStorage<string | null>();
+
+/**
+ * The reader whose action caused the model calls made inside `work`, whoever's key pays; recorded as model_call.reader_id.
+ * Null means no reader (a shelf refill), unless a reader's key is in scope, which names its owner.
+ */
+export const withReader = <T>(readerId: string | null, work: () => Promise<T>): Promise<T> => readers.run(readerId, work);
+
+export const currentReaderId = (): string | null => readers.getStore() ?? storage.getStore()?.owner ?? null;
+
 /** Runs `work` with the reader's key in force for every model call it makes, however deep. */
 export const withKeyScope = <T>(scope: KeyScope, work: () => Promise<T>): Promise<T> => storage.run(scope, work);

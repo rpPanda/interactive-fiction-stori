@@ -1,0 +1,166 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "@/src/db";
+import { readerMonthSpend, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { createTestDb } from "./test-db";
+
+let db: Db;
+let drop: () => Promise<void>;
+
+beforeAll(async () => {
+  ({ db, drop } = await createTestDb());
+});
+afterAll(async () => {
+  await drop();
+});
+beforeEach(async () => {
+  vi.stubEnv("SPEND_SITE", undefined);
+  await db.deleteFrom("model_call").execute();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+interface Row {
+  at: string | Date;
+  usd: number | null;
+  stage?: string;
+  site?: string | null;
+  owner?: string | null;
+}
+
+async function call({ at, usd, stage = "story-chapter", site = null, owner = null }: Row) {
+  await db
+    .insertInto("model_call")
+    .values({
+      id: randomUUID(),
+      stage,
+      prompt_id: "p",
+      prompt_version: 1,
+      provider: "openai",
+      model: "m",
+      settings: "{}",
+      request_sha256: "x",
+      request: "{}",
+      latency_ms: 1,
+      attempt: 1,
+      fallback_used: false,
+      cost_usd: usd === null ? null : usd.toFixed(6),
+      created_at: new Date(at),
+      site,
+      key_owner: owner,
+    })
+    .execute();
+}
+
+describe("the month", () => {
+  const edge = async () => {
+    await call({ at: "2026-11-30T23:59:59Z", usd: 1 });
+    await call({ at: "2026-12-01T00:00:00Z", usd: 2 });
+  };
+
+  it("starts at midnight UTC on the 1st, for the site", async () => {
+    await edge();
+    expect(await siteSpend(db, "month", new Date("2026-12-15T10:00:00Z"))).toBe(2);
+    expect(await siteSpend(db, "month", new Date("2026-11-30T12:00:00Z"))).toBe(1);
+  });
+
+  it("starts at midnight UTC on the 1st, for a reader's key", async () => {
+    await call({ at: "2026-11-30T23:59:59Z", usd: 1, owner: "r1" });
+    await call({ at: "2026-12-01T00:00:00Z", usd: 2, owner: "r1" });
+    expect(await readerMonthSpend(db, "r1", new Date("2026-12-15T10:00:00Z"))).toBe(2);
+    expect(await readerMonthSpend(db, "r1", new Date("2026-11-30T12:00:00Z"))).toBe(1);
+  });
+
+  it("counts every stage, and a story call with no cost as the most it could have cost, other stages as nothing", async () => {
+    await call({ at: "2026-12-02T00:00:00Z", usd: 1, stage: "builder-read" });
+    await call({ at: "2026-12-02T00:00:00Z", usd: null, stage: "story-chapter" });
+    await call({ at: "2026-12-02T00:00:00Z", usd: null, stage: "builder-read" });
+    expect(await siteSpend(db, "month", new Date("2026-12-15T00:00:00Z"))).toBeCloseTo(1.2, 6);
+  });
+
+  it("counts only this site's calls when SPEND_SITE is set, never copied local rows", async () => {
+    const now = new Date("2026-12-15T00:00:00Z");
+    await call({ at: "2026-12-02T00:00:00Z", usd: 1, site: "cloudflare" });
+    await call({ at: "2026-12-02T00:00:00Z", usd: 10, site: null });
+    await call({ at: "2026-12-02T00:00:00Z", usd: 100, site: "elsewhere" });
+    expect(await siteSpend(db, "month", now)).toBe(111);
+    vi.stubEnv("SPEND_SITE", "cloudflare");
+    expect(await siteSpend(db, "month", now)).toBe(1);
+  });
+
+  it("leaves a reader's own key out of the site's spend, and counts it for the reader (a refused call counts nothing)", async () => {
+    const now = new Date("2026-12-15T00:00:00Z");
+    await call({ at: "2026-12-02T00:00:00Z", usd: 1 });
+    await call({ at: "2026-12-02T00:00:00Z", usd: 4, owner: "r1" });
+    await call({ at: "2026-12-03T00:00:00Z", usd: null, owner: "r1" });
+    await call({ at: "2026-12-03T00:00:00Z", usd: 8, owner: "r2" });
+    expect(await siteSpend(db, "month", now)).toBe(1);
+    expect(await readerMonthSpend(db, "r1", now)).toBe(4);
+  });
+});
+
+describe("the day", () => {
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
+
+  it("is the last 24 hours of story stages on the site's keys, a call with no cost at the most it could cost", async () => {
+    await call({ at: hoursAgo(1), usd: 1 });
+    await call({ at: hoursAgo(2), usd: null });
+    await call({ at: hoursAgo(25), usd: 50 });
+    await call({ at: hoursAgo(1), usd: 70, stage: "builder-read" });
+    await call({ at: hoursAgo(1), usd: 90, owner: "r1" });
+    // Whatever site made it: the daily window has never looked at it.
+    await call({ at: hoursAgo(1), usd: 3, site: "elsewhere" });
+    vi.stubEnv("SPEND_SITE", "cloudflare");
+    expect(await siteSpend(db, "day")).toBeCloseTo(4.2, 6);
+  });
+});
+
+describe("a reader's share of the site's keys", () => {
+  const now = new Date("2026-12-15T12:00:00Z");
+
+  it("is their site-paid spend in the 24 hours before now: older calls roll out, other readers and their own key do not count", async () => {
+    await call({ at: "2026-12-15T11:00:00Z", usd: 0.2, owner: null });
+    await call({ at: "2026-12-15T11:00:00Z", usd: null });
+    await call({ at: "2026-12-14T12:00:01Z", usd: 0.1 });
+    await call({ at: "2026-12-14T12:00:00Z", usd: 50 });
+    await call({ at: "2026-12-15T11:00:00Z", usd: 70, owner: "r1" });
+    await db.updateTable("model_call").set({ reader_id: "r1" }).execute();
+    await call({ at: "2026-12-15T11:00:00Z", usd: 90 });
+    expect(await readerSiteSpend24h(db, "r1", now)).toBeCloseTo(0.5, 6);
+    expect(await readerSiteSpend24h(db, "r1", new Date("2026-12-15T12:00:01Z"))).toBeCloseTo(0.4, 6);
+    expect(await readerSiteSpend24h(db, "r1", new Date("2026-12-16T10:30:00Z"))).toBeCloseTo(0.4, 6);
+    expect(await readerSiteSpend24h(db, "r1", new Date("2026-12-16T11:30:00Z"))).toBe(0);
+    expect(await readerSiteSpend24h(db, "r1", new Date("2026-12-17T00:00:00Z"))).toBe(0);
+    expect(await readerSiteSpend24h(db, "nobody", now)).toBe(0);
+  });
+
+  it("is $0.50 a day unless SITE_USER_DAILY_USD says otherwise, read at each call", () => {
+    expect(siteUserDailyUsd()).toBe(0.5);
+    vi.stubEnv("SITE_USER_DAILY_USD", "2");
+    expect(siteUserDailyUsd()).toBe(2);
+  });
+});
+
+describe("the limits", () => {
+  async function limits(env: Record<string, string | undefined>) {
+    vi.resetModules();
+    for (const name of ["STORY_DAILY_USD", "STORY_MONTHLY_USD"]) vi.stubEnv(name, env[name]);
+    return (await import("@/src/story/service")).LIMITS;
+  }
+
+  it("is a daily $5 and no monthly limit when nothing is set", async () => {
+    expect(await limits({})).toMatchObject({ dailyUsd: 5, monthlyUsd: null });
+  });
+
+  it("has no daily limit when only the monthly one is set", async () => {
+    expect(await limits({ STORY_MONTHLY_USD: "10" })).toMatchObject({ dailyUsd: null, monthlyUsd: 10 });
+  });
+
+  it("has both when both are set, and the daily one alone as before", async () => {
+    expect(await limits({ STORY_MONTHLY_USD: "10", STORY_DAILY_USD: "2" })).toMatchObject({ dailyUsd: 2, monthlyUsd: 10 });
+    expect(await limits({ STORY_DAILY_USD: "7" })).toMatchObject({ dailyUsd: 7, monthlyUsd: null });
+  });
+
+  it("treats a limit that is not a number as nothing to spend", async () => {
+    expect(await limits({ STORY_MONTHLY_USD: "ten" })).toMatchObject({ monthlyUsd: 0 });
+  });
+});

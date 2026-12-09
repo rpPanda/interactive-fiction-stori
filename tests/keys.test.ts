@@ -198,13 +198,39 @@ describe("moveReaderKeys", () => {
     expect(await readerKeySettings(db, "user_1")).toBeNull();
   });
 
-  it("also rewrites key_owner where that column exists", async () => {
-    await sql`alter table model_call add column key_owner text`.execute(db);
-    const id = randomUUID();
-    await sql`insert into model_call (id, attempt, fallback_used, latency_ms, model, prompt_id, prompt_version, provider, request, request_sha256, settings, stage, key_owner)
-      values (${id}, 1, false, 1, 'm', 'p', 1, 'openai', '{}', 'x', '{}', 's', 'anon_1')`.execute(db);
+  it("deletes an anonymous key that cannot be opened, and moves nothing for it", async () => {
+    await saveReaderKey(db, "anon_1", { provider: "anthropic", apiKey: PLAIN, ...settings });
+    await sql`update reader_key set key_ciphertext = set_byte(key_ciphertext, 0, get_byte(key_ciphertext, 0) # 1)`.execute(db);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     await db.transaction().execute((trx) => moveReaderKeys(trx, "anon_1", "user_1"));
-    const owner = await sql<{ key_owner: string }>`select key_owner from model_call where id = ${id}`.execute(db);
-    expect(owner.rows[0].key_owner).toBe("user_1");
+    expect((await sql`select reader_id from reader_key`.execute(db)).rows).toEqual([]);
+  });
+
+  it("is a no-op the second time with the same ids", async () => {
+    await saveReaderKey(db, "anon_1", { provider: "anthropic", apiKey: PLAIN, ...settings });
+    await db.transaction().execute((trx) => moveReaderKeys(trx, "anon_1", "user_1"));
+    const once = (await sql`select * from reader_key`.execute(db)).rows;
+    await db.transaction().execute((trx) => moveReaderKeys(trx, "anon_1", "user_1"));
+    expect((await sql`select * from reader_key`.execute(db)).rows).toEqual(once);
+    expect(await openReaderKey(db, "user_1")).toMatchObject({ apiKey: PLAIN });
+  });
+
+  it("moves key_owner and reader_id on stories, asked titles, builds and model calls", async () => {
+    const worldId = randomUUID();
+    const workId = randomUUID();
+    const storyId = randomUUID();
+    const modelCallId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Owned" }).execute();
+    await db.insertInto("work").values({ id: workId, slug: `owned-${workId}`, title: "A book", file_sha256: "0".repeat(64), rights_basis: "public_domain_us", report: {} }).execute();
+    await db.insertInto("story").values({ id: storyId, world_id: worldId, key_owner: "anon_1", reader_id: "anon_1" }).execute();
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: "{}", key_owner: "anon_1", reader_id: "anon_1" }).execute();
+    await db.insertInto("build_job").values({ id: randomUUID(), work_id: workId, status: "queued", rights_answer: "public_domain_us", key_owner: "anon_1", reader_id: "anon_1" }).execute();
+    await sql`insert into model_call (id, attempt, fallback_used, latency_ms, model, prompt_id, prompt_version, provider, request, request_sha256, settings, stage, key_owner, reader_id)
+      values (${modelCallId}, 1, false, 1, 'm', 'p', 1, 'openai', '{}', 'x', '{}', 's', 'anon_1', 'anon_1')`.execute(db);
+    await db.transaction().execute((trx) => moveReaderKeys(trx, "anon_1", "user_1"));
+    for (const table of ["story", "story_plan_pool", "build_job", "model_call"] as const) {
+      const rows = await db.selectFrom(table).select(["key_owner", "reader_id"]).where("key_owner", "is not", null).execute();
+      expect(rows, table).toEqual([{ key_owner: "user_1", reader_id: "user_1" }]);
+    }
   });
 });

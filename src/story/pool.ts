@@ -13,6 +13,7 @@ import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
+import { pinFor } from "@/src/world/snapshot";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -57,12 +58,18 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
   return Number(row.n);
 }
 
-/** Plans a story with the placeholder protagonist and checks it against the world's recent plans. */
-async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length): Promise<Awaited<ReturnType<typeof planStory>>> {
-  const world = await loadWorldMaterial(db, worldId);
+/**
+ * Plans a story with the placeholder protagonist and checks it against the world's recent plans. The plan is made from
+ * the world at its pin, which is returned with it and kept with the plan, so the story that is begun from it writes and
+ * is graded against the same world.
+ */
+async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
+  const pin = await pinFor(db, worldId);
+  const world = await loadWorldMaterial(db, worldId, pin);
   const recent = await recentPlans(db, worldId);
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
-  return planStory(db, { world, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
+  const result = await planStory(db, { world, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
+  return { ...result, pin };
 }
 
 /**
@@ -83,7 +90,7 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
   const result = await makePlan(db, worldId);
   if (!result.ok) return false;
   return keepPlan(db, worldId, result.plan, async (trx) => {
-    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan) }).execute();
+    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan), world_seq: result.pin }).execute();
   });
 }
 
@@ -95,7 +102,7 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   const result = await makePlan(db, worldId, canon, length);
   if (!result.ok) return { ok: false, problems: result.problems };
   const kept = await keepPlan(db, worldId, result.plan, async (trx) => {
-    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan) }).where("id", "=", rowId).execute();
+    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan), world_seq: result.pin }).where("id", "=", rowId).execute();
   });
   return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
 }
@@ -160,7 +167,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };
@@ -183,7 +190,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
-    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", row.world_seq);
     // The reader who began it, and whose own key pays for it if they have one.
     if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the

@@ -371,6 +371,7 @@ export interface StoryPlanPool {
   story_id: string | null;
   taken_at: Timestamp | null;
   world_id: string;
+  world_seq: Int8 | null;
 }
 
 export interface Work {

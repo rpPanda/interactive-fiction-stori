@@ -42,10 +42,13 @@ export async function createStory(db: Db, worldId: string, start: Extract<StoryO
   return db.transaction().execute((trx) => createStoryIn(trx, worldId, start, actor));
 }
 
-/** The same, inside a transaction the caller owns, so other writes can commit or fail with it. */
-export async function createStoryIn(trx: Db, worldId: string, start: Extract<StoryOperationBody, { kind: "story.start" }>, actor: string) {
+/**
+ * The same, inside a transaction the caller owns, so other writes can commit or fail with it. The story pins the seq its
+ * plan was made against when it has one (`worldSeq`), else the world's pin now.
+ */
+export async function createStoryIn(trx: Db, worldId: string, start: Extract<StoryOperationBody, { kind: "story.start" }>, actor: string, worldSeq?: number | string | null) {
   const id = randomUUID();
-  await trx.insertInto("story").values({ id, world_id: worldId, world_seq: await pinFor(trx, worldId) }).execute();
+  await trx.insertInto("story").values({ id, world_id: worldId, world_seq: worldSeq ?? (await pinFor(trx, worldId)) }).execute();
   await appendInTransaction(trx, id, [start], actor);
   return id;
 }

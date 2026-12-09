@@ -129,8 +129,8 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const brief = Brief.parse(row.brief);
   const paragraphs = row.paragraphs as string[];
   const state = await loadStory(db, storyId);
-  const story = await db.selectFrom("story").select("world_id").where("id", "=", storyId).executeTakeFirstOrThrow();
-  const cadence = await loadCadence(db, story.world_id);
+  const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirstOrThrow();
+  const cadence = await loadCadence(db, story.world_id, story.world_seq);
   const code = codeGrade(brief, paragraphs, plan, number === state.chapter && branch === (state.chosen.at(-1)?.action ?? "") && state.ending !== null, cadence);
   const focus = tellerOf(plan.telling) ?? actorOf(plan.telling, state.settings!.protagonist.name, number);
   const unit = `story/${storyId}/grade/${number}`;

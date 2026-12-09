@@ -15,6 +15,8 @@ export interface WorldSnapshot {
 /** Snapshots kept per isolate; the least recently used goes first. A large world's is a few MB. */
 const CACHE_MAX = 6;
 const cache = new Map<string, WorldSnapshot>();
+/** Reads and builds under way, so callers that miss together wait for one. */
+const loading = new Map<string, Promise<WorldSnapshot>>();
 
 /** The seq a new story pins: the world's latest published version, or its current seq if it never was published. */
 export async function pinFor(db: Db, worldId: string): Promise<number> {
@@ -27,7 +29,11 @@ export async function pinFor(db: Db, worldId: string): Promise<number> {
   return Number(published ?? (await max())?.seq ?? 0);
 }
 
-/** The world's state replayed to `seq`, written to world_snapshot the first time and read from there afterwards. */
+/**
+ * The world's state replayed to `seq`, written to world_snapshot the first time and read from there afterwards. Every
+ * read, the first included, comes from the stored row: its JSONB form is the one form callers see, and when two builds
+ * race, both get the row that was written first.
+ */
 export async function snapshotAt(db: Db, worldId: string, seq: number): Promise<WorldSnapshot> {
   const key = `${worldId}:${seq}`;
   const hit = cache.get(key);
@@ -36,10 +42,21 @@ export async function snapshotAt(db: Db, worldId: string, seq: number): Promise<
     cache.set(key, hit);
     return hit;
   }
-  const snapshot = (await stored(db, worldId, seq)) ?? (await build(db, worldId, seq));
-  cache.set(key, snapshot);
-  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
-  return snapshot;
+  let pending = loading.get(key);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const snapshot = (await stored(db, worldId, seq)) ?? (await build(db, worldId, seq));
+        cache.set(key, snapshot);
+        while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+        return snapshot;
+      } finally {
+        loading.delete(key);
+      }
+    })();
+    loading.set(key, pending);
+  }
+  return pending;
 }
 
 async function stored(db: Db, worldId: string, seq: number): Promise<WorldSnapshot | null> {
@@ -59,6 +76,5 @@ async function build(db: Db, worldId: string, seq: number): Promise<WorldSnapsho
     .values({ world_id: worldId, seq, state: JSON.stringify({ state, mentions }) })
     .onConflict((oc) => oc.columns(["world_id", "seq"]).doNothing())
     .execute();
-  // What a later read gets from the table, so the first read and every other see the same data.
-  return { worldId, seq, ...JSON.parse(JSON.stringify({ state, mentions })) };
+  return (await stored(db, worldId, seq))!;
 }

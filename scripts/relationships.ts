@@ -1,4 +1,4 @@
-// Usage: npm run relationships -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>] [--force] [--concurrency 6]
+// Usage: npm run relationships -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--force] [--concurrency 6]
 // Extracts how characters regard each other, part by part, checks the evidence, and applies what passes.
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -27,7 +27,7 @@ async function main() {
     const report = await extractRelationships(db, {
       worldId: values.world,
       parts,
-      reuseRunId: values["reuse-run"],
+      reuseRunIds: values["reuse-run"]?.split(",").map((r) => r.trim()).filter(Boolean),
       force: values.force,
       concurrency: values.concurrency ? Number(values.concurrency) : undefined,
       log: (m) => console.log(m),

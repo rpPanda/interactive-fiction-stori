@@ -18,9 +18,26 @@ type Props = {
   selected?: { entityId: string; columnId: string };
   /** One entity's own row: no name or marks columns, the page heading already names it. */
   bare?: boolean;
+  /** Where a row's name leads; an entity's page unless given. */
+  rowHref?: (rowId: string) => string;
+  /** What a cell counts, singular and plural. */
+  counts?: [string, string];
 };
 
-export function PresenceChart({ worldId, kindLabel, columns, rows, namedOnce, showOnce, cellHref, onceHref, selected, bare = false }: Props) {
+export function PresenceChart({
+  worldId,
+  kindLabel,
+  columns,
+  rows,
+  namedOnce,
+  showOnce,
+  cellHref,
+  onceHref,
+  selected,
+  bare = false,
+  rowHref = (id) => `/worlds/${worldId}/entities/${id}`,
+  counts = ["mention", "mentions"],
+}: Props) {
   const visible = showOnce ? [...rows, ...namedOnce] : rows;
   const firstInked = (() => {
     if (selected) return `${selected.entityId}.${selected.columnId}`;
@@ -34,7 +51,7 @@ export function PresenceChart({ worldId, kindLabel, columns, rows, namedOnce, sh
       {bare ? null : (
         <>
           <th scope="row" className={s.nameCell}>
-            <Link href={`/worlds/${worldId}/entities/${row.id}`} prefetch={false} title={row.description}>
+            <Link href={rowHref(row.id)} prefetch={false} title={row.description || undefined}>
               {row.name}
             </Link>
             {row.status.length ? (
@@ -70,7 +87,7 @@ export function PresenceChart({ worldId, kindLabel, columns, rows, namedOnce, sh
                 data-c={ci}
                 tabIndex={key === firstInked ? 0 : -1}
                 aria-current={selected && key === `${selected.entityId}.${selected.columnId}` ? "true" : undefined}
-                aria-label={`${row.name}, ${c.label}: ${count} ${count === 1 ? "mention" : "mentions"}`}
+                aria-label={`${row.name}, ${c.label}: ${count} ${count === 1 ? counts[0] : counts[1]}`}
                 title={`${row.name} · ${c.label} · ${count}`}
               />
             ) : null}
@@ -85,7 +102,7 @@ export function PresenceChart({ worldId, kindLabel, columns, rows, namedOnce, sh
       <GridKeys className={s.chartScroll}>
         <table className={s.chart} style={{ ["--cols" as string]: columns.length }}>
           <caption className="visually-hidden">
-            {kindLabel} by chapter. Each inked cell opens the passages that name them there.
+            {kindLabel} by part of the book. Each inked cell opens what happens there.
           </caption>
           <colgroup>
             {bare ? null : <col className={s.nameCol} />}

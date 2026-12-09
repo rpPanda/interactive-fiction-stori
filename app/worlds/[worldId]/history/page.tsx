@@ -68,7 +68,7 @@ async function History({ params }: Props) {
                 <span className={`${s.num} ${s.meta}`}>{e.op.seq}</span>
                 <div>
                   <p>
-                    <strong>{describeOperation(e.op.body, e.names)}</strong>
+                    <strong>{describeOperation(e.op.body, e.names, {}, e.interactions)}</strong>
                   </p>
                   <p className={s.meta}>
                     {source(e.op.actor, instructions.get(e.op.seq))} · {when(e.at)}

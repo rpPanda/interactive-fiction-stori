@@ -11,6 +11,9 @@ import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
+import { findQuote, splitByWords } from "@/src/builder/relationships/check";
+import { passageForQuote } from "@/src/builder/relationships/run";
+import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -75,6 +78,73 @@ describe("edits", () => {
     const set = apply(base, { ...at(2), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } });
     const undone = apply(set, { ...at(3), body: { kind: "undo", seq: 2, changes: diffStates(base, set) } });
     expect(undone.profile).toEqual({});
+  });
+});
+
+describe("relationships", () => {
+  const at = (seq: number) => ({ id: randomUUID(), seq, layer: "curator" as const, actor: "t", proposalId: null });
+  const ship = randomUUID();
+  const moment = randomUUID();
+  const base = replay([
+    { ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } },
+    { ...at(2), body: { kind: "entity.add", entityId: pell, entityKind: "character", name: "Mrs. Pell", description: "", aliases: [], sourceDivisions: [] } },
+    { ...at(3), body: { kind: "entity.add", entityId: ship, entityKind: "item", name: "the Gull", description: "", aliases: [], sourceDivisions: [] } },
+  ]);
+  const interact = {
+    kind: "relationship.interact" as const,
+    interactionId: moment,
+    fromId: pell,
+    towardId: harrow,
+    at: "w/1",
+    summary: "Pell lets Harrow in without a word.",
+    standings: [{ axis: "trust" as const, word: "trusts" as const }, { axis: "affection" as const, word: "fond" as const }],
+    passages: ["w/1/p2"],
+    quote: "You are late, Harrow",
+    certainty: "implied" as const,
+  };
+
+  it("records an interaction only between two characters, each axis once, citing passages inside its part", () => {
+    expect(apply(base, { ...at(4), body: interact }).interactions[moment].standings.map((x) => x.axis)).toEqual(["trust", "affection"]);
+    expect(() => apply(base, { ...at(4), body: { ...interact, towardId: ship } })).toThrow(/two characters/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, towardId: pell } })).toThrow(/two different/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, standings: [interact.standings[0], { axis: "trust", word: "doubts" }] } })).toThrow(/once/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, passages: ["w/2/p1"] } })).toThrow(/outside w\/1/);
+  });
+
+  it("revises and removes an interaction, refuses a revision that changes nothing, and undoes the removal", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    expect(() => apply(added, { ...at(5), body: { ...interact, kind: "relationship.revise" } })).toThrow(/nothing changed/);
+    const removed = apply(added, { ...at(5), body: { kind: "relationship.remove", interactionId: moment } });
+    expect(removed.interactions).toEqual({});
+    const restored = apply(removed, { ...at(6), body: { kind: "undo", seq: 5, changes: diffStates(added, removed) } });
+    expect(restored.interactions).toEqual(added.interactions);
+  });
+
+  it("will not undo a character's addition while an interaction names them", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    const undoAdd = { kind: "undo" as const, seq: 1, changes: diffStates(replay([]), replay([{ ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } }])) };
+    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/interaction names it/);
+  });
+
+  it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {
+    const paragraphs = ["The rain came on.", "\u201cYou are late, Harrow,\u201d she said, and let him in.", "Nothing more."].map((text, i) => ({ blockId: `b${i}`, address: `w/1/p${i + 1}`, text }));
+    expect(findQuote("you are LATE harrow ... let him in", [0], paragraphs)).toEqual({ found: 1 });
+    expect(findQuote("you are late, Harrow", [2], paragraphs)).toEqual({ found: 1 });
+    expect(findQuote("let him in ... you are late", [1], paragraphs)).toHaveProperty("error");
+    expect(findQuote("late", [1], paragraphs)).toEqual({ error: "the quote is too short to check" });
+  });
+
+  it("cuts a long part into roughly equal units at paragraph boundaries", () => {
+    const paragraphs = Array.from({ length: 10 }, () => ({ text: Array(100).fill("word").join(" ") }));
+    expect(splitByWords(paragraphs, 450).map((u) => u.length)).toEqual([3, 3, 4]);
+    expect(splitByWords(paragraphs, 5000)).toHaveLength(1);
+  });
+
+  it("puts the latest word per axis forward and keeps each axis's arc", () => {
+    const row = (word: "dislikes" | "fond" | "loves") => ({ ...interact, id: word, columnId: "c", standings: [{ axis: "affection" as const, word }] });
+    const { now, arcs } = standingsOver([row("dislikes"), row("fond"), row("fond"), row("loves")], pell, harrow);
+    expect(now).toEqual({ affection: "loves" });
+    expect(arcs.affection).toEqual(["dislikes", "fond", "loves"]);
   });
 });
 
@@ -274,6 +344,42 @@ describe("operation log", () => {
     expect(replay(await loadOperations(db, worldId)).entities[harrow].description).toBe("By hand, later.");
     const row = await db.selectFrom("proposal").select(["status", "reason"]).where("id", "=", proposalId).executeTakeFirstOrThrow();
     expect(row.status).toBe("flagged");
+  });
+
+  it("shows a pair's interactions through a merge, and finds a typed quote's paragraph in its part", async () => {
+    const before = replay(await loadOperations(db, worldId));
+    const keeper = randomUUID();
+    const moment = randomUUID();
+    await applyEdits(db, worldId, [{ kind: "entity.add", entityId: keeper, entityKind: "character", name: "the lamp keeper", description: "", aliases: [], sourceDivisions: [] }], "builder:test");
+    await applyEdits(
+      db,
+      worldId,
+      [
+        {
+          kind: "relationship.interact",
+          interactionId: moment,
+          fromId: keeper,
+          towardId: harrow,
+          at: "the-lantern-keepers/1",
+          summary: "She lets him in.",
+          standings: [{ axis: "trust", word: "trusts" }],
+          passages: ["the-lantern-keepers/1/p2"],
+          quote: "let him in without another word",
+          certainty: "implied",
+        },
+      ],
+      "builder:test",
+    );
+    expect(await passageForQuote(db, worldId, "the-lantern-keepers/1", "let him in without another word")).toEqual({ address: "the-lantern-keepers/1/p2" });
+    expect(await passageForQuote(db, worldId, "the-lantern-keepers/2", "let him in without another word")).toHaveProperty("error");
+    await expect(
+      applyEdits(db, worldId, [{ kind: "relationship.remove", interactionId: moment }, { kind: "relationship.interact", interactionId: moment, fromId: keeper, towardId: harrow, at: "the-lantern-keepers/9", summary: "x", standings: [{ axis: "fear", word: "afraid" }], passages: [], quote: "", certainty: "stated" }], "builder:test"),
+    ).rejects.toThrow(/no such part/);
+
+    const into = Object.values(before.entities).find((e) => e.status === "active" && e.kind === "character" && e.id !== harrow)!.id;
+    await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: keeper, intoId: into }], "builder:test");
+    const pair = await getPair(db, worldId, into, harrow);
+    expect(pair?.interactions.map((i) => [i.id, i.fromId])).toEqual([[moment, into]]);
   });
 
   it("refuses to update or delete an operation", async () => {

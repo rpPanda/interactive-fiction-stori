@@ -146,6 +146,8 @@ export interface HistoryEntry {
   at: Date;
   /** Entity names as they were when the operation applied, for describing it. */
   names: Record<string, string>;
+  /** Interactions as they were when the operation applied, as "Ann → Ben". */
+  interactions: Record<string, string>;
   /** Set when a later operation undid this one. */
   undoneBy: number | null;
   /** Why Undo is not possible now; null when it is. */
@@ -182,7 +184,11 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
     const names = Object.fromEntries(
       Object.values({ ...before.entities, ...state.entities }).map((e) => [e.id, before.entities[e.id]?.name ?? e.name]),
     );
-    entries.push({ op, at, names, undoneBy: null, blocked: null });
+    const interactions: Record<string, string> = {};
+    for (const [id, i] of Object.entries(before.interactions)) {
+      if (!state.interactions[id]) interactions[id] = `${names[i.fromId] ?? "?"} \u2192 ${names[i.towardId] ?? "?"}`;
+    }
+    entries.push({ op, at, names, interactions, undoneBy: null, blocked: null });
   }
   const undone = new Map(ops.flatMap(({ op }) => (op.body.kind === "undo" ? [[op.body.seq, op.seq] as const] : [])));
   const keysOf = (seq: number) => new Set(changes.get(seq)!.map((c) => `${c.part}:${c.key}`));

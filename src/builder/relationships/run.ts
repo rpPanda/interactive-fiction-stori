@@ -99,12 +99,12 @@ export async function loadUnits(db: Db, worldId: string, parts?: number[]): Prom
 }
 
 /** A stored call with the same prompt and input from an earlier run, or a new call. */
-async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, input: I, reuseRunId: string | undefined): Promise<CallResult<O> & { reused?: boolean }> {
-  if (reuseRunId) {
+async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, input: I, reuseRunIds: string[]): Promise<CallResult<O> & { reused?: boolean }> {
+  if (reuseRunIds.length) {
     const row = await ctx.db
       .selectFrom("model_call")
       .select(["id", "parsed", "request"])
-      .where("run_id", "=", reuseRunId)
+      .where("run_id", "in", reuseRunIds)
       .where("unit", "=", ctx.unit ?? "")
       .where("prompt_id", "=", prompt.id)
       .where("prompt_version", "=", prompt.version)
@@ -225,8 +225,8 @@ export interface RelationshipOptions {
   worldId: string;
   /** Part numbers to extract; all parts when absent. */
   parts?: number[];
-  /** Reuse stored calls from this run where the prompt and input are the same. */
-  reuseRunId?: string;
+  /** Reuse stored calls from these runs where the prompt and input are the same, including runs that died part-way. */
+  reuseRunIds?: string[];
   /** Extract parts that already have relationship proposals in this world. */
   force?: boolean;
   concurrency?: number;
@@ -261,7 +261,7 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
       stage: STAGE,
       params: JSON.stringify({
         parts: options.parts ?? null,
-        reuseRunId: options.reuseRunId ?? null,
+        reuseRunIds: options.reuseRunIds ?? [],
         prompts: [extractPrompt.id, extractPrompt.version, judgePrompt.id, judgePrompt.version],
       }),
     })
@@ -285,7 +285,7 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
       { db, stage: STAGE, tier: "strong", runId, unit: `extract:${unit.key}` },
       extractPrompt,
       { workTitle: unit.workTitle, partLabel: unit.label, cast: [...refs].map(([ref, id]) => castLine(ref, state.entities[id])), paragraphs: unit.paragraphs.map((p) => p.text) },
-      options.reuseRunId,
+      options.reuseRunIds ?? [],
     );
     count(extracted);
     if (!extracted.ok) {
@@ -304,7 +304,7 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
         const before = c.found! > 0 ? [`(context) ${unit.paragraphs[c.found! - 1].text}`] : [];
         return { passages: [...before, ...cited], claim: claimOf(c.proposal) };
       });
-      const verdicts = await callOrReuse({ db, stage: STAGE, tier: "small", runId, unit: `judge:${unit.key}#${b + 1}` }, judgePrompt, { workTitle: unit.workTitle, items }, options.reuseRunId);
+      const verdicts = await callOrReuse({ db, stage: STAGE, tier: "small", runId, unit: `judge:${unit.key}#${b + 1}` }, judgePrompt, { workTitle: unit.workTitle, items }, options.reuseRunIds ?? []);
       count(verdicts);
       if (!verdicts.ok) failures.push(`${unit.key} judge ${b + 1}: ${verdicts.error}`);
       batch.forEach((c, i) => {
@@ -391,6 +391,23 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   };
   await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, ...report };
+}
+
+/** The paragraph of a part that holds a quote typed by the builder, or why there is none. */
+export async function passageForQuote(db: Db, worldId: string, at: string, quote: string): Promise<{ address: string } | { error: string }> {
+  const paragraphs = await db
+    .selectFrom("block")
+    .innerJoin("division", "division.id", "block.division_id")
+    .innerJoin("world_source", "world_source.work_id", "block.work_id")
+    .select(["block.id as blockId", "block.address", "block.text"])
+    .where("world_source.world_id", "=", worldId)
+    .where("block.kind", "=", "paragraph")
+    .where((eb) => eb.or([eb("division.address", "=", at), eb("division.address", "like", `${at}.%`)]))
+    .orderBy("block.position")
+    .execute();
+  const usable = paragraphs.filter((p): p is UnitParagraph => !!p.address);
+  const found = findQuote(quote, usable.map((_, i) => i), usable);
+  return "error" in found ? { error: found.error.replace("the cited paragraphs or next to them", "that part of the book") } : { address: usable[found.found].address };
 }
 
 /**

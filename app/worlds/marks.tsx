@@ -37,10 +37,12 @@ export function StatusMark({ status }: { status: Status }) {
   );
 }
 
-export function Legend({ statuses, unit }: { statuses: Status[]; unit: string }) {
+export function Legend({ statuses, unit, counting = "Mentions" }: { statuses: Status[]; unit: string; counting?: string }) {
   return (
     <div className={s.legend} aria-label="Key">
-      <span>Mentions per {unit}:</span>
+      <span>
+        {counting} per {unit}:
+      </span>
       {INK_STEPS.map((step) => (
         <span key={step.step}>
           <i className={s.swatch} data-step={step.step} aria-hidden="true" />

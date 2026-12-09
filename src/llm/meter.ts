@@ -53,9 +53,14 @@ export async function admitCall(budget: BuildBudget | undefined, model: string, 
   return held(budget, reserve, await budget.admit(reserve));
 }
 
-/** Admits a call whose worst case is already known in dollars (an embedding request). */
-export async function admitUsd(budget: BuildBudget | undefined, usd: number): Promise<Admission> {
-  return budget ? held(budget, usd, await budget.admit(usd)) : held(undefined, null, null);
+/**
+ * Admits a call whose worst case is already known in dollars (an embedding request). A call the reader's key pays for
+ * counts against every budget in force; one the site pays for counts only against a run's own cap, not a build's budget.
+ */
+export async function admitUsd(budget: BuildBudget | undefined, usd: number, payer: "reader" | "site" = "reader"): Promise<Admission> {
+  if (!budget) return held(undefined, null, null);
+  if (payer === "reader") return held(budget, usd, await budget.admit(usd));
+  return budget instanceof RunBudget ? held(budget, usd, await budget.admitRuns(usd)) : held(undefined, null, null);
 }
 
 /** The hash a call is stored under: the model, its settings and the full request. A cache looks calls up by it. */

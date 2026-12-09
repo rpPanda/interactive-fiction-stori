@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { asTool, handOff, loadSkillTool, memorySkills, runAgent, schemaNameFor, sourceIds, submitTool, trimUsedResults, DEFAULT_TRIM, type AgentRun, type SubAgent } from "@/src/agents";
 import type { Db } from "@/src/db";
@@ -10,6 +10,7 @@ import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { withReader } from "@/src/llm/scope";
+import { embedTexts } from "@/src/story/memory/embed";
 import { createTestDb } from "./test-db";
 
 let db: Db;
@@ -293,6 +294,18 @@ describe("runAgent", () => {
     }
   });
 
+  it("does not checkpoint a step whose tool call has no result: a tool that cannot run, or a call still pending", async () => {
+    const pending = tool({ description: "Needs a person.", inputSchema: z.object({ q: z.string() }) });
+    const script = [reply([call("pending", { q: "x" })]), final("never")];
+    const first = scripted(script);
+    expect(await runAgent(base(first, { stage: "agent-cp-pending", tools: { pending }, reuse: true }))).toMatchObject({ ok: false, steps: 1 });
+    expect((await rowsFor("agent-cp-pending")).map((r) => (r.settings as { checkpoint?: boolean }).checkpoint)).toEqual([undefined]);
+    // Resumed, the step is sent again instead of replayed.
+    const again = scripted(script);
+    expect(await runAgent(base(again, { stage: "agent-cp-pending", tools: { pending }, reuse: true }))).toMatchObject({ ok: false, replayed: 0 });
+    expect(again.doGenerateCalls).toHaveLength(1);
+  });
+
   it("resumes a story-style run, with no builder run, from the steps it had checkpointed", async () => {
     const fill = tool({ description: "Fill.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => `filled ${q}` });
     // The first attempt is cut off after two steps; its tools ran and its two steps are checkpoints.
@@ -334,6 +347,28 @@ describe("runAgent", () => {
     const sequential = await runAgent(base(parent, { stage: "agent-inside-cap", tools: { ask }, maxCostUsd: 0.0102, maxOutputTokens: 100, toolsContext: {} }));
     expect(sequential).toMatchObject({ ok: false, outcome: "out_of_budget" });
     expect(inner.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("counts an embedding a tool makes on the site's key against the run's cap", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-site-0000000000000000");
+    // The provider reports 400,000 tokens ($0.008) for each request.
+    const embedding = { object: "list", data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }], model: "text-embedding-3-small", usage: { prompt_tokens: 400_000, total_tokens: 400_000 } };
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      sent.push(String(input instanceof Request ? input.url : input));
+      return new Response(JSON.stringify(embedding), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      const embed = tool({ description: "Embed.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => ((await embedTexts(db, [q], "agent-embed")) ? "embedded" : "none") });
+      // The step and the first embedding fit the cap; the second no longer does.
+      const model = scripted([reply([call("embed", { q: "a" }, "e1")]), reply([call("embed", { q: "b" }, "e2")]), final("never")]);
+      const result = await runAgent(base(model, { stage: "agent-embed-cap", tools: { embed }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+      expect(result).toMatchObject({ ok: false, outcome: "out_of_budget" });
+      expect(sent).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("is refused over the build's cap before the model is called, with the outcome out_of_budget", async () => {

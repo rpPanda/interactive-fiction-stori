@@ -23,6 +23,7 @@
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
+    "shelve": "tsx scripts/shelve.ts",
     "stress": "tsx scripts/stress.ts",
     "stress-recheck": "tsx scripts/stress-recheck.ts",
     "plants-score": "tsx scripts/plants-score.ts",

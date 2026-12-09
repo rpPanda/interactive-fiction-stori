@@ -1,0 +1,75 @@
+// Putting a story that was already made on the shelf as a title. A title is a free plan row (titles.ts); the story it
+// was made from stays the reader's, and the title never shows its id or any chapter after the first. What a title
+// keeps from it is a template story, made by "shelf": the plan, the settings and a copy of the first chapter and the
+// offer after it, so the title opens at once (the template is never listed or read by a reader).
+import { randomUUID } from "node:crypto";
+import type { Db } from "@/src/db";
+import { writeCover } from "./cover";
+import { validatePlan } from "./headless";
+import type { StoryPlan } from "./plan";
+import { StoryClosed } from "./state";
+import { appendIn, createStoryIn, loadStory, loadStoryOperations } from "./store";
+import { prepare } from "./play";
+
+export type Shelved = { ok: true; planId: string; fresh: boolean } | { ok: false; reason: string };
+
+/** The begin key a shelved story's title row carries, which makes shelving it again change nothing. */
+const shelvedKey = (storyId: string) => `shelve/${storyId}`;
+
+/**
+ * Makes a title of a finished novel-rules story: its plan with telling close on its protagonist, a blurb and stakes
+ * written from what a reader may see (cover.ts), and its first chapter copied for the title to open on. The title's
+ * default tone is the story's own. Refuses a story begun under the old rules, one whose first chapter is not written,
+ * and one whose cover fails the spoiler check twice. Idempotent per story.
+ */
+export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
+  const key = shelvedKey(storyId);
+  const earlier = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", key).executeTakeFirst();
+  if (earlier) return { ok: true, planId: earlier.id, fresh: false };
+
+  const story = await db.selectFrom("story").select("world_id").where("id", "=", storyId).executeTakeFirst();
+  if (!story) return { ok: false, reason: "there is no such story" };
+  const state = await loadStory(db, storyId).catch((e: unknown) => {
+    if (e instanceof StoryClosed) return null;
+    throw e;
+  });
+  if (!state?.plan || !state.settings) return { ok: false, reason: "the story was begun under the old rules" };
+  const first = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
+  if (!first) return { ok: false, reason: "its first chapter is not written" };
+
+  const { settings } = state;
+  const hero = settings.protagonist;
+  const told: StoryPlan = {
+    ...state.plan,
+    telling: state.plan.telling ?? { mode: "close", viewpoints: [{ name: hero.name, about: hero.about || "the one the story follows" }], person: settings.person },
+  };
+  const problems = validatePlan(told, settings);
+  if (problems.length) return { ok: false, reason: `its plan no longer passes the checks: ${problems[0]}` };
+
+  let plan = told;
+  if (!told.blurb || !told.stakes) {
+    const cover = await writeCover(db, told, `shelve/${storyId}`);
+    if (!cover.ok) return { ok: false, reason: `its cover was refused twice by the spoiler check: ${cover.problems[0]}` };
+    plan = { ...told, blurb: cover.blurb, stakes: cover.stakes };
+  }
+
+  const offer = (await loadStoryOperations(db, storyId)).find((op) => op.body.kind === "choice.offer" && op.body.after === 1)?.body;
+  const planId = randomUUID();
+  const placed = await db.transaction().execute(async (trx) => {
+    // Two shelvings at once: the key is unique, so one of them stands.
+    const claimed = await trx.insertInto("story_plan_pool").values({ id: planId, world_id: story.world_id, plan: JSON.stringify(plan), begin_key: key }).onConflict((oc) => oc.column("begin_key").doNothing()).returning("id").executeTakeFirst();
+    if (!claimed) return false;
+    const templateId = await createStoryIn(trx, story.world_id, { kind: "story.start", plan, settings }, "shelf");
+    await trx.insertInto("story_chapter").values({ story_id: templateId, number: 1, branch: "", brief: JSON.stringify(first.brief), title: first.title, paragraphs: JSON.stringify(first.paragraphs), complete: true }).execute();
+    if (offer) await appendIn(trx, templateId, [offer], "director");
+    await trx.updateTable("story_plan_pool").set({ story_id: templateId }).where("id", "=", planId).execute();
+    return templateId;
+  });
+  if (!placed) {
+    const raced = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", key).executeTakeFirstOrThrow();
+    return { ok: true, planId: raced.id, fresh: false };
+  }
+  // Plans the chapters behind the offer from the offer's own titles; no model is called.
+  if (offer) await prepare(db, placed, { models: false });
+  return { ok: true, planId, fresh: true };
+}

@@ -64,6 +64,9 @@ export async function appendStoryOperations(
   return db.transaction().execute((trx) => appendInTransaction(trx, storyId, ops, actor, precondition));
 }
 
+/** The same, inside a transaction the caller owns. */
+export const appendIn = (trx: Db, storyId: string, ops: StoryOperationBody[], actor: string) => appendInTransaction(trx, storyId, ops, actor);
+
 async function appendInTransaction(
   trx: Db,
   storyId: string,

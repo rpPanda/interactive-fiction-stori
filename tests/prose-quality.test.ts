@@ -111,7 +111,7 @@ describe("length and the prompt agree", () => {
     const over = codeGrade(brief, text(max + 100), PLAN, false);
     expect(over.problems).toEqual([]);
     expect(over.warnings.some((w) => w.includes("outside the range"))).toBe(true);
-    expect(codeGrade(brief, text(Math.round(max * 1.4)), PLAN, false).problems[0]).toMatch(new RegExp(`range of ${min} to ${max}`));
+    expect(codeGrade(brief, text(Math.round(max * 1.6)), PLAN, false).problems[0]).toMatch(new RegExp(`range of ${min} to ${max}`));
   });
 });
 

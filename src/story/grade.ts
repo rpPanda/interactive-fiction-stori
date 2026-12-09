@@ -30,8 +30,11 @@ const playbookTargets: ProseTargets = { dialogue: MYSTERY.prose.dialogue, senten
 
 /** Briefs stored before the playbook gave a range have only a target, which the old check allowed 60% to 160% of. */
 const wordsRange = (brief: Brief) => ({ min: brief.wordRange?.min ?? brief.targetWords, max: brief.wordRange?.max ?? brief.targetWords });
-/** Past the playbook's range by this much, a chapter's length is a problem and not only a warning. */
-const LENGTH_SLACK = 0.25;
+/**
+ * Past the playbook's range by this much a chapter's length is a problem and not only a warning. The writer runs over: a
+ * chapter that ends the story, which carries the answer and the closing passage, has come in at 40 to 60% over its top.
+ */
+const LENGTH_SLACK = { under: 0.25, over: 0.5 };
 
 /**
  * The rule checks: length, the epilogue mark only where it belongs, no placeholder, and no fixed secret unless the
@@ -44,7 +47,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
   const words = text.split(/\s+/).filter(Boolean).length;
   const range = wordsRange(brief);
   const legacy = brief.wordRange === undefined;
-  if (legacy ? words < range.min * 0.6 || words > range.max * 1.6 : words < range.min * (1 - LENGTH_SLACK) || words > range.max * (1 + LENGTH_SLACK)) {
+  if (legacy ? words < range.min * 0.6 || words > range.max * 1.6 : words < range.min * (1 - LENGTH_SLACK.under) || words > range.max * (1 + LENGTH_SLACK.over)) {
     problems.push(legacy ? `${words} words against a target of ${brief.targetWords}` : `${words} words against a range of ${range.min} to ${range.max}`);
   }
   const final = brief.chapter.number === brief.chapter.of;

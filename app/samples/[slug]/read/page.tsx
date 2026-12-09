@@ -8,7 +8,7 @@ import { lookFontFiles } from "@/lib/look";
 import { getStory } from "@/lib/reading";
 import type { SampleStory } from "@/lib/story";
 import { currentLook } from "@/src/looks/current";
-import { Reader, ReaderShell } from "./Reader";
+import { Reader, ReaderShell } from "@/app/t/[slug]/read/Reader";
 import "@/lib/font-faces.css";
 
 // The whole page depends on the title, and every title is prerendered, so navigation may wait for it.
@@ -18,12 +18,12 @@ export function generateStaticParams() {
   return allTitles().map((t) => ({ slug: t.slug }));
 }
 
-export async function generateMetadata({ params }: PageProps<"/t/[slug]/read">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/samples/[slug]/read">): Promise<Metadata> {
   const t = getTitle((await params).slug);
   return { title: t ? t.title : "Not found" };
 }
 
-export default async function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
+export default async function ReadPage({ params }: PageProps<"/samples/[slug]/read">) {
   const t = getTitle((await params).slug);
   if (!t) notFound();
   return (
@@ -41,7 +41,7 @@ async function Edition({ title, story }: { title: Title; story: SampleStory | nu
 
   return (
     <Suspense fallback={<ReaderShell look={look} />}>
-      <Reader title={title} story={story} look={look} />
+      <Reader title={title} story={story} look={look} samples />
     </Suspense>
   );
 }

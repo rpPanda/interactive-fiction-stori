@@ -102,10 +102,10 @@ export function TitlePage({ title: t }: { title: Title }) {
         <h1 className={styles.missingHeading}>No one is written into this edition yet.</h1>
         <p>The title page prints the reader’s name. Start with the cast.</p>
         <div className={styles.actions}>
-          <Link href={`/t/${t.slug}/cast`} className="button">
+          <Link href={`/samples/${t.slug}/cast`} className="button">
             Go to the cast
           </Link>
-          <Link href={`/t/${t.slug}`} className="textlink">
+          <Link href={`/samples/${t.slug}`} className="textlink">
             Back to the back cover
           </Link>
         </div>
@@ -128,7 +128,7 @@ export function TitlePage({ title: t }: { title: Title }) {
     try {
       window.sessionStorage.setItem(ARRIVE_KEY, t.slug);
     } catch {}
-    router.push(`/t/${t.slug}/read`);
+    router.push(`/samples/${t.slug}/read`);
   }
 
   return (
@@ -164,7 +164,7 @@ export function TitlePage({ title: t }: { title: Title }) {
           <button type="button" className="button" disabled={!isSet || opening} onClick={open} ref={openRef}>
             Open the book
           </button>
-          <Link href={`/t/${t.slug}/note`} className="textlink">
+          <Link href={`/samples/${t.slug}/note`} className="textlink">
             Back to the note on this edition
           </Link>
         </div>

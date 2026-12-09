@@ -55,7 +55,7 @@ function CastFields({ slug, cast, seat, suggestion, edition }: Props & { edition
       want: fields.want.trim(),
       flaw: fields.flaw.trim(),
     });
-    router.push(`/t/${slug}/note`);
+    router.push(`/samples/${slug}/note`);
   }
 
   return (
@@ -146,7 +146,7 @@ function CastFields({ slug, cast, seat, suggestion, edition }: Props & { edition
         <button type="submit" className="button">
           Continue to the note on this edition
         </button>
-        <Link href={`/t/${slug}`} className="textlink">
+        <Link href={`/samples/${slug}`} className="textlink">
           Back to the back cover
         </Link>
       </div>

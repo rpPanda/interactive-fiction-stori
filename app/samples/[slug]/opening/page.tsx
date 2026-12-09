@@ -6,8 +6,8 @@ export function generateStaticParams() {
   return allTitles().map((t) => ({ slug: t.slug }));
 }
 
-export default async function OpeningPage({ params }: PageProps<"/t/[slug]/opening">) {
+export default async function OpeningPage({ params }: PageProps<"/samples/[slug]/opening">) {
   const t = getTitle((await params).slug);
   if (!t) notFound();
-  redirect(`/t/${t.slug}/read`);
+  redirect(`/samples/${t.slug}/read`);
 }

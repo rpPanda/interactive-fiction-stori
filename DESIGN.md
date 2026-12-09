@@ -186,7 +186,9 @@ Genre bands. **These are provisional**: the owner may change the genre-to-colour
 
 Pages are either a centred single column (max 46rem plus the side pad) for front-matter steps, or a wide measure (max 76rem plus pad). The side pad is one fluid token (clamp(1rem, 4vw, 3rem)) used by the masthead, shelf, columns and colophon alike.
 
-The shelf is a row of three covers at near-paperback scale, each sized from the smaller of about 64 percent of viewport height or a third of the width, with a fluid gap (clamp(1.5rem, 3.2vw, 3.5rem)). A returning reader's book in progress stands before them as a spine-width strip. Captions sit below each cover. A hairline-topped colophon closes the page.
+The shelf is a row of three covers at near-paperback scale, each sized from the smaller of about 64 percent of viewport height or a third of the width, with a fluid gap (clamp(1.5rem, 3.2vw, 3.5rem)). A returning reader's book in progress stands before them as a spine-width strip. Captions sit below each cover. A hairline-topped colophon closes the page; it carries no demonstration states.
+
+Synthetic titles and demonstration states live only under `/samples`: an index of the sample titles and states, a sample front page at `/samples/front`, and each sample's back cover, cast, note, title page and reading page. The reader's pages (`/`, `/t/[slug]`) never show a synthetic title, a "Sample title, synthetic" caption or the reading page's "Other states of this page" panel; the old `/t/<sample>` addresses redirect to `/samples/<sample>`. Until real titles are on the shelf the front page says "No stories are ready tonight."
 
 Below 700px the shelf becomes one cover at about 80 percent of the width in a horizontal scroll-snap row, with the next cover peeking in; the spine strip turns into a horizontal bar. The back cover spread stacks, with the front cover overlapping the back panel's top edge. Option groups drop from four columns to two below 640px. Vertical rhythm is generous and separated by rules rather than boxes: 2.5rem between option groups, 3rem above action rows, 1rem by 2rem gaps between actions.
 

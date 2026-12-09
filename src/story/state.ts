@@ -335,7 +335,8 @@ function needsFrom(plan: StoryPlan, chapter: number) {
       const later = plan.actions.filter((a) => a.after >= c);
       return {
         flags: new Set([...later.flatMap((a) => [...a.requires.flags, ...a.effects.flags]), ...ruleFlags]),
-        reveals: new Set([...later.flatMap((a) => [...a.requires.reveals, ...a.effects.reveals.filter((k) => proof.has(k))])]),
+        // The truth-pointing reveals a later action or a stage rule can still add: holding one of them or not matters, as which one does.
+        reveals: new Set([...later.flatMap((a) => [...a.requires.reveals, ...a.effects.reveals.filter((k) => proof.has(k))]), ...[...ruleReveals].filter((k) => proof.has(k))]),
         addable: new Set([...later.flatMap((a) => a.effects.reveals), ...ruleReveals]),
       };
     });

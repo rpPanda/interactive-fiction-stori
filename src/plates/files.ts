@@ -128,17 +128,28 @@ export async function readPlate(worldId: string, placeKey: string, dir?: string)
 /** How permissive each rating is: a picture drawn under one is fit for a world rated that or looser. */
 const LOOSENESS: Record<Rating, number> = { everyone: 0, teens: 1, adults: 2 };
 
-/** The rating a picture was drawn under, from its sidecar; null if there is no sidecar or it cannot be read. */
-export async function plateRating(worldId: string, placeKey: string, dir?: string): Promise<Rating | null> {
+/** A picture's record: the rating it was drawn under, and the image style (pack id@version) it was drawn in, absent for a picture drawn before styles were recorded. */
+async function readSidecar(worldId: string, placeKey: string, dir?: string): Promise<{ rating?: unknown; style?: unknown } | null> {
   const key = keyOf(worldId, placeKey);
   if (!key) return null;
   try {
     const bytes = await storeFor(dir).get(sidecarKey(key));
-    const drawn = (JSON.parse(new TextDecoder().decode(bytes ?? undefined)) as { rating?: unknown }).rating;
-    return RATINGS.includes(drawn as Rating) ? (drawn as Rating) : null;
+    return JSON.parse(new TextDecoder().decode(bytes ?? undefined)) as { rating?: unknown; style?: unknown };
   } catch {
     return null;
   }
+}
+
+/** The rating a picture was drawn under, from its sidecar; null if there is no sidecar or it cannot be read. */
+export async function plateRating(worldId: string, placeKey: string, dir?: string): Promise<Rating | null> {
+  const drawn = (await readSidecar(worldId, placeKey, dir))?.rating;
+  return RATINGS.includes(drawn as Rating) ? (drawn as Rating) : null;
+}
+
+/** The image style a picture was drawn in, as id@version; null if its record names none (a picture from before styles) or cannot be read. */
+export async function plateStyle(worldId: string, placeKey: string, dir?: string): Promise<string | null> {
+  const drawn = (await readSidecar(worldId, placeKey, dir))?.style;
+  return typeof drawn === "string" ? drawn : null;
 }
 
 /**
@@ -165,13 +176,13 @@ export async function keepRating(worldId: string, placeKey: string, rating: Rati
 }
 
 /**
- * Writes a picture and the rating it was drawn under; returns the file, or on Cloudflare the bucket key. On disk both
+ * Writes a picture and the rating and image style (pack id@version) it was drawn under; returns the file, or on Cloudflare the bucket key. On disk both
  * are written to temporary files first, so if either write fails an earlier picture of the place is untouched; then
  * the rating is put in place, then the picture (a record with no picture does no harm, a picture with no record is
  * not shown). The bucket takes the rating, then the picture, in the same order.
  */
-export async function writePlate(worldId: string, placeKey: string, bytes: Buffer, rating: Rating, dir?: string): Promise<string> {
+export async function writePlate(worldId: string, placeKey: string, bytes: Buffer, rating: Rating, dir?: string, style?: string): Promise<string> {
   const key = keyOf(worldId, placeKey);
   if (!key) throw new Error("not a place picture address");
-  return storeFor(dir).putPlate(key, bytes, JSON.stringify({ rating }));
+  return storeFor(dir).putPlate(key, bytes, JSON.stringify({ rating, ...(style ? { style } : {}) }));
 }

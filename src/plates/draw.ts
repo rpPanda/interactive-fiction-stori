@@ -20,13 +20,13 @@ import { ASK_PREFIX, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
-import { publishedPin, snapshotAt } from "@/src/world/snapshot";
+import { publishedPin } from "@/src/world/snapshot";
 import type { Rating } from "@/src/world/operations";
 import { plateWorld, subjectOf } from "./context";
 import { isDrawn, writePlate } from "./files";
 import { planOpenings } from "./index";
 import { matchPlace, type WorldPlace } from "./resolve";
-import { ceilingOf, defaultImageStyle, imageStyleOf, styledLook } from "./style";
+import { ceilingOf, defaultImageStyle, imagePackOf, imageStyleOf, storedLook, styleRef, styledLook } from "./style";
 
 export const PLATE_CAP_USD = 2;
 const BASE_URL = "https://api.openai.com/v1";
@@ -45,6 +45,8 @@ export interface Wanted {
   placeName: string;
   prompt: string;
   rating: Rating;
+  /** The image style (pack id@version) the picture is drawn in: the one the world asked for as the plan it is for was made, carried to the request, its reservation and the picture's record. */
+  style: string;
   /** Draw again over an existing picture (the old one stays until the new one is written). */
   replace?: boolean;
 }
@@ -100,13 +102,6 @@ async function spend(db: Db): Promise<number> {
   return Number(rows[0].spent);
 }
 
-/** The world's recorded look, or kit, as the log holds it at `seq` (the pin of the plan a picture is for), or live when no seq is given. */
-async function storedLook(db: Db, worldId: string, seq?: number | null): Promise<unknown> {
-  if (seq != null) return (await snapshotAt(db, worldId, seq)).state.look.look?.look;
-  const row = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
-  return (row?.look as { look?: unknown } | null)?.look;
-}
-
 async function worldLook(db: Db, worldId: string, seq?: number | null): Promise<{ look: Look; style: ImagePack } | null> {
   const stored = await storedLook(db, worldId, seq);
   const { look, problems } = checkLook(stored);
@@ -158,7 +153,7 @@ async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: T
       continue;
     }
     if (wanted.has(place.id) || (await isDrawn(world.id, place.id, dir))) continue;
-    wanted.set(place.id, { worldId: world.id, placeKey: place.id, placeName: place.name, rating: world.rating, prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
+    wanted.set(place.id, { worldId: world.id, placeKey: place.id, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
   }
   return [...wanted.values()];
 }
@@ -253,7 +248,7 @@ async function reserve(db: Db, want: Wanted, pay: Payment, style: ImagePack): Pr
       prompt_version: 4,
       provider: style.provider,
       model: style.model,
-      settings: JSON.stringify({ size: style.size, quality: style.quality }),
+      settings: JSON.stringify({ size: style.size, quality: style.quality, style: styleRef(style) }),
       request_sha256: createHash("sha256").update(JSON.stringify(request)).digest("hex"),
       request: JSON.stringify(request),
       cost_usd: ceilingOf(style).toFixed(6),
@@ -311,7 +306,7 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: P
       let file = "";
       if (made.bytes) {
         try {
-          file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir);
+          file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir, want.style);
         } catch (e) {
           error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
         }
@@ -335,11 +330,6 @@ async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report
     return report;
   }
 
-  const styles = new Map<string, ImagePack>();
-  const styleOf = async (worldId: string) => {
-    if (!styles.has(worldId)) styles.set(worldId, imageStyleOf(await storedLook(db, worldId)));
-    return styles.get(worldId)!;
-  };
   let failures = 0;
   let asked = 0;
   for (const want of wanted) {
@@ -347,7 +337,7 @@ async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report
       report.stoppedBy = "limit";
       break;
     }
-    const step = await drawOne(db, want, { capUsd, dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch, style: await styleOf(want.worldId) });
+    const step = await drawOne(db, want, { capUsd, dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch, style: imagePackOf(want.style) });
     if (step.kind === "have") continue;
     if (step.kind === "cap") {
       report.stoppedBy = "cap";
@@ -409,6 +399,7 @@ export async function redrawPlace(db: Db, worldId: string, placeKey: string, opt
   if (!context) throw new Error(`world ${worldId} has no readable look`);
   const place = context.places.find((p) => p.id === placeKey);
   if (!place) throw new Error(`world ${worldId} has no place ${placeKey}`);
-  const want: Wanted = { worldId, placeKey, placeName: place.name, rating: world.rating, replace: true, prompt: platePrompt(styledLook(context.look, context.style), place, context.sheets[place.id], world.rating, context.era) };
+  if (!context.style.kinds.includes("place")) throw new Error(`world ${worldId} draws with ${styleRef(context.style)}, which does not draw place pictures`);
+  const want: Wanted = { worldId, placeKey, placeName: place.name, rating: world.rating, style: styleRef(context.style), replace: true, prompt: platePrompt(styledLook(context.look, context.style), place, context.sheets[place.id], world.rating, context.era) };
   return drawWanted(db, [want], { ...options, limit: 1 }, emptyReport());
 }

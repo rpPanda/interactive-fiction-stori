@@ -10,9 +10,9 @@ import { createDb, type Db } from "@/src/db";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { freePlans, planAhead, startFromTitle } from "./pool";
+import { planAhead, startFromTitle } from "./pool";
 import { Terms } from "./terms";
-import { findTitle } from "./titles";
+import { eligibleTitles, findTitle } from "./titles";
 import { askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
@@ -147,16 +147,19 @@ export const writeAhead = (worldId: string) =>
     }
   });
 
-/** Tops a world's pool up to its target, one reserved plan at a time, then writes ahead the first chapters of what it made. */
-export const refillPool = async (worldId: string) => {
-  await fillShelf(worldId);
+/**
+ * Tops a world's shelf up to its target (titles listed or about to be, not failed ones), one reserved plan at a time and
+ * at most twice the target in attempts, then writes ahead the first chapters of what it made.
+ */
+export const refillPool = async (worldId: string, target = POOL_TARGET) => {
+  await fillShelf(worldId, target);
   await writeAhead(worldId);
 };
 
-const fillShelf = (worldId: string) =>
+const fillShelf = (worldId: string, target: number) =>
   paid(`pool/${worldId}`, 0, async () => {
     const db = storyDb();
-    for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) {
+    for (let tries = 0; tries < target * 2 && (await eligibleTitles(db, worldId)) < target; tries++) {
       const release = await reserve(COST.plan);
       if (!release) return;
       try {
@@ -197,6 +200,8 @@ export const planAsked = (askKey: string) =>
       const release = await reserve(COST.plan);
       if (!release) return failRequest(db, waiting.id, ["the day's budget for new stories is spent"]);
       try {
+        // Checked again with the reservation held, just before the paid call.
+        if (!(await worldIsReady(db, waiting.worldId))) return await failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
         planned = await planRequest(db, waiting.id, waiting.worldId);
       } finally {
         release();
@@ -206,6 +211,8 @@ export const planAsked = (askKey: string) =>
     const again = await reserve(COST.first);
     if (!again) return;
     try {
+      // A world taken back while the plan was being made spends nothing more: the request is left unlisted.
+      if (!(await worldIsReady(db, waiting.worldId))) return;
       await writeFirstChapter(db, planned);
     } finally {
       again();

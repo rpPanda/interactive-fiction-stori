@@ -71,8 +71,7 @@ export function castSheetProblems(plan: StoryPlan): string[] {
     hook: "",
     targetWords: 1,
   };
-  const cover = [plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, plan.telling ? tellingLine(plan.telling) : null];
-  return [...copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet, an action's label or the cover")), ...publicTextProblems(plan, cover)];
+  return [...copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet, an action's label or the cover")), ...publicTextProblems(plan, publicFields(plan))];
 }
 
 const SHINGLE = 8;
@@ -88,6 +87,19 @@ const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? 
 /** Whether a text repeats a fixed secret as copiedSecrets judges it, for text that is not a brief (a cast sheet, a fact). */
 export const repeatsSecret = (plan: StoryPlan, text: string) =>
   copiedSecrets(plan, [{ chapter: { number: 1, of: 2 }, setting: { place: "", time: "" }, present: [], must: [text], should: [], may: [], mustNot: [], hook: "", targetWords: 1 }]).length > 0;
+
+/** Every field of a plan a reader sees before the first page, besides the first sentence of chapter one: title, hook, question, stakes, blurb, how it is told, the cast as the back cover lists it, and the viewpoint's line. */
+export const publicFields = (plan: StoryPlan): string[] =>
+  [
+    plan.title,
+    plan.hook,
+    plan.question,
+    plan.stakes,
+    plan.blurb,
+    plan.telling ? tellingLine(plan.telling) : null,
+    ...plan.cast.flatMap((c) => [c.name, c.part]),
+    ...(plan.telling?.viewpoints.flatMap((v) => [v.name, v.about]) ?? []),
+  ].flatMap((t) => (t ? [t] : []));
 
 /**
  * What a reader must not be handed before the first page, for the public text of a title (its title, hook, question,

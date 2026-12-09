@@ -95,15 +95,6 @@ export async function planAsked(db: Db, rowId: string, worldId: string): Promise
   return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
 }
 
-/** Tops the pool up to `target` free plans, one plan at a time, at most target × 2 attempts. */
-export async function fillPool(db: Db, worldId: string, target: number, allowed: () => Promise<boolean> = async () => true): Promise<number> {
-  let made = 0;
-  for (let tries = 0; (await freePlans(db, worldId)) < target && tries < target * 2 && (await allowed()); tries++) {
-    if (await planAhead(db, worldId)) made++;
-  }
-  return made;
-}
-
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" };
 
 /**

@@ -9,17 +9,18 @@ import { askedTitle, askForTitle } from "@/src/story/ask";
 import { PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { loadStory } from "@/src/story/store";
-import { findTitle, titlesInWorld, tonightsTitles, worldBySlug, worldPage, worldSlug } from "@/src/story/titles";
+import { eligibleTitles, findTitle, titlesInWorld, tonightsTitles, worldBySlug, worldPage, worldSlug } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
 
 // Nothing here may reach a model: planning, the writer and every small call are answered below.
-const planner = vi.hoisted(() => ({ result: null as unknown, calls: 0 }));
+const planner = vi.hoisted(() => ({ result: null as unknown, calls: 0, during: null as null | (() => Promise<void>) }));
 vi.mock("@/src/story/planner", async (original) => ({
   ...(await original<typeof import("@/src/story/planner")>()),
   planStory: vi.fn(async () => {
     planner.calls++;
+    await planner.during?.();
     return planner.result;
   }),
 }));
@@ -74,6 +75,7 @@ describe("asking for another title", () => {
   });
   beforeEach(() => {
     planner.calls = 0;
+    planner.during = null;
     writer.chapters = 0;
     writer.fail = false;
   });
@@ -175,6 +177,46 @@ describe("asking for another title", () => {
     await planAsked(key);
     expect(planner.calls).toBe(0);
     expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+  });
+
+  it("spends nothing on the first chapter when the world is taken back after the plan was made", async () => {
+    const { askForAnother, planAsked } = await import("@/src/story/service");
+    const worldId = await world("Taken back mid-way");
+    const key = randomUUID();
+    await askForAnother(worldId, key);
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    planner.during = async () => void (await db.updateTable("world").set({ archived_at: new Date() }).where("id", "=", worldId).execute());
+    await planAsked(key);
+    expect(planner.calls).toBe(1);
+    expect(writer.chapters).toBe(0);
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+  });
+
+  it("refills a shelf through the budgeted path, planning past a failed title and stopping at the target", async () => {
+    const { refillPool } = await import("@/src/story/service");
+    const worldId = await world("Refill world");
+    // A title whose first chapter failed does not count, so the shelf is still short.
+    const other = ahead();
+    other.cast = other.cast.map((c: { worldName: string | null; name: string }, i: number) => (c.worldName === null ? { ...c, name: `Mr. Other${"abcdefgh"[i]}` } : c));
+    other.telling.viewpoints = [{ name: "Ada Quill", about: "A typist." }];
+    other.signature = { crime: "fraud", hiding: "outdoors" };
+    const failedId = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: failedId, world_id: worldId, plan: JSON.stringify(other) }).execute();
+    const { writeAhead } = await import("@/src/story/service");
+    writer.fail = true;
+    await writeAhead(worldId);
+    expect(writer.chapters).toBe(1);
+    expect(await eligibleTitles(db, worldId)).toBe(0);
+
+    writer.fail = false;
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await refillPool(worldId, 1);
+    expect(planner.calls).toBe(1);
+    expect(await eligibleTitles(db, worldId)).toBe(1);
+    expect(await titlesInWorld(db, worldId)).toHaveLength(1);
+    // The target is met: nothing more is planned.
+    await refillPool(worldId, 1);
+    expect(planner.calls).toBe(1);
   });
 
   it("does not let waiting or failed requests use up the window of recent plans", async () => {

@@ -9,7 +9,8 @@ import { readyWorlds } from "@/src/world/ready";
 import { openable, personalise, protagonistOf, titled } from "./pool";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
-import { publicTextProblems } from "./headless";
+import { publicFields, publicTextProblems } from "./headless";
+import { titlesAwaitingFirstChapter } from "./shelf";
 import { firstSentence } from "./view";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
@@ -147,7 +148,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   const plan = personalise(raw.data, viewpoint.name);
   if (!plan?.telling || !plan.blurb || !plan.stakes || !opening?.listedAt || !opening.sentence) return null;
   const line = tellingLine(plan.telling);
-  if (publicTextProblems(plan, [plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, line, opening.sentence]).length) return null;
+  if (publicTextProblems(plan, [...publicFields(plan), opening.sentence]).length) return null;
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
@@ -189,6 +190,19 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
   const from = await sources(db, worlds.map((w) => w.id));
   const opening = await openings(db, rows);
   return rows.flatMap((r) => toTitle(r, byId.get(r.world_id)!, from.get(r.world_id), opening.get(r.id)) ?? []);
+}
+
+/**
+ * How many titles a world has or is about to have: those listed, and those planned whose first chapter and offer are
+ * still to be written and have not failed. A title that failed, or may not be shown, does not count, so it cannot hold
+ * the shelf below its target. Also for a world not yet marked ready, which a seed run fills before its author does.
+ */
+export async function eligibleTitles(db: Db, worldId: string): Promise<number> {
+  const world = (await readyWorlds(db)).find((w) => w.id === worldId);
+  const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
+  if (!world && !named) return 0;
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0) }]);
+  return listed.length + (await titlesAwaitingFirstChapter(db, worldId)).length;
 }
 
 export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {

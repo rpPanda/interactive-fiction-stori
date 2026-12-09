@@ -12,7 +12,8 @@ import { plannerPrompt } from "@/src/story/planner";
 import { CANON_LINE } from "@/src/story/terms";
 import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
-import { findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { castSheetProblems } from "@/src/story/headless";
+import { eligibleTitles, findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { shelvePlan, writeTemplate } from "./shelf-fixture";
@@ -100,6 +101,30 @@ describe("titles", () => {
     const opening = await shelvePlan(db, worldId, shelved("Sentence is a later beat"), new Date("2026-01-01"), false);
     await writeTemplate(db, opening, PLAN.acts[1].beats[0]);
     expect((await titlesInWorld(db, worldId)).map((t) => t.title)).toEqual(["Clean"]);
+  });
+
+  it("does not list a title whose cast parts or viewpoint line repeat what the story keeps for later", async () => {
+    const worldId = await worldWith("Public fields world", true);
+    const nine = (text: string) => text.split(" ").slice(0, 9).join(" ");
+    const base = shelved("Fine");
+    await shelve(worldId, base);
+    await shelve(worldId, { ...shelved("Part gives it away"), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN.clues[0].meaning) } : c)) });
+    await shelve(worldId, { ...shelved("Line gives it away"), telling: { ...base.telling, viewpoints: [{ name: viewpoint.name, about: nine(PLAN.acts[2].beats[0]) }] } });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.title)).toEqual(["Fine"]);
+    // The planner's own check refuses such a plan too.
+    expect(castSheetProblems({ ...(base as unknown as typeof PLAN), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN.clues[0].meaning) } : c)) }).length).toBeGreaterThan(0);
+  });
+
+  it("counts only titles listed or being written toward a shelf's target, not failed or hidden ones", async () => {
+    const worldId = await worldWith("Count world", true);
+    await shelve(worldId, shelved("Listed"));
+    await shelvePlan(db, worldId, shelved("Being written"), new Date("2026-01-01"), false);
+    const failed = await shelve(worldId, shelved("Failed"));
+    const template = (await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", failed).executeTakeFirstOrThrow()).story_id!;
+    await db.updateTable("story_chapter").set({ complete: false, error: "stubbed" }).where("story_id", "=", template).execute();
+    await shelve(worldId, { ...shelved("Hidden"), stakes: PLAN.endings.dark });
+    expect(await eligibleTitles(db, worldId)).toBe(2);
+    expect(await freePlans(db, worldId)).toBe(4);
   });
 
   it("finds a title whose raw title has the placeholder by the slug it is listed under", async () => {

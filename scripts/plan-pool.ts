@@ -1,16 +1,17 @@
-// Tops up a world's pool of story plans made ahead. Makes model calls (about $0.05 and 3 minutes a plan, and about $0.03 for each first chapter).
+// Tops up a world's shelf of titles through the service's budgeted path: each plan and each first chapter is reserved
+// against the day's limit like any other paid work. Makes model calls (about $0.05 and 3 minutes a plan, about $0.03 a
+// first chapter).
 // npm run plan-pool -- (--world "<world name>" | --world-id <id>) [--count 3]
 import { parseArgs } from "node:util";
-import { createDb } from "@/src/db";
-import { fillPool, freePlans } from "@/src/story/pool";
-import { titlesAwaitingFirstChapter, writeFirstChapter } from "@/src/story/shelf";
+import { eligibleTitles } from "@/src/story/titles";
+import { refillPool, storyDb } from "@/src/story/service";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
   const { values } = parseArgs({ options: { world: { type: "string" }, "world-id": { type: "string" }, count: { type: "string", default: "3" } } });
   if (!values.world && !values["world-id"]) throw new Error("--world or --world-id is required");
   const stopTelemetry = startTelemetry("edition-of-one-plan-pool");
-  const db = createDb();
+  const db = storyDb();
   try {
     const world = await db
       .selectFrom("world")
@@ -19,11 +20,8 @@ async function main() {
       .where("archived_at", "is", null)
       .executeTakeFirst();
     if (!world) throw new Error(`No world ${values["world-id"] ? `with id ${values["world-id"]}` : `named "${values.world}"`}`);
-    const made = await fillPool(db, world.id, Number(values.count));
-    // A title is listed only once its first chapter and the offer after it are written.
-    const awaiting = await titlesAwaitingFirstChapter(db, world.id);
-    for (const planId of awaiting) await writeFirstChapter(db, planId);
-    console.log(`made ${made}; ${await freePlans(db, world.id)} free titles for ${world.name}; wrote the first chapter of ${awaiting.length}`);
+    await refillPool(world.id, Number(values.count));
+    console.log(`${await eligibleTitles(db, world.id)} titles listed or being written for ${world.name}`);
   } finally {
     await db.destroy();
     await stopTelemetry();

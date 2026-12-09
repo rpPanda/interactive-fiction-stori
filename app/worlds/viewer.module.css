@@ -1186,7 +1186,17 @@ textarea.input {
   }
 }
 
-/* Relationships */
+/* Relationships and the timeline */
+
+.afterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem 2.5rem;
+}
+
+.afterGrid h3 {
+  margin-top: 0.75rem;
+}
 
 .axisFields {
   display: grid;

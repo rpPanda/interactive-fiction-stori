@@ -1,44 +1,18 @@
 // Relationships from the book: one call per part proposes interactions, code checks the evidence, a second model judges
 // whether each passage supports its claim, and what passes becomes operations. The rest waits for a person.
 import { randomUUID } from "node:crypto";
-import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { callStructured, type CallContext, type CallResult, type PromptModule } from "@/src/llm/call";
-import { loadColumns } from "@/src/viewer/map";
 import { STANDING_LABEL } from "@/src/world/describe";
-import { applyEditsInTransaction, currentState } from "@/src/world/edits";
-import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
+import { currentState } from "@/src/world/edits";
+import { appendInTransaction, type NewOperation } from "@/src/world/log";
 import { AXES, DESCRIPTION_MAX, PASSAGES_MAX, QUOTE_MAX, Standing, type InteractionSnapshot } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
-import { OperationRejected, replay, resolveEntity, type WorldState } from "@/src/world/reducer";
-import { findQuote, NAME_REACH, namedNear, splitByWords, type UnitParagraph } from "./check";
+import type { WorldState } from "@/src/world/reducer";
+import { findQuote, NAME_REACH, namedNear } from "@/src/builder/extract/check";
+import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
 import { extractPrompt, judgePrompt, type ExtractedInteraction, type JudgeItem } from "./prompt";
 
 export const STAGE = "relationships";
-export const UNIT_MAX_WORDS = 6000;
-/** The most-named characters, offered in every part as well as those named there. */
-const MAJOR_CAST = 10;
-const JUDGE_BATCH = 12;
-
-export interface Unit {
-  /** "<part address>#<n>": the part, and which piece of it when it was cut. */
-  key: string;
-  at: string;
-  label: string;
-  workTitle: string;
-  /** The paragraphs sent to the model. */
-  paragraphs: UnitParagraph[];
-  /** The whole part, and where this unit starts in it: evidence is checked against the whole part. */
-  part: UnitParagraph[];
-  offset: number;
-}
-
-export interface Judgement {
-  verdict: "supports" | "partly" | "no";
-  reason: string;
-}
-
-/** What a proposal row holds for this stage. */
 export interface RelationshipProposal {
   interactionId: string;
   /** The interaction as it would be applied; null when the model's output could not become one. */
@@ -69,113 +43,6 @@ export interface RelationshipRunReport {
   wallSeconds: number;
   stateHash: string;
 }
-
-/** The world's parts as extraction units, cut at paragraph boundaries above UNIT_MAX_WORDS. `parts` picks parts by their number. */
-export async function loadUnits(db: Db, worldId: string, parts?: number[]): Promise<Unit[]> {
-  const { works, columns, columnOf } = await loadColumns(db, worldId);
-  const blocks = await db
-    .selectFrom("block")
-    .innerJoin("world_source", "world_source.work_id", "block.work_id")
-    .select(["block.id", "block.address", "block.text", "block.division_id"])
-    .where("world_source.world_id", "=", worldId)
-    .where("block.kind", "=", "paragraph")
-    .orderBy("world_source.in_world_order")
-    .orderBy("block.position")
-    .execute();
-  const byColumn = new Map<string, UnitParagraph[]>();
-  for (const b of blocks) {
-    const column = b.division_id ? columnOf.get(b.division_id) : undefined;
-    if (!column || !b.address) continue;
-    byColumn.set(column, [...(byColumn.get(column) ?? []), { blockId: b.id, address: b.address, text: b.text }]);
-  }
-  const title = new Map(works.map((w) => [w.slug, w.title]));
-  return columns
-    .filter((c) => !parts || parts.includes(c.index))
-    .flatMap((c) => {
-      const part = byColumn.get(c.id) ?? [];
-      const pieces = splitByWords(part, UNIT_MAX_WORDS);
-      const starts = pieces.map((_, i) => pieces.slice(0, i).reduce((n, p) => n + p.length, 0));
-      return pieces.map((paragraphs, i) => ({
-        key: `${c.address}#${i + 1}`,
-        at: c.address,
-        label: [c.label, c.title && !c.label.includes(c.title) ? c.title : "", pieces.length > 1 ? `(piece ${i + 1} of ${pieces.length})` : ""].filter(Boolean).join(" "),
-        workTitle: title.get(c.workSlug) ?? c.workTitle,
-        paragraphs,
-        part,
-        offset: starts[i],
-      }));
-    });
-}
-
-/**
- * A stored successful call from one of the given runs with exactly the same request (system text, rendered input and
- * schema name), or a new call. Reuse ignores which model answered: it exists so a rerun after a crash or a code change
- * never pays twice for the same question.
- */
-async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, input: I, reuseRunIds: string[]): Promise<CallResult<O> & { reused?: boolean }> {
-  if (reuseRunIds.length) {
-    const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
-    const rows = await ctx.db
-      .selectFrom("model_call")
-      .select(["id", "parsed"])
-      .where("run_id", "in", reuseRunIds)
-      .where("prompt_id", "=", prompt.id)
-      .where("prompt_version", "=", prompt.version)
-      .where("error", "is", null)
-      .where(sql<boolean>`request = ${JSON.stringify(request)}::jsonb`)
-      .orderBy("created_at", "desc")
-      .execute();
-    for (const row of rows) {
-      const parsed = prompt.schema.safeParse(row.parsed);
-      if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, attemptIds: [], reused: true };
-    }
-  }
-  return callStructured(ctx, prompt, input);
-}
-
-async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        results[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return results;
-}
-
-/** Characters named in each paragraph, from the projections. */
-async function characterMentions(db: Db, worldId: string) {
-  const rows = await db
-    .selectFrom("entity_mention")
-    .innerJoin("entity", (j) => j.onRef("entity.id", "=", "entity_mention.entity_id").onRef("entity.world_id", "=", "entity_mention.world_id"))
-    .select(["entity_mention.entity_id", "entity_mention.block_id", "entity_mention.count"])
-    .where("entity_mention.world_id", "=", worldId)
-    .where("entity.kind", "=", "character")
-    .where("entity.status", "=", "active")
-    .execute();
-  const byBlock = new Map<string, Set<string>>();
-  const total = new Map<string, number>();
-  for (const r of rows) {
-    byBlock.set(r.block_id, (byBlock.get(r.block_id) ?? new Set()).add(r.entity_id));
-    total.set(r.entity_id, (total.get(r.entity_id) ?? 0) + r.count);
-  }
-  const major = [...total].sort((a, b) => b[1] - a[1]).slice(0, MAJOR_CAST).map(([id]) => id);
-  return { byBlock, major };
-}
-
-/** The cast offered for one unit: characters named in it, most named first, then the major characters. */
-function castFor(unit: Unit, state: WorldState, mentions: Map<string, Set<string>>, major: string[]): string[] {
-  const counts = new Map<string, number>();
-  for (const p of unit.paragraphs) for (const id of mentions.get(p.blockId) ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
-  const named = [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-  return [...new Set([...named, ...major])].filter((id) => state.entities[id]?.status === "active");
-}
-
-const castLine = (ref: string, e: WorldState["entities"][string]) => `${ref} | ${e.name} | ${e.aliases.join(", ") || "-"} | ${e.description || "-"}`;
 
 interface Candidate {
   proposal: RelationshipProposal;
@@ -269,7 +136,7 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   };
   await refuseDone(db);
   const state = await currentState(db, worldId);
-  const { byBlock: mentions, major } = await characterMentions(db, worldId);
+  const { byBlock: mentions, major } = await entityMentions(db, worldId);
   const runId = randomUUID();
   await db
     .insertInto("builder_run")
@@ -414,116 +281,4 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   };
   await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, ...report };
-}
-
-/**
- * The paragraph that holds a quote typed by a person or proposed from an instruction, and the part it lies in.
- * With `at`, only that part is searched.
- */
-export async function passageForQuote(db: Db, worldId: string, at: string | null, quote: string): Promise<{ address: string; at: string } | { error: string }> {
-  const { columns, columnOf } = await loadColumns(db, worldId);
-  const column = new Map(columns.map((c) => [c.id, c.address]));
-  const rows = await db
-    .selectFrom("block")
-    .innerJoin("world_source", "world_source.work_id", "block.work_id")
-    .select(["block.id as blockId", "block.address", "block.text", "block.division_id"])
-    .where("world_source.world_id", "=", worldId)
-    .where("block.kind", "=", "paragraph")
-    .orderBy("world_source.in_world_order")
-    .orderBy("block.position")
-    .execute();
-  const placed = rows.flatMap((r) => {
-    const part = r.division_id ? column.get(columnOf.get(r.division_id) ?? "") : undefined;
-    return r.address && part && (!at || part === at) ? [{ blockId: r.blockId, address: r.address, text: r.text, part }] : [];
-  });
-  const found = findQuote(quote, placed.map((_, i) => i), placed);
-  if ("error" in found) return { error: found.error.replace("the cited paragraphs or next to them", at ? "that part of the book" : "the book") };
-  return { address: placed[found.found].address, at: placed[found.found].part };
-}
-
-/**
- * Accepts a flagged interaction as the builder's decision: applied as a curator edit, with its parties followed through
- * any merge since, in one transaction with the decision.
- */
-export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
-  return db.transaction().execute(async (trx) => {
-    // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const row = await trx
-      .selectFrom("proposal")
-      .select(["payload", "status", "reason"])
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "=", STAGE)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!row) return { ok: false, error: "No such proposal." };
-    if (row.status !== "flagged") return { ok: false, error: `This interaction is already ${row.status}.` };
-    const proposal = row.payload as unknown as RelationshipProposal;
-    if (!proposal.body) return { ok: false, error: "This interaction cannot be applied." };
-    const state = replay(await loadOperations(trx, worldId));
-    if (!resolveEntity(state, proposal.body.fromId) || !resolveEntity(state, proposal.body.towardId)) {
-      return { ok: false, error: "One of its characters is retired; restore them first." };
-    }
-    let result;
-    try {
-      result = await applyEditsInTransaction(
-        trx,
-        worldId,
-        [{ kind: "relationship.interact", interactionId: proposal.interactionId, ...proposal.body }],
-        "builder:review",
-        proposalId,
-      );
-    } catch (e) {
-      if (e instanceof OperationRejected) return { ok: false, error: e.message };
-      throw e;
-    }
-    if (result.rejected.length) return { ok: false, error: result.rejected[0].reason };
-    await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${row.reason})` }).where("id", "=", proposalId).execute();
-    return { ok: true, seq: result.applied[0].seq };
-  });
-}
-
-const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
-
-/**
- * After an undo, under the world lock its transaction holds, flagged interactions the builder accepted follow the world: one whose moment the undo took away goes
- * back to review with its first reason, and one whose moment an undo of that undo restored is accepted again.
- * Runs in the undo's transaction.
- */
-export async function syncReviewed(trx: Db, worldId: string, state: WorldState): Promise<void> {
-  const rows = await trx
-    .selectFrom("proposal")
-    .select(["id", "status", "reason", "payload"])
-    .where("world_id", "=", worldId)
-    .where("stage", "=", STAGE)
-    .where("status", "in", ["accepted", "flagged", "rejected"])
-    .execute();
-  for (const r of rows) {
-    const present = !!state.interactions[(r.payload as unknown as RelationshipProposal).interactionId];
-    // A moment the builder rejected after its acceptance was undone stays out: the later decision wins.
-    if (r.status === "rejected" && present) throw new OperationRejected("the builder has since rejected this moment under Review; accept it there instead");
-    const first = ACCEPTED_BY_BUILDER.exec(r.reason ?? "")?.[1];
-    if (r.status === "accepted" && first !== undefined && !present) {
-      await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", r.id).execute();
-    } else if (r.status === "flagged" && present) {
-      await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${r.reason})` }).where("id", "=", r.id).execute();
-    }
-  }
-}
-
-/** Rejects a flagged interaction. False when it was already decided. */
-export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
-  return db.transaction().execute(async (trx) => {
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const result = await trx
-      .updateTable("proposal")
-      .set({ status: "rejected", reason: "Rejected by the builder" })
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "=", STAGE)
-      .where("status", "=", "flagged")
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows) > 0;
-  });
 }

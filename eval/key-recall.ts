@@ -102,3 +102,44 @@ export function relationshipRecall(key: RelationshipKey, entityKey: AnswerKey, e
     rows,
   };
 }
+
+export interface FactKeyEntry {
+  subject: string;
+  links: string[];
+  object: string;
+  when: "any" | "end";
+  note?: string;
+}
+
+export interface FactKey {
+  work: string;
+  entries: FactKeyEntry[];
+}
+
+export interface WorldFact {
+  subjectId: string;
+  link: string;
+  objectId: string;
+  /** Null when the narration states it; a claim never counts. */
+  saysId: string | null;
+  /** Null while it still holds at the end. */
+  until: number | null;
+}
+
+/** Fact recall: a key fact is found when a narrated world fact joins the same entities by one of its links. */
+export function factRecall(key: FactKey, entityKey: AnswerKey, entities: WorldEntity[], facts: WorldFact[], symmetric: (link: string) => boolean) {
+  const resolve = (name: string) => {
+    const entry = entityKey.entries.find((e) => e.name === name) ?? { kind: "character", name, aliases: [] };
+    const byName = matchEntities({ ...entry, aliases: [] }, entities);
+    return new Set((byName.length ? byName : matchEntities(entry, entities)).map((e) => e.id));
+  };
+  const rows = key.entries.map((entry) => {
+    const s = resolve(entry.subject);
+    const o = resolve(entry.object);
+    const joins = (f: WorldFact) => (s.has(f.subjectId) && o.has(f.objectId)) || (symmetric(f.link) && s.has(f.objectId) && o.has(f.subjectId));
+    const pairFacts = facts.filter((f) => !f.saysId && joins(f));
+    const matching = pairFacts.filter((f) => entry.links.includes(f.link) && (entry.when === "any" || f.until === null));
+    return { entry, found: matching.length > 0, seen: pairFacts.map((f) => f.link), resolved: s.size > 0 && o.size > 0 };
+  });
+  return { recall: rows.length ? rows.filter((r) => r.found).length / rows.length : 1, rows };
+}

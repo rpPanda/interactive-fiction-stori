@@ -49,9 +49,9 @@ export async function missingPassages(db: Db, worldId: string, bodies: Operation
   return wanted.filter((a) => !have.has(a));
 }
 
-/** Division addresses named by the operations (where an interaction happens) that are not parts of this world's books. */
+/** Division addresses named by the operations (where a record starts or stops) that are not parts of this world's books. */
 export async function missingParts(db: Db, worldId: string, bodies: OperationBody[]): Promise<string[]> {
-  const wanted = [...new Set(bodies.flatMap((b) => ("at" in b ? [b.at] : [])))];
+  const wanted = [...new Set(bodies.flatMap((b) => [...("at" in b ? [b.at] : []), ...("until" in b && b.until ? [b.until] : [])]))];
   if (!wanted.length) return [];
   const found = await db
     .selectFrom("division")

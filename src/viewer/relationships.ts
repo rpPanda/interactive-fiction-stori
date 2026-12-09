@@ -1,7 +1,6 @@
 // Relationships as the viewer reads them: interactions in book order, and where each pair stands at any part. Server code only.
 import type { Db } from "@/src/db";
 import { sql } from "kysely";
-import { quoteStart } from "@/src/builder/relationships/check";
 import { AXES, type Axis, type Standing } from "@/src/world/operations";
 import { loadColumns, type Column, type MapRow } from "./map";
 
@@ -29,21 +28,7 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
     .innerJoin("division", "division.id", "ri.division_id")
     .innerJoin("world_source", (j) => j.onRef("world_source.work_id", "=", "division.work_id").on("world_source.world_id", "=", worldId))
     .leftJoin("block", "block.id", "ri.block_id")
-    .select([
-      "ri.id",
-      "ri.from_id",
-      "ri.toward_id",
-      "ri.division_id",
-      "ri.block_id",
-      "division.address",
-      "ri.summary",
-      "ri.standings",
-      "ri.passages",
-      "ri.quote",
-      "ri.certainty",
-      "block.text as block_text",
-      sql<string | null>`(select min(o.seq) from operation o where o.world_id = ri.world_id and o.kind = 'relationship.interact' and o.payload->>'interactionId' = ri.id::text)`.as("seq"),
-    ])
+    .select(["ri.id", "ri.from_id", "ri.toward_id", "ri.division_id", "division.address", "ri.summary", "ri.standings", "ri.passages", "ri.quote", "ri.certainty"])
     .where("ri.world_id", "=", worldId);
   if (only?.otherId) {
     const [a, b] = [only.entityId, only.otherId];
@@ -51,22 +36,15 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
   } else if (only) {
     query = query.where((eb) => eb.or([eb("ri.from_id", "=", only.entityId), eb("ri.toward_id", "=", only.entityId)]));
   }
-  const fetched = await query
+  // Book order is stored by the projection, so every reader agrees on which moment came last. Rows written before the
+  // column existed hold 0 until their world is rebuilt; part and paragraph order stand in for them meanwhile.
+  const rows = await query
+    .orderBy("ri.book_order")
     .orderBy("world_source.in_world_order")
     .orderBy("division.position")
     .orderBy("block.position", (o) => o.nullsLast())
+    .orderBy("ri.id")
     .execute();
-  // Within one paragraph, the moment whose quote comes first comes first; ties go to the earlier operation.
-  const startOf = (r: (typeof fetched)[number]) => {
-    const at = r.block_text ? quoteStart(r.quote, r.block_text) : -1;
-    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
-  };
-  const rank = new Map(fetched.map((r, i) => [r.id, i]));
-  const rows = [...fetched].sort((x, y) => {
-    const sameParagraph = rank.get(x.id)! - rank.get(y.id)!;
-    if (x.block_id !== y.block_id || x.division_id !== y.division_id) return sameParagraph;
-    return startOf(x) - startOf(y) || Number(x.seq ?? 0) - Number(y.seq ?? 0);
-  });
   const interactions: InteractionRow[] = rows.flatMap((r) => {
     const columnId = columnOf.get(r.division_id);
     if (!columnId) return [];
@@ -145,19 +123,25 @@ export async function getPairsMap(db: Db, worldId: string): Promise<{ columns: C
 
 export type Standings = Partial<Record<Axis, Standing["word"]>>;
 
-/** Where one character stands toward the other after each interaction in turn: the latest word per axis wins. */
+/**
+ * Where one character stands toward the other after each interaction in turn: the latest word per axis is the record of
+ * what the book last showed, and `shown` says in which part it last showed it. A story should read W3's reviewed
+ * standing instead, since a passing reaction late in the book can be the latest word.
+ */
 export function standingsOver(interactions: InteractionRow[], fromId: string, towardId: string) {
   const now: Standings = {};
   const arcs: Partial<Record<Axis, Standing["word"][]>> = {};
+  const shown: Partial<Record<Axis, string>> = {};
   for (const i of interactions) {
     if (i.fromId !== fromId || i.towardId !== towardId) continue;
     for (const s of i.standings) {
       (now as Record<string, string>)[s.axis] = s.word;
+      shown[s.axis] = i.columnId;
       const arc = (arcs[s.axis] ??= []);
       if (arc[arc.length - 1] !== s.word) arc.push(s.word);
     }
   }
-  return { now, arcs };
+  return { now, arcs, shown };
 }
 
 /** Standings back as a list, in axis order. */
@@ -200,40 +184,4 @@ export async function getCharacterRelationships(db: Db, worldId: string, entityI
       };
     })
     .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
-}
-
-
-/** Flagged interactions waiting for a person, with their parties followed through merges; most-named parties first. */
-export async function getFlaggedInteractions(db: Db, worldId: string) {
-  const rows = await db
-    .selectFrom("proposal")
-    .select(["id", "unit", "payload", "reason", "created_at"])
-    .where("world_id", "=", worldId)
-    .where("stage", "=", "relationships")
-    .where("status", "=", "flagged")
-    .execute();
-  const entities = await db.selectFrom("entity").select(["id", "name", "status", "merged_into", "mention_count"]).where("world_id", "=", worldId).execute();
-  const byId = new Map(entities.map((e) => [e.id, e]));
-  const resolve = (id: string) => {
-    let e = byId.get(id);
-    for (let hops = 0; e?.status === "merged" && e.merged_into && hops < 20; hops++) e = byId.get(e.merged_into);
-    return e?.status === "active" ? e : undefined;
-  };
-  return rows
-    .flatMap((r) => {
-      const p = r.payload as unknown as RelationshipProposalView;
-      if (!p.body) return [];
-      const from = resolve(p.body.fromId);
-      const toward = resolve(p.body.towardId);
-      if (!from || !toward || from.id === toward.id) return [];
-      return [{ id: r.id, reason: r.reason ?? "", proposal: p, from, toward, weight: Math.min(from.mention_count, toward.mention_count) }];
-    })
-    .sort((a, b) => b.weight - a.weight || a.proposal.body!.at.localeCompare(b.proposal.body!.at));
-}
-
-/** The parts of a stored relationship proposal the viewer reads. */
-export interface RelationshipProposalView {
-  body: Omit<InteractionRow, "id" | "columnId"> | null;
-  unitLabel: string;
-  checks: { quote: string; names: string | null; judge: { verdict: string; reason: string } | null };
 }

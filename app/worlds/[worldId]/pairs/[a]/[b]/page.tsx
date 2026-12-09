@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
-import { getFlaggedInteractions, getPair, pairKey, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
+import { getPair, pairKey, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
+import { getFlagged } from "@/src/viewer/review";
 import { AXIS_LABEL, STANDING_LABEL, standingWords } from "@/src/world/describe";
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { interactionToken, resolveEntity } from "@/src/world/reducer";
@@ -15,7 +16,7 @@ import { ActionForm, Editable } from "../../../../edit-form";
 import { InteractionFields } from "../../../../interaction-fields";
 import { LastEdit } from "../../../../last-edit";
 import { Masthead } from "../../../../room";
-import { FlaggedInteraction } from "../../../../flagged";
+import { Flagged } from "../../../../flagged";
 import s from "../../../../viewer.module.css";
 
 export const metadata: Metadata = { title: "Relationship" };
@@ -52,7 +53,7 @@ async function Pair({ params, searchParams }: Props) {
       const world = await getWorld(trx, worldId);
       const pair = world ? await getPair(trx, worldId, a, b) : null;
       if (!world || !pair) return null;
-      const flagged = (await getFlaggedInteractions(trx, worldId)).filter((f) => pairKey(f.from.id, f.toward.id) === pairKey(a, b));
+      const flagged = (await getFlagged(trx, worldId)).filter((f) => f.pair === pairKey(a, b));
       const state = editingEnabled() ? await currentState(trx, worldId) : null;
       return { world, pair, flagged, state };
     });
@@ -149,6 +150,7 @@ async function Pair({ params, searchParams }: Props) {
                       return (
                         <td key={d.from.id}>
                           {now ? <strong>{STANDING_LABEL[now]}</strong> : <span className={s.meta}>Not shown</span>}
+                          {now && d.shown[axis] ? <span className={s.meta}>last shown in {columns.find((c) => c.id === d.shown[axis])?.label}</span> : null}
                           {arc.length > 1 ? <span className={s.meta}>{arc.map((w) => STANDING_LABEL[w]).join(" → ")}</span> : null}
                         </td>
                       );
@@ -168,7 +170,7 @@ async function Pair({ params, searchParams }: Props) {
             <p className={s.meta}>Found in the book but not applied: a check doubted them. Accept to add one to the relationship.</p>
             <ol className={s.ledger}>
               {flagged.map((f) => (
-                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={here} />
+                <Flagged key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={here} />
               ))}
             </ol>
           </section>

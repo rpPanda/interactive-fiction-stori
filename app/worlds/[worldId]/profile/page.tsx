@@ -4,10 +4,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { passageLabel, unitWord } from "@/src/viewer/map";
-import { getProfile, getWorld, passageHref, searchPassages, topLabels, UUID, viewerDb, type ProfileLine } from "@/src/viewer/queries";
+import { getProfile, getRules, getWorld, passageHref, searchPassages, topLabels, UUID, viewerDb, type ProfileLine } from "@/src/viewer/queries";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { editingEnabled } from "@/src/world/edits";
 import { PASSAGES_MAX, PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
+import { snapshotToken } from "@/src/world/reducer";
 import { AskBar } from "../../ask";
 import { ActionForm, Editable } from "../../edit-form";
 import { StatusMark } from "../../marks";
@@ -177,7 +178,7 @@ async function Profile({ params, searchParams }: Props) {
   const world = await getWorld(db, worldId);
   if (!world) notFound();
   const editing = editingEnabled();
-  const [{ profile, voice, devices, texts }, labels] = await Promise.all([getProfile(db, worldId), topLabels(db, worldId)]);
+  const [{ profile, voice, devices, texts }, labels, frame] = await Promise.all([getProfile(db, worldId), topLabels(db, worldId), getRules(db, worldId)]);
   const unit = unitWord(labels);
   const findId = typeof query.find === "string" ? query.find : null;
   const q = typeof query.q === "string" ? query.q.slice(0, 200) : "";
@@ -268,7 +269,99 @@ async function Profile({ params, searchParams }: Props) {
             </Editable>
           ) : null}
         </section>
+
+        <section className={s.section} aria-labelledby="rules">
+          <h2 id="rules" className={s.heading}>
+            How the world works
+          </h2>
+          <p className={s.meta}>
+            Rules a new story must respect. A hard rule is a plain condition that could be checked against the world&rsquo;s facts; lore is for
+            the writer.
+          </p>
+          {frame.rules.length ? (
+            <ol className={s.lines}>
+              {frame.rules.map((r) => {
+                const view = (
+                  <>
+                    <h3 className={s.lineLabel}>{r.binding === "hard" ? "Hard rule" : "Lore"}</h3>
+                    <p className={s.lineText}>{r.text}</p>
+                  </>
+                );
+                return (
+                  <li key={r.id} className={s.line}>
+                    {editing ? (
+                      <Editable fields={{ worldId, ruleId: r.id, passages: r.passages, token: ruleToken(r) }} intent="rule.set" view={view}>
+                        <RuleFields text={r.text} binding={r.binding} />
+                      </Editable>
+                    ) : (
+                      view
+                    )}
+                    <Passages addresses={r.passages} texts={frame.texts} unit={unit} />
+                    {editing ? (
+                      <ActionForm fields={{ worldId, ruleId: r.id, token: ruleToken(r) }}>
+                        <button type="submit" name="intent" value="rule.remove" className={s.textButton}>
+                          Remove this rule
+                        </button>
+                      </ActionForm>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className={s.meta}>
+              None yet. Run <code>npm run frame -- --world {worldId}</code> to draft them from the book{editing ? ", or add one here" : ""}.
+            </p>
+          )}
+          {editing ? (
+            <Editable fields={{ worldId }} intent="rule.set" label="Add a rule" view={<p className={s.meta}>A law, custom or limit of this world.</p>}>
+              <RuleFields text="" binding="lore" />
+            </Editable>
+          ) : null}
+        </section>
+
+        {frame.links.length ? (
+          <section className={s.section} aria-labelledby="links">
+            <h2 id="links" className={s.heading}>
+              This world&rsquo;s own ties
+            </h2>
+            <p className={s.meta}>Kinds of link this book relies on, beyond those every world has. Facts may use them.</p>
+            <ul className={s.list}>
+              {frame.links.map((l) => (
+                <li key={l.name}>
+                  <strong>{l.label}</strong>{" "}
+                  <span className={s.meta}>
+                    {l.from_kinds.join(" or ")} to {l.to_kinds.join(" or ")}
+                    {l.holds === "one" ? ", one at a time" : ""}
+                    {l.both_ways ? ", both ways" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </main>
+    </>
+  );
+}
+
+/** A rule's fingerprint, the same the log's copy gives: forms carry it so a stale tab cannot overwrite newer work. */
+const ruleToken = (r: { text: string; binding: string; passages: string[] }) => snapshotToken({ text: r.text, binding: r.binding, passages: r.passages });
+
+function RuleFields({ text, binding }: { text: string; binding: string }) {
+  return (
+    <>
+      <label className={s.field}>
+        <span>Rule</span>
+        <textarea name="text" defaultValue={text} required maxLength={800} rows={3} className={s.input} />
+      </label>
+      <label className={s.field}>
+        <span>Kind</span>
+        <select name="binding" defaultValue={binding} className={s.input}>
+          <option value="lore">Lore, for the writer</option>
+          <option value="hard">Hard rule, a checkable condition</option>
+        </select>
+      </label>
     </>
   );
 }

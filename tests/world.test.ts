@@ -11,9 +11,12 @@ import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
-import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
-import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
+import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
+import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
+import { passageForQuote } from "@/src/builder/extract/common";
+import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
+import { storyOrder, type EventRow } from "@/src/viewer/facts";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -137,7 +140,20 @@ describe("relationships", () => {
   it("will not undo a character's addition while an interaction names them", () => {
     const added = apply(base, { ...at(4), body: interact });
     const undoAdd = { kind: "undo" as const, seq: 1, changes: diffStates(replay([]), replay([{ ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } }])) };
-    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/interaction names it/);
+    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/names it; remove that first/);
+  });
+
+  it("applies a batch as one decision and undoes it as one", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    const other = randomUUID();
+    const batch = apply(added, {
+      ...at(5),
+      body: { kind: "batch", label: "Two edits", bodies: [{ kind: "relationship.remove", interactionId: moment }, { ...interact, interactionId: other }] },
+    });
+    expect(Object.keys(batch.interactions)).toEqual([other]);
+    expect(() => apply(added, { ...at(5), body: { kind: "batch", label: "Bad", bodies: [{ kind: "relationship.remove", interactionId: moment }, { kind: "relationship.remove", interactionId: moment }] } })).toThrow(/unknown interaction/);
+    const undone = apply(batch, { ...at(6), body: { kind: "undo", seq: 5, changes: diffStates(added, batch) } });
+    expect(undone.interactions).toEqual(added.interactions);
   });
 
   it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {
@@ -164,6 +180,244 @@ describe("relationships", () => {
     const { now, arcs } = standingsOver([row("dislikes"), row("fond"), row("fond"), row("loves")], pell, harrow);
     expect(now).toEqual({ affection: "loves" });
     expect(arcs.affection).toEqual(["dislikes", "fond", "loves"]);
+  });
+});
+
+describe("fact merge", () => {
+  const [ann, ben, cal, mill, quay] = Array.from({ length: 5 }, () => randomUUID());
+  const state = replay(
+    [
+      [ann, "character", "Ann"],
+      [ben, "character", "Ben"],
+      [cal, "character", "Cal"],
+      [mill, "place", "the mill"],
+      [quay, "place", "the quay"],
+    ].map(([entityId, entityKind, name], i) => ({
+      id: randomUUID(),
+      seq: i + 1,
+      layer: "extracted" as const,
+      actor: "t",
+      proposalId: null,
+      body: { kind: "entity.add" as const, entityId, entityKind: entityKind as "character", name, description: "", aliases: [], sourceDivisions: [] },
+    })),
+  );
+  const fact = (subjectId: string, link: string, objectId: string, at: string, extra: { change?: "holds" | "ends"; says?: string } = {}): Candidate =>
+    ({
+      id: randomUUID(),
+      unit: units[at] ??= { offset: 0 } as Candidate["unit"],
+      callId: "",
+      status: "accepted",
+      reason: null,
+      found: 0,
+      change: extra.change ?? "holds",
+      proposal: {
+        kind: "fact",
+        claim: "",
+        raw: {} as never,
+        unitLabel: "",
+        checks: { quote: "found", names: null, judge: null },
+        op: { kind: "fact.state", factId: randomUUID(), subjectId, link, objectId, at, until: null, says: extra.says ?? null, certainty: "stated", status: "accepted", note: "", passages: [`w/${at.split("/")[1]}/p1`], quote: "" },
+      },
+    }) as Candidate;
+  const units: Record<string, Candidate["unit"]> = {};
+  // Parts are "w/<n>", paragraphs "w/<n>/p<m>": order by part, then paragraph.
+  const position = (at: string, passage?: string): [number, number] => [Number(at.split("/")[1]), Number(passage?.split("/p")[1] ?? 0)];
+  const op = (c: Candidate) => c.proposal.op as { until: string | null; passages: string[]; factId: string };
+
+  it("folds a fact found again into the first, either way round for a symmetric link, keeping its passages", () => {
+    const first = fact(ann, "married_to", ben, "w/1");
+    const again = fact(ben, "married_to", ann, "w/3");
+    mergeFacts([first, again], state, position);
+    expect(again.proposal.mergedInto).toBe(op(first).factId);
+    expect(op(first).passages).toEqual(["w/1/p1", "w/3/p1"]);
+  });
+
+  it("ends a one-value fact when a later part gives another value, flags two from one paragraph, and confirms a claim narration repeats", () => {
+    const atMill = fact(ann, "lives_at", mill, "w/1");
+    const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
+    const atQuay = fact(ann, "lives_at", quay, "w/4");
+    const clash = fact(ann, "lives_at", mill, "w/4");
+    const later = fact(ann, "lives_at", mill, "w/4");
+    (later.proposal.op as { passages: string[] }).passages = ["w/4/p3"];
+    mergeFacts([atMill, claim, atQuay, clash, later], state, position);
+    // The narration in part 4 confirms Ben's claim: it becomes the fact, and ends the stay at the mill there.
+    expect(atQuay.proposal.mergedInto).toBe(op(claim).factId);
+    expect((claim.proposal.op as { says: string | null }).says).toBeNull();
+    expect(op(atMill).until).toBe("w/4");
+    expect(clash.status).toBe("flagged");
+    expect(clash.reason).toMatch(/contradicts another fact in the same paragraph: Ann lives at the quay/);
+    // Later in the same part, the move back ends the stay at the quay within that part.
+    expect(later.status).toBe("accepted");
+    expect(op(claim).until).toBe("w/4");
+  });
+
+  it("confirms a claim at the second source in book order, whichever part was extracted first", () => {
+    const heldClaim = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldClaim, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: ben, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "at the mill" },
+    });
+    const sooner = fact(ann, "lives_at", mill, "w/2", { says: cal });
+    const { revisions } = mergeFacts([sooner], held, position);
+    // Cal in part 2, then Ben in part 5: confirmed from part 5, with Ben's words first.
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: heldClaim, says: null, at: "w/5", quote: "at the mill", passages: ["w/5/p1", "w/2/p1"] }), proposalId: sooner.id }]);
+  });
+
+  it("dates a claim from its speaker's earliest statement, so a second speaker confirms it from there", () => {
+    const heldClaim = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldClaim, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: ben, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const benEarlier = fact(ann, "lives_at", mill, "w/2", { says: ben });
+    const calThen = fact(ann, "lives_at", mill, "w/3", { says: cal });
+    const { revisions } = mergeFacts([benEarlier, calThen], held, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: heldClaim, says: null, at: "w/3" }), proposalId: calThen.id }]);
+  });
+
+  it("sees claims beside a later narrated stretch: two speakers before it confirm their own stretch", () => {
+    const narrated = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: narrated, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const first = fact(ann, "lives_at", mill, "w/2", { says: ben });
+    const second = fact(ann, "lives_at", mill, "w/3", { says: cal });
+    mergeFacts([first, second], held, position);
+    expect(second.proposal.mergedInto).toBe(op(first).factId);
+    expect(op(first)).toMatchObject({ says: null, at: "w/3", until: "w/5" });
+  });
+
+  it("keeps an unconfirmed claim apart: it ends nothing", () => {
+    const atMill = fact(ann, "lives_at", mill, "w/1");
+    const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
+    mergeFacts([atMill, claim], state, position);
+    expect(op(atMill).until).toBeNull();
+    expect((claim.proposal.op as { says: string | null }).says).toBe(ben);
+  });
+
+  it("closes the open fact an ending names, and flags an ending with nothing to end", () => {
+    const engaged = fact(ann, "engaged_to", cal, "w/2");
+    const broken = fact(cal, "engaged_to", ann, "w/5", { change: "ends" });
+    const stray = fact(ben, "engaged_to", cal, "w/6", { change: "ends" });
+    mergeFacts([engaged, broken, stray], state, position);
+    expect(op(engaged).until).toBe("w/5");
+    expect(broken.proposal.op).toBeNull();
+    expect(stray.status).toBe("rejected");
+  });
+
+  it("ends a value the world already holds when a later run finds another, as a revision of the held fact", () => {
+    const heldId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldId, subjectId: ann, link: "lives_at", objectId: mill, at: "w/1", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/1/p1"], quote: "" },
+    });
+    const moved = fact(ann, "lives_at", quay, "w/5");
+    const { revisions } = mergeFacts([moved], held, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ kind: "fact.revise", factId: heldId, until: "w/5" }), proposalId: moved.id }]);
+  });
+
+  it("never ends a held fact before it starts: an earlier part extracted later is ended by the held fact instead", () => {
+    const heldId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldId, subjectId: ann, link: "lives_at", objectId: quay, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const earlier = fact(ann, "lives_at", mill, "w/2");
+    const { revisions } = mergeFacts([earlier], held, position);
+    expect(revisions).toEqual([]);
+    expect(op(earlier).until).toBe("w/5");
+  });
+
+  it("fits a value found later into a closed interval: Mill [1,5), Quay [5,…), then Inn at 3 gives Mill [1,3), Inn [3,5)", () => {
+    const [millId, quayId] = [randomUUID(), randomUUID()];
+    const held = [
+      { factId: millId, objectId: mill, at: "w/1", until: "w/5" },
+      { factId: quayId, objectId: quay, at: "w/5", until: null },
+    ].reduce(
+      (st, f, i) =>
+        apply(st, {
+          id: randomUUID(),
+          seq: st.seq + 1,
+          layer: "extracted",
+          actor: "t",
+          proposalId: null,
+          body: { kind: "fact.state", ...f, subjectId: ann, link: "lives_at", says: null, certainty: "stated", status: "accepted", note: "", passages: [`${f.at}/p${i + 1}`], quote: "" },
+        }),
+      state,
+    );
+    const inn = randomUUID();
+    const withInn = apply(held, { id: randomUUID(), seq: held.seq + 1, layer: "extracted", actor: "t", proposalId: null, body: { kind: "entity.add", entityId: inn, entityKind: "place", name: "the inn", description: "", aliases: [], sourceDivisions: [] } });
+    const atInn = fact(ann, "lives_at", inn, "w/3");
+    const { revisions } = mergeFacts([atInn], withInn, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: millId, until: "w/3" }), proposalId: atInn.id }]);
+    expect(op(atInn).until).toBe("w/5");
+  });
+
+  it("never lets an ending extend a fact a later value bounded, and keeps an earlier telling of a held fact as its own stretch", () => {
+    const quayId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: quayId, subjectId: ann, link: "lives_at", objectId: quay, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const arrive = fact(ann, "lives_at", mill, "w/3");
+    const leave = fact(ann, "lives_at", mill, "w/7", { change: "ends" });
+    const sooner = fact(ann, "lives_at", quay, "w/2");
+    const { revisions } = mergeFacts([sooner, arrive, leave], held, position);
+    expect(op(arrive).until).toBe("w/5");
+    expect(leave.status).toBe("rejected");
+    // Quay told at 2 is its own stretch, ended by the arrival at the mill at 3; the held stretch from 5 is untouched.
+    expect(op(sooner).until).toBe("w/3");
+    expect(revisions).toEqual([]);
+  });
+
+  it("refuses an ending told before the fact it ends starts", () => {
+    const later = fact(ann, "engaged_to", cal, "w/5");
+    const early = fact(ann, "engaged_to", cal, "w/2", { change: "ends" });
+    mergeFacts([later, early], state, position);
+    expect(early.status).toBe("rejected");
+    expect(op(later).until).toBeNull();
+  });
+
+  it("gives a flagged ending, as its operation, the revision a person would accept", () => {
+    const engaged = fact(ann, "engaged_to", cal, "w/2");
+    const doubted = { ...fact(ann, "engaged_to", cal, "w/3", { change: "ends" }), status: "flagged" as const };
+    mergeFacts([engaged, doubted], state, position);
+    expect(doubted.proposal.op).toMatchObject({ kind: "fact.revise", factId: op(engaged).factId, until: "w/3" });
+    expect(op(engaged).until).toBeNull();
+  });
+});
+
+describe("story order", () => {
+  it("moves placed events told after the fact to where they happened, and keeps the rest as told", () => {
+    const e = (id: string, told = "now", after: string | null = null, placed = told === "recalled"): EventRow => ({ id, column: 0, summary: id, participants: [], place: null, told, after, placed, passages: [], quote: "" });
+    const told = [e("arrive"), e("letter"), e("childhood", "recalled", null), e("quarrel", "recalled", "arrive"), e("rumour", "recalled", null, false), e("leave")];
+    // "rumour" is told later but not yet placed: it stays where the book tells it.
+    expect(storyOrder(told).map((x) => x.id)).toEqual(["childhood", "arrive", "quarrel", "letter", "rumour", "leave"]);
   });
 });
 
@@ -400,6 +654,12 @@ describe("operation log", () => {
     await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: keeper, intoId: into }], "builder:test");
     const pair = await getPair(db, worldId, into, harrow);
     expect(pair?.interactions.map((i) => [i.id, i.fromId])).toEqual([[moment, into]]);
+    // Book order is stored by the projection, and a rebuild from the log gives the same order.
+    const orderOf = async () => (await db.selectFrom("relationship_interaction").select(["id", "book_order"]).where("world_id", "=", worldId).orderBy("id").execute());
+    const first = await orderOf();
+    await writeProjections(db, worldId);
+    expect(await orderOf()).toEqual(first);
+    expect(first.every((r) => r.book_order > 0)).toBe(true);
   });
 
   it("returns an accepted flagged moment to review when its acceptance is undone, and accepts it again when that undo is undone", async () => {
@@ -432,8 +692,11 @@ describe("operation log", () => {
     // Undone again and then rejected: undoing that undo would bring back a rejected moment, so it is refused.
     const again = await undo(undoSeq + 1);
     expect(await rejectFlagged(db, worldId, proposalId)).toBe(true);
-    await expect(undo(again)).rejects.toThrow(/rejected this moment/);
+    await expect(undo(again)).rejects.toThrow(/since rejected this/);
     expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeUndefined();
+    // A rejection writes no operation; reopening is its undo, back to the first reason.
+    expect(await reopenRejected(db, worldId, proposalId)).toBe(true);
+    expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
   });
 
   it("refuses to update or delete an operation", async () => {

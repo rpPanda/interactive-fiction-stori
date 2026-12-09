@@ -226,6 +226,17 @@ export async function getProfile(db: Db, worldId: string) {
   return { profile, voice, devices, texts: new Map(blocks.map((b) => [b.address!, b.text])) };
 }
 
+/** The world's rules and its own link types, with the text of every passage the rules cite. */
+export async function getRules(db: Db, worldId: string) {
+  const rules = await db.selectFrom("world_rule").select(["id", "text", "binding", "passages"]).where("world_id", "=", worldId).execute();
+  const links = await db.selectFrom("world_link").selectAll().where("world_id", "=", worldId).orderBy("name").execute();
+  const addresses = [...new Set(rules.flatMap((r) => r.passages))];
+  const blocks = addresses.length ? await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute() : [];
+  // Hard rules first, then lore; each kind in a stable order.
+  rules.sort((a, b) => a.binding.localeCompare(b.binding) || a.text.localeCompare(b.text));
+  return { rules, links, texts: new Map(blocks.map((b) => [b.address!, b.text])) };
+}
+
 /** Paragraphs of the world's books containing all the words, in book order. */
 export async function searchPassages(db: Db, worldId: string, words: string, limit = 8) {
   const terms = words.trim().split(/\s+/).filter(Boolean).slice(0, 6);

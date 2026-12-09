@@ -25,6 +25,12 @@
     "plan-pool": "tsx scripts/plan-pool.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
+    "facts": "tsx scripts/facts.ts",
+    "frame": "tsx scripts/frame.ts",
+    "chronology": "tsx scripts/chronology.ts",
+    "quality": "tsx scripts/quality.ts",
+    "quality:import-checks": "tsx scripts/import-checks.ts",
+    "review:apply": "tsx scripts/apply-review.ts",
     "world:copy": "tsx scripts/copy-world.ts"
   },
   "dependencies": {

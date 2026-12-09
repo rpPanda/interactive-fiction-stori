@@ -6,7 +6,7 @@ import { describeOperation, inWords, PROFILE_LABEL, VOICE_LABEL } from "@/src/wo
 import { applyEditsInTransaction, currentState, newDeviceId, newEntityId, previewEdits, type Effect } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
 import { AXES, DESCRIPTION_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, STANDINGS, VOICE_ASPECTS, type OperationBody } from "@/src/world/operations";
-import { passageForQuote } from "@/src/builder/relationships/run";
+import { passageForQuote } from "@/src/builder/extract/common";
 import { diffStates, firstChanged, OperationRejected, replay, resolveEntity, type Expected, type WorldState } from "@/src/world/reducer";
 import { proposePrompt, type ProposedChange } from "./prompt";
 

@@ -10,7 +10,7 @@ import { linkLabel } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
 import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
 import { loadColumns } from "@/src/viewer/map";
-import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type FactSnapshot, type OperationBody } from "@/src/world/operations";
+import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type EventSnapshot, type FactSnapshot, type OperationBody } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
 import { apply, linkType, nestedValues, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { factsPrompt, judgePrompt, knowledgePrompt, type ExtractedEvent, type ExtractedFact, type ExtractedKnowledge } from "./prompt";
@@ -480,6 +480,33 @@ export type Position = (at: string, passage: string | undefined) => [number, num
 
 const before = (a: [number, number], b: [number, number]) => a[0] - b[0] || a[1] - b[1];
 
+/** Someone's whereabouts as an event shows them: who is at which place in which part. */
+interface Placing {
+  at: string;
+  part: number;
+  /** After every fact told in the same part. */
+  pos: [number, number];
+  placeId: string;
+  /** The characters who take part, as facts see them. */
+  who: Set<string>;
+  /** The candidate that found the event; null for an event the world already holds. */
+  by: Candidate | null;
+  passage: string | undefined;
+}
+
+/** The places events put people: events told as happening then, at a place, that the run accepts or the world holds. */
+function eventPlacings(input: Candidate[], state: WorldState, part: (at: string) => number): Placing[] {
+  const place = (e: EventSnapshot, by: Candidate | null): Placing[] => {
+    if (e.told !== "now" || !e.placeId || part(e.at) === Number.MAX_SAFE_INTEGER) return [];
+    const who = new Set([...e.participants].map((id) => resolveForFacts(state, id) ?? id).filter((id) => state.entities[id]?.kind === "character"));
+    return who.size ? [{ at: e.at, part: part(e.at), pos: [part(e.at), Number.MAX_SAFE_INTEGER], placeId: resolveForFacts(state, e.placeId) ?? e.placeId, who, by, passage: e.passages[0] }] : [];
+  };
+  return [
+    ...Object.values(state.events).flatMap((e) => place(e, null)),
+    ...input.flatMap((c) => (c.proposal.op?.kind === "event.add" && c.status === "accepted" ? place(c.proposal.op, c) : [])),
+  ].sort((a, b) => a.part - b.part);
+}
+
 /**
  * Merges this run's facts with each other and with the facts the world already holds, in book order (part, then the
  * paragraph holding the quote). In place on the candidates; returns revisions of facts the world already holds.
@@ -488,6 +515,8 @@ const before = (a: [number, number], b: [number, number]) => a[0] - b[0] || a[1]
  *   someone arrives and then leaves); two from the same paragraph go to a person.
  * - An ending closes the open fact it names and adds its passage; one that names no open fact is refused. A flagged
  *   ending carries, as its operation, the revision a person would accept.
+ * - An event that puts someone at a place ends the "is at" stay they have held since an earlier part, unless it is at that
+ *   place or one within or around it (`closeStaysAt`); only the "is at" stays, and only ones nothing else has ended.
  * - A claim stays a claim until narration states the same fact, or a second speaker does: then it becomes a fact (the plan's
  *   "narration that confirms a claim makes it a fact"). An unconfirmed claim never ends or contradicts anything.
  * - A claim a party makes about themselves counts as a fact that keeps its speaker as its source (toldBy), when the judge
@@ -540,10 +569,10 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     // Else a claim of it not ended by the narration since: preferably another speaker's (a confirmation), earliest first.
     [...(claims.get(key) ?? [])].filter((o) => !endedBetween(key, startOf(o), at)).sort((a, b) => Number(resolved(a.fact).says === speaker) - Number(resolved(b.fact).says === speaker) || before(startOf(a), startOf(b)))[0] ??
     null;
-  const touch = (o: Open, by: Candidate) => {
-    if (!o.candidate) o.touchedBy = by.id;
+  const touch = (o: Open, by: Candidate | null) => {
+    if (!o.candidate && by) o.touchedBy = by.id;
   };
-  const close = (o: Open, at: string, by: Candidate, passage?: string) => {
+  const close = (o: Open, at: string, by: Candidate | null, passage?: string) => {
     o.fact.until = at;
     if (passage && o.fact.passages.length < PASSAGES_MAX && !o.fact.passages.includes(passage)) o.fact.passages = [...o.fact.passages, passage];
     touch(o, by);
@@ -594,7 +623,30 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     return unheld.some((u) => u.key === key && !u.doubt && before(u.pos, lo) > 0 && before(u.pos, hi) < 0);
   };
 
+  // Where events put people. Each runs once every fact told in an earlier part is settled, and before any told later, so a
+  // stay told again after it is a stretch of its own.
+  const placings = eventPlacings(input, state, part);
+  let placed = 0;
+  const placeBefore = (limit: [number, number] | null) => {
+    for (; placed < placings.length && (!limit || before(placings[placed].pos, limit) < 0); placed++) closeStaysAt(placings[placed]);
+  };
+  /**
+   * An event that puts someone at a place ends the "is at" stay they have held since an earlier part, unless that stay is
+   * at the place or one within it or around it (one home told wider or closer). A stay told again in the event's own part,
+   * or anything but "is at", is left: a home is not left by going out to dinner.
+   */
+  const closeStaysAt = (p: Placing) => {
+    for (const o of intervals) {
+      const f = resolved(o.fact);
+      if (o.fact.link !== "located_at" || o.fact.until !== null || !p.who.has(f.subjectId)) continue;
+      if (startOf(o)[0] >= p.part || o.last[0] >= p.part || f.objectId === p.placeId || nested(o.fact.link, f.objectId, p.placeId)) continue;
+      // A stay the world holds is revised only on the word of an event this run found.
+      if (o.candidate || p.by) close(o, p.at, p.by, p.passage);
+    }
+  };
+
   for (const c of candidates) {
+    placeBefore(pos(c));
     const f = c.proposal.op as FactOp;
     const key = keyOf(resolved(f));
     const earlier = holding(key, pos(c), resolved(f).says);
@@ -693,6 +745,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     if (f.says) claims.set(key, [...(claims.get(key) ?? []), added]);
     else intervals.push(added);
   }
+  placeBefore(null);
   // A character's own account counts as told (the owner's decision of 9 December 2026): a claim whose speaker is one of
   // its two parties, on any link but located_at (whereabouts in an account are often past), that the judge supports and
   // no narrated fact contradicts, becomes a fact. Its speaker stays as its source. In book order, so one account settled

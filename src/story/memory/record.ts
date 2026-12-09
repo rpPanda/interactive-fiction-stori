@@ -313,16 +313,18 @@ export async function findContradictions(
   const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
   if (!facts.length) return [];
   const input = { hero: state.settings!.protagonist.name, names: people(state), facts, chapter };
-  const results = await Promise.all(
+  // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
+  const settled = await Promise.allSettled(
     Array.from({ length: CHECKS }, () => callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, checkPrompt, input)),
   );
-  if (results.some((r) => !r.ok)) return null;
+  const outputs = settled.flatMap((r) => (r.status === "fulfilled" && r.value.ok ? [r.value.output] : []));
+  if (outputs.length < CHECKS) return null;
+  // Distinct passages are kept even for one fact: each may be a different slip, and repair needs every one.
   const findings = new Map<string, Finding>();
-  for (const r of results) {
-    if (!r.ok) continue;
-    for (const f of r.output.contradictions) {
+  for (const output of outputs) {
+    for (const f of output.contradictions) {
       const accepted = acceptFinding(f, state, chapter);
-      if (accepted && !findings.has(accepted.factId)) findings.set(accepted.factId, accepted);
+      if (accepted) findings.set(`${accepted.factId}\u0000${accepted.quote}`, accepted);
     }
   }
   return [...findings.values()];

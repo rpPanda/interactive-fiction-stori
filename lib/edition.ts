@@ -106,6 +106,16 @@ export function saveEdition(slug: string, patch: Edition) {
   return next;
 }
 
+/** Removes an edition record, as when a title asked for turns into its own edition. */
+export function removeEdition(slug: string) {
+  try {
+    window.localStorage.removeItem(PREFIX + slug);
+  } catch {
+    // Nothing kept, nothing to remove.
+  }
+  window.dispatchEvent(new Event(CHANGE));
+}
+
 export function issueNumber(slug: string) {
   const existing = readEdition(slug)?.number;
   if (existing) return existing;

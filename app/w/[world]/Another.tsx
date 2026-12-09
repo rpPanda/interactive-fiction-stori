@@ -2,72 +2,84 @@
 
 // "None of these? Ask for another": a ruled slot at the end of Ready to read. Asking plans a title for this reader
 // alone; a blank cover develops in the slot while it is planned, and turns into the title's cover when it is ready.
-// The ask is remembered in this browser, so leaving and coming back finds it (and Your books lists it).
+// The ask is kept in this browser as an edition record under askSlug(key), so leaving and coming back finds it and
+// Your books lists it; once the title is ready the record becomes the title's own edition.
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Cover } from "@/components/Cover";
-import { askedStatus, askForAnother } from "./stub-actions";
-import { forgetAsked, saveAsked, useAsked, type AskedTitle } from "./asked";
-import { blankCover, coverTitle } from "./cover-title";
+import { Cover, type CoverTitle } from "@/components/Cover";
+import { askSlug, removeEdition, saveEdition, useEditions } from "@/lib/edition";
+import { askedStatus, askForAnother } from "@/app/w/actions";
 import { askPhase, POLL_MS, type AskPhase } from "./rules";
 import styles from "./world.module.css";
 
-type Props = { world: string; worldName: string; worldId: string };
+type Props = { world: string; worldName: string };
 
-export function Another({ world, worldName, worldId }: Props) {
-  const stored = useAsked(world);
+const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: "", genre: "mystery" };
+const ASKED = "ask:";
+const newAsk = (world: string) => ({ key: crypto.randomUUID(), world, at: Date.now() });
+
+export function Another({ world, worldName }: Props) {
+  const editions = useEditions();
+  const stored = (editions ?? [])
+    .filter(([slug, e]) => slug.startsWith(ASKED) && e.ask?.world === worldName)
+    .map(([, e]) => e.ask!)
+    .sort((a, b) => b.at - a.at)[0];
   // Storage can be unavailable (private mode); the ask is then kept for as long as the page is open.
-  const [kept, setKept] = useState<AskedTitle | null>(null);
-  const [couldNotAsk, setCouldNotAsk] = useState(false);
+  const [kept, setKept] = useState<{ key: string; at: number } | null>(null);
+  const [ready, setReady] = useState<CoverTitle | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [, start] = useTransition();
-  const record = stored ?? kept;
+  const ask = stored ?? kept;
 
-  function ask() {
-    // The world's id leads the key only so a stand-in can find the world; the engine treats the key as opaque.
-    const next: AskedTitle = { key: `${worldId}:${crypto.randomUUID()}`, world, worldName, askedAt: Date.now() };
-    if (record && !record.title) forgetAsked(record.key);
-    setCouldNotAsk(false);
+  function again() {
+    const next = newAsk(worldName);
+    const { key } = next;
+    if (ask) removeEdition(askSlug(ask.key));
+    setProblem(null);
+    setReady(null);
     setKept(next);
-    saveAsked(next);
+    saveEdition(askSlug(key), { ask: next });
     start(async () => {
-      try {
-        await askForAnother(world, next.key);
-      } catch {
-        forgetAsked(next.key);
-        setKept(null);
-        setCouldNotAsk(true);
-      }
+      const result = await askForAnother(world, key).catch(() => ({ error: "It could not be asked for just now." }));
+      if ("busy" in result) fail(key, "Too many titles have been asked for just now. Try again in a little while.");
+      else if ("error" in result) fail(key, result.error);
     });
   }
 
-  function ready(title: NonNullable<AskedTitle["title"]>) {
-    if (!record) return;
-    const done = { ...record, title };
-    setKept(done);
-    saveAsked(done);
+  function fail(key: string, message: string) {
+    removeEdition(askSlug(key));
+    setKept(null);
+    setProblem(message);
   }
 
-  if (record?.title) return <Developed title={record.title} onAsk={ask} />;
-  if (record) return <Developing record={record} onAsk={ask} onReady={ready} />;
+  function done(key: string, title: CoverTitle & { tellingLine: string }) {
+    saveEdition(title.slug, { title: title.title, hook: title.hook, question: title.question, world: worldName, telling: title.tellingLine });
+    removeEdition(askSlug(key));
+    setKept(null);
+    setReady(title);
+  }
+
+  if (ready) return <Developed title={ready} onAsk={again} />;
+  if (ask) return <Developing ask={ask} onAsk={again} onReady={done} />;
 
   return (
     <div className={styles.slot}>
       <p>None of these? A new title is planned for you alone, in about three minutes.</p>
-      {couldNotAsk ? (
+      {problem ? (
         <p className={styles.slotNote} role="status">
-          It could not be asked for just now.
+          {problem}
         </p>
       ) : null}
-      <button type="button" className={`textlink ${styles.ask}`} onClick={ask}>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={again}>
         Ask for another
       </button>
     </div>
   );
 }
 
-function Developing({ record, onAsk, onReady }: { record: AskedTitle; onAsk: () => void; onReady: (title: NonNullable<AskedTitle["title"]>) => void }) {
-  const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, record.askedAt, Date.now()));
+function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }) => void }) {
+  const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now()));
   const ready = useRef(onReady);
   useEffect(() => {
     ready.current = onReady;
@@ -78,15 +90,15 @@ function Developing({ record, onAsk, onReady }: { record: AskedTitle; onAsk: () 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const next = await askedStatus(record.key);
+        const next = await askedStatus(ask.key);
         if (!live) return;
-        setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now()));
-        if (next.status === "ready" && next.title) {
-          const { slug, title: name, hook, question } = next.title;
-          ready.current({ slug, name, hook, question });
-          return;
+        // Unknown to the engine: nothing will come of it.
+        if (next === null) return setPhase("failed");
+        if (!("error" in next)) {
+          setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now()));
+          if (next.status === "ready" && next.title) return ready.current(ask.key, next.title);
+          if (next.status === "failed") return;
         }
-        if (next.status === "failed") return;
       } catch {
         // The connection dropped; the title is still being planned. Ask again shortly.
       }
@@ -97,7 +109,7 @@ function Developing({ record, onAsk, onReady }: { record: AskedTitle; onAsk: () 
       live = false;
       clearTimeout(timer);
     };
-  }, [record.key]);
+  }, [ask.key]);
 
   if (phase === "failed") {
     return (
@@ -115,7 +127,7 @@ function Developing({ record, onAsk, onReady }: { record: AskedTitle; onAsk: () 
 
   return (
     <div>
-      <Cover title={blankCover()} stage="blank" live heading="p" />
+      <Cover title={BLANK} stage="blank" live heading="p" />
       <p className={styles.status} role="status">
         {phase === "slow" ? (
           <>
@@ -137,11 +149,11 @@ function Developing({ record, onAsk, onReady }: { record: AskedTitle; onAsk: () 
   );
 }
 
-function Developed({ title: { slug, name, hook, question }, onAsk }: { title: NonNullable<AskedTitle["title"]>; onAsk: () => void }) {
+function Developed({ title, onAsk }: { title: CoverTitle; onAsk: () => void }) {
   return (
     <div>
-      <Link href={`/t/${slug}`} className={styles.coverLink} aria-label={`${name}. Planned for you. Read the back cover.`}>
-        <Cover title={coverTitle({ slug, title: name, hook, question, genre: "mystery" })} heading="p" />
+      <Link href={`/t/${title.slug}`} className={styles.coverLink} aria-label={`${title.title}. Planned for you. Read the back cover.`}>
+        <Cover title={title} heading="h3" />
       </Link>
       <p className={styles.status}>
         <strong className={styles.statusLead}>Planned for you.</strong>

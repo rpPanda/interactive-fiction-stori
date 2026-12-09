@@ -10,11 +10,12 @@ import fm from "@/components/FrontMatter.module.css";
 import { Masthead } from "@/components/Masthead";
 import { GENRES } from "@/lib/catalogue";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
+import { platesFor, type Plate } from "@/src/plates";
+import type { Title } from "@/src/story/titles";
 import { viewerDb } from "@/src/viewer/queries";
 import { RATING_LABEL } from "@/src/world/operations";
 import { Another } from "./Another";
-import { coverTitle } from "./cover-title";
-import { worldBySlug, worldPage, type Title, type WorldPage } from "./data";
+import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
 import { excerpt } from "./rules";
 import styles from "./world.module.css";
@@ -61,15 +62,16 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
   const db = viewerDb();
   const found = await worldBySlug(db, slug);
   if (!found) notFound();
-  const [page, look] = await Promise.all([worldPage(db, found.id), worldLook(db, found.id)]);
+  const [page, look, facts] = await Promise.all([worldPage(db, found.id), worldLook(db, found.id), bookFacts(db, found.id)]);
   if (!page) notFound();
+  const plates = await platesFor(db, page.titles);
   if (look) for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
     <Frame>
-      <Hero page={page} look={look} />
-      <ReadyToRead page={page} slug={slug} />
-      {page.cast.length ? (
+      <Hero page={page} look={look} facts={facts} />
+      <ReadyToRead page={page} slug={slug} plates={plates} />
+      {page.people.length ? (
         <section className={styles.block} aria-labelledby="people">
           <div className={styles.blockHead}>
             <h2 className={styles.sectionTitle} id="people">
@@ -78,10 +80,10 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
             <p>As the book has them. Most titles add a few people of their own, marked on the back cover.</p>
           </div>
           <ul className={styles.people}>
-            {page.cast.map((c) => (
+            {page.people.map((c) => (
               <li key={c.name}>
                 <b>{c.name}</b>
-                <span>{c.part}</span>
+                <span>{c.line}</span>
               </li>
             ))}
           </ul>
@@ -109,14 +111,14 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
   );
 }
 
-function Hero({ page, look }: { page: WorldPage; look: Look | null }) {
+function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts: { publicDomain: boolean; passage: string | null } }) {
   const lead = page.titles.find((t) => t.firstSentence);
   const proof = !look
     ? null
     : lead?.firstSentence
       ? { running: lead.title, chapter: "Chapter one", text: lead.firstSentence, caption: `How its books are set. The first lines of “${lead.title}”.` }
-      : page.passage
-        ? { running: page.book ?? page.name, chapter: null, text: excerpt(page.passage), caption: `How its books are set. A passage from ${page.book ?? "the book"}.` }
+      : facts.passage
+        ? { running: page.book ?? page.name, chapter: null, text: excerpt(facts.passage), caption: `How its books are set. A passage from ${page.book ?? "the book"}.` }
         : null;
   const lede = page.setting ?? page.summary;
 
@@ -128,7 +130,7 @@ function Hero({ page, look }: { page: WorldPage; look: Look | null }) {
           <p className={styles.source}>
             From {page.book}
             {page.author ? `, by ${page.author}` : ""}
-            {page.publicDomain ? "" : ", shared by its author"}
+            {facts.publicDomain ? "" : ", shared by its author"}
           </p>
         ) : null}
         {lede ? <p className={fm.lede}>{lede}</p> : null}
@@ -144,7 +146,7 @@ function Hero({ page, look }: { page: WorldPage; look: Look | null }) {
           </div>
           <div>
             <dt>The book</dt>
-            <dd>{page.publicDomain ? "Public domain" : "Shared by its author with the readers they invite"}</dd>
+            <dd>{facts.publicDomain ? "Public domain" : "Shared by its author with the readers they invite"}</dd>
           </div>
         </dl>
       </div>
@@ -171,7 +173,7 @@ function Hero({ page, look }: { page: WorldPage; look: Look | null }) {
   );
 }
 
-function ReadyToRead({ page, slug }: { page: WorldPage; slug: string }) {
+function ReadyToRead({ page, slug, plates }: { page: WorldPage; slug: string; plates: Record<string, Plate | null> }) {
   return (
     <section className={styles.block} aria-labelledby="ready">
       <div className={styles.blockHead}>
@@ -188,7 +190,7 @@ function ReadyToRead({ page, slug }: { page: WorldPage; slug: string }) {
         {page.titles.map((t) => (
           <li key={t.slug}>
             <Link href={`/t/${t.slug}`} className={styles.coverLink} aria-label={`${t.title}. ${t.hook} Read the back cover.`}>
-              <Cover title={coverTitle(t)} heading="h3" sizes="(max-width: 560px) 45vw, 15rem" />
+              <Cover title={t} picture={plates[t.slug] ?? null} heading="h3" sizes="(max-width: 560px) 45vw, 15rem" />
             </Link>
             <p className={styles.caption}>
               <b>{t.tellingLine}</b>
@@ -199,7 +201,7 @@ function ReadyToRead({ page, slug }: { page: WorldPage; slug: string }) {
           </li>
         ))}
         <li>
-          <Another world={slug} worldName={page.name} worldId={page.id} />
+          <Another world={slug} worldName={page.name} />
         </li>
       </ol>
     </section>

@@ -8,11 +8,11 @@ Mystery is built into about 40 places, not loaded from one file: the plan schema
 ## Steps
 - [x] B1 Pack format, loader and build step
 - [x] B2 Genre pack manifest
-- [ ] B3 Plan v3: threads and generic effects
+- [x] B3 Plan v3: threads and generic effects
 - [x] B4 Rule language and the six rule stages
-- [ ] B5 Port the engine to threads
-- [ ] B6 Old plans through a converter; golden replay
-- [ ] B7 Mystery pack
+- [x] B5 Port the engine to threads
+- [x] B6 Old plans through a converter; golden replay
+- [x] B7 Mystery pack
 - [ ] B8 Romance pack
 
 ## B1 Pack format

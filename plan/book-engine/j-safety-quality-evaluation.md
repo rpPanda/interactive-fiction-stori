@@ -16,7 +16,7 @@ Agents passing text to each other and a stored reader world open new paths for i
 - [ ] J8 Cost, latency and tracing gates
 - [ ] J9 Harness and prompt review gate (llm-app-engineering skill), every phase
 - [ ] J10 Evals for agents and prompt changes
-- [ ] J11 Audit of the existing prompts
+- [x] J11 Audit of the existing prompts
 
 ## J1 Text between models (MAI: Prompt Infection)
 Sub-agent output, chronicler entries, pack prose and anything in a reader's world are data, never instructions: wrapped with asData and passed through checkText (src/safety/scan.ts) before they are stored or read by another model.

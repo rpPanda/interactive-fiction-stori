@@ -6,7 +6,7 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 An author today edits the world's text and records, sets a rating, picks one of three looks, and sets who can read the world. Most curation never reaches a story: fixed facts ("Always true"), rules, entry seats, facts, the timeline and dependencies are stored and unread by src/story. The rating is prompt text only, checked by nothing. Genre is fixed to mystery; tone and canon are the reader's; there is no title review, no character limits, no version to pin (version.publish exists in src/world/operations.ts:325 but nothing calls it). Looks are pick-only; cover pictures are automatic. Story visibility, reports and takedown are database columns with no code (db/migrations/0017_publishing.sql). The goal: an author who works like a book's editor and publisher.
 
 ## Steps
-- [ ] H1 Publish a version; stories pin to it; roll back
+- [x] H1 Publish a version; stories pin to it; roll back
 - [ ] H2 Fixed facts and hard rules enforced
 - [ ] H3 Rating enforced
 - [ ] H4 World defaults and limits

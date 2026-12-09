@@ -32,8 +32,8 @@ The director can own a story's mood and art as the one point of decision (MAI: P
 
 ## Steps
 - [x] G1 Fix today's look and image defects
-- [ ] G2 Look packs
-- [ ] G3 Image-style packs and a pluggable provider
+- [x] G2 Look packs
+- [x] G3 Image-style packs and a pluggable provider
 - [ ] G4 New picture kinds
 - [ ] G5 Story mood variants
 - [ ] G6 Visual brief and the art sub-agent

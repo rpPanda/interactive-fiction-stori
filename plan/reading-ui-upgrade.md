@@ -7,7 +7,7 @@ Status: plan only, nothing changed. Built from impeccable's audit of /t/[slug]/r
 - [x] UI-2 Performance: polling, sample tick, bundle, fonts
 - [x] UI-3 Copy, CSS and theming cleanup
 - [ ] UI-4 Night reading and text size
-- [ ] UI-5 Who's who, spoiler-safe (interim, then full after Engine A)
+- [ ] UI-5 Who's who, spoiler-safe (interim done in phase 2: the story's own words from finished chapters; full version after Engine A)
 - [ ] UI-6 Longer books: part pages, interlude, position (after Engine E)
 - [ ] UI-7 Frontispiece at the bound edition (after Engine G)
 - [ ] UI-8 Polish and browser verification after each landing

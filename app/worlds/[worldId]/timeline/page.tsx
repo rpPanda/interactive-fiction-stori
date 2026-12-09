@@ -1,0 +1,270 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { loadEvents, worldAfter, type FactRow } from "@/src/viewer/facts";
+import { passageLabel, unitWord } from "@/src/viewer/map";
+import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { loadInteractions, pairKey, standingList, standingsOver } from "@/src/viewer/relationships";
+import { standingWords } from "@/src/world/describe";
+import { editingEnabled } from "@/src/world/edits";
+import { AskBar } from "../../ask";
+import { Masthead } from "../../room";
+import s from "../../viewer.module.css";
+
+export const metadata: Metadata = { title: "Timeline" };
+
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ at?: string }> };
+
+export default function TimelinePage(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Masthead />
+          <main className={`${s.page} ${s.measure}`} />
+        </>
+      }
+    >
+      <Timeline {...props} />
+    </Suspense>
+  );
+}
+
+const PAIRS_SHOWN = 12;
+
+async function Timeline({ params, searchParams }: Props) {
+  await connection();
+  const { worldId } = await params;
+  const query = await searchParams;
+  if (!UUID.test(worldId)) notFound();
+  const db = viewerDb();
+  const world = await getWorld(db, worldId);
+  if (!world) notFound();
+  const { columns, events } = await loadEvents(db, worldId);
+  const unit = unitWord(columns.map((c) => c.label));
+  const t = columns.findIndex((c) => c.id === query.at);
+  const here = (i: number) => `/worlds/${worldId}/timeline?at=${columns[i].id}#after`;
+  const title = (i: number) => (columns[i].title && !columns[i].label.includes(columns[i].title!) ? `${columns[i].label} ${columns[i].title}` : columns[i].label);
+  const byColumn = new Map<number, typeof events>();
+  for (const e of events) byColumn.set(e.column, [...(byColumn.get(e.column) ?? []), e]);
+
+  return (
+    <>
+      <Masthead world={world} current="timeline" />
+      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
+      <main className={`${s.page} ${s.measure}`}>
+        <div>
+          <h1 className={s.title}>Timeline</h1>
+          <p className={s.lede}>
+            What happens, {unit} by {unit}, in the order the book tells it. Choose a {unit} to see the world as it stands at its end: where everyone
+            is, what ties them, what has become known.
+          </p>
+        </div>
+        <form method="get" className={s.addRow}>
+          <label className={s.field}>
+            <span>The world after</span>
+            <select name="at" defaultValue={t >= 0 ? columns[t].id : ""} className={s.input}>
+              <option value="" disabled>
+                Choose a {unit}
+              </option>
+              {columns.map((c, i) => (
+                <option key={c.id} value={c.id}>
+                  {title(i)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className={s.button}>
+            Show
+          </button>
+        </form>
+        {t >= 0 ? <After worldId={worldId} t={t} unit={unit} prev={t > 0 ? here(t - 1) : null} next={t < columns.length - 1 ? here(t + 1) : null} label={title(t)} /> : null}
+
+        {events.length === 0 ? (
+          <p className={s.meta}>
+            No events yet. Run <code>npm run facts -- --world {worldId}</code> to find them in the book.
+          </p>
+        ) : null}
+        {[...byColumn].map(([i, list]) => (
+          <section key={columns[i].id} className={s.section} aria-labelledby={`events-${i}`}>
+            <div className={s.panelHead}>
+              <h2 id={`events-${i}`} className={s.heading}>
+                {title(i)}
+              </h2>
+              <Link href={here(i)} className={s.link}>
+                The world after this {unit}
+              </Link>
+            </div>
+            <ol className={s.lines}>
+              {list.map((e) => (
+                <li key={e.id} className={s.line}>
+                  <p className={s.lineText}>
+                    {e.summary}
+                    {e.told === "recalled" ? <span className={s.meta}> Told later; happened earlier.</span> : null}
+                  </p>
+                  <p className={s.meta}>
+                    {e.participants.map((p, k) => (
+                      <span key={p.id}>
+                        {k ? ", " : ""}
+                        <Link href={`/worlds/${worldId}/entities/${p.id}`} className={s.link}>
+                          {p.name}
+                        </Link>
+                      </span>
+                    ))}
+                    {e.place ? (
+                      <>
+                        {" · at "}
+                        <Link href={`/worlds/${worldId}/entities/${e.place.id}`} className={s.link}>
+                          {e.place.name}
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
+                  {e.passages[0] ? (
+                    <ol className={s.samples}>
+                      <li>
+                        <blockquote>&ldquo;{e.quote}&rdquo;</blockquote>
+                        <Link href={passageHref(e.passages[0])} className={s.link}>
+                          {passageLabel(e.passages[0], unit, false)}
+                        </Link>
+                      </li>
+                    </ol>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </main>
+    </>
+  );
+}
+
+function FactLine({ worldId, f, since }: { worldId: string; f: FactRow; since?: string }) {
+  return (
+    <li>
+      <Link href={`/worlds/${worldId}/entities/${f.subjectId}`} className={s.link}>
+        {f.subject}
+      </Link>{" "}
+      {f.label}{" "}
+      <Link href={`/worlds/${worldId}/entities/${f.objectId}`} className={s.link}>
+        {f.object}
+      </Link>
+      {f.status === "disputed" ? <span className={s.meta}> Disputed.</span> : null}
+      {since ? <span className={s.meta}> {since}</span> : null}
+    </li>
+  );
+}
+
+/** The time slider's panel: the world as it stands at the end of part `t`. */
+async function After({ worldId, t, unit, prev, next, label }: { worldId: string; t: number; unit: string; prev: string | null; next: string | null; label: string }) {
+  const db = viewerDb();
+  const [at, { columns, interactions }] = await Promise.all([worldAfter(db, worldId, t), loadInteractions(db, worldId)]);
+  const order = new Map(columns.map((c, i) => [c.id, i]));
+  const upTo = interactions.filter((i) => (order.get(i.columnId) ?? Infinity) <= t);
+  const pairs = new Map<string, typeof upTo>();
+  for (const i of upTo) pairs.set(pairKey(i.fromId, i.towardId), [...(pairs.get(pairKey(i.fromId, i.towardId)) ?? []), i]);
+  const names = new Map([...at.whereabouts, ...at.ties].flatMap((f) => [[f.subjectId, f.subject], [f.objectId, f.object]] as const));
+  const nameIds = [...new Set(upTo.flatMap((i) => [i.fromId, i.towardId]))].filter((id) => !names.has(id));
+  if (nameIds.length) for (const e of await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).where("id", "in", nameIds).execute()) names.set(e.id, e.name);
+  const top = [...pairs].sort((a, b) => b[1].length - a[1].length).slice(0, PAIRS_SHOWN);
+  const since = (f: FactRow) => (f.from < t ? `since ${columns[f.from].label}` : `from this ${unit}`);
+
+  return (
+    <section id="after" className={s.panel} aria-labelledby="after-heading">
+      <div className={s.panelHead}>
+        <h2 id="after-heading" className={s.heading}>
+          After {label}
+        </h2>
+        <span className={s.actions}>
+          {prev ? (
+            <Link href={prev} className={s.link}>
+              Previous {unit}
+            </Link>
+          ) : null}
+          {next ? (
+            <Link href={next} className={s.link}>
+              Next {unit}
+            </Link>
+          ) : null}
+        </span>
+      </div>
+      <div className={s.afterGrid}>
+        <div>
+          <h3 className={s.lineLabel}>Where people are</h3>
+          {at.whereabouts.length ? (
+            <ul className={s.list}>
+              {at.whereabouts.map((f) => (
+                <FactLine key={f.id} worldId={worldId} f={f} since={since(f)} />
+              ))}
+            </ul>
+          ) : (
+            <p className={s.meta}>Nothing recorded yet.</p>
+          )}
+          <h3 className={s.lineLabel}>Ties that hold</h3>
+          {at.ties.length ? (
+            <ul className={s.list}>
+              {at.ties.map((f) => (
+                <FactLine key={f.id} worldId={worldId} f={f} since={since(f)} />
+              ))}
+            </ul>
+          ) : (
+            <p className={s.meta}>Nothing recorded yet.</p>
+          )}
+          {at.ended.length ? (
+            <>
+              <h3 className={s.lineLabel}>Ended in this {unit}</h3>
+              <ul className={s.list}>
+                {at.ended.map((f) => (
+                  <FactLine key={f.id} worldId={worldId} f={f} />
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+        <div>
+          <h3 className={s.lineLabel}>How they stand</h3>
+          {top.length ? (
+            <ul className={s.list}>
+              {top.map(([key, list]) => {
+                const [a, b] = key.split(".");
+                const ab = standingWords(standingList(standingsOver(list, a, b).now));
+                const ba = standingWords(standingList(standingsOver(list, b, a).now));
+                return (
+                  <li key={key}>
+                    <Link href={`/worlds/${worldId}/pairs/${a}/${b}?at=${columns[t].id}`} className={s.link}>
+                      {names.get(a)} and {names.get(b)}
+                    </Link>
+                    {ab ? <span className={s.meta}> {names.get(a)} {ab} {names.get(b)}.</span> : null}
+                    {ba ? <span className={s.meta}> {names.get(b)} {ba} {names.get(a)}.</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className={s.meta}>No moments yet.</p>
+          )}
+          <h3 className={s.lineLabel}>What has become known</h3>
+          {at.knowledge.length ? (
+            <ul className={s.list}>
+              {at.knowledge
+                .slice(-12)
+                .reverse()
+                .map((k) => (
+                  <li key={k.id}>
+                    {k.who} {k.act}
+                    {k.other ? ` ${k.act === "reveals" ? "to" : "from"} ${k.other.name}` : ""}: {k.what} <span className={s.meta}>({columns[k.column].label})</span>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className={s.meta}>Nothing recorded yet.</p>
+          )}
+          {at.claims.length ? <p className={s.meta}>Not counted above: {at.claims.length} things characters have claimed so far, which may be false.</p> : null}
+        </div>
+      </div>
+    </section>
+  );
+}

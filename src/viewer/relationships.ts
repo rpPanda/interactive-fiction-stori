@@ -201,39 +201,3 @@ export async function getCharacterRelationships(db: Db, worldId: string, entityI
     })
     .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
 }
-
-
-/** Flagged interactions waiting for a person, with their parties followed through merges; most-named parties first. */
-export async function getFlaggedInteractions(db: Db, worldId: string) {
-  const rows = await db
-    .selectFrom("proposal")
-    .select(["id", "unit", "payload", "reason", "created_at"])
-    .where("world_id", "=", worldId)
-    .where("stage", "=", "relationships")
-    .where("status", "=", "flagged")
-    .execute();
-  const entities = await db.selectFrom("entity").select(["id", "name", "status", "merged_into", "mention_count"]).where("world_id", "=", worldId).execute();
-  const byId = new Map(entities.map((e) => [e.id, e]));
-  const resolve = (id: string) => {
-    let e = byId.get(id);
-    for (let hops = 0; e?.status === "merged" && e.merged_into && hops < 20; hops++) e = byId.get(e.merged_into);
-    return e?.status === "active" ? e : undefined;
-  };
-  return rows
-    .flatMap((r) => {
-      const p = r.payload as unknown as RelationshipProposalView;
-      if (!p.body) return [];
-      const from = resolve(p.body.fromId);
-      const toward = resolve(p.body.towardId);
-      if (!from || !toward || from.id === toward.id) return [];
-      return [{ id: r.id, reason: r.reason ?? "", proposal: p, from, toward, weight: Math.min(from.mention_count, toward.mention_count) }];
-    })
-    .sort((a, b) => b.weight - a.weight || a.proposal.body!.at.localeCompare(b.proposal.body!.at));
-}
-
-/** The parts of a stored relationship proposal the viewer reads. */
-export interface RelationshipProposalView {
-  body: Omit<InteractionRow, "id" | "columnId"> | null;
-  unitLabel: string;
-  checks: { quote: string; names: string | null; judge: { verdict: string; reason: string } | null };
-}

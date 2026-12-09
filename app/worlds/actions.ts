@@ -23,7 +23,7 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
-import { interactionToken, OperationRejected, resolveEntity, type WorldState } from "@/src/world/reducer";
+import { interactionToken, OperationRejected, recordToken, resolveEntity, type WorldState } from "@/src/world/reducer";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -158,6 +158,37 @@ async function relationshipBody(intent: string, form: FormData, state: WorldStat
     : { kind: "relationship.interact", interactionId: randomUUID(), ...body };
 }
 
+/** Edits to facts, events and knowledge, each made against the record a form showed. */
+const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: string }> = {
+  "fact.dispute": { part: "fact", key: "factId" },
+  "fact.end": { part: "fact", key: "factId" },
+  "fact.remove": { part: "fact", key: "factId" },
+  "event.remove": { part: "event", key: "eventId" },
+  "knowledge.remove": { part: "knowledge", key: "knowledgeId" },
+};
+
+function recordBody(intent: string, recordId: string, form: FormData, state: WorldState): OperationBody {
+  switch (intent) {
+    case "event.remove":
+      return { kind: "event.remove", eventId: recordId };
+    case "knowledge.remove":
+      return { kind: "knowledge.remove", knowledgeId: recordId };
+    case "fact.remove":
+      return { kind: "fact.remove", factId: recordId };
+  }
+  const fact = state.facts[recordId];
+  if (!fact) throw new OperationRejected("No such fact.");
+  if (intent === "fact.dispute") {
+    const disputed = fact.status !== "disputed";
+    const note = String(form.get("note") ?? "").trim().slice(0, DESCRIPTION_MAX);
+    if (disputed && !note) throw new OperationRejected("Say why it is disputed.");
+    return { kind: "fact.revise", factId: recordId, ...fact, status: disputed ? "disputed" : "accepted", note: disputed ? note : "" };
+  }
+  // fact.end: the part where it stops holding, or none while it still holds.
+  const until = String(form.get("until") ?? "");
+  return { kind: "fact.revise", factId: recordId, ...fact, until: until || null };
+}
+
 /** For a name the book never prints: a note that it adds no mentions. */
 async function unprintedNote(db: ReturnType<typeof viewerDb>, worldId: string, body: OperationBody): Promise<string> {
   if (body.kind === "entity.alias.add") {
@@ -241,6 +272,17 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (RECORD_EDITS[intent]) {
+      const { part, key } = RECORD_EDITS[intent];
+      const recordId = id.parse(form.get(key));
+      const guard = (now: WorldState) =>
+        recordToken(now, part, recordId) === form.get("token") ? null : "This changed since the page was opened; reload and try again.";
+      const body = recordBody(intent, recordId, form, state);
+      const result = await applyEdits(db, worldId, [body], "builder:form", null, guard);
+      if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
+      // The row a record edit came from changes shape or goes, so the edit's line with Undo shows on the page it returns to.
+      return back(result.applied[0].seq);
+    }
     if (intent.startsWith("relationship.")) {
       const body = await relationshipBody(intent, form, state, db, worldId);
       // A revision or removal applies only to the moment as the form showed it.

@@ -5,17 +5,25 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { unitWord } from "@/src/viewer/map";
 import { getWorld, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
-import { getFlaggedInteractions, pairKey } from "@/src/viewer/relationships";
+import { getFlagged } from "@/src/viewer/review";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../ask";
 import { LastEdit } from "../../last-edit";
-import { FlaggedInteraction } from "../../flagged";
+import { Flagged } from "../../flagged";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
 export const metadata: Metadata = { title: "Review" };
 
-type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ edited?: string }> };
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ edited?: string; show?: string }> };
+
+const KINDS = [
+  ["all", "Everything"],
+  ["moment", "Moments"],
+  ["fact", "Facts"],
+  ["event", "Events"],
+  ["what someone knows", "What people know"],
+] as const;
 
 export default function ReviewPage(props: Props) {
   return (
@@ -41,49 +49,44 @@ async function Review({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [flagged, labels] = await Promise.all([getFlaggedInteractions(db, worldId), topLabels(db, worldId)]);
+  const [flagged, labels] = await Promise.all([getFlagged(db, worldId), topLabels(db, worldId)]);
   const unit = unitWord(labels);
   const editing = editingEnabled();
+  const query = await searchParams;
+  const show = KINDS.find(([key]) => key === query.show)?.[0] ?? "all";
+  const shown = show === "all" ? flagged : flagged.filter((f) => f.what === show);
 
   return (
     <>
       <Masthead world={world} current="review" />
       {editing ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.measure}`}>
-        {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
+        {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Review</h1>
           <p className={s.lede}>
-            What the builder found in the book but a check doubted, waiting for a decision. The most-named characters come first, because their
-            relationships matter most to a story.
+            What the builder found in the book but a check doubted, waiting for a decision. Items about the most-named people come first, because
+            they matter most to a story.
           </p>
         </div>
-        <section className={s.section} aria-labelledby="relationships">
-          <div className={s.panelHead}>
-            <h2 id="relationships" className={s.heading}>
-              Relationships
-            </h2>
-            <span className={s.meta}>{flagged.length} waiting</span>
-          </div>
-          {flagged.length ? (
-            <ol className={s.ledger}>
-              {flagged.slice(0, SHOWN).map((f) => (
-                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} />
-              ))}
-            </ol>
-          ) : (
-            <p className={s.meta}>Nothing waiting.</p>
-          )}
-          {flagged.length > SHOWN ? (
-            <p className={s.meta}>
-              Showing the first {SHOWN}. The rest appear as these are decided, or on each pair&rsquo;s page, such as{" "}
-              <Link href={`/worlds/${worldId}/pairs/${pairKey(flagged[SHOWN].from.id, flagged[SHOWN].toward.id).replace(".", "/")}`} className={s.link}>
-                {flagged[SHOWN].from.name} and {flagged[SHOWN].toward.name}
-              </Link>
-              .
-            </p>
-          ) : null}
-        </section>
+        <nav className={s.tabs} aria-label="What to review">
+          {KINDS.map(([key, label]) => (
+            <Link key={key} href={`/worlds/${worldId}/review${key === "all" ? "" : `?show=${key}`}`} aria-current={key === show ? "page" : undefined}>
+              {label}
+              <span>{key === "all" ? flagged.length : flagged.filter((f) => f.what === key).length}</span>
+            </Link>
+          ))}
+        </nav>
+        {shown.length ? (
+          <ol className={s.ledger}>
+            {shown.slice(0, SHOWN).map((f) => (
+              <Flagged key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} />
+            ))}
+          </ol>
+        ) : (
+          <p className={s.meta}>Nothing waiting.</p>
+        )}
+        {shown.length > SHOWN ? <p className={s.meta}>Showing the first {SHOWN} of {shown.length}. The rest move up as these are decided.</p> : null}
       </main>
     </>
   );

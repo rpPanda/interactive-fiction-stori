@@ -12,6 +12,7 @@ import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../../ask";
 import { ChartSkeleton, PresenceChart } from "../../../chart";
 import { ActionForm, Editable } from "../../../edit-form";
+import { EntityFacts } from "../../../entity-facts";
 import { LastEdit } from "../../../last-edit";
 import { Legend, StatusMark } from "../../../marks";
 import { Prose } from "../../../prose";
@@ -292,6 +293,10 @@ async function Entity({ params, searchParams }: Props) {
             </ol>
           </section>
         ) : null}
+
+        <Suspense fallback={<p className={s.meta}>Finding facts…</p>}>
+          <EntityFacts worldId={worldId} entityId={entityId} name={entity.name} unit={unit} editing={editing} />
+        </Suspense>
 
         <section className={s.section} aria-labelledby="first">
           <h2 id="first" className={s.heading}>

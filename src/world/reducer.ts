@@ -271,9 +271,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "knowledge.remove":
       return next({ knowledge: dropRecord(state.knowledge, body.knowledgeId, "knowledge") });
     case "world.rule.set": {
-      const { kind: _kind, ruleId, ...rule } = body;
-      checkText(rule.text);
-      const line = { ...rule, passages: [...new Set(rule.passages)] };
+      checkText(body.text);
+      const line = { text: body.text, binding: body.binding, passages: [...new Set(body.passages)] };
+      const ruleId = body.ruleId;
       if (state.rules[ruleId] && same(state.rules[ruleId], line)) throw new OperationRejected("nothing changed");
       return next({ rules: { ...state.rules, [ruleId]: line } });
     }
@@ -501,6 +501,13 @@ export function snapshotToken(value: unknown): string {
 export function interactionToken(state: WorldState, id: string): string {
   const i = state.interactions[id];
   return snapshotToken(i ? { i, parties: [resolveEntity(state, i.fromId), resolveEntity(state, i.towardId)] } : null);
+}
+
+/** A fingerprint of a fact, event or piece of knowledge and the entities it names as they resolve now. */
+export function recordToken(state: WorldState, part: "fact" | "event" | "knowledge", id: string): string {
+  const record = part === "fact" ? state.facts[id] : part === "event" ? state.events[id] : state.knowledge[id];
+  const ids = !record ? [] : part === "fact" ? [state.facts[id].subjectId, state.facts[id].objectId, state.facts[id].says] : part === "event" ? state.events[id].participants : [state.knowledge[id].whoId, state.knowledge[id].otherId];
+  return snapshotToken(record ? { record, parties: ids.map((x) => (x ? resolveEntity(state, x) : null)) } : null);
 }
 
 export function stateHash(state: WorldState): string {

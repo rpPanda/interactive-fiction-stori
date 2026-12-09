@@ -107,6 +107,12 @@ export async function peopleChecked(db: Db, worldId: string): Promise<{ checked:
 
 export const NOT_QUITE_MAX = 500;
 
+/** The saved text of one sheet line, read from the world, for "Not quite" to hand the model as reference. Null when there is none. */
+export async function savedLine(db: Db, worldId: string, entityId: string, field: string): Promise<string | null> {
+  const { sheet } = await getSheet(db, worldId, entityId);
+  return Object.hasOwn(sheet, field) ? sheet[field].text : null;
+}
+
 /**
  * The instruction "Not quite" sends: the author's own words about a line, named by its label on the sheet. What the page
  * showed on that line is never part of it (the form's other fields are ignored), so nothing derived from the book can

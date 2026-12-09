@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
-import { allTitles, formatNumber, type Title } from "@/lib/catalogue";
+import { allTitles, formatNumber } from "@/lib/catalogue";
 import {
   ARRIVE_KEY,
   beginNewEdition,
@@ -21,6 +21,7 @@ import {
   type Edition,
 } from "@/lib/edition";
 import { bookCount, sortBooks } from "@/lib/books";
+import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
@@ -134,8 +135,11 @@ function useArriving(slug: string) {
   );
 }
 
-/** `samples`: a synthetic title under /samples, the only place the demonstration states and sample labels appear. */
-type Props = { title: Title; story: SampleStory | null; look: Look; samples?: boolean };
+/**
+ * `title` is null when the title has left the shelf; the page then goes on with what the reader's own edition kept of it.
+ * `samples`: a synthetic title under /samples, the only place the demonstration states and sample labels appear.
+ */
+type Props = { slug: string; title: ReadTitle | null; story: SampleStory | null; look: Look; samples?: boolean; after?: After };
 
 /** The page's still ground, shown only while a first load works out its address. */
 export function ReaderShell({ look }: { look: Look }) {
@@ -144,10 +148,27 @@ export function ReaderShell({ look }: { look: Look }) {
 
 export function Reader(props: Props) {
   const params = useSearchParams();
+  const stored = useEdition(props.slug);
   const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
-  const preview = params.get("preview") === "draft";
+  const preview = Boolean(props.samples) && params.get("preview") === "draft";
   const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
-  return <Book key={`${sample ?? "reading"}-${preview}`} {...props} sample={sample} preview={preview} again={again} />;
+  const title = props.title ?? keptReadTitle(props.slug, stored);
+  if (!title) return stored === undefined ? <ReaderShell look={props.look} /> : <Gone look={props.look} />;
+  return <Book key={`${sample ?? "reading"}-${preview}`} {...props} title={title} sample={sample} preview={preview} again={again} />;
+}
+
+/** A title that is neither on the shelf nor kept in this browser's edition. */
+function Gone({ look }: { look: Look }) {
+  return (
+    <main className={styles.page} style={lookStyle(look)}>
+      <article className={styles.column}>
+        <h1 className={styles.waiting}>This title is no longer on the shelf.</h1>
+        <Link href="/" className={styles.textControl}>
+          Tonight’s titles
+        </Link>
+      </article>
+    </main>
+  );
 }
 
 function Book({
@@ -158,13 +179,14 @@ function Book({
   sample,
   preview,
   again,
-}: Props & { sample?: SampleState; preview: boolean; again: boolean }) {
+  after,
+}: Omit<Props, "title"> & { title: ReadTitle; sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
   const editions = useEditions();
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
-  const draft = useCheckedDraft(t.world);
+  const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const look = preview && draft ? draft : published;
   const edition = useEdition(t.slug);
   const storedWhole = useWholeChapter();
@@ -200,11 +222,13 @@ function Book({
 
   // Samples and previews never write to the reader's edition, or to the reader's settings.
   const persist = !sample && !preview;
-  const isLive = Boolean(t.live) && persist;
+  const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
   const ready = edition !== undefined;
-  const name = edition?.name ?? t.suggestion.name;
+  const name = edition?.name ?? t.defaultName;
+  // Whom the story is with, for the page to name in a choice: the story's own word, then what the title said.
+  const who = (liveView as { viewpoint?: string | null } | null)?.viewpoint ?? edition?.viewpoint ?? t.viewpoint;
   const number = edition?.number;
   const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
 
@@ -282,8 +306,8 @@ function Book({
     beginning.current = true;
     let retry = 0;
     let gone = false;
-    const about = [edition.background, edition.want && `wants ${edition.want}`, edition.flaw].filter(Boolean).join("; ");
-    const terms = { slug: t.slug, beginKey, name: edition.name ?? t.suggestion.name, about, tone: edition.tone ?? t.defaults.tone };
+    // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
+    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: edition.canon, printedFor: edition.name };
     const attempt = async () => {
       const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;
@@ -292,12 +316,8 @@ function Book({
       if ("storyId" in result) {
         saveEdition(t.slug, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
-      } else if ("waiting" in result || "busy" in result) {
-        setLiveNote(
-          "waiting" in result
-            ? "Your story is being planned. This takes a few minutes the first time; the page will carry on by itself."
-            : "The press is busy just now. The page will try again in a minute.",
-        );
+      } else if ("busy" in result) {
+        setLiveNote("The press is busy just now. The page will try again in a minute.");
         retry = window.setTimeout(attempt, PLAN_RETRY);
       } else {
         setLiveNote(result.error);
@@ -309,7 +329,7 @@ function Book({
       beginning.current = false;
       window.clearTimeout(retry);
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.suggestion.name, t.defaults.tone]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.defaultTone]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -602,7 +622,7 @@ function Book({
     return () => window.removeEventListener("keydown", onKey);
   }, [journalOpen, closeJournal, openJournal, canContinue]);
 
-  const places = PLACES[t.world];
+  const places = t.world ? PLACES[t.world] : {};
   const seenPlaces = new Set<string>();
   const read: Paragraph[] = view
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
@@ -757,7 +777,9 @@ function Book({
 
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
-            <legend className={styles.choicesLegend}>{fill("What does {first} do?", name)}</legend>
+            <legend className={styles.choicesLegend}>
+              {isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name)}
+            </legend>
             {isLive && liveNote ? (
               <p className={styles.waiting} role="status">
                 {liveNote}
@@ -840,7 +862,8 @@ function Book({
           <section className={styles.chapter} aria-labelledby="chapter-1">
             <div className={styles.band} aria-hidden="true" />
             <h2 className={styles.heading} id="chapter-1">
-              <span className={styles.chapterNo}>Chapter one</span> <span>{t.opening.chapterTitle}</span>
+              <span className={styles.chapterNo}>Chapter one</span>
+              {t.chapterOne ? <> <span>{t.chapterOne}</span></> : null}
             </h2>
             {isLive ? (
               <div className={styles.blank} role="status">
@@ -861,7 +884,7 @@ function Book({
             ) : (
               <>
                 <p className={styles.sampleLabel}>Sample prose, synthetic</p>
-                <p className={`${styles.prose} ${styles.lone}`}>{fill(t.opening.paragraph, name)}</p>
+                <p className={`${styles.prose} ${styles.lone}`}>{fill(t.sampleOpening ?? "", name)}</p>
                 <p className={styles.waiting}>
                   This title has only its first paragraph written. The sample stories are The Lamplighter’s Ledger
                   and A Winter Engagement.
@@ -882,6 +905,7 @@ function Book({
             look={look}
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
+            after={after}
             headingRef={boundRef}
           />
         ) : null}
@@ -952,6 +976,38 @@ const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
+/** After the bound edition, a pause, then one title to read next in the same world, and the ways on. */
+function Onward({ after }: { after?: After }) {
+  const next = after?.next;
+  return (
+    <div className={styles.onward}>
+      {next ? (
+        <section aria-labelledby="next-heading">
+          <h2 className={styles.nextHeading} id="next-heading">
+            Next, in {next.world}
+          </h2>
+          <div className={styles.feature}>
+            <Link href={`/t/${next.slug}`} className={styles.afterLink} aria-hidden="true" tabIndex={-1}>
+              <Cover title={next.cover} heading="p" sizes="(max-width: 700px) 8.5rem, 11rem" />
+            </Link>
+            <div>
+              <p className={styles.featureTitle}>{next.cover.title}</p>
+              <p className={styles.featureLead}>{next.lead}</p>
+              <Link href={`/t/${next.slug}`} className={styles.textControl}>
+                Read its back cover
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
+      <p className={styles.ways}>
+        <Link href="/">Or choose from tonight’s titles</Link>
+        <Link href="/books">Your books, where this one now stands finished</Link>
+      </p>
+    </div>
+  );
+}
+
 /** Passed for press: the finished book, as one copy of one edition. */
 function BoundEdition({
   title: t,
@@ -963,10 +1019,12 @@ function BoundEdition({
   look,
   endedOn,
   onNewEdition,
+  after,
   headingRef,
 }: {
-  title: Title;
+  title: ReadTitle;
   samples: boolean;
+  after?: After;
   view: StoryView;
   ending: EndingView;
   name: string;
@@ -1027,6 +1085,7 @@ function BoundEdition({
         </div>
       </div>
 
+      {samples ? (
       <div className={styles.after} style={step()}>
         <h2 className={styles.afterHeading}>Tonight’s titles</h2>
         <ul className={styles.afterCovers}>
@@ -1051,6 +1110,9 @@ function BoundEdition({
           </Link>
         )}
       </div>
+      ) : (
+        <Onward after={after} />
+      )}
     </section>
   );
 }

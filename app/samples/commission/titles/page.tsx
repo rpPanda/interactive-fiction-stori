@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { Shelf } from "@/components/Shelf";
+import { sampleShelfTitle } from "@/lib/samples";
 import {
   commissionedTitles,
   GENRES,
@@ -18,7 +19,7 @@ import styles from "../commission.module.css";
 
 export const metadata: Metadata = { title: "Commissioned for you" };
 
-const titles = commissionedTitles();
+const titles = commissionedTitles().map(sampleShelfTitle);
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -62,7 +63,7 @@ export default function CommissionedTitles({ searchParams }: PageProps<"/samples
             Synthetic samples. Until real worlds are built, every commission returns these three.
           </p>
         </div>
-        <Shelf titles={titles} label="Commissioned for you" emerge samples />
+        <Shelf titles={titles} label="Commissioned for you" emerge />
         <div className={styles.again}>
           <Link href="/samples/commission" className="textlink">
             Change the terms

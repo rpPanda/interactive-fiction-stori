@@ -29,6 +29,7 @@ export type Edition = {
   hook?: string;
   question?: string;
   world?: string; // the name of the world it is set in
+  viewpoint?: string; // whom the story is with at the start, for the page to name until the story itself says
   telling?: string; // how it is told, the one line the back cover prints ("Through Agnes Pell’s eyes")
   readAt?: number; // the last time the reader did anything in this edition (ms since 1970); every save sets it
   begunAt?: number; // when this edition was first saved; a new edition starts it again
@@ -138,6 +139,43 @@ export function beginNewEdition(slug: string) {
   const kept = { name, background, want, flaw, tone, length, canon, title, hook, question, world, telling };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
+}
+
+/** What a back cover knows of a title, to keep with the edition. */
+type Opening = {
+  slug: string;
+  title: string;
+  hook: string;
+  question: string;
+  telling: string;
+  viewpoints: { name: string }[];
+  world: { name: string };
+  tone: Tone;
+};
+
+/**
+ * Opens the book on the title's defaults: a short story, close to the books, the title's tone, printed for "a reader"
+ * (terms the reader has already set on Your edition stand). The title's own words are kept in the record so Your books
+ * can show it once it has left the shelf. An edition already begun is left as it is; the page goes on from its place.
+ */
+export function openBook(t: Opening) {
+  const was = readEdition(t.slug);
+  if (was?.storyId) return was;
+  const next = saveEdition(t.slug, {
+    title: t.title,
+    hook: t.hook,
+    question: t.question,
+    world: t.world.name,
+    telling: t.telling,
+    viewpoint: t.viewpoints[0]?.name,
+    name: was?.name ?? "a reader",
+    tone: was?.tone ?? t.tone,
+    length: was?.length ?? "short",
+    canon: was?.canon ?? "keep",
+    set: true,
+  });
+  issueNumber(t.slug);
+  return readEdition(t.slug) ?? next;
 }
 
 export function markOpened(slug: string) {

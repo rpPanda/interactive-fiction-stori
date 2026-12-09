@@ -17,20 +17,12 @@ import {
   type StoryGlance,
 } from "@/lib/books";
 import { beginNewEdition, useEditions } from "@/lib/edition";
+import { coverOf } from "@/lib/titles";
 import { readLiveStory } from "@/app/t/[slug]/read/actions";
 import styles from "./books.module.css";
 
 const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
 const SLOW_ASK = 15 * 60_000; // a title asked for that has taken longer than this says so
-
-const coverOf = (book: Book): CoverTitle => ({
-  slug: book.slug,
-  title: book.title,
-  hook: book.hook,
-  genre: book.genre,
-  question: book.question,
-  cover: { src: null, alt: book.question ? `Type-only cover: the question “${book.question}” set large on ink.` : "" },
-});
 
 const noop = () => () => {};
 

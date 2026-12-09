@@ -1,0 +1,20 @@
+.welcome {
+  max-width: 44rem;
+  margin: 0 auto clamp(1.25rem, 3vh, 2rem);
+  text-align: center;
+  font-size: 1.1875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.welcome strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .welcome {
+    text-align: left;
+    font-size: 1.0625rem;
+  }
+}

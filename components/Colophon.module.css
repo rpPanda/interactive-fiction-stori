@@ -1,13 +1,22 @@
 .colophon {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 1rem 3rem;
-  padding: 1.5rem var(--pad) 2.5rem;
+  padding: 1.75rem var(--pad) 2.5rem;
   border-top: 1px solid var(--greyboard-deep);
   font-size: 0.9375rem;
   color: var(--ink-2);
 }
 
 .note {
-  max-width: 60ch;
+  max-width: 34rem;
+}
+
+.colophon a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-weight: 600;
 }

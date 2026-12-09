@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { preload } from "react-dom";
+import { Suspense } from "react";
+import { lookFontFiles } from "@/lib/look";
+import { PUBLISHED } from "@/lib/published-looks";
+import { afterOf, liveReadTitle } from "@/lib/read-title";
+import { cardOf } from "@/lib/titles";
+import { currentLookForWorld } from "@/src/looks/current";
+import { storyDb } from "@/src/story/service";
+import { nextTitle, titleBySlug } from "@/src/story/titles";
+import { Reader, ReaderShell } from "./Reader";
+import "@/lib/font-faces.css";
+
+export const metadata: Metadata = { title: "Reading" };
+
+export default function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
+  const look = Object.values(PUBLISHED)[0];
+  return (
+    <Suspense fallback={<ReaderShell look={look} />}>
+      <Edition params={params} />
+    </Suspense>
+  );
+}
+
+/**
+ * The title and its world's look are read per request. A title that has left the shelf gives the page no title: it goes
+ * on from what the reader's own edition kept, in the published look.
+ */
+async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) {
+  await connection();
+  const { slug } = await params;
+  const db = storyDb();
+  const found = await titleBySlug(db, slug);
+  const look = found ? await currentLookForWorld(found.world.id) : Object.values(PUBLISHED)[0];
+  for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+  const card = found ? cardOf(found) : null;
+  const next = found ? await nextTitle(db, found.world.id, slug) : null;
+
+  return (
+    <Suspense fallback={<ReaderShell look={look} />}>
+      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={look} after={afterOf(next ? cardOf(next) : null)} />
+    </Suspense>
+  );
+}

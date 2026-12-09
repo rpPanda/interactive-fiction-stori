@@ -1,6 +1,6 @@
 // The look a world wears on the reading page and in the look editor: the one its log records (look.set), else the
 // published file. Server code only.
-import type { WorldId } from "@/lib/catalogue";
+import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { checkLook, type Look } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
@@ -33,4 +33,30 @@ export async function currentLook(world: WorldId, db: Db = lookDb(), limitMs = L
   const look = await Promise.race([read, limit]);
   clearTimeout(timer);
   return look ?? PUBLISHED[world];
+}
+
+/** The look a built world's log has set, by the world's id, if it has one and it still passes the floor. */
+async function loggedLookById(db: Db, worldId: string): Promise<Look | null> {
+  const row = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
+  const { look, problems } = checkLook((row?.look as { look?: unknown } | null)?.look);
+  return look && !problems.length ? look : null;
+}
+
+/**
+ * The look of a title's world, which a title names by the builder's world id: the logged look, else the published look
+ * of the sample world that was built from the same book, else the first published look. Waits no longer than the others.
+ */
+export async function currentLookForWorld(worldId: string, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<Look> {
+  const published = async () => {
+    for (const world of Object.keys(WORLDS) as WorldId[]) if ((await builderWorldFor(db, world, worldId))?.id === worldId) return PUBLISHED[world];
+    return null;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = loggedLookById(db, worldId)
+    .then((look) => look ?? published())
+    .catch(() => null);
+  const limit = new Promise<null>((resolve) => (timer = setTimeout(resolve, limitMs, null)));
+  const look = await Promise.race([read, limit]);
+  clearTimeout(timer);
+  return look ?? Object.values(PUBLISHED)[0];
 }

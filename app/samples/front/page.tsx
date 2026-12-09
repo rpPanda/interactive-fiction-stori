@@ -2,24 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
-import { Shelf, type InProgress } from "@/components/Shelf";
-import { SAMPLE_IN_PROGRESS, TONIGHT, tonightsTitles } from "@/lib/catalogue";
+import { Shelf } from "@/components/Shelf";
+import { TONIGHT, tonightsTitles } from "@/lib/catalogue";
+import { sampleInProgress, sampleShelfTitle } from "@/lib/samples";
 
 export const metadata: Metadata = { title: "Front page, a sample" };
 
-const titles = tonightsTitles();
+const titles = tonightsTitles().map(sampleShelfTitle);
 
 type SampleState = "first" | "returning" | "other-device" | "generating";
 
 function shelfFor(state: SampleState | undefined) {
   const label = "Tonight’s titles, samples";
-  if (state === "generating") return <Shelf titles={titles} label={label} emerge samples />;
-  if (state === "first") return <Shelf titles={titles} label={label} samples />;
+  if (state === "generating") return <Shelf titles={titles} label={label} emerge />;
+  if (state === "first") return <Shelf titles={titles} label={label} />;
   if (state === "returning" || state === "other-device") {
-    const inProgress: InProgress = { ...SAMPLE_IN_PROGRESS, elsewhere: state === "other-device", sample: true };
-    return <Shelf titles={titles} label={label} inProgress={inProgress} samples />;
+    return <Shelf titles={titles} label={label} inProgress={sampleInProgress(state === "other-device")} />;
   }
-  return <Shelf titles={titles} label={label} inProgress="browser" samples />;
+  return <Shelf titles={titles} label={label} inProgress="browser" />;
 }
 
 export default function SampleFront({ searchParams }: PageProps<"/samples/front">) {
@@ -36,7 +36,7 @@ export default function SampleFront({ searchParams }: PageProps<"/samples/front"
         <span>{TONIGHT.date}</span>
       </Masthead>
       <main>
-        <Suspense fallback={<Shelf titles={titles} label="Tonight’s titles, samples" samples />}>
+        <Suspense fallback={<Shelf titles={titles} label="Tonight’s titles, samples" />}>
           {searchParams.then(({ state }) => shelfFor(state as SampleState | undefined))}
         </Suspense>
       </main>

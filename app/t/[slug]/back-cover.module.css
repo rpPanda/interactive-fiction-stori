@@ -84,10 +84,44 @@
   font-weight: 800;
 }
 
-.sample {
+.sample,
+.made {
   margin-top: 1.5rem;
   font-size: 0.875rem;
   opacity: 0.86;
+}
+
+/* The real first sentence, once the engine has written it ahead. */
+.begins {
+  margin-top: 1.75rem;
+  padding-left: 1rem;
+  border-left: 2px solid currentColor;
+}
+
+.begins h2 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.begins blockquote {
+  margin: 0.35rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.facts a {
+  font-weight: 600;
+}
+
+.open {
+  max-width: calc(var(--cover-w) + 40rem);
+  margin: 2.5rem auto 0;
+  text-align: center;
+}
+
+.terms {
+  font-weight: 600;
 }
 
 .actions {
@@ -97,6 +131,10 @@
   justify-content: center;
   gap: 1rem 2rem;
   margin-top: 2.5rem;
+}
+
+.open .actions {
+  margin-top: 1rem;
 }
 
 @media (max-width: 760px) {
@@ -122,6 +160,10 @@
 
   .facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .open {
+    text-align: left;
   }
 
   .actions {

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
 import { PLAN } from "@/fixtures/stories/settlement";
@@ -10,11 +11,11 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { imageCostOf } from "@/src/llm/prices";
-import { drawPlates, PLATE_ESTIMATE_USD } from "@/src/plates/draw";
+import { drawPlates, drawPlatesForTitle, PLATE_ESTIMATE_USD } from "@/src/plates/draw";
 import { plateFor, platesFor } from "@/src/plates";
 import { matchPlace, type WorldPlace } from "@/src/plates/resolve";
 import { PROTAGONIST } from "@/src/story/pool";
-import { titlesInWorld } from "@/src/story/titles";
+import { titleSlug, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
@@ -169,6 +170,66 @@ describe("drawing place pictures", () => {
     expect(more.stoppedBy).toBe("failures");
     expect(more.failed).toHaveLength(2);
     expect(await readFile(path.join(dir, worldId, `${ids.baker}.webp`))).toEqual(WEBP);
+  });
+
+  describe("titles asked for", () => {
+    let asked: string;
+    const ask = async (key: string, plan: unknown, title?: string) => {
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: asked, plan: JSON.stringify(plan), taken_at: sql`now()`, begin_key: `ask/${key}` }).execute();
+      return title ? titleSlug(title, id) : id;
+    };
+    const addAskedPlace = (name: string) =>
+      db.insertInto("entity").values({ world_id: asked, id: randomUUID(), kind: "place", name, description: `${name} at dusk.`, status: "active", merged_into: null, first_block_id: null, mention_count: 3 }).execute();
+    const slow = () =>
+      vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+        return new Response(JSON.stringify({ data: [{ b64_json: WEBP.toString("base64") }], usage: { input_tokens: 100, output_tokens: 439 } }));
+      });
+
+    beforeAll(async () => {
+      asked = randomUUID();
+      await db.insertInto("world").values({ id: asked, name: "Asked world" }).execute();
+      await db.insertInto("world_source").values({ world_id: asked, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+      await applyEdits(db, asked, [{ kind: "look.set", look, source: "published" }], actor);
+      await setRating(db, asked, "everyone", actor);
+      await markReady(db, asked, actor);
+      for (const name of ["Mount Street", "Purvis Lodge", "Meryton"]) await addAskedPlace(name);
+    });
+
+    it("draws for an asked title that has a real plan, and not for one still planning or failed", async () => {
+      await ask("planning", { ask: "planning" });
+      await ask("failed", { ask: "failed", problems: ["nope"] });
+      await ask("ready", opening("Asked One", "A room off Mount Street"), "Asked One");
+      const fetch = picture();
+      const report = await drawPlates(db, { worldId: asked, limit: 5, dir, apiKey: "k", fetch });
+      expect(report.drawn.map((d) => d.placeName)).toEqual(["Mount Street"]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws one title's picture on request, once, under the cap, and nothing for an unknown title", async () => {
+      const slug = (await ask("two", opening("Asked Two", "Purvis Lodge, in the evening"), "Asked Two")) as string;
+      const fetch = picture();
+      expect((await drawPlatesForTitle(db, slug, { dir, apiKey: "k", fetch })).drawn.map((d) => d.placeName)).toEqual(["Purvis Lodge"]);
+      expect((await drawPlatesForTitle(db, slug, { dir, apiKey: "k", fetch })).drawn).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect((await drawPlatesForTitle(db, "nothing-00000000", { dir, apiKey: "k", fetch })).drawn).toEqual([]);
+
+      const next = (await ask("three", opening("Asked Three", "Meryton"), "Asked Three")) as string;
+      const capped = await drawPlatesForTitle(db, next, { dir, apiKey: "k", fetch, capUsd: 0.01 });
+      expect(capped).toMatchObject({ drawn: [], stoppedBy: "cap" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets two draws for the same place at once make it only once", async () => {
+      await addAskedPlace("Hanway Court");
+      const a = (await ask("race-a", opening("Race A", "Hanway Court"), "Race A")) as string;
+      const b = (await ask("race-b", opening("Race B", "Hanway Court at night"), "Race B")) as string;
+      const fetch = slow();
+      const [first, second] = await Promise.all([drawPlatesForTitle(db, a, { dir, apiKey: "k", fetch }), drawPlatesForTitle(db, b, { dir, apiKey: "k", fetch })]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(first.drawn.length + second.drawn.length).toBe(1);
+    });
   });
 
   it("serves only exact picture names that exist, and refuses everything else", async () => {

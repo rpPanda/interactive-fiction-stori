@@ -1,6 +1,8 @@
 // Usage: npm run stays -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--concurrency 6]
 // Closes "is at" and "lives at" facts the book ends off-page: one call per part asks which of the stays holding there it
-// ends; an ending that passes its checks closes the stay at that part, a doubted one goes to Review. Run after facts.
+// ends; an ending that passes its checks closes the stay at that part, a doubted one goes to Review. Run after facts
+// has read every part (its proposals are stored in the facts stage, unit "stays:..."), and once: a second run proposes
+// the same doubted endings again.
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";

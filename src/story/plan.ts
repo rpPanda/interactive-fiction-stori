@@ -4,6 +4,8 @@
 // there is no losing and no early end (owner's decisions, 9 December 2026). Strict-schema friendly: every field is
 // required; "none" is null or [].
 import { z } from "zod";
+import { AXES } from "@/src/world/operations";
+import { CANONS, LENGTHS } from "./terms";
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
 const line = z.string().trim().min(1).max(600);
@@ -93,11 +95,18 @@ export const Signature = z.object({
 });
 
 /**
- * How a story is told, as plan data, so nothing downstream assumes one protagonist. Only "close" is written today:
- * close on one character, in the third person. S3 adds alternating voices, a narrator, letters and time jumps, each a
- * mode here with its own use of `viewpoints`; the writer, the director and the choices follow the plan, not the reverse.
+ * How a story is told, as plan data, so nothing downstream assumes one protagonist. The first viewpoint is always the
+ * protagonist, whose story it is. Each mode is a technique the plan chooses (owner, 9 December 2026):
+ * - close: close on the protagonist, in the third person, every chapter.
+ * - alternating: by turns through two people, the protagonist and a second viewpoint from the cast, chapter by chapter,
+ *   the protagonist first.
+ * - narrator: told in the first person by a narrator from the cast who is there in every chapter and watches the
+ *   protagonist act ("Told by Dr. Watson").
+ * - time-jumps: close on the protagonist, each chapter at its own time, with the years between named by `span`.
+ * The writer, the director and the choices follow the plan, not the reverse.
  */
-export const TELLING_MODES = ["close"] as const;
+export const TELLING_MODES = ["close", "alternating", "narrator", "time-jumps"] as const;
+export type TellingMode = (typeof TELLING_MODES)[number];
 
 export const Viewpoint = z.object({
   name: z.string().trim().min(1).max(80),
@@ -105,19 +114,31 @@ export const Viewpoint = z.object({
   about: z.string().trim().min(1).max(400),
 });
 
-export const Telling = z.object({
+const tellingShape = {
   mode: z.enum(TELLING_MODES),
-  /** Whose eyes the story is seen through: exactly one for "close". */
+  /** The protagonist first; then, for alternating, the second viewpoint, and for narrator, the narrator, each a cast member. */
   viewpoints: z.array(Viewpoint).min(1).max(4),
   person: z.enum(["second", "third"]),
-});
+};
+/** For time-jumps, how long the story spans, as the cover says it ("Across twenty years"); null for the other modes. */
+const Span = z.string().trim().min(1).max(60).nullable();
+export const Telling = z.object({ ...tellingShape, span: Span.optional() });
 export type Telling = z.infer<typeof Telling>;
+/** What the planner returns: the same, with span required. */
+export const PlannedTelling = z.object({ ...tellingShape, span: Span });
 
 /** The line readers see for how a story is told: "Through Agnes Pell’s eyes". The one place that words it. */
 export function tellingLine(telling: Telling): string {
+  const [first, second] = telling.viewpoints;
   switch (telling.mode) {
     case "close":
-      return `Through ${viewpointName(telling)}’s eyes`;
+      return `Through ${first.name}’s eyes`;
+    case "alternating":
+      return `By turns, through ${first.name} and ${second?.name ?? "another"}`;
+    case "narrator":
+      return `Told by ${second?.name ?? "a narrator"}`;
+    case "time-jumps":
+      return `${telling.span ?? "Across the years"}, through ${first.name}’s eyes`;
   }
 }
 
@@ -126,13 +147,63 @@ export const Stakes = line;
 /** The back-cover paragraph. */
 export const Blurb = z.string().trim().min(1).max(900);
 
-/** Whose story it is with, as a name: the one the story is told through. S3's modes say whose chapter it is here. */
+/** Whose story it is with, as a name: the protagonist, or both people a story alternates between. */
 export function viewpointName(telling: Telling): string {
-  switch (telling.mode) {
-    case "close":
-      return telling.viewpoints[0].name;
-  }
+  return telling.mode === "alternating" && telling.viewpoints[1] ? `${telling.viewpoints[0].name} and ${telling.viewpoints[1].name}` : telling.viewpoints[0].name;
 }
+
+/**
+ * Who acts in a chapter: whose eyes it is seen through in alternating mode, the protagonist otherwise. The choice at the
+ * end of a chapter belongs to whoever acts in the chapter it leads to, so the reader decides what that person does.
+ */
+export function actorOf(telling: Telling | null, protagonist: string, chapter: number): string {
+  if (telling?.mode === "alternating" && telling.viewpoints[1] && chapter % 2 === 0) return telling.viewpoints[1].name;
+  return protagonist;
+}
+
+/** Who tells a chapter in the first person, or null when it is told in the third: the narrator in narrator mode. */
+export const tellerOf = (telling: Telling | null): string | null => (telling?.mode === "narrator" ? (telling.viewpoints[1]?.name ?? null) : null);
+
+/** Problems with how a plan is told, for checkPlan. The second viewpoint and the narrator are in the cast and never a suspect. */
+function tellingProblems(plan: StoryPlan): string[] {
+  const t = plan.telling;
+  if (!t) return [];
+  const problems: string[] = [];
+  const wanted = { close: 1, alternating: 2, narrator: 2, "time-jumps": 1 }[t.mode];
+  if (t.viewpoints.length !== wanted) problems.push(`a story told "${t.mode}" has exactly ${wanted} viewpoint${wanted > 1 ? "s" : ""}`);
+  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
+  if (t.viewpoints[0] && castNames.has(t.viewpoints[0].name.trim().toLowerCase())) problems.push(`the viewpoint character "${t.viewpoints[0].name}" is in the cast; the cast is everyone else`);
+  const second = t.viewpoints[1];
+  if (second && (t.mode === "alternating" || t.mode === "narrator")) {
+    const member = plan.cast.find((c) => c.name.trim().toLowerCase() === second.name.trim().toLowerCase());
+    const role = t.mode === "narrator" ? "the narrator" : "the second viewpoint";
+    if (!member) problems.push(`${role} "${second.name}" must be a cast member, named exactly as in the cast`);
+    else if (plan.suspects.includes(member.key)) problems.push(`${role} "${second.name}" may not be a suspect: the story is seen through them`);
+  }
+  if (t.mode === "time-jumps") {
+    if (!t.span) problems.push("a story told across time jumps names its span (\"Across twenty years\")");
+    const times = plan.acts.map((a) => a.time.trim().toLowerCase());
+    if (new Set(times).size !== times.length) problems.push("a story told across time jumps sets each chapter at its own time");
+  } else if (t.span) problems.push(`only a story told across time jumps has a span`);
+  if (t.mode === "narrator" && t.person !== "third") problems.push("a narrated story tells the protagonist in the third person");
+  return problems;
+}
+
+/** How one cast member stands toward another in the book: the latest word on each axis, and the moment behind it. */
+export const Bond = z.object({
+  from: key,
+  toward: key,
+  standings: z.array(z.object({ axis: z.enum(AXES), word: z.string().trim().min(1).max(40) })).min(1),
+  moment: z.string().trim().max(300),
+});
+export type Bond = z.infer<typeof Bond>;
+
+export const BookMaterial = z.object({
+  bonds: z.array(Bond).max(60),
+  /** For each cast member from the world, the book's own sheet as the writer is given it: public fields only. */
+  notes: z.array(z.object({ key, note: z.string().trim().min(1).max(1200) })).max(8),
+});
+export type BookMaterial = z.infer<typeof BookMaterial>;
 
 export const StoryPlan = z.object({
   title: z.string().trim().min(1).max(80),
@@ -168,16 +239,23 @@ export const StoryPlan = z.object({
   endings: z.object({ hopeful: line, bittersweet: line, dark: line }),
   /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
   signature: Signature.nullable().default(null),
+  /** What the book says of the world's people cast in this story, copied from the world by code when the plan is made. */
+  book: BookMaterial.optional(),
+  /** The length the story was planned for; absent on plans made before it was recorded, which are short. */
+  length: z.enum(LENGTHS).optional(),
+  /** How close to the book it was planned to keep; absent on plans made before it was recorded, which kept close. */
+  canon: z.enum(CANONS).optional(),
 });
 export type StoryPlan = z.infer<typeof StoryPlan>;
 
-/** What the planner returns: the same plan, with the signature, stakes, blurb and telling required. */
-export const PlannedStory = StoryPlan.extend({
+/** What the planner returns: the plan without what code adds (the book's material, the length and canon asked for), with the signature, stakes, blurb and telling required. */
+export const PlannedStory = StoryPlan.omit({ book: true, length: true, canon: true }).extend({
   stakes: Stakes,
   blurb: Blurb,
-  telling: Telling,
+  telling: PlannedTelling,
   signature: Signature,
 });
+export type PlannedStory = z.infer<typeof PlannedStory>;
 export type Action = z.infer<typeof Action>;
 
 /**
@@ -212,9 +290,8 @@ export function checkPlan(plan: StoryPlan): string[] {
   dup(plan.clues.map((c) => c.key), "clue key");
   dup(plan.actions.map((a) => a.key), "action key");
 
-  if (plan.telling?.mode === "close" && plan.telling.viewpoints.length !== 1) problems.push("a story told close on one character has exactly one viewpoint");
-  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
-  for (const v of plan.telling?.viewpoints ?? []) if (castNames.has(v.name.trim().toLowerCase())) problems.push(`the viewpoint character "${v.name}" is in the cast; the cast is everyone else`);
+  problems.push(...tellingProblems(plan));
+  for (const k of [...(plan.book?.bonds ?? []).flatMap((b) => [b.from, b.toward]), ...(plan.book?.notes ?? []).map((n) => n.key)]) if (!cast.has(k)) problems.push(`the book's material names unknown cast key "${k}"`);
 
   if (!plan.suspects.includes(plan.secrets.culprit)) problems.push("the culprit is not among the suspects");
   for (const k of [plan.secrets.culprit, ...plan.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);

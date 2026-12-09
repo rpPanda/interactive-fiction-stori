@@ -3,7 +3,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
-import { isDrawn, platesDir, plateSrc } from "./files";
+import { isDrawn, plateFitsRating, platesDir, plateSrc } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 
 export interface Plate {
@@ -22,8 +22,8 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
   return new Map(rows.flatMap((r) => (typeof r.line === "string" ? [[r.id, r.line] as const] : [])));
 }
 
-async function drawnPlate(worldId: string, place: WorldPlace | null, dir: string): Promise<Plate | null> {
-  if (!place || !(await isDrawn(worldId, place.id, dir))) return null;
+async function drawnPlate(worldId: string, rating: Title["rating"], place: WorldPlace | null, dir: string): Promise<Plate | null> {
+  if (!place || !(await isDrawn(worldId, place.id, dir)) || !(await plateFitsRating(worldId, place.id, rating, dir))) return null;
   return { src: plateSrc(worldId, place.id), alt: `${place.name}, where the story opens` };
 }
 
@@ -34,19 +34,19 @@ export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world"
 }
 
 /** The picture already drawn for the place a title opens in, or null: type only. Reads files and the database, never a model. */
-export async function plateFor(db: Db, title: Pick<Title, "planId" | "world">, dir = platesDir()): Promise<Plate | null> {
-  return drawnPlate(title.world.id, await openingPlace(db, title), dir);
+export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir = platesDir()): Promise<Plate | null> {
+  return drawnPlate(title.world.id, title.rating, await openingPlace(db, title), dir);
 }
 
 /** plateFor for several titles at once, by slug. */
-export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world">[], dir = platesDir()): Promise<Record<string, Plate | null>> {
+export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world" | "rating">[], dir = platesDir()): Promise<Record<string, Plate | null>> {
   const lines = await openingLines(db, titles.map((t) => t.planId));
   const places = new Map<string, WorldPlace[]>();
   const out: Record<string, Plate | null> = {};
   for (const title of titles) {
     const line = lines.get(title.planId);
     if (!places.has(title.world.id)) places.set(title.world.id, await worldPlaces(db, title.world.id));
-    out[title.slug] = await drawnPlate(title.world.id, line ? matchPlace(places.get(title.world.id)!, line) : null, dir);
+    out[title.slug] = await drawnPlate(title.world.id, title.rating, line ? matchPlace(places.get(title.world.id)!, line) : null, dir);
   }
   return out;
 }

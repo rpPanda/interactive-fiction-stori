@@ -7,6 +7,8 @@ import type { Db } from "@/src/db";
 import type { BuildJob, DB } from "@/src/db/types";
 import { payerFor } from "@/src/keys/run";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
+import { safeMessage } from "@/src/llm/redact";
+import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
@@ -153,7 +155,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
             if (e instanceof BuildHalt) halt = e;
             else {
               r.state = "failed";
-              r.error = e instanceof Error ? e.message : String(e);
+              r.error = safeMessage(e, currentKeyScope()?.apiKey);
               log(`${def.name} failed: ${r.error}`);
             }
           }
@@ -177,7 +179,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       log(`build ${jobId}: another runner took the job over; this one stopped`);
       return;
     }
-    const message = e instanceof Error ? e.message : String(e);
+    const message = safeMessage(e);
     log(`build ${jobId} stopped on an error: ${message}`);
     await owned()
       .set({ status: "failed", finished_at: sql<Date>`now()`, error: "Reading stopped because of a problem on our side. Everything read so far is kept." })

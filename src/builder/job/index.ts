@@ -7,6 +7,7 @@
 //   await carryOn(db, job.id, 0.5); await stopHere(db, job.id);               // the cap prompt's two answers
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
+import { safeMessage } from "@/src/llm/redact";
 import { rightsBasisOf, type RightsAnswer } from "@/src/corpus/upload";
 import { DEFAULT_CAP_USD, estimateBuild, MAX_CAP_USD, type BuildEstimate } from "./estimate";
 import { toSummary } from "./progress";
@@ -109,7 +110,7 @@ export async function resumeIfIdle(db: Db, jobId: string): Promise<boolean> {
   if (!row) return false;
   running().add(jobId);
   void runJob(db, jobId)
-    .catch((e: unknown) => console.error(`build ${jobId} failed`, e))
+    .catch((e: unknown) => console.error(`build ${jobId} failed`, safeMessage(e)))
     .finally(() => running().delete(jobId));
   return true;
 }

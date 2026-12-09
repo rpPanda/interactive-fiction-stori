@@ -5,6 +5,7 @@
 // Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
 import type { Db } from "@/src/db";
+import { safeMessage } from "@/src/llm/redact";
 import { briefFor } from "./director";
 import type { StoryPlan } from "./plan";
 import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
@@ -169,7 +170,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
     done++;
     // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
     const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n")).catch((e: unknown) => {
-      console.error(`memory for chapter ${number} of ${storyId} failed`, e);
+      console.error(`memory for chapter ${number} of ${storyId} failed`, safeMessage(e));
       return null;
     });
     if (result?.givenUp) continue;

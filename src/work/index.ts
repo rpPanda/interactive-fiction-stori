@@ -4,6 +4,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { cloudflareEnv } from "@/src/cloudflare/env";
+import { safeMessage } from "@/src/llm/redact";
 import { drawAskedCover, planAsked, refillPool, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
@@ -59,7 +60,7 @@ export function later(work: Work): void {
   after(() =>
     queue.send(work).catch((e: unknown) => {
       sent.delete(key);
-      console.error(`could not queue ${work.kind} work`, e);
+      console.error(`could not queue ${work.kind} work`, safeMessage(e));
     }),
   );
 }

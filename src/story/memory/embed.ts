@@ -40,7 +40,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
     let embedder: ReturnType<typeof embeddingModel> | undefined;
     try {
       embedder = embeddingModel();
-      const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal });
+      const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: "story.embed", recordInputs: false, recordOutputs: false } });
       embeddings = result.embeddings;
       tokens = result.usage.tokens;
     } catch (e) {

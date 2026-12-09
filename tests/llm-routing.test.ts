@@ -245,6 +245,20 @@ describe("secrets in errors", () => {
 describe("prose under a reader's cap", () => {
   const promptText = { id: "test.prose", version: 1, system: "Write.", prompt: "A page." };
 
+  it("a stream error that carries the key reaches no log and no stored row", async () => {
+    const odd = "a-key-with-no-known-prefix-12345";
+    stubNetwork(() => new Response(JSON.stringify({ error: { message: `Incorrect API key provided: ${odd}` } }), { status: 401, headers: { "content-type": "application/json" } }));
+    const logged = [vi.spyOn(console, "error"), vi.spyOn(console, "warn"), vi.spyOn(console, "log")];
+    try {
+      const done = await withKeyScope({ ...scope("openai"), apiKey: odd }, () => streamProse(db, roleChoice("prose", "high"), promptText, { stage: "t", unit: "u", maxOutputTokens: 1_000, noRetry: true }));
+      expect(done.error).toContain("Incorrect API key");
+      expect(done.error).not.toContain(odd);
+      for (const spy of logged) expect(JSON.stringify(spy.mock.calls)).not.toContain(odd);
+    } finally {
+      for (const spy of logged) spy.mockRestore();
+    }
+  });
+
   it("is admitted against the budget before any request, and refused over the cap", async () => {
     const seen = stubNetwork();
     const budget = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 0, stopped: false }) });

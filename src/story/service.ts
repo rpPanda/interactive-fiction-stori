@@ -13,6 +13,7 @@ import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { readerFlags } from "@/src/identity/reader";
 import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
+import { safeMessage } from "@/src/llm/redact";
 import { limitFromEnv, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
@@ -130,7 +131,7 @@ async function paid(key: string, usd: number | null, work: () => Promise<unknown
       release();
     }
   } catch (e) {
-    console.error(`story work ${key} failed`, e);
+    console.error(`story work ${key} failed`, safeMessage(e));
   } finally {
     running().delete(key);
   }
@@ -304,7 +305,7 @@ export async function drawAskedCover(askKey: string) {
   if (asked?.status !== "ready" || !asked.title) return;
   const { slug } = asked.title;
   const row = await db.selectFrom("story_plan_pool").select(["key_owner", "reader_id"]).where("begin_key", "=", `${ASK_PREFIX}${askKey}`).executeTakeFirst();
-  await asOwner(db, row?.key_owner ?? null, () => drawPlatesForTitle(db, slug), row?.reader_id ?? null).catch((e: unknown) => console.error(`cover picture for ${slug} failed`, e));
+  await asOwner(db, row?.key_owner ?? null, () => drawPlatesForTitle(db, slug), row?.reader_id ?? null).catch((e: unknown) => console.error(`cover picture for ${slug} failed`, safeMessage(e)));
 }
 
 const askWho = async (db: Db, askKey: string): Promise<Who> => {

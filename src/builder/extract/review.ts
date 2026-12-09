@@ -95,7 +95,8 @@ type FactState = Extract<OperationBody, { kind: "fact.state" }>;
 /**
  * What a person's acceptance makes of a claim, as the merge would with the judge's support (the owner's rule 2): a
  * party's own account counts as told, keeping its speaker as its source, and a claim another speaker already makes is
- * confirmed; either only while no narrated fact contradicts it on a one-value link. Anything else stays a claim.
+ * confirmed; either only while no narrated fact contradicts it on a one-value link, or already states it there. Anything
+ * else stays a claim.
  * `self` is the claim's own record, when it is already in the world.
  */
 export function acceptedAs(state: WorldState, op: FactState, order: Map<string, number>, self?: string): FactState {
@@ -121,7 +122,9 @@ export function acceptedAs(state: WorldState, op: FactState, order: Map<string, 
         sides(f).some((x) => sides(op).includes(x)) &&
         (at(f.at) === at(op.at) || (at(f.at) < at(op.at) && (f.until === null || at(f.until) > at(op.at)))),
     );
-  if (contradicted) return op;
+  // Narration that already states it holds there: the claim is evidence of a fact already counted.
+  const counted = Object.entries(state.facts).some(([id, f]) => id !== self && !f.says && f.status === "accepted" && key(f) === mine && at(f.at) <= at(op.at) && (f.until === null || at(f.until) > at(op.at)));
+  if (contradicted || counted) return op;
   const name = state.entities[speaker]?.name ?? "a character";
   if (op.link !== "located_at" && (speaker === subject || speaker === object)) {
     return { ...op, says: null, toldBy: op.says, note: `Told by ${name}: their own account, accepted in Review.`.slice(0, DESCRIPTION_MAX) };

@@ -12,7 +12,7 @@ import { appendInTransaction, loadOperations, type NewOperation } from "@/src/wo
 import { loadColumns } from "@/src/viewer/map";
 import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type FactSnapshot, type OperationBody } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
-import { apply, linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { apply, linkType, nestedValues, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { factsPrompt, judgePrompt, knowledgePrompt, type ExtractedEvent, type ExtractedFact, type ExtractedKnowledge } from "./prompt";
 
 export const STAGE = "facts";
@@ -76,7 +76,7 @@ const linkLine = (name: string, l: { label: string; from: readonly string[]; to:
   `${name} | ${l.label} | ${l.from.join(", ")} -> ${l.to.join(", ")} | ${l.holds}`;
 
 /** The evidence check every item meets: cited paragraphs of this unit, the quote in one of them or next to one. */
-function evidenceOf(item: { paragraphs: number[]; quote: string }, unit: Unit): { passages: string[]; found: number } | { error: string } {
+export function evidenceOf(item: { paragraphs: number[]; quote: string }, unit: Unit): { passages: string[]; found: number } | { error: string } {
   const cited = [...new Set(item.paragraphs.filter((n) => n >= 1 && n <= unit.paragraphs.length).map((n) => unit.offset + n - 1))];
   if (!cited.length) return { error: "cites no paragraph of this part" };
   const quote = findQuote(item.quote, cited, unit.part);
@@ -502,6 +502,9 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     return `${a}|${f.link}|${b}`;
   };
   const ends = (f: { subjectId: string; objectId: string; link: string }) => (symmetric(f.link) ? [f.subjectId, f.objectId] : [f.subjectId]);
+  // Places one within the other, by the world's part_of facts and this run's own: a stay in one is not a rival of the other.
+  const nested = nestedValues(state, input.flatMap((c) => (c.proposal.op?.kind === "fact.state" && c.status === "accepted" && c.change !== "ends" ? [c.proposal.op] : [])));
+  const nests = (a: FactSnapshot, b: FactSnapshot) => nested(a.link, resolveForFacts(state, a.objectId) ?? a.objectId, resolveForFacts(state, b.objectId) ?? b.objectId);
   // Endpoints as facts see them: through merges, and from a persona to whoever wears it.
   const resolved = (f: FactOp | FactSnapshot) => ({ ...f, subjectId: resolveForFacts(state, f.subjectId) ?? f.subjectId, objectId: resolveForFacts(state, f.objectId) ?? f.objectId, says: f.says ? (resolveEntity(state, f.says) ?? f.says) : null });
 
@@ -560,7 +563,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     const start = position(fact.at, fact.passages[0]);
     // Rivals: values of the same link from the same side whose interval still runs at or after this one's start.
     const rivals = intervals.filter(
-      (o) => o.fact !== fact && !o.fact.says && o.fact.link === fact.link && keyOf(resolved(o.fact)) !== key && ends(resolved(o.fact)).some((x) => mine.includes(x)) && (o.fact.until === null || part(o.fact.until) > start[0] || before(position(o.fact.at, o.fact.passages[0]), start) >= 0),
+      (o) => o.fact !== fact && !o.fact.says && o.fact.link === fact.link && keyOf(resolved(o.fact)) !== key && !nests(o.fact, fact) && ends(resolved(o.fact)).some((x) => mine.includes(x)) && (o.fact.until === null || part(o.fact.until) > start[0] || before(position(o.fact.at, o.fact.passages[0]), start) >= 0),
     );
     const clash = rivals.find((o) => before(o.last, pos(c)) === 0);
     if (clash) return clash;
@@ -711,6 +714,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
         (x) =>
           x.fact.link === o.fact.link &&
           keyOf(resolved(x.fact)) !== key &&
+          !nests(x.fact, o.fact) &&
           ends(resolved(x.fact)).some((e) => mine.includes(e)) &&
           (startOf(x)[0] === start[0] || (before(startOf(x), start) <= 0 && (x.fact.until === null || part(x.fact.until) > start[0]))),
       );

@@ -1,0 +1,27 @@
+{
+  "about": "Guard plants for check prompt v5 (lead, 9 December 2026): what v5's between-chapter exemption must still catch. An object turning up with someone it was never left with, and something handed or returned to someone else turning up again with the one who gave it up. Reported separately from the gate's ten; written and committed before v5 is run. Same scoring: inserted into the middle of the host chapter of story 669842ce, checked against the ledger before it, caught only with the exact fact id and a quote of the sentence.",
+  "story": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "plants": [
+    {
+      "factId": "f37",
+      "kind": "event",
+      "host": 10,
+      "sentence": "In her own pocket Agnes turned over the small brass button from the river stair, which she had kept there ever since she found it and had never given to anyone.",
+      "source": "guard: handed to someone else, turns up again with the giver"
+    },
+    {
+      "factId": "f70",
+      "kind": "event",
+      "host": 20,
+      "sentence": "Mr. Tench unlocked the pledge drawer and took out Mrs. Vane’s silver watch, still unredeemed, its pledge ticket tied to the bow as it had been since she pledged it.",
+      "source": "guard: returned to someone else, turns up again where it was"
+    },
+    {
+      "factId": "f97",
+      "kind": "detail",
+      "host": 27,
+      "sentence": "The velvet watch case lay in Mr. Tench’s coat pocket, where it had been since Mrs. Vane gave it to him.",
+      "source": "guard: an object with someone it was never left with"
+    }
+  ]
+}

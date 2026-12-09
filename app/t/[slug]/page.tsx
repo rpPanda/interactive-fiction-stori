@@ -79,7 +79,7 @@ export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
                 <dd>{t.rating}</dd>
               </div>
             </dl>
-            <p className={styles.sample}>{t.live ? "Written for you as you read, by the story engine." : "Sample title, synthetic."}</p>
+            <p className={styles.sample}>{t.live ? "Written for you as you read. A model writes each chapter from a plan fixed before you begin." : "Sample title, synthetic."}</p>
           </article>
         </div>
         <div className={styles.actions}>

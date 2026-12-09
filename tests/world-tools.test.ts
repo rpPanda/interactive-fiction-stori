@@ -201,11 +201,13 @@ describe("a view inside one viewer column", () => {
 
   it("shows a morning view nothing from the evening of the same chapter", async () => {
     const { id } = s;
-    expect(new Set(ids(await worldFacts(db, view(s.parts.morning), {})))).toEqual(new Set([id.fMorning, id.fSplit]));
+    const morning = [id.fMorning, id.fSplit, id.fStranger, id.fGirl, id.fStay];
+    expect(new Set(ids(await worldFacts(db, view(s.parts.morning), {})))).toEqual(new Set(morning));
     expect(ids(await worldTimeline(db, view(s.parts.morning)))).toEqual([id.eMorning]);
     // The evening, and the chapter that holds both, once the evening is behind the view.
-    expect(new Set(ids(await worldFacts(db, view(s.parts.evening), {})))).toEqual(new Set([id.fMorning, id.fSplit, id.fEvening, id.fChapter, id.fBare]));
-    expect(new Set(ids(await worldFacts(db, view(s.parts.one), {})))).toEqual(new Set([id.fMorning, id.fSplit, id.fEvening, id.fChapter, id.fBare]));
+    const chapter = [...morning, id.fEvening, id.fChapter, id.fBare];
+    expect(new Set(ids(await worldFacts(db, view(s.parts.evening), {})))).toEqual(new Set(chapter));
+    expect(new Set(ids(await worldFacts(db, view(s.parts.one), {})))).toEqual(new Set(chapter));
     expect(ids(await worldTimeline(db, view(s.parts.evening)))).toEqual([id.eMorning, id.eEvening]);
     // A paragraph is a cutoff too.
     expect(new Set(ids(await worldFacts(db, view(p("1.1", 1)), {})))).toEqual(new Set([id.fMorning]));
@@ -257,5 +259,81 @@ describe("a view inside one viewer column", () => {
     for (const ref of refs) expect(ref.startsWith("the-salt-road/1.1/")).toBe(true);
     const later = (await worldSearch(db, view(), "ferry letter noon", 20)) as { items: { kind: string; ref: string }[] };
     expect(later.items.some((h) => h.kind === "passage" && h.ref.startsWith("the-salt-road/2/"))).toBe(true);
+  });
+
+  it("shows an alias only once the book up to the cutoff names it, and finds nothing by one it does not show", async () => {
+    const { id } = s;
+    const aliases = async (v: WorldView) => ((await worldEntity(db, v, "Ana")) as { aliases: string[] }).aliases;
+    expect(await aliases(view(s.parts.morning))).toEqual([]);
+    // "Annie" is first named in the evening; "Nell" never is, so no cut view shows it.
+    expect(await aliases(view(s.parts.evening))).toEqual(["Annie"]);
+    expect(new Set(await aliases(view()))).toEqual(new Set(["Annie", "Nell", "The ferry girl"]));
+    const morning = view(s.parts.morning);
+    const none = { error: 'no entity called "Annie"; try world_search' };
+    expect(await worldEntity(db, morning, "Annie")).toEqual(none);
+    expect(await worldFacts(db, morning, { about: "Annie" })).toEqual(none);
+    expect(await worldStanding(db, morning, "Annie", "Ana")).toEqual(none);
+    expect(await worldKnowledge(db, morning, "annie")).toEqual({ error: 'no entity called "annie"; try world_search' });
+    expect(await worldEntity(db, morning, "Anni")).toEqual({ error: 'no entity called "Anni"; try world_search' });
+    expect(JSON.stringify(await worldSearch(db, morning, "Annie Nell"))).not.toContain('"entity"');
+    expect(await worldEntity(db, view(s.parts.evening), "annie")).toMatchObject({ id: id.ana, name: "Ana" });
+    expect(await worldEntity(db, view(s.parts.evening), "Nell")).toMatchObject({ error: expect.any(String) });
+    expect(await worldEntity(db, view(), "Nell")).toMatchObject({ id: id.ana });
+  });
+
+  it("does not follow a merge in a cut view, which holds no evidence of where the book reveals it", async () => {
+    const { id } = s;
+    // As the log stands, "The ferry girl" is Ana; a cut view holds her as the book first gives her.
+    expect(await worldEntity(db, view(), "The ferry girl")).toMatchObject({ id: id.ana });
+    const morning = view(s.parts.morning);
+    expect(await worldEntity(db, morning, "The ferry girl")).toMatchObject({ id: id.girl, name: "The ferry girl" });
+    const girl = (await worldFacts(db, morning, { about: "The ferry girl" })) as { items: { id: string; subject: string }[] };
+    expect(girl.items).toMatchObject([{ id: id.fGirl, subject: "The ferry girl" }]);
+    expect(ids(await worldFacts(db, morning, { about: "Ana" }))).not.toContain(id.fGirl);
+    const joined = (await worldFacts(db, view(), { about: "Ana" })) as { items: { id: string; subject: string }[] };
+    expect(joined.items.find((f) => f.id === id.fGirl)).toMatchObject({ subject: "Ana" });
+    expect(ids(await worldFacts(db, view(), { about: "The ferry girl" }))).toContain(id.fGirl);
+  });
+
+  it("does not see through a disguise in a cut view, nor in a view of anyone but its wearer", async () => {
+    const { id } = s;
+    const evening = view(s.parts.evening);
+    const subjectOf = async (v: WorldView, about: string) => ((await worldFacts(db, v, { about })) as { items: { id: string; subject: string }[] }).items.find((f) => f.id === id.fStranger)?.subject;
+    expect(await subjectOf(view(), "Bo")).toBe("Bo");
+    expect(await subjectOf(evening, "Bo")).toBeUndefined();
+    expect(await subjectOf(evening, "Stranger")).toBe("Stranger");
+    expect(await subjectOf(view(s.parts.morning), "Stranger")).toBe("Stranger");
+    expect(await subjectOf({ ...view(), knower: id.bo }, "Bo")).toBe("Bo");
+    expect(await subjectOf({ ...view(), knower: id.ana }, "Bo")).toBeUndefined();
+    expect(await subjectOf({ ...view(), knower: id.ana }, "Stranger")).toBe("Stranger");
+  });
+
+  it("withholds a fixed fact that cites no passage from a cut view and from a knower's", async () => {
+    const texts = async (v: WorldView) => (await worldMaterial(db, v)).fixedFacts.items.map((f) => f.text);
+    expect((await texts(view())).sort()).toEqual(["Ana never speaks of the letter", "Bo is never named at dusk"]);
+    expect(await texts(view(s.parts.evening))).toEqual(["Ana never speaks of the letter"]);
+    expect(await texts(view(s.parts.two))).toEqual(["Ana never speaks of the letter"]);
+    expect(await texts({ ...view(), knower: s.id.ana })).toEqual(["Ana never speaks of the letter"]);
+    expect(await texts(view(s.parts.morning))).toEqual([]);
+  });
+
+  it("reads a stay that ends later like one that never does, until the end is behind the view", async () => {
+    const { id } = s;
+    const stay = async (v: WorldView, factId: string) => {
+      const found = ((await worldFacts(db, v, {})) as { items: { id: string; [k: string]: unknown }[] }).items.find((f) => f.id === factId)!;
+      const { id: _id, subject, subjectId, object, objectId, passages, quote, note, ...shown } = found;
+      void [_id, subject, subjectId, object, objectId, passages, quote, note];
+      return shown;
+    };
+    for (const asOf of [s.parts.morning, s.parts.evening, s.parts.one, p("1.1", 2)]) {
+      const [never, later] = [await stay(view(asOf), id.fMorning), await stay(view(asOf), id.fStay)];
+      expect(later, asOf).toEqual(never);
+      expect(never).toMatchObject({ until: null, uncertain: expect.stringContaining("never says it ended") });
+    }
+    // Once the part where one ends is behind the view it is told, and no longer uncertain; the other stays as it was.
+    expect(await stay(view(s.parts.two), id.fStay)).toMatchObject({ until: s.parts.two });
+    expect(await stay(view(s.parts.two), id.fStay)).not.toHaveProperty("uncertain");
+    expect(await stay(view(s.parts.two), id.fMorning)).toMatchObject({ until: null, uncertain: expect.any(String) });
+    expect(await stay(view(), id.fStay)).not.toHaveProperty("uncertain");
   });
 });

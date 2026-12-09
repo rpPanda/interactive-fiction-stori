@@ -101,6 +101,8 @@ export function describeOperation(
       return `Retired ${name(body.entityId)}: ${body.reason}`;
     case "entity.restore":
       return `Restored ${name(body.entityId)}`;
+    case "entity.check":
+      return `Checked the page of ${name(body.entityId)}`;
     case "world.profile.set":
       return `Set ${PROFILE_LABEL[body.field].toLowerCase()}: ${opening(body.text)}`;
     case "world.voice.set":

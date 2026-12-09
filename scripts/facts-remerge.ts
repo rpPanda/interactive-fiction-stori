@@ -17,9 +17,9 @@ async function main() {
       console.log(`undone: ${seqs.length} operations written`);
       return;
     }
-    const { lines, previous, ...report } = await remergeFacts(db, { worldId: values.world, runId: values.run!, dryRun: values["dry-run"], log: (m) => console.log(m) });
+    const { lines, previous, left, ...report } = await remergeFacts(db, { worldId: values.world, runId: values.run!, dryRun: values["dry-run"], log: (m) => console.log(m) });
     for (const line of lines) console.log(line);
-    console.log(JSON.stringify({ ...report, previousProposals: previous.proposals.length }, null, 2));
+    console.log(JSON.stringify({ ...report, proposalsChanged: previous.proposals.length, proposalsLeft: left.proposals.length }, null, 2));
   } finally {
     await db.destroy();
   }

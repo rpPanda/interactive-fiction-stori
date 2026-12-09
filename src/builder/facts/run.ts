@@ -583,6 +583,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   const clashReason = (o: Open) =>
     `contradicts another fact in the same paragraph: ${state.entities[o.fact.subjectId]?.name ?? "?"} ${linkLabel(o.fact.link, state.links)} ${state.entities[o.fact.objectId]?.name ?? "?"}`;
   const candidates = input.filter((c) => c.proposal.kind === "fact" && c.proposal.op && c.status !== "rejected").sort((a, b) => before(pos(a), pos(b)));
+  /** Narrated endings of a fact that did not hold where they were told. */
+  const unheld: { c: Candidate; key: string; at: string; passage: string | undefined; pos: [number, number] }[] = [];
 
   for (const c of candidates) {
     const f = c.proposal.op as FactOp;
@@ -597,6 +599,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       }
       // An ending applies only to a narrated fact that holds where the ending is told, so it can shorten one, never extend it.
       if (!earlier || earlier.fact.says) {
+        // A party's own account may yet count as told; then this ends it.
+        if (c.status === "accepted") unheld.push({ c, key, at: f.at, passage: f.passages[0], pos: pos(c) });
         c.status = "rejected";
         c.reason = "ends a fact that does not hold there";
         c.proposal.op = null;
@@ -697,19 +701,33 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       // Contradicted: another value from the same side holds where it is told, or starts in the same part.
       const mine = ends(r);
       const start = startOf(o);
-      const contradicted = intervals.some(
+      const contradicted = intervals.find(
         (x) =>
           x.fact.link === o.fact.link &&
           keyOf(resolved(x.fact)) !== key &&
           ends(resolved(x.fact)).some((e) => mine.includes(e)) &&
           (startOf(x)[0] === start[0] || (before(startOf(x), start) <= 0 && (x.fact.until === null || part(x.fact.until) > start[0]))),
       );
-      if (contradicted) continue;
+      if (contradicted) {
+        // The narration refutes it: a claim, for a person to look at.
+        o.candidate!.status = "flagged";
+        o.candidate!.reason = `their own account, but ${clashReason(contradicted).replace(/^contradicts another fact in the same paragraph: /, "the narration says ")}`;
+        continue;
+      }
     }
     const speaker = o.fact.says!;
     Object.assign(o.fact, { says: null, toldBy: speaker, note: `Told by ${state.entities[r.says!]?.name ?? "a character"}: their own account, not contradicted.`.slice(0, DESCRIPTION_MAX) });
-    // Nothing holds where it starts, so only a later value can bound it.
+    // Nothing holds where it starts, so only a later value, or a narrated ending, can bound it.
     settleRivals(o.fact, key, o.candidate!);
+    const ending = unheld
+      .filter((u) => u.key === key && before(u.pos, startOf(o)) > 0 && (o.fact.until === null || u.pos[0] < part(o.fact.until)))
+      .sort((a, b) => before(a.pos, b.pos))[0];
+    if (ending) {
+      close(o, ending.at, ending.c, ending.passage);
+      Object.assign(ending.c, { status: "accepted", reason: null });
+      ending.c.proposal.mergedInto = o.factId;
+      unheld.splice(unheld.indexOf(ending), 1);
+    }
     claims.set(key, (claims.get(key) ?? []).filter((x) => x !== o));
     intervals.push(o);
   }

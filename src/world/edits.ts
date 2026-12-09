@@ -12,6 +12,10 @@ import { loadColumns } from "@/src/viewer/map";
 /** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
 export const editingEnabled = () => process.env.WORLD_EDITING === "on";
 
+/** The actor of a facts re-merge's edits: undone whole, with the proposals it changed (npm run facts:remerge -- --undo). */
+export const REMERGE_ACTOR = "facts:remerge";
+const REMERGE_WHOLE = "a re-merge is undone whole, with the proposals it changed: npm run facts:remerge -- --undo <re-merge id>";
+
 export class EditingOff extends Error {
   constructor() {
     super("Editing is switched off on this server.");
@@ -272,6 +276,10 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
       entry.blocked = "already undone";
       continue;
     }
+    if (entry.op.actor === REMERGE_ACTOR) {
+      entry.blocked = REMERGE_WHOLE;
+      continue;
+    }
     const mine = changes.get(seq)!;
     if (!mine.length) {
       entry.blocked = "it changed nothing";
@@ -292,12 +300,13 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
   return { entries: entries.reverse(), extracted };
 }
 
-/** Builds the undo for operation `seq` from the log: what it changed, to be put back. */
-export async function undoBody(db: Db, worldId: string, seq: number): Promise<OperationBody> {
+/** Builds the undo for operation `seq` from the log: what it changed, to be put back. `whole` is the re-merge's own undo. */
+export async function undoBody(db: Db, worldId: string, seq: number, whole = false): Promise<OperationBody> {
   const ops = await loadOperations(db, worldId);
   const target = ops.find((o) => o.seq === seq);
   if (!target) throw new OperationRejected(`no operation ${seq}`);
   if (target.layer !== "curator") throw new OperationRejected("only builder edits can be undone here");
+  if (target.actor === REMERGE_ACTOR && !whole) throw new OperationRejected(REMERGE_WHOLE);
   const before = replay(ops.filter((o) => o.seq < seq));
   const changes = diffStates(before, apply(before, target));
   if (!changes.length) throw new OperationRejected(`operation ${seq} changed nothing`);

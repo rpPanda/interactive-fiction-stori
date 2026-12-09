@@ -324,6 +324,18 @@ describe("fact merge", () => {
     expect(own.proposal.op).toMatchObject({ says: null, toldBy: ann, note: "Told by Ann: their own account, not contradicted." });
     for (const claim of [where, others, doubted, contradicted]) expect((claim.proposal.op as { says: string | null }).says).not.toBeNull();
     expect(op(narrated).until).toBeNull();
+    // The narration refutes Cal's account: it waits for a person.
+    expect(contradicted.status).toBe("flagged");
+    expect(contradicted.reason).toMatch(/their own account, but the narration says Cal lives at the quay/);
+  });
+
+  it("ends a party's own account where the narration later ends it", () => {
+    const told = fact(ann, "engaged_to", ben, "w/2", { says: ann });
+    told.proposal.checks.judge = { verdict: "supports", reason: "" };
+    const broken = fact(ann, "engaged_to", ben, "w/4", { change: "ends" });
+    mergeFacts([told, broken], state, position);
+    expect(told.proposal.op).toMatchObject({ says: null, toldBy: ann, until: "w/4" });
+    expect(broken).toMatchObject({ status: "accepted", reason: null, proposal: { mergedInto: op(told).factId } });
   });
 
   it("closes the open fact an ending names, and flags an ending with nothing to end", () => {

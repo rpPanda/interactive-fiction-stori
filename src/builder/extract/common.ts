@@ -76,8 +76,11 @@ export async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I
   return (await storedCall(ctx.db, prompt, input, reuseRunIds)) ?? callStructured(ctx, prompt, input);
 }
 
-/** The newest stored successful call from one of the given runs with exactly this request; null when there is none. */
-export async function storedCall<I, O>(db: Db, prompt: PromptModule<I, O>, input: I, runIds: string[]): Promise<(CallResult<O> & { reused: true }) | null> {
+/**
+ * The newest stored successful call from one of the given runs with exactly this request, one made for `unit` first;
+ * null when there is none.
+ */
+export async function storedCall<I, O>(db: Db, prompt: PromptModule<I, O>, input: I, runIds: string[], unit?: string): Promise<(CallResult<O> & { reused: true }) | null> {
   if (!runIds.length) return null;
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
   const rows = await db
@@ -88,6 +91,7 @@ export async function storedCall<I, O>(db: Db, prompt: PromptModule<I, O>, input
     .where("prompt_version", "=", prompt.version)
     .where("error", "is", null)
     .where(sql<boolean>`request = ${JSON.stringify(request)}::jsonb`)
+    .orderBy(sql`unit is not distinct from ${unit ?? null}`, "desc")
     .orderBy("created_at", "desc")
     .execute();
   for (const row of rows) {

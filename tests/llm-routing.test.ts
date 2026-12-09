@@ -8,6 +8,7 @@ import { embeddingModel, modelsFor, roleChoice } from "@/src/llm/providers";
 import { hasPrice } from "@/src/llm/prices";
 import { redactSecrets } from "@/src/llm/redact";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
+import { EMBED_MAX_USD, embedTexts } from "@/src/story/memory/embed";
 import { streamProse } from "@/src/story/telling/stream";
 import { createTestDb } from "./test-db";
 
@@ -266,5 +267,36 @@ describe("prose under a reader's cap", () => {
       withBudget(budget, () => streamProse(db, roleChoice("prose", "high"), promptText, { stage: "t", unit: "u", maxOutputTokens: 1_000, noRetry: true })),
     ).rejects.toBeInstanceOf(BuildHalt);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("embeddings under a reader's scope", () => {
+  const embedding = { object: "list", data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }], model: "text-embedding-3-small", usage: { prompt_tokens: 3, total_tokens: 3 } };
+  const answerEmbedding = () => new Response(JSON.stringify(embedding), { status: 200, headers: { "content-type": "application/json" } });
+
+  it("is not made on the site's key for an Anthropic reader once the site's month has too little room, and is when it has room", async () => {
+    const seen = stubNetwork(answerEmbedding);
+    vi.stubEnv("STORY_MONTHLY_USD", String(EMBED_MAX_USD / 2));
+    expect(await withKeyScope(scope("anthropic"), () => embedTexts(db, ["a line"], "u"))).toBeNull();
+    expect(seen).toHaveLength(0);
+
+    vi.stubEnv("STORY_MONTHLY_USD", "10");
+    expect(await withKeyScope(scope("anthropic"), () => embedTexts(db, ["a line"], "u"))).toEqual([[0.1, 0.2]]);
+    expect(seen.map((r) => r.headers.authorization)).toEqual([`Bearer ${SITE_KEY}`]);
+
+    // No monthly limit set, and no key scope at all (the site's own work, reserved by the service): unchanged.
+    vi.stubEnv("STORY_MONTHLY_USD", "");
+    expect(await withKeyScope(scope("opencode"), () => embedTexts(db, ["a line"], "u"))).toEqual([[0.1, 0.2]]);
+    vi.stubEnv("STORY_MONTHLY_USD", "0");
+    expect(await embedTexts(db, ["a line"], "u")).toEqual([[0.1, 0.2]]);
+  });
+
+  it("is admitted attempt by attempt against the reader's budget on their own OpenAI key, and not sent past the cap", async () => {
+    const seen = stubNetwork(answerEmbedding);
+    const roomFor = (usd: number) => new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: usd, stopped: false }) });
+    await expect(withKeyScope(scope("openai"), () => withBudget(roomFor(EMBED_MAX_USD / 2 - 0.0001), () => embedTexts(db, ["a line"], "u")))).rejects.toBeInstanceOf(BuildHalt);
+    expect(seen).toHaveLength(0);
+    expect(await withKeyScope(scope("openai"), () => withBudget(roomFor(EMBED_MAX_USD / 2), () => embedTexts(db, ["a line"], "u")))).toEqual([[0.1, 0.2]]);
+    expect(seen.map((r) => r.headers.authorization)).toEqual([`Bearer ${READER_KEY}`]);
   });
 });

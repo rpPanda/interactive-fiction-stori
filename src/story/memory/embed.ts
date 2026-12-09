@@ -1,8 +1,11 @@
 import { embedMany } from "ai";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { currentBudget } from "@/src/llm/budget";
 import { recordCall } from "@/src/llm/call";
 import { EMBEDDING_MODEL, embeddingModel } from "@/src/llm/providers";
+import { currentKeyScope } from "@/src/llm/scope";
+import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
 
 /**
  * Limits per embedding request, in UTF-8 bytes (a token is at least one byte): a text is cut to `textBytes`, which
@@ -25,53 +28,67 @@ export function cutToBytes(text: string, bytes: number): string {
   return text.slice(0, end);
 }
 
-/** Embeds texts in one request, each attempt logged in model_call like every other call. Null if both attempts failed. */
+/**
+ * Embeds texts in one request, each attempt logged in model_call like every other call. Null if both attempts failed, or
+ * if the embedding would be paid by the site's key for a reader whose own key pays for the rest (an Anthropic or OpenCode
+ * key cannot embed) and the site's monthly limit has less room than one call can cost. On a reader's own OpenAI key under
+ * a budget, every attempt is admitted against it first, as callStructured admits its attempts.
+ */
 export async function embedTexts(db: Db, texts: string[], unit: string, signal?: AbortSignal): Promise<number[][] | null> {
   if (!texts.length) return [];
   const values = texts.map((t) => cutToBytes(t, EMBED_LIMITS.textBytes));
   if (values.length > EMBED_LIMITS.texts || Buffer.byteLength(values.join(""), "utf8") > EMBED_LIMITS.requestBytes) {
     throw new Error(`an embedding request holds at most ${EMBED_LIMITS.texts} texts and ${EMBED_LIMITS.requestBytes} bytes`);
   }
+  const scope = currentKeyScope();
+  const month = scope && scope.provider !== "openai" ? limitFromEnv("STORY_MONTHLY_USD") : null;
+  if (month !== null && month - (await siteSpend(db, "month")) - (await reservedSpend(db)) < EMBED_MAX_USD) return null;
+  const budget = scope?.provider === "openai" ? currentBudget() : undefined;
   for (let attempt = 1; attempt <= EMBED_LIMITS.attempts && !signal?.aborted; attempt++) {
-    const started = performance.now();
-    let embeddings: number[][] | null = null;
-    let tokens: number | undefined;
-    let error: string | null = null;
-    let embedder: ReturnType<typeof embeddingModel> | undefined;
+    const release = budget ? await budget.admit(EMBED_MAX_USD / EMBED_LIMITS.attempts) : null;
     try {
-      embedder = embeddingModel();
-      const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: "story.embed", recordInputs: false, recordOutputs: false } });
-      embeddings = result.embeddings;
-      tokens = result.usage.tokens;
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      const started = performance.now();
+      let embeddings: number[][] | null = null;
+      let tokens: number | undefined;
+      let error: string | null = null;
+      let embedder: ReturnType<typeof embeddingModel> | undefined;
+      try {
+        embedder = embeddingModel();
+        const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: "story.embed", recordInputs: false, recordOutputs: false } });
+        embeddings = result.embeddings;
+        tokens = result.usage.tokens;
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      }
+      await recordCall(db, {
+        stage: "story-memory",
+        unit,
+        promptId: "story.embed",
+        promptVersion: 1,
+        choice: { provider: embedder?.provider ?? "openai", model: EMBEDDING_MODEL, reasoningEffort: null, keyOwner: embedder?.keyOwner ?? null, languageModel: null as never },
+        request: { system: "", prompt: `${values.length} texts` },
+        rawOutput: null,
+        parsed: undefined,
+        finishReason: embeddings ? "stop" : null,
+        usage:
+          tokens === undefined
+            ? undefined
+            : {
+                inputTokens: tokens,
+                outputTokens: 0,
+                totalTokens: tokens,
+                inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
+                outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
+              },
+        latencyMs: Math.round(performance.now() - started),
+        attempt,
+        fallbackUsed: false,
+        error,
+      });
+      if (embeddings) return embeddings;
+    } finally {
+      release?.();
     }
-    await recordCall(db, {
-      stage: "story-memory",
-      unit,
-      promptId: "story.embed",
-      promptVersion: 1,
-      choice: { provider: embedder?.provider ?? "openai", model: EMBEDDING_MODEL, reasoningEffort: null, keyOwner: embedder?.keyOwner ?? null, languageModel: null as never },
-      request: { system: "", prompt: `${values.length} texts` },
-      rawOutput: null,
-      parsed: undefined,
-      finishReason: embeddings ? "stop" : null,
-      usage:
-        tokens === undefined
-          ? undefined
-          : {
-              inputTokens: tokens,
-              outputTokens: 0,
-              totalTokens: tokens,
-              inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
-              outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
-            },
-      latencyMs: Math.round(performance.now() - started),
-      attempt,
-      fallbackUsed: false,
-      error,
-    });
-    if (embeddings) return embeddings;
   }
   return null;
 }

@@ -4,6 +4,7 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
+import { tellingLine } from "@/src/story/plan";
 import { reckoning, actionsTaken } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
@@ -37,6 +38,11 @@ async function main() {
     out.push(`| World | ${world.name} |`);
     out.push(`| Protagonist | ${settings.protagonist.name}${settings.protagonist.about ? `: ${settings.protagonist.about}` : ""} |`);
     out.push(`| Tone, narration | ${settings.tone}; ${settings.person} person |`);
+    if (plan.telling) out.push(`| How it is told | ${tellingLine(plan.telling)} (${plan.telling.mode}) |`);
+    const fromBook = plan.cast.filter((c) => c.worldName).map((c) => c.name);
+    out.push(`| Cast from the book | ${fromBook.length ? fromBook.join(", ") : "none"}; invented: ${plan.cast.filter((c) => !c.worldName).map((c) => c.name).join(", ") || "none"} |`);
+    const bonds = (plan.book?.bonds ?? []).map((b) => `${name(b.from)} → ${name(b.toward)}: ${b.standings.map((x) => x.word).join(", ")}`);
+    if (bonds.length) out.push(`| Bonds kept from the book | ${bonds.join("; ")} |`);
     out.push(`| Choices taken | ${state.chosen.map((c) => `\`${c.action}\``).join(" → ")} |`);
     out.push(`| Ending | **${state.ending}** (named ${name(end.named)}; ${end.understood ? "pieced it together" : "did not piece it together"}; ${end.costs.length} cost(s) paid) |`);
     out.push(`| Story ID | \`${storyId}\` |`);

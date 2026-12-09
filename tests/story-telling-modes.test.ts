@@ -19,7 +19,7 @@ const jumping = told(
   { mode: "time-jumps", viewpoints: [base.viewpoints[0]], person: "third", span: "Across twenty years" },
   { acts: PLAN.acts.map((a, i) => ({ ...a, time: `${1880 + i * 10}, a winter morning` })) },
 );
-const at = (plan: StoryPlan, keys: string[] = []): StoryState => keys.reduce((s, k) => takeAction(s, k), { ...emptyStory(), plan, settings: SETTINGS });
+const at = (plan: StoryPlan, keys: string[] = []): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan, settings: SETTINGS });
 
 describe("ways of telling", () => {
   it("words each as the cover says it and says who acts in each chapter", () => {

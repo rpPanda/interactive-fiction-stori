@@ -69,3 +69,6 @@ export async function recall(
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
+
+/** Recalled facts as the writer reads them: oldest first, so the latest word on anything comes last. */
+export const inChapterOrder = <F extends { chapter: number }>(facts: F[]) => [...facts].sort((a, b) => a.chapter - b.chapter);

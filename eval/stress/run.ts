@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { evidenceLine, recall } from "@/src/story/memory/recall";
+import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
 import { findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
@@ -72,7 +72,7 @@ export async function runStress(
     if (n > 1) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
     const state = await loadStory(db, storyId);
     const unit = `story/${storyId}/stress/${n}`;
-    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit })).map(evidenceLine);
+    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit }).then(inChapterOrder)).map(evidenceLine);
     const ctx: ChapterContext = {
       voice: { profile: voiceProfile(world), genreNotes: [MYSTERY.telling], tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
       characters: brief.present.map((name) => ({

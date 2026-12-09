@@ -143,7 +143,7 @@ ${
 <established_facts>
 ${c.memory.map((m) => `- ${data(m)}`).join("\n")}
 </established_facts>
-These are the story's record: the words earlier chapters used, each with a short note. Read them as the chapter meant them: narration is what happened, speech is what someone said (true or not), and a belief is what its holder believes. Where a note and its words differ, the words are right. Stay consistent with the record, which wins over the story so far; do not restate it unless the chapter needs it.
+These are the story's record: the words earlier chapters used, each with a short note. Read them as the chapter meant them: narration is what happened, speech is what someone said (true or not), and a belief is what its holder believes. Where a note and its words differ, the words are right. The record is in chapter order. Where it shows something has moved or changed hands, the latest chapter's word stands, over earlier record lines and over any detail in the brief; if the brief assumes otherwise, show the change on the page. Stay consistent with the record, which wins over the story so far; do not restate it unless the chapter needs it.
 `
     : ""
 }
@@ -161,7 +161,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  return { id: "telling.chapter", version: 7, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+  return { id: "telling.chapter", version: 8, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {

@@ -12,7 +12,7 @@ import { namedChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
-import { evidenceLine, recall } from "@/src/story/memory/recall";
+import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
@@ -160,7 +160,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar), memory: recalled.map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;

@@ -33,9 +33,11 @@ import { loadColumns } from "@/src/viewer/map";
 import { eventCorrection } from "@/src/viewer/story";
 import { notQuiteInstruction, savedLine, sheetLines } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
-import { authorizeWorld } from "@/src/auth/access";
+import { authorizeWorld, NEEDS_KEY } from "@/src/auth/access";
+import type { Db } from "@/src/db";
+import type { Reader } from "@/src/identity/reader";
 import { whoBuilds } from "@/src/keys/reader";
-import { asOwner } from "@/src/keys/run";
+import { payerFor, type Payer } from "@/src/keys/run";
 
 export type EditResult =
   | { ok: true; message: string; undoSeq: number | null; href?: string }
@@ -547,6 +549,17 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
   }
 }
 
+/**
+ * Who pays for an author's model call, settled before it is scheduled: their own key when they have one and it opens, else
+ * the site's, but only for the superadmin or an author the superadmin has allowed the site's keys. Never the site's by
+ * default: a key that went missing since the check leaves nobody to pay, and the call is not made.
+ */
+async function editPayer(db: Db, reader: Reader | null): Promise<Payer | null> {
+  const who = await whoBuilds(db);
+  const payer = await payerFor(db, who.keyOwner, { readerId: who.readerId });
+  return who.keyOwner ? (payer.readerPaid ? payer : null) : reader?.canBuildOnSiteKeys ? payer : null;
+}
+
 export type AskResult = { error: string } | null;
 
 /** Starts an instruction run and goes to Proposals, or back to the page that sent it; the model call finishes after the response. */
@@ -565,9 +578,10 @@ export async function ask(_: AskResult, form: FormData): Promise<AskResult> {
       .max(INSTRUCTION_MAX, `Keep it under ${INSTRUCTION_MAX} characters.`)
       .parse(form.get("instruction") ?? "");
     const db = viewerDb();
+    const payer = await editPayer(db, allowed.reader);
+    if (!payer) return { error: NEEDS_KEY };
     const runId = await createEditRun(db, worldId, instruction, focus);
-    const who = await whoBuilds(db);
-    after(() => asOwner(db, who.keyOwner, () => proposeEdits(db, worldId, runId, instruction, focus), who.readerId));
+    after(() => payer.run(() => proposeEdits(db, worldId, runId, instruction, focus)));
     // The Questions page asks from its own form, and the answers come back there as questions.
     target = form.get("back") === "questions" ? `/worlds/${worldId}/questions` : `/worlds/${worldId}/proposals#run-${runId}`;
   } catch (e) {
@@ -653,9 +667,10 @@ export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQu
     const label = sheetLines(String(form.get("kind"))).find(([f]) => f === form.get("field"))?.[1] ?? "";
     const text = await savedLine(viewerDb(), worldId, entityId, String(form.get("field")));
     const db = viewerDb();
+    const payer = await editPayer(db, allowed.reader);
+    if (!payer) return { error: NEEDS_KEY };
     const runId = await createEditRun(db, worldId, instruction, entityId);
-    const who = await whoBuilds(db);
-    after(() => asOwner(db, who.keyOwner, () => proposeEdits(db, worldId, runId, instruction, entityId, text ? { label, text } : null), who.readerId));
+    after(() => payer.run(() => proposeEdits(db, worldId, runId, instruction, entityId, text ? { label, text } : null)));
     return { sent: true };
   } catch (e) {
     if (e instanceof EditingOff || e instanceof OperationRejected) return { error: e.message };

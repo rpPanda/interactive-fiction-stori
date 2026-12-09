@@ -10,7 +10,7 @@ import { payerFor } from "@/src/keys/run";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
 import { safeMessage } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
-import { limitFromEnv, siteSpend } from "@/src/llm/spend";
+import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
 import type { JobRecord, StageRecord } from "./types";
@@ -128,7 +128,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
         const stopped = job.status === "stopped" || job.token !== token;
         // On the site's keys a build is also held to what is left of the month.
         const monthly = payer.readerPaid ? null : limitFromEnv("STORY_MONTHLY_USD");
-        const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month"))));
+        const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month")) - (await reservedSpend(db))));
         heldByMonth = capUsd < Number(job.cap_usd);
         return { spentUsd, capUsd, stopped };
       },

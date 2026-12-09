@@ -14,7 +14,7 @@ import { createDb, type Db } from "@/src/db";
 import { readerFlags } from "@/src/identity/reader";
 import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
 import { safeMessage } from "@/src/llm/redact";
-import { limitFromEnv, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
@@ -32,11 +32,10 @@ import { loadStory } from "./store";
 import { StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
-const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
+const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string> };
 export const storyDb = () => (globalForDb.storyDb ??= createDb());
 /** Work already running in this process, so a poll does not start the same writing twice. */
 const running = () => (globalForDb.storyWork ??= new Set());
-const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.resolve() });
 
 /** Free titles kept ready per world. */
 export const POOL_TARGET = 3;
@@ -85,32 +84,14 @@ async function readerOverShare(db: Db, readerId: string | null): Promise<boolean
 
 /**
  * Reserves the most a piece of paid work may cost, against the site's limits (each one set), before it starts, unless the
- * reader whose action caused it has used their daily share of the site's keys. Reservations are made
- * one at a time, so concurrent work cannot all pass the check. Returns a release to call when the work has ended (its
- * real cost is then in model_call), or null when the limit would be passed. In-process: one server in S1; several
- * servers need the reservation in the database (S4).
+ * reader whose action caused it has used their daily share of the site's keys. The reservation is in the database, so
+ * every server and process counts it. Returns a release to await when the work has ended (its real cost is then in
+ * model_call), or null when a limit would be passed.
  */
-async function reserve(usd: number, readerId: string | null = null): Promise<(() => void) | null> {
-  const b = budget();
-  const turn = b.queue.then(async () => {
-    const db = storyDb();
-    if (await readerOverShare(db, readerId)) return null;
-    const [day, month] = await Promise.all([LIMITS.dailyUsd === null ? 0 : siteSpend(db, "day"), LIMITS.monthlyUsd === null ? 0 : siteSpend(db, "month")]);
-    const over = (spent: number, limit: number | null) => limit !== null && spent + b.reserved + usd > limit;
-    if (over(day, LIMITS.dailyUsd) || over(month, LIMITS.monthlyUsd)) return null;
-    b.reserved += usd;
-    let released = false;
-    // A release waits its turn like an admission, so no admission reads the spend between a release and the cost it covered.
-    return () => {
-      if (released) return;
-      released = true;
-      b.queue = b.queue.then(() => {
-        b.reserved -= usd;
-      });
-    };
-  });
-  b.queue = turn.catch(() => undefined);
-  return turn;
+async function reserve(usd: number, readerId: string | null = null): Promise<(() => Promise<void>) | null> {
+  const db = storyDb();
+  if (await readerOverShare(db, readerId)) return null;
+  return reserveSiteSpend(db, usd, LIMITS, readerId);
 }
 
 const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).length;
@@ -123,12 +104,12 @@ async function paid(key: string, usd: number | null, work: () => Promise<unknown
   if (running().has(key) || !slotFree()) return;
   running().add(key);
   try {
-    const release = usd === null ? () => {} : await reserve(usd);
+    const release = usd ? await reserve(usd) : async () => {};
     if (!release) return;
     try {
       await work();
     } finally {
-      release();
+      await release();
     }
   } catch (e) {
     console.error(`story work ${key} failed`, safeMessage(e));
@@ -167,7 +148,7 @@ async function pay(payer: Payer, usd: number, work: () => Promise<unknown>): Pro
     await payer.run(work);
     return "ran";
   } finally {
-    release();
+    await release();
   }
 }
 
@@ -201,7 +182,7 @@ export const writeAhead = (worldId: string) =>
       try {
         await writeFirstChapter(db, planId);
       } finally {
-        release();
+        await release();
       }
     }
   });
@@ -224,7 +205,7 @@ const fillShelf = (worldId: string, target: number) =>
       try {
         await planAhead(db, worldId);
       } finally {
-        release();
+        await release();
       }
     }
   });
@@ -248,7 +229,7 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
   try {
     return await work(Boolean(release));
   } finally {
-    release?.();
+    await release?.();
   }
 }
 

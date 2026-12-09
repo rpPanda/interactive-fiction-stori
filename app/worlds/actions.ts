@@ -23,7 +23,8 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
-import { interactionToken, OperationRejected, recordToken, resolveEntity, type WorldState } from "@/src/world/reducer";
+import { interactionToken, OperationRejected, recordToken, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -282,6 +283,24 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (intent === "sample.check") {
+      // A verdict on one sampled item, given to the item as the page showed it.
+      const kind = z.enum(SAMPLE_KINDS as [SampleKind, ...SampleKind[]]).parse(form.get("kind"));
+      const itemId = id.parse(form.get("itemId"));
+      const record = sampleRecord(state, kind, itemId);
+      const token = snapshotToken(record);
+      if (!record || token !== form.get("token")) return { ok: false, error: "This item changed since the page was opened; reload and check it again." };
+      const holds = z.enum(["yes", "no"]).parse(form.get("holds")) === "yes";
+      const note = String(form.get("note") ?? "").trim().slice(0, DESCRIPTION_MAX) || null;
+      const snapshot = JSON.stringify({ token, record });
+      await db
+        .insertInto("sample_check")
+        .values({ world_id: worldId, item_kind: kind, item_id: itemId, snapshot, holds, note })
+        .onConflict((oc) => oc.columns(["world_id", "item_kind", "item_id"]).doUpdateSet({ snapshot, holds, note, checked_at: new Date() }))
+        .execute();
+      refresh();
+      return { ok: true, message: holds ? "Marked as holding" : "Marked as not holding", undoSeq: null };
+    }
     if (RECORD_EDITS[intent]) {
       const { part, key } = RECORD_EDITS[intent];
       const recordId = id.parse(form.get(key));

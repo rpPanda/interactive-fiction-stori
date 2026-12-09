@@ -21,7 +21,7 @@ type Props = {
   current?: Tab;
 };
 
-type Tab = "map" | "timeline" | "profile" | "review" | "proposals" | "history" | "report";
+type Tab = "map" | "timeline" | "profile" | "review" | "proposals" | "history" | "quality" | "report";
 
 const TABS: [Tab, string, string][] = [
   ["map", "Map", ""],
@@ -30,6 +30,7 @@ const TABS: [Tab, string, string][] = [
   ["review", "Review", "/review"],
   ["proposals", "Proposals", "/proposals"],
   ["history", "History", "/history"],
+  ["quality", "Quality", "/quality"],
   ["report", "Report", "/report"],
 ];
 

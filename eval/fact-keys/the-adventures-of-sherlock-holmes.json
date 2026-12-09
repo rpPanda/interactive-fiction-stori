@@ -1,0 +1,216 @@
+{
+  "work": "the-adventures-of-sherlock-holmes",
+  "note": "Facts any reader of the book would know, as links between key entities. 'links' lists the link types that count; 'when': 'any' means the world records it at some point, 'end' that it still holds at the end. Symmetric links count either way round. Drafted by the agent on 10 December 2026 from knowledge of the book, before reading the full extraction; for the owner to correct.",
+  "entries": [
+    {
+      "subject": "Sherlock Holmes",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Baker Street",
+      "when": "any"
+    },
+    {
+      "subject": "Dr. Watson",
+      "links": [
+        "knows"
+      ],
+      "object": "Sherlock Holmes",
+      "when": "any"
+    },
+    {
+      "subject": "Irene Adler",
+      "links": [
+        "married_to"
+      ],
+      "object": "Godfrey Norton",
+      "when": "end"
+    },
+    {
+      "subject": "Irene Adler",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Briony Lodge",
+      "when": "any"
+    },
+    {
+      "subject": "John Clay",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jabez Wilson",
+      "when": "any",
+      "note": "as the assistant Vincent Spaulding"
+    },
+    {
+      "subject": "Jabez Wilson",
+      "links": [
+        "member_of"
+      ],
+      "object": "Red-headed League",
+      "when": "any",
+      "note": "he is hired by the league"
+    },
+    {
+      "subject": "Charles McCarthy",
+      "links": [
+        "parent_of"
+      ],
+      "object": "James McCarthy",
+      "when": "any"
+    },
+    {
+      "subject": "John Turner",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Miss Turner",
+      "when": "any"
+    },
+    {
+      "subject": "Charles McCarthy",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Boscombe Valley",
+      "when": "any"
+    },
+    {
+      "subject": "Elias",
+      "links": [
+        "sibling_of"
+      ],
+      "object": "Joseph",
+      "when": "any"
+    },
+    {
+      "subject": "Joseph",
+      "links": [
+        "parent_of"
+      ],
+      "object": "John Openshaw",
+      "when": "any"
+    },
+    {
+      "subject": "Elias",
+      "links": [
+        "member_of"
+      ],
+      "object": "Ku Klux Klan",
+      "when": "any"
+    },
+    {
+      "subject": "Mrs. St. Clair",
+      "links": [
+        "married_to"
+      ],
+      "object": "Neville St. Clair",
+      "when": "any"
+    },
+    {
+      "subject": "Neville St. Clair",
+      "links": [
+        "lives_at"
+      ],
+      "object": "The Cedars",
+      "when": "any"
+    },
+    {
+      "subject": "Helen Stoner",
+      "links": [
+        "sibling_of"
+      ],
+      "object": "Julia",
+      "when": "any"
+    },
+    {
+      "subject": "Grimesby Roylott",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Stoke Moran",
+      "when": "any"
+    },
+    {
+      "subject": "Helen Stoner",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Stoke Moran",
+      "when": "any"
+    },
+    {
+      "subject": "Hatty Doran",
+      "links": [
+        "married_to"
+      ],
+      "object": "Francis Hay Moulton",
+      "when": "end"
+    },
+    {
+      "subject": "Alexander Holder",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Arthur",
+      "when": "any"
+    },
+    {
+      "subject": "Alexander Holder",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Streatham",
+      "when": "any"
+    },
+    {
+      "subject": "Violet Hunter",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jephro Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Jephro Rucastle",
+      "links": [
+        "parent_of"
+      ],
+      "object": "Alice Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Jephro Rucastle",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Copper Beeches",
+      "when": "any"
+    },
+    {
+      "subject": "Toller",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Jephro Rucastle",
+      "when": "any"
+    },
+    {
+      "subject": "Lestrade",
+      "links": [
+        "member_of"
+      ],
+      "object": "Scotland Yard",
+      "when": "any"
+    },
+    {
+      "subject": "Victor Hatherley",
+      "links": [
+        "located_at"
+      ],
+      "object": "Eyford",
+      "when": "any"
+    }
+  ]
+}

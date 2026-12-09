@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseBook } from "@/src/corpus/parse";
 import { normalizeForMatch } from "@/src/world/mentions";
-import { relationshipRecall, type AnswerKey, type RelationshipKey } from "@/eval/key-recall";
-import { STANDINGS } from "@/src/world/operations";
+import { relationshipRecall, type AnswerKey, type FactKey, type RelationshipKey } from "@/eval/key-recall";
+import { CORE_LINKS, STANDINGS } from "@/src/world/operations";
 
 const BOOK_FILES: Record<string, string> = {
   "the-adventures-of-sherlock-holmes": "fixtures/books/gutenberg-1661.txt",
@@ -38,6 +38,19 @@ describe("answer keys", () => {
       expect(key.entries.flatMap((e) => [e.from, e.toward]).filter((n) => !names.has(n))).toEqual([]);
       const words = STANDINGS as Record<string, readonly string[]>;
       expect(key.entries.filter((e) => !e.words.length || e.words.some((w) => !words[e.axis]?.includes(w)))).toEqual([]);
+    });
+  }
+
+  for (const file of readdirSync("eval/fact-keys")) {
+    const key = JSON.parse(readFileSync(`eval/fact-keys/${file}`, "utf8")) as FactKey;
+    const entityKey = JSON.parse(readFileSync(`eval/keys/${file}`, "utf8")) as AnswerKey;
+
+    it(`${key.work}: every key fact names key entities with core links that fit them`, () => {
+      const kinds = new Map(entityKey.entries.map((e) => [e.name, e.kind]));
+      const bad = key.entries.filter(
+        (e) => !kinds.has(e.subject) || !kinds.has(e.object) || e.links.some((l) => !CORE_LINKS[l]?.from.includes(kinds.get(e.subject) as never) || !CORE_LINKS[l]?.to.includes(kinds.get(e.object) as never)),
+      );
+      expect(bad).toEqual([]);
     });
   }
 

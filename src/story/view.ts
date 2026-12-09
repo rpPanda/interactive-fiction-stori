@@ -16,6 +16,8 @@ export interface ReaderStory extends StoryView {
   failed: boolean;
   /** Begun under the old rules: readable as far as it was written, never continued. */
   closed: boolean;
+  /** The name the edition is printed for, for the colophon: null if the reader gave none. */
+  printedFor: string | null;
 }
 
 /** What the view needs of a story, from its log under either set of rules. */
@@ -26,6 +28,7 @@ interface Shape {
   ending: { tone: EndingTone; line: string } | null;
   cast: { name: string; part: string }[];
   target: number;
+  printedFor: string | null;
 }
 
 function current(ops: StoredOperation[]): Shape {
@@ -38,6 +41,7 @@ function current(ops: StoredOperation[]): Shape {
     ending: state.ending ? { tone: state.ending, line: plan.endings[state.ending] } : null,
     cast: plan.cast,
     target: plan.acts.length,
+    printedFor: state.settings?.printedFor ?? null,
   };
 }
 
@@ -82,6 +86,7 @@ function legacy(ops: StoredOperation[]): Shape {
     ending: kind ? { tone: LEGACY_TONE[kind], line: plan.endings[kind] } : null,
     cast: plan.cast,
     target: plan.acts.length,
+    printedFor: null,
   };
 }
 
@@ -142,5 +147,5 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
   const named = (name: string) => word(name).test(shown) || word(name.split(" ").at(-1)!).test(shown);
   const people = Object.fromEntries(state.cast.filter((c) => named(c.name)).map((c) => [c.name, c.part]));
-  return { target: state.target, chapters, ending, people, failed, closed };
+  return { target: state.target, chapters, ending, people, failed, closed, printedFor: state.printedFor };
 }

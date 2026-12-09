@@ -9,6 +9,7 @@ import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
 import { recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
+import { DEFAULT_CANON, DEFAULT_TONE, Terms } from "./terms";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -75,15 +76,6 @@ export async function fillPool(db: Db, worldId: string, target: number, allowed:
 
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" };
 
-/** What a reader chooses when they open a title (S2 adds length, canon and a printed-for name). */
-export interface Terms {
-  /** Left out, the title's own default. */
-  tone?: string;
-}
-
-/** A title's default tone when it has no template story yet. */
-export const DEFAULT_TONE = "tense";
-
 /**
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
  * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
@@ -126,12 +118,19 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const plan = personalise(row.plan, viewpoint.name);
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
-    const settings: Settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone, person: plan?.telling?.person ?? "third" };
+    const canon = terms.canon ?? DEFAULT_CANON;
+    const settings: Settings = {
+      protagonist: { name: viewpoint.name, about: viewpoint.about },
+      tone,
+      person: plan?.telling?.person ?? "third",
+      canon,
+      ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
+    };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.
-    if (template.first && template.offer && tone === template.tone) {
+    if (template.first && template.offer && tone === template.tone && canon === DEFAULT_CANON) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

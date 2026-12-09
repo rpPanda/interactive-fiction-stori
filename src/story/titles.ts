@@ -6,7 +6,8 @@ import { createHash } from "node:crypto";
 import type { Db } from "@/src/db";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
-import { DEFAULT_TONE, personalise, protagonistOf, titled } from "./pool";
+import { personalise, protagonistOf, titled } from "./pool";
+import { DEFAULT_CANON, DEFAULT_TONE, type Canon } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { firstSentence } from "./view";
 
@@ -35,7 +36,7 @@ export interface Title {
   /** The real first sentence of its first chapter, once that is written. */
   firstSentence: string | null;
   /** What opening the book without choosing anything gives: its first chapter is ready for this. */
-  defaults: { tone: string };
+  defaults: { tone: string; canon: Canon };
   genre: "mystery";
   rating: Rating;
   length: "short";
@@ -133,7 +134,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     telling: plan.telling,
     tellingLine: tellingLine(plan.telling),
     firstSentence: opening?.sentence ?? null,
-    defaults: { tone: opening?.tone ?? DEFAULT_TONE },
+    defaults: { tone: opening?.tone ?? DEFAULT_TONE, canon: DEFAULT_CANON },
     genre: "mystery",
     rating: world.rating,
     length: "short",

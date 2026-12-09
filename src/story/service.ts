@@ -10,7 +10,8 @@ import { createDb, type Db } from "@/src/db";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { freePlans, planAhead, startFromTitle, type Terms } from "./pool";
+import { freePlans, planAhead, startFromTitle } from "./pool";
+import { Terms } from "./terms";
 import { findTitle } from "./titles";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
@@ -177,22 +178,21 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
 
 export type Begun =
   | { ok: true; storyId: string; worldId: string }
-  | { ok: false; reason: "no-title" | "not-ready" | "busy"; worldId?: string };
-
-/** What a reader chooses when they open a title; tone defaults to "tense". */
-export type BeginTerms = Partial<Terms>;
+  | { ok: false; reason: "no-title" | "not-ready" | "busy" | "bad-terms"; worldId?: string };
 
 /**
  * Starts a story on a copy of a live title, which stays on the shelf for other readers; the same begin key always
  * gives the same story. Refuses, with the reason, a title that is gone or in a world that is not ready for a story.
  */
-export async function begin(slug: string, terms: BeginTerms, beginKey: string): Promise<Begun> {
+export async function begin(slug: string, terms: Terms, beginKey: string): Promise<Begun> {
   const db = storyDb();
   const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
   // A begin key already used gives its story, whatever has happened to the title or its world since.
   const earlier = await key();
   if (earlier?.story_id) return { ok: true, storyId: earlier.story_id, worldId: earlier.world_id };
 
+  const parsedTerms = Terms.safeParse(terms);
+  if (!parsedTerms.success) return { ok: false, reason: "bad-terms" };
   const found = await findTitle(db, slug);
   if (!found.ok) return { ok: false, reason: found.reason };
   const { title } = found;
@@ -200,7 +200,7 @@ export async function begin(slug: string, terms: BeginTerms, beginKey: string): 
 
   let started;
   try {
-    started = await startFromTitle(db, title.planId, terms, beginKey, LIMITS.beginsPerHour);
+    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await key();

@@ -38,9 +38,9 @@ Place pictures live in the R2 bucket `ifstori-plates`; long story work goes thro
 ## Costs
 
 - **Workers Paid, $5/month**: covers the Worker, Hyperdrive, Queues and R2 within their included allowances. Neon is on the free tier. The domain is paid separately at Namecheap.
-- **OpenAI**: reader stories are capped by `STORY_DAILY_USD=2` a day; book building is capped separately, and is off in production anyway.
+- **OpenAI and Anthropic**: reader stories on the site's keys are held to `STORY_MONTHLY_USD=10` a UTC calendar month, and each reader to `SITE_USER_DAILY_USD` a day. Readers who bring their own key pay their own provider. See "Providers, keys and the monthly budget (BYOK)" below. Book building is capped separately, and is off in production anyway.
 - **What could cost more**: R2 storage over 10 GB, Queues operations over the included amount, Worker requests/CPU over the plan's included usage, Neon over 0.5 GB or its free compute hours. Pictures are small, so R2 is unlikely to be the first.
-- The daily-spend counter sums `model_call` rows, which `cloud:copy` brings from local. Copying right after heavy local use leaves the cloud budget used up for up to 24 h.
+- The monthly counter ignores `model_call` rows that `cloud:copy` brings from local (see below), so copying no longer uses up the cloud budget.
 
 ## The domain
 
@@ -65,3 +65,51 @@ First-time domain steps for a new domain: Cloudflare dashboard → Add a domain 
 - Postgres is reached through Hyperdrive, and locks are transaction-level.
 - The first request after idle is slower.
 - Pages take 1–3 s because every page reads the database from a Worker placed in Singapore.
+
+## Providers, keys and the monthly budget (BYOK)
+
+Readers can save their own OpenAI, Anthropic or OpenCode key on `/settings` and choose models; their spend is theirs. The site's own keys are held to a monthly budget. How it works is in the "Providers, models, keys and the budget" section of `docs/ARCHITECTURE.md`; this section is what to set.
+
+### Variables
+
+Production vars in `wrangler.jsonc`:
+
+| Var | Value | Meaning |
+| --- | --- | --- |
+| `STORY_MONTHLY_USD` | `10` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
+| `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
+| `SITE_USER_DAILY_USD` | `0.50` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
+
+`STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING=off` is unchanged.
+
+### The master key
+
+`KEY_ENCRYPTION_KEY` is a Worker secret: 32 random bytes, base64. It encrypts every saved reader key. Make one and set it once:
+
+```
+openssl rand -base64 32 | npx wrangler secret put KEY_ENCRYPTION_KEY
+```
+
+Keep a copy with the other secrets, as `KEY_ENCRYPTION_KEY=…` in `~/.config/ifstori/deploy.env`. `npm run cloud:secrets` uses `wrangler secret bulk`, which sets the names it is given and leaves the others, so running it does not remove this one.
+
+**Do not change it casually.** The secret is the only way to open a saved key. After a change every saved key is unreadable: the settings page shows "enter the key again", stories on those keys fall back to the site's keys and budget, builds on them pause, and each reader has to enter their key again. Nothing is deleted and nothing crashes. Without the secret, `/settings` says keys cannot be saved, and the rest of the site works as before.
+
+### How the monthly counter starts
+
+The counter sums `model_call.cost_usd` where `key_owner` is null (the site's key paid), `site` is `SPEND_SITE`, and the call was made in the current UTC month. Only rows written by the deployed Worker carry `site`. The about $5.32 of calls copied from local by `cloud:copy` have `site` null, so they are not counted, and nothing was deleted. The month therefore starts at $0 on deploy, and resets at 00:00 UTC on the first of each month.
+
+This also replaces the "Known limits" item above about reservations held per Worker instance: reservations are rows in `spend_reservation`, taken under an advisory lock, so two queue consumers cannot both pass the check, and `max_concurrency` can stay at 2.
+
+### Checking the month's spend
+
+Against the cloud database (`$CLOUD_DATABASE_URL`):
+
+```sql
+select coalesce(sum(cost_usd), 0) as spent_usd
+from model_call
+where key_owner is null
+  and site = 'cloudflare'
+  and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+```
+
+Calls that were sent but never priced count $0.20 each against the limit and are not in this sum, so the limit can trip slightly before this number reaches 10.

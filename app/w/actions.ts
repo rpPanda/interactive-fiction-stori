@@ -3,6 +3,7 @@
 // The world page's link to the story engine: ask for a title planned for this reader alone, and see how it is going.
 import { after } from "next/server";
 import { z } from "zod";
+import { plateFor, type Plate } from "@/src/plates";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { askedTitle } from "@/src/story/ask";
 import { askForAnother as ask, planAsked, storyDb } from "@/src/story/service";
@@ -12,7 +13,7 @@ import type { Title } from "@/src/story/titles";
 
 const AskKey = z.uuid();
 
-export type AskResult = { status: AskStatus; title?: Title; startedAt: Date } | { busy: true } | { error: string };
+export type AskResult = { status: AskStatus; title?: Title; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
 
 /**
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
@@ -32,9 +33,11 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
 /** How a request stands. A request still waiting, in a server that restarted since, is planned again. */
 export async function askedStatus(askKey: string): Promise<Exclude<AskResult, { busy: true }> | null> {
   if (!AskKey.safeParse(askKey).success) return null;
-  const asked = await askedTitle(storyDb(), askKey);
+  const db = storyDb();
+  const asked = await askedTitle(db, askKey);
   if (asked?.status === "planning") after(() => plan(askKey));
-  return asked;
+  // A planned title comes with its drawn cover, when it has one.
+  return asked?.title ? { ...asked, picture: await plateFor(db, asked.title) } : asked;
 }
 
 /** Plans a waiting request; once it is a title, draws its cover picture (capped, and a no-op for a place already drawn). */

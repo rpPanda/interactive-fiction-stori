@@ -18,7 +18,7 @@ import {
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
 import { coverOf } from "@/lib/titles";
-import { readLiveStory } from "@/app/t/[slug]/read/actions";
+import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { askedStatus } from "@/app/w/actions";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
 import styles from "./books.module.css";
@@ -60,7 +60,7 @@ export function Books() {
   useEffect(() => {
     let stop = false;
     for (const id of key.split(",").filter(Boolean)) {
-      readLiveStory(id)
+      readLiveProgress(id)
         .catch(() => null)
         .then((story) => {
           if (!stop) setStories((s) => ({ ...s, [id]: story ?? s[id] ?? null }));
@@ -135,7 +135,7 @@ export function Books() {
           </h2>
           <ul className={styles.books}>
             {shelf.ready.map((b) => (
-              <ReadyRow key={b.slug} book={b} />
+              <ReadyRow key={b.key} book={b} />
             ))}
           </ul>
         </section>
@@ -148,7 +148,7 @@ export function Books() {
           </h2>
           <ul className={styles.books}>
             {shelf.reading.map((b, i) => (
-              <ReadingRow key={b.slug} book={b} story={stories[b.storyId ?? ""] ?? null} now={now} primary={i === 0} />
+              <ReadingRow key={b.key} book={b} story={stories[b.storyId ?? ""] ?? null} now={now} primary={i === 0} />
             ))}
           </ul>
         </section>
@@ -162,7 +162,7 @@ export function Books() {
           <ul className={styles.books}>
             {shelf.finished.map((b) => (
               <FinishedRow
-                key={b.slug}
+                key={b.key}
                 book={b}
                 story={stories[b.storyId ?? ""] ?? null}
                 now={now}
@@ -249,12 +249,14 @@ function FinishedRow({
         {line ? <p className={styles.when}>{line}</p> : null}
       </div>
       <div className={styles.acts}>
-        <Link href={`${book.href}?again=1`} className="textlink" aria-label={`Read ${book.title} again`}>
+        <Link href={`${book.href}${book.href.includes("?") ? "&" : "?"}again=1`} className="textlink" aria-label={`Read ${book.title} again`}>
           Read it again
         </Link>
-        <button type="button" className="textlink" onClick={onNewEdition} aria-label={`Begin a new edition of ${book.title}`}>
-          Begin a new edition
-        </button>
+        {book.key === book.slug ? (
+          <button type="button" className="textlink" onClick={onNewEdition} aria-label={`Begin a new edition of ${book.title}`}>
+            Begin a new edition
+          </button>
+        ) : null}
       </div>
     </li>
   );

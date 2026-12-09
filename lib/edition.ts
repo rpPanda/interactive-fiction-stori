@@ -127,13 +127,26 @@ export function issueNumber(slug: string) {
   return number;
 }
 
+/** Where an earlier edition of a title is kept once a newer one is begun: its own record, with its own number. */
+export const copyKey = (slug: string, number: number) => `${slug}#${number}`;
+
+/** A record's key, split into the title's slug and the edition's number when it is a kept copy. */
+export function splitKey(key: string): { slug: string; copy: number | null } {
+  const at = key.lastIndexOf("#");
+  const copy = at < 0 ? NaN : Number(key.slice(at + 1));
+  return Number.isInteger(copy) ? { slug: key.slice(0, at), copy } : { slug: key, copy: null };
+}
+
 /**
  * A finished book cannot be rewound. A new edition of the same title keeps the reader and
- * their terms, takes the next number, and starts again from chapter one.
+ * their terms, takes the next number, and starts again from chapter one. The edition it
+ * replaces is kept beside it, as it was, under its own key (copyKey), so it stays in Your
+ * books and can still be read.
  */
 export function beginNewEdition(slug: string) {
-  const { name, background, want, flaw, tone, length, canon, number: old, title, hook, question, world, telling } =
-    readEdition(slug) ?? {};
+  const earlier = readEdition(slug);
+  if (earlier?.storyId) write(PREFIX + copyKey(slug, earlier.number ?? earlier.begunAt ?? Date.now()), JSON.stringify(earlier));
+  const { name, background, want, flaw, tone, length, canon, number: old, title, hook, question, world, telling } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();

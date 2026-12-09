@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
-import type { Edition } from "@/lib/edition";
+import { beginNewEdition, splitKey, type Edition } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
@@ -93,5 +93,32 @@ describe("whenLine", () => {
     expect(whenLine(at(8, 23, 10), NOW)).toBe("yesterday at 23:10");
     expect(whenLine(at(5, 9, 30), NOW)).toBe("on Saturday at 09:30");
     expect(whenLine(at(1, 9, 30), NOW)).toBe("on 1 December");
+  });
+});
+
+describe("beginning a new edition of a finished book", () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal("window", {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+    dispatchEvent: () => true,
+  });
+  afterEach(() => store.clear());
+
+  it("keeps the finished copy in Your books, readable at its own address, beside the new edition", () => {
+    const finished = opened("Done", { ended: "hopeful", endedOn: "2026-12-06", number: 412, made: ["follow", "tell"], beat: 9, readAt: at(6) });
+    store.set("eoo:edition:done", JSON.stringify(finished));
+
+    const number = beginNewEdition("done");
+    expect(number).toBeGreaterThan(412);
+    expect(JSON.parse(store.get("eoo:edition:done#412")!)).toEqual(finished);
+    expect(JSON.parse(store.get("eoo:edition:done")!)).toMatchObject({ number, set: true, title: "Done" });
+    expect(JSON.parse(store.get("eoo:edition:done")!).storyId).toBeUndefined();
+
+    const records = [...store].map(([k, v]) => [k.replace("eoo:edition:", ""), JSON.parse(v)] as [string, Edition]);
+    const shelf = sortBooks(records);
+    expect(shelf.finished.map((b) => [b.key, b.slug, b.href])).toEqual([["done#412", "done", "/t/done/read?copy=412"]]);
+    expect(shelf.ready.map((b) => b.key)).toEqual(["done"]);
+    expect(splitKey("done#412")).toEqual({ slug: "done", copy: 412 });
+    expect(splitKey("ask:abc")).toEqual({ slug: "ask:abc", copy: null });
   });
 });

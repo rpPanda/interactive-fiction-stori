@@ -53,10 +53,10 @@ export function Another({ world, worldName }: Props) {
     setProblem(message);
   }
 
-  function done(key: string, title: CoverTitle & { tellingLine: string }) {
+  function done(key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string } | null) {
     keepAskedTitle(key, worldName, title);
     setKept(null);
-    setReady(title);
+    setReady(picture ? { ...title, cover: picture } : title);
   }
 
   if (ready) return <Developed title={ready} onAsk={again} />;
@@ -77,7 +77,7 @@ export function Another({ world, worldName }: Props) {
   );
 }
 
-function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }) => void }) {
+function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string } | null) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now()));
   const ready = useRef(onReady);
   useEffect(() => {
@@ -95,7 +95,7 @@ function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number };
         if (next === null) return setPhase("failed");
         if (!("error" in next)) {
           setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now()));
-          if (next.status === "ready" && next.title) return ready.current(ask.key, next.title);
+          if (next.status === "ready" && next.title) return ready.current(ask.key, next.title, next.picture ?? null);
           if (next.status === "failed") return;
         }
       } catch {

@@ -504,7 +504,7 @@ Keys and the `key_owner` and `reader_id` columns are keyed to the reader id of `
 Two columns say two different things, on `model_call` and on `story`, `story_plan_pool` and `build_job`:
 
 - **`key_owner`**: whose own key paid. Null means the site's key. The site's budget counts exactly the rows where it is null.
-- **`reader_id`**: the reader whose action caused the call, whoever's key paid. The per-reader daily share counts the rows where it matches and `key_owner` is null. Null for work with no reader (shelf refills, the first chapters of shelf titles).
+- **`reader_id`**: the reader whose action caused the call, whoever's key paid. The per-reader daily share counts the rows where it matches and `key_owner` is null. Null for work with no reader (shelf refills, the first chapters of shelf titles), and for builds started by scripts or before readers were recorded on them; a build started from the web makes a reader first).
 
 A story's `key_owner` is set when a reader with a saved key begins it, and again by `choose`: choosing with a key sets `key_owner` to the choosing reader inside the same transaction as the choice, so the chapters that follow, written ahead included, are paid by the reader who chose them. An ask for a title is paid by the asking reader's key when they have one.
 
@@ -521,7 +521,7 @@ All of these apply to the site's keys unless they say otherwise.
 |---|---|---|
 | `STORY_MONTHLY_USD` (production: 10) | Site-key spend in the current **UTC calendar month**: `model_call` rows with `key_owner` null and `site` equal to `SPEND_SITE` | Story work, asks, covers, and builds |
 | `STORY_DAILY_USD` | Site-key story spend in the last 24 hours | Story work, only when `STORY_MONTHLY_USD` is unset (default 5) or `STORY_DAILY_USD` is set explicitly |
-| `SITE_USER_DAILY_USD` (default 0.50) | What the site's keys spent in the last 24 hours on work one reader caused (`reader_id`, `key_owner` null) | Story work, asks, and the covers they ask for. The owner is exempt, and so are builds |
+| `SITE_USER_DAILY_USD` (off unless set; production sets 0.50) | What the site's keys spent in the last 24 hours on work one reader caused (`reader_id`, `key_owner` null) | Story work, asks, and the covers they ask for. The owner is exempt, and so are builds |
 | Reader's own monthly cap (optional) | That reader's own-key spend in the UTC month, estimated from our prices | Every call on their key, checked per call |
 | Build job cap (`build_job.cap_usd`) | Spend on the world being built | Every build, whoever pays |
 | `PLATE_CAP_USD` ($2) | Site-paid cover spend (`model_call` stage `plate`) | Site-paid covers only |

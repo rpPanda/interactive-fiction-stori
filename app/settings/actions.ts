@@ -13,7 +13,8 @@ import {
   openReaderKey,
   readerKeySettings,
   saveReaderKey,
-  updateReaderKeySettings,
+  updateReaderKeyCap,
+  updateReaderKeyModels,
   type KeyModels,
   type KeyPreset,
 } from "@/src/keys/store";
@@ -187,7 +188,7 @@ export async function saveModels(_previous: Status, formData: FormData): Promise
   } else {
     models = presetModels(saved.provider, form.data.preset);
   }
-  if (!(await updateReaderKeySettings(db, reader.id, { preset: form.data.preset, models, capUsd: saved.capUsd }))) return refuse(NO_KEY);
+  if (!(await updateReaderKeyModels(db, reader.id, saved.provider, { preset: form.data.preset, models }))) return refuse("Your key changed; choose models again.");
   return done("Models saved.");
 }
 
@@ -209,9 +210,6 @@ export async function saveCap(_previous: Status, formData: FormData): Promise<St
     if (capUsd === null) return refuse("Use dollars and cents, like 5 or 7.50.");
     if (capUsd < MIN_CAP_USD || capUsd > MAX_CAP_USD) return refuse("The limit can be from $0.50 to $1,000 a month.");
   }
-  const db = storyDb();
-  const saved = await readerKeySettings(db, reader.id);
-  if (!saved) return refuse(NO_KEY);
-  await updateReaderKeySettings(db, reader.id, { preset: saved.preset, models: saved.models, capUsd });
+  if (!(await updateReaderKeyCap(storyDb(), reader.id, capUsd))) return refuse(NO_KEY);
   return done(capUsd === null ? "No monthly limit." : `Monthly limit set to $${capUsd.toFixed(2)}.`);
 }

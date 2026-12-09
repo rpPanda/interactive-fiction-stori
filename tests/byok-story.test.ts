@@ -7,7 +7,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { deleteReaderKey, saveReaderKey, updateReaderKeySettings } from "@/src/keys/store";
+import { deleteReaderKey, saveReaderKey, updateReaderKeyCap } from "@/src/keys/store";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { presetModels } from "@/src/llm/catalog";
 import { currentKeyScope } from "@/src/llm/scope";
@@ -210,7 +210,7 @@ describe("a story whose reader brought a key", () => {
     expect(play.calls).toBe(0);
     expect(seen).toEqual([]);
 
-    expect(await updateReaderKeySettings(db, READER, { ...settings, capUsd: 5 })).toBe(true);
+    expect(await updateReaderKeyCap(db, READER, 5)).toBe(true);
     await service.writeOn(id);
     expect(play.calls).toBe(1);
     expect(seen).toHaveLength(2);
@@ -229,7 +229,7 @@ describe("a story whose reader brought a key", () => {
     expect(await service.needsWriting(id)).toBe(true);
 
     play.maxOutputTokens = 500;
-    await updateReaderKeySettings(db, READER, { ...settings, capUsd: 5 });
+    await updateReaderKeyCap(db, READER, 5);
     await service.writeOn(id);
     expect(seen).toHaveLength(2);
   });
@@ -305,6 +305,27 @@ describe("a title asked for by a reader with a key", () => {
     expect(await ownedByKey()).toBeNull();
   });
 
+  it("has the choice wording prepared after a site-paid choice recorded against the reader", async () => {
+    const worldId = await world("Prepared world");
+    const key = randomUUID();
+    const reader = { readerId: "reader-prep", keyOwner: null };
+    await service.askForAnother(worldId, key, reader);
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await service.planAsked(key);
+    const begun = await service.begin((await askedTitle(db, key))!.title!.slug, {}, randomUUID(), reader);
+    if (!begun.ok) throw new Error("begin failed");
+    // The chapter behind the choice is already written ahead, so the choice has a chapter to word the next choices after.
+    const action = (await loadStory(db, begun.storyId)).offered[1][0].action;
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out."]), complete: true }).where("story_id", "=", begun.storyId).where("number", "=", 2).where("branch", "=", action).execute();
+    const before = await db.selectFrom("model_call").select("id").execute();
+
+    await service.choose(begun.storyId, action, null);
+    const after = await db.selectFrom("model_call").select(["id", "key_owner", "reader_id"]).execute();
+    const added = after.filter((r) => !before.some((b) => b.id === r.id));
+    expect(added.length).toBeGreaterThan(0);
+    for (const row of added) expect(row).toMatchObject({ key_owner: null, reader_id: "reader-prep" });
+  });
+
   it("is planned on the site's key and budget once the key is deleted, and fails with a reason when a reader's limit is reached", async () => {
     await saveKey();
     const worldId = await world("Deleted key world");
@@ -338,6 +359,8 @@ describe("the key in scope", () => {
 
 describe("each reader's share of the site's keys in a day", () => {
   const story2 = (reader: string | null, owner: string | null = null) => story(owner, { reader });
+
+  beforeEach(() => vi.stubEnv("SITE_USER_DAILY_USD", "0.5"));
 
   it("is refused for a second piece of site-paid work once the first has used it, for that reader only, and recorded on every call", async () => {
     vi.stubEnv("SITE_USER_DAILY_USD", "0.000005");
@@ -381,6 +404,14 @@ describe("each reader's share of the site's keys in a day", () => {
     await siteCall("reader-a", 0.6);
     await service.writeOn(await story2("reader-a"));
     expect(play.calls).toBe(4);
+  });
+
+  it("is not applied at all when SITE_USER_DAILY_USD is unset", async () => {
+    vi.stubEnv("SITE_USER_DAILY_USD", undefined);
+    service.LIMITS.dailyUsd = null;
+    await siteCall("reader-a", 50);
+    await service.writeOn(await story2("reader-a"));
+    expect(play.calls).toBe(1);
   });
 
   it("lets a reader back in once their spend is more than 24 hours old", async () => {

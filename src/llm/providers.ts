@@ -97,7 +97,7 @@ function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | 
         ? createOpenAI({ baseURL, apiKey }).responses(model)
         : scope.provider === "opencode"
           ? createAnthropic({ baseURL, authToken: apiKey })(model)
-          : createAnthropic({ apiKey })(model);
+          : createAnthropic({ baseURL, apiKey })(model);
   return { provider: scope.provider, model, reasoningEffort, transport: pinned.transport, keyOwner: scope.owner, languageModel };
 }
 

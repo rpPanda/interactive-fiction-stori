@@ -141,8 +141,9 @@ describe("a reader's share of the site's keys", () => {
     expect(await readerSiteSpend24h(db, "r1", now)).toBeCloseTo(0.5, 6);
   });
 
-  it("is $0.50 a day unless SITE_USER_DAILY_USD says otherwise, read at each call", () => {
-    expect(siteUserDailyUsd()).toBe(0.5);
+  it("is off unless SITE_USER_DAILY_USD is set, read at each call", () => {
+    vi.stubEnv("SITE_USER_DAILY_USD", undefined);
+    expect(siteUserDailyUsd()).toBeNull();
     vi.stubEnv("SITE_USER_DAILY_USD", "2");
     expect(siteUserDailyUsd()).toBe(2);
   });

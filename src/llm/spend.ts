@@ -66,8 +66,8 @@ export async function siteSpend(db: Db, window: "day" | "month", now = new Date(
   return Number(row.usd);
 }
 
-/** What one reader may spend of the site's keys in 24 hours, from SITE_USER_DAILY_USD (read per call; $0.50 when unset). */
-export const siteUserDailyUsd = () => limitFromEnv("SITE_USER_DAILY_USD") ?? 0.5;
+/** What one reader may spend of the site's keys in 24 hours, from SITE_USER_DAILY_USD (read per call); null, no per-reader limit, when unset. */
+export const siteUserDailyUsd = () => limitFromEnv("SITE_USER_DAILY_USD");
 
 /**
  * What the site's keys have spent in the 24 hours before `now` on story work and covers one reader caused (their own

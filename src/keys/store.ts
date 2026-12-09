@@ -39,17 +39,24 @@ export interface OpenedReaderKey {
 const MAX_MODEL_LENGTH = 64;
 const MAX_CAP_USD = 999999.99;
 
-function checkSettings(settings: KeySettings): KeySettings {
-  if (!KEY_PRESETS.includes(settings.preset)) throw new Error("Unknown preset.");
+function checkModels(preset: KeyPreset, input: KeyModels): { preset: KeyPreset; models: KeyModels } {
+  if (!KEY_PRESETS.includes(preset)) throw new Error("Unknown preset.");
   const models = {} as KeyModels;
   for (const role of KEY_ROLES) {
-    const model = settings.models?.[role];
+    const model = input?.[role];
     if (typeof model !== "string" || model.length === 0 || model.length > MAX_MODEL_LENGTH) throw new Error(`Choose a model for ${role}.`);
     models[role] = model;
   }
-  const cap = settings.capUsd;
+  return { preset, models };
+}
+
+function checkCap(cap: number | null): number | null {
   if (cap !== null && (!Number.isFinite(cap) || cap <= 0 || cap > MAX_CAP_USD)) throw new Error("The monthly limit must be more than zero.");
-  return { preset: settings.preset, models, capUsd: cap === null ? null : Math.round(cap * 100) / 100 };
+  return cap === null ? null : Math.round(cap * 100) / 100;
+}
+
+function checkSettings(settings: KeySettings): KeySettings {
+  return { ...checkModels(settings.preset, settings.models), capUsd: checkCap(settings.capUsd) };
 }
 
 function parseModels(value: unknown): KeyModels | null {
@@ -90,14 +97,24 @@ export async function saveReaderKey(
     .execute();
 }
 
-/** Change the models, preset or limit of a saved key; the key itself stays. False when the reader has none. */
-export async function updateReaderKeySettings(db: Db, readerId: string, input: KeySettings): Promise<boolean> {
-  const settings = checkSettings(input);
+/**
+ * Changes only the preset and models of a saved key, and only while the key is still on `provider` (the one they were
+ * checked against): False when the reader has no key, or has since replaced it with another provider's.
+ */
+export async function updateReaderKeyModels(db: Db, readerId: string, provider: KeyProvider, input: { preset: KeyPreset; models: KeyModels }): Promise<boolean> {
+  const { preset, models } = checkModels(input.preset, input.models);
   const result = await db
     .updateTable("reader_key")
-    .set({ preset: settings.preset, models: JSON.stringify(settings.models), cap_usd: settings.capUsd, updated_at: sql`now()` })
+    .set({ preset, models: JSON.stringify(models), updated_at: sql`now()` })
     .where("reader_id", "=", readerId)
+    .where("provider", "=", provider)
     .executeTakeFirst();
+  return Number(result.numUpdatedRows) > 0;
+}
+
+/** Changes only the monthly limit of a saved key (null: none). False when the reader has none. */
+export async function updateReaderKeyCap(db: Db, readerId: string, capUsd: number | null): Promise<boolean> {
+  const result = await db.updateTable("reader_key").set({ cap_usd: checkCap(capUsd), updated_at: sql`now()` }).where("reader_id", "=", readerId).executeTakeFirst();
   return Number(result.numUpdatedRows) > 0;
 }
 

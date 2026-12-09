@@ -2,7 +2,7 @@
 // Fixed secrets (culprit, motive, means, what clues mean) reach the brief only in the final chapter, which every route
 // reaches and which always tells the truth. What earlier choices cost reaches later briefs, to be felt in the prose.
 import type { Brief } from "./brief";
-import { actorOf, tellerOf, type Bond, type StoryPlan } from "./plan";
+import { actorOf, partOf, tellerOf, type Action, type Bond, type StoryPlan } from "./plan";
 import { actionsTaken, reckoning, type StoryState } from "./state";
 
 const WORDS = { chapter: 1200, final: 1400 };
@@ -12,6 +12,17 @@ export const EPILOGUE_MARK = "* * *";
 const names = (plan: StoryPlan, keys: string[]) => keys.map((k) => plan.cast.find((c) => c.key === k)?.name ?? k);
 
 const BONDS_PER_CHAPTER = 3;
+/** How many of the latest earlier choices a brief calls back, and how many older ones that carried a cost still felt. */
+const RECENT_CALLBACKS = 4;
+const COST_CALLBACKS = 2;
+
+/** The earlier choices a chapter calls back, in story order: the latest few, and up to two older ones whose cost is still felt (the most recent first). */
+function callbacks(earlier: Action[]): Action[] {
+  const recent = earlier.slice(-RECENT_CALLBACKS);
+  const older = earlier.slice(0, earlier.length - recent.length);
+  const felt = older.filter((a) => a.effects.cost).slice(-COST_CALLBACKS);
+  return [...felt, ...recent];
+}
 
 /** One book bond as a line for the brief: where the book leaves one person toward the other, to be shown and not stated. */
 function bondLine(plan: StoryPlan, b: Bond): string {
@@ -49,7 +60,7 @@ export function briefFor(state: StoryState): Brief {
   ];
   // A cost is felt in the story, never announced: first in the chapter the choice leads to, then as a callback.
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
-  const should = earlier.map((a) =>
+  const should = callbacks(earlier).map((a) =>
     a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
   );
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
@@ -58,6 +69,12 @@ export function briefFor(state: StoryState): Brief {
   if (gap) {
     const before = plan.acts[number - 2].time;
     should.push(`This chapter is set at a later time than the last: the last was ${before}, this one is ${act.time}${plan.telling?.span ? ` (${plan.telling.span} in all)` : ""}. Let the reader feel exactly that much time passed, in what has changed for the people and the place, without a summary of the gap and without stating a different gap.`);
+  }
+  const inPart = partOf(plan, number);
+  if (inPart && !final) {
+    const { part, index } = inPart;
+    if (index > 0 && number === part.from) should.push(`This chapter opens a new part of the story ("${part.title}"): ${part.purpose.replace(/[.!]+$/, "")}. Let the reader feel the turn.`);
+    if (index < plan.parts!.length - 1 && number === part.to) should.push(`This chapter closes a part: land what it was for: ${part.purpose}`);
   }
   const mustNot = [...act.mustNot];
   if (final) {
@@ -94,6 +111,7 @@ export function briefFor(state: StoryState): Brief {
 
   return {
     chapter: { number, of: plan.acts.length },
+    ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
     must,

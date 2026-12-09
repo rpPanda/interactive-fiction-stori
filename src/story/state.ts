@@ -1,7 +1,7 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
 import { validatePlan } from "./headless";
-import { consequence, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, StoryPlan, type Action, type EndingKind } from "./plan";
+import { consequence, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, StoryPlan, type Action, type EndingKind } from "./plan";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
 /**
@@ -144,19 +144,33 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 export const proofFound = (plan: StoryPlan, clues: string[]) =>
   plan.clues.filter((c) => clues.includes(c.key) && c.pointsTo !== "false-suspect").length;
 
+const offeredIndexes = new WeakMap<StoryPlan, Map<number, Action[]>>();
+/** The actions the plan offers after a chapter, in plan order. */
+function offeredAfter(plan: StoryPlan, chapter: number): Action[] {
+  let index = offeredIndexes.get(plan);
+  if (!index) {
+    index = new Map();
+    for (const a of plan.actions) index.set(a.after, [...(index.get(a.after) ?? []), a]);
+    offeredIndexes.set(plan, index);
+  }
+  return index.get(chapter) ?? [];
+}
+
 /** Actions open after the current chapter: offered after it in the plan, with their requirements met. */
 export function legalActions(state: StoryState): Action[] {
   if (!state.plan || state.ending) return [];
-  return state.plan.actions.filter(
+  return offeredAfter(state.plan, state.chapter).filter(
     (a) =>
-      a.after === state.chapter &&
       a.requires.clues.every((c) => state.clues.includes(c)) &&
       a.requires.flags.every((f) => state.flags.includes(f)),
   );
 }
 
-/** Costs paid along the way at which the ending darkens a shade. */
+/** Costs paid along the way at which the ending of a short story darkens a shade. */
 export const HEAVY_COSTS = 2;
+
+/** Costs paid along the way at which a story's ending darkens a shade: more of them fall in a longer story (short 2, medium 4, novel 7). */
+export const heavyCosts = (plan: Pick<StoryPlan, "length">) => ({ short: HEAVY_COSTS, medium: 4, novel: 7 })[plan.length ?? "short"];
 
 /** Why a story ends as it does: what the director tells the last chapter, and what the tone is read from. */
 export interface Reckoning {
@@ -172,19 +186,26 @@ export interface Reckoning {
 /**
  * How the story ends, by rule, once the last choice is made. The truth comes out in every ending; the tone darkens
  * one shade each for naming no one (two for naming an innocent person), for not having pieced it together, and for
- * having paid HEAVY_COSTS or more along the way. No shade is hopeful, one or two bittersweet, three or more dark.
+ * having paid heavyCosts(plan) or more along the way. No shade is hopeful, one or two bittersweet, three or more dark.
  */
 export function reckoning(plan: StoryPlan, taken: Action[], clues: string[]): Reckoning {
   const last = taken.at(-1)!;
   const understood = proofFound(plan, clues) >= plan.proofNeeded;
   const named = last.accuses;
   const costs = taken.flatMap((a) => (a.effects.cost ? [a.effects.cost] : []));
-  const shade = (named === null ? 1 : named === plan.secrets.culprit ? 0 : 2) + (understood ? 0 : 1) + (costs.length >= HEAVY_COSTS ? 1 : 0);
+  const shade = (named === null ? 1 : named === plan.secrets.culprit ? 0 : 2) + (understood ? 0 : 1) + (costs.length >= heavyCosts(plan) ? 1 : 0);
   return { tone: shade === 0 ? "hopeful" : shade <= 2 ? "bittersweet" : "dark", understood, named, costs };
 }
 
+const actionIndexes = new WeakMap<StoryPlan, Map<string, Action>>();
+function actionByKey(plan: StoryPlan, key: string): Action {
+  let index = actionIndexes.get(plan);
+  if (!index) actionIndexes.set(plan, (index = new Map(plan.actions.map((a) => [a.key, a]))));
+  return index.get(key)!;
+}
+
 /** The actions taken so far, in order. */
-export const actionsTaken = (state: StoryState): Action[] => state.chosen.map((c) => state.plan!.actions.find((a) => a.key === c.action)!);
+export const actionsTaken = (state: StoryState): Action[] => state.chosen.map((c) => actionByKey(state.plan!, c.action));
 
 /** The state after taking an action, without logging it: the director uses this to write ahead for each choice. */
 export function takeAction(state: StoryState, actionKey: string): StoryState {
@@ -200,14 +221,71 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
     clues,
     flags: union(state.flags, action.effects.flags),
   };
-  // Only the reckoning after chapter 2 ends the story, so every route is read to the end.
-  return { ...next, ending: action.after === 2 ? reckoning(plan, actionsTaken(next), clues).tone : null };
+  // Only the reckoning, the last choice, ends the story, so every route is read to the end.
+  return { ...next, ending: action.after === lastChoice(plan) ? reckoning(plan, actionsTaken(next), clues).tone : null };
 }
+
+/** For each chapter, the flags and clues that can still make a difference from it on: what later actions require or set, and the truth-pointing clues later actions can find. */
+const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; clues: Set<string> }[]>();
+function needsFrom(plan: StoryPlan, chapter: number) {
+  let needs = needsByPlan.get(plan);
+  if (!needs) {
+    const proof = new Set(plan.clues.filter((c) => c.pointsTo !== "false-suspect").map((c) => c.key));
+    needs = Array.from({ length: plan.acts.length + 1 }, (_, c) => {
+      const later = plan.actions.filter((a) => a.after >= c);
+      return {
+        flags: new Set(later.flatMap((a) => [...a.requires.flags, ...a.effects.flags])),
+        clues: new Set([...later.flatMap((a) => [...a.requires.clues, ...a.effects.clues.filter((k) => proof.has(k))])]),
+      };
+    });
+    needsByPlan.set(plan, needs);
+  }
+  return needs[Math.min(chapter, needs.length - 1)];
+}
+
+const signatures = new WeakMap<StoryState, string>();
+
+/**
+ * What decides how a story goes on from a state: the chapter, the clues found and flags set that a later action can still
+ * read or add to, how many other truth-pointing clues are held (up to what proof needs), and the costs paid up to the
+ * point where more make no difference. Two states with the same signature have the same legal actions and the same
+ * endings ahead, so walks over a long plan visit each signature once.
+ */
+export function stateSignature(state: StoryState): string {
+  const plan = state.plan!;
+  if (state.ending) return `end:${state.ending}`;
+  const known = signatures.get(state);
+  if (known) return known;
+  const needs = needsFrom(plan, state.chapter);
+  let costs = 0;
+  for (const c of state.chosen) if (actionByKey(plan, c.action).effects.cost) costs++;
+  costs = Math.min(heavyCosts(plan), costs);
+  const clues = state.clues.filter((k) => needs.clues.has(k)).sort();
+  const settled = Math.min(plan.proofNeeded, proofFound(plan, state.clues.filter((k) => !needs.clues.has(k))));
+  const flags = state.flags.filter((f) => needs.flags.has(f)).sort();
+  const signature = `${state.chapter}|${clues}|${settled}|${flags}|${costs}`;
+  signatures.set(state, signature);
+  return signature;
+}
+
+const memos = new WeakMap<StoryPlan, { endings: Map<string, Set<EndingKind>>; routes: Map<string, number> }>();
+const memoOf = (plan: StoryPlan) => {
+  let memo = memos.get(plan);
+  if (!memo) memos.set(plan, (memo = { endings: new Map(), routes: new Map() }));
+  return memo;
+};
 
 /** The endings some sequence of legal actions from here reaches. */
 export function endingsReachable(state: StoryState): Set<EndingKind> {
   if (state.ending) return new Set([state.ending]);
-  return new Set(legalActions(state).flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+  const memo = memoOf(state.plan!).endings;
+  const sig = stateSignature(state);
+  let found = memo.get(sig);
+  if (!found) {
+    found = new Set(legalActions(state).flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+    memo.set(sig, found);
+  }
+  return new Set(found);
 }
 
 /**
@@ -240,8 +318,11 @@ export function checkOffer(state: StoryState, offered: string[]) {
   if (legal.some(accusesOther) && !picked.some(accusesOther)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
 }
 
-/** The most choices shown after a chapter. */
+/** The most choices shown after a chapter of a short story. */
 export const MAX_CHOICES = 4;
+
+/** The most choices shown after a chapter of this plan: 4 in a short story, 3 in a longer one, so fewer chapters are written ahead. */
+export const maxChoices = (plan: Pick<StoryPlan, "length">) => ((plan.length ?? "short") === "short" ? MAX_CHOICES : 3);
 
 /** Every way to take n of the items, keeping their order, first ones first. */
 function combinations<T>(items: T[], n: number): T[][] {
@@ -249,10 +330,10 @@ function combinations<T>(items: T[], n: number): T[][] {
   return items.flatMap((x, i) => combinations(items.slice(i + 1), n - 1).map((rest) => [x, ...rest]));
 }
 
-/** Every offer, up to MAX_CHOICES, that checkOffer accepts: the largest first, then in plan order. */
+/** Every offer, up to maxChoices(plan), that checkOffer accepts: the largest first, then in plan order. */
 export function* acceptedOffers(state: StoryState): Generator<Action[]> {
   const legal = legalActions(state);
-  for (let n = Math.min(MAX_CHOICES, legal.length); n >= 2; n--) {
+  for (let n = Math.min(maxChoices(state.plan!), legal.length); n >= 2; n--) {
     for (const combo of combinations(legal, n)) {
       try {
         checkOffer(state, combo.map((a) => a.key));
@@ -268,7 +349,14 @@ export function* acceptedOffers(state: StoryState): Generator<Action[]> {
 /** How many routes to a hopeful ending are open from here, through every legal action. */
 export function hopefulRoutes(state: StoryState): number {
   if (state.ending) return state.ending === "hopeful" ? 1 : 0;
-  return legalActions(state).reduce((n, a) => n + hopefulRoutes(takeAction(state, a.key)), 0);
+  const memo = memoOf(state.plan!).routes;
+  const sig = stateSignature(state);
+  let n = memo.get(sig);
+  if (n === undefined) {
+    n = legalActions(state).reduce((sum, a) => sum + hopefulRoutes(takeAction(state, a.key)), 0);
+    memo.set(sig, n);
+  }
+  return n;
 }
 
 /**

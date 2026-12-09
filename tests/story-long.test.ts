@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import { syntheticPlan } from "@/fixtures/stories/long";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { briefFor } from "@/src/story/director";
+import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
+import { ENDING_KINDS, lastChoice, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
+import { acceptedOffers, emptyStory, heavyCosts, hopefulOffer, legalActions, maxChoices, reckoning, takeAction, type StoryState } from "@/src/story/state";
+
+const start = (plan: StoryPlan): StoryState => ({ ...emptyStory(), plan, settings: SETTINGS });
+/** Takes the open deed after every chapter, up to and including the choice after `through`. */
+const deeds = (plan: StoryPlan, through: number) =>
+  Array.from({ length: through }, (_, i) => `c${i + 1}-deed`).reduce((state, key) => takeAction(state, key), start(plan));
+const withActions = (plan: StoryPlan, change: (a: Action) => Action): StoryPlan => ({ ...plan, actions: plan.actions.map(change) });
+
+const medium = syntheticPlan("medium");
+const novel = syntheticPlan("novel");
+
+/** Every route, one at a time, from a state: the slow way to count what exploreStates counts on the graph. */
+function countRoutes(state: StoryState, counts: Record<EndingKind, number>) {
+  if (state.ending) counts[state.ending]++;
+  else for (const a of legalActions(state)) countRoutes(takeAction(state, a.key), counts);
+  return counts;
+}
+
+describe("long stories: checking a plan on its state graph", () => {
+  it("the synthetic medium and novel plans are valid, reach every tone and keep hope open by several routes from several openings", () => {
+    for (const plan of [medium, novel]) {
+      expect(validatePlan(plan, SETTINGS), plan.title).toEqual([]);
+      expect(hopeProblems(plan, SETTINGS), plan.title).toEqual([]);
+      expect(plan.acts.length).toBe(plan.length === "novel" ? 20 : 10);
+    }
+    const began = performance.now();
+    const found = exploreStates(novel, SETTINGS);
+    expect(performance.now() - began).toBeLessThan(2000);
+    expect(found.tones).toEqual(new Set(ENDING_KINDS));
+    expect(found.deadEnds).toEqual([]);
+    expect(found.terminalWrongLength).toEqual([]);
+    expect(found.states).toBeLessThan(10_000);
+    // Millions of routes, counted and not listed.
+    expect(found.routesByTone.hopeful).toBeGreaterThan(1_000_000);
+    expect(Object.values(found.openings).filter((n) => n > 0).length).toBeGreaterThanOrEqual(2);
+    expect(describePlan(novel, SETTINGS)).toMatch(/20 chapters \(novel\)[\s\S]*states visited[\s\S]*routes by tone: hopeful \d+, bittersweet \d+, dark \d+[\s\S]*no dead ends/);
+    expect(() => allRoutes(novel, SETTINGS)).toThrow(/use exploreStates/);
+  });
+
+  it("counts routes on the graph as listing them does, whatever the signature leaves out", () => {
+    const counts = countRoutes(start(medium), { hopeful: 0, bittersweet: 0, dark: 0 });
+    expect(exploreStates(medium, SETTINGS).routesByTone).toEqual(counts);
+    const short = exploreStates(PLAN, SETTINGS);
+    const listed = allRoutes(PLAN, SETTINGS).routes;
+    for (const kind of ENDING_KINDS) expect(short.routesByTone[kind]).toBe(listed.filter((r) => r.ending === kind).length);
+  });
+
+  it("catches a dead end, an action nothing can unlock, and hope that rests on one first choice, on a long plan", () => {
+    // After chapter 7 every action needs a clue some readers never found, so those readers are stranded in chapter 7.
+    const stuck = withActions(novel, (a) => (a.after === 7 ? { ...a, requires: { clues: ["unbolted-door"], flags: [] } } : a));
+    expect(exploreStates(stuck, SETTINGS).deadEnds).toContainEqual(expect.stringMatching(/^route \[.*\] stops in chapter 7 with no ending$/));
+    const locked = withActions(novel, (a) => (a.key === "c3-gated" ? { ...a, requires: { clues: ["green-wrapper"], flags: [] } } : a));
+    expect(validatePlan(locked, SETTINGS)).toEqual(['action "c3-gated" can never be offered: its requirements are never met']);
+    // Every clue is needed to piece it together, and only the first deed finds the first one.
+    const narrow = withActions({ ...novel, proofNeeded: 6 }, (a) => (a.key === "c2-course" ? { ...a, effects: { ...a.effects, clues: a.effects.clues.filter((c) => c !== "unbolted-door") } } : a));
+    expect(hopeProblems(narrow, SETTINGS)).toEqual([expect.stringMatching(/^every route to a hopeful ending starts with "c1-deed"/)]);
+    // Costs on everything: the heavy threshold is passed on every route.
+    const grim = withActions(novel, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } }));
+    expect(validatePlan(grim, SETTINGS)).toContain("no route reaches a hopeful ending");
+  });
+
+  it("gives up with one problem when a plan has more states than can be checked", () => {
+    const found = exploreStates(novel, SETTINGS, 100);
+    expect(found.states).toBe(100);
+    expect(found.deadEnds).toEqual([TOO_BRANCHED]);
+    expect(MAX_STATES).toBe(50_000);
+  });
+});
+
+describe("long stories: the rules scale with the length", () => {
+  it("ends the story with the choice after the second to last chapter, and not before", () => {
+    for (const plan of [medium, novel]) {
+      const last = lastChoice(plan);
+      expect(last).toBe(plan.acts.length - 1);
+      for (let n = 1; n < last; n++) expect(deeds(plan, n).ending, `after chapter ${n}`).toBeNull();
+      const done = takeAction(deeds(plan, last - 1), "name-hurd");
+      expect(done.ending).not.toBeNull();
+      expect(done.chapter).toBe(plan.acts.length);
+      expect(legalActions(done)).toEqual([]);
+    }
+  });
+
+  it("darkens the ending at 2 costs in a short story, 4 in a medium one and 7 in a novel; and offers 4 choices, then 3", () => {
+    expect([PLAN, medium, novel].map(heavyCosts)).toEqual([2, 4, 7]);
+    expect([PLAN, medium, novel].map(maxChoices)).toEqual([4, 3, 3]);
+    for (const plan of [PLAN, medium, novel]) {
+      const threshold = heavyCosts(plan);
+      const costly = plan.actions.filter((a) => a.effects.cost && a.accuses === null);
+      const name = plan.actions.find((a) => a.accuses === plan.secrets.culprit)!;
+      const clues = plan.clues.map((c) => c.key);
+      const toneAfter = (costs: number) => reckoning(plan, [...costly.slice(0, costs), name], clues).tone;
+      expect(toneAfter(threshold - 1)).toBe("hopeful");
+      expect(toneAfter(threshold)).toBe("bittersweet");
+    }
+    const mid = deeds(novel, 10);
+    const offers = [...acceptedOffers(mid)];
+    expect(offers.length).toBeGreaterThan(0);
+    expect(Math.max(...offers.map((o) => o.length))).toBe(3);
+    expect(hopefulOffer(mid)?.length).toBe(3);
+  });
+});
+
+describe("long stories: the director's brief", () => {
+  it("calls back the last four choices and up to two older ones whose cost is still felt, and says where the story turns", () => {
+    // The deeds after chapters 3, 6 and 9 carry a cost. Chapter 12 has ten earlier choices; the last four are called back, and the costs of 3 and 6.
+    const brief = briefFor(deeds(novel, 11));
+    const callbacks = brief.should.filter((s) => /^(Chosen earlier|A callback)/.test(s));
+    const label = (n: number) => novel.actions.find((a) => a.key === `c${n}-deed`)!.label;
+    expect(callbacks).toHaveLength(6);
+    [3, 6, 7, 8, 9, 10].forEach((n, i) => expect(callbacks[i]).toContain(label(n)));
+    expect(callbacks[0]).toMatch(/Its cost is still felt/);
+    expect(callbacks[1]).toMatch(/Its cost is still felt/);
+    expect(brief.part).toEqual({ title: "Upper Swandam Lane", number: 4, of: 6, purpose: expect.stringContaining("The trail leaves the shop") });
+    expect(brief.should.some((s) => /^This chapter (opens|closes)/.test(s))).toBe(false);
+    // Chapter 11 opens the fourth part of six, and chapter 14 closes it.
+    expect(briefFor(deeds(novel, 10)).should.filter((s) => s.startsWith('This chapter opens a new part of the story ("Upper Swandam Lane")'))).toHaveLength(1);
+    expect(briefFor(deeds(novel, 13)).should).toContainEqual(expect.stringMatching(/^This chapter closes a part: land what it was for: /));
+    // The first chapter has no earlier choices, and the first part is not a turn.
+    const first = briefFor(start(novel));
+    expect(first.part?.number).toBe(1);
+    expect(first.should).toEqual([]);
+    expect(briefFor(takeAction(deeds(novel, 18), "name-hurd")).chapter).toEqual({ number: 20, of: 20 });
+  });
+
+  it("is what it was for a three-chapter story: no part, and every earlier choice called back", () => {
+    const first = briefFor(start(PLAN));
+    expect(first).toMatchObject({ chapter: { number: 1, of: 3 }, must: PLAN.acts[0].beats, should: [], hook: PLAN.acts[0].hook });
+    expect(first.part).toBeUndefined();
+    const second = briefFor(takeAction(start(PLAN), "follow-ned"));
+    const ned = PLAN.actions.find((a) => a.key === "follow-ned")!;
+    expect(second.must[0]).toBe(ned.outcome);
+    expect(second.should).toEqual([]);
+    expect(second.part).toBeUndefined();
+    const third = briefFor(takeAction(takeAction(start(PLAN), "follow-ned"), "wait-holmes"));
+    expect(third.chapter).toEqual({ number: 3, of: 3 });
+    expect(third.should).toEqual([`Chosen earlier: ${ned.label}. Its cost is still felt, in what people do or say: ${ned.effects.cost}`]);
+  });
+});

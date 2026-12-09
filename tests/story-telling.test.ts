@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
+import { plannerPrompt } from "@/src/story/planner";
+import { AUDIENCE } from "@/src/story/world";
+import { voiceProfile } from "@/src/story/telling/context";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { emptyStory, takeAction } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
@@ -11,12 +14,22 @@ import { claim, fenced, wholeParagraphs } from "@/src/story/telling/write";
 import { makeChoice, prepare } from "@/src/story/play";
 import { sql } from "kysely";
 import { storyView } from "@/src/story/view";
-import { freePlans, PROTAGONIST, startFromPool } from "@/src/story/pool";
+import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { createTestDb } from "./test-db";
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
 const worded = (action: string) => ({ action, label: `Do ${action}`, told: `Hester did ${action}.`, title: `After ${action}` });
+
+describe("who stories are for", () => {
+  const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
+  it("tells the planner and the writer in one line each when the world has a rating, and nothing when it has none", () => {
+    expect(voiceProfile(world)).not.toContain("readers");
+    expect(voiceProfile({ ...world, rating: "teens" })).toContain(AUDIENCE.teens.models);
+    expect(plannerPrompt.render({ world: { ...world, rating: "adults" }, settings: SETTINGS })).toContain(AUDIENCE.adults.models);
+    expect(plannerPrompt.render({ world, settings: SETTINGS })).not.toContain("<audience>");
+  });
+});
 
 describe("writing", () => {
   it("hands over only whole paragraphs until the stream ends", () => {
@@ -196,29 +209,15 @@ describe("plan pool", () => {
     expect(recent[1].invented).toContain("Mr. Josiah Hurd");
   });
 
-  it("gives each free plan to one reader, with their name in it, skips a plan that clashes, and is idempotent per begin key", async () => {
+  it("counts only titles: plans under the old rules, or without telling, blurb and stakes, are retired", async () => {
     const worldId = randomUUID();
     await db.insertInto("world").values({ id: worldId, name: "Pool world" }).execute();
     const ahead = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
-    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(ahead) }).execute();
-    // A plan made under the old rules stays in the table, retired: never counted, never taken.
-    const retired = { ...ahead, endings: { solved: "S.", unproven: "U.", wrong: "W.", escaped: "E.", caught: "C." }, dangerLimit: 2 };
-    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(retired), created_at: new Date("2026-01-01") }).execute();
+    const add = (plan: unknown) => db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(plan) }).execute();
+    await add({ ...ahead, telling: { ...ahead.telling, viewpoints: [{ name: "Agnes Pell", about: "A typist." }] } });
+    await add({ ...ahead, endings: { solved: "S.", unproven: "U.", wrong: "W.", escaped: "E.", caught: "C." }, dangerLimit: 2 });
+    await add({ ...ahead, telling: null });
+    await add({ ...ahead, blurb: null, stakes: null });
     expect(await freePlans(db, worldId)).toBe(1);
-
-    const clash = { ...SETTINGS, protagonist: { name: "Ned Kettle", about: "" } };
-    expect(await startFromPool(db, worldId, clash, randomUUID())).toEqual({ none: "none-fit" });
-
-    const reader = { ...SETTINGS, protagonist: { name: "Ada Quill", about: "a typist" } };
-    const key = randomUUID();
-    const first = (await startFromPool(db, worldId, reader, key)) as { storyId: string; fresh: boolean };
-    expect(first.fresh).toBe(true);
-    const plan = (await loadStory(db, first.storyId)).plan!;
-    expect(JSON.stringify(plan)).toContain("Ada Quill");
-    expect(JSON.stringify(plan)).not.toContain(PROTAGONIST);
-    expect(await startFromPool(db, worldId, reader, key)).toEqual({ storyId: first.storyId, fresh: false });
-    expect(await startFromPool(db, worldId, reader, randomUUID())).toEqual({ none: "empty" });
-    expect(await startFromPool(db, worldId, reader, randomUUID(), 1)).toEqual({ none: "busy" });
-    expect(await freePlans(db, worldId)).toBe(0);
   });
 });

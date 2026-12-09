@@ -4,38 +4,31 @@
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { after } from "next/server";
 import { z } from "zod";
-import { getTitle, TONES } from "@/lib/catalogue";
-import { ABOUT_MAX, StoryOperationRejected } from "@/src/story/state";
+import { TONES } from "@/lib/catalogue";
+import { StoryOperationRejected } from "@/src/story/state";
 import { begin, choose, needsWriting, read, refillPool, retryFailed, writeOn } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
 
 const StoryId = z.uuid();
 
 const BeginInput = z.object({
+  /** The live title's slug. */
   slug: z.string().max(100),
   /** One per edition, made by the reader's browser: beginning again with it gives the same story. */
   beginKey: z.uuid(),
-  name: z.string().trim().min(1).max(80),
-  about: z.string().trim().max(ABOUT_MAX),
-  tone: z.enum(TONES as [string, ...string[]]),
+  tone: z.enum(TONES as [string, ...string[]]).optional(),
 });
 
-export type BeginResult = { storyId: string } | { waiting: true } | { busy: true } | { error: string };
+export type BeginResult = { storyId: string } | { busy: true } | { error: string };
 
-/** Starts the reader's story on a plan made ahead. While no plan is ready, says so and starts one being made. */
+/** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const live = getTitle(parsed.data.slug)?.live;
-  if (!live) return { error: "This title is not written live." };
-  const { name, about, tone, beginKey } = parsed.data;
-  const settings = { protagonist: { name, about }, tone, person: "third" as const };
-  const begun = await begin(live.world, settings, beginKey);
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone }, parsed.data.beginKey);
   if (!begun.ok) {
-    if (begun.reason === "no-plan" && begun.worldId) after(() => refillPool(begun.worldId!, begun.noneFit ? settings : undefined));
-    if (begun.reason === "no-plan") return { waiting: true };
     if (begun.reason === "busy") return { busy: true };
-    return { error: "This world is not built yet." };
+    return { error: begun.reason === "not-ready" ? "This world is not ready for a story yet." : "This title is not on the shelf." };
   }
   after(async () => {
     await writeOn(begun.storyId);

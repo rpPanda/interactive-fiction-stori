@@ -1,0 +1,186 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
+import { ingestBook } from "@/src/corpus/store";
+import type { Db } from "@/src/db";
+import { PROTAGONIST, freePlans, personalise, startFromTitle } from "@/src/story/pool";
+import { recentPlans } from "@/src/story/recent";
+import { loadStory } from "@/src/story/store";
+import { findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { applyEdits } from "@/src/world/edits";
+import { markReady, setRating } from "@/src/world/ready";
+import { createTestDb } from "./test-db";
+
+// begin() prepares the first chapter with models; nothing here may reach one.
+vi.mock("@/src/story/play", async (original) => ({ ...(await original<typeof import("@/src/story/play")>()), prepare: vi.fn(async () => ({})) }));
+
+const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+const actor = "author:test";
+const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
+const viewpoint = { name: "Agnes Pell", about: "A typewriter girl at a City shipping office, who reads every letter she copies." };
+
+/** A plan as the planner leaves it for the shelf: the placeholder in the story, the viewpoint character invented. */
+const shelved = (title: string, name = viewpoint.name) => ({ ...placeholdered, title, telling: { mode: "close", viewpoints: [{ ...viewpoint, name }], person: "third" } });
+
+describe("titles", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let workId: string;
+  const worldWith = async (name: string, ready: boolean) => {
+    const id = randomUUID();
+    await db.insertInto("world").values({ id, name }).execute();
+    await db.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    if (ready) {
+      await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], actor);
+      await setRating(db, id, "teens", actor);
+      await markReady(db, id, actor);
+    }
+    return id;
+  };
+  const shelve = async (worldId: string, plan: unknown, createdAt = new Date("2026-01-01")) => {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: worldId, plan: JSON.stringify(plan), created_at: createdAt }).execute();
+    return id;
+  };
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
+    (globalThis as { storyDb?: Db }).storyDb = db;
+  });
+  afterAll(async () => {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    await drop();
+  });
+
+  it("offers only complete plans in worlds that are ready, with the viewpoint's name in place of the placeholder and nothing secret", async () => {
+    const ready = await worldWith("Ready world", true);
+    const notReady = await worldWith("Unready world", false);
+    const id = await shelve(ready, shelved("The Lamplighter’s Ledger"));
+    await shelve(ready, { ...shelved("No telling"), telling: null });
+    await shelve(ready, { ...shelved("Old rules"), endings: { solved: "S." } });
+    await shelve(notReady, shelved("Behind a door"));
+
+    const titles = await titlesInWorld(db, ready);
+    expect(titles.map((t) => t.title)).toEqual(["The Lamplighter’s Ledger"]);
+    expect(await titlesInWorld(db, notReady)).toEqual([]);
+    const [t] = titles;
+    expect(t).toMatchObject({
+      slug: `the-lamplighters-ledger-${id.slice(0, 8)}`,
+      planId: id,
+      world: { id: ready, name: "Ready world" },
+      genre: "mystery",
+      rating: "teens",
+      length: "short",
+      tellingLine: "Through Agnes Pell’s eyes",
+    });
+    expect(t.book).toBeTruthy();
+    const text = JSON.stringify(t);
+    expect(text).not.toContain(PROTAGONIST);
+    expect(text).toContain("Agnes Pell");
+    for (const secret of [PLAN.secrets.truth, PLAN.secrets.motive, PLAN.secrets.means, ...PLAN.clues.flatMap((c) => [c.text, c.meaning]), ...PLAN.cast.map((c) => c.sheet)]) expect(text).not.toContain(secret);
+    expect(t.cast.map((c) => c.name)).toContain("Mr. Josiah Hurd");
+    expect(Object.keys(t.cast[0]).sort()).toEqual(["inWorld", "name", "part"]);
+
+    const worlds = await readyWorldsWithTitles(db);
+    expect(worlds.find((w) => w.id === ready)).toMatchObject({ name: "Ready world", titles: 1, rating: "teens" });
+    expect(worlds.some((w) => w.id === notReady)).toBe(false);
+  });
+
+  it("finds a title by its slug, and not once renamed or not ready", async () => {
+    const worldId = await worldWith("Slug world", true);
+    const id = await shelve(worldId, shelved("Caf\u00e9 Noir, Nine O’Clock!"));
+    const slug = titleSlug("Caf\u00e9 Noir, Nine O’Clock!", id);
+    expect(slug).toBe(`cafe-noir-nine-oclock-${id.slice(0, 8)}`);
+    expect((await titleBySlug(db, slug))?.planId).toBe(id);
+    expect(await titleBySlug(db, `another-name-${id.slice(0, 8)}`)).toBeNull();
+    expect(await titleBySlug(db, "no-id-here")).toBeNull();
+    expect(await titleBySlug(db, "gone-00000000")).toBeNull();
+
+    const hidden = await worldWith("Slug unready", false);
+    const hiddenId = await shelve(hidden, shelved("Hidden"));
+    expect(await findTitle(db, titleSlug("Hidden", hiddenId))).toEqual({ ok: false, reason: "not-ready" });
+  });
+
+  it("gives the same three to every caller on a night, spread over the ready worlds, and keeps them as the shelf grows", async () => {
+    const a = await worldWith("Night A", true);
+    const b = await worldWith("Night B", true);
+    const old = new Date("2026-03-01T00:00:00Z");
+    for (const [w, n] of [[a, 4], [b, 4]] as const) for (let i = 0; i < n; i++) await shelve(w, shelved(`Night ${w.slice(0, 4)} ${i}`), old);
+    const now = new Date("2026-12-09T22:30:00Z");
+    const first = await tonightsTitles(db, now);
+    const again = await tonightsTitles(db, new Date("2026-12-09T03:00:00Z"));
+    expect(first).toHaveLength(3);
+    expect(again.map((t) => t.slug)).toEqual(first.map((t) => t.slug));
+    expect(new Set(first.map((t) => t.world.id)).size).toBeGreaterThan(1);
+    // Midnight in London is not midnight UTC in summer.
+    expect(nightOf(new Date("2026-06-30T23:30:00Z")).date).toBe("2026-07-01");
+    expect(nightOf(new Date("2026-06-30T23:30:00Z")).startsAt.toISOString()).toBe("2026-06-30T23:00:00.000Z");
+    // Titles added during the night join the shelf but not tonight's three.
+    for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2026-12-09T12:00:00Z"));
+    expect((await tonightsTitles(db, now)).map((t) => t.slug)).toEqual(first.map((t) => t.slug));
+    const tomorrow = await tonightsTitles(db, new Date("2026-12-10T12:00:00Z"));
+    expect(tomorrow).toHaveLength(3);
+  });
+
+  it("names another title in the same world, never the one being left", async () => {
+    const worldId = await worldWith("Next world", true);
+    const ids = [await shelve(worldId, shelved("First"), new Date("2026-01-01")), await shelve(worldId, shelved("Second"), new Date("2026-01-02")), await shelve(worldId, shelved("Third"), new Date("2026-01-03"))];
+    const slugs = ["First", "Second", "Third"].map((t, i) => titleSlug(t, ids[i]));
+    expect((await nextTitle(db, worldId, slugs[0]))?.slug).toBe(slugs[1]);
+    expect((await nextTitle(db, worldId, slugs[2]))?.slug).toBe(slugs[0]);
+    const alone = await worldWith("Alone", true);
+    const only = await shelve(alone, shelved("Only"));
+    expect(await nextTitle(db, alone, titleSlug("Only", only))).toBeNull();
+  });
+
+  it("begins a copy of a title: many readers, the title stays free, the same key gives the same story", async () => {
+    const worldId = await worldWith("Begin world", true);
+    const id = await shelve(worldId, shelved("Open To All"));
+    const { begin } = await import("@/src/story/service");
+    const slug = titleSlug("Open To All", id);
+    const key = randomUUID();
+
+    const [one, same] = await Promise.all([begin(slug, {}, key), begin(slug, {}, key)]);
+    expect(one).toMatchObject({ ok: true, worldId });
+    expect(same).toEqual(one);
+    const other = await begin(slug, { tone: "wry" }, randomUUID());
+    expect(other.ok && one.ok && other.storyId !== one.storyId).toBe(true);
+    expect(await begin(slug, {}, key)).toEqual(one);
+
+    const state = await loadStory(db, (one as { storyId: string }).storyId);
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third" });
+    expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
+    expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
+
+    expect(await freePlans(db, worldId)).toBe(1);
+    expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([id]);
+    const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("story_id", "is not", null).execute();
+    expect(copies).toHaveLength(2);
+    // A copy is not counted again as a recent plan.
+    expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
+  });
+
+  it("refuses a world that is not ready, a title that is gone, and begins past the hourly limit", async () => {
+    const { begin } = await import("@/src/story/service");
+    const closed = await worldWith("Closed world", false);
+    const id = await shelve(closed, shelved("Not Yet"));
+    expect(await begin(titleSlug("Not Yet", id), {}, randomUUID())).toEqual({ ok: false, reason: "not-ready" });
+    expect(await begin("nothing-00000000", {}, randomUUID())).toEqual({ ok: false, reason: "no-title" });
+
+    const open = await worldWith("Limit world", true);
+    const planId = await shelve(open, shelved("Busy Title"));
+    const begun = Number((await db.selectFrom("story_plan_pool").select((eb) => eb.fn.countAll<string>().as("n")).where("taken_at", "is not", null).executeTakeFirstOrThrow()).n);
+    expect(await startFromTitle(db, planId, { tone: "tense" }, randomUUID(), begun + 1)).toMatchObject({ fresh: true });
+    expect(await startFromTitle(db, planId, { tone: "tense" }, randomUUID(), begun + 1)).toEqual({ none: "busy" });
+    expect(await startFromTitle(db, randomUUID(), { tone: "tense" }, randomUUID())).toEqual({ none: "gone" });
+  });
+
+  it("personalises a plan's placeholder with the name given", () => {
+    const plan = personalise(shelved("Any"), "Agnes Pell")!;
+    expect(JSON.stringify(plan)).not.toContain(PROTAGONIST);
+    expect(JSON.stringify(plan)).toContain("Agnes Pell");
+  });
+});

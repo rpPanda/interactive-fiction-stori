@@ -4,7 +4,7 @@ import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
 import type { StoryState } from "@/src/story/state";
-import type { WorldMaterial } from "@/src/story/world";
+import { AUDIENCE, type WorldMaterial } from "@/src/story/world";
 import type { ChapterContext } from "./prompt";
 
 /** The narration comes from the reader's settings, so the world's own point of view and tense are left out. */
@@ -14,7 +14,8 @@ const VOICE_PASSAGES = 4;
 export function voiceProfile(world: WorldMaterial): string {
   const lines = world.voice.filter((v) => !NARRATION_FIELDS.has(v.field)).map((v) => `- ${v.text}`);
   const period = world.profile.filter((p) => p.field === "period" || p.field === "setting").map((p) => `- ${p.text}`);
-  return `The world's voice, from ${world.name}:\n${[...period, ...lines].join("\n")}`;
+  const audience = world.rating ? [`- ${AUDIENCE[world.rating].models}`] : [];
+  return `The world's voice, from ${world.name}:\n${[...period, ...lines, ...audience].join("\n")}`;
 }
 
 /** Addresses of a few paragraphs that show the world's voice, one from each aspect first. */

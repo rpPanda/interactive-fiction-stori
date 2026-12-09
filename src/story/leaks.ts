@@ -34,6 +34,8 @@ interface LeakInput {
   sheets: { name: string; part: string; sheet: string }[];
   /** What the reader is shown of each action before choosing it. */
   actions: { label: string }[];
+  /** What the reader is shown before the first page: the front and back cover. */
+  cover: { title: string; hook: string; question: string; stakes: string | null; blurb: string | null; viewpoints: string[] };
 }
 
 const SYSTEM = `You check the briefs for the early chapters of a mystery for spoilers. A writer turns each brief into a chapter. Those chapters may give the reader what they need to reason towards the solution, but they must never state it, explain it, or settle it for them.
@@ -55,17 +57,17 @@ Examples (each brief's chapter number matters):
 - Chapter 2 of 3: "Hester finds a ledger page in Mr. Grey's hand with a sum crossed out, and a pawn ticket in the clerk's coat": no leak, the reader must reason.
 - Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey wears grey: leaks, it singles him out.
 
-The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Hester accuses the clerk of stealing it to pay his debts" gives it away. Give one verdict on all the sheets and the action wording together.
+The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Hester accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question but must not answer it or single out a suspect. Give one verdict on all the sheets, the action wording and the cover together.
 
 For every brief, reason first (in one or two sentences), then decide. Quote the words that give it away.`;
 
 const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
-  version: 6,
+  version: 7,
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,
-  render: ({ secrets, briefs, sheets, actions }) => `<solution>
+  render: ({ secrets, briefs, sheets, actions, cover }) => `<solution>
 Culprit: ${asData(secrets.culprit)}
 Motive: ${asData(secrets.motive)}
 Means: ${asData(secrets.means)}
@@ -80,9 +82,18 @@ ${sheets.map((c) => `${asData(c.name)} (${asData(c.part)}): ${asData(c.sheet)}`)
 ${actions.map((a) => `- ${asData(a.label)}`).join("\n")}
 </actions>
 
+<cover>
+Title: ${asData(cover.title)}
+Hook: ${asData(cover.hook)}
+Question: ${asData(cover.question)}
+Stakes: ${asData(cover.stakes ?? "")}
+Blurb: ${asData(cover.blurb ?? "")}
+Viewpoint: ${asData(cover.viewpoints.join("; "))}
+</cover>
+
 ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b))}\n</brief>`).join("\n")}
 
-Check every brief, the cast sheets and the actions.`,
+Check every brief, the cast sheets, the actions and the cover.`,
 };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
@@ -102,7 +113,13 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const result = await callStructured(
     { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
     leakPrompt,
-    { secrets: { ...plan.secrets, culprit }, briefs, sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })), actions: plan.actions.map(({ label }) => ({ label })) },
+    {
+      secrets: { ...plan.secrets, culprit },
+      briefs,
+      sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
+      actions: plan.actions.map(({ label }) => ({ label })),
+      cover: { title: plan.title, hook: plan.hook, question: plan.question, stakes: plan.stakes, blurb: plan.blurb, viewpoints: (plan.telling?.viewpoints ?? []).map((v) => `${v.name}: ${v.about}`) },
+    },
   );
   if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds: result.attemptIds };
   // The check fails closed: every brief needs exactly one verdict.
@@ -113,6 +130,6 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const problems = result.output.briefs
     .filter((b) => b.leaks)
     .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
-  if (result.output.sheets.leaks) problems.push(`the cast sheets or action wording give the solution away ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
+  if (result.output.sheets.leaks) problems.push(`the cast sheets, action wording or cover give the solution away ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
   return { problems, callIds: result.attemptIds };
 }

@@ -5,7 +5,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { allRoutes, castSheetProblems, validatePlan } from "@/src/story/headless";
-import { checkPlan, StoryPlan, type Action } from "@/src/story/plan";
+import { checkPlan, PlannedStory, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
 import { emptyStory, replayStory, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
@@ -113,12 +113,28 @@ describe("story plan", () => {
   it("rejects a cast sheet that copies a secret, and reads a stored plan that has no signature", () => {
     expect(castSheetProblems(PLAN)).toEqual([]);
     const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
-    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet or an action.s label repeats a fixed secret/);
+    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet, an action.s label or the cover repeats a fixed secret/);
     const labelled: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, label: `${a.label}. ${PLAN.secrets.truth}` } : a)) };
-    expect(castSheetProblems(labelled)[0]).toMatch(/^a cast sheet or an action's label repeats/);
+    expect(castSheetProblems(labelled)[0]).toMatch(/^a cast sheet, an action's label or the cover repeats/);
+    const covered: StoryPlan = { ...PLAN, blurb: `${PLAN.blurb} ${PLAN.secrets.truth}` };
+    expect(castSheetProblems(covered)[0]).toMatch(/^a cast sheet, an action's label or the cover repeats/);
     const { signature, ...stored } = PLAN;
     expect(signature).not.toBeNull();
     expect(StoryPlan.parse(stored).signature).toBeNull();
+  });
+
+  it("says how a story is told as plan data: old plans load without it, and one function words it for readers", () => {
+    const { blurb, stakes, telling, ...stored } = PLAN;
+    expect([blurb, stakes, telling].every((x) => x)).toBe(true);
+    expect(StoryPlan.parse(stored)).toMatchObject({ blurb: null, stakes: null, telling: null });
+    expect(tellingLine(PLAN.telling!)).toBe("Through Hester Dunn’s eyes");
+    expect(PlannedStory.safeParse({ ...PLAN, telling: null }).success).toBe(false);
+    expect(PlannedStory.safeParse(PLAN).success).toBe(true);
+    // One viewpoint for "close"; the viewpoint is not in the cast.
+    const two = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [...PLAN.telling!.viewpoints, { name: "Ada Quill", about: "A typist." }] } };
+    expect(checkPlan(two)).toContain("a story told close on one character has exactly one viewpoint");
+    const inCast = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [{ name: "Ned Kettle", about: "A man." }] } };
+    expect(checkPlan(inCast).some((p) => p.includes("is in the cast"))).toBe(true);
   });
 
   it("rejects a plan that reuses an invented surname or the same kind of wrong as a recent plan", () => {
@@ -127,9 +143,14 @@ describe("story plan", () => {
     const recent = [summarise({ ...PLAN, title: "The Lost Deed", signature: { crime: "forgery", hiding: "on-a-person" } }), summarise({ ...PLAN, title: "The Old Drawer", signature: null })];
     // Hurd, Lisle and Ned Kettle are invented in the fixture, so every one of them is a repeat; Holmes and Watson are the world's own.
     const problems = repeatProblems(PLAN, recent);
-    expect(problems.filter((p) => p.startsWith("the invented character")).length).toBe(PLAN.cast.filter((c) => c.worldName === null).length);
+    // The viewpoint character is invented too.
+    expect(problems.filter((p) => p.startsWith("the invented character")).length).toBe(PLAN.cast.filter((c) => c.worldName === null).length + 1);
     expect(problems.some((p) => p.includes("Holmes"))).toBe(false);
-    const fresh = { ...PLAN, cast: PLAN.cast.map((c, i) => (c.worldName === null ? { ...c, name: `Mr. Unused${"abcdefgh"[i]}` } : c)) };
+    const fresh = {
+      ...PLAN,
+      cast: PLAN.cast.map((c, i) => (c.worldName === null ? { ...c, name: `Mr. Unused${"abcdefgh"[i]}` } : c)),
+      telling: { ...PLAN.telling!, viewpoints: [{ name: "Miss Fresh Newcomer", about: "A clerk." }] },
+    };
     expect(repeatProblems(fresh, recent)).toEqual([]);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "on-a-person" } }, recent)[0]).toMatch(/repeats the recent plan "The Lost Deed"/);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "outdoors" } }, recent)[0]).toMatch(/same kind of wrong \(forgery\) as the latest plan/);

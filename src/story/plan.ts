@@ -199,6 +199,10 @@ export function checkPlan(plan: StoryPlan): string[] {
   dup(plan.clues.map((c) => c.key), "clue key");
   dup(plan.actions.map((a) => a.key), "action key");
 
+  if (plan.telling?.mode === "close" && plan.telling.viewpoints.length !== 1) problems.push("a story told close on one character has exactly one viewpoint");
+  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
+  for (const v of plan.telling?.viewpoints ?? []) if (castNames.has(v.name.trim().toLowerCase())) problems.push(`the viewpoint character "${v.name}" is in the cast; the cast is everyone else`);
+
   if (!plan.suspects.includes(plan.secrets.culprit)) problems.push("the culprit is not among the suspects");
   for (const k of [plan.secrets.culprit, ...plan.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);
   if (new Set(plan.suspects).size < 2) problems.push("a mystery needs at least two suspects");

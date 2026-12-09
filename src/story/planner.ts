@@ -11,7 +11,7 @@ import { MYSTERY } from "./playbooks/mystery";
 import { repeatProblems, type RecentPlan } from "./recent";
 import { HEAVY_COSTS, type Settings } from "./state";
 import { asData } from "./untrusted";
-import type { WorldMaterial } from "./world";
+import { AUDIENCE, type WorldMaterial } from "./world";
 
 export const PlannerOutput = z.object({
   reasoning: z.string().describe("Brief notes before the plan: the wrong, why this culprit, how each choice leads somewhere different, and which routes reach each tone of ending"),
@@ -51,8 +51,10 @@ Rules the plan is checked against (a plan that breaks one is rejected):
 - signature: crime is the kind of wrong the story turns on and hiding is where the thing it turns on was kept, each from its list (${CRIME_KINDS.join(", ")}; ${HIDING_PLACES.join(", ")}). It is compared with the plans already made for this world.
 - recent plans: when <recent_plans> are given, invent no character whose surname appears in them (the world's own characters may recur), choose a kind of wrong different from the latest plan's, and never repeat a recent plan's kind of wrong together with where it was kept. Vary the setting, the victim and the false suspect as well.
 - Keep to the world's period, places and social order, and to its canon: do not kill, marry or reform the world's own characters unless its books do, and do not resolve its own cases.
-- The rating of the world sets how dark it may be.
-- When the protagonist's name is {{protagonist}}, the plan is made ahead for a reader not yet known: write {{protagonist}} exactly, braces included, wherever the protagonist is named, and give them no trait the reader has not chosen.
+- The rating of the world sets how dark it may be; when the world gives an audience line, the plan keeps to it.
+- telling: how the story is told. mode is "close": the story stays close on one character, in the third person, and viewpoints holds exactly that character, with a name and about, one public line on who they are (their place in the world, manner and what drives them; no secrets, nothing about the wrong). person is "third".
+- When the protagonist's name is {{protagonist}}, the plan is made ahead for a story many readers may open: write {{protagonist}} exactly, braces included, wherever the protagonist is named, and invent the viewpoint character for telling.viewpoints, who is the one {{protagonist}} stands for: a name that fits the world and its period, is not in the cast and is not a character of the world's books, with an about line that fits the world's social order. Give {{protagonist}} no trait beyond that line. When the protagonist has a real name, telling.viewpoints holds that name and the about-line given.
+- title, hook, question, stakes and blurb are the book's front and back cover, seen before anyone reads: they must not give away who did it, why or how, nor single anyone out. hook is one line that draws a reader in. stakes is one line on what is at risk if the question is not answered. blurb is one paragraph of three to five sentences: whose eyes we see it through (by their about line, or {{protagonist}}), where and when, what has gone wrong, and the question; it names no culprit and ends on the question, not an answer.
 
 Borderline cases, decided by the rules above:
 - proofNeeded is 2 and the reader found a clue pointing at the false suspect and one pointing at the motive, then names the culprit: only one clue counts, so the protagonist has not pieced it together; the truth comes out by the reveal, and the ending is bittersweet.
@@ -80,7 +82,11 @@ ${list(w.characters)}
 <places>
 ${list(w.places)}
 </places>
-</world>`;
+</world>${audienceText(w)}`;
+}
+
+function audienceText(w: WorldMaterial): string {
+  return w.rating ? `\n<audience>\n${AUDIENCE[w.rating].models}\n</audience>` : "";
 }
 
 function protagonistText(s: Settings): string {
@@ -102,7 +108,7 @@ function recentText(recent: RecentPlan[] = []): string {
 
 export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
   id: "story.plan",
-  version: 6,
+  version: 7,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
@@ -111,7 +117,7 @@ export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
 
 export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
   id: "story.plan.repair",
-  version: 6,
+  version: 7,
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,

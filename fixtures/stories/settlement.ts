@@ -17,6 +17,10 @@ export const PLAN: StoryPlan = {
   title: "The Stoner Settlement",
   hook: "A copy of a marriage settlement vanishes from a locked room, and the copyist will be blamed by Saturday.",
   question: "Who took the settlement from Hurd's, and for whom?",
+  stakes: "Hester's place, and her brother's school fees, hang on a document that is no longer in the room.",
+  blurb:
+    "Hester Dunn copies deeds for a stationer in Chancery Lane, and she is the last to have handled the Stoner marriage settlement. On Friday evening the fair copy is gone from a locked room, and Mr. Hurd means to name the copyist by Saturday. With a day to spare and Sherlock Holmes at the edge of her trouble, Hester must find out who took it, and for whom.",
+  telling: { mode: "close", viewpoints: [{ name: SETTINGS.protagonist.name, about: SETTINGS.protagonist.about }], person: "third" },
   cast: [
     {
       key: "holmes",

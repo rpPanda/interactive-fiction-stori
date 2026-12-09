@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { earlierVersions, factsPrompt, judgePrompt } from "@/src/builder/facts/prompt";
-import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
+import { mergeFacts, proposeUnit, type Candidate, type UnitEnv } from "@/src/builder/facts/run";
 import { apply, replay, type WorldState } from "@/src/world/reducer";
 
 // The merge on synthetic proposals: parts are "w/<n>", paragraphs "w/<n>/p<m>".
@@ -95,12 +95,43 @@ describe("stays closed by events", () => {
 });
 
 describe("the facts prompt", () => {
-  it("asks for departures from version 3 and keeps version 2 readable for a re-merge of an older run", () => {
+  it("keeps the earlier version's text byte for byte, so a re-merge of an older run still finds the calls it stored", () => {
     const [v2] = earlierVersions(factsPrompt);
-    expect([factsPrompt.version, v2.version]).toEqual([3, 2]);
-    expect(factsPrompt.system).toMatch(/Departures:.*located_at.*"ends"/);
-    expect(v2.system).not.toContain("Departures:");
-    expect(factsPrompt.system.replace(/\n- Departures:[^\n]*/, "")).toBe(v2.system);
+    expect(v2.version).toBeLessThan(factsPrompt.version);
+    expect(v2.id).toBe(factsPrompt.id);
+    expect(createHash("sha256").update(v2.system).digest("hex")).toBe("2cce71775d3255ccbc0f17bd307322bc9dd0040b0dc613edf1fc24f4e5419fcc");
     expect(earlierVersions(judgePrompt)).toEqual([]);
+  });
+
+  it("closes the stay a proposed departure names: the ending is checked against the part and the merge applies it", async () => {
+    const paragraphs = ["The household at the mill sat down to supper.", "After supper Ann took her bonnet and walked away from the mill for good.", "Nobody spoke of her again that week."].map((text, i) => ({ blockId: randomUUID(), address: `w/4/p${i + 1}`, text }));
+    const unit = { key: "w/4#1", at: "w/4", label: "Part 4", workTitle: "A Small Book", paragraphs, part: paragraphs, offset: 0 };
+    const stayId = randomUUID();
+    const state = held(empty, { ...fact(ann, "located_at", mill, "w/1"), factId: stayId });
+    // A recorded answer of the shape the prompt asks for: the stay Ann holds at the mill, ended where the part shows her go.
+    const answers: Record<string, unknown> = {
+      "facts.extract": { notes: "", events: [], facts: [{ subject: "e1", link: "located_at", object: "e2", change: "ends", says: "", certainty: "stated", paragraphs: [2], quote: "Ann took her bonnet and walked away from the mill" }] },
+      "knowledge.extract": { notes: "", knowledge: [] },
+      "facts.judge": { verdicts: [{ item: 1, verdict: "supports", reason: "she leaves" }] },
+    };
+    const asked: string[] = [];
+    const env: UnitEnv = {
+      state,
+      mentions: new Map(paragraphs.map((p) => [p.blockId, new Set([ann, mill])])),
+      links: ["located_at | is at | character, item -> place | one"],
+      call: async (_unit, _tier, prompt) => {
+        asked.push(prompt.id);
+        return { ok: true, output: answers[prompt.id], callId: "", costUsd: 0, attemptIds: [] } as never;
+      },
+      count: () => {},
+      failures: [],
+    };
+    const candidates = await proposeUnit(unit, [ann, mill], env);
+    expect(asked).toContain(factsPrompt.id);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({ status: "accepted", change: "ends" });
+    const { revisions } = mergeFacts(candidates, state, position);
+    expect(candidates[0].proposal.mergedInto).toBe(stayId);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ kind: "fact.revise", factId: stayId, until: "w/4" }), proposalId: candidates[0].id }]);
   });
 });

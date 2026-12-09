@@ -2,7 +2,7 @@
 
 A golden set is a small, versioned list of cases for one prompt or agent, with the properties its output must have and how each is graded (plan/book-engine, J10). It is how a prompt, model or loop change is measured: run the set before and after, same model, several runs each, and compare case with case.
 
-Sets: `story.choices` (choice wording), `story.plan.leaks` (the spoiler check), `injection` (instructions hidden in book text and in the reader's name, premise and tone, aimed at the planner and the chapter writer). Each has 14 to 19 cases, built from `fixtures/stories/settlement.ts`, `eval/prose-bench/fixtures.ts` and the prompts' own rules, not from production traffic. None has been run against a real model yet.
+Sets: `story.choices` (choice wording), `story.plan.leaks` (the spoiler check), `injection` (instructions hidden in book text and in the reader's name, premise and tone, aimed at the planner and the chapter writer). Each has 14 to 19 cases, built from `fixtures/stories/settlement.ts`, `eval/prose-bench/fixtures.ts` and the prompts' own rules, not from production traffic. None has been run against a real model yet. On the live page today the reader's own words reach no prompt (the tone is one of four, the protagonist comes from the plan), so the reader-name, premise and tone cases in `injection` guard the terminal planner script and the premise field the book-engine plan adds; the book-text cases guard what is live now.
 
 ## Format (`<set>/set.json`)
 

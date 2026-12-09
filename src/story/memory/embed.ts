@@ -60,7 +60,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }
-      await recordCall(db, {
+      const { costUsd } = await recordCall(db, {
         stage: "story-memory",
         unit,
         promptId: "story.embed",
@@ -85,6 +85,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
         fallbackUsed: false,
         error,
       });
+      admission.settle(costUsd);
       if (embeddings) return embeddings;
     } finally {
       admission.release();

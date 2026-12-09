@@ -4,7 +4,7 @@ import { wrapLanguageModel, type LanguageModelMiddleware, type LanguageModelUsag
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { BUILD_MAX_OUTPUT_TOKENS, currentBudget, RunBudget } from "./budget";
+import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
 import { admitCall, isRejected, recordCall, requestSha256, tokenBound } from "./meter";
 import type { ModelChoice } from "./providers";
 import { currentReaderId } from "./scope";
@@ -17,6 +17,8 @@ type StepResult = Awaited<ReturnType<Wrap>>;
 export interface StepLog {
   calls: { id: string; costUsd: number | null }[];
   replayed: number;
+  /** The row of the step now running, when it was sent and came out whole; null for a replayed or failed one. */
+  current: string | null;
 }
 
 export interface StepMeta {
@@ -135,8 +137,9 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           settingsExtra: { transport: transportOf(meta.choice), ...meta.settings?.() },
         });
         meta.log.calls.push({ id, costUsd });
-        // A run's own cap counts what its calls, and its sub-agents' calls, cost.
-        if (budget instanceof RunBudget) budget.note(costUsd ?? 0);
+        // A step is a checkpoint only once its tool calls have been checked and run (marked by the run), so none yet.
+        meta.log.current = error ? null : id;
+        admission.settle(costUsd);
         failures = error ? failures + 1 : 0;
         if (thrown !== undefined) throw thrown;
         return result!;
@@ -148,8 +151,10 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
 }
 
 /**
- * Answers a step from a stored successful call of the same stage with the same model, settings and request, and sends
- * nothing. A run that crashed and starts again finds every finished step here and continues from the first unfinished one.
+ * Answers a step from a stored checkpoint of the same stage, unit and run with the same model, settings and request, and
+ * sends nothing. A run that crashed and starts again finds every finished step here and continues from the first
+ * unfinished one. A step is a checkpoint once its tool calls were valid and ran without failing (`checkpoint` in its
+ * settings, set by the run when the step ends), never before: the answer alone does not make it one.
  */
 export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "unit" | "runId" | "promptId" | "promptVersion" | "log">): LanguageModelMiddleware {
   return {
@@ -174,6 +179,7 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
         .where(same("reader_id", currentReaderId()))
         .where(same("site", process.env.SPEND_SITE || null))
         .where(sql<boolean>`settings->>'transport' = ${transportOf(meta.choice)}`)
+        .where(sql<boolean>`settings->>'checkpoint' = 'true'`)
         .where("error", "is", null)
         .where("parsed", "is not", null)
         .orderBy("created_at", "desc")
@@ -182,6 +188,7 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
       const stored = row ? storedStep.safeParse(row.parsed) : null;
       if (!stored?.success) return doGenerate();
       meta.log.replayed += 1;
+      meta.log.current = null;
       return { ...stored.data, warnings: [] } as unknown as StepResult;
     },
   };
@@ -190,6 +197,7 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
 /** The choice's model with metering, and replay in front of it when asked. A replayed step never reaches the meter. */
 export function agentModel(meta: StepMeta, reuse: boolean) {
   if (typeof meta.choice.languageModel === "string") throw new Error("An agent needs a model object, not a model id.");
+  if (reuse && (!meta.unit || !meta.runId)) throw new Error("Replaying steps needs the run's unit and run id, which say whose checkpoints they are.");
   return wrapLanguageModel({
     model: meta.choice.languageModel,
     middleware: reuse ? [replaySteps(meta), meterSteps(meta)] : [meterSteps(meta)],

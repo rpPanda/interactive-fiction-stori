@@ -171,6 +171,7 @@ export async function callStructured<I, O>(
         error,
         chargeUsd,
       });
+      admission.settle(costUsd);
       attemptIds.push(id);
       if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };
       lastError = error;

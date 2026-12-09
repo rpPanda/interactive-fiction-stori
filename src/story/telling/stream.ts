@@ -145,6 +145,7 @@ export async function streamProse(
         error,
         chargeUsd,
       });
+      admission.settle(costUsd);
       total.callIds.push(id);
       total.attempts = attempt;
       total.inputTokens += usage?.inputTokens ?? 0;

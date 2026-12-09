@@ -140,7 +140,11 @@ const asHalt = (e: unknown): BuildHalt | undefined => {
   }
   return undefined;
 };
-const timedOut = (e: unknown) => e instanceof Error && e.name === "TimeoutError";
+/** Whether an error, or what it was caused by, is the SDK's timeout: a step or the whole run ran out of time, in the model call or in a tool. */
+const timedOut = (e: unknown) => {
+  for (let x: unknown = e, depth = 0; x instanceof Error && depth < 4; depth++, x = x.cause) if (x.name === "TimeoutError") return true;
+  return false;
+};
 const message = (e: unknown) => redactSecrets(e instanceof Error ? e.message : String(e), currentKeyScope()?.apiKey);
 
 /** A name the structured-output API accepts (OpenAI: letters, digits, underscore and dash, 64 at most), made from the run's id. */
@@ -172,7 +176,7 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   const choice = run.choice ?? roleChoice(run.role, run.effort);
   const budget = currentBudget();
   const maxOutputTokens = run.maxOutputTokens ?? (budget || run.maxCostUsd !== undefined ? BUILD_MAX_OUTPUT_TOKENS : undefined);
-  const log: StepLog = { calls: [], replayed: 0 };
+  const log: StepLog = { calls: [], replayed: 0, current: null };
   const loaded: LoadedSkills = new Set();
   const promptId = `agent.${run.stage}`;
   const trim: TrimOptions = { ...DEFAULT_TRIM, ...run.trim, keep: [LOAD_SKILL, ...(run.trim?.keep ?? [])] };
@@ -193,6 +197,8 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   }
 
   let repairing = false;
+  /** Steps the loop has finished, over every invocation (a repair adds to the run's, it does not start again). */
+  let stepsDone = 0;
   const state: { fatal?: { error: unknown } } = {};
   /** The messages the last step was sent: what a repair has to go on. */
   let seen: ModelMessage[] = [];
@@ -237,6 +243,15 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
       seen = next;
       return { activeTools: active, ...(next !== messages ? { messages: next } : {}) };
     },
+    onStepEnd: async (step) => {
+      stepsDone += 1;
+      // The step's row becomes a checkpoint, a step a resumed run may skip, only now that its tool calls are known to have
+      // been valid and to have run without failing.
+      const id = log.current;
+      log.current = null;
+      const sound = !state.fatal && !step.toolCalls.some((c) => c.invalid) && !step.content.some((part) => part.type === "tool-error");
+      if (id && sound) await run.db.updateTable("model_call").set({ settings: sql`settings || '{"checkpoint":true}'::jsonb` }).where("id", "=", id).execute();
+    },
     // Any tool that throws has failed for real: the run ends, whatever the model would have made of the error.
     onToolExecutionEnd: ({ toolOutput }) => {
       if (toolOutput.type === "tool-error") state.fatal ??= { error: toolOutput.error };
@@ -256,7 +271,7 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   const remainingMs = () => (run.totalTimeoutMs === undefined ? undefined : run.totalTimeoutMs - (performance.now() - started));
   const generate = (input: { prompt: string } | { messages: ModelMessage[] }) =>
     inRun(() => agent.generate({ ...input, abortSignal: run.signal, timeout: { stepMs: run.stepTimeoutMs ?? STEP_TIMEOUT_MS, totalMs: remainingMs() } }));
-  const taken = () => log.calls.length + log.replayed;
+  const taken = () => stepsDone;
 
   try {
     let result: Awaited<ReturnType<typeof generate>>;
@@ -281,11 +296,14 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
         ],
       });
     }
-    const steps = result.steps.length;
+    const steps = stepsDone;
     if (state.fatal) {
       const halt = asHalt(state.fatal.error);
       if (halt && halt !== runBudget?.halt) throw halt;
       if (halt) return await finish("out_of_budget", steps, { ok: false, error: `the run's budget of $${run.maxCostUsd} is spent` });
+      // How the tool ended comes before that it failed: the run's own abort, or the SDK's timeout, is not a broken tool.
+      if (run.signal?.aborted) return await finish("aborted", steps, { ok: false, error: "aborted" });
+      if (timedOut(state.fatal.error)) return await finish("timed_out", steps, { ok: false, error: `a step ran out of time: ${message(state.fatal.error)}` });
       return await finish("failed", steps, { ok: false, error: `a tool failed: ${message(state.fatal.error)}` });
     }
     const handed = acceptedIn(result.steps.at(-1));

@@ -44,4 +44,28 @@ describe("place pictures in R2", () => {
     expect(await keepRating(world, place, "adults")).toBe(false);
     expect(await readPlate("not-an-id", place)).toBeNull();
   });
+
+  it("keeps another image style of the place beside the default one, each under its own keys", async () => {
+    const chalk = "chalk-test@2";
+    const keys = [`${world}/${place}.chalk-test.2.json`, `${world}/${place}.chalk-test.2.webp`];
+    expect(await isDrawn(world, place, undefined, chalk)).toBe(false);
+    expect(await plateRating(world, place, undefined, chalk)).toBeNull();
+    expect(await readPlate(world, place, undefined, chalk)).toBeNull();
+
+    const before = order.length;
+    expect(await writePlate(world, place, Buffer.from("chalk"), "adults", undefined, chalk)).toBe(keys[1]);
+    expect(order.slice(before)).toEqual(keys);
+    expect(JSON.parse(new TextDecoder().decode(objects.get(keys[0])!.bytes))).toEqual({ rating: "adults", style: chalk });
+
+    expect(Buffer.from((await readPlate(world, place, undefined, chalk))!)).toEqual(Buffer.from("chalk"));
+    expect(Buffer.from((await readPlate(world, place))!)).toEqual(Buffer.from("picture")); // the default style's, untouched
+    expect(await plateRating(world, place, undefined, chalk)).toBe("adults");
+    expect(await plateRating(world, place)).toBe("teens");
+    expect(await plateVersion(world, place, "adults", undefined, chalk)).toMatch(/^[0-9a-f]{8}-adults$/);
+    expect(await keepRating(world, place, "everyone", undefined, undefined, chalk)).toBe(false);
+    // The default style is also named in full, and a style that is not a pack's id@version names nothing.
+    expect(await isDrawn(world, place, undefined, "plate-landscape@1")).toBe(true);
+    expect(await readPlate(world, place, undefined, "../etc@1")).toBeNull();
+    await expect(writePlate(world, place, Buffer.from("x"), "teens", undefined, "chalk")).rejects.toThrow(/not a place picture address/);
+  });
 });

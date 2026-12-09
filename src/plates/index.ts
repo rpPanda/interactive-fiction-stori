@@ -3,9 +3,9 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
-import { fitsRating, plateRating, plateSrc, plateStyle, plateVersion } from "./files";
+import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
-import { LEGACY_STYLE, styleAt, styleRef } from "./style";
+import { styleAt, styleRef } from "./style";
 
 export interface Plate {
   src: string;
@@ -31,19 +31,17 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
 }
 
 /**
- * The picture drawn for a place, if it fits the world's rating and was drawn in the image style the plan's world asks for
- * (`style`, id@version): a place's picture is one file per world, so a plan pinned to another style is not shown it. A
- * picture whose record names no style was drawn before styles, in the default one.
+ * The picture drawn for a place in the image style the plan's world asks for (`style`, id@version), if it fits the world's
+ * rating. A place has a picture per style, so a plan is never shown one drawn in another.
  */
 async function drawnPlate(world: Title["world"], rating: Title["rating"], place: WorldPlace | null, style: string, dir?: string): Promise<Plate | null> {
   if (!place) return null;
   const worldId = world.id;
-  const drawnUnder = await plateRating(worldId, place.id, dir);
+  const drawnUnder = await plateRating(worldId, place.id, dir, style);
   if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
-  if (((await plateStyle(worldId, place.id, dir)) ?? LEGACY_STYLE) !== style) return null;
-  const version = await plateVersion(worldId, place.id, drawnUnder, dir);
+  const version = await plateVersion(worldId, place.id, drawnUnder, dir, style);
   if (!version) return null;
-  return { src: plateSrc(worldId, place.id, version), alt: `${place.name}, where the story opens`, unoptimized: true as const };
+  return { src: plateSrc(worldId, place.id, version, style), alt: `${place.name}, where the story opens`, unoptimized: true as const };
 }
 
 /** The place in the title's world that its first chapter opens in, if the world as the plan was made against has it. */

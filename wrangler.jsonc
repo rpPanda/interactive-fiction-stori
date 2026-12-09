@@ -21,7 +21,7 @@
     {
       "binding": "HYPERDRIVE",
       // scripts/cloud/setup.sh replaces this with the id of the "ifstori-db" Hyperdrive config.
-      "id": "REPLACE_WITH_HYPERDRIVE_ID",
+      "id": "09893018b34b417bb819354f199f4d83",
       "localConnectionString": "postgres://eoo:eoo@localhost:54391/eoo",
     },
   ],

@@ -69,9 +69,15 @@ describe("code's checks on what the recorder and checker propose", () => {
     // A fact may restate its evidence, never add a time, number, colour or name to it.
     expect(acceptFact({ ...proposed, text: "Closed his day-book at six." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, text: "Closed his green day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    expect(acceptFact({ ...proposed, quote: "“Hurd closed the day-book.”" }, "f2", new Set(), names, chapter)?.quote).toBe("Hurd closed the day-book.");
     const denied = "Hurd did not steal the ledger.";
     expect(acceptFact({ ...proposed, quote: denied, text: "Stole the ledger." }, "f2", new Set(), names, denied)).toBeNull();
     expect(acceptFact({ ...proposed, quote: denied, text: "Did not steal the ledger." }, "f2", new Set(), names, denied)).not.toBeNull();
+    const wound = "Hurd said it was an old wound. Nothing to alarm anyone.";
+    expect(acceptFact({ ...proposed, quote: wound, text: "Has an old wound." }, "f2", new Set(), names, wound)).not.toBeNull();
+    // The secret check reads the quote as well as the note, as the writer would.
+    const hidden = "Hurd closed the day-book over the seal.";
+    expect(acceptFact({ ...proposed, quote: hidden }, "f2", new Set(), names, hidden, (t) => t.includes("seal"))).toBeNull();
     // Names with apostrophes and hyphens are matched as text, not as patterns.
     for (const name of ["Mr. O’Brien", "Anne-Marie Hurd", "Hurd (the clerk)"]) {
       expect(() => acceptFact({ ...proposed, subject: name }, "f2", new Set(), [...names, name], chapter)).not.toThrow();

@@ -16,7 +16,7 @@ async function main() {
     if (values["backfill-ratings"]) {
       const done = await backfillRatings(db);
       for (const w of done.written) console.log(`recorded ${w.rating} for ${w.worldId}/${w.placeKey}`);
-      for (const k of done.skipped) console.log(`skipped ${k}: its world has no rating`);
+      for (const r of done.refused) console.log(`refused ${r.picture}: ${r.why}`);
       console.log(`${done.written.length} picture(s) recorded; no model was called`);
       return;
     }

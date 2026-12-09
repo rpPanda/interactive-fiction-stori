@@ -3,20 +3,23 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
-import { callStructured, type PromptModule } from "@/src/llm/call";
+import { callStructured, type CallResult, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
+import { narrowPrompt, type NarrowFinding } from "./narrow";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
 
 const SMALL = () => namedChoice("openai", "gpt-6-luna", "medium");
 export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
 /** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
 export const CHECKS = 2;
+/** Narrow checks per chapter (a change off the page, words credited to the wrong person); what it flags counts too. */
+export const NARROW_CHECKS = 1;
 /** Model calls one remember makes at most (the checks and the recording), and embedding requests (two per recall, two recalls). */
-export const MEMORY_CALLS = { structured: CHECKS + 1, embeds: 4 };
+export const MEMORY_CALLS = { structured: CHECKS + NARROW_CHECKS + 1, embeds: 4 };
 /** How many established facts each step sees: the most relevant to the chapter. */
 const CONTEXT_FACTS = 30;
 const MAX_NEW_FACTS = 25;
@@ -298,9 +301,65 @@ export function acceptFinding(f: z.infer<typeof CheckOutput>["contradictions"][n
 }
 
 /**
- * The contradictions between a text and the facts true now. The checker does not give the same answer every time, so
- * it runs CHECKS times on the same recalled facts and a contradiction counts if any run flags it (lead's decision,
- * 9 December 2026); each finding is checked by code. Null if any run failed, so the step is tried again whole.
+ * Code's check on a narrow finding: what acceptFinding checks, and for words credited to the wrong person, that the
+ * person the ledger names is in the cited fact, the person the chapter names is at the quote, and they are not the same.
+ */
+export function acceptNarrowFinding(f: NarrowFinding, state: StoryState, chapter: string): Finding | null {
+  const accepted = acceptFinding(f, state, chapter);
+  if (!accepted || f.kind === "off the page") return accepted;
+  if (!f.recordSays?.trim() || !f.chapterSays?.trim()) return null;
+  const paragraphs = chapter.split(/\n\n+/);
+  const at = paragraphs.findIndex((p) => p.includes(accepted.quote));
+  const near = paragraphs.slice(Math.max(0, at - 1), at + 1).join("\n");
+  if (at < 0 || !mentions(evidenceLine(state.facts[f.factId]), f.recordSays) || !mentions(near, f.chapterSays) || mentions(f.chapterSays, f.recordSays)) return null;
+  return accepted;
+}
+
+const outputsOf = <O>(settled: PromiseSettledResult<CallResult<O>>[]) => settled.flatMap((r) => (r.status === "fulfilled" && r.value.ok ? [r.value.output] : []));
+
+/** The checks on one chapter, each apart: the general ones, and the narrow one. */
+export interface ChapterChecks {
+  general: Finding[][];
+  narrow: Finding[];
+}
+
+/** The most findings one chapter's record may hold (`finding.record`). */
+const MAX_FINDINGS = 40;
+
+/**
+ * Runs the checks on a text against the facts true now, each on the same recalled facts, and keeps each one's
+ * findings apart; every finding is checked by code. Null if any run failed, so the step is tried again whole.
+ */
+export async function checkChapter(
+  db: Db,
+  storyId: string,
+  state: StoryState,
+  chapter: string,
+  unit: string,
+  signal?: AbortSignal,
+): Promise<ChapterChecks | null> {
+  const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
+  if (!facts.length) return { general: Array.from({ length: CHECKS }, () => []), narrow: [] };
+  const input = { hero: state.settings!.protagonist.name, names: people(state), facts, chapter };
+  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal } as const;
+  // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
+  const [general, narrow] = await Promise.all([
+    Promise.allSettled(Array.from({ length: CHECKS }, () => callStructured(call, checkPrompt, input))),
+    Promise.allSettled(Array.from({ length: NARROW_CHECKS }, () => callStructured(call, narrowPrompt, input))),
+  ]);
+  const generalOutputs = outputsOf(general);
+  const narrowOutputs = outputsOf(narrow);
+  if (generalOutputs.length < CHECKS || narrowOutputs.length < NARROW_CHECKS) return null;
+  return {
+    general: generalOutputs.map((o) => o.contradictions.flatMap((f) => acceptFinding(f, state, chapter) ?? [])),
+    narrow: narrowOutputs.flatMap((o) => o.findings.flatMap((f) => acceptNarrowFinding(f, state, chapter) ?? [])),
+  };
+}
+
+/**
+ * The contradictions between a text and the facts true now. The checkers do not give the same answer every time, so
+ * the general check runs CHECKS times and the narrow one beside them, and a contradiction counts if any run flags it
+ * (lead's decision, 9 December 2026). Null if any run failed, so the step is tried again whole.
  */
 export async function findContradictions(
   db: Db,
@@ -310,24 +369,12 @@ export async function findContradictions(
   unit: string,
   signal?: AbortSignal,
 ): Promise<Finding[] | null> {
-  const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
-  if (!facts.length) return [];
-  const input = { hero: state.settings!.protagonist.name, names: people(state), facts, chapter };
-  // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
-  const settled = await Promise.allSettled(
-    Array.from({ length: CHECKS }, () => callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, checkPrompt, input)),
-  );
-  const outputs = settled.flatMap((r) => (r.status === "fulfilled" && r.value.ok ? [r.value.output] : []));
-  if (outputs.length < CHECKS) return null;
+  const checks = await checkChapter(db, storyId, state, chapter, unit, signal);
+  if (!checks) return null;
   // Distinct passages are kept even for one fact: each may be a different slip, and repair needs every one.
   const findings = new Map<string, Finding>();
-  for (const output of outputs) {
-    for (const f of output.contradictions) {
-      const accepted = acceptFinding(f, state, chapter);
-      if (accepted) findings.set(`${accepted.factId}\u0000${accepted.quote}`, accepted);
-    }
-  }
-  return [...findings.values()];
+  for (const f of [...checks.general.flat(), ...checks.narrow]) findings.set(`${f.factId}\u0000${f.quote}`, f);
+  return [...findings.values()].slice(0, MAX_FINDINGS);
 }
 
 const DUPLICATE = /already (recorded|checked)/;
@@ -336,7 +383,7 @@ const MEMORY_MS = 120_000;
 /**
  * Paid memory calls a chapter may log (checks, recordings and embedding requests, attempts included, whatever became
  * of them); once another job would pass it, the chapter is given up and later chapters are remembered without it.
- * Normally a chapter takes about six.
+ * Normally a chapter takes about seven. Two whole jobs (16 each) still fit under it.
  */
 export const MEMORY_CALLS_PER_CHAPTER = 36;
 /** The most one remember job can log: two structured calls and four embedding requests, two attempts each. */

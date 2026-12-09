@@ -6,11 +6,11 @@ import type { Db } from "@/src/db";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
-import { findContradictions, remember } from "@/src/story/memory/record";
+import { checkChapter, findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
-import type { Finding, StoryState } from "@/src/story/state";
-import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
+import { replayStory, STORY_OPERATION_SCHEMA_VERSION, type Finding, type StoryState } from "@/src/story/state";
+import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { streamProse } from "@/src/story/telling/stream";
@@ -127,6 +127,16 @@ export async function runStress(
   return { storyId, results };
 }
 
+/**
+ * A stress story's ledger. Stories begun under the old rules are closed to the engine, but their ledger is what a
+ * saved run's plants and chapters are scored against, so it is replayed with the stress plan the run was given.
+ */
+export async function loadStressStory(db: Db, storyId: string): Promise<StoryState> {
+  const [first, ...rest] = await loadStoryOperations(db, storyId);
+  if (first.schemaVersion >= STORY_OPERATION_SCHEMA_VERSION || first.body.kind !== "story.start") return loadStory(db, storyId);
+  return replayStory([{ ...first, body: { ...first.body, plan: PLAN } }, ...rest]);
+}
+
 /** The story as it stood when a chapter was checked: only facts recorded before it, as they then were. */
 export function ledgerBefore(state: StoryState, chapter: number): StoryState {
   const facts = Object.fromEntries(
@@ -148,6 +158,8 @@ export const PlantSet = z.object({
       sentence: z.string().min(1),
       source: z.string(),
       replaces: z.string().optional(),
+      /** For the narrow check's plants: the kind of slip, scored apart from the others. */
+      slip: z.enum(["off the page", "wrong speaker"]).optional(),
     }),
   ),
 });
@@ -171,6 +183,9 @@ export interface PlantResult {
   factId: string;
   kind: string;
   caught: boolean;
+  slip?: string;
+  /** Which checks caught it: each general check in turn, then the narrow one. */
+  by: { general: boolean[]; narrow: boolean };
   sentence: string;
 }
 
@@ -180,7 +195,7 @@ export interface PlantResult {
  * A plant is caught only if the checker cites its exact fact and quotes the sentence.
  */
 export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<PlantResult[]> {
-  const state = await loadStory(db, set.story);
+  const state = await loadStressStory(db, set.story);
   const problems = plantSetProblems(set, state);
   if (problems.length) throw new Error(`plant set ${set.story}: ${problems.join("; ")}`);
   const results: PlantResult[] = [];
@@ -197,11 +212,10 @@ export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<
     const before = ledgerBefore(state, plant.host);
     if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
     const sentence = plant.sentence.trim();
-    const findings = await findContradictions(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS));
-    const caught = Boolean(
-      findings?.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence))),
-    );
-    results.push({ factId: plant.factId, kind: plant.kind, caught, sentence });
+    const checks = await checkChapter(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS));
+    const hit = (findings: Finding[]) => findings.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)));
+    const by = { general: (checks?.general ?? []).map(hit), narrow: hit(checks?.narrow ?? []) };
+    results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, sentence });
   }
   return results;
 }

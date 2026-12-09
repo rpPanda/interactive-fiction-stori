@@ -266,12 +266,10 @@
 .presetCost {
   margin-top: 0.5rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .presetPlanning {
   font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
   opacity: 0.82;
 }
 

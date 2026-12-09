@@ -4,7 +4,7 @@
 
 The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda99.workers.dev (Cloudflare account ruddhipanda99@gmail.com, **Workers Paid**, $5/month, already paid; the Free plan's 10 ms CPU limit can't run this app).
 Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
-Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=off`, `STORY_DAILY_USD=2`.
+Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=off`, `STORY_MONTHLY_USD=10`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=0.50` (see "Providers, keys and the monthly budget (BYOK)" below).
 
 ## First-time setup
 
@@ -32,6 +32,7 @@ Place pictures live in the R2 bucket `ifstori-plates`; long story work goes thro
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | your shell when you run `cloud:secrets` | `npx wrangler secret put NAME` |
 | `SITE_PASSPHRASE` | `deploy.env` | edit `deploy.env`, then `npx wrangler secret put SITE_PASSPHRASE`. Everyone is logged out, because the cookie is derived from it. |
 | `WORK_SECRET` | `deploy.env` | same; the queue consumer and `/internal/work` share it, so change it in one step |
+| `KEY_ENCRYPTION_KEY` | `deploy.env` | **don't**: it opens every saved reader key (see "The master key" below) |
 
 `CLOUD_DATABASE_URL` is not a Worker secret: it is stored in the Hyperdrive config. To change it, update that config (`npx wrangler hyperdrive update ifstori-db …`).
 
@@ -50,7 +51,7 @@ First-time domain steps for a new domain: Cloudflare dashboard → Add a domain 
 
 ## Known limits (from review, not fixed)
 
-- Paid story work is capped per day by reading recorded spend, and reservations are held in each Worker instance. Two queue consumers (`max_concurrency` 2) can both pass the check, so a day can overrun `STORY_DAILY_USD` by about one job's reserve (well under a dollar). Set `max_concurrency` to 1 in `wrangler.jsonc` to rule it out, at the cost of writing one reader's chapter at a time.
+- Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so two queue consumers (`max_concurrency` 2) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A call that was sent but never priced counts $0.20 against the month.
 - A held database lock uses one pooled connection and its work another; many simultaneous memory jobs on one instance could wait on the pool.
 - A cover draw that waits more than a minute for another draw's lock is dropped, and the cover is not drawn until the next ask.
 - Replacing a drawn picture writes its rating record before its image in R2 (as on disk); a re-draw under a different rating briefly pairs the old image with the new rating.
@@ -90,7 +91,7 @@ Production vars in `wrangler.jsonc`:
 openssl rand -base64 32 | npx wrangler secret put KEY_ENCRYPTION_KEY
 ```
 
-Keep a copy with the other secrets, as `KEY_ENCRYPTION_KEY=…` in `~/.config/ifstori/deploy.env`. `npm run cloud:secrets` uses `wrangler secret bulk`, which sets the names it is given and leaves the others, so running it does not remove this one.
+You normally don't run that by hand. `scripts/cloud/env.sh`, which every cloud script sources, writes `KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)` into `~/.config/ifstori/deploy.env` the first time it finds none there (as it does for `SITE_PASSPHRASE` and `WORK_SECRET`), and never replaces one that exists. `npm run cloud:secrets` (`scripts/cloud/secrets.sh`) then sends it, with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `SITE_PASSPHRASE` and `WORK_SECRET`, in one `wrangler secret bulk`, and stops if any of the five is empty. Keep a copy of `deploy.env`: it is the only record of the master key.
 
 **Do not change it casually.** The secret is the only way to open a saved key. After a change every saved key is unreadable: the settings page shows "enter the key again", stories on those keys fall back to the site's keys and budget, builds on them pause, and each reader has to enter their key again. Nothing is deleted and nothing crashes. Without the secret, `/settings` says keys cannot be saved, and the rest of the site works as before.
 
@@ -98,7 +99,13 @@ Keep a copy with the other secrets, as `KEY_ENCRYPTION_KEY=…` in `~/.config/if
 
 The counter sums `model_call.cost_usd` where `key_owner` is null (the site's key paid), `site` is `SPEND_SITE`, and the call was made in the current UTC month. Only rows written by the deployed Worker carry `site`. The about $5.32 of calls copied from local by `cloud:copy` have `site` null, so they are not counted, and nothing was deleted. The month therefore starts at $0 on deploy, and resets at 00:00 UTC on the first of each month.
 
-This also replaces the "Known limits" item above about reservations held per Worker instance: reservations are rows in `spend_reservation`, taken under an advisory lock, so two queue consumers cannot both pass the check, and `max_concurrency` can stay at 2.
+### Reservations
+
+Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` can stay at 2. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
+
+### Who pays for a build that paused
+
+A build that is paused because building on the site's keys is not open to the account says "Add your own key in Settings to carry on." That is made true by "Carry on" and "Try again": when the reader answering is the reader the job was started for (`build_job.reader_id`) and has a key this server can open, a job paid by the site (`key_owner` null) is switched to their key, in the same update that queues it. The switch goes one way only: a job that already has an owner is never moved to another key, and never back to the site's.
 
 ### Checking the month's spend
 

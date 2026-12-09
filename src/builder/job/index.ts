@@ -6,7 +6,9 @@
 //   await resumeIfIdle(db, job.id);                                           // ... which also starts a build nothing is working on
 //   await carryOn(db, job.id, 0.5); await stopHere(db, job.id);               // the cap prompt's two answers
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { hasReaderKey } from "@/src/keys/store";
 import { safeMessage } from "@/src/llm/redact";
 import { rightsBasisOf, type RightsAnswer } from "@/src/corpus/upload";
 import { DEFAULT_CAP_USD, estimateBuild, MAX_CAP_USD, type BuildEstimate } from "./estimate";
@@ -122,19 +124,29 @@ export interface CapOffer {
 }
 
 /**
+ * What to set key_owner to when a reader answers a paused or failed job: a site-paid job (null) goes on their own key if
+ * they are the reader it was started for and have a key this server can open. One way only: a job that already has an
+ * owner is never changed, and never goes back to the site. Atomic with the update it joins.
+ */
+async function ownKeyFor(db: Db, actingReaderId: string | null | undefined) {
+  if (!actingReaderId || !(await hasReaderKey(db, actingReaderId))) return {};
+  return { key_owner: sql<string | null>`coalesce(key_owner, case when reader_id = ${actingReaderId} then ${actingReaderId} end)` };
+}
+
+/**
  * Sets the cap to exactly the offered one and queues the build to go on, but only if it is in the state the offer was
  * shown in (paused, or stopped) at the cap it was made for: an answer to an old prompt, a second submit, or a paused
  * offer after the author stopped the build, does nothing. Then call resumeIfIdle or
- * runJob. Null when the offer no longer holds.
+ * runJob. Null when the offer no longer holds. `actingReaderId` is the reader answering: see ownKeyFor.
  */
-export async function carryOn(db: Db, jobId: string, offer: CapOffer): Promise<BuildJobSummary | null> {
+export async function carryOn(db: Db, jobId: string, offer: CapOffer, actingReaderId?: string | null): Promise<BuildJobSummary | null> {
   const cents = (usd: number) => Math.round(usd * 100) / 100;
   const from = cents(offer.fromCapUsd);
   const to = cents(offer.toCapUsd);
   if (![from, to].every(Number.isFinite) || to < from || to > MAX_CAP_USD) throw new Error("The new limit must be dollars, no less than the old one.");
   const row = await db
     .updateTable("build_job")
-    .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null })
+    .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null, ...(await ownKeyFor(db, actingReaderId)) })
     .where("id", "=", jobId)
     .where("status", "=", offer.status)
     .where("cap_usd", "=", from.toFixed(2))
@@ -163,13 +175,13 @@ function giveUpsAnotherGo(progress: JobRecord): JobRecord {
   return progress;
 }
 
-/** Queues a failed build for another go. Null when it had not failed. */
-export async function tryAgain(db: Db, jobId: string): Promise<BuildJobSummary | null> {
+/** Queues a failed build for another go. Null when it had not failed. `actingReaderId` is the reader answering: see ownKeyFor. */
+export async function tryAgain(db: Db, jobId: string, actingReaderId?: string | null): Promise<BuildJobSummary | null> {
   const job = await db.selectFrom("build_job").select("progress").where("id", "=", jobId).where("status", "=", "failed").executeTakeFirst();
   if (!job) return null;
   const row = await db
     .updateTable("build_job")
-    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null })
+    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null, ...(await ownKeyFor(db, actingReaderId)) })
     .where("id", "=", jobId)
     .where("status", "=", "failed")
     .returningAll()

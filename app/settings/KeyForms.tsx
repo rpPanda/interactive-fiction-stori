@@ -18,7 +18,7 @@ export function KeyForm({ providers, defaultProvider, replacing }: { providers: 
     <form action={action} className={styles.form}>
       <div className={styles.field}>
         <label htmlFor="provider">Provider</label>
-        <select id="provider" name="provider" className={styles.select} defaultValue={defaultProvider}>
+        <select key={defaultProvider} id="provider" name="provider" className={styles.select} defaultValue={defaultProvider}>
           {providers.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}

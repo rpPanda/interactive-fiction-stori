@@ -27,7 +27,7 @@ Rule for every change: **with no setting made, local behaviour is unchanged** (s
 |---|---|---|
 | `openai` | `@ai-sdk/openai-compatible` chat completions, exactly as the site does today | `https://api.openai.com/v1` |
 | `anthropic` | `@ai-sdk/anthropic` (native: effort, caching) | `https://api.anthropic.com/v1` |
-| `opencode` | OpenCode Console (pay-as-you-go, formerly Zen). GPT models: `@ai-sdk/openai` Responses at `https://opencode.ai/inference/openai/v1`; Claude models: `@ai-sdk/anthropic` at `https://opencode.ai/inference/anthropic/v1` with `authToken` (Bearer) | |
+| `opencode` | OpenCode Console (pay-as-you-go, formerly Zen; OpenCode Go is not supported, because its terms limit it to OpenCode's own coding-agent traffic). GPT models: `@ai-sdk/openai` Responses at `https://opencode.ai/inference/openai/v1`; Claude models: `@ai-sdk/anthropic` at `https://opencode.ai/inference/anthropic/v1` with `authToken` (Bearer) | |
 
 Model lists: OpenAI `GET /v1/models` (Bearer), Anthropic `GET /v1/models?limit=100` (`x-api-key`, `anthropic-version: 2023-06-01`),
 OpenCode `GET https://opencode.ai/inference/v1/models` (public). The live list only hides pinned models the account cannot use;
@@ -60,7 +60,7 @@ gpt-6.2-astra 8 / 0.40 cached / 10 write / 40 out, above 272k 16 / 0.80 / 20 / 6
 - **Storage**: table `reader_key`, one row per reader id. The key is encrypted with AES-256-GCM (Web Crypto, runs in Node and
   Workers), a random 12-byte IV per write, additional data `reader_id + "\n" + provider` (a ciphertext moved to another row
   or provider fails to open), and the master key from env `KEY_ENCRYPTION_KEY` (32 bytes, base64; a Worker secret in the
-  cloud). `key_kid` stores the first 16 hex of SHA-256 of the master key, so a changed master key is detected and reported
+  cloud: `scripts/cloud/env.sh` generates it into `~/.config/ifstori/deploy.env` once, and `scripts/cloud/secrets.sh` sets it). `key_kid` stores the first 16 hex of SHA-256 of the master key, so a changed master key is detected and reported
   as "key needs to be entered again", never as a crash. Without `KEY_ENCRYPTION_KEY` the settings page says keys cannot be
   saved here, and nothing else changes.
 - **Shown masked**: `key_hint` is computed at save time: the key's known prefix (`sk-`, `sk-ant-`, `oc_sk_`, ...) at most 7
@@ -73,6 +73,7 @@ gpt-6.2-astra 8 / 0.40 cached / 10 write / 40 out, above 272k 16 / 0.80 / 20 / 6
 - **Used only server-side**: decrypted only inside `payerFor(db, ownerId).run(work)` (`src/keys/run.ts`, a `withKeyScope` AsyncLocalStorage scope), which the
   story service, builder runner and cover drawing enter from a stored `key_owner`. Queue messages carry ids only, never a
   key; the queue consumer resolves the owner from the database like any other run.
+- **Key set after a build was started**: a build paused with "Add your own key in Settings to carry on" (site-paid, account not allowed on the site's keys) may be switched to the reader's key by carryOn/tryAgain, only when `key_owner` is null, the acting reader is the job's `reader_id`, and they have a readable key. Never from one key to another, never back to null.
 - **Deletable**: a delete removes the row. Stories that named the reader then fall back to the site key, the site budget and the
   reader's daily share. Builds pause instead: a build never falls back to the site's keys. A key that cannot be opened
   (changed master key, damaged row) is treated the same.
@@ -90,7 +91,7 @@ gpt-6.2-astra 8 / 0.40 cached / 10 write / 40 out, above 272k 16 / 0.80 / 20 / 6
 - **Daily limit**: `STORY_DAILY_USD` (24h, story stages, default 5) applies when `STORY_MONTHLY_USD` is unset; when the
   monthly is set the daily applies only if `STORY_DAILY_USD` is set too. Production sets only the monthly.
 - **Reservations in the database**: site-paid work reserves its worst case before it starts, in `spend_reservation` under an
-  advisory lock, so every Worker and queue consumer sees the others' reservations (the earlier per-process reservation could
+  advisory lock (a reservation expires after 30 minutes; a failed release is left to expire), so every Worker and queue consumer sees the others' reservations (the earlier per-process reservation could
   be passed by two consumers). Work on a reader's own key reserves nothing from the site.
 - **Per-reader daily share**: `SITE_USER_DAILY_USD` (default 0.50) caps what one reader may spend of the site's keys in 24
   hours (rows with their `reader_id`, `key_owner` null). Counted from spend, not reservations. It holds story work, asks and

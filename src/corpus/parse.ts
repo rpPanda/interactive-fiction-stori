@@ -89,6 +89,16 @@ interface HeadingMatch {
   title: string | null;
 }
 
+/**
+ * Whether text reads as a chapter's title rather than as a sentence: it opens with a capital (or a quotation mark and
+ * a capital), and is either all capitals or does not end like a sentence.
+ */
+function looksLikeTitle(text: string): boolean {
+  const title = text.trim();
+  if (!title || title.length > 80 || !/^["'\u2018\u201C(]?[\p{Lu}\d]/u.test(title)) return false;
+  return !/\p{Ll}/u.test(title) || !/[.!?,;]$/.test(title);
+}
+
 /** Recognises a heading-shaped line. Returns null for anything else. */
 export function matchHeading(line: string): HeadingMatch | null {
   const text = line.trim().replace(/\]$/, "").trim();
@@ -213,6 +223,13 @@ function toPieces(block: string): Piece[] {
   if (lines.length === 1) {
     const heading = matchHeading(text);
     if (heading) return [{ kind: "heading", text, heading }];
+  }
+  // A heading line with its title on the line below, no blank line between: "CHAPTER I." then "I GO TO STYLES".
+  if (lines.length === 2) {
+    const heading = matchHeading(lines[0]);
+    if (heading && !heading.title && looksLikeTitle(lines[1]) && !matchHeading(lines[1])) {
+      return [{ kind: "heading", text, heading: { ...heading, title: lines[1] } }];
+    }
   }
   return [{ kind: "paragraph", text }];
 }

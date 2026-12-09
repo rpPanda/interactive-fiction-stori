@@ -304,6 +304,8 @@ export async function proposeEdits(db: Db, worldId: string, runId: string, instr
  */
 export async function acceptProposal(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number; summary: string } | { ok: false; error: string }> {
   return db.transaction().execute(async (trx) => {
+    // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const row = await trx
       .selectFrom("proposal")
       .select(["payload", "status"])
@@ -321,7 +323,6 @@ export async function acceptProposal(db: Db, worldId: string, proposalId: string
       return { ok: false as const, error: reason };
     };
 
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const state = replay(await loadOperations(trx, worldId));
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const changed = firstChanged(state, proposal.expected ?? []);

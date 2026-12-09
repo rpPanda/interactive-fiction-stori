@@ -230,6 +230,23 @@ describe("answers and their undo", () => {
     expect(await undoAnswers(db, worldId, kept.undo)).toEqual({ ok: true });
   });
 
+  it("never deadlocks an Undo against accepting the same asked change: the world is locked first in both", async () => {
+    const editRun = randomUUID();
+    await db.insertInto("builder_run").values({ id: editRun, world_id: worldId, stage: "edit", params: JSON.stringify({ instruction: "x", focusEntityId: null }) }).execute();
+    for (let i = 0; i < 25; i++) {
+      const id = randomUUID();
+      const proposal = { body: { kind: "entity.describe", entityId: ann, description: `Ann, version ${i}.` }, change: { why: "" }, summary: "Described Ann", was: null, now: null, effects: [], expected: [] };
+      await db.insertInto("proposal").values({ id, run_id: editRun, world_id: worldId, stage: "edit", unit: `edit:${i}`, payload: JSON.stringify(proposal), status: "pending" }).execute();
+      const left = await answerQuestion(db, worldId, id, { kind: "leave" });
+      if (!left.ok) throw new Error(left.error);
+      expect(await undoAnswers(db, worldId, left.undo)).toEqual({ ok: true });
+      // The Undo is now stale; it and the acceptance of the reopened question run together.
+      const settled = await Promise.allSettled([undoAnswers(db, worldId, left.undo), answerQuestion(db, worldId, id, { kind: "keep" })]);
+      expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(settled[0]).toMatchObject({ value: { ok: false } });
+    }
+  });
+
   it("leaves a reading out and asks it again on undo; and answers a change asked for in the author's own words", async () => {
     const { id } = await flag([{ axis: "respect", word: "respects" }], partly);
     const left = await answerQuestion(db, worldId, id, { kind: "leave" });

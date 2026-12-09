@@ -23,7 +23,7 @@ What a reader chooses before a story starts. A quick start asks three or four of
 | Setting | Options |
 |---|---|
 | World | A published world and its version |
-| Plot genre | One main genre, and optionally a second as a thread |
+| Plot genre | Mystery until S7. From S7, one main genre, and optionally a second as a thread |
 | Tone | For example light, wry, tense or dark, inside the world's content rating |
 | Length | Short story (about 3 chapters), medium (about 10), novel (about 20) |
 | Protagonist | Name, background, a want and a flaw, and an entry seat from the world |
@@ -196,7 +196,7 @@ The writer gets three tiers:
 | Step | Layer | What happens |
 |---|---|---|
 | 1. Resolve the choice | Plot | The reader's choice is already a typed action with known effects |
-| 2. Advance the world | Plot | Code applies effects, moves clocks, runs cascade rules |
+| 2. Advance the world | Plot | Code applies effects and moves clocks |
 | 3. Direct | Plot | The director picks the beats and writes the brief |
 | 4. Gather context | Telling | State, recent chapters and filtered memories for this scene |
 | 5. Write | Telling | The strong model streams prose from the brief |

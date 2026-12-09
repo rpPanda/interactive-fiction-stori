@@ -28,7 +28,7 @@ Worlds come from three places, all built into the same format:
 | World creation | Books are fed to a general builder. No step knows which book it is reading |
 | First input | The Sherlock Holmes books (public domain), as a test of the builder, not a special case |
 | Changing a world | Only through typed, logged operations, and every world can be viewed |
-| Genre | The world supplies the setting. The reader chooses the plot genre separately, and can blend two |
+| Genre | The world supplies the setting. The reader chooses the plot genre separately, and from S7 can blend two |
 | Plot and telling | Separate layers. Plot produces data, telling produces prose |
 | Reader freedom at first | Choices only. Typed actions come last |
 | Story length | Short story (about 3 chapters), medium (about 10) or novel (about 20). Targets; the director decides the exact end |
@@ -124,9 +124,10 @@ S7 was split out of S3 on 9 December, when the owner chose to make mystery read 
 - **A tuned voice.** Fine-tune a small model on a book's prose, or on collected stories for the recording step. Needs a provider that allows fine-tuning.
 - **Reader profile.** Track how a reader tends to choose, so the director and the antagonists can adapt.
 
+**Removed on 9 December, not deferred:** danger that ends a story, early failure and game-over endings. Every ending is a real ending, by the owner's decision; a story never stops early or is lost.
+
 Moved here on 9 December because they make a story behave like a game, and the owner wants it to read like a novel. Each could come back only if a novel needs it:
 
-- **Danger that ends the story, and early failure.** Every ending is now a real ending; a story never stops early or is lost.
 - **Timers that force progress** (Drama Llama). A clock that makes things happen if the reader dawdles is a game's pressure; a novel's acts turn when the plan says.
 - **Pacing by frequency with relax periods** (Left 4 Dead's AI Director). Waves of trouble are an action game's rhythm; the playbook's pacing profile sets where a chapter tightens or rests.
 - **Cascade rules and damping** (Dwarf Fortress). A simulated chain of world events, and a brake on it; a novel needs the plot's events, not a simulation.

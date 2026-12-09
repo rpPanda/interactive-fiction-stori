@@ -29,11 +29,13 @@ import { writeTemplate } from "./shelf-fixture";
 import { createDb } from "@/src/db";
 import { createTestDb } from "./test-db";
 
-// A test can ask for a different style than the world's kit names, without a second pack being built.
-const asked = vi.hoisted(() => ({ style: null as null | Partial<ImagePack> }));
+// A test can ask for a different style than the one a look's kit names, without a second pack being built: by the name of
+// the look it is asked of, so a world gets it only in the version of the world that has that look.
+const asked = vi.hoisted(() => ({ styles: {} as Record<string, Partial<ImagePack>> }));
 vi.mock("@/src/plates/style", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/src/plates/style")>();
-  return { ...real, imageStyleOf: (stored: unknown) => (asked.style ? { ...real.imageStyleOf(stored), ...asked.style } : real.imageStyleOf(stored)) };
+  const over = (stored: unknown) => asked.styles[(stored as { name?: string } | null)?.name ?? ""];
+  return { ...real, imageStyleOf: (stored: unknown) => (over(stored) ? { ...real.imageStyleOf(stored), ...over(stored) } : real.imageStyleOf(stored)) };
 });
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
@@ -151,7 +153,7 @@ describe("drawing place pictures", () => {
     const [call] = await db.selectFrom("model_call").selectAll().where("stage", "=", "plate").execute();
     expect(call).toMatchObject({ unit: `plate/${worldId}/${ids.baker}`, provider: "openai", model: "gpt-image-2.5-flare", output_tokens: 439, error: null });
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
-    expect(call.settings).toEqual({ size: "1536x1024", quality: "medium" });
+    expect(call.settings).toEqual({ size: "1536x1024", quality: "medium", style: "plate-landscape@1" });
     expect(JSON.parse(String((fetch.mock.calls as unknown as [unknown, RequestInit][])[0][1].body))).toMatchObject({ model: "gpt-image-2.5-flare", size: "1536x1024", quality: "medium" });
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
@@ -270,12 +272,12 @@ describe("drawing place pictures", () => {
     const lane = async () => (await dry()).find((w) => w.placeName === "Craven Court");
     expect((await lane())?.prompt).not.toContain("Medium:");
     try {
-      asked.style = { medium: "Chalk on slate", avoid: ["gold"] };
+      asked.styles[look.name] = { medium: "Chalk on slate", avoid: ["gold"] };
       expect((await lane())?.prompt).toContain("Medium: Chalk on slate. Avoid: gold.");
-      asked.style = { kinds: ["headpiece"] };
+      asked.styles[look.name] = { kinds: ["headpiece"] };
       expect(await dry()).toEqual([]);
     } finally {
-      asked.style = null;
+      asked.styles = {};
     }
   });
 
@@ -333,7 +335,7 @@ describe("drawing place pictures", () => {
 
   it("records the rating a picture was drawn under and hides it once the world's rating is stricter", async () => {
     const side = JSON.parse(await readFile(path.join(dir, worldId, `${ids.baker}.json`), "utf8"));
-    expect(side).toEqual({ rating: "teens" });
+    expect(side).toEqual({ rating: "teens", style: "plate-landscape@1" });
     expect(await plateFitsRating(worldId, ids.baker, "teens", dir)).toBe(true);
     expect(await plateFitsRating(worldId, ids.baker, "adults", dir)).toBe(true);
     expect(await plateFitsRating(worldId, ids.baker, "everyone", dir)).toBe(false);
@@ -507,7 +509,7 @@ describe("drawing place pictures", () => {
     expect(again).toHaveBeenCalledTimes(1);
     expect(done.drawn).toHaveLength(1);
     expect(await readFile(file)).toEqual(NEW);
-    expect(await side()).toEqual({ rating: "teens" });
+    expect(await side()).toEqual({ rating: "teens", style: "plate-landscape@1" });
     const srcAfter = (await plateFor(db, redoTitle, dir))?.src;
     expect(srcAfter).toMatch(/\?v=[0-9a-f]{8}-teens$/);
     expect(srcAfter).not.toBe(srcBefore);

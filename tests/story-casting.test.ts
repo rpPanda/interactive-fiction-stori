@@ -99,7 +99,7 @@ describe("shortlist", () => {
   });
 
   it("spares the world's leads from the culprit, false-suspect and pressure roles", () => {
-    const leads: CastingMaterial = { candidates: [person("Lead", { mentions: 500, hasSecret: true, wants: "x" }), person("Second", { mentions: 400 }), person("Third", { mentions: 300 }), person("Minor", { mentions: 5, hasSecret: true, wants: "y" })], bonds: [] };
+    const leads: CastingMaterial = { candidates: [person("Lead", { mentions: 500, hasSecret: true, wants: "x" }), person("Second", { mentions: 400 }), person("Third", { mentions: 300 }), person("Minor", { mentions: 5, hasSecret: true, wants: "y" }), ...Array.from({ length: 6 }, (_, i) => person(`Extra${i}`, { mentions: 3 }))], bonds: [] };
     expect(shortlist(leads, { roles: [role("culprit")] }).roles[0].picks.map((p) => p.candidate.name)).toEqual(["Minor"]);
   });
 

@@ -349,7 +349,7 @@ export function shortlist(material: CastingMaterial, opts: { roles: RoleSpec[]; 
   const size = opts.size ?? 3;
   const mostMentions = Math.max(0, ...material.candidates.map((c) => c.mentions));
   const signals = new Map(material.candidates.map((c) => [c.name, signalsOf(c, material.bonds, mostMentions)]));
-  const leads = new Set([...material.candidates].sort((a, b) => b.mentions - a.mentions).slice(0, LEADS).map((c) => c.name));
+  const leads = new Set((material.candidates.length > LEADS * 3 ? [...material.candidates] : []).sort((a, b) => b.mentions - a.mentions).slice(0, LEADS).map((c) => c.name));
   const roles = opts.roles.map((role) => {
     const picks = material.candidates
       .filter((c) => castable(c, role) && !(role.spareLeads && leads.has(c.name)))

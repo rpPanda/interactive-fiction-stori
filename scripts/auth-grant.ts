@@ -1,5 +1,5 @@
 // Gives an existing account a right. Sign up in the browser first; this finds the account by its address.
-//   npm run auth:grant -- <email> admin              also takes every world and book nobody owns
+//   npm run auth:grant -- <email> admin              also takes every world, book and story nobody owns
 //   npm run auth:grant -- <email> site-keys          may build on the site's own model keys
 //   npm run auth:grant -- <email> revoke-site-keys
 //   npm run auth:grant -- <email> revoke-admin       refused for the last admin

@@ -12,13 +12,13 @@ export interface GrantResult {
   email: string;
   /** What changed, in words; empty when the account already had the right asked for. */
   changes: string[];
-  /** For `admin`: the worlds and books that had no owner and now belong to the new admin. */
-  assigned?: { worlds: number; works: number };
+  /** For `admin`: the worlds, books and stories that had no owner and now belong to the new admin. */
+  assigned?: { worlds: number; works: number; stories: number };
 }
 
 /**
  * Sets a right on an existing account, found by its address (case does not matter). Granting admin also gives the new admin
- * every world and book nobody owns, so the owner's own worlds become theirs; running it again changes nothing. The last
+ * every world, book and story nobody owns (a story with a reader already set is never touched), so the owner's own worlds become theirs; running it again changes nothing. The last
  * admin cannot be demoted. Nothing is read or printed beyond the address.
  */
 export async function grant(db: Db, rawEmail: string, action: GrantAction): Promise<GrantResult> {
@@ -38,8 +38,11 @@ export async function grant(db: Db, rawEmail: string, action: GrantAction): Prom
       }
       const worlds = await trx.updateTable("world").set({ owner_id: user.id }).where("owner_id", "is", null).executeTakeFirst();
       const works = await trx.updateTable("work").set({ owner_id: user.id }).where("owner_id", "is", null).executeTakeFirst();
-      const assigned = { worlds: Number(worlds.numUpdatedRows), works: Number(works.numUpdatedRows) };
-      if (assigned.worlds || assigned.works) changes.push(`took ${assigned.worlds} worlds and ${assigned.works} books that had no owner`);
+      const stories = await trx.updateTable("story").set({ reader_id: user.id }).where("reader_id", "is", null).executeTakeFirst();
+      const assigned = { worlds: Number(worlds.numUpdatedRows), works: Number(works.numUpdatedRows), stories: Number(stories.numUpdatedRows) };
+      if (assigned.worlds || assigned.works || assigned.stories) {
+        changes.push(`took ${assigned.worlds} worlds, ${assigned.works} books and ${assigned.stories} stories that had no owner`);
+      }
       return { email, changes, assigned };
     }
 

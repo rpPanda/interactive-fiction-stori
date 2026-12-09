@@ -28,6 +28,13 @@ const owners = async () => ({
   worlds: await testDb.db.selectFrom("world").select(["id", "owner_id"]).execute(),
   works: await testDb.db.selectFrom("work").select(["id", "owner_id"]).execute(),
 });
+const STORIES = { nobody: randomUUID(), anon: randomUUID(), other: randomUUID() };
+const ANON = "anon_abcdefabcdefabcdefabcd";
+const storyReaders = async () => {
+  const rows = await testDb.db.selectFrom("story").select(["id", "reader_id"]).orderBy("id").execute();
+  return Object.fromEntries(rows.map((r) => [r.id, r.reader_id]));
+};
+const userId = async (email: string) => (await testDb.db.selectFrom("auth_user").select("id").where("email", "=", email).executeTakeFirstOrThrow()).id;
 
 /** What the site would make of this person on their next request. */
 async function readerOf(email: string) {
@@ -52,6 +59,11 @@ beforeAll(async () => {
   const world = randomUUID();
   await testDb.db.insertInto("world").values({ id: world, name: "Mine" }).execute();
   await testDb.db.insertInto("world_source").values({ world_id: world, work_id: mine.workId, publication_order: 1, in_world_order: 1 }).execute();
+  await testDb.db.insertInto("story").values([
+    { id: STORIES.nobody, world_id: world, reader_id: null },
+    { id: STORIES.anon, world_id: world, reader_id: ANON },
+    { id: STORIES.other, world_id: world, reader_id: await userId("other@example.com") },
+  ]).execute();
 });
 
 afterAll(async () => {
@@ -71,26 +83,32 @@ describe("granting rights to an existing account", () => {
     await grant(testDb.db, "other@example.com", "revoke-site-keys");
   });
 
-  it("makes someone an admin and hands them the worlds and books nobody owns, once", async () => {
+  it("makes someone an admin and hands them the worlds, books and stories nobody owns, once", async () => {
     expect(await readerOf("owner@example.com")).toMatchObject({ isOwner: false, canBuildOnSiteKeys: false });
 
     const first = await grant(testDb.db, "owner@example.com", "admin");
-    expect(first.changes).toEqual(["made admin", "took 1 worlds and 1 books that had no owner"]);
-    expect(first.assigned).toEqual({ worlds: 1, works: 1 });
+    expect(first.changes).toEqual(["made admin", "took 1 worlds, 1 books and 1 stories that had no owner"]);
+    expect(first.assigned).toEqual({ worlds: 1, works: 1, stories: 1 });
     expect(await rights("owner@example.com")).toEqual({ role: "admin", site_keys: false });
     const { worlds, works } = await owners();
-    const ownerId = (await testDb.db.selectFrom("auth_user").select("id").where("email", "=", "owner@example.com").executeTakeFirstOrThrow()).id;
+    const ownerId = await userId("owner@example.com");
+    const otherId = await userId("other@example.com");
+    expect(await storyReaders()).toEqual({ [STORIES.nobody]: ownerId, [STORIES.anon]: ANON, [STORIES.other]: otherId });
     expect([...worlds, ...works].map((r) => r.owner_id)).toEqual([ownerId, ownerId]);
     expect(await readerOf("owner@example.com")).toMatchObject({ isOwner: true, canBuildOnSiteKeys: true });
 
     expect((await grant(testDb.db, "owner@example.com", "admin")).changes).toEqual([]);
     expect(await owners()).toEqual({ worlds, works });
+    expect(await storyReaders()).toEqual({ [STORIES.nobody]: ownerId, [STORIES.anon]: ANON, [STORIES.other]: otherId });
   });
 
-  it("never takes a world someone else owns", async () => {
+  it("never takes a world or story someone else owns", async () => {
     const { worlds } = await owners();
-    await grant(testDb.db, "other@example.com", "admin");
+    const stories = await storyReaders();
+    const second = await grant(testDb.db, "other@example.com", "admin");
+    expect(second.assigned).toEqual({ worlds: 0, works: 0, stories: 0 });
     expect((await owners()).worlds).toEqual(worlds);
+    expect(await storyReaders()).toEqual(stories);
     await grant(testDb.db, "other@example.com", "revoke-admin");
   });
 

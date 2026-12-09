@@ -149,8 +149,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     .where("branch", "=", k.branch)
     .executeTakeFirstOrThrow();
   const brief = Brief.parse(current.brief);
-  const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
-  const world = await loadWorldMaterial(db, story.world_id);
+  const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", k.storyId).executeTakeFirstOrThrow();
+  const world = await loadWorldMaterial(db, story.world_id, story.world_seq);
   const passages = await passageTexts(db, voicePassageAddresses(world));
   const anchor = await passageTexts(db, world.anchor?.passages ?? []);
   let written = current.paragraphs as string[];

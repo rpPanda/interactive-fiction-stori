@@ -41,7 +41,7 @@ export async function mentionsFor(db: Db, worldId: string, state: WorldState): P
 }
 
 /** Finds division and paragraph IDs by address, for placing records in the book. */
-async function locator(trx: Db, worldId: string, firstPassages: string[], firstSeq: Map<string, number>) {
+export async function locator(trx: Db, worldId: string, firstPassages: string[], firstSeq: Map<string, number>) {
   const divisions = await trx
     .selectFrom("division")
     .innerJoin("world_source", "world_source.work_id", "division.work_id")

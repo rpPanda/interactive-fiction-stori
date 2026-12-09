@@ -317,6 +317,7 @@ export interface Story {
   removed_by: string | null;
   visibility: Generated<string>;
   world_id: string;
+  world_seq: Int8 | null;
 }
 
 export interface StoryChapter {
@@ -483,6 +484,13 @@ export interface WorldRule {
   world_id: string;
 }
 
+export interface WorldSnapshot {
+  created_at: Generated<Timestamp>;
+  seq: Int8;
+  state: Json;
+  world_id: string;
+}
+
 export interface WorldSource {
   in_world_order: number;
   publication_order: number;
@@ -529,5 +537,6 @@ export interface DB {
   world_link: WorldLink;
   world_profile: WorldProfile;
   world_rule: WorldRule;
+  world_snapshot: WorldSnapshot;
   world_source: WorldSource;
 }

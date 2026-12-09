@@ -3,6 +3,7 @@ import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
 import { parseCadence, type Cadence } from "./telling/cadence";
 import { readiness } from "@/src/world/ready";
+import { snapshotAt } from "@/src/world/snapshot";
 
 /** Who a rated world's stories are for: the reader's "For" line, and the one line each model is told. */
 export const AUDIENCE: Record<Rating, { reader: string; models: string }> = {
@@ -30,14 +31,18 @@ export interface WorldMaterial {
 export const CHARACTERS = 40;
 const PLACES = 25;
 
-export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldMaterial> {
-  const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
+/** The profile, voice and cast a world's material is made from, as the live projection or a snapshot gives them. */
+interface Source {
+  rating: Rating | null;
+  profile: unknown;
+  voice: unknown;
+  devices: unknown;
+  top: (kind: string, limit: number) => Promise<{ name: string; description: string }[]>;
+}
+
+async function liveSource(db: Db, worldId: string): Promise<Source> {
   const { rating } = await readiness(db, worldId);
-  const profileRow = await db.selectFrom("world_profile").select(["profile", "voice", "devices"]).where("world_id", "=", worldId).executeTakeFirst();
-  const voiceRecord = (profileRow?.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
-  const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
-  const lines = (record: unknown) =>
-    Object.entries((record ?? {}) as Record<string, { text?: string }>).flatMap(([field, v]) => (v?.text ? [{ field, text: v.text }] : []));
+  const row = await db.selectFrom("world_profile").select(["profile", "voice", "devices"]).where("world_id", "=", worldId).executeTakeFirst();
   const top = (kind: string, limit: number) =>
     db
       .selectFrom("entity")
@@ -49,20 +54,42 @@ export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldM
       .orderBy("name")
       .limit(limit)
       .execute();
+  return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, top };
+}
+
+async function snapshotSource(db: Db, worldId: string, seq: number): Promise<Source> {
+  const { state, mentions } = await snapshotAt(db, worldId, seq);
+  const top = async (kind: string, limit: number) =>
+    Object.values(state.entities)
+      .filter((e) => e.status === "active" && e.kind === kind)
+      .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name))
+      .slice(0, limit)
+      .map(({ name, description }) => ({ name, description }));
+  return { rating: state.rating ?? null, profile: state.profile, voice: state.voice, devices: state.devices, top };
+}
+
+/** A world's material at the seq a story pinned, or from the live projection for a story that pinned none. */
+export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | string | null): Promise<WorldMaterial> {
+  const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
+  const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq));
+  const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
+  const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
+  const lines = (record: unknown) =>
+    Object.entries((record ?? {}) as Record<string, { text?: string }>).flatMap(([field, v]) => (v?.text ? [{ field, text: v.text }] : []));
   return {
     id: world.id,
     name: world.name,
-    rating,
-    profile: [...lines(profileRow?.profile), ...lines(voiceLines)],
+    rating: source.rating,
+    profile: [...lines(source.profile), ...lines(voiceLines)],
     voice: [
       ...Object.entries(voiceLines),
-      ...Object.values((profileRow?.devices ?? {}) as Record<string, { name?: string; text?: string; passages?: string[] }>).map(
+      ...Object.values((source.devices ?? {}) as Record<string, { name?: string; text?: string; passages?: string[] }>).map(
         (d) => [d.name ?? "device", d] as const,
       ),
     ].flatMap(([field, v]) => (v?.text ? [{ field, text: v.text, passages: v.passages ?? [] }] : [])),
     anchor: anchor?.text && anchor.passages?.length ? { text: anchor.text, passages: anchor.passages } : null,
-    characters: await top("character", CHARACTERS),
-    places: await top("place", PLACES),
+    characters: await source.top("character", CHARACTERS),
+    places: await source.top("place", PLACES),
   };
 }
 

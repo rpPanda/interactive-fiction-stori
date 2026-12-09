@@ -1,0 +1,178 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { briefFor } from "@/src/story/director";
+import { codeGrade, gradePrompt } from "@/src/story/grade";
+import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { replayStory, type Fact, type StoryOperationBody } from "@/src/story/state";
+import { cadenceOf, cadenceText, parseCadence, pickAnchor, targetsFor, type BookParagraph } from "@/src/story/telling/cadence";
+import { chapterContext, whoKnowsWhat } from "@/src/story/telling/context";
+import { acceptRewrite } from "@/src/story/telling/polish";
+import { openingType, proseStats, proseWarnings, type ProseTargets } from "@/src/story/telling/prose-stats";
+import { writerPrompt } from "@/src/story/telling/prompt";
+import { findClosingSummary } from "@/src/story/telling/stock-phrases";
+import { ANCHOR_PASSAGES_MAX, PASSAGES_MAX } from "@/src/world/operations";
+import { apply, emptyWorld, OperationRejected } from "@/src/world/reducer";
+
+const targets: ProseTargets = { dialogue: MYSTERY.prose.dialogue, sentenceMean: MYSTERY.prose.sentenceMean, noDialogueCap: MYSTERY.prose.noDialogueCap };
+const run = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+
+describe("prose numbers in code", () => {
+  it("measures the share of speech, sentence length, the longest stretch without speech and the opening", () => {
+    const chapter = [
+      `At nine o’clock on Monday morning the shop was shut. ${run(38)}.`,
+      "“Come in,” she said. “It is not locked.”",
+      `${run(100)}.`,
+      "“Why?”",
+    ];
+    const s = proseStats(chapter);
+    expect(s.opening).toBe("stamp");
+    expect(s.longestNoDialogue).toBe(100);
+    expect(s.dialoguePct).toBeCloseTo((100 * 7) / 157, 1);
+    expect(s.sentenceMean).toBeGreaterThan(20);
+    expect(s.timeSkips).toBe(0);
+  });
+
+  it("calls an opening a stamp when its first sentence names the hour or the day, and a scene when someone acts", () => {
+    for (const stamp of ["At nine o’clock Agnes sat down.", "It was a wet evening in March.", "The clock struck four while she waited.", "The next morning she woke early."]) {
+      expect(openingType([stamp])).toBe("stamp");
+    }
+    for (const scene of ["“I should like to see the records,” said Agnes.", "Agnes put the letter in the drawer and turned the key.", "Mrs. Hill was at the door before the bell rang."]) {
+      expect(openingType([scene])).toBe("scene");
+    }
+  });
+
+  it("warns, and never fails: a stamp opening after chapter 1, a long stretch without speech, time-skip phrases", () => {
+    const chapter = ["At ten o’clock the bell rang.", run(450) + ".", "“Yes,” he said.", "Three days later she wrote."];
+    const stats = proseStats(chapter);
+    const warnings = proseWarnings(stats, targets, { chapter: 2, allowTimeSkips: false });
+    expect(warnings.some((w) => w.includes("time stamp"))).toBe(true);
+    expect(warnings.some((w) => w.includes("without a line of speech"))).toBe(true);
+    expect(warnings.some((w) => w.includes("time-skip"))).toBe(true);
+    const first = proseWarnings(stats, targets, { chapter: 1, allowTimeSkips: true });
+    expect(first.some((w) => w.includes("time stamp") || w.includes("time-skip"))).toBe(false);
+  });
+});
+
+describe("a world's cadence", () => {
+  const talk = "“Is it so very far to the village?” she asked. “Not in fine weather,” he said, “but it is no road for a lady in this.”";
+  const book = (divisions: number): BookParagraph[] =>
+    Array.from({ length: divisions }, (_, d) =>
+      Array.from({ length: 40 }, (_, i) => ({ address: `b/${d + 1}/p${i + 1}`, text: i % 2 ? talk : `${run(45)}.`, division: `d${d}` })),
+    ).flat();
+
+  it("reads the share of speech, the sentence length and a cap from the book, and reads its own line back", () => {
+    const cadence = cadenceOf(book(6))!;
+    expect(cadence.dialogue).toBeGreaterThan(25);
+    expect(cadence.noDialogueCap).toBeGreaterThanOrEqual(300);
+    expect(parseCadence(cadenceText(cadence))).toEqual(cadence);
+    expect(cadenceOf(book(1))).toBeNull();
+  });
+
+  it("holds a chapter to the book's own bands, and lets a longer-winded book run longer than the playbook's cap", () => {
+    const wordy = { dialogue: 47, sentenceMean: 20.7, noDialogueCap: 600 };
+    const t = targetsFor(targets, wordy);
+    expect(t.noDialogueCap).toBe(600);
+    expect(t.sentenceMean[1]).toBeGreaterThan(MYSTERY.prose.sentenceMean[1]);
+    expect(targetsFor(targets, { ...wordy, noDialogueCap: 300 }).noDialogueCap).toBe(MYSTERY.prose.noDialogueCap);
+    expect(targetsFor(targets, null)).toBe(targets);
+  });
+
+  it("picks an anchor of 500 to 1,000 words, inside one division, with speech in it", () => {
+    const pool = book(6);
+    const anchor = pickAnchor(pool, cadenceOf(pool)!)!;
+    expect(anchor.words).toBeGreaterThanOrEqual(500);
+    expect(anchor.words).toBeLessThanOrEqual(1000);
+    expect(new Set(anchor.addresses.map((a) => a.split("/")[1])).size).toBe(1);
+    expect(anchor.addresses.length).toBeLessThanOrEqual(ANCHOR_PASSAGES_MAX);
+  });
+
+  it("is stored as a voice line that alone may cite many paragraphs", () => {
+    const op = { id: randomUUID(), seq: 1, layer: "extracted" as const, actor: "t", proposalId: null };
+    const passages = Array.from({ length: 12 }, (_, i) => `b/1/p${i + 1}`);
+    expect(apply(emptyWorld(), { ...op, body: { kind: "world.voice.set", aspect: "anchor", text: "Cadence.", passages } }).voice.anchor.passages).toHaveLength(12);
+    expect(() => apply(emptyWorld(), { ...op, body: { kind: "world.voice.set", aspect: "rhythm", text: "Quick.", passages } })).toThrow(OperationRejected);
+    expect(passages.length).toBeGreaterThan(PASSAGES_MAX);
+  });
+});
+
+describe("length and the prompt agree", () => {
+  const state = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]);
+  const [min, max] = MYSTERY.prose.words.chapter;
+
+  it("gives the brief the playbook's range, tells the writer the range, and grades against the same range", () => {
+    const brief = briefFor(state);
+    expect(brief.wordRange).toEqual({ min, max });
+    expect(writerPrompt(chapterContext(state, brief, { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [] }, [], "", false)).prompt).toContain(
+      `Target length: ${min} to ${max} words.`,
+    );
+    const text = (n: number) => [run(n)];
+    expect(codeGrade(brief, text(Math.round((min + max) / 2)), PLAN, false).problems).toEqual([]);
+    const over = codeGrade(brief, text(max + 100), PLAN, false);
+    expect(over.problems).toEqual([]);
+    expect(over.warnings.some((w) => w.includes("outside the range"))).toBe(true);
+    expect(codeGrade(brief, text(Math.round(max * 1.6)), PLAN, false).problems[0]).toMatch(new RegExp(`range of ${min} to ${max}`));
+  });
+});
+
+describe("the last paragraph lands and stops", () => {
+  it("finds a summing-up or a moral, and not a hook", () => {
+    expect(findClosingSummary("She locked the drawer. Nothing would ever be the same.").map((h) => h.label)).toEqual(["nothing would be the same"]);
+    expect(findClosingSummary("Whatever came next, she understood now that some things cannot be undone.").length).toBeGreaterThanOrEqual(2);
+    expect(findClosingSummary("The key turned in the lock from the other side.")).toEqual([]);
+  });
+
+  it("lets a rewrite drop the summing-up sentence outright, and refuses one that keeps it or touches the rest", () => {
+    const original = "She locked the drawer and put the key in her glove. Whatever came next, she would be ready for it.";
+    expect(acceptRewrite(original, "She locked the drawer and put the key in her glove.", true)).toBe(true);
+    expect(acceptRewrite(original, "She locked the drawer and put the key in her glove. Time would tell.", true)).toBe(false);
+    expect(acceptRewrite(original, "She shut the drawer and put the key in her glove.", true)).toBe(false);
+    // Elsewhere in the chapter the same paragraph is not flagged, and a shrinking rewrite is not allowed.
+    expect(acceptRewrite(original, "She locked the drawer and put the key in her glove.", false)).toBe(false);
+  });
+
+  it("warns on the grader's soft layer, except for the closing passage of the ending", () => {
+    const brief = briefFor(replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]));
+    const text = [run(1500), "She locked the drawer. Nothing would ever be the same."];
+    expect(codeGrade(brief, text, PLAN, false).warnings.some((w) => w.includes("sums up"))).toBe(true);
+    const ending = { ...brief, chapter: { number: 3, of: 3 } };
+    expect(codeGrade(ending, [run(1500), "* * *", "Nothing would ever be the same."], PLAN, true).warnings.some((w) => w.includes("sums up"))).toBe(false);
+  });
+});
+
+describe("who knows what", () => {
+  const belief = (id: string, holder: string, text: string): Fact => ({ id, subject: "Ned Kettle", text, kind: "belief", holder, cites: ["f1"], knownToProtagonist: true, importance: 2, quote: "q" });
+  const detail: Fact = { id: "f1", subject: "Ned Kettle", text: "Works at Hurd's.", kind: "detail", holder: null, cites: [], knownToProtagonist: true, importance: 1, quote: "q" };
+
+  it("lists, for each character on stage but the focal one, what the record shows them concluding", () => {
+    const state = replayStory([
+      { id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody },
+      { id: randomUUID(), seq: 2, actor: "t", body: { kind: "fact.record", chapter: 1, facts: [detail, belief("f2", "Mr. Josiah Hurd", "Ned let the thief in."), belief("f3", "Hester Dunn", "Hurd is lying.")] } as StoryOperationBody },
+    ]);
+    expect(whoKnowsWhat(state, ["Hester Dunn", "Mr. Josiah Hurd", "Ned Kettle"], "Hester Dunn")).toEqual(["Mr. Josiah Hurd believes: Ned let the thief in."]);
+    expect(whoKnowsWhat(state, ["Hester Dunn"], "Hester Dunn")).toEqual([]);
+  });
+});
+
+describe("what the writer and the strict grader are told", () => {
+  const state = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]);
+  const world = { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [], anchor: { text: cadenceText({ dialogue: 47, sentenceMean: 20.7, noDialogueCap: 600 }), passages: ["b/1/p1"] } };
+
+  it("sends the anchor passage, the cap on narration and who knows what, and says to open inside the scene", () => {
+    const ctx = { ...chapterContext(state, briefFor(state), world, [], "", false, ["The anchor passage."]), knowledge: ["Mr. Hurd believes: Ned let the thief in."] };
+    const { prompt, system, version } = writerPrompt(ctx);
+    expect(prompt).not.toContain("of its words are speech");
+    expect(prompt).toContain("break it with a line of speech");
+    expect(prompt).toMatch(/<prose_anchor>\nThe anchor passage\.\n<\/prose_anchor>/);
+    expect(prompt).toContain("<who_knows_what>");
+    expect(system).toContain("Open inside the scene");
+    expect(version).toBeGreaterThanOrEqual(10);
+  });
+
+  it("makes head-hopping a strict failure, named for the focal character", () => {
+    const strict = gradePrompt("strict");
+    expect(strict.system).toContain("Head-hopping fails the chapter");
+    expect(strict.render({ brief: briefFor(state), text: "Text.", focus: "Hester Dunn" })).toContain("Focal character: ");
+    expect(strict.version).toBeGreaterThanOrEqual(2);
+  });
+});

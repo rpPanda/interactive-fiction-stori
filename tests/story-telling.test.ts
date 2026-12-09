@@ -56,7 +56,7 @@ describe("who stories are for", () => {
 
 describe("stock phrases", () => {
   it("finds none in the vetted stories, which the live writer wrote", () => {
-    const dirs = ["docs/stories-to-vet", "docs/stories-to-vet/novel-first", "docs/stories-to-vet/s3"];
+    const dirs = ["docs/stories-to-vet", "docs/stories-to-vet/novel-first", "docs/stories-to-vet/s3", "docs/stories-to-vet/quality"];
     const files = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`));
     expect(files.length).toBeGreaterThanOrEqual(8);
     for (const f of files) expect(findStockPhrases(readFileSync(f, "utf8")), f).toEqual([]);

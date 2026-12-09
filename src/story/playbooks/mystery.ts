@@ -4,6 +4,17 @@
 
 export const MYSTERY = {
   id: "mystery",
+  /**
+   * What a chapter of this kind is held to. A world's own voice may widen or narrow the dialogue share, the sentence
+   * length and the longest stretch without speech (telling/cadence.ts); the lengths are the playbook's. The writer runs over what it is
+   * told (ordinary chapters by about a tenth, the one that ends the story by about half), so these ranges land them near 1,350 and 2,300 words.
+   */
+  prose: {
+    words: { chapter: [1200, 1600], final: [1400, 1800] },
+    dialogue: [30, 60],
+    sentenceMean: [9, 22],
+    noDialogueCap: 400,
+  },
   question: 'A "who did it, and why?" question about one wrong done in this world: a theft, a disappearance, a forgery, a death.',
   roles: `- culprit: did it, for a motive the world makes plausible, by a means the world allows.
 - false suspect: someone the reader will reasonably suspect, with a real reason to look guilty and an innocent explanation kept for the end.

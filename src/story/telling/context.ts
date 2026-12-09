@@ -4,9 +4,10 @@ import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
 import { MYSTERY } from "@/src/story/playbooks/mystery";
 import { actorOf, tellerOf } from "@/src/story/plan";
-import type { StoryState } from "@/src/story/state";
+import { currentFacts, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
-import { AUDIENCE, type WorldMaterial } from "@/src/story/world";
+import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
+import { targetsFor } from "./cadence";
 import type { ChapterContext } from "./prompt";
 
 /** The narration comes from the reader's settings, so the world's own point of view and tense are left out. */
@@ -30,6 +31,28 @@ export function voicePassageAddresses(world: WorldMaterial): string[] {
   return picked;
 }
 
+const BELIEFS_PER_CHARACTER = 3;
+
+const sameName = (a: string, b: string) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x === y || x.includes(y) || y.includes(x);
+};
+
+/**
+ * Who knows what, for the characters on stage other than the one whose eyes the chapter is seen through: what the story's
+ * record shows each of them concluding. The focal character's own knowledge is the established facts. Without a line
+ * here, the record shows nothing of what that person holds, and the writer is told to keep to what the page has shown them.
+ */
+export function whoKnowsWhat(state: StoryState, onStage: string[], hero: string): string[] {
+  const beliefs = currentFacts(state).filter((f) => f.kind === "belief" && f.holder);
+  return onStage
+    .filter((name) => !sameName(name, hero))
+    .flatMap((name) => {
+      const held = beliefs.filter((f) => sameName(f.holder!, name)).slice(-BELIEFS_PER_CHARACTER);
+      return held.length ? [`${name} believes: ${held.map((f) => f.text).join("; ")}`] : [];
+    });
+}
+
 export function chapterContext(
   state: StoryState,
   brief: Brief,
@@ -38,6 +61,8 @@ export function chapterContext(
   storySoFar: string,
   /** The chapter ends the story, which tells the truth: only then may the writer see a sheet that holds the answer. */
   last: boolean,
+  /** The paragraphs of the world's prose anchor, in order; empty before the world has one. */
+  anchor: string[] = [],
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
@@ -61,9 +86,14 @@ export function chapterContext(
   const places = world.places
     .filter((p) => where.includes(p.name.toLowerCase().replace(/^the /, "")))
     .map((p) => ({ name: p.name, description: p.description, passages: [] }));
+  const cadence = cadenceOfWorld(world);
+  const cap = targetsFor(MYSTERY.prose, cadence).noDialogueCap;
   return {
     voice: {
       profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
+      cadence: [
+        `Where narration runs past about ${cap} words, break it with a line of speech or a short exchange.`,
+      ],
       genreNotes: [MYSTERY.telling],
       tone: settings.tone,
       narration: { person: teller ? "third" : settings.person, tense: "past", focus: hero, teller },
@@ -71,6 +101,8 @@ export function chapterContext(
     characters,
     places,
     voicePassages,
+    anchor,
+    knowledge: whoKnowsWhat(state, brief.present, hero),
     storySoFar,
     brief,
   };

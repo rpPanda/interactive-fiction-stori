@@ -29,8 +29,12 @@ Per world: allowed genre packs, default tone and canon (the Terms plumbing in sr
 ## H5 Title desk
 Every title on the shelf as a reader sees it: approve, unlist, edit back-cover copy (re-run through the spoiler check), and see titles that failed and why (today they drop silently, src/story/titles.ts:182). Shelving from the UI, not only scripts/shelf.
 
-## H6 Art direction
-Edit look tokens within the readability floor; write the house art brief that every picture prompt starts with; choose which picture kinds to draw; redraw a picture (Engine G).
+## H6 Art direction and the feel of the book
+Built in Engine G, G9 to G12; this is the author's side of it:
+- **Vibe brief:** text, dials and reference images, from which three whole kits are drafted.
+- **Kit editor:** every design variable (paper, type, chapter openings, breaks, choices, documents, motion, pictures, the page's own words, marginalia), each with a lock: fixed, or open to the director within a range. Live preview of a sample chapter in day and night, desktop and phone.
+- **Pictures:** the house art brief, which picture kinds to draw and how often, redraw a picture.
+- **Per title:** optional variants of unlocked variables, from the title desk (H5).
 
 ## H7 Story publishing
 Story visibility, /e/ editions, reports and takedown per docs/journeys/publishing.md, on the existing columns.

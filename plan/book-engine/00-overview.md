@@ -9,7 +9,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 - canon characters on the reader's terms, and the protagonist entering through the world's entry points;
 - 10- and 20-chapter books, re-planned at each act break by a director agent that researches the world;
 - a world that remembers each reader's stories and carries them into the next;
-- art and mood directed per story inside the author's house style;
+- art and mood directed per story inside the author's house style, where the house style is a whole kit of design variables (paper, type, chapter openings, ornaments, choice marks, document forms, motion, pictures, the page's own words) that the author sets or has drafted from a vibe brief, and locks or leaves open to the director;
 - an author who can shape and guarantee all of it.
 
 ## Principles
@@ -50,7 +50,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 | D | [Cast, canon and entry points](d-cast-and-canon.md) | B | M |
 | E | [The director and longer books](e-director-and-longer-books.md) | B, D | L |
 | F | [Per-reader world](f-per-reader-world.md) | E (act breaks) | L |
-| G | [Art and vibe](g-art-and-vibe.md) | B (pack loader) | M |
+| G | [Art and vibe](g-art-and-vibe.md) | B (pack loader) | L |
 | H | [Author controls](h-author-controls.md) | A, B; parts of D and G | M |
 | I | [World builder additions](i-world-builder-additions.md) | A | M |
 | J | [Safety, quality and evaluation](j-safety-quality-evaluation.md) | — | runs alongside |

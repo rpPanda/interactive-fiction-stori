@@ -74,5 +74,8 @@ DESIGN.md's reading-page rules hold throughout: the skeleton holds (a look chang
 - Screen readers: each section mark is a heading at the level below the chapter heading, so a reader can move teller to teller.
 - Done when: a sample chapter with three sections (a diary, a witness, the frame) reads clearly on phone and desktop; a VoiceOver pass announces each teller; DESIGN.md's reading-page section describes the marks and forms first.
 
+## Kit variables on the page (with Engine G, G9 to G12)
+The reading page renders every design variable an author can set in their world's kit: paper texture, justification and paragraph style, first-line treatment, drop caps and initials, epigraphs, headpieces, scene-break and section ornaments, choice marks, document templates, arrival and reveal motion, the page's own words (the journal's name, the Continue label, the end line), and footnotes. Each value is a fixed component variant driven by CSS variables and data attributes, never markup from a model, and each has a reduced-motion and a night form. UI-4 (night reading), UI-9 (narrator marks and forms) and the kit editor's live preview share these components, so the preview is the page.
+
 ## Order and size
 UI-1, UI-2, UI-3 first (small, independent of the engine, about one landing). UI-4 and UI-5 interim next. UI-6 after Engine E; UI-7 after Engine G; UI-9 with Engine C. UI-8 after each landing.

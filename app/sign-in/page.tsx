@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
 import { getSessionUser } from "@/src/auth/session";
+import { siteSigninRequired } from "@/src/auth/site";
 import styles from "./card.module.css";
 import { AuthForm } from "./form";
 import { Stage } from "./stage";
@@ -32,7 +33,8 @@ async function SignIn({ searchParams }: Props) {
       lede={
         <>
           <p className={styles.lede}>
-            Reading stays open without an account. <strong>An account keeps your books and settings on every browser you use.</strong>
+            {siteSigninRequired() ? "While we're in beta, reading takes an account." : "Reading stays open without an account."}{" "}
+            <strong>An account keeps your books and settings on every browser you use.</strong>
           </p>
           <p className={styles.lede}>Books saved in this browser move to your account when you sign in.</p>
         </>

@@ -97,4 +97,15 @@ describe("accounts", () => {
     expect((await signIn(auth, "boss@example.com", PASSWORD)).status).toBe(401);
     expect((await signIn(auth, "boss@example.com", "a brand new password")).status).toBe(200);
   });
+
+  it("signs every other session out on a password change, even when the caller does not ask", async () => {
+    await signUp(auth, { email: "changer@example.com", password: PASSWORD, name: "Changer" });
+    const here = await signIn(auth, "changer@example.com", PASSWORD);
+    const there = await signIn(auth, "changer@example.com", PASSWORD);
+
+    const changed = await call(auth, "/change-password", { body: { currentPassword: PASSWORD, newPassword: "another long password" }, cookie: here.cookie });
+    expect(changed.status).toBe(200);
+    expect((await call(auth, "/get-session", { cookie: there.cookie })).body).toBeNull();
+    expect((await call(auth, "/get-session", { cookie: changed.cookie || here.cookie })).body?.user.email).toBe("changer@example.com");
+  });
 });

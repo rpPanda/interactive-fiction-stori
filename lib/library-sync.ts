@@ -2,16 +2,29 @@
 // functions; this file reads and writes localStorage and calls the server actions.
 import { pullLibrary, pushLibrary } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { byteLength, isSyncedKey, MAX_ENTRIES_PER_CALL, OWNER_KEY, planSync, shouldTakeServer, syncedEntries } from "@/src/library/keys";
-import { CHANGE_EVENT, readLocal, removeLocal, writeLocal } from "./edition";
+import { byteLength, isSyncedKey, keysToPush, markerCase, MAX_ENTRIES_PER_CALL, OWNER_KEY, shouldTakeServer, syncedEntries } from "@/src/library/keys";
+import { CHANGE_EVENT, dropDirty, readDirty, readLocal, removeLocal, writeLocal } from "./edition";
 
 const DEBOUNCE_MS = 1500;
 // A call's body stays under Next's 1 MB server action limit.
 const MAX_BATCH_BYTES = 700 * 1024;
 
+export const SIGN_OUT_UNSAVED = "We couldn't save your books to your account, so you are still signed in. Try again.";
+
+/** Signing out was stopped because the books here could not be saved to the account first. */
+export class UnsavedBooksError extends Error {
+  constructor() {
+    super(SIGN_OUT_UNSAVED);
+    this.name = "UnsavedBooksError";
+  }
+}
+
 /** What the server is known to hold for each key, as this browser last pushed or pulled it: the push sends only what differs. */
 const known = new Map<string, string>();
-let running: { userId: string; done: Promise<boolean> } | null = null;
+/** Counts the starts and stops of a sync, so work begun for an earlier session user stops at its next step. */
+let generation = 0;
+/** The running sync's way to save everything pending now; null when no one is signed in here. */
+let flushNow: (() => Promise<boolean>) | null = null;
 
 function localKeys(): string[] {
   try {
@@ -21,27 +34,31 @@ function localKeys(): string[] {
   }
 }
 
-function localEntries() {
-  return syncedEntries(localKeys().flatMap((key): [string, string][] => {
+function entriesOf(keys: string[]) {
+  return syncedEntries(keys.flatMap((key): [string, string][] => {
     const value = readLocal(key);
     return value === null ? [] : [[key, value]];
   }));
 }
 
-async function pushEntries(entries: { key: string; value: string }[]): Promise<boolean> {
+/** Pushes the entries in batches, stopping at once when `guard` says this sync no longer owns the browser. */
+async function pushEntries(userId: string, entries: { key: string; value: string }[], guard: () => boolean): Promise<boolean> {
   let batch: typeof entries = [];
   let bytes = 0;
   const send = async () => {
     if (batch.length === 0) return true;
+    if (!guard()) return false;
     const sent = batch;
     batch = [];
     bytes = 0;
     try {
-      if (!(await pushLibrary(sent)).ok) return false;
+      if (!(await pushLibrary(userId, sent)).ok) return false;
     } catch {
       return false;
     }
     for (const entry of sent) known.set(entry.key, entry.value);
+    // A key changed again while it was on its way stays marked, so the next push sends it.
+    dropDirty(sent.filter((entry) => readLocal(entry.key) === entry.value).map((entry) => entry.key));
     return true;
   };
   for (const entry of entries) {
@@ -53,91 +70,136 @@ async function pushEntries(entries: { key: string; value: string }[]): Promise<b
   return send();
 }
 
-async function syncOnce(userId: string): Promise<boolean> {
-  const plan = planSync(readLocal(OWNER_KEY), userId);
-  known.clear();
-  if (plan.deleteLocalFirst) for (const key of localKeys()) removeLocal(key);
-  if (plan.push && !(await pushEntries(localEntries()))) return false;
-
-  let pulled;
+async function pull(userId: string) {
   try {
-    pulled = await pullLibrary();
+    const pulled = await pullLibrary(userId);
+    return pulled.ok ? pulled.entries : null;
   } catch {
-    return false;
+    return null;
   }
-  if (!pulled.ok) return false;
-  for (const { key, value } of pulled.entries) {
+}
+
+type Attempt = "done" | "failed" | "changed";
+
+/**
+ * One pass of the sign-in cases. "changed" means the marker moved under it (another tab signed in or out): the caller
+ * runs the cases again from the marker as it now is. A newer session user ends it as "failed".
+ */
+async function attempt(userId: string, gen: number): Promise<Attempt> {
+  const marker = readLocal(OWNER_KEY);
+  const which = markerCase(marker, userId);
+  const unchanged = () => gen === generation && readLocal(OWNER_KEY) === marker;
+  const stopped = (): Attempt => (gen === generation ? "changed" : "failed");
+  const dirty = new Set(readDirty());
+  known.clear();
+
+  let entries: NonNullable<Awaited<ReturnType<typeof pull>>>;
+  if (which === "other-account") {
+    // Asked of the server first: if the session is not this user's after all, the leftovers are not touched.
+    const pulled = await pull(userId);
+    if (!pulled) return "failed";
+    entries = pulled;
+    if (!unchanged()) return stopped();
+    for (const key of localKeys()) removeLocal(key);
+    dropDirty(dirty);
+    dirty.clear();
+  } else {
+    if (!(await pushEntries(userId, entriesOf(keysToPush(which, [...dirty], localKeys())), unchanged))) return unchanged() ? "failed" : stopped();
+    const pulled = await pull(userId);
+    if (!pulled) return "failed";
+    entries = pulled;
+    if (!unchanged()) return stopped();
+  }
+
+  for (const { key, value } of entries) {
     if (!isSyncedKey(key)) continue;
     const local = readLocal(key);
-    if (shouldTakeServer(key, local, value, known.get(key) ?? null)) writeLocal(key, value);
-    // A copy kept because this browser changed it since the push stays unknown, so the next push sends it.
+    // On a reload the server's copy stands for a key not changed here since the last push; a changed one is pushed, and
+    // a copy kept because this browser changed it since that push stays unknown, so the next push sends it.
+    const pushed = which === "same-account" && !dirty.has(key) ? local : (known.get(key) ?? null);
+    if (shouldTakeServer(key, local, value, pushed)) writeLocal(key, value);
     if (readLocal(key) === value) known.set(key, value);
   }
   writeLocal(OWNER_KEY, userId);
-  return true;
+  return "done";
 }
 
-/** The sign-in cases, once at a time per user; true when the push and the pull both worked and the marker is set. */
-function syncOnSignIn(userId: string): Promise<boolean> {
-  if (running?.userId !== userId) {
-    const done = syncOnce(userId).finally(() => {
-      if (running?.done === done) running = null;
-    });
-    running = { userId, done };
+/** The sign-in cases for this user; true when the push and the pull both worked and the marker is set. */
+async function syncOnce(userId: string, gen: number): Promise<boolean> {
+  for (let pass = 0; pass < 3; pass++) {
+    const result = await attempt(userId, gen);
+    if (result !== "changed") return result === "done";
   }
-  return running.done;
+  return false;
 }
 
 /** For a signed-in browser: syncs now, then pushes what changes after, a moment after it stops changing. Returns the stop. */
 export function startLibrarySync(userId: string): () => void {
+  const gen = ++generation;
   let stopped = false;
   let ready = false;
-  let busy = false;
-  let again = false;
+  let flushing: Promise<boolean> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const flush = async () => {
-    if (busy) {
-      again = true;
-      return;
-    }
-    busy = true;
-    try {
-      do {
-        again = false;
-        const changed = localEntries().filter((entry) => known.get(entry.key) !== entry.value);
-        if (stopped || changed.length === 0 || !(await pushEntries(changed))) break;
-      } while (again);
-    } finally {
-      busy = false;
-    }
+  // This sync still owns the browser: no newer session user, and the marker still says this user.
+  const owned = () => !stopped && gen === generation && readLocal(OWNER_KEY) === userId;
+
+  const flush = (): Promise<boolean> => {
+    flushing ??= (async () => {
+      try {
+        for (;;) {
+          if (stopped || gen !== generation) return false;
+          // The marker moved (another tab changed account): the cases run again before anything is pushed.
+          if (readLocal(OWNER_KEY) !== userId && !(await syncOnce(userId, gen))) return false;
+          const changed = entriesOf(localKeys()).filter((entry) => known.get(entry.key) !== entry.value);
+          if (changed.length === 0) return true;
+          if (!(await pushEntries(userId, changed, owned))) return false;
+        }
+      } finally {
+        flushing = null;
+      }
+    })();
+    return flushing;
   };
   const onChange = () => {
     if (!ready || stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(flush, DEBOUNCE_MS);
+    timer = setTimeout(() => void flush(), DEBOUNCE_MS);
   };
 
   window.addEventListener(CHANGE_EVENT, onChange);
-  void syncOnSignIn(userId).then((ok) => {
+  const first = syncOnce(userId, gen);
+  void first.then((ok) => {
     if (stopped || !ok) return;
     ready = true;
     void flush();
   });
+  const save = async () => {
+    clearTimeout(timer);
+    if (!(await first)) return false;
+    return flush();
+  };
+  flushNow = save;
   return () => {
     stopped = true;
+    generation++;
     clearTimeout(timer);
     window.removeEventListener(CHANGE_EVENT, onChange);
+    if (flushNow === save) flushNow = null;
   };
 }
 
-/** Signs out, then removes this browser's copy of the synced books and the marker, so the next person starts clean. */
+/**
+ * Saves what is pending, signs out, and only then removes this browser's copy of the synced books and the marker, so
+ * the next person starts clean. If the books cannot be saved, or the sign-out fails, nothing is removed and it throws.
+ */
 export async function signOutClearing() {
-  try {
-    await authClient.signOut();
-  } finally {
-    known.clear();
-    for (const key of localKeys()) removeLocal(key);
-    removeLocal(OWNER_KEY);
-  }
+  if (flushNow && !(await flushNow())) throw new UnsavedBooksError();
+  const { error } = await authClient.signOut();
+  if (error) throw new Error(error.message || "Sign-out failed.");
+  generation++;
+  known.clear();
+  for (const key of localKeys()) removeLocal(key);
+  removeLocal(OWNER_KEY);
+  dropDirty(readDirty());
 }

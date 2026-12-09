@@ -7,7 +7,7 @@ import { AuthForm } from "../sign-in/form";
 import { Stage } from "../sign-in/stage";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
 import { getSessionUser } from "@/src/auth/session";
-import { signupOpen } from "@/src/auth/site";
+import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 
 export const metadata: Metadata = { title: "Sign up" };
 
@@ -51,7 +51,8 @@ async function SignUp({ searchParams }: Props) {
       lede={
         <>
           <p className={styles.lede}>
-            Reading stays open without an account. <strong>An account keeps your books and settings on every browser you use.</strong>
+            {siteSigninRequired() ? "While we're in beta, reading takes an account." : "Reading stays open without an account."}{" "}
+            <strong>An account keeps your books and settings on every browser you use.</strong>
           </p>
           <p className={styles.lede}>Books saved in this browser move to your account when you sign up.</p>
         </>

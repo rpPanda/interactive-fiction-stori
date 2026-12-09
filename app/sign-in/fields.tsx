@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ComponentProps, type Ref } from "react";
+import { useId, useState, useSyncExternalStore, type ComponentProps, type Ref } from "react";
 import styles from "./card.module.css";
 
 type InputProps = Omit<ComponentProps<"input">, "className" | "id"> & {
@@ -8,6 +8,18 @@ type InputProps = Omit<ComponentProps<"input">, "className" | "id"> & {
   hint?: string;
   ref?: Ref<HTMLInputElement>;
 };
+
+/**
+ * False until the page is live. A form with a password holds its submit button until then: a native submit before
+ * hydration, or without scripts, must not carry the fields anywhere.
+ */
+export function useMounted() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
 
 /** A printed blank: a label above, a ruled line to write on. */
 export function Field({ label, hint, ref, ...input }: InputProps) {
@@ -30,7 +42,8 @@ export function Field({ label, hint, ref, ...input }: InputProps) {
   );
 }
 
-export function PasswordField({ label, hint, ref, ...input }: InputProps) {
+/** Never named: the value is read from the ref, so no native submit can put it in a URL or a body. */
+export function PasswordField({ label, hint, ref, ...input }: Omit<InputProps, "name">) {
   const id = useId();
   const hintId = `${id}-hint`;
   const [shown, setShown] = useState(false);

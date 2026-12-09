@@ -81,6 +81,14 @@
   cursor: default;
 }
 
+.menu .error {
+  width: 16rem;
+  max-width: 80vw;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
 .menu li:last-child {
   margin-top: 0.25rem;
   border-top: 1px solid var(--greyboard-deep);

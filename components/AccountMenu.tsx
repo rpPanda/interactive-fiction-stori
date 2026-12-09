@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
-import { signOutClearing } from "@/lib/library-sync";
+import { signOutClearing, SIGN_OUT_UNSAVED, UnsavedBooksError } from "@/lib/library-sync";
+import { NETWORK } from "@/app/sign-in/messages";
 import { authClient } from "@/src/auth/client";
 import { safeNext } from "@/src/auth/safe-next";
 import styles from "./AccountMenu.module.css";
@@ -23,6 +24,7 @@ function Menu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -50,12 +52,15 @@ function Menu() {
 
   async function signOut() {
     setLeaving(true);
+    setError(null);
     try {
       await signOutClearing();
-    } finally {
       setOpen(false);
-      setLeaving(false);
       router.refresh();
+    } catch (failure) {
+      setError(failure instanceof UnsavedBooksError ? SIGN_OUT_UNSAVED : NETWORK);
+    } finally {
+      setLeaving(false);
     }
   }
 
@@ -96,11 +101,17 @@ function Menu() {
               Account
             </Link>
           </li>
+          {error ? (
+            <li role="alert" className={styles.error}>
+              {error}
+            </li>
+          ) : null}
           <li>
             <button type="button" onClick={signOut} disabled={leaving}>
               Sign out
             </button>
           </li>
+
         </ul>
       ) : null}
     </div>

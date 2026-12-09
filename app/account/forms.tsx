@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { Alert, Notice, PasswordField } from "../sign-in/fields";
+import { Alert, Notice, PasswordField, useMounted } from "../sign-in/fields";
 import styles from "../sign-in/card.module.css";
 import { explain, MIN_PASSWORD, NETWORK } from "../sign-in/messages";
 import { authClient } from "@/src/auth/client";
-import { signOutClearing } from "@/lib/library-sync";
+import { signOutClearing, SIGN_OUT_UNSAVED, UnsavedBooksError } from "@/lib/library-sync";
 
 const NOT_CURRENT = "That isn't your current password.";
 
@@ -14,6 +14,7 @@ export function ChangePassword() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const ready = useMounted();
   const current = useRef<HTMLInputElement>(null);
   const fresh = useRef<HTMLInputElement>(null);
   const again = useRef<HTMLInputElement>(null);
@@ -56,21 +57,20 @@ export function ChangePassword() {
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
-      <PasswordField ref={current} label="Current password" name="current" autoComplete="current-password" readOnly={pending} />
+    <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
+      <PasswordField ref={current} label="Current password" autoComplete="current-password" readOnly={pending} />
       <PasswordField
         ref={fresh}
         label="New password"
-        name="new"
         autoComplete="new-password"
         hint={`At least ${MIN_PASSWORD} characters. Nothing else is required.`}
         readOnly={pending}
       />
-      <PasswordField ref={again} label="New password again" name="again" autoComplete="new-password" readOnly={pending} />
+      <PasswordField ref={again} label="New password again" autoComplete="new-password" readOnly={pending} />
       <p className={styles.fine}>Changing it signs you out of every other browser. This one stays signed in.</p>
       <Alert>{error}</Alert>
       <Notice>{done}</Notice>
-      <button type="submit" className={`button ${styles.submit}`} disabled={pending}>
+      <button type="submit" className={`button ${styles.submit}`} disabled={pending || !ready}>
         Change password
       </button>
     </form>
@@ -88,9 +88,9 @@ export function SignOutButton() {
     try {
       await signOutClearing();
       router.refresh();
-    } catch {
+    } catch (error) {
       setPending(false);
-      setError(NETWORK);
+      setError(error instanceof UnsavedBooksError ? SIGN_OUT_UNSAVED : NETWORK);
     }
   }
 

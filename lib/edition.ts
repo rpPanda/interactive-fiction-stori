@@ -4,7 +4,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
-import { isSyncedKey, OWNER_KEY } from "@/src/library/keys";
+import { DIRTY_KEY, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
 import type { Canon, Length, Tone } from "./catalogue";
 
 export type Edition = {
@@ -77,14 +77,41 @@ function read(key: string) {
   }
 }
 
-/** Whether the browser kept it: it may not (private mode, full storage), and then the edition lasts for this page only. */
-function write(key: string, value: string) {
-  let kept = true;
+function store(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
-    kept = false;
+    return false;
   }
+}
+
+/** The library keys changed here since they were last pushed (components/LibrarySync.tsx pushes them); empty for an anonymous browser. */
+export const readDirty = () => parseDirty(read(DIRTY_KEY));
+
+/** Forgets that these keys are changed. Writes no change event: it is bookkeeping, not a change to the library. */
+export function dropDirty(keys: Iterable<string>) {
+  const gone = new Set(keys);
+  const left = readDirty().filter((key) => !gone.has(key));
+  try {
+    if (left.length) window.localStorage.setItem(DIRTY_KEY, JSON.stringify(left));
+    else window.localStorage.removeItem(DIRTY_KEY);
+  } catch {
+    // Nothing kept; the next sync pushes a little more than it had to.
+  }
+}
+
+/** A key changed in a browser that belongs to an account (the marker is set) is pushed at the next sync. */
+function markDirty(key: string) {
+  if (!isSyncedKey(key) || !read(OWNER_KEY)) return;
+  const dirty = readDirty();
+  if (!dirty.includes(key)) store(DIRTY_KEY, JSON.stringify([...dirty, key]));
+}
+
+/** Whether the browser kept it: it may not (private mode, full storage), and then the edition lasts for this page only. */
+function write(key: string, value: string) {
+  const kept = store(key, value);
+  markDirty(key);
   window.dispatchEvent(new Event(CHANGE));
   return kept;
 }
@@ -123,12 +150,20 @@ export function saveEdition(slug: string, patch: Edition) {
 export function removeEdition(slug: string) {
   removeLocal(PREFIX + slug);
   // In a signed-in browser (the library marker is set) the account forgets it too, or another device would bring it back.
-  if (read(OWNER_KEY) && isSyncedKey(PREFIX + slug)) forgetLibraryKey(PREFIX + slug).catch(() => {});
+  const owner = read(OWNER_KEY);
+  if (owner && isSyncedKey(PREFIX + slug)) {
+    dropDirty([PREFIX + slug]);
+    forgetLibraryKey(owner, PREFIX + slug).catch(() => {});
+  }
 }
 
 /** For the library sync (components/LibrarySync.tsx): this browser's own keys, with the change event the pages listen to. */
 export const readLocal = read;
-export const writeLocal = write;
+/** Written by the sync itself (a pulled copy, the marker): not a change of the reader's to push back. */
+export function writeLocal(key: string, value: string) {
+  store(key, value);
+  window.dispatchEvent(new Event(CHANGE));
+}
 export const CHANGE_EVENT = CHANGE;
 export function removeLocal(key: string) {
   try {

@@ -16,6 +16,7 @@ const mocked = vi.hoisted(() => ({
   resumed: [] as string[],
   drafted: 0,
   revealed: 0,
+  textReads: 0,
   ready: new Map<string, { rating: string | null; readyAt: Date | null }>(),
 }));
 
@@ -32,6 +33,10 @@ vi.mock("next/server", () => ({
   connection: async () => {},
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("@/src/viewer/queries", async (original) => {
+  const real = await original<typeof import("@/src/viewer/queries")>();
+  return { ...real, getDivisionBody: (...args: Parameters<typeof real.getDivisionBody>) => (mocked.textReads++, real.getDivisionBody(...args)) };
+});
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 vi.mock("@/src/builder/job", async (original) => ({
   ...(await original<typeof import("@/src/builder/job")>()),
@@ -426,6 +431,19 @@ describe("11 and 12. a book's own text", () => {
     await expect(show(source, pageProps(mine))).resolves.toBeTypeOf("string");
     ADM();
     await expect(show(source, pageProps(mine))).resolves.toBeTypeOf("string");
+  });
+
+  it("reads no block or neighbouring chapter for someone who may not see it", async () => {
+    const mine = await where("b-book");
+    mocked.textReads = 0;
+    for (const nobody of [noReader, user(ids.A)]) {
+      as(nobody);
+      await expect(show(source, pageProps(mine))).rejects.toThrow(NOT_FOUND);
+    }
+    expect(mocked.textReads).toBe(0);
+    B();
+    await show(source, pageProps(mine));
+    expect(mocked.textReads).toBe(1);
   });
 
   it("with editing off, shows only a public-domain book", async () => {

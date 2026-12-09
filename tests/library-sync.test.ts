@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "kysely";
-import { keyKind, markerCase, planSync, shouldTakeServer, syncedEntries } from "@/src/library/keys";
+import { keyKind, keysToPush, markerCase, parseDirty, shouldTakeServer, syncedEntries } from "@/src/library/keys";
 import { createTestDb } from "./test-db";
 
 const session = vi.hoisted(() => ({ user: null as { id: string; email: string; name: string; role: "user" | "admin" } | null }));
@@ -10,6 +10,12 @@ vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => session.user 
 const saved = { DATABASE_URL: process.env.DATABASE_URL };
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let actions: typeof import("@/app/library/actions");
+
+// Each call names the user the browser believes it is syncing for: the session's own, unless a test says otherwise.
+const believed = () => session.user?.id ?? "nobody";
+const push = (entries: { key: string; value: string }[], as = believed()) => actions.pushLibrary(as, entries);
+const pull = (as = believed()) => actions.pullLibrary(as);
+const forget = (key: string, as = believed()) => actions.forgetLibraryKey(as, key);
 
 const edition = (readAt: number, extra: Record<string, unknown> = {}) => JSON.stringify({ title: "A title", number: 413, readAt, ...extra });
 const signInAs = (id: string) => void (session.user = { id, email: `${id}@example.com`, name: id, role: "user" });
@@ -74,12 +80,6 @@ describe("the marker cases at sign-in", () => {
     expect(markerCase(null, "user-b")).toBe("anonymous-library");
     expect(markerCase("", "user-b")).toBe("anonymous-library");
   });
-
-  it("pushes for the same account and an anonymous library, and for another account deletes first and never pushes", () => {
-    expect(planSync("user-a", "user-a")).toEqual({ deleteLocalFirst: false, push: true });
-    expect(planSync(null, "user-a")).toEqual({ deleteLocalFirst: false, push: true });
-    expect(planSync("user-a", "user-b")).toEqual({ deleteLocalFirst: true, push: false });
-  });
 });
 
 describe("what the browser takes from the server after a push", () => {
@@ -100,12 +100,39 @@ describe("what the browser takes from the server after a push", () => {
   });
 });
 
+describe("which keys the first sync of a visit pushes", () => {
+  const local = ["eoo:current", "eoo:edition:a", "eoo:edition:b", "eoo:whole-chapter"];
+
+  it("sends everything of an anonymous library, only the changed keys of an account's browser, and nothing for another account's", () => {
+    expect(keysToPush("anonymous-library", [], local)).toEqual(local);
+    expect(keysToPush("same-account", ["eoo:edition:b", "eoo:edition:gone"], local)).toEqual(["eoo:edition:b"]);
+    expect(keysToPush("same-account", [], local)).toEqual([]);
+    expect(keysToPush("other-account", ["eoo:edition:b"], local)).toEqual([]);
+  });
+
+  it("reads the changed-keys list as only library keys, whatever else is stored there", () => {
+    expect(parseDirty(JSON.stringify(["eoo:current", "eoo:owner", 7, "eoo:edition:a", "eoo:current"]))).toEqual(["eoo:current", "eoo:edition:a"]);
+    expect(parseDirty("not json")).toEqual([]);
+    expect(parseDirty(null)).toEqual([]);
+  });
+});
+
 describe("pushing a library", () => {
+  it("refuses a call made for a user other than the session's, writing and removing nothing", async () => {
+    const refused = { ok: false, reason: "wrong-user" };
+    expect(await push([{ key: "eoo:edition:held", value: edition(1) }])).toEqual({ ok: true });
+    expect(await forget("eoo:edition:held", "user-b")).toMatchObject(refused);
+    expect(await push([{ key: "eoo:edition:stale", value: edition(1) }], "user-b")).toMatchObject(refused);
+    expect(await pull("user-b")).toMatchObject(refused);
+    expect(Object.keys(await stored("user-a"))).toEqual(["eoo:edition:held"]);
+    expect(await rowCount()).toBe(1);
+  });
+
   it("refuses an anonymous caller and writes nothing", async () => {
     session.user = null;
-    expect(await actions.pushLibrary([{ key: "eoo:current", value: "a" }])).toMatchObject({ ok: false });
-    expect(await actions.pullLibrary()).toMatchObject({ ok: false });
-    expect(await actions.forgetLibraryKey("eoo:current")).toMatchObject({ ok: false });
+    expect(await push([{ key: "eoo:current", value: "a" }])).toMatchObject({ ok: false });
+    expect(await pull()).toMatchObject({ ok: false });
+    expect(await forget("eoo:current")).toMatchObject({ ok: false });
     expect(await rowCount()).toBe(0);
   });
 
@@ -131,7 +158,7 @@ describe("pushing a library", () => {
       ["one bad entry beside a good one", [good, { key: "eoo:look-draft:x", value: "{}" }]],
     ];
     for (const [name, entries] of bad) {
-      const result = await actions.pushLibrary(entries);
+      const result = await push(entries);
       expect(result, name).toMatchObject({ ok: false });
     }
     expect(await rowCount()).toBe(0);
@@ -141,9 +168,9 @@ describe("pushing a library", () => {
   it("stores an edition without keys it does not know, and pulls back exactly what it holds", async () => {
     const storyId = randomUUID();
     const value = edition(1000, { storyId, made: ["a"], injected: "<script>", ask: undefined });
-    expect(await actions.pushLibrary([{ key: "eoo:edition:the-fall", value }, { key: "eoo:current", value: "the-fall" }, { key: "eoo:whole-chapter", value: "" }])).toEqual({ ok: true });
+    expect(await push([{ key: "eoo:edition:the-fall", value }, { key: "eoo:current", value: "the-fall" }, { key: "eoo:whole-chapter", value: "" }])).toEqual({ ok: true });
 
-    const pulled = await actions.pullLibrary();
+    const pulled = await pull();
     const held = pulled.ok ? Object.fromEntries(pulled.entries.map((e) => [e.key, e.value])) : {};
     expect(Object.keys(held)).toEqual(["eoo:current", "eoo:edition:the-fall", "eoo:whole-chapter"]);
     expect([held["eoo:current"], held["eoo:whole-chapter"]]).toEqual(["the-fall", ""]);
@@ -154,7 +181,7 @@ describe("pushing a library", () => {
 
   it("clamps a forged readAt to five minutes from now, so a later honest save can still win", async () => {
     const before = Date.now();
-    expect(await actions.pushLibrary([{ key: "eoo:edition:pinned", value: edition(Date.UTC(3000, 0, 1)) }])).toEqual({ ok: true });
+    expect(await push([{ key: "eoo:edition:pinned", value: edition(Date.UTC(3000, 0, 1)) }])).toEqual({ ok: true });
     const row = await testDb.db.selectFrom("reader_store").select(["read_at", "value"]).where("key", "=", "eoo:edition:pinned").executeTakeFirstOrThrow();
     const readAt = Number(row.read_at);
     expect(readAt).toBeGreaterThanOrEqual(before + 5 * 60 * 1000);
@@ -163,12 +190,12 @@ describe("pushing a library", () => {
   });
 
   it("never writes another user's rows and keeps each user's library apart", async () => {
-    await actions.pushLibrary([{ key: "eoo:edition:mine", value: edition(1) }]);
+    await push([{ key: "eoo:edition:mine", value: edition(1) }]);
     signInAs("user-b");
-    await actions.pushLibrary([{ key: "eoo:edition:theirs", value: edition(1) }]);
+    await push([{ key: "eoo:edition:theirs", value: edition(1) }]);
     expect(Object.keys(await stored("user-a"))).toEqual(["eoo:edition:mine"]);
     expect(Object.keys(await stored("user-b"))).toEqual(["eoo:edition:theirs"]);
-    const pulled = await actions.pullLibrary();
+    const pulled = await pull();
     expect(pulled.ok && pulled.entries.map((e) => e.key)).toEqual(["eoo:edition:theirs"]);
   });
 });
@@ -176,33 +203,33 @@ describe("pushing a library", () => {
 describe("merging a push into what the server holds", () => {
   it("lets the newer edition win, keeps the server's on a tie, and keeps the newer when an older one arrives", async () => {
     const key = "eoo:edition:merge";
-    await actions.pushLibrary([{ key, value: edition(2000, { chapter: 2 }) }]);
+    await push([{ key, value: edition(2000, { chapter: 2 }) }]);
 
-    await actions.pushLibrary([{ key, value: edition(1000, { chapter: 1 }) }]);
+    await push([{ key, value: edition(1000, { chapter: 1 }) }]);
     expect(JSON.parse((await stored("user-a"))[key]).chapter).toBe(2);
 
-    await actions.pushLibrary([{ key, value: edition(2000, { chapter: 9 }) }]);
+    await push([{ key, value: edition(2000, { chapter: 9 }) }]);
     expect(JSON.parse((await stored("user-a"))[key]).chapter).toBe(2);
 
-    await actions.pushLibrary([{ key, value: edition(3000, { chapter: 3 }) }]);
+    await push([{ key, value: edition(3000, { chapter: 3 }) }]);
     expect(JSON.parse((await stored("user-a"))[key]).chapter).toBe(3);
   });
 
   it("keeps the greatest edition number, and the last write of current and whole-chapter", async () => {
-    await actions.pushLibrary([{ key: "eoo:next-number", value: "420" }, { key: "eoo:current", value: "first" }, { key: "eoo:whole-chapter", value: "1" }]);
-    await actions.pushLibrary([{ key: "eoo:next-number", value: "415" }, { key: "eoo:current", value: "second" }, { key: "eoo:whole-chapter", value: "" }]);
+    await push([{ key: "eoo:next-number", value: "420" }, { key: "eoo:current", value: "first" }, { key: "eoo:whole-chapter", value: "1" }]);
+    await push([{ key: "eoo:next-number", value: "415" }, { key: "eoo:current", value: "second" }, { key: "eoo:whole-chapter", value: "" }]);
     expect(await stored("user-a")).toEqual({ "eoo:next-number": "420", "eoo:current": "second", "eoo:whole-chapter": "" });
-    await actions.pushLibrary([{ key: "eoo:next-number", value: "500" }]);
+    await push([{ key: "eoo:next-number", value: "500" }]);
     expect((await stored("user-a"))["eoo:next-number"]).toBe("500");
   });
 
   it("forgets one key of the caller's own and refuses a key that is not the library's", async () => {
-    await actions.pushLibrary([{ key: "eoo:edition:gone", value: edition(1) }, { key: "eoo:edition:kept", value: edition(1) }]);
+    await push([{ key: "eoo:edition:gone", value: edition(1) }, { key: "eoo:edition:kept", value: edition(1) }]);
     signInAs("user-b");
-    await actions.pushLibrary([{ key: "eoo:edition:gone", value: edition(1) }]);
+    await push([{ key: "eoo:edition:gone", value: edition(1) }]);
 
-    expect(await actions.forgetLibraryKey("eoo:edition:gone")).toEqual({ ok: true });
-    expect(await actions.forgetLibraryKey("eoo:edition:ask:k")).toMatchObject({ ok: false });
+    expect(await forget("eoo:edition:gone")).toEqual({ ok: true });
+    expect(await forget("eoo:edition:ask:k")).toMatchObject({ ok: false });
     expect(Object.keys(await stored("user-b"))).toEqual([]);
     expect(Object.keys(await stored("user-a")).sort()).toEqual(["eoo:edition:gone", "eoo:edition:kept"]);
   });
@@ -214,22 +241,22 @@ describe("the per-user caps", () => {
 
   it("refuses a new key past 2,000, leaves the rows as they were, and still accepts an update of a key it holds", async () => {
     await seed("user-a", 2000, 10);
-    const result = await actions.pushLibrary([{ key: "eoo:edition:one-more", value: edition(1) }]);
+    const result = await push([{ key: "eoo:edition:one-more", value: edition(1) }]);
     expect(result).toMatchObject({ ok: false });
     expect(await rowCount("user-a")).toBe(2000);
     expect((await stored("user-a"))["eoo:edition:seed1"]).toBe("x".repeat(10));
 
-    expect(await actions.pushLibrary([{ key: "eoo:edition:seed1", value: edition(1) }])).toEqual({ ok: true });
+    expect(await push([{ key: "eoo:edition:seed1", value: edition(1) }])).toEqual({ ok: true });
     expect(await rowCount("user-a")).toBe(2000);
   });
 
   it("refuses a push past 5 MB in all, and counts only the caller's own rows", async () => {
     await seed("user-a", 320, 16 * 1024);
     const before = await stored("user-a");
-    expect(await actions.pushLibrary([{ key: "eoo:edition:more", value: edition(1, { background: "y".repeat(2000) }) }])).toMatchObject({ ok: false });
+    expect(await push([{ key: "eoo:edition:more", value: edition(1, { background: "y".repeat(2000) }) }])).toMatchObject({ ok: false });
     expect(await stored("user-a")).toEqual(before);
 
     signInAs("user-b");
-    expect(await actions.pushLibrary([{ key: "eoo:edition:more", value: edition(1) }])).toEqual({ ok: true });
+    expect(await push([{ key: "eoo:edition:more", value: edition(1) }])).toEqual({ ok: true });
   });
 });

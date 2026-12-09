@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { authClient } from "@/src/auth/client";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
-import { Alert, Field, PasswordField } from "./fields";
+import { Alert, Field, PasswordField, useMounted } from "./fields";
 import styles from "./card.module.css";
 import { explain, MIN_PASSWORD, NETWORK } from "./messages";
 
@@ -17,6 +17,7 @@ export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; 
   const target = landingAfterSignIn(next);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const ready = useMounted();
   const name = useRef<HTMLInputElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
@@ -81,14 +82,13 @@ export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; 
 
   return (
     <>
-      <form className={styles.form} onSubmit={submit} noValidate aria-busy={pending}>
+      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
         {signUp ? (
-          <Field ref={name} label="What should we call you?" name="name" type="text" autoComplete="name" readOnly={pending} />
+          <Field ref={name} label="What should we call you?" type="text" autoComplete="name" readOnly={pending} />
         ) : null}
         <Field
           ref={email}
           label="Email"
-          name="email"
           type="email"
           inputMode="email"
           autoComplete="username"
@@ -99,13 +99,12 @@ export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; 
         <PasswordField
           ref={password}
           label="Password"
-          name="password"
           autoComplete={signUp ? "new-password" : "current-password"}
           hint={signUp ? `At least ${MIN_PASSWORD} characters. Nothing else is required.` : undefined}
           readOnly={pending}
         />
         <Alert>{error}</Alert>
-        <button type="submit" className={`button ${styles.submit}`} disabled={pending}>
+        <button type="submit" className={`button ${styles.submit}`} disabled={pending || !ready}>
           {signUp ? "Create account" : "Sign in"}
         </button>
       </form>

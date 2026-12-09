@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { authorizeWork, authorizeWorld } from "@/src/auth/access";
 import { namesPattern } from "@/src/viewer/highlight";
 import { entityForms } from "@/src/viewer/map";
-import { getDivision, UUID, viewerDb } from "@/src/viewer/queries";
+import { getDivisionBody, getDivisionHead, UUID, viewerDb } from "@/src/viewer/queries";
 import { Prose } from "../../../worlds/prose";
 import { Masthead } from "../../../worlds/room";
 import s from "../../../worlds/viewer.module.css";
@@ -41,11 +41,12 @@ async function Division({ params, searchParams }: Props) {
   const { slug, division: path } = await params;
   const query = await searchParams;
   const db = viewerDb();
-  const found = await getDivision(db, slug, decodeURIComponent(path));
-  if (!found) notFound();
+  const head = await getDivisionHead(db, slug, decodeURIComponent(path));
+  if (!head) notFound();
   // A public-domain book is for anyone. An uploaded manuscript is its owner's (or an admin's), and only where editing is on.
-  if (found.division.rights_basis !== "public_domain_us" && !(await authorizeWork(found.division.work_id, "view", db)).ok) notFound();
-  const { division, blocks, previous, next } = found;
+  // Nothing of the text is read until this has passed.
+  if (head.rights_basis !== "public_domain_us" && !(await authorizeWork(head.work_id, "view", db)).ok) notFound();
+  const { division, blocks, previous, next } = await getDivisionBody(db, head);
 
   // Arriving from a world, the reader marks that entity's names and links back to it.
   const worldId = query.world && UUID.test(query.world) ? query.world : null;

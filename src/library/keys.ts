@@ -2,6 +2,8 @@
 // database: the browser (components/LibrarySync.tsx) and the server (src/library/store.ts) share them.
 
 export const OWNER_KEY = "eoo:owner";
+/** The keys changed in this browser since they were last pushed (a JSON array). Bookkeeping: not itself a library key. */
+export const DIRTY_KEY = "eoo:sync-dirty";
 export const CURRENT_KEY = "eoo:current";
 export const COUNTER_KEY = "eoo:next-number";
 export const WHOLE_CHAPTER_KEY = "eoo:whole-chapter";
@@ -83,8 +85,23 @@ export function syncedEntries(all: Iterable<[string, string]>): { key: string; v
     .map(([key, value]) => ({ key, value }));
 }
 
-/** What to do on the browser for a sign-in, given the marker: the push, delete, pull and mark steps in order. */
-export function planSync(marker: string | null, userId: string): { deleteLocalFirst: boolean; push: boolean } {
-  const which = markerCase(marker, userId);
-  return { deleteLocalFirst: which === "other-account", push: which !== "other-account" };
+/** The dirty list as stored: the library keys in it, whatever else the browser holds there. */
+export function parseDirty(raw: string | null): string[] {
+  try {
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? [...new Set(list.filter((key): key is string => typeof key === "string" && isSyncedKey(key)))] : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Which of this browser's keys the first sync of a visit pushes. An anonymous library goes up whole; an account's own
+ * browser sends only what it changed, so a reload cannot put an old copy over a newer one from another device.
+ */
+export function keysToPush(which: MarkerCase, dirty: readonly string[], local: readonly string[]): string[] {
+  if (which === "other-account") return [];
+  if (which === "anonymous-library") return [...local];
+  const changed = new Set(dirty);
+  return local.filter((key) => changed.has(key));
 }

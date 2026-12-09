@@ -101,6 +101,11 @@ function buildAuth(db: Db) {
       },
     },
     hooks: {
+      // A password change signs every other session out, whatever the caller sent.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/change-password") return;
+        return { context: { body: { ...(ctx.body as Record<string, unknown> | undefined), revokeOtherSessions: true } } };
+      }),
       // docs/AUTH.md section 4A: a new session with a valid anonymous cookie takes the anonymous reader's server rows.
       after: createAuthMiddleware(async (ctx) => {
         const signedIn = ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email" || ctx.path?.startsWith("/callback/");

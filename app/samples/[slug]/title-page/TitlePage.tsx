@@ -150,7 +150,7 @@ export function TitlePage({ title: t }: { title: Title }) {
             Printed for <span className={styles.name}>{edition.name}</span>
           </p>
           <p className={styles.number}>
-            Edition of One · {edition.number ? formatNumber(edition.number) : "number not yet issued"}
+            ifstori · {edition.number ? formatNumber(edition.number) : "number not yet issued"}
           </p>
         </div>
 

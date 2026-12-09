@@ -1103,7 +1103,7 @@ function BoundEdition({
 
         <div className={styles.boundColophon} style={step()}>
           <p className={styles.imprint}>
-            Edition of One · {formatNumber(number ?? 412)}
+            ifstori · {formatNumber(number ?? 412)}
           </p>
           <p>
             One copy, printed for {name}. Set in {faces}.{finishedOn ? ` Finished ${finishedOn}.` : ""}

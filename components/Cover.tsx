@@ -69,7 +69,7 @@ export function Cover({
     >
       <div className={styles.top} data-part="top">
         <Mark className={styles.mark} />
-        <span className={styles.series}>Edition of One</span>
+        <span className={styles.series}>ifstori</span>
         <span className={styles.number}>
           {number ? (
             formatNumber(number)

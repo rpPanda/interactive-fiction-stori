@@ -171,7 +171,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
             />
           </div>
           <p className={styles.number}>
-            Edition of One · No.
+            ifstori · No.
             {number ? (
               <span className={styles.stamp}> {String(number).padStart(4, "0")}</span>
             ) : (

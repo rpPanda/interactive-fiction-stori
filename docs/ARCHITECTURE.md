@@ -349,7 +349,7 @@ When a reader begins, `startFromPool` claims the oldest free plan in one transac
 
 ### Cover pictures
 
-`src/plates` draws one picture per place per world, for the places that open a title on the shelf, with `npm run draw-plates` (paid: OpenAI Images, its own $2.00 cap counted from `model_call` where stage is `plate`). Files are kept in `.data/plates/<world>/<place>.webp` (not in git) and served by `app/plates/[world]/[place]`; `plateFor` reads only what is drawn, and a cover with none stays type only.
+`src/plates` draws one picture per place per world, for the places that open a title on the shelf, with `npm run draw-plates` (paid: OpenAI Images, its own $2.00 cap counted from `model_call` where stage is `plate`; each request is recorded at a fixed ceiling, $0.06, before it is sent and admitted only if spend plus the ceiling fits, then settled to the measured cost). Files are kept in `.data/plates/<world>/<place>.webp` (not in git) and served by `app/plates/[world]/[place]`. A sidecar `<place>.json` records the rating the picture was drawn under, and it is not shown (type only) once the world's rating is stricter; `npm run draw-plates -- --backfill-ratings` writes sidecars for older pictures; `plateFor` reads only what is drawn, and a cover with none stays type only.
 
 ### The story log
 

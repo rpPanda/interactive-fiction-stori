@@ -7,7 +7,7 @@ import type { FactProposal } from "@/src/builder/facts/run";
 import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder/relationships/run";
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
-import type { FactSnapshot, OperationBody, SingleOperationBody } from "@/src/world/operations";
+import { DESCRIPTION_MAX, FactSnapshot, type OperationBody, type SingleOperationBody } from "@/src/world/operations";
 import { linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "@/src/viewer/map";
 
@@ -90,6 +90,46 @@ export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<s
   return { ends, until };
 }
 
+type FactState = Extract<OperationBody, { kind: "fact.state" }>;
+
+/**
+ * What a person's acceptance makes of a claim, as the merge would with the judge's support (the owner's rule 2): a
+ * party's own account counts as told, keeping its speaker as its source, and a claim another speaker already makes is
+ * confirmed; either only while no narrated fact contradicts it on a one-value link. Anything else stays a claim.
+ * `self` is the claim's own record, when it is already in the world.
+ */
+export function acceptedAs(state: WorldState, op: FactState, order: Map<string, number>, self?: string): FactState {
+  if (!op.says) return op;
+  const type = linkType(state, op.link);
+  const speaker = resolveEntity(state, op.says) ?? op.says;
+  const [subject, object] = [resolveForFacts(state, op.subjectId), resolveForFacts(state, op.objectId)];
+  const key = (f: FactSnapshot) => {
+    const pair = [resolveForFacts(state, f.subjectId), resolveForFacts(state, f.objectId)];
+    return `${f.link}|${(type?.symmetric ? pair.sort() : pair).join("|")}`;
+  };
+  const mine = key(op);
+  const at = (a: string) => order.get(a) ?? Number.MAX_SAFE_INTEGER;
+  const sides = (f: FactSnapshot) => (type?.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveForFacts(state, x));
+  const contradicted =
+    type?.holds === "one" &&
+    Object.values(state.facts).some(
+      (f) =>
+        !f.says &&
+        f.status === "accepted" &&
+        f.link === op.link &&
+        key(f) !== mine &&
+        sides(f).some((x) => sides(op).includes(x)) &&
+        (at(f.at) === at(op.at) || (at(f.at) < at(op.at) && (f.until === null || at(f.until) > at(op.at)))),
+    );
+  if (contradicted) return op;
+  const name = state.entities[speaker]?.name ?? "a character";
+  if (op.link !== "located_at" && (speaker === subject || speaker === object)) {
+    return { ...op, says: null, toldBy: op.says, note: `Told by ${name}: their own account, accepted in Review.`.slice(0, DESCRIPTION_MAX) };
+  }
+  const confirmed = Object.entries(state.facts).some(([id, f]) => id !== self && f.says && f.status === "accepted" && f.until === null && key(f) === mine && (resolveEntity(state, f.says) ?? f.says) !== speaker);
+  return confirmed ? { ...op, says: null, note: "Confirmed by a second speaker, accepted in Review." } : op;
+}
+
 /** Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision. */
 export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
   return db.transaction().execute(async (trx) => {
@@ -116,12 +156,13 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
       if (!state.facts[op.factId] || snapshotToken(state.facts[op.factId]) !== snapshotToken(was)) return { ok: false, error: "That fact changed since; end it on its entity page instead." };
     }
     if (op.kind === "fact.state") {
-      // A value accepted on a one-value link settles its rivals as the merge would, in the same decision.
+      // A claim may count as told, or be confirmed; then a value on a one-value link settles its rivals as the merge would,
+      // in the same decision.
       const { columns } = await loadColumns(trx, worldId);
-      const settled = settleRivals(state, { ...op }, new Map(columns.map((c, i) => [c.address, i])));
-      if (settled.ends.length || settled.until !== op.until) {
-        ops.splice(0, 1, { kind: "batch", label: `Accepted ${(row.payload as unknown as FactProposal).claim}`.slice(0, 200), bodies: [...settled.ends, { ...op, until: settled.until }] });
-      }
+      const order = new Map(columns.map((c, i) => [c.address, i]));
+      const told = acceptedAs(state, op, order);
+      const settled = settleRivals(state, { ...told }, order);
+      ops.splice(0, 1, settled.ends.length || settled.until !== told.until ? { kind: "batch", label: `Accepted ${(row.payload as unknown as FactProposal).claim}`.slice(0, 200), bodies: [...settled.ends, { ...told, until: settled.until }] } : told);
     }
     let result;
     try {
@@ -137,6 +178,48 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
 }
 
 const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
+
+/**
+ * Claims the builder accepted before acceptance counted a party's own account as told, or confirmed a claim another
+ * speaker makes: each, while still as accepted, revised to what accepting it makes now, as its own undoable builder
+ * edit. Returns the claims changed, in words.
+ */
+export async function promoteAcceptedClaims(db: Db, worldId: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom("proposal")
+    .select(["id", "payload"])
+    .where("world_id", "=", worldId)
+    .where("stage", "=", FACTS)
+    .where("status", "=", "accepted")
+    .where("reason", "like", "Accepted by the builder%")
+    .orderBy("id")
+    .execute();
+  const changed: string[] = [];
+  for (const r of rows) {
+    const op = operationOf(FACTS, r.payload);
+    if (op?.kind !== "fact.state" || !op.says) continue;
+    await db.transaction().execute(async (trx) => {
+      await lockWorld(trx, worldId);
+      const state = replay(await loadOperations(trx, worldId));
+      const now = state.facts[op.factId];
+      // Only a claim still standing as it was accepted; one a person changed since is theirs.
+      const accepted = FactSnapshot.parse(Object.fromEntries(Object.entries(op).filter(([k]) => k !== "kind" && k !== "factId")));
+      if (!now || snapshotToken(now) !== snapshotToken(accepted)) return;
+      const { columns } = await loadColumns(trx, worldId);
+      const order = new Map(columns.map((c, i) => [c.address, i]));
+      const told = acceptedAs(state, op, order, op.factId);
+      if (!told.says === !op.says) return;
+      const others = { ...state, facts: Object.fromEntries(Object.entries(state.facts).filter(([id]) => id !== op.factId)) };
+      const settled = settleRivals(others, { ...told }, order);
+      const revise = { ...told, kind: "fact.revise" as const, until: settled.until };
+      const body: OperationBody = settled.ends.length ? { kind: "batch", label: `Counted as told: ${(r.payload as unknown as FactProposal).claim}`.slice(0, 200), bodies: [...settled.ends, revise] } : revise;
+      const result = await applyEditsInTransaction(trx, worldId, [body], "builder:review", r.id);
+      if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
+      changed.push(`${(r.payload as unknown as FactProposal).claim} -> ${told.note}`);
+    });
+  }
+  return changed;
+}
 
 /**
  * After an undo, under the world lock its transaction holds, flagged items the builder accepted follow the world: one

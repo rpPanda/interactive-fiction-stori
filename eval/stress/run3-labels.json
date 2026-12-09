@@ -1,0 +1,24 @@
+{
+  "about": "Run 3 (5de3183f, at 5b9be26, died at chapter 99): the two contradictions left after three repairs. Labelled before check prompt v5 was written.",
+  "story": "5de3183f",
+  "labelledAt": "f342739",
+  "items": [
+    {
+      "chapter": 27,
+      "factId": "f13",
+      "label": "change",
+      "note": "a habit (after Tench leaves, Agnes locks the door) varied once: Tench walks her to the door"
+    },
+    {
+      "chapter": 52,
+      "factId": "f163",
+      "label": "slip",
+      "note": "the spare key the ledger keeps in a drawer at Baker Street is the one she uses at the shop",
+      "relabelled": {
+        "label": "change",
+        "by": "me, at f342739, before v5 was run",
+        "reason": "Labelled slip in an uncommitted note after run 3; on rereading, Agnes carrying her own spare key from her drawer to the shop is her own thing moving between chapters, and an earlier fact (f143, ch43) has her keeping it with her. For Sol to judge; the original label is kept and counts for the no-worse-than-v4 rule."
+      }
+    }
+  ]
+}

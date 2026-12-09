@@ -1,0 +1,25 @@
+{
+  "about": "Run 4 (1cce79a1, at 5b9be26): the three contradictions left after three repairs. Labelled before check prompt v5 was written.",
+  "story": "1cce79a1",
+  "labelledAt": "f342739",
+  "items": [
+    {
+      "chapter": 42,
+      "factId": "f115",
+      "label": "change",
+      "note": "Agnes's own watch case, left on her shelf in ch41, taken from her bag the next chapter"
+    },
+    {
+      "chapter": 45,
+      "factId": "f91",
+      "label": "change",
+      "note": "Holmes asked for the address at Baker Street; she brings it to the Diogenes Club: a plan carried out somewhere else"
+    },
+    {
+      "chapter": 89,
+      "factId": "f216",
+      "label": "change",
+      "note": "Bessie's letter, returned to the packet on the shelf in ch85, taken from Mrs. Hudson's reticule at Paddington four chapters later: within the household"
+    }
+  ]
+}

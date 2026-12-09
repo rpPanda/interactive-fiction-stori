@@ -5,7 +5,7 @@ import { entityIdFor } from "./ids";
 import { appendInTransaction, loadOperations, type AppendResult } from "./log";
 import type { Operation, OperationBody, StateChange } from "./operations";
 import { mentionsFor, projectInTransaction } from "./projection";
-import { apply, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
+import { apply, dependenciesOutOfOrder, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
 import { loadColumns } from "@/src/viewer/map";
 
 /** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
@@ -136,29 +136,55 @@ export async function applyEditsInTransaction(
   proposalId: string | null = null,
   guard?: Guard,
 ): Promise<AppendResult> {
+  // Everything is checked under the world lock, against the world as it is, before anything is written.
+  await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+  const before = replay(await loadOperations(trx, worldId));
   if (guard) {
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const stale = guard(replay(await loadOperations(trx, worldId)));
+    const stale = guard(before);
     if (stale) throw new OperationRejected(stale);
   }
   const outside = await outsideBooks(trx, worldId, bodies);
   if (outside) throw new OperationRejected(outside);
-  // Edits that change which entity a fact lands on, or bring facts back, must not put anyone in two places at once.
-  const reshaping = bodies.some((b) => ["undo", "entity.merge", "entity.persona", "entity.split", "batch", "fact.revise", "fact.state"].includes(b.kind));
-  const order = reshaping ? new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i])) : null;
-  const overlapsBefore = order ? oneValueOverlaps(replay(await loadOperations(trx, worldId)), order) : 0;
+  await checkCanon(trx, worldId, before, bodies);
   const result = await appendInTransaction(
     trx,
     worldId,
     bodies.map((body) => ({ body, layer: "curator", actor, proposalId })),
   );
-  if (order && result.applied.length && oneValueOverlaps(result.state, order) > overlapsBefore) {
-    throw new OperationRejected("that would give someone two values at once of a link they can hold only one of; end one of the facts first");
-  }
   if (result.applied.length) await projectInTransaction(trx, worldId);
   return result;
 }
 
+/**
+ * The checks no single operation can make on its own, run on what the edits would leave: nobody holds two values of a
+ * one-value link at once, and no event comes before an event it depends on in the story. Only new breaks are refused,
+ * so an old one never blocks an unrelated edit.
+ */
+export async function checkCanon(trx: Db, worldId: string, before: WorldState, bodies: OperationBody[]) {
+  const kinds = new Set<string>(bodies.flatMap((b) => (b.kind === "batch" ? b.bodies.map((x) => x.kind) : [b.kind])));
+  const facts = ["undo", "entity.merge", "entity.persona", "entity.split", "fact.revise", "fact.state"].some((k) => kinds.has(k));
+  const story = ["undo", "event.revise", "event.depend", "event.add"].some((k) => kinds.has(k));
+  if (!facts && !story) return;
+  let after = before;
+  try {
+    for (const body of bodies) after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
+  } catch (e) {
+    if (e instanceof OperationRejected) return; // the reducer refuses it on its own, with its own reason
+    throw e;
+  }
+  if (facts) {
+    const order = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
+    if (oneValueOverlaps(after, order) > oneValueOverlaps(before, order)) {
+      throw new OperationRejected("that would give someone two values at once of a link they can hold only one of; end one of the facts first");
+    }
+  }
+  if (story) {
+    const told = (await trx.selectFrom("world_event").select("id").where("world_id", "=", worldId).orderBy("book_order").execute()).map((r) => r.id);
+    if (dependenciesOutOfOrder(after, told) > dependenciesOutOfOrder(before, told)) {
+      throw new OperationRejected("that would put an event before an event it depends on in the story; change the placement or the dependency first");
+    }
+  }
+}
 export interface HistoryEntry {
   op: Operation;
   at: Date;

@@ -168,7 +168,7 @@ export async function derive(db: Db, options: DeriveOptions) {
     invariants: Object.keys(st.invariants).length > 0,
   });
   const had = has(state);
-  const derivedAlready = had.seats && had.tensions && had.dependencies;
+  const derivedAlready = had.seats && had.tensions && had.dependencies && had.invariants;
   const material = derivedAlready
     ? ({ ok: false, error: "already derived", callId: "", attemptIds: [] } as const)
     : await callOrReuse(

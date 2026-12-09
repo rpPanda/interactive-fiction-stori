@@ -5,8 +5,8 @@ import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { CurationFile, curationOperations } from "@/src/world/curation";
 import { loadOperations } from "@/src/world/log";
-import { appendAndProject } from "@/src/world/projection";
-import { apply, replay } from "@/src/world/reducer";
+import { applyEditsInTransaction } from "@/src/world/edits";
+import { apply, replay, stateHash } from "@/src/world/reducer";
 
 async function main() {
   const { values } = parseArgs({ options: { world: { type: "string" }, file: { type: "string" } } });
@@ -16,13 +16,14 @@ async function main() {
   try {
     const state = replay(await loadOperations(db, values.world));
     const bodies = curationOperations(state, file, (s, body) => apply(s, { id: "preview", seq: s.seq + 1, body, layer: "curator", actor: "preview", proposalId: null }));
-    const result = await appendAndProject(
-      db,
-      values.world,
-      bodies.map((body) => ({ body, layer: "curator", actor: `curator:${file.reviewer}` })),
-    );
-    if (result.rejected.length) throw new Error(`rejected: ${JSON.stringify(result.rejected)}`);
-    const { hash } = result;
+    // Through the same locked checks as an edit in the viewer: a review file cannot do what a form could not.
+    const result = await db.transaction().execute(async (trx) => {
+      const applied = await applyEditsInTransaction(trx, values.world!, bodies, `curator:${file.reviewer}`);
+      // All or nothing: one refused decision leaves the world as it was.
+      if (applied.rejected.length) throw new Error(`rejected: ${JSON.stringify(applied.rejected)}`);
+      return applied;
+    });
+    const hash = stateHash(result.state);
     console.log(`applied ${result.applied.length} curator operations; state ${hash.slice(0, 16)}`);
   } finally {
     await db.destroy();

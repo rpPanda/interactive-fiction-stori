@@ -750,6 +750,40 @@ export function oneValueOverlaps(state: WorldState, order: Map<string, number>):
   return overlaps;
 }
 
+/**
+ * Story order of a world's events, from the order the book tells them (`told`, event IDs): each placed event told after
+ * the fact goes straight after the event it follows, or before the book; the rest keep their telling order.
+ */
+export function storyOrderOf(state: WorldState, told: string[]): string[] {
+  const ids = told.filter((id) => state.events[id]);
+  // Events added since the projection was written come last, in no particular order.
+  for (const id of Object.keys(state.events)) if (!ids.includes(id)) ids.push(id);
+  const placed = (id: string) => {
+    const e = state.events[id];
+    return e.told === "recalled" && (e.placed ?? false) && (e.after === null || !!state.events[e.after]);
+  };
+  const followers = new Map<string | null, string[]>();
+  for (const id of ids) if (placed(id)) followers.set(state.events[id].after, [...(followers.get(state.events[id].after) ?? []), id]);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+    for (const f of followers.get(id) ?? []) visit(f);
+  };
+  for (const f of followers.get(null) ?? []) visit(f);
+  for (const id of ids) if (!placed(id)) visit(id);
+  for (const id of ids) visit(id);
+  return out;
+}
+
+/** How many dependencies point forward in the story: an event that comes before something it could not happen without. */
+export function dependenciesOutOfOrder(state: WorldState, told: string[]): number {
+  const index = new Map(storyOrderOf(state, told).map((id, i) => [id, i]));
+  return Object.entries(state.dependencies).reduce((n, [e, on]) => n + on.filter((d) => (index.get(d) ?? 0) >= (index.get(e) ?? 0)).length, 0);
+}
+
 export function stateHash(state: WorldState): string {
   return createHash("sha256").update(JSON.stringify(canonical(state))).digest("hex");
 }

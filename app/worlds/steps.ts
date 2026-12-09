@@ -1,0 +1,28 @@
+// The stages of reading a book, as the author sees them: relationships, frame and facts are read together and told as one step.
+import { STAGE_WORDS, STAGES, type StageName } from "@/src/builder/job/names";
+
+export interface Step {
+  key: string;
+  stages: StageName[];
+  doing: string;
+  says: string;
+}
+
+const TOGETHER: StageName[] = ["relationships", "frame", "facts"];
+
+export const STEPS: Step[] = STAGES.flatMap((stage): Step[] => {
+  if (TOGETHER.includes(stage) && stage !== TOGETHER[0]) return [];
+  if (stage === TOGETHER[0]) {
+    return [
+      {
+        key: "reading",
+        stages: TOGETHER,
+        doing: "How people feel about each other, and what happens and who knows what",
+        says: "Chapter by chapter: each moment between two people, each event, and who learns what, when.",
+      },
+    ];
+  }
+  return [{ key: stage, stages: [stage], ...STAGE_WORDS[stage] }];
+});
+
+export const usd = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);

@@ -130,3 +130,19 @@ export function suggestRating(note: string | undefined): Rating | null {
   if (loud.some((s) => MATURE.test(s))) return "teens";
   return "everyone";
 }
+
+/** A book's title and author as brought in. */
+export async function workTitle(db: Db, workId: string) {
+  return db.selectFrom("work").select(["title", "author"]).where("id", "=", workId).executeTakeFirst();
+}
+
+/** Books whose reading is not finished and not abandoned, newest first, so an author who closed the page can come back to one. */
+export async function listBuilds(db: Db) {
+  return db
+    .selectFrom("build_job")
+    .innerJoin("work", "work.id", "build_job.work_id")
+    .select(["build_job.id", "build_job.status", "build_job.world_id", "build_job.created_at", "work.title"])
+    .where("build_job.status", "in", ["queued", "running", "paused", "failed"])
+    .orderBy("build_job.created_at", "desc")
+    .execute();
+}

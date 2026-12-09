@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // A book is uploaded through a server action: the largest file we read (5 MB) and the form around it.
+  experimental: { serverActions: { bodySizeLimit: "5.5mb" } },
   images: {
     // Drawn place pictures carry a version in their query (?v=, which changes whenever the picture or its rating does);
     // search is matched whole, so those paths take any query. Everything else is unversioned.

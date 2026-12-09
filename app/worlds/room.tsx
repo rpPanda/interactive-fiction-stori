@@ -9,8 +9,8 @@ import s from "./viewer.module.css";
 /** The imprint's stacked "1/1" mark, drawn as in brand/. */
 function HouseMark() {
   return (
-    <svg viewBox="0 0 60 100" aria-hidden="true" focusable="false">
-      <path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z" />
+    <svg viewBox="0 0 82 100" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M6,4h14v14h-14z M6,24h14v76h-14z M62,4h14v14h-14z M62,24h14v76h-14z M26,53.50h30v11h-30z M26,70.50h30v29.50h-30z" />
     </svg>
   );
 }

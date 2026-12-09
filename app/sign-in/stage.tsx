@@ -42,7 +42,7 @@ export function Stage({
         <section className={styles.card} style={BANDS[band] as CSSProperties} aria-label={kind}>
           <div className={styles.band}>
             <Mark className={styles.mark} />
-            <span>Edition of One</span>
+            <span className={styles.brand}>ifstori</span>
             <span className={styles.kind}>{kind}</span>
           </div>
           <div className={styles.body}>{children}</div>

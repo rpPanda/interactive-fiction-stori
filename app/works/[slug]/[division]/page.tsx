@@ -15,7 +15,7 @@ import { ScrollToHash } from "./scroll-to-hash";
 export const metadata: Metadata = { title: "Source text" };
 
 /** A public-domain book's text is for any reader; its masthead leads to the builder only for those who may build. */
-const HOME = { href: "/", label: "Edition of One" };
+const HOME = { href: "/", label: "ifstori" };
 
 type Props = {
   params: Promise<{ slug: string; division: string }>;

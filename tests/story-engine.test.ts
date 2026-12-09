@@ -282,6 +282,9 @@ describe("director", () => {
     // Whom the last chapter must tell of (the truth names Ned Kettle and Dr. Roylott) is on its page, so is closed on.
     expect(closing("ask-lisle", "accuse-lisle")).toMatch(/Kettle/);
     expect(closing("follow-ned", "accuse-hurd")).toMatch(/Kettle/);
+    // Sharing the protagonist's surname is no mention.
+    const dunn: StoryPlan = { ...plan, cast: [...plan.cast, { ...pike, key: "dunn", name: "Mr. Alfred Dunn" }] };
+    expect(briefFor(["ask-lisle", "accuse-lisle"].reduce(takeAction, { ...started(), plan: dunn })).must.find((m) => m.startsWith("Close with"))).not.toMatch(/Alfred/);
     // Someone the plan puts in the cast and the brief names is closed on.
     const named = { ...plan, acts: [plan.acts[0], plan.acts[1], { ...plan.acts[2], beats: [...plan.acts[2].beats, "Mr. Pike delivers a bill."] }] } as StoryPlan;
     expect(briefFor(["ask-lisle", "accuse-lisle"].reduce(takeAction, { ...started(), plan: named })).must.find((m) => m.startsWith("Close with"))).toMatch(/Pike/);

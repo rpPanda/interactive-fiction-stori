@@ -54,7 +54,11 @@ export function briefFor(state: StoryState): Brief {
     // and whoever the last chapter's own brief names (the truth, the reveal, what the choices cost): not someone the reader never meets.
     const met = new Set([...plan.acts.flatMap((a) => a.present), ...taken.flatMap((a) => a.present), ...(end.named ? [end.named] : []), plan.secrets.culprit]);
     const told = ` ${must.join(" ")} `;
-    const mentioned = (c: StoryPlan["cast"][number]) => c.name.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !/^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/.test(w) && new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u").test(told));
+    const heroWords = new Set(hero.split(/\s+/));
+    const word = (w: string) => new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
+    // By a name word the protagonist does not share ("Dunn" in "Alfred Dunn" is no mention of him).
+    const mentioned = (c: StoryPlan["cast"][number]) =>
+      c.name.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !heroWords.has(w) && !/^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/.test(w) && word(w).test(told));
     const closing = names(plan, plan.cast.filter((c) => met.has(c.key) || mentioned(c)).map((c) => c.key));
     must.push(
       `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,

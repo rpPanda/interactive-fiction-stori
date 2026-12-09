@@ -106,6 +106,9 @@ describe("choices", () => {
     const roads = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "follow-ned" ? { ...a, place: "King’s Road, near Queen’s Square" } : a)) };
     expect(unmetNames(roads, hero, read, [choice("Go to King’s Road, near Queen’s Square")])).toEqual([]);
     expect(unmetNames(roads, hero, read, [choice("Go to King’s Square")])).toEqual(["King", "Square"]);
+    const york = { ...PLAN, actions: PLAN.actions.map((a) => (a.key === "follow-ned" ? { ...a, place: "York" } : a.key === "ask-lisle" ? { ...a, place: "York-House, Kennington" } : a)) };
+    expect(unmetNames(york, hero, read, [choice("Go to York")])).toEqual([]);
+    expect(unmetNames(york, hero, read, [{ ...choice("Go to York-House"), action: "follow-ned" }])).toEqual(["York-House"]);
     // Whatever code words, the reader meets no one new in it.
     for (const action of PLAN.actions) {
       const label = withoutUnmet(action.label, PLAN, hero, read);
@@ -128,6 +131,12 @@ describe("choices", () => {
     expect(namesPlainly("Elizabeth accuses Mrs. Bennet", "Mr. Bennet")).toBe(false);
     expect(namesPlainly("Elizabeth accuses O’Malley", "Mr. O’Brien")).toBe(false);
     expect(namesPlainly("Elizabeth accuses Mr. O’Brien", "Mr. O’Brien")).toBe(true);
+
+    // The person is the object of the naming, done by the protagonist, and the whole name.
+    expect(namesPlainly("Name Mr. Hurd to Mr. Holmes", "Mr. Josiah Hurd")).toBe(true);
+    expect(namesPlainly("Take the paper to Mr. Holmes, and name Mr. Hurd to him", "Mr. Josiah Hurd")).toBe(true);
+    expect(namesPlainly("Hester names Mr. Hurd Junior", "Mr. Josiah Hurd")).toBe(false);
+    expect(namesPlainly("Hester asks Mr. Holmes to accuse Mr. Hurd", "Mr. Josiah Hurd")).toBe(false);
 
     const two = takeAction(started(), "follow-ned");
     const read = ["Hester Dunn climbed the stair to Holmes's rooms. Mr. Hurd's shop. Mr. Edmund Lisle. Ned Kettle. Mr. Farrant."];
@@ -162,7 +171,7 @@ describe("choices", () => {
     for (const c of unmetRisk.choices) expect(warns(c.label), c.label).toBe(false);
   });
 
-  it("offers a reader at least a few routes to hope while any are open, and never takes the last away by wording", () => {
+  it("offers a reader at least a few routes to hope while any are open, and never takes the last away by wording", async () => {
     const first = started();
     // Asking Lisle and searching the room leave one hopeful route open; the offer needs three, so it needs the third choice.
     expect(offerProblem(first, ["search-room", "ask-lisle"])).toBe("the offer keeps only 1 of 3 routes to a hopeful ending open");
@@ -173,6 +182,11 @@ describe("choices", () => {
     expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toBe("the offer takes away every way to a hopeful ending");
     expect(offerProblem(two, ["accuse-hurd", "accuse-lisle", "wait-holmes", "search-desk"])).toBe("the offer keeps only 1 of 2 routes to a hopeful ending open");
     expect(offerProblem(two, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned", "wait-holmes"])).toBeNull();
+    // Offers that keep hope open are numbered apart rather than traded for ones that read better but lose a route.
+    const twins = { ...PLAN, cast: PLAN.cast.map((c) => (c.key === "lisle" ? { ...c, part: PLAN.cast.find((n) => n.key === "ned")!.part } : c)), actions: PLAN.actions.map((a) => (a.key === "search-room" ? { ...a, label: "Follow Mr. Edmund Lisle, the junior clerk, when he goes out tonight" } : a)) };
+    const { choices } = await wordChoices(null as never, { ...started(), plan: twins }, "test", ["Hester Dunn climbed the stair to Holmes's rooms."], false);
+    expect(choices.map((c) => c.action)).toEqual(["search-room", "follow-ned", "ask-lisle"]);
+    expect(new Set(choices.map((c) => c.label)).size).toBe(3);
     // A plan made before the rule still replays offers that keep only one route.
     expect(() => replayStory(ops({ kind: "story.start", plan: PLAN, settings: SETTINGS }, offer(1, ["search-room", "ask-lisle"])))).not.toThrow();
   });

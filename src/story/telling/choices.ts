@@ -127,7 +127,7 @@ function destination(place: string | null, unmetPeople: Set<string>): string[] {
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
 /** Matches any of the runs written out whole (with either apostrophe), or null for none. */
-const runsIn = (runs: string[]) => (runs.length ? new RegExp(`(?<!\\p{L})(?:${runs.map(escape).join("|")})(?![\\p{L}\\d])`, "giu") : null);
+const runsIn = (runs: string[]) => (runs.length ? new RegExp(`(?<![\\p{L}\\d-])(?:${runs.map(escape).join("|")})(?![\\p{L}\\d]|-\\p{L}|['’](?!s\\b)\\p{L})`, "giu") : null);
 
 /** What the reader may be told of someone they have not met: how the plan describes them, in a few words. */
 function byPart(part: string, words: Set<string>): string {
@@ -199,9 +199,13 @@ export function namesPlainly(label: string, name: string, calls: string[] = []):
   const title = words.find(isTitle);
   const forms = [...(core.length ? [core.map(escape).join("\\s+"), escape(core.at(-1)!)] : []), ...calls.map((c) => c.trim().split(/\s+/).map(escape).join("\\s+"))];
   if (!forms.length) return false;
-  // Not run on from another capitalised word ("Jane Bennet" is not "Mr. Bennet"), and not a possessive or part of a longer name.
-  const person = `(?<![\\p{L}'’-])(?<!\\p{Lu}[\\p{L}'’-]*\\.?\\s)(?:(?:${title ?? TITLES})\\.?\\s+)?(?:${forms.join("|")})(?![\\p{L}\\d]|['’-]\\p{L})`;
-  return new RegExp(`${NAMING}\\s+(?:(?:openly|publicly|directly|boldly|quietly|gently)\\s+)?${person}`, "u").test(label);
+  // The person comes straight after the verb, so "accuses Jane Bennet" is not "Mr. Bennet"; and is not a possessive or the
+  // start of a longer name ("Mr. Hurd Junior").
+  const person = `(?:(?:${title ?? TITLES})\\.?\\s+)?(?:${forms.join("|")})(?![\\p{L}\\d]|['’-]\\p{L}|\\s+\\p{Lu})`;
+  const verb = new RegExp(`${NAMING}\\s+(?:(?:openly|publicly|directly|boldly|quietly|gently)\\s+)?${person}`, "gu");
+  // The protagonist does the naming: "Hester asks Mr. Holmes to accuse Mr. Hurd" does not name him.
+  const delegated = /\b(?:to|asks?|tells?|lets?|helps?|makes?|wants?|urges?|begs?|bids?|persuades?|permits?)\b/i;
+  return [...label.matchAll(verb)].some((m) => !delegated.test(label.slice(0, m.index).split(/[,;.]| and | then | but /).at(-1) ?? ""));
 }
 
 /** Plan rule for new plans: an action that names someone says so plainly in its label, with their name. */
@@ -298,12 +302,19 @@ export async function wordChoices(
   // Code's own offer: the first accepted one whose choices still read differently once unmet names are out. The plan's
   // labels are distinct and state no risk (checkPlan), so only taking out unmet names can make two read alike; then
   // they are numbered, which keeps them apart.
-  for (const offer of [...hopefulOffers(state), ...acceptedOffers(state)]) {
+  const numbered = (offer: Action[]) => offer.map((a, i) => wording(a, i ? ` (${i + 1})` : ""));
+  const hopeful = [...hopefulOffers(state)];
+  for (const offer of hopeful) {
     const choices = offer.map((a) => wording(a));
     if (readable(choices)) return { choices, callIds: result?.attemptIds ?? [] };
   }
-  const picked = fallbackPick(state);
-  return { choices: picked.map((a, i) => wording(a, i ? ` (${i + 1})` : "")), callIds: result?.attemptIds ?? [] };
+  // An offer that keeps hope open outranks one that reads better: numbering keeps its choices apart.
+  if (hopeful.length) return { choices: numbered(hopeful[0]), callIds: result?.attemptIds ?? [] };
+  for (const offer of acceptedOffers(state)) {
+    const choices = offer.map((a) => wording(a));
+    if (readable(choices)) return { choices, callIds: result?.attemptIds ?? [] };
+  }
+  return { choices: numbered(fallbackPick(state)), callIds: result?.attemptIds ?? [] };
 }
 
 /** Every choice reads differently from the others, and none states a risk or a cost in anything the reader sees. */

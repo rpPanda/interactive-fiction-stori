@@ -10,7 +10,7 @@ import { coverOf, FOR, sourceLine } from "@/lib/titles";
 import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
-import { nightOf, readyWorldsWithTitles, tonightsTitles, worldSlug } from "@/src/story/titles";
+import { nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
 import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
@@ -60,7 +60,7 @@ async function Tonight() {
                 const about = w.setting ?? w.summary;
                 return (
                   <li key={w.id}>
-                    <Link href={`/w/${worldSlug(w.name)}`} className={styles.world}>
+                    <Link href={`/w/${w.slug}`} className={styles.world}>
                       <div>
                         <h3 className={styles.name}>{w.name}</h3>
                         {source ? <p className={styles.from}>{source}</p> : null}

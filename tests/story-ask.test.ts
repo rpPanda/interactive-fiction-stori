@@ -230,10 +230,10 @@ describe("asking for another title", () => {
 
   it("names a world by its slug and describes it for its page without a secret", async () => {
     const worldId = await world("The Brook Street Books");
-    expect(worldSlug("The Brook Street Books")).toBe("the-brook-street-books");
+    expect(await worldSlug(db, worldId)).toBe("the-brook-street-books");
     expect(await worldBySlug(db, "the-brook-street-books")).toEqual({ id: worldId, name: "The Brook Street Books" });
     expect(await worldBySlug(db, "nowhere")).toBeNull();
-    expect(await worldBySlug(db, worldSlug(await db.selectFrom("world").select("name").where("name", "=", "Closed").executeTakeFirstOrThrow().then((w) => w.name)))).toBeNull();
+    expect(await worldBySlug(db, "closed")).toBeNull();
 
     // Choosing the look has already made the world's projection rows; here they get content.
     const profile = JSON.stringify({ summary: { text: "Gaslit London, seen from a counting-house." }, setting: { text: "Brook Street." }, period: { text: "The 1880s." } });

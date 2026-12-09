@@ -2,7 +2,7 @@
 // card's world carries the engine's address word for it.
 import type { TitleCard } from "@/lib/titles";
 import { TONES, type Tone } from "./terms";
-import { worldSlug, type Title } from "./titles";
+import type { Title } from "./titles";
 
 /** `picture` is the title's drawn cover (src/plates), when the page has looked for one. */
 export function cardOf(t: Title, picture: TitleCard["picture"] = null): TitleCard {
@@ -17,7 +17,7 @@ export function cardOf(t: Title, picture: TitleCard["picture"] = null): TitleCar
     cast: t.cast,
     telling: t.tellingLine,
     viewpoints: t.telling.viewpoints.map((v) => ({ name: v.name, about: v.about })),
-    world: { id: t.world.id, name: t.world.name, slug: worldSlug(t.world.name) },
+    world: { id: t.world.id, name: t.world.name, slug: t.world.slug },
     book: t.book,
     author: t.author,
     rating: t.rating,

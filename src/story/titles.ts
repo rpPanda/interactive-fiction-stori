@@ -21,7 +21,7 @@ export interface Title {
   /** `the-lamplighters-ledger-1a2b3c4d`: the slugified title and the first eight characters of the plan's id. */
   slug: string;
   planId: string;
-  world: { id: string; name: string };
+  world: { id: string; name: string; slug: string };
   /** The book the world was built from (its first book by publication) and its author. */
   book: string | null;
   author: string | null;
@@ -49,6 +49,7 @@ export interface Title {
 export interface ShelfWorld {
   id: string;
   name: string;
+  slug: string;
   book: string | null;
   author: string | null;
   /** Titles ready to open. */
@@ -70,8 +71,7 @@ const slugWords = (text: string) =>
     .slice(0, 60)
     .replace(/-+$/, "");
 
-/** `the-adventures-of-sherlock-holmes`: a world's name as a path segment, for /w/[world]. */
-export const worldSlug = (name: string) => slugWords(name) || "world";
+const baseSlug = (name: string) => slugWords(name) || "world";
 
 export const titleSlug = (title: string, planId: string) => `${slugWords(title) || "story"}-${planId.replace(/-/g, "").slice(0, 8)}`;
 
@@ -119,7 +119,30 @@ async function openings(db: Db, rows: Row[]): Promise<Map<string, Opening>> {
   return out;
 }
 
-type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number];
+type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number] & {
+  /** The world's address word for /w/[world]: see readySlugged. */
+  slug?: string;
+};
+
+/**
+ * The ready worlds with their address words, for /w/[world]: a world's name slugified (`the-adventures-of-sherlock-holmes`).
+ * Worlds are taken oldest ready first, so the first to hold a slug keeps it; a later world whose name slugs the same
+ * gets a short id suffix. This is the one place a world's slug is made: every link to a world takes it from here.
+ */
+export async function readySlugged(db: Db): Promise<(ReadyWorld & { slug: string })[]> {
+  const taken = new Set<string>();
+  return (await readyWorlds(db)).map((w) => {
+    const base = baseSlug(w.name);
+    const slug = taken.has(base) ? `${base}-${w.id.replace(/-/g, "").slice(0, 8)}` : base;
+    taken.add(slug);
+    return { ...w, slug };
+  });
+}
+
+/** A ready world's address word, or null if it is not ready. */
+export async function worldSlug(db: Db, worldId: string): Promise<string | null> {
+  return (await readySlugged(db)).find((w) => w.id === worldId)?.slug ?? null;
+}
 
 async function sources(db: Db, worldIds: string[]): Promise<Map<string, { book: string; author: string | null }>> {
   if (!worldIds.length) return new Map();
@@ -152,7 +175,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
-    world: { id: world.id, name: world.name },
+    world: { id: world.id, name: world.name, slug: world.slug ?? baseSlug(world.name) },
     book: source?.book ?? null,
     author: source?.author ?? null,
     title: plan.title,
@@ -198,7 +221,7 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
  * the shelf below its target. Also for a world not yet marked ready, which a seed run fills before its author does.
  */
 export async function eligibleTitles(db: Db, worldId: string): Promise<number> {
-  const world = (await readyWorlds(db)).find((w) => w.id === worldId);
+  const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
   const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0) }]);
@@ -206,7 +229,7 @@ export async function eligibleTitles(db: Db, worldId: string): Promise<number> {
 }
 
 export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {
-  return shelf(db, (await readyWorlds(db)).filter((w) => w.id === worldId));
+  return shelf(db, (await readySlugged(db)).filter((w) => w.id === worldId));
 }
 
 /**
@@ -215,7 +238,7 @@ export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {
  * be shown).
  */
 export async function listing(db: Db, row: Row): Promise<{ title: Title } | { not: "writing" | "failed" }> {
-  const world = (await readyWorlds(db)).find((w) => w.id === row.world_id);
+  const world = (await readySlugged(db)).find((w) => w.id === row.world_id);
   if (!world) return { not: "failed" };
   const opening = (await openings(db, [row])).get(row.id);
   const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id), opening);
@@ -238,7 +261,7 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
     .where((eb) => eb(eb.cast<string>("id", "text"), "like", `${id}%`))
     .where(openable)
     .execute();
-  const worlds = await readyWorlds(db);
+  const worlds = await readySlugged(db);
   let notReady = false;
   for (const row of rows) {
     const world = worlds.find((w) => w.id === row.world_id);
@@ -257,7 +280,7 @@ export async function titleBySlug(db: Db, slug: string): Promise<Title | null> {
 
 /** The ready worlds, oldest ready first, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
 export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
-  const worlds = await readyWorlds(db);
+  const worlds = await readySlugged(db);
   if (!worlds.length) return [];
   const ids = worlds.map((w) => w.id);
   const counts = new Map<string, number>();
@@ -270,6 +293,7 @@ export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
     return {
       id: w.id,
       name: w.name,
+      slug: w.slug,
       book: from.get(w.id)?.book ?? null,
       author: from.get(w.id)?.author ?? null,
       titles: counts.get(w.id) ?? 0,
@@ -302,7 +326,7 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
-  const all = (await shelf(db, await readyWorlds(db))).filter((t) => t.addedAt <= now);
+  const all = (await shelf(db, await readySlugged(db))).filter((t) => t.addedAt <= now);
   const ranked = (ts: Title[]) => [...ts].sort((a, b) => (hash(date, a.planId) < hash(date, b.planId) ? -1 : 1));
   const byWorld = new Map<string, Title[]>();
   for (const t of ranked(all.filter((t) => t.addedAt < startsAt))) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);
@@ -327,7 +351,7 @@ export async function nextTitle(db: Db, worldId: string, exceptSlug: string): Pr
 
 /** The ready world a slug names (the first to be ready, if two worlds slug alike), or null. */
 export async function worldBySlug(db: Db, slug: string): Promise<{ id: string; name: string } | null> {
-  const world = (await readyWorlds(db)).find((w) => worldSlug(w.name) === slug);
+  const world = (await readySlugged(db)).find((w) => w.slug === slug);
   return world ? { id: world.id, name: world.name } : null;
 }
 
@@ -365,7 +389,7 @@ const oneLine = (text: string | undefined) => {
  * summary: never secrets, wants or fears.
  */
 export async function worldPage(db: Db, worldId: string): Promise<WorldPage | null> {
-  const world = (await readyWorlds(db)).find((w) => w.id === worldId);
+  const world = (await readySlugged(db)).find((w) => w.id === worldId);
   if (!world) return null;
   const profile = (await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile as Record<string, { text?: string } | undefined> | undefined;
   const sheets = ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst())?.sheets ?? {}) as Record<string, Record<string, { text?: string } | undefined> | undefined>;
@@ -388,7 +412,7 @@ export async function worldPage(db: Db, worldId: string): Promise<WorldPage | nu
   const source = (await sources(db, [worldId])).get(worldId);
   return {
     id: worldId,
-    slug: worldSlug(world.name),
+    slug: world.slug,
     name: world.name,
     rating: world.rating,
     book: source?.book ?? null,

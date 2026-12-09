@@ -658,7 +658,12 @@ export function diffStates(before: WorldState, after: WorldState): StateChange[]
   for (const [part, name] of Object.entries(PARTS) as [Part, (typeof PARTS)[Part]][]) {
     const a = before[name] as Record<string, unknown>;
     const b = after[name] as Record<string, unknown>;
-    for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+    if (a === b) continue;
+    // The reducer shares every record an operation leaves alone, so only records that are not the same object are compared in depth.
+    const moved = new Set<string>();
+    for (const key of Object.keys(a)) if (a[key] !== b[key]) moved.add(key);
+    for (const key of Object.keys(b)) if (a[key] !== b[key]) moved.add(key);
+    for (const key of [...moved].sort()) {
       if (!same(a[key], b[key])) changes.push({ part, key, before: a[key] ?? null, after: b[key] ?? null } as StateChange);
     }
   }

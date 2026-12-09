@@ -2,7 +2,7 @@
 // types, a judge reads each passage against its claim, and code merges what passes into one timeline of facts.
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
-import { findQuote, namedNear } from "@/src/builder/extract/check";
+import { findQuote, foldForQuote, namedNear } from "@/src/builder/extract/check";
 import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
 import { linkLabel } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
@@ -171,7 +171,14 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
       candidates.push(c);
     };
     // Shared tail: the evidence check, then a flag when an entity it names is never named in the part.
-    const settle = (c: Candidate, item: { paragraphs: number[]; quote: string }, ids: string[], build: (passages: string[]) => { op: OperationBody; claim: string }) => {
+    const settle = (
+      c: Candidate,
+      item: { paragraphs: number[]; quote: string },
+      ids: string[],
+      build: (passages: string[]) => { op: OperationBody; claim: string },
+      /** For a fact: the parties, one of whom its quote must name, so every fact traces to words about it. */
+      parties: string[] = [],
+    ) => {
       const ev = evidenceOf(item, unit);
       if ("error" in ev) {
         c.proposal.checks.quote = ev.error;
@@ -185,10 +192,21 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         c.proposal.checks.names = `${absent.map(nameOf).join(" and ")} not named in this part`;
         c.status = "flagged";
         c.reason = c.proposal.checks.names;
+      } else if (parties.length && !parties.some((id) => namesIn(item.quote, id))) {
+        c.proposal.checks.names = "the quote names neither party";
+        c.status = "flagged";
+        c.reason = c.proposal.checks.names;
       }
       candidates.push(c);
     };
     const quote = (q: string) => q.trim().slice(0, QUOTE_MAX);
+    const namesIn = (q: string, id: string) => {
+      const text = ` ${foldForQuote(q)} `;
+      return [state.entities[id].name, ...state.entities[id].aliases].some((n) => {
+        const folded = foldForQuote(n.replace(/^(the|a|an) /i, ""));
+        return folded && text.includes(` ${folded} `);
+      });
+    };
 
     if (!factsCall.ok) failures.push(`${unit.key} facts: ${factsCall.error}`);
     for (const e of factsCall.ok ? factsCall.output.events : []) {
@@ -257,7 +275,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
           quote: quote(f.quote),
         },
         claim: `${says ? `${nameOf(says)} says that ` : ""}${f.change === "ends" ? `it stops being true that ${words}` : words}.`,
-      }));
+      }), [subject, object]);
     }
     if (!knowledgeCall.ok) failures.push(`${unit.key} knowledge: ${knowledgeCall.error}`);
     for (const k of knowledgeCall.ok ? knowledgeCall.output.knowledge : []) {

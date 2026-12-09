@@ -6,10 +6,11 @@ import { findQuote, namedNear } from "@/src/builder/extract/check";
 import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
 import { linkLabel } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
-import { appendInTransaction, type NewOperation } from "@/src/world/log";
-import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type OperationBody } from "@/src/world/operations";
+import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
+import { loadColumns } from "@/src/viewer/map";
+import { CORE_LINKS, DESCRIPTION_MAX, ENTITY_KINDS, PARTICIPANTS_MAX, PASSAGES_MAX, QUOTE_MAX, type FactSnapshot, type OperationBody } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
-import { linkType, type WorldState } from "@/src/world/reducer";
+import { apply, linkType, OperationRejected, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { factsPrompt, judgePrompt, knowledgePrompt, type ExtractedEvent, type ExtractedFact, type ExtractedKnowledge } from "./prompt";
 
 export const STAGE = "facts";
@@ -29,6 +30,8 @@ export interface FactProposal {
   checks: { quote: string; names: string | null; judge: Judgement | null };
   /** For a fact the merge folded into an earlier one, or one that ended it: that fact's ID. */
   mergedInto?: string;
+  /** For a flagged ending: the fact as it stood, which acceptance requires unchanged. */
+  before?: FactSnapshot;
 }
 
 export interface Candidate {
@@ -41,6 +44,8 @@ export interface Candidate {
   found: number | null;
   /** The extracted fact's change, for the merge. */
   change?: "holds" | "ends";
+  /** Set once its operation is in the log, for coverage. */
+  appliedAs?: string;
 }
 
 export interface FactsRunReport {
@@ -63,7 +68,6 @@ export interface FactsOptions {
   worldId: string;
   parts?: number[];
   reuseRunIds?: string[];
-  force?: boolean;
   concurrency?: number;
   log?: (message: string) => void;
 }
@@ -80,14 +84,24 @@ function evidenceOf(item: { paragraphs: number[]; quote: string }, unit: Unit): 
   return { found: quote.found, passages: [quote.found, ...cited.filter((i) => i !== quote.found)].slice(0, PASSAGES_MAX).map((i) => unit.part[i].address) };
 }
 
+/** Positions of paragraphs by address, and of parts in the world's order, for ordering records. */
+async function positions(db: Db, worldId: string, addresses: string[]): Promise<Position> {
+  const { columns } = await loadColumns(db, worldId);
+  const part = new Map(columns.map((c, i) => [c.address, i]));
+  const wanted = [...new Set(addresses.filter(Boolean))];
+  const blocks = wanted.length ? await db.selectFrom("block").select(["address", "position"]).where("address", "in", wanted).execute() : [];
+  const block = new Map(blocks.map((b) => [b.address!, b.position]));
+  return (at, passage) => [part.get(at) ?? Number.MAX_SAFE_INTEGER, passage ? (block.get(passage) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER];
+}
+
 export async function extractFacts(db: Db, options: FactsOptions): Promise<FactsRunReport & { runId: string }> {
   const log = options.log ?? (() => {});
   const started = performance.now();
   const { worldId } = options;
   const units = await loadUnits(db, worldId, options.parts);
   if (!units.length) throw new Error("no parts to extract");
+  // A part is extracted once. Extracting it again must become a diff a person reviews (W4), never a second copy.
   const refuseDone = async (q: Db) => {
-    if (options.force) return;
     const done = await q
       .selectFrom("proposal")
       .select("unit")
@@ -96,7 +110,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
       .where("stage", "=", STAGE)
       .where("unit", "in", units.map((u) => u.key))
       .execute();
-    if (done.length) throw new Error(`already extracted: ${done.map((d) => d.unit).join(", ")}; pass --force to extract them again`);
+    if (done.length) throw new Error(`already extracted: ${done.map((d) => d.unit).join(", ")}`);
   };
   await refuseDone(db);
   const state = await currentState(db, worldId);
@@ -298,12 +312,14 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
   });
 
   const all = perUnit.flat();
-  mergeFacts(all, state);
 
-  // One transaction under the world lock: another run that finished first is refused, and the projections never lag the log.
+  // One transaction under the world lock: another run that finished first is refused, the merge sees the facts the world
+  // holds at that moment, and the projections never lag the log.
   const hash = await db.transaction().execute(async (trx) => {
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     await refuseDone(trx);
+    const now = replay(await loadOperations(trx, worldId));
+    const { revisions } = mergeFacts(all, now, await positions(trx, worldId, [...all.flatMap((c) => (c.proposal.op && "passages" in c.proposal.op ? c.proposal.op.passages.slice(0, 1) : [])), ...Object.values(now.facts).map((f) => f.passages[0] ?? "")]));
     for (let i = 0; i < all.length; i += 200) {
       await trx
         .insertInto("proposal")
@@ -323,13 +339,14 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         .execute();
     }
     const applied = all.filter((c) => c.status === "accepted" && c.proposal.op && !c.proposal.mergedInto);
-    const ops: NewOperation[] = applied.map((c) => ({ body: c.proposal.op!, layer: "extracted", actor: STAGE, proposalId: c.id }));
+    const ops: NewOperation[] = [
+      ...applied.map((c): NewOperation => ({ body: c.proposal.op!, layer: "extracted", actor: STAGE, proposalId: c.id })),
+      ...revisions.map((r): NewOperation => ({ body: r.op, layer: "extracted", actor: STAGE, proposalId: r.proposalId })),
+    ];
     const result = await appendInTransaction(trx, worldId, ops);
-    for (const { index, reason } of result.rejected) {
-      applied[index].status = "rejected";
-      applied[index].reason = `refused by the world: ${reason}`;
-      await trx.updateTable("proposal").set({ status: "rejected", reason: applied[index].reason }).where("id", "=", applied[index].id).execute();
-    }
+    // Every fact was checked against the world before the merge used it, so a refusal here is a bug: fail the run whole.
+    if (result.rejected.length) throw new Error(`refused after the merge: ${result.rejected.map((r) => r.reason).join("; ")}`);
+    applied.forEach((c) => (c.appliedAs = c.proposal.op!.kind));
     return (await projectInTransaction(trx, worldId)).hash;
   });
 
@@ -357,11 +374,14 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
     passRate: all.length ? Number((all.filter((c) => c.status === "accepted").length / all.length).toFixed(3)) : 0,
     judge,
     reasons,
-    coverage: units.map((u) => {
-      const words = u.paragraphs.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
-      const mine = all.filter((c) => c.unit.key === u.key && c.status === "accepted");
-      const facts = mine.filter((c) => c.proposal.kind === "fact").length;
-      return { unit: u.key, label: u.label, words, facts, events: mine.filter((c) => c.proposal.kind === "event").length, perThousand: Number(((facts * 1000) / Math.max(words, 1)).toFixed(2)) };
+    // Per part, pieces together: what was applied as a new record, against the part's words.
+    coverage: [...new Set(units.map((u) => u.at))].map((at) => {
+      const pieces = units.filter((u) => u.at === at);
+      const words = pieces.reduce((n, u) => n + u.paragraphs.reduce((m, p) => m + p.text.split(/\s+/).filter(Boolean).length, 0), 0);
+      const mine = all.filter((c) => c.unit.at === at);
+      const facts = mine.filter((c) => c.appliedAs === "fact.state").length;
+      const label = pieces[0].label.replace(/ \(piece \d+ of \d+\)$/, "");
+      return { unit: at, label, words, facts, events: mine.filter((c) => c.appliedAs === "event.add").length, perThousand: Number(((facts * 1000) / Math.max(words, 1)).toFixed(2)) };
     }),
     costUsd: Number(cost.toFixed(4)),
     wallSeconds: Math.round((performance.now() - started) / 1000),
@@ -372,70 +392,134 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
 }
 
 type FactOp = Extract<OperationBody, { kind: "fact.state" }>;
+type FactRevise = Extract<OperationBody, { kind: "fact.revise" }>;
+
+/** A fact's own fields, without an operation's kind and ID around them. */
+const snapshotOf = (f: FactSnapshot): FactSnapshot => ({
+  subjectId: f.subjectId,
+  link: f.link,
+  objectId: f.objectId,
+  at: f.at,
+  until: f.until,
+  says: f.says,
+  certainty: f.certainty,
+  status: f.status,
+  note: f.note,
+  passages: f.passages,
+  quote: f.quote,
+});
+
+/** Where a record sits in the book, for ordering: its part's place across the world's books, then its first paragraph's. */
+export type Position = (at: string, passage: string | undefined) => [number, number];
+
+const before = (a: [number, number], b: [number, number]) => a[0] - b[0] || a[1] - b[1];
 
 /**
- * Merges accepted facts in book order (part, then the paragraph holding the quote), in place: the same fact found again
- * adds its passage to the first; on a link that holds one value, a narrated fact ends the subject's earlier one at its
- * part, which may be the same part (someone arrives, then leaves), and two from one paragraph go to a person; an "ends"
- * closes the open fact it names. Claims never end or contradict anything: they are only what someone said.
- * Pure apart from the candidates it changes.
+ * Merges this run's facts with each other and with the facts the world already holds, in book order (part, then the
+ * paragraph holding the quote). In place on the candidates; returns revisions of facts the world already holds.
+ * - The same fact found again adds its passage to the first, new or held.
+ * - On a link that holds one value, a narrated fact ends the subject's other open value at its part (the same part when
+ *   someone arrives and then leaves); two from the same paragraph go to a person.
+ * - An ending closes the open fact it names and adds its passage; one that names no open fact is refused. A flagged
+ *   ending carries, as its operation, the revision a person would accept.
+ * - Claims never end or contradict anything: they are what someone said.
+ * A candidate whose own fact the world would refuse is refused before it changes anything else.
  */
-export function mergeFacts(input: Candidate[], state: WorldState): void {
-  const unitOrder = new Map<Candidate["unit"], number>();
-  for (const c of input) if (!unitOrder.has(c.unit)) unitOrder.set(c.unit, unitOrder.size);
-  const where = (c: Candidate) => (c.unit.offset ?? 0) + (c.found ?? 0);
-  const candidates = [...input].sort((a, b) => unitOrder.get(a.unit)! - unitOrder.get(b.unit)! || where(a) - where(b));
-  const open = new Map<string, Candidate>();
-  const symmetric = (f: FactOp) => !!linkType(state, f.link)?.symmetric;
-  // A symmetric fact is the same either way round.
-  const keyOf = (f: FactOp) => {
-    const [a, b] = symmetric(f) ? [f.subjectId, f.objectId].sort() : [f.subjectId, f.objectId];
+export function mergeFacts(input: Candidate[], state: WorldState, position: Position): { revisions: { op: FactRevise; proposalId: string }[] } {
+  const symmetric = (link: string) => !!linkType(state, link)?.symmetric;
+  const keyOf = (f: { subjectId: string; link: string; objectId: string; says: string | null }) => {
+    const [a, b] = symmetric(f.link) ? [f.subjectId, f.objectId].sort() : [f.subjectId, f.objectId];
     return `${a}|${f.link}|${b}|${f.says ?? ""}`;
   };
-  const ends = (g: FactOp) => (symmetric(g) ? [g.subjectId, g.objectId] : [g.subjectId]);
-  for (const c of candidates) {
-    if (c.proposal.kind !== "fact" || c.status !== "accepted" || !c.proposal.op) continue;
+  const ends = (f: { subjectId: string; objectId: string; link: string }) => (symmetric(f.link) ? [f.subjectId, f.objectId] : [f.subjectId]);
+  const resolved = (f: FactOp | FactSnapshot) => ({ ...f, subjectId: resolveEntity(state, f.subjectId) ?? f.subjectId, objectId: resolveEntity(state, f.objectId) ?? f.objectId, says: f.says ? (resolveEntity(state, f.says) ?? f.says) : null });
+
+  /** An open fact: one this run states, or one the world holds whose revision is kept here until the end. */
+  interface Open {
+    factId: string;
+    fact: FactSnapshot;
+    candidate: Candidate | null;
+    touchedBy: string | null;
+  }
+  const open = new Map<string, Open>();
+  const held = new Map<string, Open>();
+  for (const [factId, f] of Object.entries(state.facts)) {
+    if (f.until !== null || f.status !== "accepted") continue;
+    const o: Open = { factId, fact: { ...f }, candidate: null, touchedBy: null };
+    open.set(keyOf(resolved(f)), o);
+    held.set(factId, o);
+  }
+  const close = (o: Open, at: string, by: Candidate, passage?: string) => {
+    o.fact.until = at;
+    if (passage && o.fact.passages.length < PASSAGES_MAX && !o.fact.passages.includes(passage)) o.fact.passages = [...o.fact.passages, passage];
+    if (!o.candidate) o.touchedBy = by.id;
+  };
+  const pos = (c: Candidate) => {
     const f = c.proposal.op as FactOp;
-    const key = keyOf(f);
+    return position(f.at, f.passages[0]);
+  };
+  const candidates = input.filter((c) => c.proposal.kind === "fact" && c.proposal.op && c.status !== "rejected").sort((a, b) => before(pos(a), pos(b)));
+
+  for (const c of candidates) {
+    const f = c.proposal.op as FactOp;
+    const key = keyOf(resolved(f));
     const earlier = open.get(key);
     if (c.change === "ends") {
-      c.proposal.op = null;
       if (!earlier) {
-        c.status = "flagged";
+        c.status = "rejected";
         c.reason = "ends a fact the book has not stated";
+        c.proposal.op = null;
         continue;
       }
-      const first = earlier.proposal.op as FactOp;
-      first.until = f.at;
-      c.proposal.mergedInto = first.factId;
+      if (c.status === "flagged") {
+        // A person decides; accepting applies exactly this revision, and only while the fact is as it is now.
+        const was = snapshotOf(earlier.fact);
+        const revised: FactRevise = { kind: "fact.revise", factId: earlier.factId, ...was, until: f.at, passages: [...new Set([...was.passages, ...f.passages])].slice(0, PASSAGES_MAX) };
+        c.proposal.op = revised;
+        c.proposal.before = was;
+        continue;
+      }
+      close(earlier, f.at, c, f.passages[0]);
+      c.proposal.mergedInto = earlier.factId;
+      c.proposal.op = null;
       open.delete(key);
       continue;
     }
+    if (c.status !== "accepted") continue;
+    try {
+      apply(state, { id: "check", seq: state.seq + 1, body: f, layer: "extracted", actor: STAGE, proposalId: null });
+    } catch (e) {
+      if (!(e instanceof OperationRejected)) throw e;
+      c.status = "rejected";
+      c.reason = `refused by the world: ${e.message}`;
+      continue;
+    }
     if (earlier) {
-      const first = earlier.proposal.op as FactOp;
-      if (first.passages.length < PASSAGES_MAX) first.passages = [...new Set([...first.passages, ...f.passages])].slice(0, PASSAGES_MAX);
-      c.proposal.mergedInto = first.factId;
+      if (earlier.fact.passages.length < PASSAGES_MAX) earlier.fact.passages = [...new Set([...earlier.fact.passages, ...f.passages])].slice(0, PASSAGES_MAX);
+      if (!earlier.candidate) earlier.touchedBy = c.id;
+      c.proposal.mergedInto = earlier.factId;
       continue;
     }
     if (!f.says && linkType(state, f.link)?.holds === "one") {
       // Rivals hold the same one-value link from the same side; for a symmetric link, from either side.
-      const mine = ends(f);
-      const rivals = [...open.values()].filter((o) => {
-        const g = o.proposal.op as FactOp;
-        return !g.says && g.link === f.link && keyOf(g) !== keyOf(f) && ends(g).some((x) => mine.includes(x));
-      });
-      const clash = rivals.find((o) => (o.proposal.op as FactOp).at === f.at && where(o) === where(c));
+      const mine = ends(resolved(f));
+      const rivals = [...open.values()].filter((o) => !o.fact.says && o.fact.link === f.link && keyOf(resolved(o.fact)) !== key && ends(resolved(o.fact)).some((x) => mine.includes(x)));
+      const clash = rivals.find((o) => before(position(o.fact.at, o.fact.passages[0]), pos(c)) === 0);
       if (clash) {
         c.status = "flagged";
-        const other = clash.proposal.op as FactOp;
-        c.reason = `contradicts another fact in the same paragraph: ${state.entities[other.subjectId]?.name ?? "?"} ${linkLabel(other.link, state.links)} ${state.entities[other.objectId]?.name ?? "?"}`;
+        c.reason = `contradicts another fact in the same paragraph: ${state.entities[clash.fact.subjectId]?.name ?? "?"} ${linkLabel(clash.fact.link, state.links)} ${state.entities[clash.fact.objectId]?.name ?? "?"}`;
         continue;
       }
       for (const o of rivals) {
-        (o.proposal.op as FactOp).until = f.at;
-        open.delete(keyOf(o.proposal.op as FactOp));
+        close(o, f.at, c);
+        open.delete(keyOf(resolved(o.fact)));
       }
     }
-    open.set(key, c);
+    // The open fact is the candidate's own operation, so later endings and folds change what it will apply.
+    open.set(key, { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null });
   }
+  const revisions = [...held.values()]
+    .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))
+    .map((o) => ({ op: { kind: "fact.revise" as const, factId: o.factId, ...o.fact }, proposalId: o.touchedBy! }));
+  return { revisions };
 }

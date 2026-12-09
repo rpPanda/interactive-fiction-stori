@@ -1,4 +1,4 @@
-// Usage: npm run facts -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--force] [--concurrency 6]
+// Usage: npm run facts -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--concurrency 6]
 // Extracts events, facts and knowledge, part by part, checks the evidence, merges the facts, and applies what passes.
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -12,7 +12,6 @@ async function main() {
       world: { type: "string" },
       parts: { type: "string" },
       "reuse-run": { type: "string" },
-      force: { type: "boolean" },
       concurrency: { type: "string" },
     },
   });
@@ -28,7 +27,6 @@ async function main() {
       worldId: values.world,
       parts,
       reuseRunIds: values["reuse-run"]?.split(",").map((r) => r.trim()).filter(Boolean),
-      force: values.force,
       concurrency: values.concurrency ? Number(values.concurrency) : undefined,
       log: (m) => console.log(m),
     });

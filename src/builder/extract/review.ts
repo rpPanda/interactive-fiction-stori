@@ -7,7 +7,8 @@ import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
 import type { OperationBody } from "@/src/world/operations";
-import { OperationRejected, replay, resolveEntity, type WorldState } from "@/src/world/reducer";
+import { linkType, OperationRejected, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { loadColumns } from "@/src/viewer/map";
 
 export const REVIEWED_STAGES = [RELATIONSHIPS, FACTS];
 
@@ -27,6 +28,10 @@ function present(state: WorldState, op: OperationBody | null): boolean {
       return !!state.interactions[op.interactionId];
     case "fact.state":
       return !!state.facts[op.factId];
+    case "fact.revise": {
+      const fact = Object.fromEntries(Object.entries(op).filter(([k]) => k !== "kind" && k !== "factId"));
+      return !!state.facts[op.factId] && snapshotToken(state.facts[op.factId]) === snapshotToken(fact);
+    }
     case "event.add":
       return !!state.events[op.eventId];
     case "knowledge.record":
@@ -42,6 +47,7 @@ function named(op: OperationBody): string[] {
     case "relationship.interact":
       return [op.fromId, op.towardId];
     case "fact.state":
+    case "fact.revise":
       return [op.subjectId, op.objectId, ...(op.says ? [op.says] : [])];
     case "event.add":
       return [...op.participants, ...(op.placeId ? [op.placeId] : [])];
@@ -73,16 +79,36 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
     if (!op) return { ok: false, error: "This cannot be applied." };
     const state = replay(await loadOperations(trx, worldId));
     if (named(op).some((id) => !resolveEntity(state, id))) return { ok: false, error: "Something it names is retired; restore it first." };
+    const ops: OperationBody[] = [op];
+    if (op.kind === "fact.revise") {
+      // An ending applies only to the fact as it was when the ending was found.
+      const was = (row.payload as unknown as FactProposal).before;
+      if (!state.facts[op.factId] || snapshotToken(state.facts[op.factId]) !== snapshotToken(was)) return { ok: false, error: "That fact changed since; end it on its entity page instead." };
+    }
+    if (op.kind === "fact.state" && !op.says && linkType(state, op.link)?.holds === "one") {
+      // A value accepted on a one-value link ends the other open value, as the merge would have; a later one blocks it.
+      const { columns } = await loadColumns(trx, worldId);
+      const order = new Map(columns.map((c, i) => [c.address, i]));
+      const sides = (f: { subjectId: string; objectId: string; link: string }) =>
+        (linkType(state, f.link)?.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveEntity(state, x));
+      const mine = sides(op);
+      for (const [factId, f] of Object.entries(state.facts)) {
+        if (f.says || f.link !== op.link || f.until !== null || f.status !== "accepted" || !sides(f).some((x) => mine.includes(x))) continue;
+        if (resolveEntity(state, f.objectId) === resolveEntity(state, op.objectId) && resolveEntity(state, f.subjectId) === resolveEntity(state, op.subjectId)) continue;
+        if ((order.get(f.at) ?? 0) > (order.get(op.at) ?? 0)) return { ok: false, error: "A later fact holds the same link; end or dispute it first." };
+        ops.unshift({ kind: "fact.revise", factId, ...f, until: op.at });
+      }
+    }
     let result;
     try {
-      result = await applyEditsInTransaction(trx, worldId, [op], "builder:review", proposalId);
+      result = await applyEditsInTransaction(trx, worldId, ops, "builder:review", proposalId);
     } catch (e) {
       if (e instanceof OperationRejected) return { ok: false, error: e.message };
       throw e;
     }
-    if (result.rejected.length) return { ok: false, error: result.rejected[0].reason };
+    if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
     await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${row.reason})` }).where("id", "=", proposalId).execute();
-    return { ok: true, seq: result.applied[0].seq };
+    return { ok: true, seq: result.applied[result.applied.length - 1].seq };
   });
 }
 

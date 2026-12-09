@@ -206,12 +206,14 @@ describe("fact merge", () => {
       },
     }) as Candidate;
   const units: Record<string, Candidate["unit"]> = {};
+  // Parts are "w/<n>", paragraphs "w/<n>/p<m>": order by part, then paragraph.
+  const position = (at: string, passage?: string): [number, number] => [Number(at.split("/")[1]), Number(passage?.split("/p")[1] ?? 0)];
   const op = (c: Candidate) => c.proposal.op as { until: string | null; passages: string[]; factId: string };
 
   it("folds a fact found again into the first, either way round for a symmetric link, keeping its passages", () => {
     const first = fact(ann, "married_to", ben, "w/1");
     const again = fact(ben, "married_to", ann, "w/3");
-    mergeFacts([first, again], state);
+    mergeFacts([first, again], state, position);
     expect(again.proposal.mergedInto).toBe(op(first).factId);
     expect(op(first).passages).toEqual(["w/1/p1", "w/3/p1"]);
   });
@@ -221,8 +223,9 @@ describe("fact merge", () => {
     const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
     const atQuay = fact(ann, "lives_at", quay, "w/4");
     const clash = fact(ann, "lives_at", mill, "w/4");
-    const later = { ...fact(ann, "lives_at", mill, "w/4"), found: 3 };
-    mergeFacts([atMill, claim, atQuay, clash, later], state);
+    const later = fact(ann, "lives_at", mill, "w/4");
+    (later.proposal.op as { passages: string[] }).passages = ["w/4/p3"];
+    mergeFacts([atMill, claim, atQuay, clash, later], state, position);
     expect(op(atMill).until).toBe("w/4");
     expect(op(claim).until).toBeNull();
     expect(clash.status).toBe("flagged");
@@ -236,10 +239,33 @@ describe("fact merge", () => {
     const engaged = fact(ann, "engaged_to", cal, "w/2");
     const broken = fact(cal, "engaged_to", ann, "w/5", { change: "ends" });
     const stray = fact(ben, "engaged_to", cal, "w/6", { change: "ends" });
-    mergeFacts([engaged, broken, stray], state);
+    mergeFacts([engaged, broken, stray], state, position);
     expect(op(engaged).until).toBe("w/5");
     expect(broken.proposal.op).toBeNull();
-    expect(stray.status).toBe("flagged");
+    expect(stray.status).toBe("rejected");
+  });
+
+  it("ends a value the world already holds when a later run finds another, as a revision of the held fact", () => {
+    const heldId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldId, subjectId: ann, link: "lives_at", objectId: mill, at: "w/1", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/1/p1"], quote: "" },
+    });
+    const moved = fact(ann, "lives_at", quay, "w/5");
+    const { revisions } = mergeFacts([moved], held, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ kind: "fact.revise", factId: heldId, until: "w/5" }), proposalId: moved.id }]);
+  });
+
+  it("gives a flagged ending, as its operation, the revision a person would accept", () => {
+    const engaged = fact(ann, "engaged_to", cal, "w/2");
+    const doubted = { ...fact(ann, "engaged_to", cal, "w/3", { change: "ends" }), status: "flagged" as const };
+    mergeFacts([engaged, doubted], state, position);
+    expect(doubted.proposal.op).toMatchObject({ kind: "fact.revise", factId: op(engaged).factId, until: "w/3" });
+    expect(op(engaged).until).toBeNull();
   });
 });
 

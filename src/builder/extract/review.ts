@@ -1,0 +1,131 @@
+// A person's decisions on what an extraction stage flagged: accept applies it as a builder edit, reject leaves it out,
+// and undo keeps those decisions in step with the world. Every path takes the world lock first.
+import type { Db } from "@/src/db";
+import { STAGE as FACTS } from "@/src/builder/facts/run";
+import type { FactProposal } from "@/src/builder/facts/run";
+import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder/relationships/run";
+import { applyEditsInTransaction } from "@/src/world/edits";
+import { loadOperations } from "@/src/world/log";
+import type { OperationBody } from "@/src/world/operations";
+import { OperationRejected, replay, resolveEntity, type WorldState } from "@/src/world/reducer";
+
+export const REVIEWED_STAGES = [RELATIONSHIPS, FACTS];
+
+/** The operation a stored proposal would apply, whichever stage made it. */
+export function operationOf(stage: string, payload: unknown): OperationBody | null {
+  if (stage === RELATIONSHIPS) {
+    const p = payload as RelationshipProposal;
+    return p.body ? { kind: "relationship.interact", interactionId: p.interactionId, ...p.body } : null;
+  }
+  return (payload as FactProposal).op ?? null;
+}
+
+/** Whether the record an operation adds is in the world now. */
+function present(state: WorldState, op: OperationBody | null): boolean {
+  switch (op?.kind) {
+    case "relationship.interact":
+      return !!state.interactions[op.interactionId];
+    case "fact.state":
+      return !!state.facts[op.factId];
+    case "event.add":
+      return !!state.events[op.eventId];
+    case "knowledge.record":
+      return !!state.knowledge[op.knowledgeId];
+    default:
+      return false;
+  }
+}
+
+/** The entities an operation names, which must all still be in the world for it to apply. */
+function named(op: OperationBody): string[] {
+  switch (op.kind) {
+    case "relationship.interact":
+      return [op.fromId, op.towardId];
+    case "fact.state":
+      return [op.subjectId, op.objectId, ...(op.says ? [op.says] : [])];
+    case "event.add":
+      return [...op.participants, ...(op.placeId ? [op.placeId] : [])];
+    case "knowledge.record":
+      return [op.whoId, ...(op.otherId ? [op.otherId] : [])];
+    default:
+      return [];
+  }
+}
+
+const lockWorld = (trx: Db, worldId: string) => trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+
+/** Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision. */
+export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
+  return db.transaction().execute(async (trx) => {
+    // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
+    await lockWorld(trx, worldId);
+    const row = await trx
+      .selectFrom("proposal")
+      .select(["payload", "status", "reason", "stage"])
+      .where("id", "=", proposalId)
+      .where("world_id", "=", worldId)
+      .where("stage", "in", REVIEWED_STAGES)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!row) return { ok: false, error: "No such proposal." };
+    if (row.status !== "flagged") return { ok: false, error: `This is already ${row.status}.` };
+    const op = operationOf(row.stage, row.payload);
+    if (!op) return { ok: false, error: "This cannot be applied." };
+    const state = replay(await loadOperations(trx, worldId));
+    if (named(op).some((id) => !resolveEntity(state, id))) return { ok: false, error: "Something it names is retired; restore it first." };
+    let result;
+    try {
+      result = await applyEditsInTransaction(trx, worldId, [op], "builder:review", proposalId);
+    } catch (e) {
+      if (e instanceof OperationRejected) return { ok: false, error: e.message };
+      throw e;
+    }
+    if (result.rejected.length) return { ok: false, error: result.rejected[0].reason };
+    await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${row.reason})` }).where("id", "=", proposalId).execute();
+    return { ok: true, seq: result.applied[0].seq };
+  });
+}
+
+const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
+
+/**
+ * After an undo, under the world lock its transaction holds, flagged items the builder accepted follow the world: one
+ * whose record the undo took away goes back to review with its first reason, and one whose record an undo of that undo
+ * restored is accepted again. Runs in the undo's transaction.
+ */
+export async function syncReviewed(trx: Db, worldId: string, state: WorldState): Promise<void> {
+  const rows = await trx
+    .selectFrom("proposal")
+    .select(["id", "stage", "status", "reason", "payload"])
+    .where("world_id", "=", worldId)
+    .where("stage", "in", REVIEWED_STAGES)
+    .where("status", "in", ["accepted", "flagged", "rejected"])
+    .execute();
+  for (const r of rows) {
+    const here = present(state, operationOf(r.stage, r.payload));
+    const first = ACCEPTED_BY_BUILDER.exec(r.reason ?? "")?.[1];
+    // A record the builder rejected after its acceptance was undone stays out: the later decision wins.
+    if (r.status === "rejected" && here) throw new OperationRejected("the builder has since rejected this under Review; accept it there instead");
+    if (r.status === "accepted" && first !== undefined && !here) {
+      await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", r.id).execute();
+    } else if (r.status === "flagged" && here) {
+      await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${r.reason})` }).where("id", "=", r.id).execute();
+    }
+  }
+}
+
+/** Rejects a flagged item. False when it was already decided. */
+export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
+  return db.transaction().execute(async (trx) => {
+    await lockWorld(trx, worldId);
+    const result = await trx
+      .updateTable("proposal")
+      .set({ status: "rejected", reason: "Rejected by the builder" })
+      .where("id", "=", proposalId)
+      .where("world_id", "=", worldId)
+      .where("stage", "in", REVIEWED_STAGES)
+      .where("status", "=", "flagged")
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  });
+}

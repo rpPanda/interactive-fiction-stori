@@ -3,15 +3,13 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { STANDING_LABEL } from "@/src/world/describe";
-import { applyEditsInTransaction, currentState } from "@/src/world/edits";
-import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
+import { currentState } from "@/src/world/edits";
+import { appendInTransaction, type NewOperation } from "@/src/world/log";
 import { AXES, DESCRIPTION_MAX, PASSAGES_MAX, QUOTE_MAX, Standing, type InteractionSnapshot } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
-import { OperationRejected, replay, resolveEntity, type WorldState } from "@/src/world/reducer";
+import type { WorldState } from "@/src/world/reducer";
 import { findQuote, NAME_REACH, namedNear } from "@/src/builder/extract/check";
-import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, passageForQuote, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
-
-export { passageForQuote };
+import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
 import { extractPrompt, judgePrompt, type ExtractedInteraction, type JudgeItem } from "./prompt";
 
 export const STAGE = "relationships";
@@ -283,91 +281,4 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   };
   await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, ...report };
-}
-
-/**
- * Accepts a flagged interaction as the builder's decision: applied as a curator edit, with its parties followed through
- * any merge since, in one transaction with the decision.
- */
-export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
-  return db.transaction().execute(async (trx) => {
-    // The world first, then the proposal: the order every review decision and undo takes, so none waits on another.
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const row = await trx
-      .selectFrom("proposal")
-      .select(["payload", "status", "reason"])
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "=", STAGE)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!row) return { ok: false, error: "No such proposal." };
-    if (row.status !== "flagged") return { ok: false, error: `This interaction is already ${row.status}.` };
-    const proposal = row.payload as unknown as RelationshipProposal;
-    if (!proposal.body) return { ok: false, error: "This interaction cannot be applied." };
-    const state = replay(await loadOperations(trx, worldId));
-    if (!resolveEntity(state, proposal.body.fromId) || !resolveEntity(state, proposal.body.towardId)) {
-      return { ok: false, error: "One of its characters is retired; restore them first." };
-    }
-    let result;
-    try {
-      result = await applyEditsInTransaction(
-        trx,
-        worldId,
-        [{ kind: "relationship.interact", interactionId: proposal.interactionId, ...proposal.body }],
-        "builder:review",
-        proposalId,
-      );
-    } catch (e) {
-      if (e instanceof OperationRejected) return { ok: false, error: e.message };
-      throw e;
-    }
-    if (result.rejected.length) return { ok: false, error: result.rejected[0].reason };
-    await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${row.reason})` }).where("id", "=", proposalId).execute();
-    return { ok: true, seq: result.applied[0].seq };
-  });
-}
-
-const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
-
-/**
- * After an undo, under the world lock its transaction holds, flagged interactions the builder accepted follow the world: one whose moment the undo took away goes
- * back to review with its first reason, and one whose moment an undo of that undo restored is accepted again.
- * Runs in the undo's transaction.
- */
-export async function syncReviewed(trx: Db, worldId: string, state: WorldState): Promise<void> {
-  const rows = await trx
-    .selectFrom("proposal")
-    .select(["id", "status", "reason", "payload"])
-    .where("world_id", "=", worldId)
-    .where("stage", "=", STAGE)
-    .where("status", "in", ["accepted", "flagged", "rejected"])
-    .execute();
-  for (const r of rows) {
-    const present = !!state.interactions[(r.payload as unknown as RelationshipProposal).interactionId];
-    // A moment the builder rejected after its acceptance was undone stays out: the later decision wins.
-    if (r.status === "rejected" && present) throw new OperationRejected("the builder has since rejected this moment under Review; accept it there instead");
-    const first = ACCEPTED_BY_BUILDER.exec(r.reason ?? "")?.[1];
-    if (r.status === "accepted" && first !== undefined && !present) {
-      await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", r.id).execute();
-    } else if (r.status === "flagged" && present) {
-      await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${r.reason})` }).where("id", "=", r.id).execute();
-    }
-  }
-}
-
-/** Rejects a flagged interaction. False when it was already decided. */
-export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
-  return db.transaction().execute(async (trx) => {
-    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
-    const result = await trx
-      .updateTable("proposal")
-      .set({ status: "rejected", reason: "Rejected by the builder" })
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "=", STAGE)
-      .where("status", "=", "flagged")
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows) > 0;
-  });
 }

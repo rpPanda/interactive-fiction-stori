@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
-import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
+import { passageForQuote } from "@/src/builder/extract/common";
+import { acceptFlagged, rejectFlagged, syncReviewed } from "@/src/builder/extract/review";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,

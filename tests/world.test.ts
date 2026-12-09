@@ -13,7 +13,8 @@ import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
-import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
+import { passageForQuote } from "@/src/builder/extract/common";
+import { acceptFlagged, rejectFlagged, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
 
@@ -507,7 +508,7 @@ describe("operation log", () => {
     // Undone again and then rejected: undoing that undo would bring back a rejected moment, so it is refused.
     const again = await undo(undoSeq + 1);
     expect(await rejectFlagged(db, worldId, proposalId)).toBe(true);
-    await expect(undo(again)).rejects.toThrow(/rejected this moment/);
+    await expect(undo(again)).rejects.toThrow(/since rejected this/);
     expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeUndefined();
   });
 

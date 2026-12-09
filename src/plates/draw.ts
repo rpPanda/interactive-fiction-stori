@@ -272,8 +272,9 @@ async function overLimit(db: Db, pay: Payment, capUsd: number): Promise<boolean>
   if ((await spend(db)) + PLATE_CEILING_USD > capUsd) return true;
   const month = limitFromEnv("STORY_MONTHLY_USD");
   if (month !== null && (await siteSpend(db, "month")) + (await reservedSpend(db)) + PLATE_CEILING_USD > month) return true;
-  if (!pay.readerId || (await readerFlags(db, pay.readerId)).isOwner) return false;
-  return (await readerSiteSpend24h(db, pay.readerId)) >= siteUserDailyUsd();
+  const share = siteUserDailyUsd();
+  if (share === null || !pay.readerId || (await readerFlags(db, pay.readerId)).isOwner) return false;
+  return (await readerSiteSpend24h(db, pay.readerId)) >= share;
 }
 
 /** Records the request at its ceiling before it is sent, committed on its own so a crash keeps the reservation. */

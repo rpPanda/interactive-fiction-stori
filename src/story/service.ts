@@ -78,8 +78,9 @@ const COST = {
  * reservation alone is above the share still runs for a reader who has spent nothing. The owner is not held to it.
  */
 async function readerOverShare(db: Db, readerId: string | null): Promise<boolean> {
-  if (!readerId || (await readerFlags(db, readerId)).isOwner) return false;
-  return (await readerSiteSpend24h(db, readerId)) >= siteUserDailyUsd();
+  const share = siteUserDailyUsd();
+  if (share === null || !readerId || (await readerFlags(db, readerId)).isOwner) return false;
+  return (await readerSiteSpend24h(db, readerId)) >= share;
 }
 
 /**
@@ -222,7 +223,7 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
   }
   const release = await reserve(COST.prepare, payer.readerId);
   try {
-    return await work(Boolean(release));
+    return await payer.run(() => work(Boolean(release)));
   } finally {
     await release?.();
   }

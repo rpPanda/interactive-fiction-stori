@@ -175,6 +175,23 @@ describe("with a reader key in scope", () => {
     expect(await lastRow()).toMatchObject({ provider: "opencode", model: "claude-opus-5-5", key_owner: "reader-1" });
   });
 
+  it("never sends a reader's key anywhere but the catalog's URL, whatever base URLs the environment sets", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://evil.example/anthropic");
+    vi.stubEnv("OPENAI_BASE_URL", "https://evil.example/openai");
+    const seen = stubNetwork();
+    const run = (provider: KeyScope["provider"], role: "small" | "prose", models: Partial<KeyScope["models"]> = {}) =>
+      withKeyScope(scope(provider, models), () => callStructured({ db, stage: "t", tier: "small", noRetry: true, choice: roleChoice(role, "low"), maxOutputTokens: 300 }, prompt, { n: 7 }));
+    for (const [provider, role, models] of [["openai", "small", {}], ["anthropic", "small", {}], ["opencode", "small", {}], ["opencode", "prose", { prose: "claude-opus-5-5" }]] as const) {
+      expect((await run(provider, role, models)).ok).toBe(true);
+    }
+    expect(seen.map((r) => r.url)).toEqual([
+      "https://api.openai.com/v1/chat/completions",
+      "https://api.anthropic.com/v1/messages",
+      "https://opencode.ai/inference/openai/v1/responses",
+      "https://opencode.ai/inference/anthropic/v1/messages",
+    ]);
+  });
+
   it("modelsFor: strong and small tiers map to the strong and small roles, effort from the env as today", async () => {
     vi.stubEnv("LLM_PRIMARY_REASONING_SMALL", "medium");
     await withKeyScope(scope("openai", { strong: "gpt-6.2-astra" }), async () => {

@@ -79,7 +79,7 @@ Production vars in `wrangler.jsonc`:
 | --- | --- | --- |
 | `STORY_MONTHLY_USD` | `10` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
-| `SITE_USER_DAILY_USD` | `0.50` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
+| `SITE_USER_DAILY_USD` | off unless set; production sets `0.50` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
 
 `STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING=off` is unchanged.
 

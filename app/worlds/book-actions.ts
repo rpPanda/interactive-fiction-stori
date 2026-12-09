@@ -75,7 +75,7 @@ export async function startReading(_: StartResult, form: FormData): Promise<Star
     if (!isRightsAnswer(rights)) return { error: "The rights answer is missing: bring the book in again." };
     const cap = Number(String(form.get("cap") ?? "").replace(/^\$/, ""));
     const db = viewerDb();
-    const job = await startBuild(db, { workId, capUsd: cap, rights, ...(await whoNow(db)) });
+    const job = await startBuild(db, { workId, capUsd: cap, rights, ...(await whoNow(db, { create: true })) });
     after(() => resumeIfIdle(db, job.id));
     target = `/worlds/reading/${job.id}`;
   } catch (e) {
@@ -99,7 +99,7 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
     const jobId = z.uuid().parse(form.get("jobId"));
     const intent = z.enum(["carry-on", "stop", "try-again"]).parse(form.get("intent"));
     const db = viewerDb();
-    const readerId = (await whoNow(db)).readerId;
+    const readerId = (await whoNow(db, { create: true })).readerId;
     if (intent === "stop") {
       await stopHere(db, jobId);
     } else if (intent === "try-again") {

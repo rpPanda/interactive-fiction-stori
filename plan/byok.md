@@ -93,7 +93,7 @@ gpt-6.2-astra 8 / 0.40 cached / 10 write / 40 out, above 272k 16 / 0.80 / 20 / 6
 - **Reservations in the database**: site-paid work reserves its worst case before it starts, in `spend_reservation` under an
   advisory lock (a reservation expires after 30 minutes; a failed release is left to expire), so every Worker and queue consumer sees the others' reservations (the earlier per-process reservation could
   be passed by two consumers). Work on a reader's own key reserves nothing from the site.
-- **Per-reader daily share**: `SITE_USER_DAILY_USD` (default 0.50) caps what one reader may spend of the site's keys in 24
+- **Per-reader daily share**: `SITE_USER_DAILY_USD` (off unless set; production sets 0.50) caps what one reader may spend of the site's keys in 24
   hours (rows with their `reader_id`, `key_owner` null). Counted from spend, not reservations. It holds story work, asks and
   the covers they ask for. The owner (`isOwner`) is exempt, and builds are exempt.
 - **Reader key spend** is the reader's own: shown to them as an estimate from our prices for the current UTC month, with an

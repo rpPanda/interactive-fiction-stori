@@ -10,7 +10,8 @@ import {
   openReaderKey,
   readerKeySettings,
   saveReaderKey,
-  updateReaderKeySettings,
+  updateReaderKeyCap,
+  updateReaderKeyModels,
 } from "@/src/keys/store";
 import { createTestDb } from "./test-db";
 
@@ -132,10 +133,15 @@ describe("store", () => {
     await saveReaderKey(db, "r1", { provider: "openai", apiKey: "sk-proj-second-key-0000", ...settings, capUsd: null });
     expect(await openReaderKey(db, "r1")).toMatchObject({ provider: "openai", apiKey: "sk-proj-second-key-0000", capUsd: null });
 
-    expect(await updateReaderKeySettings(db, "r1", { preset: "thrifty", models, capUsd: 2.5 })).toBe(true);
+    expect(await updateReaderKeyCap(db, "r1", 2.5)).toBe(true);
+    expect(await updateReaderKeyModels(db, "r1", "openai", { preset: "thrifty", models })).toBe(true);
     expect(await openReaderKey(db, "r1")).toMatchObject({ apiKey: "sk-proj-second-key-0000", capUsd: 2.5 });
     expect((await readerKeySettings(db, "r1"))?.preset).toBe("thrifty");
-    expect(await updateReaderKeySettings(db, "nobody", settings)).toBe(false);
+    expect(await updateReaderKeyCap(db, "nobody", 1)).toBe(false);
+    expect(await updateReaderKeyModels(db, "nobody", "openai", settings)).toBe(false);
+    // Models checked against another provider are refused, and the cap and models stay as they were.
+    expect(await updateReaderKeyModels(db, "r1", "anthropic", { preset: "best", models })).toBe(false);
+    expect(await readerKeySettings(db, "r1")).toMatchObject({ preset: "thrifty", capUsd: 2.5 });
 
     await deleteReaderKey(db, "r1");
     expect(await hasReaderKey(db, "r1")).toBe(false);

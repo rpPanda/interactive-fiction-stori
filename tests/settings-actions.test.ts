@@ -140,6 +140,14 @@ describe("saveModels", () => {
     expect(await readerKeySettings(db, reader.id)).toMatchObject({ preset: "custom", models: { prose: "claude-opus-5-5" } });
   });
 
+  it("is not undone by a limit saved after it, and the limit is not undone by it", async () => {
+    await saveModels(null, form({ preset: "thrifty" }));
+    await saveCap(null, form({ cap: "4" }));
+    expect(await readerKeySettings(db, reader.id)).toMatchObject({ preset: "thrifty", capUsd: 4, models: { strong: "gpt-6-luna" } });
+    await saveModels(null, form({ preset: "best" }));
+    expect(await readerKeySettings(db, reader.id)).toMatchObject({ preset: "best", capUsd: 4 });
+  });
+
   it("refuses when the reader has no key", async () => {
     await deleteKey();
     expect(await saveModels(null, form({ preset: "best" }))).toMatchObject({ ok: false });

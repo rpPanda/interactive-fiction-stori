@@ -3,6 +3,7 @@
 // The world page's link to the story engine: ask for a title planned for this reader alone, and see how it is going.
 import { after } from "next/server";
 import { z } from "zod";
+import { drawPlatesForTitle } from "@/src/plates/draw";
 import { askedTitle } from "@/src/story/ask";
 import { askForAnother as ask, planAsked, storyDb } from "@/src/story/service";
 import { worldBySlug } from "@/src/story/titles";
@@ -24,7 +25,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
   if (!worldId) return { error: "This world is not ready for a story yet." };
   const asked = await ask(worldId, askKey);
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: "This world is not ready for a story yet." };
-  after(() => planAsked(askKey));
+  after(() => plan(askKey));
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };
 }
 
@@ -32,6 +33,13 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
 export async function askedStatus(askKey: string): Promise<Exclude<AskResult, { busy: true }> | null> {
   if (!AskKey.safeParse(askKey).success) return null;
   const asked = await askedTitle(storyDb(), askKey);
-  if (asked?.status === "planning") after(() => planAsked(askKey));
+  if (asked?.status === "planning") after(() => plan(askKey));
   return asked;
+}
+
+/** Plans a waiting request; once it is a title, draws its cover picture (capped, and a no-op for a place already drawn). */
+async function plan(askKey: string) {
+  await planAsked(askKey);
+  const asked = await askedTitle(storyDb(), askKey);
+  if (asked?.status === "ready" && asked.title) await drawPlatesForTitle(storyDb(), asked.title.slug).catch((e: unknown) => console.error(`cover picture for ${asked.title!.slug} failed`, e));
 }

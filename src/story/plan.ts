@@ -117,7 +117,7 @@ export type Telling = z.infer<typeof Telling>;
 export function tellingLine(telling: Telling): string {
   switch (telling.mode) {
     case "close":
-      return `Through ${telling.viewpoints[0].name}’s eyes`;
+      return `Through ${viewpointName(telling)}’s eyes`;
   }
 }
 
@@ -125,6 +125,14 @@ export function tellingLine(telling: Telling): string {
 export const Stakes = line;
 /** The back-cover paragraph. */
 export const Blurb = z.string().trim().min(1).max(900);
+
+/** Whose story it is with, as a name: the one the story is told through. S3's modes say whose chapter it is here. */
+export function viewpointName(telling: Telling): string {
+  switch (telling.mode) {
+    case "close":
+      return telling.viewpoints[0].name;
+  }
+}
 
 export const StoryPlan = z.object({
   title: z.string().trim().min(1).max(80),

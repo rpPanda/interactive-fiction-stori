@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PLAN } from "@/fixtures/stories/settlement";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { PROTAGONIST, freePlans, personalise, startFromTitle } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
-import { loadStory } from "@/src/story/store";
+import { createStory, loadStory } from "@/src/story/store";
 import { plannerPrompt } from "@/src/story/planner";
 import { CANON_LINE } from "@/src/story/terms";
 import { chapterContext } from "@/src/story/telling/context";
@@ -194,6 +194,10 @@ describe("titles", () => {
     const state = await loadStory(db, begun.storyId);
     expect(state.settings).toMatchObject({ canon: "after", printedFor: "Ines Hart", tone: "tense" });
     expect((await storyView(db, begun.storyId))?.printedFor).toBe("Ines Hart");
+    // The page is told whose story it is with: from the plan's telling, else the protagonist's name.
+    expect((await storyView(db, begun.storyId))?.viewpoint).toBe("Agnes Pell");
+    const untold = await createStory(db, worldId, { kind: "story.start", plan: { ...PLAN, telling: null }, settings: SETTINGS }, "test");
+    expect((await storyView(db, untold))?.viewpoint).toBe(SETTINGS.protagonist.name);
 
     const world = { id: worldId, name: "Terms world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const brief = { chapter: { number: 1, of: 3 }, setting: { place: "", time: "" }, present: [], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 };

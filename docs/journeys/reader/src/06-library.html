@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Your books · Edition of One (mockup)</title>
+<style>
+{{CSS}}
+.plate { padding: 1.5rem 0 1.4rem; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 3rem; }
+.plate .pf { font-weight: 600; color: var(--ink-2); }
+.plate h1 { margin-top: 0.15rem; }
+.plate .tally { margin-top: 0.6rem; font-weight: 600; }
+.cardline { max-width: 24rem; color: var(--ink-2); line-height: 1.45; }
+.cardline .textlink { color: var(--ink); }
+.cardline b { color: var(--ink); font-weight: 700; }
+
+.shelf-h { margin-top: clamp(2.5rem, 6vh, 3.75rem); display: flex; align-items: baseline; gap: 1rem; }
+.shelf-h span { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.books { margin-top: 1rem; }
+.book { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; padding: 1.5rem 0; border-top: 1px solid var(--greyboard-deep); }
+.book:last-child { border-bottom: 1px solid var(--greyboard-deep); }
+.book .t { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; }
+.book .ed { margin-top: 0.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.book .ed span { font-weight: 500; color: var(--ink-2); }
+.book .where { margin-top: 0.9rem; font-weight: 600; }
+.book .when { margin-top: 0.5rem; color: var(--ink-2); }
+.book .ended { margin-top: 0.9rem; max-width: 34rem; font-size: 1.125rem; line-height: 1.4; }
+.book .ended::before { content: "“"; } .book .ended::after { content: "”"; }
+.book .acts { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.book.done { grid-template-columns: 6.5rem minmax(0, 1fr) auto; }
+.empty { margin-top: 2.5rem; max-width: 40rem; }
+.empty p { font-size: 1.1875rem; line-height: 1.45; color: var(--ink-2); }
+.tonight { display: grid; grid-template-columns: repeat(3, minmax(0, 12rem)); gap: 1.5rem; margin-top: 1.5rem; }
+@media (max-width: 700px) {
+  .book, .book.done { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 1rem; }
+  .book .acts { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-top: 1rem; }
+  .book .hook { display: none; }
+  .book .t { font-size: 1.1875rem; }
+  .book.done .acts { grid-column: 2; margin-top: 0.5rem; }
+  .tonight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tonight > :nth-child(3) { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <a class="logo" href="01-front.html" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><strong>Your books</strong></div>
+  <div class="aside"><a class="textlink" href="01-front.html">Tonight’s titles</a></div>
+</header>
+
+<main class="wide">
+  <section class="plate" aria-label="Your bookplate">
+    <div>
+      <p class="pf">Printed for</p>
+      <h1 class="headline" data-hide="empty">Ines Hart</h1>
+      <h1 class="headline" data-show="empty">You</h1>
+      <p class="tally" data-hide="empty">Three editions since 2 December. One finished.</p>
+      <p class="tally" data-show="empty">No books yet.</p>
+    </div>
+    <p class="cardline">Kept in this browser, on this device.</p>
+  </section>
+
+  <div data-hide="empty">
+    <h2 class="shelf-h section-title">Reading now <span>2</span></h2>
+    <ul class="books">
+      <li class="book">
+        <a class="coverlink" href="#"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. 0421</span></div>
+          <div class="picture"><img src="{{IMG:brook-street.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Note in Blue Paper</p><p class="hook">A paid cabman’s debt has vanished from a pawnbroker’s desk.</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Note in Blue Paper</h3>
+          <p class="ed">No. 0421 <span>· Sherlock Holmes’s London · Tom Varley</span></p>
+          <p class="where">A short story. Chapter 2 of about 3.</p>
+          <p class="when">Last read yesterday at 23:10. Your place is kept.</p>
+        </div>
+        <div class="acts"><a class="button" href="#">Continue</a></div>
+      </li>
+      <li class="book">
+        <a class="coverlink" href="#"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. 0419</span></div>
+          <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Watch in the Drawer</p><p class="hook">A pledged silver watch vanishes from a locked pawnshop.</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Watch in the Drawer</h3>
+          <p class="ed">No. 0419 <span>· Sherlock Holmes’s London · Ruth Ashby</span></p>
+          <p class="where">A short story. Chapter 3 of about 3.</p>
+          <p class="when">Chapter three is ready for you.</p>
+        </div>
+        <div class="acts"><a class="textlink" href="#">Continue</a></div>
+      </li>
+    </ul>
+
+    <h2 class="shelf-h section-title">Finished <span>1</span></h2>
+    <ul class="books">
+      <li class="book done">
+        <a class="coverlink" href="05-ending.html"><div class="cover mystery">
+          <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No. 0413</span></div>
+          <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt=""></div>
+          <div class="bottom"><p class="title">The Missing Delivery Receipt</p></div>
+        </div></a>
+        <div>
+          <h3 class="t">The Missing Delivery Receipt</h3>
+          <p class="ed">No. 0413 <span>· Sherlock Holmes’s London · Agnes Pell</span></p>
+          <p class="ended">The truth came weeks later, in Vane’s own hand. Agnes read it twice, and kept it.</p>
+          <p class="when">Three chapters. Finished 9 December.</p>
+        </div>
+        <div class="acts"><a class="textlink" href="05-ending.html">Read it again</a><a class="textlink" href="04-edition.html">Begin a new edition</a></div>
+      </li>
+    </ul>
+  </div>
+
+  <section class="empty" data-show="empty">
+    <p>Every book you open stands here, finished or not, with your place kept. Tonight’s titles are ready.</p>
+    <div class="tonight">
+      <a class="coverlink" href="03-back-cover.html"><div class="cover mystery">
+        <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+        <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt=""></div>
+        <div class="bottom"><p class="title">The Missing Delivery Receipt</p></div>
+      </div></a>
+      <a class="coverlink" href="03-back-cover.html"><div class="cover mystery">
+        <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+        <div class="picture"><img src="{{IMG:meryton.jpg}}" alt=""></div>
+        <div class="bottom"><p class="title">The Letter on the Hall Table</p></div>
+      </div></a>
+      <a class="coverlink" href="03-back-cover.html"><div class="cover mystery">
+        <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+        <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt=""></div>
+        <div class="bottom"><p class="title">The Watch in the Drawer</p></div>
+      </div></a>
+    </div>
+  </section>
+</main>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> The library, <code>/books</code>: every edition opened in this browser, in progress first with the place kept, then finished, each with how it ended. Reached from “Your books” in every masthead, and from the ending. Needs no account; books on other devices are later.</p>
+    <nav data-states aria-label="Mockup states"><a href="#device">Books on this device</a><a href="#empty">No books yet</a></nav>
+    <p>Titles and protagonists are real story-engine output. The reader, numbers, dates, progress and ending line are synthetic or drafted for this mockup. Pictures are synthetic sample plates.</p>
+  </div>
+</aside>
+{{STATES}}
+</body>
+</html>

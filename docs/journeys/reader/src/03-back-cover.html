@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>The Missing Delivery Receipt · Edition of One (mockup)</title>
+<style>
+{{CSS}}
+.page { --cover-w: min(calc(min(64svh, 46rem) / var(--cover-ratio)), 30vw); padding: clamp(0.5rem, 2.5vh, 2rem) var(--pad) 4rem; }
+.spread { display: grid; grid-template-columns: var(--cover-w) minmax(0, 40rem); justify-content: center; align-items: start; }
+.front { position: relative; z-index: 1; }
+.back { container-type: inline-size; min-height: calc(var(--cover-w) * var(--cover-ratio)); padding: clamp(1.5rem, 3vw, 2.75rem); background: var(--band); color: var(--band-ink); box-shadow: var(--lift); }
+.question { font-size: clamp(1.75rem, 6.2cqw, 2.5rem); font-weight: 800; line-height: 1.04; letter-spacing: -0.025em; }
+.stakes { margin-top: 1.25rem; font-size: 1.1875rem; font-weight: 550; line-height: 1.4; }
+.blurb { margin-top: 1rem; line-height: 1.55; }
+.begins { margin-top: 1.75rem; padding-left: 1rem; border-left: 2px solid currentColor; }
+.begins h2, .cast-h { font-size: 1.0625rem; font-weight: 800; }
+.begins blockquote { margin-top: 0.35rem; font-size: 1.125rem; line-height: 1.45; font-weight: 450; }
+.cast-h { margin-top: 2rem; }
+.cast { margin-top: 0.5rem; display: grid; gap: 0.3rem; }
+.cast b { font-weight: 700; }
+.cast span { opacity: 0.86; }
+.cast .lead { margin-bottom: 0.4rem; padding-bottom: 0.6rem; border-bottom: 1px solid color-mix(in oklab, currentColor 35%, transparent); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; margin-top: 2rem; padding-top: 1.25rem; border-top: 2px solid currentColor; font-size: 0.9375rem; line-height: 1.4; }
+.facts dt { font-weight: 800; }
+.facts a { font-weight: 600; }
+.made { margin-top: 1.75rem; font-size: 0.875rem; opacity: 0.86; }
+.open { max-width: calc(var(--cover-w) + 40rem); margin: 2.5rem auto 0; text-align: center; }
+.open .terms { font-weight: 600; }
+.open .actions { justify-content: center; margin-top: 1rem; }
+@media (max-width: 760px) {
+  .page { --cover-w: 64vw; }
+  .spread { grid-template-columns: 1fr; }
+  .front { width: var(--cover-w); margin: 0 auto -4rem; }
+  .back { padding-top: 5.5rem; min-height: 0; }
+  .open { text-align: left; }
+  .open .actions { justify-content: flex-start; }
+}
+</style>
+</head>
+<body>
+<header class="masthead mystery" data-band>
+  <a class="logo" href="01-front.html" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><span>The back cover</span></div>
+  <div class="aside"><a class="textlink" href="06-library.html">Your books</a></div>
+</header>
+<main class="page">
+  <div class="spread">
+    <div class="front">
+      <div class="cover mystery">
+        <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+        <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt="A lithograph of a London office street at dusk, gas lamps in fog."></div>
+        <div class="bottom"><p class="title">The Missing Delivery Receipt</p><p class="hook">A City shipping office has lost a receipt, and Agnes Pell must account for it before the night is out.</p></div>
+      </div>
+    </div>
+    <article class="back mystery" aria-label="The Missing Delivery Receipt, back cover">
+      <h1 class="question">Who took the receipt from a locked cabinet, with five people in the room?</h1>
+      <p class="stakes">Mr. Dacre wants it found before the office closes, and he has already said who will answer for it if it is not.</p>
+      <p class="blurb">The City, June 1889. Agnes Pell copies every letter that leaves Mr. Dacre’s shipping office, and reads them all. Tonight a delivery receipt has gone from the cabinet, and Mr. Holmes, when he comes, looks at the doors instead of the people: two to the office, two to the dock, two stairs to the cellar, and none of them in sight of another.</p>
+
+      <section class="begins" aria-labelledby="begins">
+        <h2 id="begins">It begins</h2>
+        <blockquote>At a quarter to nine on Wednesday, the 12th of June, 1889, Agnes Pell was folding the last of her typewritten letters when Mr. Dacre took the cabinet key from its hook.</blockquote>
+      </section>
+
+      <h2 class="cast-h">Cast</h2>
+      <ul class="cast">
+        <li><b>Agnes Pell</b> <span>a typewriter girl at a City shipping office, who reads every letter she copies</span></li>
+        <li><b>Sherlock Holmes</b> <span>consulting detective</span></li>
+        <li><b>Dr. Watson</b> <span>his friend</span></li>
+        <li><b>Mr. Silas Dacre</b> <span>proprietor of the shipping office, new to this story</span></li>
+        <li><b>Mr. Edwin Vane</b> <span>his office manager, new to this story</span></li>
+        <li><b>Nell Price</b> <span>a messenger at the office, new to this story</span></li>
+      </ul>
+
+      <dl class="facts">
+        <div><dt>Set in</dt><dd><a href="02-world.html">Sherlock Holmes’s London</a>, after The Adventures of Sherlock Holmes (1892)</dd></div>
+        <div><dt>Kind</dt><dd>Mystery</dd></div>
+        <div><dt>Told</dt><dd>Through Agnes Pell’s eyes</dd></div>
+        <div><dt>Length</dt><dd>A short story, about 20 minutes; longer if you choose</dd></div>
+        <div><dt>For</dt><dd>12 and over: crime and menace, nothing graphic</dd></div>
+      </dl>
+      <p class="made">Planned in full before you begin, then written chapter by chapter while you read.</p>
+    </article>
+  </div>
+  <div class="open">
+    <p class="terms">A short story of about 20 minutes, close to Doyle’s stories, told through Agnes Pell’s eyes.</p>
+    <div class="actions">
+      <a class="button" href="#">Open the book</a>
+      <a class="textlink" href="04-edition.html">Make it yours first</a>
+      <a class="textlink" href="01-front.html">Back to tonight’s titles</a>
+    </div>
+  </div>
+</main>
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Step 3: the back cover, <code>/t/[slug]</code>, as it would be for a title the engine has planned. Changes from today: “It begins” shows the real first sentence; “And you” is gone from the cast, and “Told” says whose eyes the story is seen through (today’s engine writes one point of view; other forms need engine work); the line about losing and stated risks is gone; and the book opens from here, on the defaults printed above the button, so the first page is two taps from the front page. “Make it yours first” leads to Your edition for anyone who wants to change them.</p>
+    <p>Title, hook, first sentence and cast are real story-engine output (story b2b9c202, 9 December 2026). The question, stakes and blurb are drafted for this mockup from that story; in the build they come from the plan. The picture is a synthetic sample plate.</p>
+  </div>
+</aside>
+</body>
+</html>

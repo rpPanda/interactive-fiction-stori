@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Tonight’s titles · Edition of One (mockup)</title>
+<style>
+{{CSS}}
+.shelf {
+  --gap: clamp(1.5rem, 3.2vw, 3.5rem);
+  --spine: 0rem;
+  --cover-w: min(calc(min(60svh, 44rem) / var(--cover-ratio)), calc((100vw - 2 * var(--pad) - 3 * var(--gap) - var(--spine)) / 3));
+  padding: clamp(0.5rem, 2vh, 1.5rem) var(--pad) clamp(2.5rem, 6vh, 4.5rem);
+}
+.shelf:has(.continue:not([hidden])) { --spine: 4.25rem; }
+.welcome { max-width: 44rem; margin: 0 auto clamp(1.25rem, 3vh, 2rem); text-align: center; font-size: 1.1875rem; line-height: 1.45; color: var(--ink-2); }
+.welcome strong { color: var(--ink); font-weight: 700; }
+.stage { display: flex; justify-content: center; align-items: flex-start; gap: var(--gap); }
+.row { display: flex; gap: var(--gap); }
+.item { flex: none; width: var(--cover-w); }
+.continue { flex: none; width: var(--spine); }
+.continue .spine { height: calc(var(--cover-w) * var(--cover-ratio)); }
+.continue .caption { font-size: 0.875rem; }
+
+.worlds { border-top: 1px solid var(--greyboard-deep); }
+.worlds-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
+.worlds-head p { color: var(--ink-2); max-width: 36rem; }
+.world-list { margin-top: 1.5rem; border-top: 2px solid var(--ink); }
+.world { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; padding: 1.25rem 0; border-bottom: 1px solid var(--greyboard-deep); text-decoration: none; }
+.world:hover .wname { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+.thumb { aspect-ratio: 3 / 2; background: color-mix(in oklab, var(--ink) 8%, var(--greyboard)); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb.none { display: grid; place-items: center; font-size: 0.8125rem; color: var(--ink-2); text-align: center; padding: 0.5rem; }
+.wname { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; }
+.wfrom { margin-top: 0.2rem; font-weight: 600; }
+.wabout { margin-top: 0.45rem; max-width: 40rem; color: var(--ink-2); line-height: 1.45; }
+.wmeta { text-align: right; white-space: nowrap; line-height: 1.35; }
+.wmeta b { display: block; font-weight: 700; }
+.wmeta span { font-size: 0.875rem; color: var(--ink-2); }
+.synthetic { display: inline-block; margin-top: 0.45rem; font-size: 0.875rem; color: var(--ink-2); font-style: normal; }
+
+.colophon { border-top: 1px solid var(--greyboard-deep); padding: 1.75rem var(--pad) 2rem; display: flex; flex-wrap: wrap; gap: 1rem 3rem; justify-content: space-between; color: var(--ink-2); }
+.colophon p { max-width: 34rem; }
+.colophon nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.colophon a { color: var(--ink); font-weight: 600; min-height: 2.75rem; display: inline-flex; align-items: center; }
+
+@media (max-width: 700px) {
+  .shelf { --cover-w: min(80vw, calc(64svh / var(--cover-ratio))); --gap: 1rem; }
+  .welcome { text-align: left; font-size: 1.0625rem; }
+  .stage { display: block; }
+  .row { margin-inline: calc(-1 * var(--pad)); padding: 0.75rem var(--pad) 0.5rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); scrollbar-width: none; }
+  .item { scroll-snap-align: start; }
+  .coverlink:hover, .spine:hover { transform: none; }
+  .continue { width: auto; margin-bottom: 1rem; }
+  .continue .spine { flex-direction: row; height: 3.5rem; padding: 0 1rem; gap: 0.75rem; }
+  .continue .spine .mk { width: auto; height: 1.75rem; }
+  .continue .spine .st, .continue .spine .sn { writing-mode: horizontal-tb; }
+  .continue .spine .st { font-size: 1.0625rem; text-overflow: ellipsis; }
+  .continue .caption { flex-direction: row; flex-wrap: wrap; gap: 0 0.5rem; margin-top: 0.5rem; }
+  .world { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 1rem; }
+  .wmeta { grid-column: 2; text-align: left; margin-top: 0.6rem; white-space: normal; }
+  .wmeta b { display: inline; margin-right: 0.5rem; }
+  .wname { font-size: 1.1875rem; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <a class="logo" href="#" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><h1>Tonight’s titles</h1><span>Wednesday 9 December</span></div>
+  <div class="aside">
+    <a class="textlink" href="06-library.html">Your books<span class="count" data-show="returning">3</span></a>
+  </div>
+</header>
+
+<main>
+  <section class="shelf" aria-label="Tonight’s titles">
+    <p class="welcome" data-show="first">Short novels, each written for one reader while they read it. <strong>At the end of every chapter you choose what happens next,</strong> and every story comes to a proper end.</p>
+
+    <div class="stage">
+      <div class="continue" data-show="returning">
+        <a class="spine mystery" href="#" aria-label="Continue The Note in Blue Paper, No. 0421, chapter 2 of about 3.">
+          {{MARK}}<span class="st">The Note in Blue Paper</span><span class="sn">No. 0421</span>
+        </a>
+        <p class="caption"><b>Chapter 2 of about 3</b><small>Continue</small></p>
+      </div>
+
+      <ol class="row">
+        <li class="item">
+          <a class="coverlink" href="03-back-cover.html" aria-label="The Missing Delivery Receipt. A City shipping office has lost a receipt, and Agnes Pell is expected to account for it before the night is out. Read the back cover.">
+            <div class="cover mystery">
+              <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+              <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt="A lithograph of a London office street at dusk, gas lamps in fog."></div>
+              <div class="bottom"><h2 class="title">The Missing Delivery Receipt</h2><p class="hook">A City shipping office has lost a receipt, and Agnes Pell must account for it before the night is out.</p></div>
+            </div>
+          </a>
+          <p class="caption"><b>Mystery · Sherlock Holmes’s London</b><small>From about 20 minutes</small></p>
+        </li>
+        <li class="item">
+          <a class="coverlink" href="03-back-cover.html" aria-label="The Letter on the Hall Table. Read the back cover.">
+            <div class="cover mystery">
+              <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+              <div class="picture"><img src="{{IMG:meryton.jpg}}" alt="Cut-paper silhouettes of a Hertfordshire village street."></div>
+              <div class="bottom"><h2 class="title">The Letter on the Hall Table</h2><p class="hook">A sealed proposal vanishes during a morning call, and its sender expects an answer before Harriet leaves Meryton.</p></div>
+            </div>
+          </a>
+          <p class="caption"><b>Mystery · Pride and Prejudice</b><small>From about 20 minutes</small></p>
+        </li>
+        <li class="item">
+          <a class="coverlink" href="03-back-cover.html" aria-label="The Watch in the Drawer. Read the back cover.">
+            <div class="cover mystery">
+              <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+              <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt="A lithograph of a narrow London street of shopfronts in fog."></div>
+              <div class="bottom"><h2 class="title">The Watch in the Drawer</h2><p class="hook">A pledged silver watch vanishes from a locked pawnshop, and its owner wants an answer before the day is out.</p></div>
+            </div>
+          </a>
+          <p class="caption"><b>Mystery · Sherlock Holmes’s London</b><small>From about 20 minutes</small></p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wide worlds" aria-labelledby="worlds">
+    <div class="worlds-head">
+      <h2 class="section-title" id="worlds">The worlds</h2>
+      <p>Every title is set in one of these. Each was built from a book, and stories set in it keep to it.</p>
+    </div>
+    <ul class="world-list">
+      <li><a class="world" href="02-world.html">
+        <div class="thumb"><img src="{{IMG:baker-street.jpg}}" alt=""></div>
+        <div>
+          <h3 class="wname">Sherlock Holmes’s London</h3>
+          <p class="wfrom">From The Adventures of Sherlock Holmes, by Arthur Conan Doyle, 1892</p>
+          <p class="wabout">London, with Baker Street as Holmes’s base and cases unfolding across commercial streets, banks, wharves and poorer neighbourhoods, in the 1880s.</p>
+        </div>
+        <p class="wmeta"><b>3 stories ready</b><span>For 12 and over</span></p>
+      </a></li>
+      <li><a class="world" href="02-world.html">
+        <div class="thumb"><img src="{{IMG:purvis-lodge.jpg}}" alt=""></div>
+        <div>
+          <h3 class="wname">Pride and Prejudice</h3>
+          <p class="wfrom">From Pride and Prejudice, by Jane Austen, 1813</p>
+          <p class="wabout">Hertfordshire, around Longbourn, Meryton, Netherfield and Lucas Lodge, reaching to Rosings in Kent and Pemberley in Derbyshire.</p>
+        </div>
+        <p class="wmeta"><b>2 stories ready</b><span>For all ages</span></p>
+      </a></li>
+      <li><a class="world" href="02-world.html">
+        <div class="thumb none">No pictures yet</div>
+        <div>
+          <h3 class="wname">The Saltmarsh Line</h3>
+          <p class="wfrom">From The Saltmarsh Line, a novel shared by its author</p>
+          <p class="wabout">A branch railway across the Essex marshes in 1953, its last summer before the line closes, and the six stations that depend on it.</p>
+          <em class="synthetic">Sample world, synthetic: how a world built from an author’s own book appears.</em>
+        </div>
+        <p class="wmeta"><b>1 story ready</b><span>For 12 and over</span></p>
+      </a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="colophon">
+  <p>Edition of One prints each story once, for one reader. Three titles are ready each night, the same three for everyone; any world will make you another.</p>
+  <nav aria-label="More"><a href="06-library.html">Your books</a></nav>
+</footer>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Step 1 of the reader’s journey: arriving. Replaces today’s shelf of synthetic titles at <code>/</code>.</p>
+    <nav data-states aria-label="Mockup states"><a href="#first">First visit</a><a href="#returning">Returning, a book in progress</a></nav>
+    <p>Titles and hooks are real story-engine output (docs/stories-to-vet, 9 December 2026), lightly shortened to fit the cover. World descriptions are from the built worlds’ profiles. Cover pictures are the synthetic sample place plates. “The Saltmarsh Line”, the reader’s book and its number are synthetic.</p>
+  </div>
+</aside>
+{{STATES}}
+</body>
+</html>

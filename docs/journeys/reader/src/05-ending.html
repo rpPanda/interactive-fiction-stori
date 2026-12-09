@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#dde1d6">
+<title>The Missing Delivery Receipt · No. 0413 (mockup)</title>
+<style>
+{{CSS}}
+@font-face { font-family: "Zilla Slab"; font-weight: 700; src: url({{FONT:zilla-slab-700.woff2}}) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; src: url({{FONT:literata-400.woff2}}) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; font-style: italic; src: url({{FONT:literata-400i.woff2}}) format("woff2"); }
+
+/* Fog proof, the Holmes world's published kit (lib/published-looks.ts) */
+html.book { --ground: #dde1d6; --leaf: #cdd3c6; --k-ink: #18212e; --k-ink-2: #3f4a55; --k-hair: #b4bcaf; --head: "Zilla Slab", serif; --body: "Literata", Georgia, serif;
+  background: var(--ground); color: var(--k-ink); scrollbar-color: var(--k-ink-2) var(--ground); }
+.book body { font-family: var(--body); }
+.book ::selection { background: var(--k-ink); color: var(--ground); }
+.book :focus-visible { outline-color: var(--k-ink); }
+.running { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 0.5rem var(--pad); font-size: 0.9375rem; }
+.running a { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--k-ink); text-decoration-thickness: 1px; }
+.running .rt { font-style: italic; color: var(--k-ink-2); }
+.running .r { justify-self: end; }
+.col { max-width: calc(38rem + 2 * var(--pad)); margin: 0 auto; padding: clamp(1.5rem, 6vh, 4rem) var(--pad) 3rem; }
+.prose p { font-size: 1.1875rem; line-height: 1.62; hyphens: auto; font-variant-numeric: oldstyle-nums; max-width: 32em; }
+.prose p + p { margin-top: 0.9em; }
+.prose .ell { color: var(--k-ink-2); text-align: center; letter-spacing: 0.5em; }
+.close { margin: 3.5rem 0 3rem; border: 0; border-top: 5px double var(--k-ink); }
+.epi { font-family: var(--head); font-weight: 700; font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -0.015em; line-height: 1.1; margin-bottom: 1.25rem; }
+.theend { margin-top: 2.5rem; font-family: var(--head); font-weight: 700; font-size: 1.125rem; }
+
+.bound { margin-top: 3rem; padding: 2.5rem 0 2.75rem; border-top: 5px double var(--k-ink); border-bottom: 5px double var(--k-ink); text-align: center; }
+.bound .mk { width: 1rem; height: 1.5rem; fill: var(--k-ink); margin: 0 auto; display: block; }
+.bound h1 { margin-top: 1rem; font-family: var(--head); font-weight: 700; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.04; letter-spacing: -0.015em; }
+.bound .how { margin: 0.9rem auto 0; max-width: 26rem; font-style: italic; font-size: 1.1875rem; line-height: 1.45; }
+.bound .extent { margin-top: 0.6rem; color: var(--k-ink-2); font-size: 0.9375rem; }
+.contents { margin: 2rem auto 0; max-width: 26rem; text-align: left; }
+.contents h2 { font-family: var(--head); font-weight: 700; font-size: 1.0625rem; text-align: center; margin-bottom: 0.75rem; }
+.contents li { padding: 0.6rem 0; border-top: 1px solid var(--k-hair); }
+.contents li:last-child { border-bottom: 1px solid var(--k-hair); }
+.contents .n { font-style: italic; }
+.contents .told { display: block; margin-top: 0.2rem; font-style: italic; color: var(--k-ink-2); font-size: 0.9375rem; line-height: 1.45; }
+.colophon-b { margin-top: 2rem; font-size: 0.9375rem; color: var(--k-ink-2); line-height: 1.5; }
+.colophon-b b { color: var(--k-ink); font-weight: 400; }
+
+/* What next: the imprint's own objects, so they keep the imprint's face */
+.next { margin-top: clamp(5rem, 14vh, 8rem); }
+.next h2 { font-family: var(--head); font-weight: 700; font-size: 1.375rem; letter-spacing: -0.01em; }
+.feature { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.75rem; align-items: end; margin-top: 1.25rem; }
+.feature .cover { font-family: "Schibsted Grotesk", sans-serif; }
+.ft { font-family: var(--head); font-weight: 700; font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.01em; }
+.fh { margin-top: 0.6rem; font-size: 1.0625rem; line-height: 1.55; max-width: 24rem; }
+.fl { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: 0.4rem; color: var(--k-ink); text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+.onward { margin-top: 2rem; display: grid; gap: 0.25rem; }
+.onward a { color: var(--k-ink); font-size: 1.0625rem; min-height: 2.75rem; display: inline-flex; align-items: center; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+.mocknotes { border-top-color: var(--k-ink-2); color: var(--k-ink-2); font-family: "Schibsted Grotesk", sans-serif; }
+@media (max-width: 640px) {
+  .running { grid-template-columns: 1fr auto; }
+  .running .rt { grid-column: 1 / -1; grid-row: 2; }
+  .feature { grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .feature .hook { display: none; }
+  .ft { font-size: 1.25rem; }
+  .contents .told, .colophon-b { font-size: 1rem; }
+}
+</style>
+<script>document.documentElement.classList.add('book');</script>
+</head>
+<body>
+<header class="running">
+  <a href="01-front.html">Tonight’s titles</a>
+  <span class="rt">The Missing Delivery Receipt</span>
+  <a class="r" href="#">Journal</a>
+</header>
+<main class="col">
+  <div class="prose">
+    <p>Agnes read the letter a second time, then folded it along the creases Watson had made. She put it back in the packet with his note.</p>
+    <hr class="close">
+    <h2 class="epi">Epilogue</h2>
+    <p>Agnes Pell was still seeking a permanent place, and had not returned to Dacre’s office. Sherlock Holmes continued his consulting work in Baker Street; Dr. Watson kept Vane’s explanation with his record of the case.</p>
+    <p>Mr. Dacre received his copy but did not restore Agnes to her employment. Nell Price kept her position.</p>
+    <p class="theend">The end.</p>
+  </div>
+
+  <section class="bound" aria-labelledby="bound">
+    {{MARK}}
+    <h1 id="bound">The Missing Delivery Receipt</h1>
+    <p class="how">The truth came weeks later, in Vane’s own hand. Agnes read it twice, and kept it.</p>
+    <p class="extent">Three chapters.</p>
+    <div class="contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><span class="n">Chapter one.</span> The Evening’s Business<span class="told">Agnes examined the dock records, knowing her request would be reported.</span></li>
+        <li><span class="n">Chapter two.</span> The Dock Ledger<span class="told">Agnes waited to hear Nell’s account before she named anyone.</span></li>
+        <li><span class="n">Chapter three.</span> The Long Wait</li>
+      </ol>
+    </div>
+    <p class="colophon-b"><b>Edition of One · No. 0413</b><br>One copy, printed for Ines Hart.<br>Set in Zilla Slab and Literata. Finished 9 December 2026.</p>
+  </section>
+
+  <section class="next" aria-labelledby="next">
+    <h2 id="next">Next, in Sherlock Holmes’s London</h2>
+    <div class="feature">
+      <a class="coverlink" href="03-back-cover.html"><div class="cover mystery">
+        <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank"></span></span></div>
+        <div class="picture"><img src="{{IMG:hanway-street.jpg}}" alt=""></div>
+        <div class="bottom"><p class="title">The Watch in the Drawer</p><p class="hook">A pledged silver watch vanishes from a locked pawnshop.</p></div>
+      </div></a>
+      <div class="fx">
+        <p class="ft">The Watch in the Drawer</p>
+        <p class="fh">A pledged silver watch vanishes from Ruth Ashby’s locked shop in Saffron Hill, and its owner wants an answer before the day is out. A short story, ready now.</p>
+        <a class="fl" href="03-back-cover.html">Read its back cover</a>
+      </div>
+    </div>
+    <div class="onward">
+      <a href="01-front.html">Or choose from tonight’s titles</a>
+      <a href="06-library.html">Your books, where this one now stands finished</a>
+    </div>
+  </section>
+</main>
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Step 8: the ending, at the foot of <code>/t/[slug]/read</code>. The bound edition follows the reading-page session’s new design (Contents, no verdict). What this journey changes is below it, after a pause: one next title from the same world, ready now, as the back of a novel names the next in the series; then tonight’s titles and Your books. “Begin a new edition” moves to Your books.</p>
+        <p>The closing paragraphs, chapter titles, first told line and titles are real story-engine output (story b2b9c202). The ending line and the second told line are drafted for this mockup from that story. Reader, number and date are synthetic; pictures are synthetic sample plates.</p>
+  </div>
+</aside>
+{{STATES}}
+</body>
+</html>

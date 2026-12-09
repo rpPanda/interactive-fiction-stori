@@ -5,7 +5,9 @@ import { sql } from "kysely";
 import { checkLook, platePrompt, type Look } from "@/lib/look";
 import type { Db } from "@/src/db";
 import { imageCostOf } from "@/src/llm/prices";
-import { titlesInWorld } from "@/src/story/titles";
+import { askedTitle } from "@/src/story/ask";
+import { ASK_PREFIX, titled } from "@/src/story/pool";
+import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
@@ -91,14 +93,29 @@ async function worldLook(db: Db, worldId: string): Promise<Look | null> {
   return look && !problems.length ? look : null;
 }
 
-/** The places that open a cover in a world and have no picture yet, in shelf order, with their prompts. */
-async function wantedIn(db: Db, world: { id: string; rating: Rating }, report: DrawReport, dir: string): Promise<Wanted[]> {
+/** The shelf's titles in a world, then the ones planned for readers who asked, as the engine reads them. */
+async function coverTitles(db: Db, worldId: string): Promise<Title[]> {
+  const shelf = await titlesInWorld(db, worldId);
+  const asks = await db
+    .selectFrom("story_plan_pool")
+    .select("begin_key")
+    .where("world_id", "=", worldId)
+    .where("begin_key", "like", `${ASK_PREFIX}%`)
+    .where(titled)
+    .orderBy("created_at")
+    .orderBy("id")
+    .execute();
+  const asked = await Promise.all(asks.map((a) => askedTitle(db, a.begin_key!.slice(ASK_PREFIX.length))));
+  return [...shelf, ...asked.flatMap((a) => (a?.title ? [a.title] : []))];
+}
+
+/** The places that open these titles' covers and have no picture yet, in order, with their prompts. */
+async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir: string): Promise<Wanted[]> {
   const look = await worldLook(db, world.id);
   if (!look) {
     report.noLook.push(world.id);
     return [];
   }
-  const titles = await titlesInWorld(db, world.id);
   const lines = await openingLines(db, titles.map((t) => t.planId));
   const places = await worldPlaces(db, world.id);
   const sheets = ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", world.id).executeTakeFirst())?.sheets ?? {}) as Record<string, SheetSnapshot>;
@@ -179,19 +196,36 @@ async function record(db: Db, want: Wanted, made: Generated, costUsd: number | n
 }
 
 /**
- * Draws the missing pictures for places that open a cover, one at a time. Before each call the recorded image spend,
- * plus the most any picture has cost so far (or the estimate, if none is measured), must fit under the cap; if not,
- * drawing stops. A picture on disk is never drawn again.
+ * Draws one picture under the plates lock, which every draw in every process takes in turn, so that two draws never
+ * make the same place and the cap is checked against all spend so far. Before the call, the recorded image spend plus
+ * the most any picture has cost so far (or the estimate, if none is measured) must fit under the cap.
  */
-export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawReport> {
+async function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir: string; key: string; fetch: typeof fetch }) {
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:plates'))`.execute(trx);
+    if (await isDrawn(want.worldId, want.placeKey, o.dir)) return { kind: "have" as const };
+    const { spent, largest } = await spend(trx);
+    if (spent + Math.max(largest, PLATE_ESTIMATE_USD) > o.capUsd) return { kind: "cap" as const, spent };
+    const made = await generate(want.prompt, o.key, o.fetch);
+    const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
+    let error = made.error;
+    let file = "";
+    if (made.bytes) {
+      try {
+        file = await writePlate(want.worldId, want.placeKey, made.bytes, o.dir);
+      } catch (e) {
+        error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    await record(trx, want, made, costUsd, error);
+    return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
+  });
+}
+
+async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {
   const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir = platesDir() } = options;
-  const report: DrawReport = { drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null };
   const key = options.apiKey ?? process.env.OPENAI_API_KEY;
   if (!dryRun && !key) throw new Error("OPENAI_API_KEY is not set");
-
-  const worlds = (await readyWorlds(db)).filter((w) => !options.worldId || w.id === options.worldId);
-  const wanted: Wanted[] = [];
-  for (const world of worlds) wanted.push(...(await wantedIn(db, world, report, dir)));
   report.spentUsd = (await spend(db)).spent;
   if (dryRun) {
     report.wouldDraw = wanted.slice(0, limit);
@@ -206,36 +240,51 @@ export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawRepo
       report.stoppedBy = "limit";
       break;
     }
-    const { spent, largest } = await spend(db);
-    report.spentUsd = spent;
-    if (spent + Math.max(largest, PLATE_ESTIMATE_USD) > capUsd) {
+    const step = await drawOne(db, want, { capUsd, dir, key: key!, fetch: options.fetch ?? fetch });
+    if (step.kind === "have") continue;
+    if (step.kind === "cap") {
       report.stoppedBy = "cap";
       break;
     }
     asked += 1;
-    const made = await generate(want.prompt, key!, options.fetch ?? fetch);
-    const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
-    let error = made.error;
-    let file = "";
-    if (made.bytes) {
-      try {
-        file = await writePlate(want.worldId, want.placeKey, made.bytes, dir);
-      } catch (e) {
-        error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    }
-    await record(db, want, made, costUsd, error);
-    if (error) {
-      report.failed.push({ ...want, error });
+    if (step.kind === "failed") {
+      report.failed.push({ ...want, error: step.error });
       if (++failures >= STOP_AFTER_FAILURES) {
         report.stoppedBy = "failures";
         break;
       }
     } else {
       failures = 0;
-      report.drawn.push({ ...want, costUsd, file });
+      report.drawn.push({ ...want, costUsd: step.costUsd, file: step.file });
     }
   }
   report.spentUsd = (await spend(db)).spent;
   return report;
+}
+
+const emptyReport = (): DrawReport => ({ drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null });
+
+/**
+ * Draws the missing pictures for places that open a cover, on the shelf and for asked titles, one at a time. A picture
+ * on disk is never drawn again, and no more is drawn than the cap leaves room for (see drawOne).
+ */
+export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawReport> {
+  const report = emptyReport();
+  const worlds = (await readyWorlds(db)).filter((w) => !options.worldId || w.id === options.worldId);
+  const wanted: Wanted[] = [];
+  for (const world of worlds) wanted.push(...(await wantedIn(db, world, await coverTitles(db, world.id), report, options.dir ?? platesDir())));
+  return drawWanted(db, wanted, options, report);
+}
+
+/**
+ * The picture for the place one title opens in, if it has none yet: for the engine or the world page to ask for once an
+ * asked title is ready. Same cap and same never-twice rule; an unknown title draws nothing.
+ */
+export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {
+  const report = emptyReport();
+  const found = await findTitle(db, slug);
+  if (!found.ok) return report;
+  const world = (await readyWorlds(db)).find((w) => w.id === found.title.world.id);
+  const wanted = world ? await wantedIn(db, world, [found.title], report, options.dir ?? platesDir()) : [];
+  return drawWanted(db, wanted, { ...options, limit: 1 }, report);
 }

@@ -8,5 +8,7 @@ create table world_derived (
   dependencies jsonb not null,
   invariants jsonb not null,
   -- Disguises: persona entity ID to the ID of the character who wears it.
-  personas jsonb not null
+  personas jsonb not null,
+  -- The look the builder chose, with where it came from; null until one is chosen.
+  look jsonb
 );

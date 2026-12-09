@@ -1,6 +1,7 @@
 // The world as a pure function of its log. No clock, no randomness, no I/O.
 
 import { createHash } from "node:crypto";
+import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
   AXES,
@@ -18,6 +19,7 @@ import {
   type SeatSnapshot,
   type SheetSnapshot,
   type TensionSnapshot,
+  type WorldLook,
   type StateChange,
 } from "./operations";
 
@@ -64,6 +66,8 @@ export interface WorldState {
   invariants: Record<string, InvariantSnapshot>;
   /** Disguises: persona ID to the ID of the character who wears it. */
   personas: Record<string, string>;
+  /** Kept under one key so an undo can put it back like any other piece. */
+  look: Partial<Record<"look", WorldLook>>;
   versions: { label: string; seq: number }[];
 }
 
@@ -89,6 +93,7 @@ export const emptyWorld = (): WorldState => ({
   dependencies: {},
   invariants: {},
   personas: {},
+  look: {},
   versions: [],
 });
 
@@ -371,6 +376,14 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "world.invariant.remove":
       return next({ invariants: dropRecord(state.invariants, body.invariantId, "invariant") });
+    case "look.set": {
+      const { problems } = checkLook(body.look);
+      if (problems.length) throw new OperationRejected(`the look fails its checks: ${problems.map((p) => p.message).join("; ")}`);
+      checkText(body.look.name, body.look.plate.direction, body.source);
+      const value = { look: body.look, source: body.source };
+      if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
+      return next({ look: { look: value } });
+    }
     case "entity.persona": {
       const personas = { ...state.personas };
       if (body.wearerId === null) {
@@ -522,7 +535,8 @@ type RecordName =
   | "tensions"
   | "dependencies"
   | "invariants"
-  | "personas";
+  | "personas"
+  | "look";
 const PARTS: Record<Part, RecordName> = {
   entity: "entities",
   profile: "profile",
@@ -540,6 +554,7 @@ const PARTS: Record<Part, RecordName> = {
   dependency: "dependencies",
   invariant: "invariants",
   persona: "personas",
+  look: "look",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 

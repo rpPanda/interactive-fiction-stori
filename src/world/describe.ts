@@ -137,6 +137,8 @@ export function describeOperation(
       return `Set the rule ${opening(body.text)}`;
     case "world.rule.remove":
       return "Removed a rule";
+    case "look.set":
+      return `Chose the look ${quote(body.look.name)}`;
     case "entity.persona":
       return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":

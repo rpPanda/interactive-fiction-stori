@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { passageLabel, unitWord } from "@/src/viewer/map";
+import { looksFor } from "@/src/viewer/look";
 import { getProfile, getRules, getWorld, passageHref, searchPassages, topLabels, UUID, viewerDb, type ProfileLine } from "@/src/viewer/queries";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { editingEnabled } from "@/src/world/edits";
@@ -12,6 +13,7 @@ import { snapshotToken } from "@/src/world/reducer";
 import { AskBar } from "../../ask";
 import { ActionForm, Editable } from "../../edit-form";
 import { StatusMark } from "../../marks";
+import { LastEdit } from "../../last-edit";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
@@ -19,7 +21,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 type Props = {
   params: Promise<{ worldId: string }>;
-  searchParams: Promise<{ find?: string; q?: string }>;
+  searchParams: Promise<{ find?: string; q?: string; edited?: string }>;
 };
 
 export default function ProfilePage(props: Props) {
@@ -178,7 +180,7 @@ async function Profile({ params, searchParams }: Props) {
   const world = await getWorld(db, worldId);
   if (!world) notFound();
   const editing = editingEnabled();
-  const [{ profile, voice, devices, texts }, labels, frame] = await Promise.all([getProfile(db, worldId), topLabels(db, worldId), getRules(db, worldId)]);
+  const [{ profile, voice, devices, texts }, labels, frame, looks] = await Promise.all([getProfile(db, worldId), topLabels(db, worldId), getRules(db, worldId), looksFor(db, worldId)]);
   const unit = unitWord(labels);
   const findId = typeof query.find === "string" ? query.find : null;
   const q = typeof query.q === "string" ? query.q.slice(0, 200) : "";
@@ -191,6 +193,7 @@ async function Profile({ params, searchParams }: Props) {
       <Masthead world={world} current="profile" />
       {editing ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.measure}`}>
+        {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Profile</h1>
           <p className={s.lede}>
@@ -268,6 +271,46 @@ async function Profile({ params, searchParams }: Props) {
               </label>
             </Editable>
           ) : null}
+        </section>
+
+        <section className={s.section} aria-labelledby="look">
+          <h2 id="look" className={s.heading}>
+            Look
+          </h2>
+          <p className={s.meta}>
+            How this world&rsquo;s stories look to a reader. The chosen look is recorded in the world&rsquo;s history, so it versions and publishes
+            with the world.
+          </p>
+          {looks.current ? (
+            <p>
+              <strong>{looks.current.look.name}</strong> <span className={s.meta}>· {looks.current.source}</span>
+            </p>
+          ) : (
+            <p className={s.meta}>None chosen yet.</p>
+          )}
+          {looks.choices.length ? (
+            <ol className={s.lines}>
+              {looks.choices.map((c) => (
+                <li key={c.choice} className={s.line}>
+                  <h3 className={s.lineLabel}>
+                    {c.look.name} <span className={s.meta}>· {c.source}</span>
+                  </h3>
+                  <p className={s.meta}>
+                    {c.look.heading.family} headings, {c.look.body.family} text; ink {c.look.colors.ink} on {c.look.colors.ground}. {c.rationale}
+                  </p>
+                  {editing && looks.current?.source !== c.source ? (
+                    <ActionForm fields={{ worldId, choice: c.choice }}>
+                      <button type="submit" name="intent" value="look.set" className={s.textButton}>
+                        Use this look
+                      </button>
+                    </ActionForm>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className={s.meta}>No look has been drafted for this world.</p>
+          )}
         </section>
 
         <section className={s.section} aria-labelledby="rules">

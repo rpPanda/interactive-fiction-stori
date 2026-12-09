@@ -237,6 +237,7 @@ export interface World {
 export interface WorldDerived {
   dependencies: Json;
   invariants: Json;
+  look: Json | null;
   personas: Generated<Json>;
   seats: Json;
   sheets: Json;

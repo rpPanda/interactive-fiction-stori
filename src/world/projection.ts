@@ -269,6 +269,7 @@ export async function projectInTransaction(trx: Db, worldId: string): Promise<{ 
     dependencies: JSON.stringify(state.dependencies),
     invariants: JSON.stringify(state.invariants),
     personas: JSON.stringify(state.personas),
+    look: state.look.look ? JSON.stringify(state.look.look) : null,
   };
   await trx
     .insertInto("world_derived")

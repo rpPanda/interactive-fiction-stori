@@ -26,6 +26,7 @@ import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUO
 import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
+import { looksFor } from "@/src/viewer/look";
 import { loadColumns } from "@/src/viewer/map";
 import { viewerDb } from "@/src/viewer/queries";
 
@@ -365,6 +366,15 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (intent === "look.set") {
+      // Read again on the server: the form names a choice, never the look itself.
+      const offered = (await looksFor(db, worldId)).choices.find((c) => c.choice === form.get("choice"));
+      if (!offered) return { ok: false, error: "That look is no longer on offer; reload." };
+      const result = await applyEdits(db, worldId, [{ kind: "look.set", look: offered.look, source: offered.source }], "builder:form");
+      if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
+      // The chosen look's button goes, so the edit's line with Undo shows at the top of the Profile page.
+      return { goTo: `/worlds/${worldId}/profile?edited=${result.applied[0].seq}` };
+    }
     if (DERIVED_EDITS.has(intent)) {
       // Sheets, seats, tensions and invariants: each edit made to the record as the form showed it, under the world lock.
       const result = await db.transaction().execute(async (trx) => {

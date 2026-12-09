@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LookSchema } from "@/lib/look";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -208,6 +209,10 @@ export type TensionSnapshot = z.infer<typeof TensionSnapshot>;
 export const InvariantSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), confirmed: z.boolean(), passages });
 export type InvariantSnapshot = z.infer<typeof InvariantSnapshot>;
 
+/** The world's look, as the builder chose it, and where it came from ("published", "draft: <name>"). */
+export const WorldLook = z.object({ look: LookSchema, source: z.string().trim().min(1).max(NAME_MAX) });
+export type WorldLook = z.infer<typeof WorldLook>;
+
 /** One piece of world state as it was before and after an operation; null where it did not exist. */
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
@@ -225,6 +230,7 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("dependency"), key: id, before: z.array(id).nullable(), after: z.array(id).nullable() }),
   z.object({ part: z.literal("invariant"), key: id, before: InvariantSnapshot.nullable(), after: InvariantSnapshot.nullable() }),
   z.object({ part: z.literal("persona"), key: id, before: id.nullable(), after: id.nullable() }),
+  z.object({ part: z.literal("look"), key: z.literal("look"), before: WorldLook.nullable(), after: WorldLook.nullable() }),
   z.object({ part: z.literal("link"), key: z.string().regex(LINK_NAME), before: LinkType.omit({ name: true }).nullable(), after: LinkType.omit({ name: true }).nullable() }),
 ]);
 
@@ -294,6 +300,8 @@ const SingleBody = z.discriminatedUnion("kind", [
    * feelings stay with the persona, so whoever loved the disguise is not said to love the one wearing it. Null ends it.
    */
   z.object({ kind: z.literal("entity.persona"), personaId: id, wearerId: id.nullable() }),
+  /** The look the builder chose for the world: checked for contrast and fonts, versioned and published with it. */
+  z.object({ kind: z.literal("look.set"), ...WorldLook.shape }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),

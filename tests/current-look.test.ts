@@ -4,7 +4,8 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import SOURCES from "@/lib/look-drafts/sources.json";
 import { checkLook, type Look } from "@/lib/look";
-import { PUBLISHED } from "@/lib/published-looks";
+import { lookOfKit } from "@/lib/kit";
+import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
 import { currentLook, currentLookForWorld, NEUTRAL_LOOK, READ_LIMITS } from "@/src/looks/current";
 import { plateContext } from "@/src/looks/preview";
@@ -32,7 +33,7 @@ describe("the look a world wears", () => {
   });
   afterAll(async () => drop());
 
-  const setLook = (look: Look) => appendAndProject(db, worldId, [{ body: { kind: "look.set", look, source: "builder" }, layer: "curator", actor: "test" }]);
+  const setLook = (look: Look | typeof PUBLISHED_KITS.austen) => appendAndProject(db, worldId, [{ body: { kind: "look.set", look, source: "builder" }, layer: "curator", actor: "test" }]);
 
   it("is the published look until the built world's log sets one, and then the logged look", async () => {
     expect(await currentLook("austen", db)).toEqual(PUBLISHED.austen);
@@ -41,6 +42,14 @@ describe("the look a world wears", () => {
     expect((await setLook(chosen)).rejected).toEqual([]);
     expect(await currentLook("austen", db)).toEqual(chosen);
     expect(await currentLook("holmes", db)).toEqual(PUBLISHED.holmes);
+  });
+
+  it("keeps a logged kit whole, and wears its look", async () => {
+    const kit = { ...PUBLISHED_KITS.austen, name: "Logged kit", paper: { ...PUBLISHED_KITS.austen.paper, texture: "laid" as const } };
+    expect((await setLook(kit)).rejected).toEqual([]);
+    const stored = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
+    expect((stored?.look as { look: unknown }).look).toEqual(kit);
+    expect(await currentLook("austen", db)).toEqual(lookOfKit(kit));
   });
 
   it("falls back to the published look when the stored look fails the checks", async () => {

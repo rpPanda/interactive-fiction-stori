@@ -89,8 +89,8 @@ export type Variable = { path: string; group: keyof Groups; schema: z.ZodType } 
   | { kind: "words"; max: number }
 );
 
-/** A variable only the author or the house sets: the director never moves it. */
-const NOT_LOCKABLE = new Set(["pictures.style", "openings.initialLines"]);
+/** The image style names a pack, and so a model and its price: the author or the house sets it, never the director. */
+const NOT_LOCKABLE = new Set(["pictures.style"]);
 
 function variableOf(path: string, group: keyof Groups, schema: z.ZodType): Variable | null {
   if (schema instanceof z.ZodEnum) return { path, group, schema, kind: "choice", values: schema.options.map(String) };

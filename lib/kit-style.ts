@@ -5,12 +5,12 @@
 
 import type { CSSProperties } from "react";
 import type { Kit } from "./kit";
-import { defaultGroups, motionMs, REDUCED_FADE_MS, REDUCED_SETTLE_MS, type Groups } from "./kit-vocab";
+import { DEFAULT_GROUPS, motionMs, REDUCED_FADE_MS, REDUCED_SETTLE_MS, type Groups } from "./kit-vocab";
 import type { Look } from "./look";
 
 const isKit = (look: Look | Kit): look is Kit => "kit" in look;
 
-const groupsOf = (look: Look | Kit): Groups => (isKit(look) ? look : defaultGroups());
+const groupsOf = (look: Look | Kit): Groups => (isKit(look) ? look : DEFAULT_GROUPS);
 
 /** The kit's ranges, motion and night inks as CSS custom properties, beside the ones lookStyle sets for today's look. */
 export function kitStyle(look: Look | Kit): CSSProperties {

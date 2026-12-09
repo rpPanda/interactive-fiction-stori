@@ -66,10 +66,16 @@ export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS)
     ...started.map((r) => ({ plan: (r.payload as { plan?: unknown }).plan, at: r.created_at })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const plans: RecentPlan[] = [];
+  const seen = new Set<string>();
   for (const row of rows) {
     // Retired plans made under the old rules still count: their invented people and kinds of wrong stay used.
     const parsed = Summarised.safeParse(row.plan);
-    if (parsed.success) plans.push(summarise(parsed.data));
+    // A story shelved as a title is the same plan twice.
+    const same = parsed.success && `${parsed.data.title}\n${parsed.data.question}`;
+    if (parsed.success && same && !seen.has(same)) {
+      seen.add(same);
+      plans.push(summarise(parsed.data));
+    }
     if (plans.length === limit) break;
   }
   return plans;

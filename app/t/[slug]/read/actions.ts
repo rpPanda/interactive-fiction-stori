@@ -4,8 +4,8 @@
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { after } from "next/server";
 import { z } from "zod";
-import { TONES } from "@/lib/catalogue";
 import { StoryOperationRejected } from "@/src/story/state";
+import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, read, refillPool, retryFailed, writeOn } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
 
@@ -16,7 +16,7 @@ const BeginInput = z.object({
   slug: z.string().max(100),
   /** One per edition, made by the reader's browser: beginning again with it gives the same story. */
   beginKey: z.uuid(),
-  tone: z.enum(TONES as [string, ...string[]]).optional(),
+  ...Terms.shape,
 });
 
 export type BeginResult = { storyId: string } | { busy: true } | { error: string };
@@ -25,9 +25,10 @@ export type BeginResult = { storyId: string } | { busy: true } | { error: string
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone }, parsed.data.beginKey);
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey);
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
+    if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
     return { error: begun.reason === "not-ready" ? "This world is not ready for a story yet." : "This title is not on the shelf." };
   }
   after(async () => {

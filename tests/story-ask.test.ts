@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
+import { ingestBook } from "@/src/corpus/store";
+import type { Db } from "@/src/db";
+import { askedTitle, askForTitle } from "@/src/story/ask";
+import { PROTAGONIST } from "@/src/story/pool";
+import { loadStory } from "@/src/story/store";
+import { findTitle, titlesInWorld, tonightsTitles, worldBySlug, worldPage, worldSlug } from "@/src/story/titles";
+import { applyEdits } from "@/src/world/edits";
+import { markReady, setRating } from "@/src/world/ready";
+import { createTestDb } from "./test-db";
+
+// Nothing here may reach a model: planning, the writer and every small call are answered below.
+const planner = vi.hoisted(() => ({ result: null as unknown, calls: 0 }));
+vi.mock("@/src/story/planner", async (original) => ({
+  ...(await original<typeof import("@/src/story/planner")>()),
+  planStory: vi.fn(async () => {
+    planner.calls++;
+    return planner.result;
+  }),
+}));
+vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+const writer = vi.hoisted(() => ({ chapters: 0 }));
+vi.mock("@/src/story/telling/write", async (original) => ({
+  ...(await original<typeof import("@/src/story/telling/write")>()),
+  writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {
+    writer.chapters++;
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
+  }),
+}));
+
+const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+const actor = "author:test";
+const ahead = () => {
+  const plan = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+  plan.title = "Asked For";
+  plan.telling = { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl at a City shipping office." }], person: "third" };
+  return plan;
+};
+
+describe("asking for another title", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let workId: string;
+  const world = async (name: string, ready = true) => {
+    const id = randomUUID();
+    await db.insertInto("world").values({ id, name }).execute();
+    await db.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    if (ready) {
+      await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], actor);
+      await setRating(db, id, "teens", actor);
+      await markReady(db, id, actor);
+    }
+    return id;
+  };
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
+    (globalThis as { storyDb?: Db }).storyDb = db;
+  });
+  afterAll(async () => {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    await drop();
+  });
+  beforeEach(() => {
+    planner.calls = 0;
+    writer.chapters = 0;
+  });
+
+  it("is one request per key, refused for a world that is not ready, and held to the hourly limit", async () => {
+    const worldId = await world("Ask world");
+    const key = randomUUID();
+    expect(await askForTitle(db, worldId, key)).toEqual({ ok: true, fresh: true });
+    expect(await askForTitle(db, worldId, key)).toEqual({ ok: true, fresh: false });
+    expect(await askedTitle(db, key)).toMatchObject({ status: "planning" });
+    expect(await askedTitle(db, randomUUID())).toBeNull();
+
+    expect(await askForTitle(db, await world("Closed", false), randomUUID())).toEqual({ ok: false, reason: "not-ready" });
+    const taken = Number((await db.selectFrom("story_plan_pool").select((eb) => eb.fn.countAll<string>().as("n")).where("taken_at", "is not", null).executeTakeFirstOrThrow()).n);
+    expect(await askForTitle(db, worldId, randomUUID(), taken)).toEqual({ ok: false, reason: "busy" });
+    // A request that is waiting is not a title: not on the shelf, not in tonight's three.
+    expect(await titlesInWorld(db, worldId)).toEqual([]);
+    expect(await tonightsTitles(db, new Date())).toEqual([]);
+  });
+
+  it("plans the request into a title that opens by its slug and stays off the shelf, with its first chapter written ahead", async () => {
+    const { askForAnother, planAsked, begin } = await import("@/src/story/service");
+    const worldId = await world("Planned world");
+    const key = randomUUID();
+    expect(await askForAnother(worldId, key)).toEqual({ ok: true, fresh: true });
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await planAsked(key);
+    expect(planner.calls).toBe(1);
+    expect(writer.chapters).toBe(1);
+
+    const asked = await askedTitle(db, key);
+    expect(asked).toMatchObject({ status: "ready", title: { title: "Asked For", tellingLine: "Through Agnes Pell’s eyes", firstSentence: "The lamps went out on Brook Street at nine." } });
+    expect(JSON.stringify(asked)).not.toContain(PROTAGONIST);
+    expect(await titlesInWorld(db, worldId)).toEqual([]);
+    expect(await tonightsTitles(db, new Date())).toEqual([]);
+    expect((await findTitle(db, asked!.title!.slug)).ok).toBe(true);
+
+    // Planned once: asking again, or polling, plans nothing more.
+    await planAsked(key);
+    expect(planner.calls).toBe(1);
+
+    // Whoever has the slug can open it, each into a story of their own with chapter one already there.
+    const [a, b] = [await begin(asked!.title!.slug, {}, randomUUID()), await begin(asked!.title!.slug, {}, randomUUID())];
+    if (!a.ok || !b.ok) throw new Error("begin failed");
+    expect(a.storyId).not.toBe(b.storyId);
+    expect(writer.chapters).toBe(1);
+    expect((await loadStory(db, a.storyId)).offered[1].length).toBeGreaterThanOrEqual(2);
+    const chapter = await db.selectFrom("story_chapter").select(["paragraphs", "complete"]).where("story_id", "=", a.storyId).where("number", "=", 1).executeTakeFirstOrThrow();
+    expect(chapter).toMatchObject({ complete: true, paragraphs: ["The lamps went out on Brook Street at nine."] });
+  });
+
+  it("says when a request could not be planned, and does not plan it again", async () => {
+    const { askForAnother, planAsked } = await import("@/src/story/service");
+    const worldId = await world("Failing world");
+    const key = randomUUID();
+    await askForAnother(worldId, key);
+    planner.result = { ok: false, problems: ["no route reaches a dark ending"], callIds: [] };
+    await planAsked(key);
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    await planAsked(key);
+    expect(planner.calls).toBe(1);
+  });
+
+  it("names a world by its slug and describes it for its page without a secret", async () => {
+    const worldId = await world("The Brook Street Books");
+    expect(worldSlug("The Brook Street Books")).toBe("the-brook-street-books");
+    expect(await worldBySlug(db, "the-brook-street-books")).toEqual({ id: worldId, name: "The Brook Street Books" });
+    expect(await worldBySlug(db, "nowhere")).toBeNull();
+    expect(await worldBySlug(db, worldSlug(await db.selectFrom("world").select("name").where("name", "=", "Closed").executeTakeFirstOrThrow().then((w) => w.name)))).toBeNull();
+
+    // Choosing the look has already made the world's projection rows; here they get content.
+    const profile = JSON.stringify({ summary: { text: "Gaslit London, seen from a counting-house." }, setting: { text: "Brook Street." }, period: { text: "The 1880s." } });
+    await db.insertInto("world_profile").values({ world_id: worldId, profile, voice: "{}", devices: "{}" }).onConflict((oc) => oc.column("world_id").doUpdateSet({ profile })).execute();
+    const person = randomUUID();
+    const place = randomUUID();
+    await db.insertInto("entity").values([
+      { id: person, world_id: worldId, kind: "character", name: "Mr. Dacre", description: "A proprietor.", status: "active", mention_count: 9 },
+      { id: place, world_id: worldId, kind: "place", name: "Brook Street", description: "A street of lamps.", status: "active", mention_count: 5 },
+    ]).execute();
+    const sheets = JSON.stringify({ [person]: { summary: { text: "Mr. Dacre is the proprietor of a shipping office. He later turns out to have forged the ledger." }, secrets: { text: "He forged the ledger." } } });
+    await db.insertInto("world_derived").values({ world_id: worldId, sheets, seats: "[]", tensions: "[]", dependencies: "[]", invariants: "[]", personas: "{}" }).onConflict((oc) => oc.column("world_id").doUpdateSet({ sheets })).execute();
+
+    const page = await worldPage(db, worldId);
+    expect(page).toMatchObject({ slug: "the-brook-street-books", name: "The Brook Street Books", rating: "teens", summary: "Gaslit London, seen from a counting-house.", setting: "Brook Street.", period: "The 1880s." });
+    expect(page?.people).toEqual([{ name: "Mr. Dacre", line: "Mr. Dacre is the proprietor of a shipping office." }]);
+    expect(page?.places).toEqual([{ name: "Brook Street", line: "A street of lamps." }]);
+    expect(JSON.stringify(page)).not.toMatch(/forged/);
+    expect(await worldPage(db, await world("Not ready", false))).toBeNull();
+  });
+});

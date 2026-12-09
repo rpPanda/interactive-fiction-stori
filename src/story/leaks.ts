@@ -109,6 +109,13 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
     seen.add(key);
     return true;
   });
+  return check(db, plan, briefs, unit);
+}
+
+/** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */
+export const coverLeaks = (db: Db, plan: StoryPlan, unit: string) => check(db, plan, [], unit);
+
+async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
   const culprit = plan.cast.find((c) => c.key === plan.secrets.culprit)?.name ?? plan.secrets.culprit;
   const result = await callStructured(
     { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },

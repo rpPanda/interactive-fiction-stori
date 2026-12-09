@@ -10,8 +10,11 @@ import { createDb, type Db } from "@/src/db";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { freePlans, planAhead, startFromTitle, type Terms } from "./pool";
+import { freePlans, planAhead, startFromTitle } from "./pool";
+import { Terms } from "./terms";
 import { findTitle } from "./titles";
+import { askForTitle, failRequest, planRequest, waitingRequest } from "./ask";
+import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
@@ -54,6 +57,8 @@ const COST = {
   write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD + MEMORY_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
+  /** A title's first chapter and the offer after it: two attempts at both caps on Terra, and the preparation. */
+  first: 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
@@ -124,8 +129,31 @@ async function paid(key: string, usd: number, work: () => Promise<unknown>, slot
 export const writeOn = (storyId: string) =>
   paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
 
-/** Tops a world's pool up to its target, one reserved plan at a time. */
-export const refillPool = (worldId: string) =>
+/**
+ * Writes the first chapter of every title on a world's shelf that has none, one reserved chapter at a time, so a title
+ * opens at once on its own terms.
+ */
+export const writeAhead = (worldId: string) =>
+  paid(`ahead/${worldId}`, 0, async () => {
+    const db = storyDb();
+    for (const planId of await titlesAwaitingFirstChapter(db, worldId)) {
+      const release = await reserve(COST.first);
+      if (!release) return;
+      try {
+        await writeFirstChapter(db, planId);
+      } finally {
+        release();
+      }
+    }
+  });
+
+/** Tops a world's pool up to its target, one reserved plan at a time, then writes ahead the first chapters of what it made. */
+export const refillPool = async (worldId: string) => {
+  await fillShelf(worldId);
+  await writeAhead(worldId);
+};
+
+const fillShelf = (worldId: string) =>
   paid(`pool/${worldId}`, 0, async () => {
     const db = storyDb();
     for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) {
@@ -149,24 +177,54 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
   }
 }
 
+/** Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules. */
+export const askForAnother = (worldId: string, askKey: string) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour);
+
+/**
+ * Plans a waiting request, then writes its first chapter ahead, each under a budget reservation. Safe to call again
+ * (after a restart, from a poll): a request that is not waiting, or is already being planned here, is left alone.
+ * A request the day's budget cannot cover fails, so the reader is told instead of waiting.
+ */
+export const planAsked = (askKey: string) =>
+  paid(`ask/${askKey}`, 0, async () => {
+    const db = storyDb();
+    const waiting = await waitingRequest(db, askKey);
+    if (!waiting) return;
+    const release = await reserve(COST.plan);
+    if (!release) return failRequest(db, waiting.id, ["the day's budget for new stories is spent"]);
+    let planned: string | null;
+    try {
+      planned = await planRequest(db, waiting.id, waiting.worldId);
+    } finally {
+      release();
+    }
+    if (!planned) return;
+    const again = await reserve(COST.first);
+    if (!again) return;
+    try {
+      await writeFirstChapter(db, planned);
+    } finally {
+      again();
+    }
+  });
+
 export type Begun =
   | { ok: true; storyId: string; worldId: string }
-  | { ok: false; reason: "no-title" | "not-ready" | "busy"; worldId?: string };
-
-/** What a reader chooses when they open a title; tone defaults to "tense". */
-export type BeginTerms = Partial<Terms>;
+  | { ok: false; reason: "no-title" | "not-ready" | "busy" | "bad-terms"; worldId?: string };
 
 /**
  * Starts a story on a copy of a live title, which stays on the shelf for other readers; the same begin key always
  * gives the same story. Refuses, with the reason, a title that is gone or in a world that is not ready for a story.
  */
-export async function begin(slug: string, terms: BeginTerms, beginKey: string): Promise<Begun> {
+export async function begin(slug: string, terms: Terms, beginKey: string): Promise<Begun> {
   const db = storyDb();
   const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
   // A begin key already used gives its story, whatever has happened to the title or its world since.
   const earlier = await key();
   if (earlier?.story_id) return { ok: true, storyId: earlier.story_id, worldId: earlier.world_id };
 
+  const parsedTerms = Terms.safeParse(terms);
+  if (!parsedTerms.success) return { ok: false, reason: "bad-terms" };
   const found = await findTitle(db, slug);
   if (!found.ok) return { ok: false, reason: found.reason };
   const { title } = found;
@@ -174,7 +232,7 @@ export async function begin(slug: string, terms: BeginTerms, beginKey: string): 
 
   let started;
   try {
-    started = await startFromTitle(db, title.planId, { tone: terms.tone ?? "tense" }, beginKey, LIMITS.beginsPerHour);
+    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await key();

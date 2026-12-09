@@ -12,7 +12,7 @@ authorization, proved by a source-scan test.
 **Revised 9 December 2026 (standard flow).** Everyone signs up through the form; nobody is matched by email. Rights are
 two columns on the `auth_user` row, `role` (`user` or `admin`) and `site_keys` (boolean), set only by script
 (`npm run auth:grant -- <email> admin|site-keys`, or `--admin` / `--site-keys` on `npm run auth:user`), never by sign-up
-input and never by comparing an address to an environment variable. `OWNER_EMAIL` and `SITE_KEY_ALLOWLIST` no longer
+input and never by comparing an address to an environment variable. Granting `admin` also hands the new admin every world, book and story that has no owner (stories with no `reader_id`; a story already owned by anyone is never touched). `OWNER_EMAIL` and `SITE_KEY_ALLOWLIST` no longer
 exist.
 
 ## 1. Assets, actors, threats

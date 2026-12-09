@@ -48,7 +48,7 @@ The same pattern runs any script against the cloud database: `scripts/cloud/env.
 
 - **Make the owner an admin.** Sign up on the site first, then:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:grant -- you@example.com admin'`
-  An admin also takes every world and book nobody owns. Other actions: `site-keys`, `revoke-site-keys`, `revoke-admin`.
+  An admin also takes every world, book and story nobody owns. Other actions: `site-keys`, `revoke-site-keys`, `revoke-admin`.
 - **Reset a forgotten password.** There is no email reset yet:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:password -- --email reader@example.com'`
   It asks for the new password at a hidden prompt (or reads `AUTH_PASSWORD`) and ends that account's sessions.

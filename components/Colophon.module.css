@@ -5,7 +5,6 @@
   gap: 1rem 3rem;
   padding: 1.75rem var(--pad) 2.5rem;
   border-top: 1px solid var(--greyboard-deep);
-  font-size: 0.9375rem;
   color: var(--ink-2);
 }
 

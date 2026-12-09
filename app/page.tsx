@@ -6,7 +6,7 @@ import { Masthead } from "@/components/Masthead";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { coverOf, FOR } from "@/lib/titles";
+import { coverOf, FOR, sourceLine } from "@/lib/titles";
 import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
@@ -55,30 +55,25 @@ async function Tonight() {
               <p>Every title is set in one of these. Each was built from a book, and stories set in it keep to it.</p>
             </div>
             <ul className={styles.list}>
-              {worlds.map((w) => (
-                <li key={w.id}>
-                  <Link href={`/w/${worldSlug(w.name)}`} className={styles.world}>
-                    <div>
-                      <h3 className={styles.name}>{w.name}</h3>
-                      {w.book ? (
-                        <p className={styles.from}>
-                          From {w.book}
-                          {w.author ? `, by ${w.author}` : ""}
-                        </p>
-                      ) : null}
-                      {[w.summary, w.setting].filter(Boolean).map((line) => (
-                        <p key={line} className={styles.about}>
-                          {line}
-                        </p>
-                      ))}
-                    </div>
-                    <p className={styles.meta}>
-                      <b>{w.titles === 0 ? "No stories ready yet" : `${w.titles} ${w.titles === 1 ? "story" : "stories"} ready`}</b>
-                      <span>{FOR[w.rating]}</span>
-                    </p>
-                  </Link>
-                </li>
-              ))}
+              {worlds.map((w) => {
+                const source = sourceLine(w.name, w.book, w.author);
+                const about = w.setting ?? w.summary;
+                return (
+                  <li key={w.id}>
+                    <Link href={`/w/${worldSlug(w.name)}`} className={styles.world}>
+                      <div>
+                        <h3 className={styles.name}>{w.name}</h3>
+                        {source ? <p className={styles.from}>{source}</p> : null}
+                        {about ? <p className={styles.about}>{about}</p> : null}
+                      </div>
+                      <p className={styles.meta}>
+                        <b>{w.titles === 0 ? "No stories ready yet" : `${w.titles} ${w.titles === 1 ? "story" : "stories"} ready`}</b>
+                        <span>{FOR[w.rating]}</span>
+                      </p>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ) : null}

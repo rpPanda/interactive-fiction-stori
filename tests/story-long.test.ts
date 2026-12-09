@@ -3,7 +3,7 @@ import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { briefFor } from "@/src/story/director";
 import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
-import { ENDING_KINDS, lastChoice, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
+import { ENDING_KINDS, lastChoice, namedBy, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffers, emptyStory, heavyCosts, hopefulOffer, legalActions, maxChoices, reckoning, takeAction, type StoryState } from "@/src/story/state";
 
 const start = (plan: StoryPlan): StoryState => ({ ...emptyStory(), plan, settings: SETTINGS });
@@ -53,12 +53,13 @@ describe("long stories: checking a plan on its state graph", () => {
 
   it("catches a dead end, an action nothing can unlock, and hope that rests on one first choice, on a long plan", () => {
     // After chapter 7 every action needs a clue some readers never found, so those readers are stranded in chapter 7.
-    const stuck = withActions(novel, (a) => (a.after === 7 ? { ...a, requires: { clues: ["unbolted-door"], flags: [] } } : a));
+    const stuck = withActions(novel, (a) => (a.after === 7 ? { ...a, requires: { reveals: ["unbolted-door"], flags: [] } } : a));
     expect(exploreStates(stuck, SETTINGS).deadEnds).toContainEqual(expect.stringMatching(/^route \[.*\] stops in chapter 7 with no ending$/));
-    const locked = withActions(novel, (a) => (a.key === "c3-gated" ? { ...a, requires: { clues: ["green-wrapper"], flags: [] } } : a));
-    expect(validatePlan(locked, SETTINGS)).toEqual(['action "c3-gated" can never be offered: its requirements are never met']);
+    const locked = withActions(novel, (a) => (a.key === "c3-gated" ? { ...a, requires: { reveals: ["green-wrapper"], flags: [] } } : a));
+    // The read-without-write lint finds it before any walk: nothing earlier than chapter 3 finds that clue.
+    expect(validatePlan(locked, SETTINGS)).toEqual(['action "c3-gated": requires a clue nothing earlier finds']);
     // Every clue is needed to piece it together, and only the first deed finds the first one.
-    const narrow = withActions({ ...novel, proofNeeded: 6 }, (a) => (a.key === "c2-course" ? { ...a, effects: { ...a.effects, clues: a.effects.clues.filter((c) => c !== "unbolted-door") } } : a));
+    const narrow = withActions({ ...novel, threads: [{ ...novel.threads[0], proofNeeded: 6 }] }, (a) => (a.key === "c2-course" ? { ...a, effects: { ...a.effects, reveals: a.effects.reveals.filter((c) => c !== "unbolted-door") } } : a));
     expect(hopeProblems(narrow, SETTINGS)).toEqual([expect.stringMatching(/^every route to a hopeful ending starts with "c1-deed"/)]);
     // Costs on everything: the heavy threshold is passed on every route.
     const grim = withActions(novel, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } }));
@@ -91,10 +92,10 @@ describe("long stories: the rules scale with the length", () => {
     expect([PLAN, medium, novel].map(maxChoices)).toEqual([4, 3, 3]);
     for (const plan of [PLAN, medium, novel]) {
       const threshold = heavyCosts(plan);
-      const costly = plan.actions.filter((a) => a.effects.cost && a.accuses === null);
-      const name = plan.actions.find((a) => a.accuses === plan.secrets.culprit)!;
-      const clues = plan.clues.map((c) => c.key);
-      const toneAfter = (costs: number) => reckoning(plan, [...costly.slice(0, costs), name], clues).tone;
+      const costly = plan.actions.filter((a) => a.effects.cost && namedBy(a) === null);
+      const name = plan.actions.find((a) => namedBy(a) === plan.threads[0].answer.target)!;
+      const reveals = plan.threads[0].reveals.map((r) => r.key);
+      const toneAfter = (costs: number) => reckoning({ plan, chosen: [...costly.slice(0, costs), name].map((a) => ({ after: a.after, action: a.key })), reveals, flags: [], standings: [] }).tone;
       expect(toneAfter(threshold - 1)).toBe("hopeful");
       expect(toneAfter(threshold)).toBe("bittersweet");
     }

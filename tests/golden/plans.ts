@@ -3,8 +3,8 @@
 // synthetic medium and novel plans the long-story tests use, and the version-2 story plans and pool plans exported
 // from the development database (npm run export-golden).
 import db from "@/fixtures/golden/db-plans.json";
-import { syntheticPlan } from "@/fixtures/stories/long";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { syntheticPlanV2 as syntheticPlan } from "@/fixtures/stories/long";
+import { PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Settings } from "@/src/story/state";
 
 export interface GoldenPlan {

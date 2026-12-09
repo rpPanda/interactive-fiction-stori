@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { syntheticPlan } from "@/fixtures/stories/long";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { syntheticPlanV2 as syntheticPlan } from "@/fixtures/stories/long";
+import { PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { getPack } from "@/src/packs";
 import { toneOf } from "@/src/packs/tone";
-import { allRoutes } from "@/src/story/headless";
-import { lastChoice, type Action, type StoryPlan } from "@/src/story/plan";
 import { evaluate, Rule, type RuleContext } from "@/src/story/rules";
 import { applyEffects, resolve, StageRule, type Effects } from "@/src/story/stages";
-import { heavyCosts, reckoning } from "@/src/story/state";
+// The frozen engine's own reckoning: the tone rules must give the endings it gave.
+import { allRoutes } from "@/tests/golden/old/headless";
+import { lastChoice, type Action, type StoryPlan } from "@/tests/golden/old/plan";
+import { heavyCosts, reckoning } from "@/tests/golden/old/state";
 
 const ctx = (changes: Partial<RuleContext> = {}): RuleContext => ({
   threads: {
@@ -152,7 +153,7 @@ describe("resolving a choice in six stages", () => {
   });
 });
 
-describe("mystery@1's tone rules agree with the engine's reckoning", () => {
+describe("mystery@1's tone rules agree with the reckoning of the engine before the port", () => {
   const rules = getPack("genre", "mystery", 1)!.toneRules;
   const byKey = (plan: StoryPlan, keys: string[]) => keys.map((k) => plan.actions.find((a) => a.key === k)!);
 

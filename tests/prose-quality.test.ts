@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { briefFor } from "@/src/story/director";
 import { codeGrade, gradePrompt } from "@/src/story/grade";
-import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { getPack } from "@/src/packs";
 import { replayStory, type Fact, type StoryOperationBody } from "@/src/story/state";
 import { cadenceOf, cadenceText, parseCadence, pickAnchor, targetsFor, type BookParagraph } from "@/src/story/telling/cadence";
 import { chapterContext, whoKnowsWhat } from "@/src/story/telling/context";
@@ -14,6 +14,8 @@ import { findClosingSummary } from "@/src/story/telling/stock-phrases";
 import { ANCHOR_PASSAGES_MAX, PASSAGES_MAX } from "@/src/world/operations";
 import { apply, emptyWorld, OperationRejected } from "@/src/world/reducer";
 
+const pack = getPack("genre", "mystery", 1)!;
+const MYSTERY = { prose: { ...pack.cadence, words: pack.wordRanges } };
 const targets: ProseTargets = { dialogue: MYSTERY.prose.dialogue, sentenceMean: MYSTERY.prose.sentenceMean, noDialogueCap: MYSTERY.prose.noDialogueCap };
 const run = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 

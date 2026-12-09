@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import { acceptFact, acceptFinding, acceptNarrowFinding, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
@@ -166,24 +166,24 @@ describe("code's grading layer", () => {
     expect(codeGrade(brief, [words(20)], PLAN, false).problems[0]).toMatch(/20 words/);
     expect(codeGrade(brief, [words(100), "* * *"], PLAN, false).problems).toContain("an epilogue mark before the last chapter");
     expect(codeGrade(brief, [words(100), "{{protagonist}} left."], PLAN, false).problems).toContain("the protagonist placeholder is in the prose");
-    expect(codeGrade(brief, [words(60), PLAN.secrets.means], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
+    expect(codeGrade(brief, [words(60), PLAN_V2.secrets.means], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
     expect(codeGrade({ ...brief, chapter: { number: 3, of: 3 } }, [words(100)], PLAN, false).problems).toContain("the last chapter has 0 epilogue marks, not one");
     // Only a last chapter may give the answer, and every last chapter does.
     const last = { ...brief, chapter: { number: 3, of: 3 } };
-    expect(codeGrade(last, [words(60), PLAN.secrets.means, "* * *"], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
-    expect(codeGrade(last, [words(60), PLAN.secrets.means, "* * *"], PLAN, true).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(false);
+    expect(codeGrade(last, [words(60), PLAN_V2.secrets.means, "* * *"], PLAN, false).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(true);
+    expect(codeGrade(last, [words(60), PLAN_V2.secrets.means, "* * *"], PLAN, true).problems.some((p) => p.includes("repeats a fixed secret"))).toBe(false);
   });
 });
 
 describe("the writer's cast sheets", () => {
   it("leave out a sheet that repeats a fixed secret unless the chapter ends the story", () => {
-    const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
+    const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, sheet: `${c.sheet} ${PLAN_V2.secrets.truth}` } : c)) };
     const state = { ...replayStory(ops(start)), plan };
     const name = plan.cast[0].name;
     const brief = (number: number) => ({ chapter: { number, of: 3 }, setting: { place: "", time: "" }, present: [name], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 });
     const world = { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [] };
     expect(chapterContext(state, brief(1), world, [], "", false).characters[0].sheet).toBe(name);
-    expect(chapterContext(state, brief(3), world, [], "", true).characters[0].sheet).toContain(PLAN.secrets.truth);
+    expect(chapterContext(state, brief(3), world, [], "", true).characters[0].sheet).toContain(PLAN_V2.secrets.truth);
   });
 });
 

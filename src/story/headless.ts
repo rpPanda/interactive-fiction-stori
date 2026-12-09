@@ -2,7 +2,7 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, ENDING_KINDS, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, tellingLine, type EndingKind, type StoryPlan } from "./plan";
+import { checkPlan, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
 import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
@@ -136,7 +136,7 @@ function planStringsBrief(plan: StoryPlan): Brief {
       ...early.flatMap((a) => [...a.beats, ...a.mustNot, ...(a.hook ? [a.hook] : [])]),
       ...(plan.parts?.flatMap((p) => [p.title, p.purpose]) ?? []),
       ...plan.actions.flatMap((a) => [a.label, ...(a.after === last ? [] : [a.outcome, a.place ?? "", a.effects.cost ?? ""])]),
-      ...plan.clues.map((c) => c.text),
+      ...revealsOf(plan).map((r) => r.text),
     ],
     should: [],
     may: [],
@@ -175,12 +175,13 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
 export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
   const { routesByTone, openings } = exploreStates(plan, settings);
   const hopeful = routesByTone.hopeful;
-  // No hopeful route at all is validatePlan's problem to report.
-  if (!hopeful) return [];
+  const hope = genreOf(plan).hope;
+  // No hopeful route at all is validatePlan's problem to report; a genre that asks no hope of its plans has none to check.
+  if (!hopeful || !hope) return [];
   const problems: string[] = [];
-  if (hopeful < HOPEFUL_ROUTES) problems.push(`only ${hopeful} route(s) reach a hopeful ending; at least ${HOPEFUL_ROUTES} must`);
+  if (hopeful < hope.routes) problems.push(`only ${hopeful} route(s) reach a hopeful ending; at least ${hope.routes} must`);
   const starts = Object.keys(openings).filter((k) => openings[k] > 0);
-  if (starts.length < HOPEFUL_OPENINGS) problems.push(`every route to a hopeful ending starts with "${starts[0]}"; at least ${HOPEFUL_OPENINGS} different choices after chapter 1 must keep one open`);
+  if (starts.length < hope.openings) problems.push(`every route to a hopeful ending starts with "${starts[0]}"; at least ${hope.openings} different choices after chapter 1 must keep one open`);
   const visited = new Set<string>();
   const walk = (state: StoryState, actions: string[]) => {
     const sig = stateSignature(state);
@@ -197,7 +198,7 @@ export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
 export function describePlan(plan: StoryPlan, settings: Settings): string {
   const found = exploreStates(plan, settings);
   const lines = [
-    `${plan.title}: ${plan.acts.length} chapters${plan.length ? ` (${plan.length})` : ""}, ${plan.actions.length} actions, ${plan.clues.length} clues`,
+    `${plan.title}: ${plan.acts.length} chapters${plan.length ? ` (${plan.length})` : ""}, ${plan.actions.length} actions, ${revealsOf(plan).length} ${plan.threads[0] ? (kindOf(genreOf(plan), plan.threads[0])?.terms.reveal ?? "reveal") : "reveal"}s`,
     ...(plan.parts ?? []).map((p, i) => `  part ${i + 1}, chapters ${p.from} to ${p.to}: ${p.title}`),
     `${found.states} states visited`,
     `routes by tone: ${ENDING_KINDS.map((k) => `${k} ${found.routesByTone[k]}`).join(", ")}`,
@@ -262,12 +263,9 @@ export const publicFields = (plan: StoryPlan): string[] =>
  */
 export function publicTextProblems(plan: StoryPlan, texts: (string | null | undefined)[]): string[] {
   const sources = [
-    plan.secrets.truth,
-    plan.secrets.motive,
-    plan.secrets.means,
-    plan.reveal,
+    ...plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.outcomes.flatMap((o) => (o.line ? [o.line] : []))]),
     ...Object.values(plan.endings),
-    ...plan.clues.flatMap((c) => [c.text, c.meaning]),
+    ...revealsOf(plan).flatMap((r) => [r.text, r.meaning]),
     ...plan.acts.slice(1).flatMap((a) => a.beats),
     ...plan.actions.map((a) => a.outcome),
   ];
@@ -293,7 +291,7 @@ export function publicTextProblems(plan: StoryPlan, texts: (string | null | unde
 }
 
 export function copiedSecrets(plan: StoryPlan, briefs: Brief[]): string[] {
-  const secrets = [plan.secrets.truth, plan.secrets.motive, plan.secrets.means, ...plan.clues.map((c) => c.meaning)];
+  const secrets = hiddenTexts(plan);
   // Eight words in a row, or the whole secret when it is shorter than that.
   const shingles = new Set(
     secrets.flatMap((t) => {

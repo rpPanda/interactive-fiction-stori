@@ -3,7 +3,8 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { z } from "zod";
-import { StoryPlan } from "./plan";
+import type { StoryPlan } from "./plan";
+import { StoryPlanV3 } from "./plan";
 
 /** How many of a world's latest plans a new plan is compared with. */
 export const RECENT_PLANS = 12;
@@ -29,7 +30,7 @@ export function surname(name: string): string {
 }
 
 /** What a summary reads of a plan: a plan under either the old rules or the novel rules has these. */
-const Summarised = StoryPlan.pick({ title: true, question: true, cast: true, telling: true, signature: true });
+const Summarised = StoryPlanV3.pick({ title: true, question: true, cast: true, telling: true, signature: true });
 
 export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
   return {

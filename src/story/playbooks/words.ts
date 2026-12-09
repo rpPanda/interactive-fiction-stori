@@ -1,13 +1,13 @@
-// The length a playbook wants of a chapter: one place for the director (briefFor), the writer's prompt and the grader.
+// The length a genre wants of a chapter: one place for the director (briefFor), the writer's prompt and the grader.
 
 export interface WordRange {
   min: number;
   max: number;
 }
 
-/** The words wanted of a chapter of this playbook: its range for an ordinary chapter, or for the chapter that ends the story. */
-export function wordRange(playbook: { prose: { words: { chapter: readonly [number, number]; final: readonly [number, number] } } }, final: boolean): WordRange {
-  const [min, max] = final ? playbook.prose.words.final : playbook.prose.words.chapter;
+/** The words wanted of a chapter of this genre: its range for an ordinary chapter, or for the chapter that ends the story. */
+export function wordRange(genre: { wordRanges: { chapter: readonly [number, number]; final: readonly [number, number] } }, final: boolean): WordRange {
+  const [min, max] = final ? genre.wordRanges.final : genre.wordRanges.chapter;
   return { min, max };
 }
 

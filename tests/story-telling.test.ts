@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { plannerPrompt } from "@/src/story/planner";
 import { AUDIENCE } from "@/src/story/world";
@@ -277,7 +277,7 @@ describe("story view", () => {
     expect(view.chapters[2].paragraphs.map((p) => p.text)).toEqual(["Hurd falls."]);
     expect(view.ending).toEqual({ tone: "hopeful", line: "Hurd is exposed and leaves Chancery Lane.", epilogue: [{ id: "3.e1", text: "Hester keeps her place." }] });
     expect(view.closed).toBe(false);
-    expect(JSON.stringify(view)).not.toContain(PLAN.secrets.truth);
+    expect(JSON.stringify(view)).not.toContain(PLAN_V2.secrets.truth);
     expect(JSON.stringify(view)).not.toMatch(/cost|risk/i);
     expect((await loadStory(db, id)).ending).toBe("hopeful");
     expect(briefFor(await loadStory(db, id)).must.join(" ")).toContain(EPILOGUE_MARK);

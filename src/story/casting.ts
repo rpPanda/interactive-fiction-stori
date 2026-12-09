@@ -1,6 +1,8 @@
 // Casting from a world: who in it could play each role in a story, scored in code from the character sheets, tensions and bonds.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import type { GenrePack } from "@/src/packs/schema";
+import { SIGNALS } from "@/src/packs/schema";
 import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver } from "@/src/viewer/relationships";
 import { asData } from "./untrusted";
@@ -190,23 +192,7 @@ export function bondsAmong(material: Pick<CastingMaterial, "bonds">, names: stri
   return material.bonds.filter((b) => set.has(b.from) && set.has(b.toward));
 }
 
-type Signal =
-  | "darkTensions"
-  | "tensions"
-  | "dangerTensions"
-  | "wants"
-  | "hasSecret"
-  | "distrustedBy"
-  | "dislikedBy"
-  | "disdainedBy"
-  | "trustedBy"
-  | "respectedBy"
-  | "fondOf"
-  | "fearedBy"
-  | "distrustsOthers"
-  | "bonds"
-  | "prominence"
-  | "midProminence";
+type Signal = (typeof SIGNALS)[number];
 
 export interface RoleSpec {
   role: string;
@@ -218,14 +204,9 @@ export interface RoleSpec {
   weights: Partial<Record<Signal, number>>;
 }
 
-/** The roles of a mystery. The weights are the whole of the scoring: change them here. */
-export const MYSTERY_ROLES: RoleSpec[] = [
-  { role: "culprit", romantic: false, spareLeads: true, weights: { darkTensions: 2, hasSecret: 2, wants: 1, distrustedBy: 1, dislikedBy: 1, disdainedBy: 1 } },
-  { role: "false-suspect", romantic: false, spareLeads: true, weights: { distrustedBy: 1.5, tensions: 1.5, dislikedBy: 1, wants: 1 } },
-  { role: "ally", romantic: false, weights: { trustedBy: 2, respectedBy: 1.5, fondOf: 1, prominence: 2 } },
-  { role: "pressure", romantic: false, spareLeads: true, weights: { fearedBy: 2, dangerTensions: 2, distrustsOthers: 1.5 } },
-  { role: "witness", romantic: false, weights: { bonds: 0.5, midProminence: 2 } },
-];
+/** The roles of a genre as casting scores them, from its pack: the weights are the whole of the scoring, and change in the pack. */
+export const rolesOf = (pack: Pick<GenrePack, "roles">): RoleSpec[] =>
+  pack.roles.map((r) => ({ role: r.key, romantic: r.adultOnly, ...(r.sparesLeads ? { spareLeads: true } : {}), weights: r.score?.weights ?? {} }));
 
 /** How many of the most-mentioned characters count as the world's leads. */
 const LEADS = 3;

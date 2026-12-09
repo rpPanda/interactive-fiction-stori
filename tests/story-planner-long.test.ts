@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { tokenBound } from "@/src/llm/call";
 import type { Brief } from "@/src/story/brief";
 import type { CastingMaterial } from "@/src/story/casting";
 import { batchBriefs, LEAK_INPUT_CAP, modelLeaks } from "@/src/story/leaks";
-import { checkPlan, type Action, type StoryPlan } from "@/src/story/plan";
+import { checkPlan, type StoryPlan } from "@/src/story/plan";
+import type { ActionV2 as Action } from "@/src/story/plan-v2";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
 import {
   assembleLong,

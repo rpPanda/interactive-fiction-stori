@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import { bookFor, castProblems } from "@/src/story/book";
 import type { CastingCandidate, CastingMaterial } from "@/src/story/casting";
 import { briefFor } from "@/src/story/director";
@@ -104,7 +104,7 @@ describe("what the book says of the cast", () => {
   });
 
   it("holds the book's note back from the writer, before the last chapter, where it repeats a fixed secret", () => {
-    const note = `${PLAN.secrets.truth} and more besides.`;
+    const note = `${PLAN_V2.secrets.truth} and more besides.`;
     const plan = { ...PLAN, book: { bonds: [], notes: [{ key: "holmes", note }] } };
     const state = at(plan);
     const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };

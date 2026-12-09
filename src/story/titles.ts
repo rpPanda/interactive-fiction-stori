@@ -197,7 +197,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     tellingLine: line,
     firstSentence: opening.sentence,
     defaults: { tone: opening.tone, canon: plan.canon === "after" ? "after" : DEFAULT_CANON },
-    genre: "mystery",
+    genre: plan.genre.id as Title["genre"],
     rating: world.rating,
     length: plan.length ?? "short",
     chapters: plan.acts.length,

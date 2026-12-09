@@ -1,54 +1,111 @@
-// The story plan: what a story is, decided before a word of it is written (plan/story-creator.md, "The story plan").
-// S1 shape: one mystery, three chapters, two choices. Chapter 1 sets up, chapter 2 investigates, chapter 3 is the
-// reckoning, where the truth always comes out and the ending's tone is read from state. Every route is a whole story:
-// there is no losing and no early end (owner's decisions, 9 December 2026). Strict-schema friendly: every field is
-// required; "none" is null or [].
+// The story plan, version 3: what a story is, decided before a word of it is written (plan/story-creator.md, "The story
+// plan"; plan/book-engine/b-story-core-and-packs.md, B3). A story is a number of threads (a question, its hidden answer,
+// the reveals that point toward or away from it) in a cast, over acts and the actions a reader chooses between, in the
+// genre of a pack (packs/genre/<id>@<version>). Every route is a whole story: there is no losing and no early end (owner's
+// decisions, 9 December 2026). Plans stored under version 2 (plan-v2.ts) read through fromV2 into this shape.
 import { z } from "zod";
-import { AXES } from "@/src/world/operations";
-import { CANONS, LENGTH_CHAPTERS, LENGTHS } from "./terms";
-
-/** The most chapters a plan has. */
-export const MAX_CHAPTERS = 24;
-
-const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
-const line = z.string().trim().min(1).max(600);
-const lines = z.array(line);
-
-export const CastMember = z.object({
+import { getPack, type LoadedPack } from "@/src/packs";
+import type { GenrePack } from "@/src/packs/schema";
+import { Key, Rule, readsOf, threadsRead } from "./rules";
+import { StandingEffect } from "./stages";
+import {
+  ACTION_KINDS,
+  Act,
+  Blurb,
+  BookMaterial,
+  CastMember as CastMemberBase,
+  Part,
+  Signature,
+  Stakes,
+  Telling,
   key,
-  name: z.string().trim().min(1).max(80),
-  /** What the reader may know of them: "a solicitor's clerk". Never their plot role. */
-  part: z.string().trim().min(1).max(120),
-  /** Appearance, manner, wants, how they speak. Public only: no secrets. */
-  sheet: z.string().trim().min(1).max(1200),
-  /** The world entity this character is, or null for someone invented for this story. */
-  worldName: z.string().nullable(),
-  age: z.enum(["adult", "minor", "unknown"]),
-});
+  line,
+  warns,
+  type Telling as TellingType,
+} from "./plan-parts";
+import { fromV2, StoryPlanV2 } from "./plan-v2";
+import { CANONS, LENGTHS } from "./terms";
 
-export const Clue = z.object({
+export {
+  ACTION_KINDS,
+  actorOf,
+  Act,
+  Blurb,
+  Bond,
+  BookMaterial,
+  CRIME_KINDS,
+  ENDING_KINDS,
+  HIDING_PLACES,
+  MAX_CHAPTERS,
+  Part,
+  PlannedTelling,
+  Signature,
+  Stakes,
+  tellerOf,
+  Telling,
+  TELLING_MODES,
+  tellingLine,
+  Viewpoint,
+  warns,
+} from "./plan-parts";
+export type { EndingKind, TellingMode } from "./plan-parts";
+
+/** The pack a plan was made in, so the story replays under the same rules. */
+export const PackRef = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), version: z.number().int().min(1) });
+export type PackRef = z.infer<typeof PackRef>;
+
+/** The genre a plan names: a mystery for every plan made before plans named one. */
+export const MYSTERY_REF: PackRef = { id: "mystery", version: 1 };
+
+/** A cast member, and the role the genre gave them (one of the pack's role keys), or null for someone with no part in the genre's shape. */
+export const CastMember = CastMemberBase.extend({ role: key.nullable().default(null) });
+
+/** One thing a reader may come upon that bears on a thread's question: what is found, what it means (hidden), and what it points at. */
+export const Reveal = z.object({
   key,
-  /** The clue as the protagonist comes upon it, in plain words. */
+  /** The reveal as the protagonist comes upon it, in plain words. */
   text: line,
-  /** What the clue points to once it is understood. Shown only in the final chapter. */
+  /** What it points to once it is understood. Shown only in the chapter that resolves the thread. */
   meaning: line,
-  pointsTo: z.enum(["culprit", "motive", "means", "false-suspect"]),
+  /** One of the thread kind's reveal kinds: toward the truth or away from it. */
+  pointsTo: key,
+});
+export type Reveal = z.infer<typeof Reveal>;
+
+/** What a thread's answer is: the cast member it names (or null where the answer is not a person), the whole truth, and the parts of it (a motive, a means) that checks look for. */
+export const Answer = z.object({
+  target: key.nullable(),
+  text: z.string().trim().min(1).max(1500),
+  details: z.array(z.object({ key, text: line })),
 });
 
-/** A stretch of chapters with one purpose in the story, written by the planner and used by the director for pacing. */
-export const Part = z.object({
-  title: z.string().trim().min(1).max(80),
-  /** The chapter it begins at and the chapter it ends with. */
-  from: z.number().int().min(1).max(MAX_CHAPTERS),
-  to: z.number().int().min(1).max(MAX_CHAPTERS),
-  /** What the part is for, as story: what turns in it, so the director can tighten or rest. */
-  purpose: z.string().trim().min(1).max(300),
+/** One way a thread can come out, when it does (a rule over the story's state) and what is said of it in the chapter that resolves it. */
+export const ThreadOutcome = z.object({ key, when: Rule, line: z.string().trim().max(600) });
+
+export const Thread = z.object({
+  key,
+  /** One of the pack's thread kinds. */
+  kind: key,
+  /** The question the story asks. */
+  question: line,
+  /** Fixed secret: true from the start, hidden from the writer until the thread resolves. */
+  answer: Answer,
+  /** Everyone the reader may reasonably take the answer to be, the answer included. */
+  suspects: z.array(key),
+  reveals: z.array(Reveal).min(1).max(8),
+  /** How many reveals toward the truth the protagonist needs to have pieced it together. */
+  proofNeeded: z.number().int().min(1).max(6),
+  /** The chapters the thread opens and resolves in. */
+  opensIn: z.number().int().min(1).max(24),
+  resolvesIn: z.number().int().min(1).max(24),
+  /** The ways it can come out, tried in order: the first whose rule holds is the outcome. */
+  outcomes: z.array(ThreadOutcome).min(1),
 });
-export type Part = z.infer<typeof Part>;
+export type Thread = z.infer<typeof Thread>;
 
 export const Effects = z.object({
-  /** Clues the protagonist comes upon in the next chapter because of this action. */
-  clues: z.array(key),
+  /** Reveals the protagonist comes upon in the next chapter because of this action. */
+  reveals: z.array(key),
   /** Story flags this action sets, for later requirements. */
   flags: z.array(key),
   /**
@@ -57,21 +114,21 @@ export const Effects = z.object({
    * the ending.
    */
   cost: line.nullable(),
+  /** Whom it names for a thread (a cast key), or no one (null): the reckoning's choices. */
+  names: z.object({ thread: key, target: key.nullable() }).optional(),
+  /** How it moves one character's standing toward another. */
+  standings: z.array(StandingEffect).optional(),
 });
-
-/** A deed is what the protagonist does or says ("Agnes keeps the letter to herself"); a course is where the story goes ("Follow Tench to the docks"). */
-export const ACTION_KINDS = ["deed", "course"] as const;
+export type Effects = z.infer<typeof Effects>;
 
 export const Action = z.object({
   key,
   /** Offered at the end of this chapter: any chapter but the last. The one after the second to last names someone and ends the story. */
-  after: z.number().int().min(1).max(MAX_CHAPTERS - 1),
+  after: z.number().int().min(1).max(23),
   kind: z.enum(ACTION_KINDS),
   /** The choice as a moment of the story, plainly: "Hester keeps the letter to herself", "Follow the junior clerk". */
   label: line,
-  /** For a reckoning: the cast key the protagonist names or confronts as the one behind it. After chapter 2 only. */
-  accuses: key.nullable(),
-  requires: z.object({ clues: z.array(key), flags: z.array(key) }),
+  requires: z.object({ reveals: z.array(key), flags: z.array(key) }),
   effects: Effects,
   /** What happens in the next chapter because of it: the first must of that chapter's brief. */
   outcome: line,
@@ -80,159 +137,13 @@ export const Action = z.object({
   /** Cast keys this action brings on stage in the next chapter, besides the act's. */
   present: z.array(key),
 });
+export type Action = z.infer<typeof Action>;
 
-/**
- * One chapter's plan. A plan has one per chapter (three for a short story, about ten for a medium one, about twenty for
- * a novel), in order, grouped into `parts` for pacing. The name is the plan's old one: a short story's chapters were its acts.
- */
-export const Act = z.object({
-  number: z.number().int().min(1).max(MAX_CHAPTERS),
-  place: line,
-  time: line,
-  /** Cast keys on stage, besides the protagonist. */
-  present: z.array(key),
-  /** Beats that land in this chapter whatever was chosen. */
-  beats: lines,
-  /** What this chapter must not show, besides the fixed secrets. */
-  mustNot: lines,
-  /** What the last paragraph lands on. Null for chapter 3, which ends the story. */
-  hook: line.nullable(),
-});
+/** The cast key an action names, or null: nobody, or an action that names no one. */
+export const namedBy = (a: Action): string | null => a.effects.names?.target ?? null;
 
-/** The fewest routes that reach a hopeful ending in a new plan: hope is found more than one way (owner, 9 December 2026: "at least a few routes"). */
-export const HOPEFUL_ROUTES = 3;
-/** The fewest first choices those routes start from, so no one choice after chapter 1 decides whether hope is still open. */
-export const HOPEFUL_OPENINGS = 2;
-
-/** Every ending closes the story and tells the truth; they differ in what it cost and where it leaves the protagonist. */
-export const ENDING_KINDS = ["hopeful", "bittersweet", "dark"] as const;
-export type EndingKind = (typeof ENDING_KINDS)[number];
-
-/** The kind of wrong at the centre of a story, and where the thing it turns on was kept: what planners vary from plan to plan. */
-export const CRIME_KINDS = ["theft", "forgery", "fraud", "blackmail", "arson-or-damage", "poisoning", "disappearance", "impersonation", "smuggling", "sabotage"] as const;
-export const HIDING_PLACES = ["locked-furniture", "on-a-person", "another-building", "in-plain-sight", "destroyed-or-altered", "passed-to-someone", "outdoors", "not-applicable"] as const;
-
-export const Signature = z.object({
-  crime: z.enum(CRIME_KINDS).describe("The kind of wrong the story turns on"),
-  hiding: z.enum(HIDING_PLACES).describe("Where the stolen, forged or hidden thing was kept; not-applicable if nothing was"),
-});
-
-/**
- * How a story is told, as plan data, so nothing downstream assumes one protagonist. The first viewpoint is always the
- * protagonist, whose story it is. Each mode is a technique the plan chooses (owner, 9 December 2026):
- * - close: close on the protagonist, in the third person, every chapter.
- * - alternating: by turns through two people, the protagonist and a second viewpoint from the cast, chapter by chapter,
- *   the protagonist first.
- * - narrator: told in the first person by a narrator from the cast who is there in every chapter and watches the
- *   protagonist act ("Told by Dr. Hale").
- * - time-jumps: close on the protagonist, each chapter at its own time, with the years between named by `span`.
- * The writer, the director and the choices follow the plan, not the reverse.
- */
-export const TELLING_MODES = ["close", "alternating", "narrator", "time-jumps"] as const;
-export type TellingMode = (typeof TELLING_MODES)[number];
-
-export const Viewpoint = z.object({
-  name: z.string().trim().min(1).max(80),
-  /** A line on who they are, public: it is on the back cover and reaches the writer as the protagonist's description. */
-  about: z.string().trim().min(1).max(400),
-});
-
-const tellingShape = {
-  mode: z.enum(TELLING_MODES),
-  /** The protagonist first; then, for alternating, the second viewpoint, and for narrator, the narrator, each a cast member. */
-  viewpoints: z.array(Viewpoint).min(1).max(4),
-  person: z.enum(["second", "third"]),
-};
-/** For time-jumps, how long the story spans, as the cover says it ("Across twenty years"); null for the other modes. */
-const Span = z.string().trim().min(1).max(60).nullable();
-export const Telling = z.object({ ...tellingShape, span: Span.optional() });
-export type Telling = z.infer<typeof Telling>;
-/** What the planner returns: the same, with span required. */
-export const PlannedTelling = z.object({ ...tellingShape, span: Span });
-
-/** The line readers see for how a story is told: "Through Agnes Pell’s eyes". The one place that words it. */
-export function tellingLine(telling: Telling): string {
-  const [first, second] = telling.viewpoints;
-  switch (telling.mode) {
-    case "close":
-      return `Through ${first.name}’s eyes`;
-    case "alternating":
-      return `By turns, through ${first.name} and ${second?.name ?? "another"}`;
-    case "narrator":
-      return `Told by ${second?.name ?? "a narrator"}`;
-    case "time-jumps":
-      return `${telling.span ?? "Across the years"}, through ${first.name}’s eyes`;
-  }
-}
-
-/** The chapter whose choice ends the story: the one after the second to last. Every plan's reckoning is here. */
-export const lastChoice = (plan: Pick<StoryPlan, "acts">) => plan.acts.length - 1;
-
-/** The part a chapter belongs to, with its place in the story, or null for a plan without parts. */
-export function partOf(plan: Pick<StoryPlan, "parts">, chapter: number): { part: Part; index: number } | null {
-  const index = plan.parts?.findIndex((p) => chapter >= p.from && chapter <= p.to) ?? -1;
-  return index < 0 ? null : { part: plan.parts![index], index };
-}
-
-/** What is at stake, in one line. */
-export const Stakes = line;
-/** The back-cover paragraph. */
-export const Blurb = z.string().trim().min(1).max(900);
-
-/**
- * Who acts in a chapter: whose eyes it is seen through in alternating mode, the protagonist otherwise. The choice at the
- * end of a chapter belongs to whoever acts in the chapter it leads to, so the reader decides what that person does.
- */
-export function actorOf(telling: Telling | null, protagonist: string, chapter: number): string {
-  if (telling?.mode === "alternating" && telling.viewpoints[1] && chapter % 2 === 0) return telling.viewpoints[1].name;
-  return protagonist;
-}
-
-/** Who tells a chapter in the first person, or null when it is told in the third: the narrator in narrator mode. */
-export const tellerOf = (telling: Telling | null): string | null => (telling?.mode === "narrator" ? (telling.viewpoints[1]?.name ?? null) : null);
-
-/** Problems with how a plan is told, for checkPlan. The second viewpoint and the narrator are in the cast and never a suspect. */
-function tellingProblems(plan: StoryPlan): string[] {
-  const t = plan.telling;
-  if (!t) return [];
-  const problems: string[] = [];
-  const wanted = { close: 1, alternating: 2, narrator: 2, "time-jumps": 1 }[t.mode];
-  if (t.viewpoints.length !== wanted) problems.push(`a story told "${t.mode}" has exactly ${wanted} viewpoint${wanted > 1 ? "s" : ""}`);
-  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
-  if (t.viewpoints[0] && castNames.has(t.viewpoints[0].name.trim().toLowerCase())) problems.push(`the viewpoint character "${t.viewpoints[0].name}" is in the cast; the cast is everyone else`);
-  const second = t.viewpoints[1];
-  if (second && (t.mode === "alternating" || t.mode === "narrator")) {
-    const member = plan.cast.find((c) => c.name.trim().toLowerCase() === second.name.trim().toLowerCase());
-    const role = t.mode === "narrator" ? "the narrator" : "the second viewpoint";
-    if (!member) problems.push(`${role} "${second.name}" must be a cast member, named exactly as in the cast`);
-    else if (plan.suspects.includes(member.key)) problems.push(`${role} "${second.name}" may not be a suspect: the story is seen through them`);
-  }
-  if (t.mode === "time-jumps") {
-    if (!t.span) problems.push("a story told across time jumps names its span (\"Across twenty years\")");
-    const times = plan.acts.map((a) => a.time.trim().toLowerCase());
-    if (new Set(times).size !== times.length) problems.push("a story told across time jumps sets each chapter at its own time");
-  } else if (t.span) problems.push(`only a story told across time jumps has a span`);
-  if (t.mode === "narrator" && t.person !== "third") problems.push("a narrated story tells the protagonist in the third person");
-  return problems;
-}
-
-/** How one cast member stands toward another in the book: the latest word on each axis, and the moment behind it. */
-export const Bond = z.object({
-  from: key,
-  toward: key,
-  standings: z.array(z.object({ axis: z.enum(AXES), word: z.string().trim().min(1).max(40) })).min(1),
-  moment: z.string().trim().max(300),
-});
-export type Bond = z.infer<typeof Bond>;
-
-export const BookMaterial = z.object({
-  bonds: z.array(Bond).max(60),
-  /** For each cast member from the world, the book's own sheet as the writer is given it: public fields only. */
-  notes: z.array(z.object({ key, note: z.string().trim().min(1).max(1200) })).max(8),
-});
-export type BookMaterial = z.infer<typeof BookMaterial>;
-
-export const StoryPlan = z.object({
+export const StoryPlanV3 = z.object({
+  genre: PackRef,
   title: z.string().trim().min(1).max(80),
   /** The back-cover line. */
   hook: line,
@@ -245,25 +156,11 @@ export const StoryPlan = z.object({
   /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
   telling: Telling.nullable().default(null),
   cast: z.array(CastMember).min(2).max(8),
-  /** Fixed secrets: true from the start, hidden from the writer until the final chapter. */
-  secrets: z.object({
-    culprit: key,
-    motive: line,
-    means: line,
-    /** The whole truth in a paragraph, as the final chapter may tell it. */
-    truth: z.string().trim().min(1).max(1500),
-  }),
-  /** Everyone the reader may reasonably suspect, culprit included. */
-  suspects: z.array(key).min(2),
-  clues: z.array(Clue).min(3).max(8),
-  acts: z.array(Act).min(3).max(MAX_CHAPTERS),
+  threads: z.array(Thread).min(1).max(4),
+  acts: z.array(Act).min(3).max(24),
   /** The parts a longer story is divided into, in order, covering every chapter: the novel's acts. Absent on a short story. */
   parts: z.array(Part).min(2).max(8).optional(),
   actions: z.array(Action).min(6).max(80),
-  /** How many clues pointing at the culprit, motive or means the protagonist needs to have pieced the truth together. */
-  proofNeeded: z.number().int().min(1).max(6),
-  /** How the truth comes to light in the last chapter when the protagonist has not pieced it together. */
-  reveal: line,
   /** For each tone of ending, where the story leaves the protagonist and the people around them. */
   endings: z.object({ hopeful: line, bittersweet: line, dark: line }),
   /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
@@ -275,20 +172,64 @@ export const StoryPlan = z.object({
   /** How close to the book it was planned to keep; absent on plans made before it was recorded, which kept close. */
   canon: z.enum(CANONS).optional(),
 });
-export type StoryPlan = z.infer<typeof StoryPlan>;
 
-/** What the planner returns: the plan without what code adds (the book's material, the length and canon asked for), with the signature, stakes, blurb and telling required. */
-export const PlannedStory = StoryPlan.omit({ book: true, length: true, canon: true }).extend({
-  stakes: Stakes,
-  blurb: Blurb,
-  telling: PlannedTelling,
-  signature: Signature,
-});
-export type PlannedStory = z.infer<typeof PlannedStory>;
-export type Action = z.infer<typeof Action>;
+/** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */
+export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform(fromV2)]);
+export type StoryPlan = z.infer<typeof StoryPlanV3>;
+
+/** The hope a new plan keeps open, from its pack: the fewest routes to a hopeful ending, and the fewest first choices they start from. */
+export const HOPEFUL_ROUTES = 3;
+export const HOPEFUL_OPENINGS = 2;
+
+/** The pack a plan names, or undefined when this build does not have it (a story that records a pack it cannot find cannot be replayed). */
+export const packOf = (plan: Pick<StoryPlan, "genre">): LoadedPack<"genre"> | undefined => getPack("genre", plan.genre.id, plan.genre.version);
+
+const found = new WeakMap<object, LoadedPack<"genre">>();
+
+/** The pack a plan names; throws where there is none, since nothing can be read of the plan without it. */
+export function genreOf(plan: Pick<StoryPlan, "genre">): LoadedPack<"genre"> {
+  let pack = found.get(plan);
+  if (!pack) {
+    pack = packOf(plan);
+    if (!pack) throw new Error(`the plan was made in the genre pack ${plan.genre.id}@${plan.genre.version}, which this build does not have`);
+    found.set(plan, pack);
+  }
+  return pack;
+}
+
+/** The reveals of every thread, in order. */
+export const revealsOf = (plan: Pick<StoryPlan, "threads">): Reveal[] => plan.threads.flatMap((t) => t.reveals);
+
+/** The thread a reveal belongs to. */
+export const threadOfReveal = (plan: Pick<StoryPlan, "threads">, revealKey: string): Thread | undefined => plan.threads.find((t) => t.reveals.some((r) => r.key === revealKey));
+
+/** The kind a thread is, in its pack. */
+export const kindOf = (pack: Pick<GenrePack, "threadKinds">, thread: Pick<Thread, "kind">) => pack.threadKinds.find((k) => k.key === thread.kind);
+
+/** Whether a reveal points toward the truth rather than away from it, by its thread kind's reveal kinds. */
+export function isProof(pack: Pick<GenrePack, "threadKinds">, thread: Thread, reveal: Reveal): boolean {
+  return kindOf(pack, thread)?.revealKinds.find((k) => k.key === reveal.pointsTo)?.proof ?? false;
+}
 
 /**
- * What taking an action changes in the story, as code sees it: the clues found and flags newly set (as sets; flags
+ * Every string a plan keeps from the reader until the story is told: each thread's answer and the parts of it, what each
+ * reveal means, and the line each outcome carries. The one place the spoiler checks (headless.ts) and whatever else
+ * filters what a reader may see (a who's who) read what is hidden, whatever the genre.
+ */
+export const hiddenTexts = (plan: Pick<StoryPlan, "threads">): string[] =>
+  plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning)]);
+
+/** The chapter whose choice ends the story: the one after the second to last. Every plan's reckoning is here. */
+export const lastChoice = (plan: Pick<StoryPlan, "acts">) => plan.acts.length - 1;
+
+/** The part a chapter belongs to, with its place in the story, or null for a plan without parts. */
+export function partOf(plan: Pick<StoryPlan, "parts">, chapter: number): { part: Part; index: number } | null {
+  const index = plan.parts?.findIndex((p) => chapter >= p.from && chapter <= p.to) ?? -1;
+  return index < 0 ? null : { part: plan.parts![index], index };
+}
+
+/**
+ * What taking an action changes in the story, as code sees it: the reveals found and flags newly set (as sets; flags
  * already held, or set by the last choice where nothing can read them, change nothing), whether it costs something,
  * whom it names, and where the next chapter opens. Two actions with the same consequence are one choice worded twice,
  * whatever their wording or kind.
@@ -296,12 +237,33 @@ export type Action = z.infer<typeof Action>;
 export const consequence = (plan: StoryPlan, a: Action, held: string[] = []) => {
   const set = (xs: string[]) => [...new Set(xs)].sort();
   const flags = a.after === lastChoice(plan) ? [] : a.effects.flags.filter((f) => !held.includes(f));
-  return JSON.stringify([set(a.effects.clues), set(flags), a.effects.cost !== null, a.accuses, a.place ?? plan.acts[a.after]?.place ?? null]);
+  return JSON.stringify([set(a.effects.reveals), set(flags), a.effects.cost !== null, namedBy(a), a.place ?? plan.acts[a.after]?.place ?? null]);
 };
 
-const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|costs?|costing|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
-/** Whether a choice's label states a risk or a cost: a choice is a moment of the story, and what it costs is felt later. */
-export const warns = (label: string) => WARNING.test(label);
+/** Problems with how a plan is told. The second viewpoint and the narrator are in the cast and never a suspect. */
+function tellingProblems(plan: StoryPlan): string[] {
+  const t: TellingType | null = plan.telling;
+  if (!t) return [];
+  const problems: string[] = [];
+  const wanted = { close: 1, alternating: 2, narrator: 2, "time-jumps": 1 }[t.mode];
+  if (t.viewpoints.length !== wanted) problems.push(`a story told "${t.mode}" has exactly ${wanted} viewpoint${wanted > 1 ? "s" : ""}`);
+  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
+  if (t.viewpoints[0] && castNames.has(t.viewpoints[0].name.trim().toLowerCase())) problems.push(`the viewpoint character "${t.viewpoints[0].name}" is in the cast; the cast is everyone else`);
+  const second = t.viewpoints[1];
+  if (second && (t.mode === "alternating" || t.mode === "narrator")) {
+    const member = plan.cast.find((c) => c.name.trim().toLowerCase() === second.name.trim().toLowerCase());
+    const role = t.mode === "narrator" ? "the narrator" : "the second viewpoint";
+    if (!member) problems.push(`${role} "${second.name}" must be a cast member, named exactly as in the cast`);
+    else if (plan.threads.some((th) => th.suspects.includes(member.key))) problems.push(`${role} "${second.name}" may not be a suspect: the story is seen through them`);
+  }
+  if (t.mode === "time-jumps") {
+    if (!t.span) problems.push("a story told across time jumps names its span (\"Across twenty years\")");
+    const times = plan.acts.map((a) => a.time.trim().toLowerCase());
+    if (new Set(times).size !== times.length) problems.push("a story told across time jumps sets each chapter at its own time");
+  } else if (t.span) problems.push(`only a story told across time jumps has a span`);
+  if (t.mode === "narrator" && t.person !== "third") problems.push("a narrated story tells the protagonist in the third person");
+  return problems;
+}
 
 /** Problems with how a longer plan is divided into parts. */
 function partProblems(plan: StoryPlan): string[] {
@@ -321,11 +283,56 @@ function partProblems(plan: StoryPlan): string[] {
   return problems;
 }
 
+/** Problems with the threads of a plan: what they name, what they point at, and whether the story can reach what they need. */
+function threadProblems(plan: StoryPlan, pack: LoadedPack<"genre">): string[] {
+  const problems: string[] = [];
+  const cast = new Set(plan.cast.map((c) => c.key));
+  const chapters = plan.acts.length;
+  const found = new Set(plan.actions.flatMap((a) => a.effects.reveals));
+  const unique = (keys: string[], what: string) => {
+    const seen = new Set<string>();
+    for (const k of keys) {
+      if (seen.has(k)) problems.push(`${what} "${k}" is used twice`);
+      seen.add(k);
+    }
+  };
+  unique(plan.threads.map((t) => t.key), "thread key");
+  for (const t of plan.threads) {
+    const kind = kindOf(pack, t);
+    if (!kind) {
+      problems.push(`thread "${t.key}" is of kind "${t.kind}", which the ${pack.label.toLowerCase()} genre does not have`);
+      continue;
+    }
+    const { terms } = kind;
+    if (t.answer.target !== null && !t.suspects.includes(t.answer.target)) problems.push(`the ${terms.answer} is not among the suspects`);
+    for (const k of [...(t.answer.target ? [t.answer.target] : []), ...t.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);
+    if (t.answer.target !== null && new Set(t.suspects).size < 2) problems.push(`a ${pack.label.toLowerCase()} needs at least two suspects`);
+    if (t.key !== t.kind) problems.push(`thread "${t.key}" must be keyed by its kind "${t.kind}": a plan has one thread of each kind`);
+    if (t.opensIn > t.resolvesIn || t.resolvesIn !== chapters) problems.push(`thread "${t.key}" opens in chapter ${t.opensIn} and resolves in chapter ${t.resolvesIn}; it resolves in the last chapter, ${chapters}`);
+    const kinds = new Set(kind.revealKinds.map((r) => r.key));
+    for (const r of t.reveals) if (!kinds.has(r.pointsTo)) problems.push(`${terms.reveal} "${r.key}" points at "${r.pointsTo}", which a ${t.kind} thread does not have`);
+    for (const proof of kind.revealKinds.filter((r) => r.proof)) {
+      if (!t.reveals.some((r) => r.pointsTo === proof.key)) problems.push(`no ${terms.reveal} points at the ${proof.key}`);
+    }
+    const proof = t.reveals.filter((r) => isProof(pack, t, r)).length;
+    if (proof < t.proofNeeded) problems.push(`proofNeeded is ${t.proofNeeded} but only ${proof} ${terms.reveal}s point at the truth`);
+    for (const r of t.reveals) if (!found.has(r.key)) problems.push(`${terms.reveal} "${r.key}" can never be found`);
+    const outcomes = t.outcomes.map((o) => o.key);
+    unique(outcomes, `outcome of thread "${t.key}"`);
+    for (const o of t.outcomes) for (const read of threadsRead(o.when)) if (!plan.threads.some((x) => x.key === read || x.kind === read)) problems.push(`outcome "${o.key}" reads thread "${read}", which the plan does not have`);
+    for (const k of Object.keys(kind.briefs.outcomes)) if (!outcomes.includes(k)) problems.push(`thread "${t.key}" has no outcome "${k}", which a ${t.kind} thread's resolving chapter is written for`);
+    for (const o of outcomes) if (!(o in kind.briefs.outcomes)) problems.push(`outcome "${o}" of thread "${t.key}" is not one a ${t.kind} thread has`);
+  }
+  return problems;
+}
+
 /** Every rule code can check on a plan before a reader sees it. Returns the problems; empty means usable. */
 export function checkPlan(plan: StoryPlan): string[] {
   const problems: string[] = [];
+  const pack = packOf(plan);
+  if (!pack) return [`the genre pack ${plan.genre.id}@${plan.genre.version} is not one this build has`];
   const cast = new Set(plan.cast.map((c) => c.key));
-  const clues = new Set(plan.clues.map((c) => c.key));
+  const reveals = new Set(revealsOf(plan).map((r) => r.key));
   const dup = (keys: string[], what: string) => {
     const seen = new Set<string>();
     for (const k of keys) {
@@ -333,21 +340,22 @@ export function checkPlan(plan: StoryPlan): string[] {
       seen.add(k);
     }
   };
+  const noun = (plan.threads[0] && kindOf(pack, plan.threads[0])?.terms) || { reveal: "reveal", answer: "answer", naming: "naming", names: "names" };
   dup(plan.cast.map((c) => c.key), "cast key");
-  dup(plan.clues.map((c) => c.key), "clue key");
+  dup(revealsOf(plan).map((r) => r.key), `${noun.reveal} key`);
   dup(plan.actions.map((a) => a.key), "action key");
+  const roles = new Set(pack.roles.map((r) => r.key));
+  for (const c of plan.cast) if (c.role !== null && !roles.has(c.role)) problems.push(`cast member "${c.key}" has role "${c.role}", which the ${pack.label.toLowerCase()} genre does not have`);
 
   problems.push(...tellingProblems(plan));
   for (const k of [...(plan.book?.bonds ?? []).flatMap((b) => [b.from, b.toward]), ...(plan.book?.notes ?? []).map((n) => n.key)]) if (!cast.has(k)) problems.push(`the book's material names unknown cast key "${k}"`);
 
-  if (!plan.suspects.includes(plan.secrets.culprit)) problems.push("the culprit is not among the suspects");
-  for (const k of [plan.secrets.culprit, ...plan.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);
-  if (new Set(plan.suspects).size < 2) problems.push("a mystery needs at least two suspects");
+  problems.push(...threadProblems(plan, pack));
 
   const chapters = plan.acts.length;
   const last = lastChoice(plan);
   const length = plan.length ?? "short";
-  const range = LENGTH_CHAPTERS[length];
+  const range = pack.lengths[length].chapters;
   if (chapters < range.min || chapters > range.max) problems.push(`a ${length} story has ${range.min === range.max ? range.min : `${range.min} to ${range.max}`} chapters, not ${chapters}`);
   plan.acts.forEach((act, i) => {
     if (act.number !== i + 1) problems.push(`act ${i + 1} is numbered ${act.number}`);
@@ -356,23 +364,31 @@ export function checkPlan(plan: StoryPlan): string[] {
     if (act.number === chapters && act.hook) problems.push("the last chapter ends the story and has no hook");
   });
   problems.push(...partProblems(plan));
+  for (const { key: tone } of pack.toneRules.tones) if (!(tone in plan.endings)) problems.push(`the plan has no ending for the tone "${tone}", which the ${pack.label.toLowerCase()} genre ends stories in`);
 
+  const threadKeys = new Set(plan.threads.map((t) => t.key));
   for (const a of plan.actions) {
     const where = `action "${a.key}"`;
-    for (const k of [...a.requires.clues, ...a.effects.clues]) if (!clues.has(k)) problems.push(`${where}: unknown clue "${k}"`);
+    for (const k of [...a.requires.reveals, ...a.effects.reveals]) if (!reveals.has(k)) problems.push(`${where}: unknown ${noun.reveal} "${k}"`);
     for (const k of a.present) if (!cast.has(k)) problems.push(`${where}: unknown cast key "${k}"`);
     if (warns(a.label)) problems.push(`${where}: its label states a risk or a cost; let the story show it`);
-    if (a.accuses !== null) {
-      if (a.after !== last) problems.push(`${where}: accusations come after chapter ${last}, the last choice`);
-      if (!cast.has(a.accuses)) problems.push(`${where}: accuses unknown "${a.accuses}"`);
+    const names = a.effects.names;
+    if (names) {
+      if (!threadKeys.has(names.thread)) problems.push(`${where}: names for unknown thread "${names.thread}"`);
+      if (names.target !== null) {
+        if (a.after !== last) problems.push(`${where}: ${noun.naming}s come after chapter ${last}, the last choice`);
+        if (!cast.has(names.target)) problems.push(`${where}: ${noun.names} unknown "${names.target}"`);
+      }
     }
     if (a.after > last) problems.push(`${where}: offered after chapter ${a.after}, but the last choice is after chapter ${last}`);
-    const flagSetter = plan.actions.some((b) => b.after < a.after && b.effects.flags.some((f) => a.requires.flags.includes(f)));
-    if (a.requires.flags.length && !flagSetter) problems.push(`${where}: requires a flag nothing earlier sets`);
+    // A condition reads only what some earlier action writes (INA's Quicktest: read-without-write).
+    const earlier = plan.actions.filter((b) => b.after < a.after);
+    for (const f of a.requires.flags) if (!earlier.some((b) => b.effects.flags.includes(f))) problems.push(`${where}: requires a flag nothing earlier sets`);
+    for (const r of a.requires.reveals) if (reveals.has(r) && !earlier.some((b) => b.effects.reveals.includes(r))) problems.push(`${where}: requires a ${noun.reveal} nothing earlier finds`);
   }
   for (let after = 1; after <= last; after++) {
     const offered = plan.actions.filter((a) => a.after === after);
-    const open = offered.filter((a) => !a.requires.clues.length && !a.requires.flags.length);
+    const open = offered.filter((a) => !a.requires.reveals.length && !a.requires.flags.length);
     if (open.length < 2) problems.push(`after chapter ${after}: at least two actions must be open whatever happened before`);
     for (const kind of ACTION_KINDS) {
       if (!open.some((a) => a.kind === kind)) problems.push(`after chapter ${after}: at least one ${kind} must be open whatever happened before`);
@@ -386,24 +402,30 @@ export function checkPlan(plan: StoryPlan): string[] {
       if (twin) problems.push(`actions "${twin.key}" and "${a.key}" lead to the same thing: a choice between them would not matter`);
     });
   }
-  const accusations = plan.actions.filter((a) => a.accuses !== null);
-  if (!accusations.some((a) => a.accuses === plan.secrets.culprit)) problems.push("no action accuses the culprit");
-  if (!accusations.some((a) => a.accuses !== plan.secrets.culprit)) problems.push("no action makes a wrong accusation");
-  if (!plan.actions.some((a) => a.after === last && a.accuses === null)) problems.push(`after chapter ${last} there must be a way not to accuse anyone`);
+  for (const t of plan.threads.filter((x) => x.answer.target !== null)) {
+    const kind = kindOf(pack, t);
+    if (!kind) continue;
+    const naming = plan.actions.filter((a) => a.effects.names?.thread === t.key);
+    if (!naming.some((a) => namedBy(a) === t.answer.target)) problems.push(`no action ${kind.terms.names} the ${kind.terms.answer}`);
+    if (!naming.some((a) => namedBy(a) !== null && namedBy(a) !== t.answer.target)) problems.push(`no action makes a wrong ${kind.terms.naming}`);
+    if (!naming.some((a) => a.after === last && namedBy(a) === null)) problems.push(`after chapter ${last} there must be a way not to ${kind.terms.names.replace(/s$/, "")} anyone`);
+  }
 
-  for (const a of plan.actions.filter((x) => x.after === last && x.effects.clues.length)) {
-    problems.push(`action "${a.key}": clues found after chapter ${last} come too late to count`);
+  for (const a of plan.actions.filter((x) => x.after === last && x.effects.reveals.length)) {
+    problems.push(`action "${a.key}": ${noun.reveal}s found after chapter ${last} come too late to count`);
   }
   const required = new Set(plan.actions.flatMap((a) => a.requires.flags));
-  for (const f of new Set(plan.actions.flatMap((a) => a.effects.flags))) if (!required.has(f)) problems.push(`flag "${f}" is set but nothing requires it`);
-
-  for (const part of ["culprit", "motive", "means"] as const) {
-    if (!plan.clues.some((c) => c.pointsTo === part)) problems.push(`no clue points at the ${part}`);
-  }
-
-  const proof = plan.clues.filter((c) => c.pointsTo !== "false-suspect").length;
-  if (proof < plan.proofNeeded) problems.push(`proofNeeded is ${plan.proofNeeded} but only ${proof} clues point at the truth`);
-  const found = new Set(plan.actions.flatMap((a) => a.effects.clues));
-  for (const c of plan.clues) if (!found.has(c.key)) problems.push(`clue "${c.key}" can never be found`);
+  const readByRules = new Set([
+    ...pack.toneRules.darken.flatMap((d) => readsOf(d.when).flags),
+    ...pack.offerRules.flatMap((o) => (o.kind === "includes" ? readsOf(o.rule).flags : [])),
+    ...pack.stageRules.flatMap((s) => (s.when ? readsOf(s.when).flags : [])),
+    ...plan.threads.flatMap((t) => t.outcomes.flatMap((o) => readsOf(o.when).flags)),
+  ]);
+  const setters = new Set([
+    ...plan.actions.flatMap((a) => a.effects.flags),
+    ...pack.stageRules.flatMap((s) => (s.does.kind === "add" || s.does.kind === "replace" ? s.does.effects.flags : [])),
+  ]);
+  for (const f of new Set(plan.actions.flatMap((a) => a.effects.flags))) if (!required.has(f) && !readByRules.has(f)) problems.push(`flag "${f}" is set but nothing requires it`);
+  for (const f of readByRules) if (!setters.has(f)) problems.push(`a rule of the plan or its genre reads the flag "${f}", which no action sets`);
   return problems;
 }

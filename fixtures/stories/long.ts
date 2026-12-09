@@ -1,8 +1,8 @@
 // SYNTHETIC FIXTURE: medium and novel plans built in code from the settlement fixture's cast, secrets, clues and
 // telling, with no model. They have the shape a planner must produce for a longer story (parts, three actions after
 // every chapter, clues spread across it, costs on about a third of the actions) so the engine can be tested at length.
-import type { Action, StoryPlan } from "@/src/story/plan";
-import { PLAN as SETTLEMENT } from "./settlement";
+import { fromV2, type ActionV2 as Action, type StoryPlanV2 as StoryPlan } from "@/src/story/plan-v2";
+import { PLAN_V2 as SETTLEMENT } from "./settlement";
 
 export { SETTINGS } from "./settlement";
 
@@ -89,7 +89,7 @@ const PARTS = {
  * every chapter but the last choice there are three actions: an open deed, an open course, and one that needs a clue
  * found earlier or a flag set earlier in its part. The last choice names the culprit, an innocent suspect, or no one.
  */
-export function syntheticPlan(length: "medium" | "novel"): StoryPlan {
+export function syntheticPlanV2(length: "medium" | "novel"): StoryPlan {
   const chapters = length === "medium" ? 10 : 20;
   const last = chapters - 1;
   const usable = chapters - 2;
@@ -203,3 +203,6 @@ export function syntheticPlan(length: "medium" | "novel"): StoryPlan {
     length,
   };
 }
+
+/** The same plan as the engine reads it (version 3). */
+export const syntheticPlan = (length: "medium" | "novel") => fromV2(syntheticPlanV2(length));

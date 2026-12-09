@@ -4,6 +4,7 @@ import { pinFor } from "@/src/world/snapshot";
 import {
   applyStory,
   replayStory,
+  OLDEST_OPEN_SCHEMA_VERSION,
   STORY_OPERATION_SCHEMA_VERSION,
   StoryClosed,
   StoryOperationRejected,
@@ -25,7 +26,7 @@ export async function loadStoryOperations(db: Db, storyId: string): Promise<Stor
 }
 
 /** Whether a stored log was begun under the old rules, and so is closed. */
-export const isClosed = (ops: StoredOperation[]) => ops.some((op) => op.schemaVersion < STORY_OPERATION_SCHEMA_VERSION);
+export const isClosed = (ops: StoredOperation[]) => ops.some((op) => op.schemaVersion < OLDEST_OPEN_SCHEMA_VERSION);
 
 function replayStored(ops: StoredOperation[]): StoryState {
   if (isClosed(ops)) throw new StoryClosed("this story was begun under the old rules and is closed");

@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { tellingLine } from "@/src/story/plan";
-import { reckoning, actionsTaken } from "@/src/story/state";
+import { reckoning } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
 
@@ -28,7 +28,9 @@ async function main() {
     const read = new Set(["1/", ...state.chosen.map((c, i) => `${i + 2}/${c.action}`)]);
     const unread = chapterRows.filter((r) => !read.has(`${r.number}/${r.branch}`)).length;
     const words = view.chapters.flatMap((c) => c.paragraphs).concat(view.ending?.epilogue ?? []).map((p) => p.text.split(/\s+/).length).reduce((a, b) => a + b, 0);
-    const end = state.ending ? reckoning(plan, actionsTaken(state), state.clues) : { named: null, understood: false, costs: [] as string[] };
+    const end = state.ending ? reckoning(state) : null;
+    const costs = end?.costs ?? [];
+    const lead = end ? end.threads[plan.threads[0].key] : null;
     const failed = calls.filter((c) => c.error).map((c) => `${c.prompt_id}: ${c.error}`);
     const name = (key: string | null) => (key ? (plan.cast.find((c) => c.key === key)?.name ?? key) : "no one");
 
@@ -46,7 +48,7 @@ async function main() {
     out.push(`| Choices taken | ${state.chosen.map((c) => `\`${c.action}\``).join(" → ")} |`);
     out.push(
       state.ending
-        ? `| Ending | **${state.ending}** (named ${name(end.named)}; ${end.understood ? "pieced it together" : "did not piece it together"}; ${end.costs.length} cost(s) paid) |`
+        ? `| Ending | **${state.ending}** (named ${name(lead?.named ?? null)}; outcome: ${lead?.outcome ?? "none"}; ${costs.length} cost(s) paid) |`
         : `| Stopped | after chapter ${view.chapters.length} of ${plan.acts.length}: the first ${view.chapters.length} chapters of a longer story, not finished |`,
     );
     out.push(`| Story ID | \`${storyId}\` |`);
@@ -73,14 +75,16 @@ async function main() {
     }
     out.push("<details><summary>The plan's secrets (for vetting only; the reader never sees these)</summary>", "");
     out.push(`- **Question:** ${plan.question}`);
-    out.push(`- **Culprit:** ${name(plan.secrets.culprit)}. **Motive:** ${plan.secrets.motive} **Means:** ${plan.secrets.means}`);
-    out.push(`- **Truth:** ${plan.secrets.truth}`);
-    out.push(`- **Reveal, when the protagonist has not pieced it together:** ${plan.reveal}`);
+    for (const t of plan.threads) {
+      out.push(`- **Thread ${t.key}** (${t.kind}): ${t.question} **Answer:** ${t.answer.target ? `${name(t.answer.target)}. ` : ""}${t.answer.details.map((d) => `**${d.key}:** ${d.text}`).join(" ")}`);
+      out.push(`- **Truth:** ${t.answer.text}`);
+      for (const o of t.outcomes) out.push(`- **Outcome ${o.key}:** ${o.line || "(nothing more to say)"}`);
+    }
     out.push(`- **Cast:** ${plan.cast.map((c) => `${c.name} (${c.part}, ${c.worldName ? "from the book" : "invented"})`).join("; ")}`);
-    out.push(`- **Clues:** ${plan.clues.map((c) => `${c.text} → ${c.pointsTo}`).join(" / ")}`);
-    out.push(`- **Costs on the route taken:** ${end.costs.length ? end.costs.join(" / ") : "none"}`);
+    out.push(`- **Reveals:** ${plan.threads.flatMap((t) => t.reveals).map((r) => `${r.text} → ${r.pointsTo}`).join(" / ")}`);
+    out.push(`- **Costs on the route taken:** ${costs.length ? costs.join(" / ") : "none"}`);
     out.push(`- **Endings:** ${Object.entries(plan.endings).map(([k, v]) => `${k}: ${v}`).join(" / ")}`);
-    out.push(`- **Proof needed:** ${plan.proofNeeded}; **clues found:** ${state.clues.join(", ") || "none"}`);
+    out.push(`- **Proof needed:** ${plan.threads.map((t) => `${t.key} ${t.proofNeeded}`).join(", ")}; **reveals found:** ${state.reveals.join(", ") || "none"}`);
     out.push("", "</details>", "");
     await writeFile(values.out, out.join("\n"));
     console.log(`wrote ${values.out}`);

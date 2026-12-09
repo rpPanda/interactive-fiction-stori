@@ -36,12 +36,14 @@ export interface Tally {
   briefs: number;
   offers: number;
   endings: Record<string, number>;
+  /** Whether every route was walked, or a sample of them (with the number the plan has). */
+  walked: string;
 }
 
 /** Walks a plan with both engines in step, asserting that they agree at every state, and says how much it covered. */
 export function compare<A, B>(a: Engine<A>, b: Engine<B>, stored: unknown, settings: Settings, label: string): Tally {
   const start: [A, B] = [a.start(stored, settings), b.start(stored, settings)];
-  const tally: Tally = { states: 0, routes: 0, briefs: 0, offers: 0, endings: {} };
+  const tally: Tally = { states: 0, routes: 0, briefs: 0, offers: 0, endings: {}, walked: "" };
 
   const same = <T>(what: string, path: string[], x: T, y: T) => {
     if (json(x) !== json(y)) throw new Error(`${label}: ${what} differ after [${path.join(", ")}]\n${a.name}: ${json(x)}\n${b.name}: ${json(y)}`);
@@ -90,6 +92,7 @@ export function compare<A, B>(a: Engine<A>, b: Engine<B>, stored: unknown, setti
   const routesOf = a.explore(start[0]) as { routesByTone: Record<string, number> };
   const routeCount = Object.values(routesOf.routesByTone).reduce((n, x) => n + x, 0);
   if (routeCount <= WHOLE_ROUTES) {
+    tally.walked = "every route";
     const walk = (sa: A, sb: B, path: string[]) => {
       const legal = visit(sa, sb, path, false);
       if (!legal.length) tally.routes++;
@@ -97,6 +100,7 @@ export function compare<A, B>(a: Engine<A>, b: Engine<B>, stored: unknown, setti
     };
     walk(start[0], start[1], []);
   } else {
+    tally.walked = `${SAMPLED_ROUTES} sampled routes of ${routeCount}`;
     const random = seeded(label.length * 7919 + routeCount);
     for (let i = 0; i < SAMPLED_ROUTES; i++) {
       let [sa, sb] = start;
@@ -117,13 +121,15 @@ export function compare<A, B>(a: Engine<A>, b: Engine<B>, stored: unknown, setti
 }
 
 describe("the golden test: the engine in src/story against the frozen engine", () => {
-  const totals: Tally = { states: 0, routes: 0, briefs: 0, offers: 0, endings: {} };
+  const totals: Tally = { states: 0, routes: 0, briefs: 0, offers: 0, endings: {}, walked: "" };
+  const per: string[] = [];
 
   for (const { name, plan, settings } of GOLDEN_PLANS) {
     it(`reads ${name} as the old engine did`, () => {
       const tally = compare(oldEngine, newEngine, plan, settings, name);
       expect(tally.routes).toBeGreaterThan(0);
       expect(tally.briefs).toBeGreaterThan(0);
+      per.push(`${name}: ${tally.walked}, ${tally.states} states`);
       totals.states += tally.states;
       totals.routes += tally.routes;
       totals.briefs += tally.briefs;
@@ -133,6 +139,7 @@ describe("the golden test: the engine in src/story against the frozen engine", (
   }
 
   it("covered every tone of ending, and a good many routes", () => {
+    console.log(per.join("\n"));
     console.log(`golden: ${GOLDEN_PLANS.length} plans, ${totals.routes} routes, ${totals.states} states, ${totals.briefs} briefs, ${totals.offers} offer verdicts; endings ${JSON.stringify(totals.endings)}`);
     expect(Object.keys(totals.endings).sort()).toEqual(["bittersweet", "dark", "hopeful"]);
     expect(GOLDEN_PLANS.length).toBeGreaterThanOrEqual(30);

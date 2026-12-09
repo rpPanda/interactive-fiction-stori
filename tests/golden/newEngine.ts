@@ -1,10 +1,9 @@
 // The engine in src/story, as the golden test asks of an engine.
 import { briefFor } from "@/src/story/director";
 import { allRoutes, castSheetProblems, exploreStates, hopeProblems, publicFields, validatePlan } from "@/src/story/headless";
-import type { StoryPlan } from "@/src/story/plan";
+import { StoryPlan } from "@/src/story/plan";
 import {
   acceptedOffers,
-  actionsTaken,
   checkOffer,
   emptyStory,
   endingsReachable,
@@ -25,7 +24,8 @@ const keys = (actions: { key: string }[]) => actions.map((a) => a.key);
 
 export const newEngine: Engine<StoryState> = {
   name: "new",
-  start: (stored, settings) => ({ ...emptyStory(), plan: stored as StoryPlan, settings }),
+  // A stored version-2 plan, read as every reader of a stored plan reads it: through fromV2.
+  start: (stored, settings) => ({ ...emptyStory(), plan: StoryPlan.parse(stored), settings }),
   walked: (s) => ({ chapter: s.chapter, ending: s.ending }),
   legal: (s) => keys(legalActions(s)),
   take: (s, action) => takeAction(s, action),
@@ -50,8 +50,9 @@ export const newEngine: Engine<StoryState> = {
   signature: stateSignature,
   maxChoices: (s) => maxChoices(s.plan!),
   reckoning: (s) => {
-    const r = reckoning(s.plan!, actionsTaken(s), s.clues);
-    return { tone: r.tone, costs: r.costs, named: r.named, understood: r.understood };
+    const r = reckoning(s);
+    const lead = r.threads[s.plan!.threads[0].key];
+    return { tone: r.tone, costs: r.costs, named: lead.named ?? null, understood: lead.outcome === "pieced-together" };
   },
   problems: (s) => ({
     validate: validatePlan(s.plan!, s.settings!),

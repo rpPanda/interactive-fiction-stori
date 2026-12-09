@@ -1,7 +1,7 @@
 // HAND-WRITTEN FIXTURE: a story plan in the Holmes world, written to the shape the planner must produce.
 // It is the prose bench's story made playable. Tests and headless runs use it; the planner's output is checked
 // by the same rules.
-import type { StoryPlan } from "@/src/story/plan";
+import { fromV2, type StoryPlanV2 } from "@/src/story/plan-v2";
 import type { Settings } from "@/src/story/state";
 
 export const SETTINGS: Settings = {
@@ -13,7 +13,8 @@ export const SETTINGS: Settings = {
   person: "third",
 };
 
-export const PLAN: StoryPlan = {
+/** The plan as the planner writes it and stories begun before the genre-neutral core stored it (version 2). */
+export const PLAN_V2: StoryPlanV2 = {
   title: "The Stoner Settlement",
   hook: "A copy of a marriage settlement vanishes from a locked room, and the copyist will be blamed by Saturday.",
   question: "Who took the settlement from Hurd's, and for whom?",
@@ -272,3 +273,6 @@ export const PLAN: StoryPlan = {
     dark: "The truth is out, and it clears the one Hester named, but not her: she is dismissed, the person she wronged will not forgive her, and Kit is taken out of school at the end of the term.",
   },
 };
+
+/** The same plan as the engine reads it (version 3: one whodunit thread). */
+export const PLAN = fromV2(PLAN_V2);

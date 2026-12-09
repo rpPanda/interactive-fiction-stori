@@ -61,6 +61,14 @@ export const Role = z
   .refine((r) => !(r.mustBeInvented && r.canBeCanon), { message: "a role that must be invented cannot be taken by a canon character", path: ["mustBeInvented"] });
 export type Role = z.infer<typeof Role>;
 
+/** The names a brief's lines may fill in: the protagonist, a reveal's text, the thread's question and hidden answer, the line a thread's outcome carries, and whom the protagonist named. */
+export const BRIEF_FIELDS = ["hero", "text", "question", "truth", "line", "name"] as const;
+
+/** A line of the brief with {hero}, {text} and the like standing for what code fills in; no other {word} is allowed. */
+const BriefLine = Text.refine((t) => [...t.matchAll(/\{([a-z]+)\}/g)].every((m) => (BRIEF_FIELDS as readonly string[]).includes(m[1])), {
+  message: `only ${BRIEF_FIELDS.map((f) => `{${f}}`).join(", ")} may stand for what code fills in`,
+});
+
 /** The kind of question a story is built around, and what its reveals can do. */
 export const ThreadKind = z.strictObject({
   key: Key,
@@ -69,6 +77,19 @@ export const ThreadKind = z.strictObject({
   answerShape: Text,
   /** What a reveal of this thread can point at; `proof` ones point toward the truth, the others away from it. */
   revealKinds: z.array(z.strictObject({ key: Key, proof: z.boolean() })).min(1),
+  /** The words plan checks and prompts use for this kind of thread: a reveal ("clue"), whoever the answer is ("culprit"), naming them ("accusation") and what a choice does about it ("accuses"). */
+  terms: z.strictObject({ reveal: Label, answer: Label, naming: Label, names: Label }),
+  /** The lines a chapter's brief carries for this kind of thread. */
+  briefs: z.strictObject({
+    /** What the chapter must show when the protagonist comes upon a reveal: {hero} and {text}. */
+    reveal: BriefLine,
+    /** What a chapter may recall of a reveal found earlier: {hero} and {text}. */
+    recall: BriefLine,
+    /** What the chapter that resolves the thread must tell, by the key of the outcome the thread came to: {hero}, {question}, {truth} and the outcome's {line}. */
+    outcomes: z.record(Key, BriefLine),
+    /** What follows when the protagonist named someone who was not the answer: {name} and {hero}. */
+    namedOther: BriefLine,
+  }),
 });
 export type ThreadKind = z.infer<typeof ThreadKind>;
 
@@ -167,12 +188,24 @@ export const TellingRules = z.strictObject({
   minSectionWords: z.number().int().min(0).max(5000),
 });
 
+/** Prose a planner's prompt is built from, as written (the rules are in the rest of the pack). */
+const PlannerBlock = z.string().trim().min(1).max(3000);
+
 export const GenrePack = z
   .strictObject({
     kind: z.literal("genre"),
     id: Id,
     version: z.number().int().min(1),
     label: Label,
+    /** What the stories are called in a prompt ("mystery"), and what a cover, a title and a choice must never give away ("culprit, motive or means"). */
+    noun: Label,
+    withheld: Text,
+    /** The playbook text planners are given: each role in a line, the shape of a short story and of a longer one, and how choices go in each. */
+    planner: z.strictObject({
+      roles: PlannerBlock,
+      shapes: z.strictObject({ short: PlannerBlock, long: PlannerBlock }),
+      choices: z.strictObject({ short: PlannerBlock, long: PlannerBlock }),
+    }),
     roles: z.array(Role).min(1),
     threadKinds: z.array(ThreadKind).min(1),
     shape: z.enum(SHAPES),

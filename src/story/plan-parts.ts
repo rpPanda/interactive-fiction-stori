@@ -1,0 +1,154 @@
+// The parts of a story plan that plan version 2 (the whodunit planning form, plan-v2.ts) and version 3 (plan.ts) share:
+// the cast, the chapters, how the story is told, the cover. Strict-schema friendly: every field is required; "none" is
+// null or [].
+import { z } from "zod";
+import { AXES } from "@/src/world/operations";
+
+/** The most chapters a plan has. */
+export const MAX_CHAPTERS = 24;
+
+export const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
+export const line = z.string().trim().min(1).max(600);
+export const lines = z.array(line);
+
+export const CastMember = z.object({
+  key,
+  name: z.string().trim().min(1).max(80),
+  /** What the reader may know of them: "a solicitor's clerk". Never their plot role. */
+  part: z.string().trim().min(1).max(120),
+  /** Appearance, manner, wants, how they speak. Public only: no secrets. */
+  sheet: z.string().trim().min(1).max(1200),
+  /** The world entity this character is, or null for someone invented for this story. */
+  worldName: z.string().nullable(),
+  age: z.enum(["adult", "minor", "unknown"]),
+});
+
+/** A stretch of chapters with one purpose in the story, written by the planner and used by the director for pacing. */
+export const Part = z.object({
+  title: z.string().trim().min(1).max(80),
+  /** The chapter it begins at and the chapter it ends with. */
+  from: z.number().int().min(1).max(MAX_CHAPTERS),
+  to: z.number().int().min(1).max(MAX_CHAPTERS),
+  /** What the part is for, as story: what turns in it, so the director can tighten or rest. */
+  purpose: z.string().trim().min(1).max(300),
+});
+export type Part = z.infer<typeof Part>;
+
+/** A deed is what the protagonist does or says ("Agnes keeps the letter to herself"); a course is where the story goes ("Follow Tench to the docks"). */
+export const ACTION_KINDS = ["deed", "course"] as const;
+
+/**
+ * One chapter's plan. A plan has one per chapter (three for a short story, about ten for a medium one, about twenty for
+ * a novel), in order, grouped into `parts` for pacing. The name is the plan's old one: a short story's chapters were its acts.
+ */
+export const Act = z.object({
+  number: z.number().int().min(1).max(MAX_CHAPTERS),
+  place: line,
+  time: line,
+  /** Cast keys on stage, besides the protagonist. */
+  present: z.array(key),
+  /** Beats that land in this chapter whatever was chosen. */
+  beats: lines,
+  /** What this chapter must not show, besides the fixed secrets. */
+  mustNot: lines,
+  /** What the last paragraph lands on. Null for chapter 3, which ends the story. */
+  hook: line.nullable(),
+});
+
+/** Every ending closes the story and tells the truth; they differ in what it cost and where it leaves the protagonist. */
+export const ENDING_KINDS = ["hopeful", "bittersweet", "dark"] as const;
+export type EndingKind = (typeof ENDING_KINDS)[number];
+
+/** The kind of wrong at the centre of a story, and where the thing it turns on was kept: what planners vary from plan to plan. */
+export const CRIME_KINDS = ["theft", "forgery", "fraud", "blackmail", "arson-or-damage", "poisoning", "disappearance", "impersonation", "smuggling", "sabotage"] as const;
+export const HIDING_PLACES = ["locked-furniture", "on-a-person", "another-building", "in-plain-sight", "destroyed-or-altered", "passed-to-someone", "outdoors", "not-applicable"] as const;
+
+export const Signature = z.object({
+  crime: z.enum(CRIME_KINDS).describe("The kind of wrong the story turns on"),
+  hiding: z.enum(HIDING_PLACES).describe("Where the stolen, forged or hidden thing was kept; not-applicable if nothing was"),
+});
+
+/**
+ * How a story is told, as plan data, so nothing downstream assumes one protagonist. The first viewpoint is always the
+ * protagonist, whose story it is. Each mode is a technique the plan chooses (owner, 9 December 2026):
+ * - close: close on the protagonist, in the third person, every chapter.
+ * - alternating: by turns through two people, the protagonist and a second viewpoint from the cast, chapter by chapter,
+ *   the protagonist first.
+ * - narrator: told in the first person by a narrator from the cast who is there in every chapter and watches the
+ *   protagonist act ("Told by Dr. Hale").
+ * - time-jumps: close on the protagonist, each chapter at its own time, with the years between named by `span`.
+ * The writer, the director and the choices follow the plan, not the reverse.
+ */
+export const TELLING_MODES = ["close", "alternating", "narrator", "time-jumps"] as const;
+export type TellingMode = (typeof TELLING_MODES)[number];
+
+export const Viewpoint = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** A line on who they are, public: it is on the back cover and reaches the writer as the protagonist's description. */
+  about: z.string().trim().min(1).max(400),
+});
+
+const tellingShape = {
+  mode: z.enum(TELLING_MODES),
+  /** The protagonist first; then, for alternating, the second viewpoint, and for narrator, the narrator, each a cast member. */
+  viewpoints: z.array(Viewpoint).min(1).max(4),
+  person: z.enum(["second", "third"]),
+};
+/** For time-jumps, how long the story spans, as the cover says it ("Across twenty years"); null for the other modes. */
+const Span = z.string().trim().min(1).max(60).nullable();
+export const Telling = z.object({ ...tellingShape, span: Span.optional() });
+export type Telling = z.infer<typeof Telling>;
+/** What the planner returns: the same, with span required. */
+export const PlannedTelling = z.object({ ...tellingShape, span: Span });
+
+/** The line readers see for how a story is told: "Through Agnes Pell’s eyes". The one place that words it. */
+export function tellingLine(telling: Telling): string {
+  const [first, second] = telling.viewpoints;
+  switch (telling.mode) {
+    case "close":
+      return `Through ${first.name}’s eyes`;
+    case "alternating":
+      return `By turns, through ${first.name} and ${second?.name ?? "another"}`;
+    case "narrator":
+      return `Told by ${second?.name ?? "a narrator"}`;
+    case "time-jumps":
+      return `${telling.span ?? "Across the years"}, through ${first.name}’s eyes`;
+  }
+}
+
+/**
+ * Who acts in a chapter: whose eyes it is seen through in alternating mode, the protagonist otherwise. The choice at the
+ * end of a chapter belongs to whoever acts in the chapter it leads to, so the reader decides what that person does.
+ */
+export function actorOf(telling: Telling | null, protagonist: string, chapter: number): string {
+  if (telling?.mode === "alternating" && telling.viewpoints[1] && chapter % 2 === 0) return telling.viewpoints[1].name;
+  return protagonist;
+}
+
+/** Who tells a chapter in the first person, or null when it is told in the third: the narrator in narrator mode. */
+export const tellerOf = (telling: Telling | null): string | null => (telling?.mode === "narrator" ? (telling.viewpoints[1]?.name ?? null) : null);
+
+/** How one cast member stands toward another in the book: the latest word on each axis, and the moment behind it. */
+export const Bond = z.object({
+  from: key,
+  toward: key,
+  standings: z.array(z.object({ axis: z.enum(AXES), word: z.string().trim().min(1).max(40) })).min(1),
+  moment: z.string().trim().max(300),
+});
+export type Bond = z.infer<typeof Bond>;
+
+export const BookMaterial = z.object({
+  bonds: z.array(Bond).max(60),
+  /** For each cast member from the world, the book's own sheet as the writer is given it: public fields only. */
+  notes: z.array(z.object({ key, note: z.string().trim().min(1).max(1200) })).max(8),
+});
+export type BookMaterial = z.infer<typeof BookMaterial>;
+
+/** What is at stake, in one line. */
+export const Stakes = line;
+/** The back-cover paragraph. */
+export const Blurb = z.string().trim().min(1).max(900);
+
+const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|costs?|costing|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
+/** Whether a choice's label states a risk or a cost: a choice is a moment of the story, and what it costs is felt later. */
+export const warns = (label: string) => WARNING.test(label);

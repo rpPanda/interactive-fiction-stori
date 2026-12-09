@@ -63,13 +63,20 @@ export interface AgentRun<O> {
   /** The model_call stage of every step, agent-<name>. */
   stage: string;
   unit?: string;
+  /** The builder run these calls belong to, when there is one (a story's agents have none). */
   runId?: string;
   signal?: AbortSignal;
   /**
-   * Answer a step from a stored whole call with the same request instead of sending it, for a run that resumes: the same
-   * stage, unit and run, paid by the same key, for the same reader, on the same model and prompt version.
+   * Answer a step from a stored checkpoint with the same request instead of sending it, for a run that resumes: the same
+   * stage, unit and resumeKey, paid by the same key, for the same reader, on the same model and prompt version. A step is a
+   * checkpoint once its tool calls were valid and ran. Needs `unit` and `resumeKey`.
    */
   reuse?: boolean;
+  /**
+   * Names the attempt a resumed run continues, such as a story's act and the version of the world it was planned against;
+   * a run that starts afresh uses another. Kept in every row's settings (settings.resume). Required with `reuse`.
+   */
+  resumeKey?: string;
   /** Which tools to offer at a step (the others are hidden); skills and `submit` are always offered. */
   activeTools?: (step: number) => string[];
   /** The run's own cap: each paid attempt, retries and sub-agents' calls included, is reserved against it first. */
@@ -219,6 +226,7 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
         stage: run.stage,
         unit: run.unit,
         runId: run.runId ?? budget?.runId,
+        resumeKey: run.resumeKey,
         promptId,
         promptVersion: run.version ?? 1,
         maxOutputTokens,

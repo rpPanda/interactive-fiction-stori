@@ -14,7 +14,7 @@ import { createTestDb } from "./test-db";
 
 let db: Db;
 let drop: () => Promise<void>;
-/** A run the agents' rows belong to: a resumed run is told by its unit and this. */
+/** A builder run, for the agents that belong to one; a story's agents have none. */
 const RUN_ID = randomUUID();
 beforeAll(async () => {
   ({ db, drop } = await createTestDb());
@@ -60,7 +60,7 @@ const base = (languageModel: MockLanguageModelV4, extra: Partial<AgentRun<{ verd
   maxSteps: 5,
   stage: "agent-test",
   unit: "u1",
-  runId: RUN_ID,
+  resumeKey: "attempt-1",
   choice: choiceOf(languageModel),
   ...extra,
 });
@@ -255,7 +255,7 @@ describe("runAgent", () => {
     expect(unit.doGenerateCalls).toHaveLength(2);
   });
 
-  it("replays only checkpoints: not a step with a bad tool call or a failed tool, and not without the run's unit and id", async () => {
+  it("replays only checkpoints: not a step with a bad tool call or a failed tool, and not without the run's unit and resume key", async () => {
     // A tool call that does not fit its schema is corrected by the model; the step is sent again, the next one is a checkpoint.
     const script = [reply([call("lookup", {})]), final("ok")];
     expect(await runAgent(base(scripted(script), { stage: "agent-cp-invalid", reuse: true }))).toMatchObject({ ok: true, steps: 2 });
@@ -281,9 +281,30 @@ describe("runAgent", () => {
     const marked = await rowsFor("agent-cp-invalid");
     expect(marked.map((r) => (r.settings as { checkpoint?: boolean }).checkpoint)).toEqual([undefined, true, undefined]);
 
-    // Whose checkpoints they are has to be said.
-    await expect(runAgent(base(scripted(script), { reuse: true, runId: undefined }))).rejects.toThrow(/unit and run id/);
-    await expect(runAgent(base(scripted(script), { reuse: true, unit: undefined }))).rejects.toThrow(/unit and run id/);
+    // Whose checkpoints they are has to be said, by unit and resume key; a builder run is not needed and not enough.
+    await expect(runAgent(base(scripted(script), { reuse: true, resumeKey: undefined }))).rejects.toThrow(/unit and resume key/);
+    await expect(runAgent(base(scripted(script), { reuse: true, unit: undefined }))).rejects.toThrow(/unit and resume key/);
+    await expect(runAgent(base(scripted(script), { reuse: true, resumeKey: undefined, runId: RUN_ID }))).rejects.toThrow(/unit and resume key/);
+    // Another attempt, or a run under a builder run, does not take these checkpoints.
+    for (const other of [{ resumeKey: "attempt-2" }, { runId: RUN_ID }]) {
+      const apart = scripted(script);
+      expect(await runAgent(base(apart, { stage: "agent-cp-invalid", reuse: true, ...other }))).toMatchObject({ replayed: 0 });
+      expect(apart.doGenerateCalls).toHaveLength(2);
+    }
+  });
+
+  it("resumes a story-style run, with no builder run, from the steps it had checkpointed", async () => {
+    const fill = tool({ description: "Fill.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => `filled ${q}` });
+    // The first attempt is cut off after two steps; its tools ran and its two steps are checkpoints.
+    const first = scripted([reply([call("fill", { q: "a" })])]);
+    expect(await runAgent(base(first, { stage: "agent-story-resume", tools: { fill }, maxSteps: 2, reuse: true }))).toMatchObject({ ok: false, outcome: "capped", steps: 2 });
+    expect((await rowsFor("agent-story-resume")).map((r) => r.run_id)).toEqual([null, null]);
+    expect((await rowsFor("agent-story-resume")).map((r) => (r.settings as { resume?: string; checkpoint?: boolean }).resume)).toEqual(["attempt-1", "attempt-1"]);
+
+    // The next one, under the same unit and key, replays them and sends only what is new.
+    const next = scripted([final("done")]);
+    expect(await runAgent(base(next, { stage: "agent-story-resume", tools: { fill }, maxSteps: 5, reuse: true }))).toMatchObject({ ok: true, output: { verdict: "done" }, steps: 3, replayed: 2 });
+    expect(next.doGenerateCalls).toHaveLength(1);
   });
 
   it("ends as timed_out when a tool outlasts the step, not as failed", async () => {

@@ -27,6 +27,8 @@ export interface StepMeta {
   stage: string;
   unit?: string;
   runId?: string;
+  /** Who a step's checkpoint belongs to besides its unit; kept in the row's settings and matched when steps are replayed. */
+  resumeKey?: string;
   promptId: string;
   promptVersion: number;
   /** The most one step may write; under a budget it is what the step reserves. */
@@ -134,7 +136,7 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           fallbackUsed: false,
           error,
           chargeUsd: admission.chargeUsd(meta.choice.model, usage, thrown !== undefined && isRejected(thrown)),
-          settingsExtra: { transport: transportOf(meta.choice), ...meta.settings?.() },
+          settingsExtra: { transport: transportOf(meta.choice), ...(meta.resumeKey ? { resume: meta.resumeKey } : {}), ...meta.settings?.() },
         });
         meta.log.calls.push({ id, costUsd });
         // A step is a checkpoint only once its tool calls have been checked and run (marked by the run), so none yet.
@@ -151,16 +153,16 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
 }
 
 /**
- * Answers a step from a stored checkpoint of the same stage, unit and run with the same model, settings and request, and
- * sends nothing. A run that crashed and starts again finds every finished step here and continues from the first
+ * Answers a step from a stored checkpoint of the same stage, unit and resume key with the same model, settings and request,
+ * and sends nothing. A run that crashed and starts again finds every finished step here and continues from the first
  * unfinished one. A step is a checkpoint once its tool calls were valid and ran without failing (`checkpoint` in its
  * settings, set by the run when the step ends), never before: the answer alone does not make it one.
  */
-export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "unit" | "runId" | "promptId" | "promptVersion" | "log">): LanguageModelMiddleware {
+export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "unit" | "runId" | "resumeKey" | "promptId" | "promptVersion" | "log">): LanguageModelMiddleware {
   return {
     wrapGenerate: async ({ doGenerate, params }) => {
       const sha = requestSha256(meta.choice.model, settingsOf(meta.choice), stepRequest(params));
-      // Only a step of the same checkpoint (stage, unit, run), paid by the same key, caused by the same reader, sent to the
+      // Only a step of the same checkpoint (stage, unit, resume key, builder run when there is one), paid by the same key, caused by the same reader, sent to the
       // same provider and transport under the same prompt version, and only one that came out whole: a refusal, a cut-off
       // or empty answer, an answer that did not fit its format, or an error is sent again.
       const same = (column: string, value: string | null) => sql<boolean>`${sql.ref(column)} is not distinct from ${value}`;
@@ -173,7 +175,8 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
         .where("stage", "=", meta.stage)
         .where("prompt_id", "=", meta.promptId)
         .where("prompt_version", "=", meta.promptVersion)
-        .where(same("unit", meta.unit ?? null))
+        .where("unit", "=", meta.unit!)
+        .where(sql<boolean>`settings->>'resume' = ${meta.resumeKey}`)
         .where(same("run_id", meta.runId ?? null))
         .where(same("key_owner", meta.choice.keyOwner ?? null))
         .where(same("reader_id", currentReaderId()))
@@ -197,7 +200,7 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
 /** The choice's model with metering, and replay in front of it when asked. A replayed step never reaches the meter. */
 export function agentModel(meta: StepMeta, reuse: boolean) {
   if (typeof meta.choice.languageModel === "string") throw new Error("An agent needs a model object, not a model id.");
-  if (reuse && (!meta.unit || !meta.runId)) throw new Error("Replaying steps needs the run's unit and run id, which say whose checkpoints they are.");
+  if (reuse && (!meta.unit || !meta.resumeKey)) throw new Error("Replaying steps needs the run's unit and resume key, which say whose checkpoints they are.");
   return wrapLanguageModel({
     model: meta.choice.languageModel,
     middleware: reuse ? [replaySteps(meta), meterSteps(meta)] : [meterSteps(meta)],

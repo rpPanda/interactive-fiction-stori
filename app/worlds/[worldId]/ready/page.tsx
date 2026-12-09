@@ -18,7 +18,9 @@ import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
-import { MarkReady, RatingForm, TakeOffShelf } from "../../ready-forms";
+import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
+import { visibilityOf } from "@/src/publishing/visibility";
+import { MarkReady, RatingForm, TakeOffShelf, WhoCanRead } from "../../ready-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -303,6 +305,23 @@ async function Ready({ params, searchParams }: Props) {
             <RatingForm worldId={worldId} options={ratingOptions} current={ready.rating} suggested={suggested} />
           ) : (
             <p className={a.lede}>{ready.rating ? RATING_LABEL[ready.rating] : "Not chosen."}</p>
+          )}
+        </section>
+
+        <section className={a.section} id="who" aria-labelledby="who-h">
+          <h2 id="who-h" className={s.heading}>
+            Who can read it
+          </h2>
+          {editing ? (
+            <WhoCanRead
+              worldId={worldId}
+              current={visibilityOf(world.visibility)}
+              shareKey={world.share_key}
+              worldPath={slug ? `/w/${slug}` : null}
+              takenDown={Boolean(world.removed_at)}
+            />
+          ) : (
+            <p className={a.lede}>{world.removed_at ? TAKEN_DOWN : WHO_CAN_READ.find((o) => o.value === visibilityOf(world.visibility))?.label}</p>
           )}
         </section>
 

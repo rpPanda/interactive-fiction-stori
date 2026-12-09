@@ -13,6 +13,7 @@ import type { FactSnapshot, StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, oneValueOverlaps, OperationRejected, replay, resolveForFacts, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
+import { reopenNested } from "@/src/builder/facts/stays";
 import { passageForQuote } from "@/src/builder/extract/common";
 import { acceptedAs, acceptFlagged, promoteAcceptedClaims, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
@@ -380,6 +381,29 @@ describe("fact merge", () => {
     // Ann's own account from part 1, the same marriage narrated from part 5: two stretches, the first ending at 5.
     const narratedLater = withHeld(held(randomUUID(), { at: "w/5", passages: ["w/5/p1"] }));
     expect(acceptedAs(narratedLater, { ...claim, says: ann }, order)).toMatchObject({ says: null, toldBy: ann, until: "w/5" });
+  });
+
+  it("treats a place within another as the same stay, not a rival, and opens a stay an older merge ended there", () => {
+    // The mill is part of the quay: living at the quay and living at the mill are one stay told wider and closer.
+    const within = (until: string | null) => [
+      { factId: randomUUID(), subjectId: mill, link: "part_of", objectId: quay, at: "w/1", until: null, passages: ["w/1/p1"] },
+      { factId: randomUUID(), subjectId: ann, link: "lives_at", objectId: quay, at: "w/1", until, passages: ["w/1/p2"] },
+      { factId: randomUUID(), subjectId: ann, link: "lives_at", objectId: mill, at: "w/3", until: null, passages: ["w/3/p1"] },
+    ];
+    const held = within(null).reduce(
+      (st, f) => apply(st, { id: randomUUID(), seq: st.seq + 1, layer: "extracted", actor: "t", proposalId: null, body: { kind: "fact.state", says: null, certainty: "stated", status: "accepted", note: "", quote: "", ...f } }),
+      state,
+    );
+    const atMill = fact(ann, "lives_at", mill, "w/3");
+    const { revisions } = mergeFacts([atMill], held, position);
+    expect(revisions).toEqual([]);
+    expect(oneValueOverlaps(held, new Map(Array.from({ length: 9 }, (_, i) => [`w/${i}`, i])))).toBe(0);
+    // An older merge ended the quay stay where the mill began: opened again, to the end.
+    const ended = within("w/3").reduce(
+      (st, f) => apply(st, { id: randomUUID(), seq: st.seq + 1, layer: "extracted", actor: "t", proposalId: null, body: { kind: "fact.state", says: null, certainty: "stated", status: "accepted", note: "", quote: "", ...f } }),
+      state,
+    );
+    expect(reopenNested(ended, new Map(Array.from({ length: 9 }, (_, i) => [`w/${i}`, i]))).map((r) => r.until)).toEqual([null]);
   });
 
   it("ends a party's own account where the narration later ends it", () => {

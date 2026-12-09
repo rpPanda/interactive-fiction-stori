@@ -1,6 +1,8 @@
-// The site sign-in gate in proxy.ts: with SITE_SIGNIN_REQUIRED on, a request needs a session that exists, not merely a cookie.
+// The site sign-in gate in proxy.ts: with SITE_SIGNIN_REQUIRED on, a request needs a session cookie with Better Auth's genuine signature.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { proxy } from "@/proxy";
 import { getAuth } from "@/src/auth/server";
 import { createTestDb } from "./test-db";
@@ -22,6 +24,12 @@ async function outcome(req: NextRequest) {
   if (response.headers.get("x-middleware-next")) return { kind: "next" };
   const location = response.headers.get("location");
   return location ? { kind: "redirect", to: new URL(location).pathname + new URL(location).search } : { kind: "refused", status: response.status };
+}
+
+/** Better Auth's cookie signature: base64 of HMAC-SHA256 over the token. */
+async function sign(value: string, secret: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)))));
 }
 
 beforeAll(async () => {
@@ -64,13 +72,40 @@ describe("with the sign-in gate on", () => {
     expect((await outcome(request("/internalx"))).kind).toBe("redirect");
   });
 
-  it("lets a request through that carries a session, and checks the session is real", async () => {
+  it("lets a request through that carries a genuinely signed session cookie", async () => {
     expect(await outcome(request("/worlds", { cookie }))).toEqual({ kind: "next" });
-    expect((await outcome(request("/worlds", { cookie: "better-auth.session_token=forged.token" }))).kind).toBe("redirect");
-    expect((await outcome(request("/worlds", { cookie: "other=1" }))).kind).toBe("redirect");
+    expect(await outcome(request("/worlds", { cookie, method: "POST" }))).toEqual({ kind: "next" });
+  });
 
-    await testDb.db.deleteFrom("auth_session").execute();
-    expect((await outcome(request("/worlds", { cookie }))).kind).toBe("redirect");
+  it("refuses forged, other-secret, unsigned and garbled cookies: a redirect for a page, 401 for a write", async () => {
+    const value = decodeURIComponent(cookie.split("=").slice(1).join("="));
+    const token = value.slice(0, value.lastIndexOf("."));
+    const genuineSignature = value.slice(value.lastIndexOf(".") + 1);
+    const bad = {
+      forged: "better-auth.session_token=forged.token",
+      "forged signature": `better-auth.session_token=${encodeURIComponent(`${token}.${"A".repeat(43)}=`)}`,
+      "other secret": `better-auth.session_token=${encodeURIComponent(`${token}.${await sign(token, "some other secret, 32 characters long")}`)}`,
+      "another token, genuine signature": `better-auth.session_token=${encodeURIComponent(`${token}x.${genuineSignature}`)}`,
+      unsigned: `better-auth.session_token=${token}`,
+      garbled: "better-auth.session_token=%E0%A4%A",
+      empty: "better-auth.session_token=",
+      "no cookie of the name": "other=1",
+    };
+    for (const [name, value] of Object.entries(bad)) {
+      expect((await outcome(request("/worlds", { cookie: value }))).kind, name).toBe("redirect");
+      expect(await outcome(request("/worlds", { cookie: value, method: "POST" })), name).toEqual({ kind: "refused", status: 401 });
+    }
+  });
+
+  it("accepts the same cookie under the https name, and refuses it with the secret unset in production", async () => {
+    expect((await outcome(request("/worlds", { cookie: `__Secure-${cookie}` }))).kind).toBe("next");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    try {
+      expect((await outcome(request("/worlds", { cookie }))).kind).toBe("redirect");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("still answers 404 for the author's pages when editing is off, as before", async () => {
@@ -97,5 +132,50 @@ describe("with the sign-in gate off", () => {
     expect((await outcome(request("/worlds/new/x"))).kind).toBe("rewrite");
     process.env.WORLD_EDITING = "on";
     expect(await outcome(request("/worlds/new/x"))).toEqual({ kind: "next" });
+  });
+});
+
+// On Cloudflare Workers (OpenNext) the bundled proxy is wrapped as `await (await Promise.resolve().then(() => __toESM(require_middleware()))).default`.
+// If proxy.ts imports anything that touches pg or Better Auth, Turbopack makes it an async module (it awaits an external import
+// of pg), and that wrapper fails every request with "Promise.prototype.then called on incompatible receiver". Keep it import-free.
+describe("proxy.ts on Workers", () => {
+  const root = path.resolve(__dirname, "..");
+  const FORBIDDEN = [/^pg(\/|$)/, /^kysely(\/|$)/, /^better-auth(\/|$)/, /^@\/src\/db(\/|$)/, /^@\/src\/auth\/server$/, /^@\/src\/auth\/session$/];
+
+  function importsOf(file: string): string[] {
+    const source = readFileSync(file, "utf8");
+    return [...source.matchAll(/(?:^|\n)\s*(?:import|export)\b[^;'"]*?\bfrom\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  }
+
+  function resolveLocal(from: string, spec: string): string | null {
+    const base = spec.startsWith("@/") ? path.join(root, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null;
+    if (!base) return null;
+    return [".ts", ".tsx", "/index.ts", ""].map((ext) => base + ext).find((candidate) => /\.tsx?$/.test(candidate) && readExists(candidate)) ?? null;
+  }
+
+  const readExists = (file: string) => {
+    try {
+      readFileSync(file);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("imports, directly or through its own files, nothing that touches pg, kysely, Better Auth or the database", () => {
+    const seen = new Set<string>();
+    const found: string[] = [];
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const spec of importsOf(file)) {
+        if (FORBIDDEN.some((pattern) => pattern.test(spec))) found.push(`${path.relative(root, file)} imports ${spec}`);
+        const local = resolveLocal(file, spec);
+        if (local) visit(local);
+      }
+    };
+    visit(path.join(root, "proxy.ts"));
+    expect(found).toEqual([]);
+    expect(seen.size).toBeGreaterThan(3);
   });
 });

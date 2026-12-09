@@ -4,12 +4,14 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { NOBODY, type Who } from "@/src/keys/run";
 import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon } from "./terms";
+import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
@@ -102,10 +104,13 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
  * Whether a world is ready for a story and not archived, read inside the caller's transaction after taking the world's
  * row lock in share mode: the lock every operation on the world's log takes exclusively (src/world/log.ts), so a
  * "take it off the shelf" either lands before this read and is seen, or waits until the caller's transaction ends.
+ * With a viewer, the world must also be open to them (worldAccess) as the same read finds it; without one (the engine's
+ * own callers) only readiness is asked.
  */
-export async function lockReadyWorld(trx: Db, worldId: string): Promise<boolean> {
+export async function lockReadyWorld(trx: Db, worldId: string, viewer?: Viewer): Promise<boolean> {
   await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
-  return (await readyWorlds(trx)).some((w) => w.id === worldId);
+  const world = (await readyWorlds(trx)).find((w) => w.id === worldId);
+  return Boolean(world) && (viewer === undefined || worldAccess(viewer, world!) !== null);
 }
 
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" | "terms" };
@@ -133,7 +138,7 @@ export async function templateOf(db: Db, templateId: string | null): Promise<{ t
  * same begin key always gives the same story. Otherwise says why not: the title is gone (taken off, or not a plan a
  * reader can open) or the hourly limit on begins is reached.
  */
-export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity): Promise<Started> {
+export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity, who: Who = NOBODY, viewer?: Viewer): Promise<Started> {
   return db.transaction().execute(async (trx) => {
     // Begins go one at a time, so the hourly limit below holds under concurrent requests.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
@@ -150,7 +155,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };
     // The world may have been taken off the shelf since the caller looked: no story is made for it.
-    if (!(await lockReadyWorld(trx, row.world_id))) return { none: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, row.world_id, viewer))) return { none: "not-ready" as const };
     const plan = personalise(row.plan, viewpoint.name);
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
     const canon = canonToBegin(parsed.data.canon, terms.canon);
@@ -168,6 +173,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    // The reader who began it, and whose own key pays for it if they have one.
+    if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.
     if (template.first && template.offer && tone === template.tone && canon === planned) {

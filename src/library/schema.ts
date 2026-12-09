@@ -31,7 +31,7 @@ const EditionSchema = z.object({
   hook: text.optional(),
   question: text.optional(),
   world: text.optional(),
-  picture: z.object({ src: text, alt: text }).optional(),
+  picture: z.object({ src: text, alt: text, unoptimized: z.boolean().optional() }).optional(),
   viewpoint: text.optional(),
   telling: text.optional(),
   readAt: count.optional(),

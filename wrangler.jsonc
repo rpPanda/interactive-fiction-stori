@@ -35,10 +35,12 @@
     "producers": [{ "binding": "WORK", "queue": "ifstori-work" }],
     "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 2, "max_retries": 1 }],
   },
-  // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET) are set by scripts/cloud/secrets.sh.
+  // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET, KEY_ENCRYPTION_KEY) are set by scripts/cloud/secrets.sh.
   "vars": {
     "WORLD_EDITING": "off",
-    "STORY_DAILY_USD": "2",
+    "STORY_MONTHLY_USD": "10",
+    "SPEND_SITE": "cloudflare",
+    "SITE_USER_DAILY_USD": "0.50",
     "BETTER_AUTH_URL": "https://ifstori.website",
     "BETTER_AUTH_IP_HEADER": "cf-connecting-ip",
     "SITE_SIGNIN_REQUIRED": "on",

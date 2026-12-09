@@ -107,14 +107,19 @@ decides (section 8).
 per user per UTC day). The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
 
 **Site switches** (`src/auth/site.ts`, read per request): `SITE_SIGNIN_REQUIRED=on` makes every page except the sign-in
-pages and the auth API need a signed-in user (off by default); `SIGNUP=off` closes web sign-up (accounts are then made with
+pages and the auth API need a signed-in user (off by default). `proxy.ts` checks only the session cookie's signature
+(`src/auth/cookie-gate.ts`, Web Crypto, no database: the proxy may import nothing that touches pg or Better Auth, or the
+Cloudflare build fails every request). A session revoked on the server, e.g. by a password change elsewhere, still passes
+that gate until its cookie expires; every author page, server action and account page does the full database session
+check. `SIGNUP=off` closes web sign-up (accounts are then made with
 `npm run auth:user`).
 
 ## 3. Authorization
 
 One module, e.g. `src/auth/access.ts`, is the only place that turns an id from a request into a permitted row. Pages call
 it and `notFound()` on refusal; actions call it and return their usual error words. Layouts and `proxy.ts` never authorize:
-`proxy.ts` may only redirect a request without a session cookie to `/sign-in?next=...` (optimistic, cookie presence only).
+`proxy.ts` may only redirect a request without a validly signed session cookie to `/sign-in?next=...` (optimistic: signature
+only, no database lookup).
 
 ```
 requireAuthor()                      editingEnabled() else 404; currentReader() is kind 'user' else 404

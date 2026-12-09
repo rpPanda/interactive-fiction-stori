@@ -13,7 +13,7 @@ import styles from "./Cover.module.css";
 export type CoverStage = "blank" | "titled" | "developing" | "ready";
 
 /** A picture for the cover, as src/plates `plateFor` returns it. */
-export type CoverPictureProps = { src: string; alt: string };
+export type CoverPictureProps = { src: string; alt: string; unoptimized?: boolean };
 
 /** What a cover prints: a sample title, a live one (src/story/titles), or a book kept from one; a live picture comes in `picture`. */
 export type CoverTitle = Pick<Title, "slug" | "title" | "hook" | "question" | "genre"> & { thread?: Title["thread"]; cover?: Title["cover"] };
@@ -50,7 +50,7 @@ export function Cover({
   sizes = "(max-width: 700px) 84vw, 30vw",
   className,
 }: Props) {
-  const own = t.cover?.src ? { src: t.cover.src, alt: t.cover.alt } : null;
+  const own = t.cover?.src ? { src: t.cover.src, alt: t.cover.alt, unoptimized: t.cover.unoptimized } : null;
   const picture = given === undefined ? own : given;
   const showPicture = stage === "developing" || stage === "ready";
 
@@ -84,7 +84,7 @@ export function Cover({
       {t.thread ? <div className={styles.thread} data-part="thread" /> : null}
       <div className={styles.picture} data-part="picture">
         {showPicture && picture ? (
-          <CoverPicture src={picture.src} alt={picture.alt} sizes={sizes} priority={priority} fallback={typeCover} />
+          <CoverPicture src={picture.src} alt={picture.alt} unoptimized={picture.unoptimized} sizes={sizes} priority={priority} fallback={typeCover} />
         ) : null}
         {showPicture && !picture ? typeCover : null}
         {!showPicture ? (

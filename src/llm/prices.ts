@@ -11,7 +11,7 @@ interface Price {
   long?: Omit<Price, "longContextFrom" | "long">;
 }
 
-/** Entered by hand from the providers' pricing pages, Standard tier: OpenAI checked 8 December 2026, Anthropic 9 December 2026. */
+/** Entered by hand from the providers' pricing pages, Standard tier: OpenAI checked 8 December 2026, Anthropic 9 December 2026; gpt-6.2-astra, gpt-6.2-sol, claude-fable-5-2 and claude-opus-5-5 checked 9 December 2026. */
 const PRICES: Record<string, Price> = {
   "claude-haiku-5-5": {
     input: 0.1,
@@ -22,6 +22,24 @@ const PRICES: Record<string, Price> = {
     long: { input: 0.5, cachedInput: 0.05, cacheWrite: 0.625, output: 2.5 },
   },
   "claude-sonnet-5-5": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },
+  "claude-fable-5-2": { input: 8, cachedInput: 0.2, cacheWrite: 10, output: 40 },
+  "claude-opus-5-5": { input: 4, cachedInput: 0.2, cacheWrite: 5, output: 20 },
+  "gpt-6.2-astra": {
+    input: 8,
+    cachedInput: 0.4,
+    cacheWrite: 10,
+    output: 40,
+    longContextFrom: 272_000,
+    long: { input: 16, cachedInput: 0.8, cacheWrite: 20, output: 60 },
+  },
+  "gpt-6.2-sol": {
+    input: 2,
+    cachedInput: 0.1,
+    cacheWrite: 2.5,
+    output: 10,
+    longContextFrom: 272_000,
+    long: { input: 4, cachedInput: 0.2, cacheWrite: 5, output: 15 },
+  },
   "gpt-6.1-terra": {
     input: 1,
     cachedInput: 0.05,
@@ -58,6 +76,9 @@ export function imageCostOf(model: string, usage: ImageUsage): number | null {
   if (!price) return null;
   return (usage.textInputTokens * price.textInput + usage.imageInputTokens * price.imageInput + usage.outputTokens * price.imageOutput) / 1_000_000;
 }
+
+/** Whether the model has a price entry, so a call's cost can be known and held to a cap. */
+export const hasPrice = (model: string): boolean => Object.hasOwn(PRICES, model);
 
 /** Cost in USD, or null when the model has no price entry or the usage lacks token counts. */
 export function costOf(model: string, usage: LanguageModelUsage): number | null {

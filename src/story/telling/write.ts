@@ -11,7 +11,8 @@
 // (polish.ts) and stored with the rest. The paragraphs of a resumed attempt's prefix are never checked.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { namedChoice } from "@/src/llm/providers";
+import { BuildHalt } from "@/src/llm/budget";
+import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
@@ -36,7 +37,7 @@ export const CHAPTER_OUTPUT_CAP = 10_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
-export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
+export const proseModel = () => roleChoice("prose", "high");
 
 export interface ChapterKey {
   storyId: string;
@@ -221,6 +222,15 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       return;
     }
     if (held) await write({ error });
+  } catch (e) {
+    // A reader's monthly limit stopped this writer: let go of this chapter's claim, and only this one (by its own token), so
+    // writing resumes at once when the limit is raised. Nothing is marked failed; other writers' chapters are theirs.
+    if (e instanceof BuildHalt) {
+      clearInterval(heartbeat);
+      await queue;
+      if (held && token) await row(db, k).set({ lease_until: null }).where("lease_until", "=", token).execute().catch(() => undefined);
+    }
+    throw e;
   } finally {
     clearInterval(heartbeat);
   }

@@ -3,9 +3,13 @@
 // The live title's link to the story engine. A story id is a random UUID held only by the reader's browser: until
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { z } from "zod";
+import { currentViewer } from "@/src/auth/access";
+import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
+import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
+import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
-import { begin, choose, needsWriting, read, retryFailed } from "@/src/story/service";
+import { begin, choose, needsWriting, read, retryFailed, storyDb } from "@/src/story/service";
 import type { ReaderStory } from "@/src/story/view";
 import { later } from "@/src/work";
 
@@ -25,19 +29,22 @@ export type BeginResult = { storyId: string } | { busy: true } | { error: string
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey);
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
-    return { error: begun.reason === "not-ready" ? "This world is not ready for a story yet." : "This title is not on the shelf." };
+    return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
+  // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.
+  if (await closed(begun.storyId)) return { error: WORLD_CLOSED };
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
 }
 
 /** The story as far as the reader has come. Starts any writing that should be under way and is not. */
-export async function readLiveStory(storyId: string): Promise<ReaderStory | null> {
+export async function readLiveStory(storyId: string): Promise<ReaderStory | null | Closed> {
   if (!StoryId.safeParse(storyId).success) return null;
+  if (await closed(storyId)) return { closed: true };
   const view = await read(storyId);
   // A story begun under the old rules is read as written and never continued.
   if (view && !view.closed && (await needsWriting(storyId))) later({ kind: "write", storyId });
@@ -45,18 +52,28 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
 }
 
 /** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */
-export async function readLiveProgress(storyId: string): Promise<ReaderStory | null> {
+export async function readLiveProgress(storyId: string): Promise<ReaderStory | null | Closed> {
   if (!StoryId.safeParse(storyId).success) return null;
+  if (await closed(storyId)) return { closed: true };
   return read(storyId);
 }
 
 export type ChooseResult = { story: ReaderStory } | { error: string };
 
+export type Closed = { closed: true };
+
+/** A story whose world its author has closed (or an admin took down) is not read, chosen in or written on, except by the world's owner and admins. */
+async function closed(storyId: string): Promise<boolean> {
+  const world = await storyWorldGate(storyDb(), storyId);
+  return world !== null && !(await mayGoOn(world));
+}
+
 /** The reader's choice. The chapter it leads to has usually been written already. */
 export async function chooseLive(storyId: string, action: string): Promise<ChooseResult> {
   if (!StoryId.safeParse(storyId).success || typeof action !== "string" || action.length > 60) return { error: "No such story." };
+  if (await closed(storyId)) return { error: WORLD_CLOSED };
   try {
-    const story = await choose(storyId, action);
+    const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
     if (!story) return { error: "No such story." };
     later({ kind: "write", storyId });
     return { story };
@@ -68,7 +85,7 @@ export async function chooseLive(storyId: string, action: string): Promise<Choos
 
 /** Writes a failed chapter again, after what was already written. False when the story may not retry now. */
 export async function retryLiveChapter(storyId: string): Promise<boolean> {
-  if (!StoryId.safeParse(storyId).success) return false;
+  if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return false;
   const cleared = await retryFailed(storyId);
   if (cleared) later({ kind: "write", storyId });
   return cleared;

@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { loadStory } from "./store";
 import { asData } from "./untrusted";
 
@@ -59,7 +59,7 @@ export async function gatherEvidence(db: Db, storyIds: string[]): Promise<string
 export async function review(db: Db, evidence: string[], unit: string): Promise<ReviewOutput | null> {
   if (!evidence.length) return { reasoning: "Nothing was found.", proposals: [] };
   const result = await callStructured(
-    { db, stage: "story-review", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "high"), maxOutputTokens: 12_000, maxInputTokens: 200_000 },
+    { db, stage: "story-review", tier: "small", unit, choice: roleChoice("small", "high"), maxOutputTokens: 12_000, maxInputTokens: 200_000 },
     reviewPrompt,
     { evidence },
   );

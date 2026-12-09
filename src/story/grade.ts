@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "./brief";
 import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
@@ -103,7 +103,7 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(
-      { db, stage: "story-grade", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", mode === "strict" ? "high" : "low"), maxOutputTokens: 8_000, maxInputTokens: 120_000 },
+      { db, stage: "story-grade", tier: "small", unit, choice: roleChoice("small", mode === "strict" ? "high" : "low"), maxOutputTokens: 8_000, maxInputTokens: 120_000 },
       gradePrompt(mode),
       { brief, text: paragraphs.join("\n\n") },
     );

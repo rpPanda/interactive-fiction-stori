@@ -33,6 +33,7 @@ vi.mock("next/server", () => ({
   connection: async () => {},
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("next/headers", async (original) => ({ ...(await original<typeof import("next/headers")>()), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/src/viewer/queries", async (original) => {
   const real = await original<typeof import("@/src/viewer/queries")>();
   return { ...real, getDivisionBody: (...args: Parameters<typeof real.getDivisionBody>) => (mocked.textReads++, real.getDivisionBody(...args)) };
@@ -501,7 +502,8 @@ describe("27. the owner's own pages", () => {
 describe("28. a drawn place picture", () => {
   const place = randomUUID();
 
-  it("is served to anyone (the image optimizer sends no cookies) when its exact id has a rating, else 404", async () => {
+  it("is served to anyone (the image optimizer sends no cookies) when its world is public and its exact id has a rating, else 404", async () => {
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worlds.A).execute();
     const { GET } = await import("@/app/plates/[world]/[place]/route");
     mkdirSync(path.join(platesDir, worlds.A), { recursive: true });
     writeFileSync(path.join(platesDir, worlds.A, `${place}.webp`), Buffer.from("RIFFpicture"));

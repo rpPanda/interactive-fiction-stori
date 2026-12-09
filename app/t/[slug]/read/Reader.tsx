@@ -29,6 +29,7 @@ import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
 import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
+import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal } from "./Journal";
 import styles from "./read.module.css";
@@ -216,6 +217,7 @@ function Book({
   const [liveRead, setLiveRead] = useState<{ storyId: string; view: ReaderStory } | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
+  const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
   const beginning = useRef(false);
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
@@ -351,7 +353,11 @@ function Book({
     let stop = false;
     const tick = async () => {
       const next = await readLiveStory(storyId).catch(() => null);
-      if (!stop && next) setLiveRead({ storyId, view: next });
+      if (stop || !next) return;
+      // Only a story has chapters; the other answer says its world is closed.
+      if (!("chapters" in next)) return setClosedStory(storyId);
+      setClosedStory(null);
+      setLiveRead({ storyId, view: next });
     };
     void tick();
     const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
@@ -862,6 +868,12 @@ function Book({
           </p>
         ) : null}
 
+        {storyId && closedStory === storyId ? (
+          <p className={styles.waiting} role="status">
+            {WORLD_CLOSED}
+          </p>
+        ) : null}
+
         {view ? (
           view.chapters.length || !closed ? (
             view.chapters.map(renderChapter)
@@ -885,7 +897,9 @@ function Book({
                       ? RETIRED_TEXT
                       : !edition?.set
                       ? "Set your edition from the title’s back cover first, and the story will begin here."
-                      : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
+                      : storyId && closedStory === storyId
+                        ? ""
+                        : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
                 </p>
                 {ready && (t.retired || !edition?.set) ? (
                   <Link href={t.retired ? "/samples" : `${root}/${t.slug}`} className={styles.textControl}>

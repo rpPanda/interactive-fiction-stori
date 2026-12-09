@@ -3,12 +3,12 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { bookFor, castProblems } from "./book";
 import { bondsAmong, bondsText, castingText, loadCastingMaterial, MYSTERY_ROLES, shortlist, type CastingMaterial } from "./casting";
-import { castSheetProblems, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, hopeProblems, validatePlan } from "./headless";
+import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
-import { CRIME_KINDS, HIDING_PLACES, PlannedStory, type StoryPlan, type TellingMode } from "./plan";
+import { CRIME_KINDS, HIDING_PLACES, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, PlannedStory, type StoryPlan, type TellingMode } from "./plan";
 import { MYSTERY } from "./playbooks/mystery";
 import { repeatProblems, type RecentPlan } from "./recent";
 import { HEAVY_COSTS, type Settings } from "./state";
@@ -50,7 +50,7 @@ Rules the plan is checked against (a plan that breaks one is rejected):
 - How the story ends is worked out by code, not by you. Every route reads all three chapters and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if ${HEAVY_COSTS} or more costs were paid along the way: no shade is hopeful, one or two bittersweet, three or more dark. So only clues found after chapter 1 count: actions after chapter 2 find no clues. Flags are only for requirements: set one only if a later action requires it.
 - proofNeeded: how many clues pointing at culprit, motive or means the protagonist needs to piece the truth together. Some route must reach it; some must not, so that each of the three tones is reached by some route.
 - Hope is found more than one way: at least ${HOPEFUL_ROUTES} routes reach the hopeful ending, starting from at least ${HOPEFUL_OPENINGS} different choices after chapter 1. So at least two chapter-1 actions should each find enough to piece the truth together, by different means (searching is one; trusting someone, listening, going somewhere are others), and there should be more than one way to name the culprit after chapter 2 (to their face; to someone who can act; quietly, giving them the chance to own it), each leading somewhere different. The hopeful routes should not all be the obvious one. Dark and bittersweet stay reachable.
-- An action that names someone says so plainly in its label, with their name and a word such as names, accuses or confronts, or as what the protagonist tells someone ("Hester names Mr. Hurd to Mr. Farrant", "Hester tells Mr. Farrant that Mr. Hurd sold it"), never softened ("Hester asks Mr. Hurd about the paper").
+- An action that names someone says so plainly in its label: a word such as names, accuses or confronts, then their name ("Hester names Mr. Hurd to Mr. Farrant", "Hester confronts Mr. Hurd"), never softened ("Hester asks Mr. Hurd about the paper").
 - reveal: how the truth comes to light in the last chapter when the protagonist has not pieced it together: by events, by someone else's confession or reasoning, in a way true to the world. Two or three sentences of story.
 - endings: for each tone (hopeful, bittersweet, dark), where the story leaves the protagonist and the people around them once the truth is out, written as story in two or three sentences with no conditions or rules in it. Each is a real ending that closes the story: hopeful is earned and not free; bittersweet keeps something and loses something; dark is a real loss, but still an ending, not a stop.
 - The beats of chapter 3 happen in every ending, so they must fit all three tones.
@@ -187,7 +187,7 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
 export async function planStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };
-  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
+  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
   const finish = (plan: PlannedStory): StoryPlan => ({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" });

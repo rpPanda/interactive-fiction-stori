@@ -3,7 +3,7 @@
 // call rewrites only the flagged ones. A paragraph once stored, which the reader may have seen, is never checked or changed.
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { rewritePrompt, type ChapterContext, type FlaggedParagraph } from "./prompt";
 import { findStockPhrases } from "./stock-phrases";
 import { typeset } from "./typeset";
@@ -18,7 +18,7 @@ const LENGTH_SLACK = 0.3;
 const SPEECH_WORDS = 3;
 /** A slow polish costs the reader a wait at the end of the chapter, so it is cut off after this. */
 const POLISH_MS = 90_000;
-const polishModel = () => namedChoice("openai", "gpt-6.1-terra", "low");
+const polishModel = () => roleChoice("prose", "low");
 
 const isFlagged = (paragraph: string) => findStockPhrases(paragraph).length > 0;
 

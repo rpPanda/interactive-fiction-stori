@@ -38,7 +38,7 @@ describe("titles", () => {
   let workId: string;
   const worldWith = async (name: string, ready: boolean) => {
     const id = randomUUID();
-    await db.insertInto("world").values({ id, name }).execute();
+    await db.insertInto("world").values({ id, name, visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     if (ready) {
       await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], actor);
@@ -344,7 +344,7 @@ describe("tonight's three while titles arrive", () => {
   it("keeps the picks made at the start, then fills from titles in the order they were listed, and changes nothing once there are three", async () => {
     const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
     const worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Arriving world" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Arriving world", visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
     await setRating(db, worldId, "teens", actor);

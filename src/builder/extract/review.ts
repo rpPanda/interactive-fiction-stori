@@ -8,7 +8,7 @@ import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
 import { DESCRIPTION_MAX, FactSnapshot, PASSAGES_MAX, type OperationBody, type SingleOperationBody } from "@/src/world/operations";
-import { linkType, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { linkType, nestedValues, OperationRejected, replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "@/src/viewer/map";
 
 export const REVIEWED_STAGES = [RELATIONSHIPS, FACTS];
@@ -76,10 +76,13 @@ export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<s
       : resolveForFacts(state, f.subjectId) === resolveForFacts(state, fact.subjectId) && resolveForFacts(state, f.objectId) === resolveForFacts(state, fact.objectId);
   const mine = sides(fact);
   const at = (a: string) => order.get(a) ?? Number.MAX_SAFE_INTEGER;
+  const nested = nestedValues(state, [fact]);
   const ends: SingleOperationBody[] = [];
   let until = fact.until;
   for (const [factId, f] of Object.entries(state.facts)) {
     if (f.says || f.link !== fact.link || f.status !== "accepted" || same(f) || !sides(f).some((x) => mine.includes(x))) continue;
+    // A place within the other, or around it, is the same stay told closer or wider.
+    if (nested(f.link, resolveForFacts(state, f.objectId) ?? f.objectId, resolveForFacts(state, fact.objectId) ?? fact.objectId)) continue;
     if (at(f.at) <= at(fact.at)) {
       // Started at or before it: if it still runs past its start, it ends there.
       if (f.until === null || at(f.until) > at(fact.at)) ends.push({ kind: "fact.revise", factId, ...f, until: fact.at });
@@ -124,9 +127,10 @@ export function acceptedAs(state: WorldState, op: FactState, order: Map<string, 
   const second = lead === op ? corroboration : op;
   const start = at(lead.at);
   // Narration that contradicts it where it starts, or already states it there, keeps it a claim.
+  const nested = nestedValues(state);
   const contradicted =
     type?.holds === "one" &&
-    others.some((f) => !f.says && f.link === op.link && key(f) !== mine && sides(f).some((x) => sides(op).includes(x)) && (at(f.at) === start || (at(f.at) < start && (f.until === null || at(f.until) > start))));
+    others.some((f) => !f.says && f.link === op.link && key(f) !== mine && !nested(f.link, resolveForFacts(state, f.objectId) ?? f.objectId, object ?? op.objectId) && sides(f).some((x) => sides(op).includes(x)) && (at(f.at) === start || (at(f.at) < start && (f.until === null || at(f.until) > start))));
   const counted = others.some((f) => !f.says && key(f) === mine && at(f.at) <= start && (f.until === null || at(f.until) > start));
   if (contradicted || counted) return op;
   const name = state.entities[speaker]?.name ?? "a character";

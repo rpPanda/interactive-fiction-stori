@@ -4,6 +4,7 @@
 // truth, acts or actions. Server only.
 import { createHash } from "node:crypto";
 import type { Db } from "@/src/db";
+import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { openable, personalise, protagonistOf, titled } from "./pool";
@@ -21,7 +22,8 @@ export interface Title {
   /** `the-lamplighters-ledger-1a2b3c4d`: the slugified title and the first eight characters of the plan's id. */
   slug: string;
   planId: string;
-  world: { id: string; name: string; slug: string };
+  /** `gate` is who may open the world (src/publishing/visibility.ts): server only, never sent to a browser (see publicTitle). */
+  world: { id: string; name: string; slug: string; gate: WorldGate };
   /** The book the world was built from (its first book by publication) and its author. */
   book: string | null;
   author: string | null;
@@ -119,6 +121,12 @@ async function openings(db: Db, rows: Row[]): Promise<Map<string, Opening>> {
   return out;
 }
 
+const gateOf = (w: WorldGate): WorldGate => ({ owner_id: w.owner_id, visibility: w.visibility, share_key: w.share_key, removed_at: w.removed_at });
+
+/** A title as a browser may hold it: the world without its gate (owner and share key). */
+export type PublicTitle = Omit<Title, "world"> & { world: { id: string; name: string; slug: string } };
+export const publicTitle = ({ world, ...rest }: Title): PublicTitle => ({ ...rest, world: { id: world.id, name: world.name, slug: world.slug } });
+
 type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number] & {
   /** The world's address word for /w/[world]: see readySlugged. */
   slug?: string;
@@ -175,7 +183,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
-    world: { id: world.id, name: world.name, slug: world.slug ?? baseSlug(world.name) },
+    world: { id: world.id, name: world.name, slug: world.slug ?? baseSlug(world.name), gate: gateOf(world) },
     book: source?.book ?? null,
     author: source?.author ?? null,
     title: plan.title,
@@ -224,7 +232,7 @@ export async function eligibleTitles(db: Db, worldId: string): Promise<number> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
-  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0) }]);
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }]);
   return listed.length + (await titlesAwaitingFirstChapter(db, worldId)).length;
 }
 
@@ -278,9 +286,9 @@ export async function titleBySlug(db: Db, slug: string): Promise<Title | null> {
   return found.ok ? found.title : null;
 }
 
-/** The ready worlds, oldest ready first, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
+/** The listed (public) ready worlds, oldest ready first, the same for every viewer, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
 export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
-  const worlds = await readySlugged(db);
+  const worlds = (await readySlugged(db)).filter(worldListed);
   if (!worlds.length) return [];
   const ids = worlds.map((w) => w.id);
   const counts = new Map<string, number>();
@@ -326,7 +334,7 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
-  const all = (await shelf(db, await readySlugged(db))).filter((t) => t.addedAt <= now);
+  const all = (await shelf(db, (await readySlugged(db)).filter(worldListed))).filter((t) => t.addedAt <= now);
   const ranked = (ts: Title[]) => [...ts].sort((a, b) => (hash(date, a.planId) < hash(date, b.planId) ? -1 : 1));
   const byWorld = new Map<string, Title[]>();
   for (const t of ranked(all.filter((t) => t.addedAt < startsAt))) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);
@@ -350,15 +358,17 @@ export async function nextTitle(db: Db, worldId: string, exceptSlug: string): Pr
 }
 
 /** The ready world a slug names (the first to be ready, if two worlds slug alike), or null. */
-export async function worldBySlug(db: Db, slug: string): Promise<{ id: string; name: string } | null> {
+export async function worldBySlug(db: Db, slug: string): Promise<{ id: string; name: string; gate: WorldGate } | null> {
   const world = (await readySlugged(db)).find((w) => w.slug === slug);
-  return world ? { id: world.id, name: world.name } : null;
+  return world ? { id: world.id, name: world.name, gate: gateOf(world) } : null;
 }
 
 export interface WorldPage {
   id: string;
   slug: string;
   name: string;
+  /** Who may open the world: server only, for the page's own check. */
+  gate: WorldGate;
   rating: Rating;
   book: string | null;
   author: string | null;
@@ -414,6 +424,7 @@ export async function worldPage(db: Db, worldId: string): Promise<WorldPage | nu
     id: worldId,
     slug: world.slug,
     name: world.name,
+    gate: gateOf(world),
     rating: world.rating,
     book: source?.book ?? null,
     author: source?.author ?? null,

@@ -18,7 +18,9 @@ import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
-import { MarkReady, RatingForm, TakeOffShelf } from "../../ready-forms";
+import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
+import { visibilityOf } from "@/src/publishing/visibility";
+import { MarkReady, RatingForm, TakeOffShelf, WhoCanRead } from "../../ready-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -306,6 +308,23 @@ async function Ready({ params, searchParams }: Props) {
           )}
         </section>
 
+        <section className={a.section} id="who" aria-labelledby="who-h">
+          <h2 id="who-h" className={s.heading}>
+            Who can read it
+          </h2>
+          {editing ? (
+            <WhoCanRead
+              worldId={worldId}
+              current={visibilityOf(world.visibility)}
+              shareKey={world.share_key}
+              worldPath={slug ? `/w/${slug}` : null}
+              takenDown={Boolean(world.removed_at)}
+            />
+          ) : (
+            <p className={a.lede}>{world.removed_at ? TAKEN_DOWN : WHO_CAN_READ.find((o) => o.value === visibilityOf(world.visibility))?.label}</p>
+          )}
+        </section>
+
         {ready.readyAt ? (
           <section className={a.after} aria-labelledby="h-ready">
             <h2 id="h-ready" className={s.heading}>
@@ -325,7 +344,7 @@ async function Ready({ params, searchParams }: Props) {
               </Link>
             </div>
             {editing ? <TakeOffShelf worldId={worldId} name={world.name} /> : null}
-            <p className={a.hint}>Only you can begin stories in it for now. A correction reaches stories planned after it.</p>
+            <p className={a.hint}>A correction reaches stories planned after it.</p>
           </section>
         ) : (
           <section className={a.press} aria-labelledby="press-h">

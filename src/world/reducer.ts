@@ -338,6 +338,12 @@ export function snapshotToken(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(canonical(value ?? null))).digest("hex").slice(0, 16);
 }
 
+/** A moment's fingerprint: its record and the characters it stands for now, which a merge or its undo can change. */
+export function interactionToken(state: WorldState, id: string): string {
+  const i = state.interactions[id];
+  return snapshotToken(i ? { i, parties: [resolveEntity(state, i.fromId), resolveEntity(state, i.towardId)] } : null);
+}
+
 export function stateHash(state: WorldState): string {
   return createHash("sha256").update(JSON.stringify(canonical(state))).digest("hex");
 }

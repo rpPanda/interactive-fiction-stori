@@ -36,7 +36,8 @@ async function main() {
       if (!existsSync(relFile)) continue;
       const relKey = JSON.parse(await readFile(relFile, "utf8")) as RelationshipKey;
       const { interactions } = await loadInteractions(db, values.world);
-      const rel = relationshipRecall(relKey, key, world, interactions);
+      // Each book is scored on its own moments, so a later book cannot change an earlier one's ending.
+      const rel = relationshipRecall(relKey, key, world, interactions.filter((i) => i.at.startsWith(`${slug}/`)));
       console.log(`${slug} relationships: recall ${(rel.recall * 100).toFixed(1)}% of ${relKey.entries.length}`);
       for (const r of rel.rows.filter((x) => !x.found)) {
         const why = !r.resolved ? "a name did not resolve" : !r.pair ? "no moment for this pair and direction" : `holds ${r.seen.join(" → ") || "nothing on this axis"}`;

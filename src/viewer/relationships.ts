@@ -1,7 +1,7 @@
 // Relationships as the viewer reads them: interactions in book order, and where each pair stands at any part. Server code only.
 import type { Db } from "@/src/db";
 import { sql } from "kysely";
-import { foldForQuote } from "@/src/builder/relationships/check";
+import { quoteStart } from "@/src/builder/relationships/check";
 import { AXES, type Axis, type Standing } from "@/src/world/operations";
 import { loadColumns, type Column, type MapRow } from "./map";
 
@@ -58,8 +58,7 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
     .execute();
   // Within one paragraph, the moment whose quote comes first comes first; ties go to the earlier operation.
   const startOf = (r: (typeof fetched)[number]) => {
-    const piece = foldForQuote(r.quote.split(/\.{3}|\u2026/)[0] ?? "");
-    const at = r.block_text && piece ? ` ${foldForQuote(r.block_text)} `.indexOf(` ${piece} `) : -1;
+    const at = r.block_text ? quoteStart(r.quote, r.block_text) : -1;
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
   };
   const rank = new Map(fetched.map((r, i) => [r.id, i]));
@@ -102,30 +101,42 @@ export async function countPairs(db: Db, worldId: string): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** One row per pair of characters, inked by how many interactions fall in each part. */
+/** One row per pair of characters, inked by how many interactions fall in each part. Counted in SQL: the chart needs no order. */
 export async function getPairsMap(db: Db, worldId: string): Promise<{ columns: Column[]; rows: MapRow[] }> {
-  const { columns, interactions } = await loadInteractions(db, worldId);
-  const ids = [...new Set(interactions.flatMap((i) => [i.fromId, i.towardId]))];
+  const { columns, columnOf } = await loadColumns(db, worldId);
+  const counts = await db
+    .selectFrom("relationship_interaction")
+    .select([
+      sql<string>`least(from_id, toward_id)`.as("a"),
+      sql<string>`greatest(from_id, toward_id)`.as("b"),
+      "division_id",
+      sql<number>`count(*)::int`.as("n"),
+    ])
+    .where("world_id", "=", worldId)
+    .groupBy([sql`least(from_id, toward_id)`, sql`greatest(from_id, toward_id)`, "division_id"])
+    .execute();
+  const ids = [...new Set(counts.flatMap((c) => [c.a, c.b]))];
   const names = new Map(
     ids.length
       ? (await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).where("id", "in", ids).execute()).map((e) => [e.id, e.name])
       : [],
   );
   const rows = new Map<string, MapRow>();
-  for (const i of interactions) {
-    const key = pairKey(i.fromId, i.towardId);
-    const [a, b] = key.split(".");
+  for (const c of counts) {
+    const column = columnOf.get(c.division_id);
+    if (!column) continue;
+    const key = `${c.a}.${c.b}`;
     const row = rows.get(key) ?? {
       id: key,
-      name: [names.get(a) ?? "?", names.get(b) ?? "?"].sort().join(" and "),
+      name: [names.get(c.a) ?? "?", names.get(c.b) ?? "?"].sort().join(" and "),
       kind: "pair",
       description: "",
       mentions: 0,
       cells: new Map<string, number>(),
       status: [],
     };
-    row.mentions += 1;
-    row.cells.set(i.columnId, (row.cells.get(i.columnId) ?? 0) + 1);
+    row.mentions += c.n;
+    row.cells.set(column, (row.cells.get(column) ?? 0) + c.n);
     rows.set(key, row);
   }
   // Most interactions first: the relationships the book spends most time on.

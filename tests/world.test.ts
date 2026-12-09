@@ -11,7 +11,7 @@ import { acceptProposal } from "@/src/builder/edit/run";
 import { applyEdits, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
-import { findQuote, splitByWords } from "@/src/builder/relationships/check";
+import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
 import { passageForQuote } from "@/src/builder/relationships/run";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
@@ -149,6 +149,8 @@ describe("relationships", () => {
     expect(findQuote("you are late Harr ow", [1], paragraphs)).toHaveProperty("error");
     expect(findQuote("let him in ... you are late", [1], paragraphs)).toHaveProperty("error");
     expect(findQuote("late", [1], paragraphs)).toEqual({ error: "the quote is too short to check" });
+    // The viewer orders moments by the same start the verifier found, even when the quote opens with an ellipsis.
+    expect(quoteStart("\u2026 she said, and let him in", paragraphs[1].text)).toBe((findQuote("she said, and let him in", [1], paragraphs) as { offset: number }).offset);
   });
 
   it("cuts a long part into roughly equal units at paragraph boundaries", () => {

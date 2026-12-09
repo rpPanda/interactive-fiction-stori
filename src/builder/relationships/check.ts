@@ -33,6 +33,15 @@ function matchAt(pieces: string[], text: string): number {
   return first;
 }
 
+const quotePieces = (quote: string) =>
+  quote
+    .split(/\.{3}|\u2026/)
+    .map(foldForQuote)
+    .filter(Boolean);
+
+/** Where a quote starts in a paragraph's folded text, as the verifier finds it; -1 when it is not there. */
+export const quoteStart = (quote: string, text: string) => matchAt(quotePieces(quote), text);
+
 /**
  * Where a quote is found: the index of the paragraph that holds it, searching the cited paragraphs first and then the one
  * either side of each, and where in that paragraph it starts. A quote may leave words out with an ellipsis; its pieces must
@@ -40,10 +49,7 @@ function matchAt(pieces: string[], text: string): number {
  */
 export function findQuote(quote: string, cited: number[], paragraphs: UnitParagraph[]): { found: number; offset: number } | { error: string } {
   if (quote.trim().length > QUOTE_MAX) return { error: `the quote is longer than ${QUOTE_MAX} characters` };
-  const pieces = quote
-    .split(/\.{3}|\u2026/)
-    .map(foldForQuote)
-    .filter(Boolean);
+  const pieces = quotePieces(quote);
   if (pieces.join("").replace(/ /g, "").length < QUOTE_MIN) return { error: "the quote is too short to check" };
   const inRange = (i: number) => i >= 0 && i < paragraphs.length;
   const order = [...new Set([...cited, ...cited.flatMap((i) => [i - 1, i + 1])])].filter(inRange);

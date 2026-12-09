@@ -21,7 +21,7 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
-import { OperationRejected, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { interactionToken, OperationRejected, resolveEntity, type WorldState } from "@/src/world/reducer";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -245,8 +245,9 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       const shown = form.get("token");
       const guard = shown
         ? (now: WorldState) => {
-            const target = now.interactions[String(form.get("interactionId"))];
-            return snapshotToken(target) === shown ? null : "This moment changed since the page was opened; reload and try again.";
+            return interactionToken(now, String(form.get("interactionId"))) === shown
+              ? null
+              : "This moment changed since the page was opened; reload and try again.";
           }
         : intent === "relationship.interact"
           ? undefined

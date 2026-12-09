@@ -8,7 +8,7 @@ import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { getFlaggedInteractions, getPair, pairKey, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { AXIS_LABEL, STANDING_LABEL, standingWords } from "@/src/world/describe";
 import { currentState, editingEnabled } from "@/src/world/edits";
-import { snapshotToken } from "@/src/world/reducer";
+import { interactionToken, resolveEntity } from "@/src/world/reducer";
 import { AXES } from "@/src/world/operations";
 import { AskBar } from "../../../../ask";
 import { ActionForm, Editable } from "../../../../edit-form";
@@ -52,7 +52,13 @@ async function Pair({ params, searchParams }: Props) {
   const flagged = (await getFlaggedInteractions(db, worldId)).filter((f) => pairKey(f.from.id, f.toward.id) === pairKey(a, b));
   // Forms carry a fingerprint of the moment they show, so a stale tab cannot overwrite a newer edit.
   const state = editing ? await currentState(db, worldId) : null;
-  const token = (id: string) => (state ? snapshotToken(state.interactions[id]) : "");
+  const token = (id: string) => (state ? interactionToken(state, id) : "");
+  // Form fields come from the same snapshot as the token, never from the projection read before it.
+  const formValue = (i: InteractionRow) => {
+    const now = state?.interactions[i.id];
+    if (!state || !now) return i;
+    return { ...now, fromId: resolveEntity(state, now.fromId) ?? i.fromId };
+  };
   const here = `/worlds/${worldId}/pairs/${a}/${b}`;
 
   // The time slider: standings as of the end of a chosen part, by its place across all the world's books.
@@ -183,7 +189,7 @@ async function Pair({ params, searchParams }: Props) {
                     <li key={i.id} className={s.line}>
                       {editing ? (
                         <Editable fields={{ worldId, interactionId: i.id, token: token(i.id) }} intent="relationship.revise" view={view}>
-                          <InteractionFields a={first} b={second} value={i} />
+                          <InteractionFields a={first} b={second} value={formValue(i)} />
                         </Editable>
                       ) : (
                         view

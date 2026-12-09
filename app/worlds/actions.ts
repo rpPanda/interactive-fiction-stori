@@ -28,6 +28,7 @@ import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { looksFor } from "@/src/viewer/look";
 import { loadColumns } from "@/src/viewer/map";
+import { eventCorrection } from "@/src/viewer/story";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -186,6 +187,7 @@ const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: 
   "fact.remove": { part: "fact", key: "factId" },
   "event.remove": { part: "event", key: "eventId" },
   "event.after": { part: "event", key: "eventId" },
+  "event.edit": { part: "event", key: "eventId" },
   "event.undepend": { part: "event", key: "eventId" },
   "knowledge.remove": { part: "knowledge", key: "knowledgeId" },
 };
@@ -200,6 +202,11 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
       return { kind: "fact.remove", factId: recordId };
   }
   if (intent === "event.undepend") return { kind: "event.depend", eventId: recordId, on: [] };
+  if (intent === "event.edit") {
+    // The story page: what an event says and, if the book tells it after the fact, when it happens.
+    const summary = field("What happens").parse(form.get("summary")).slice(0, DESCRIPTION_MAX);
+    return eventCorrection(state, recordId, summary, form.has("when") ? String(form.get("when")) : null);
+  }
   if (intent === "event.after") {
     // Where an event told after the fact belongs in the story: after another event, or before the book begins.
     const event = state.events[recordId];

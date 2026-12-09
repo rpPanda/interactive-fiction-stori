@@ -1,6 +1,6 @@
 // Where drawn place pictures live: one webp per place, per world, outside public/ because Next serves public/ only as
 // it was at build time. Not in git. Server code only.
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
@@ -69,15 +69,26 @@ export async function keepRating(worldId: string, placeKey: string, rating: Rati
   return true;
 }
 
-/** Writes through a temporary file so a reader never meets half a picture. */
+/**
+ * Writes a picture and the rating it was drawn under. Both are written to temporary files first, so if either write
+ * fails an earlier picture of the place is untouched; then the rating is put in place, then the picture (a record with
+ * no picture does no harm, a picture with no record is not shown).
+ */
 export async function writePlate(worldId: string, placeKey: string, bytes: Buffer, rating: Rating, dir = platesDir()): Promise<string> {
   const file = plateFile(worldId, placeKey, dir);
   if (!file) throw new Error("not a place picture address");
   await mkdir(path.dirname(file), { recursive: true });
-  // The rating first: a record with no picture does no harm, a picture with no record would pass as older than records.
-  await writeFile(sidecarFile(file), JSON.stringify({ rating }));
+  const side = sidecarFile(file);
   const partial = `${file}.${process.pid}.tmp`;
-  await writeFile(partial, bytes);
+  const partialSide = `${side}.${process.pid}.tmp`;
+  try {
+    await writeFile(partial, bytes);
+    await writeFile(partialSide, JSON.stringify({ rating }));
+  } catch (e) {
+    await Promise.all([rm(partial, { force: true }), rm(partialSide, { force: true })]);
+    throw e;
+  }
+  await rename(partialSide, side);
   await rename(partial, file);
   return file;
 }

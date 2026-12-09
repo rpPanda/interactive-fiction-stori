@@ -4,7 +4,8 @@ import type { Db } from "@/src/db";
 import type { GenrePack } from "@/src/packs/schema";
 import { SIGNALS } from "@/src/packs/schema";
 import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
-import { loadInteractions, standingsOver } from "@/src/viewer/relationships";
+import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
+import { interactionsAt, snapshotAt, topEntities } from "@/src/world/snapshot";
 import { asData } from "./untrusted";
 import { CHARACTERS } from "./world";
 
@@ -109,8 +110,18 @@ export function deadOf(text: string | null | undefined): boolean {
 
 const stated = (text: string) => text.trim() !== "" && !/^(unknown|none|not (stated|given|shown)|no\b)/i.test(text.trim());
 
-/** The world's most-named active characters with their sheets (never the secrets), tensions, and the bonds among them. */
-export async function loadCastingMaterial(db: Db, worldId: string): Promise<CastingMaterial> {
+/** What casting reads of a world, as the live projection or a snapshot gives it. */
+interface CastingSource {
+  rows: { id: string; name: string; description: string; mention_count: number; summary: string | null; age: string | null; status: string | null; traits: string | null; wants: string | null; fears: string | null; speech: string | null; has_secret: boolean }[];
+  tensions: TensionSnapshot[];
+  /** The name of each entity in the world, whatever its status. */
+  nameOf: (id: string) => string | undefined;
+  interactions: InteractionRow[];
+  /** Every active character's name. */
+  everyone: string[];
+}
+
+async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
   const field = (name: string) => sql<string | null>`d.sheets -> e.id::text -> ${sql.lit(name)} ->> 'text'`.as(name);
   const rows = await db
     .selectFrom("entity as e")
@@ -143,6 +154,50 @@ export async function loadCastingMaterial(db: Db, worldId: string): Promise<Cast
   const names = new Map(
     partyIds.length ? (await db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).where("id", "in", partyIds).execute()).map((e) => [e.id, e.name]) : [],
   );
+  const { interactions } = await loadInteractions(db, worldId);
+  const everyone = await db.selectFrom("entity").select("name").where("world_id", "=", worldId).where("status", "=", "active").where("kind", "=", "character").execute();
+  return {
+    rows: rows.map((r) => ({ id: r.id, name: r.name, description: r.description, mention_count: r.mention_count, has_secret: r.has_secret, summary: r.summary, age: r.age, status: r.status, traits: r.traits, wants: r.wants, fears: r.fears, speech: r.speech })),
+    tensions,
+    nameOf: (id) => names.get(id),
+    interactions,
+    everyone: everyone.map((e) => e.name),
+  };
+}
+
+async function snapshotSource(db: Db, worldId: string, seq: number): Promise<CastingSource> {
+  const snapshot = await snapshotAt(db, worldId, seq);
+  const { state, mentions } = snapshot;
+  const text = (id: string, field: string) => state.sheets[id]?.[field]?.text ?? null;
+  const rows = topEntities(snapshot, "character", CHARACTERS).map((e) => ({
+    id: e.id,
+    name: e.name,
+    description: e.description,
+    mention_count: mentions[e.id] ?? 0,
+    summary: text(e.id, "summary"),
+    age: text(e.id, "age"),
+    status: text(e.id, "status"),
+    traits: text(e.id, "traits"),
+    wants: text(e.id, "wants"),
+    fears: text(e.id, "fears"),
+    speech: text(e.id, "speech"),
+    has_secret: Boolean(state.sheets[e.id]?.secrets),
+  }));
+  return {
+    rows,
+    tensions: Object.values(state.tensions),
+    nameOf: (id) => state.entities[id]?.name,
+    interactions: await interactionsAt(db, snapshot),
+    everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
+  };
+}
+
+/**
+ * The world's most-named active characters with their sheets (never the secrets), tensions, and the bonds among them,
+ * as the world stood at `seq` (what a story pinned), or from the live projection when no seq is given.
+ */
+export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null): Promise<CastingMaterial> {
+  const { rows, tensions, nameOf, interactions, everyone } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq));
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();
@@ -160,12 +215,11 @@ export async function loadCastingMaterial(db: Db, worldId: string): Promise<Cast
       hasSecret: r.has_secret,
       tensions: tensions
         .filter((t) => t.parties.includes(r.id))
-        .map((t) => ({ nature: t.nature, stake: t.stake, with: t.parties.filter((p) => p !== r.id).map((p) => names.get(p) ?? "").filter(Boolean) })),
+        .map((t) => ({ nature: t.nature, stake: t.stake, with: t.parties.filter((p) => p !== r.id).map((p) => nameOf(p) ?? "").filter(Boolean) })),
     };
   });
 
   const ids = new Map(rows.map((r) => [r.id, r.name]));
-  const { interactions } = await loadInteractions(db, worldId);
   const byPair = new Map<string, typeof interactions>();
   for (const i of interactions) {
     if (!ids.has(i.fromId) || !ids.has(i.towardId) || i.fromId === i.towardId) continue;
@@ -182,8 +236,7 @@ export async function loadCastingMaterial(db: Db, worldId: string): Promise<Cast
       moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
     };
   });
-  const everyone = await db.selectFrom("entity").select("name").where("world_id", "=", worldId).where("status", "=", "active").where("kind", "=", "character").execute();
-  return { candidates, bonds, allNames: everyone.map((e) => e.name) };
+  return { candidates, bonds, allNames: everyone };
 }
 
 /** The bonds where both ends are among the names, in both directions. */

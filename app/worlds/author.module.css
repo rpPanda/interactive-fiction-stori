@@ -1500,3 +1500,33 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Published versions: the one in use, then the earlier ones with their way back. */
+
+.publish {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 46rem;
+}
+
+.versions {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 46rem;
+  padding: 0;
+  list-style: none;
+}
+
+.versions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--ink);
+}
+
+.versions li > div {
+  display: grid;
+  gap: 0.125rem;
+}

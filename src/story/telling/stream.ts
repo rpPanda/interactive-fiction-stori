@@ -45,6 +45,8 @@ export async function streamProse(
     signal?: AbortSignal;
     /** The attempt number to log, for a caller that counts its own attempts. */
     attempt?: number;
+    /** That `primary` is already the fallback provider, for a caller that runs its own attempts: logged as a fallback call. */
+    fallbackUsed?: boolean;
     /** An input ceiling: a request estimated above it is refused without a call. */
     maxInputTokens?: number;
   },
@@ -141,7 +143,7 @@ export async function streamProse(
         usage,
         latencyMs,
         attempt: meta.attempt ?? attempt,
-        fallbackUsed: choice !== primary,
+        fallbackUsed: meta.fallbackUsed === true || choice !== primary,
         error,
         chargeUsd,
       });

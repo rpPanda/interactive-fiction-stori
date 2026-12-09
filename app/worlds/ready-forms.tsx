@@ -3,7 +3,7 @@
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { ask } from "./actions";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
-import { chooseRating, markWorldReady, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
+import { chooseRating, markWorldReady, publishVersion, rollBackToVersion, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
 import a from "./author.module.css";
 
 function Problem({ error }: { error: string | undefined }) {
@@ -69,6 +69,39 @@ export function TakeOffShelf({ worldId, name }: { worldId: string; name: string 
         {pending ? "Taking it off…" : "Take it off the shelf"}
       </button>
       <p className={a.hint}>No new story begins in {name} until you mark it ready again. Stories already begun keep going.</p>
+      <Problem error={state?.ok === false ? state.error : undefined} />
+    </form>
+  );
+}
+
+export function PublishVersion({ worldId }: { worldId: string }) {
+  const [state, action, pending] = useActionState(publishVersion, null);
+  return (
+    <form action={action} aria-busy={pending} className={a.publish}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <label className={a.field}>
+        <span>Name this version</span>
+        <input key={state?.ok ? "saved" : "editing"} name="label" required maxLength={120} autoComplete="off" className={a.input} placeholder="e.g. After the first read-through" />
+      </label>
+      <button type="submit" className={a.button} disabled={pending}>
+        {pending ? "Publishing…" : "Publish this version"}
+      </button>
+      {state?.ok ? <span className={a.hint}>Published.</span> : null}
+      <Problem error={state?.ok === false ? state.error : undefined} />
+    </form>
+  );
+}
+
+/** One published version's way back: it is published again, so stories begun from now read it. */
+export function RollBack({ worldId, version }: { worldId: string; version: number }) {
+  const [state, action, pending] = useActionState(rollBackToVersion, null);
+  return (
+    <form action={action} aria-busy={pending}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="version" value={version} />
+      <button type="submit" className={a.textButton} disabled={pending}>
+        {pending ? "Rolling back…" : "Roll back to this version"}
+      </button>
       <Problem error={state?.ok === false ? state.error : undefined} />
     </form>
   );

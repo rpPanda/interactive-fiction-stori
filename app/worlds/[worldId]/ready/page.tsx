@@ -16,11 +16,12 @@ import { getProfile, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer
 import { editingEnabled } from "@/src/world/edits";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
+import { pinFor, publishedVersions } from "@/src/world/snapshot";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
 import { visibilityOf } from "@/src/publishing/visibility";
-import { MarkReady, RatingForm, TakeOffShelf, WhoCanRead } from "../../ready-forms";
+import { MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -45,6 +46,7 @@ export default function ReadyPage(props: Props) {
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const versionDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 type Line = { key: string; state: string; note?: string; title: string; subtitle?: string; todo?: boolean; now: ReactNode; change?: ReactNode };
 
@@ -54,7 +56,7 @@ async function Ready({ params, searchParams }: Props) {
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -66,7 +68,12 @@ async function Ready({ params, searchParams }: Props) {
     freePlans(db, worldId),
     peopleChecked(db, worldId),
     worldSlug(db, worldId),
+    publishedVersions(db, worldId),
+    db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId).executeTakeFirst(),
   ]);
+  const inUse = versions.find((v) => v.inUse);
+  // Changes made after the version in use, which no new story reads until the next publish.
+  const unpublished = versions.length > 0 && Number(latest?.seq ?? 0) !== (await pinFor(db, worldId));
   const editing = editingEnabled();
   const base = `/worlds/${worldId}`;
   const unit = unitWord(labels);
@@ -325,6 +332,35 @@ async function Ready({ params, searchParams }: Props) {
           )}
         </section>
 
+        <section className={a.section} id="versions" aria-labelledby="versions-h">
+          <h2 id="versions-h" className={s.heading}>
+            Versions
+          </h2>
+          <p className={a.lede}>Stories you begin from now read the version you published last, and a story already begun keeps the one it began with.</p>
+          {versions.length ? (
+            <>
+              <ul className={a.versions}>
+                {versions.map((v) => (
+                  <li key={v.seq}>
+                    <div>
+                      <b>{v.label}</b>
+                      <span className={a.meta}>
+                        Published {versionDate.format(v.at)}
+                        {v.inUse ? " · the one new stories read" : ""}
+                      </span>
+                    </div>
+                    {editing && !v.inUse ? <RollBack worldId={worldId} version={v.seq} /> : null}
+                  </li>
+                ))}
+              </ul>
+              {unpublished ? <p className={a.hint}>You have changed {world.name} since {inUse ? `“${inUse.label}”` : "the version in use"}; no new story reads those changes until you publish.</p> : null}
+            </>
+          ) : (
+            <p className={a.hint}>Nothing is published yet, so a new story reads {world.name} as it stands.</p>
+          )}
+          {editing ? <PublishVersion worldId={worldId} /> : null}
+        </section>
+
         {ready.readyAt ? (
           <section className={a.after} aria-labelledby="h-ready">
             <h2 id="h-ready" className={s.heading}>
@@ -344,7 +380,7 @@ async function Ready({ params, searchParams }: Props) {
               </Link>
             </div>
             {editing ? <TakeOffShelf worldId={worldId} name={world.name} /> : null}
-            <p className={a.hint}>A correction reaches stories planned after it.</p>
+            <p className={a.hint}>{versions.length ? "A correction reaches new stories when you publish a version." : "A correction reaches stories planned after it."}</p>
           </section>
         ) : (
           <section className={a.press} aria-labelledby="press-h">
@@ -355,7 +391,7 @@ async function Ready({ params, searchParams }: Props) {
               <ul>
                 <li>{world.name} appears among the worlds you can begin a story in.</li>
                 <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes and about $0.08 each.</li>
-                <li>You can keep correcting it. A correction reaches stories planned after it.</li>
+                <li>You can keep correcting it. {versions.length ? "A correction reaches new stories when you publish a version." : "A correction reaches stories planned after it."}</li>
               </ul>
             </div>
             {editing ? <MarkReady worldId={worldId} name={world.name} missing={missing} /> : null}

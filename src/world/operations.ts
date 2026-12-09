@@ -335,7 +335,6 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.names.set"), ...NameLists.shape }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
-  z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),
 ]);
 
 /**
@@ -352,6 +351,13 @@ export const OperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.rating.set"), rating: z.enum(RATINGS) }),
   z.object({ kind: z.literal("world.ready") }),
   z.object({ kind: z.literal("world.unready") }),
+  /**
+   * Publishes the world as it stands: stories begun from now pin to this operation's seq (pinFor in snapshot.ts). With
+   * `of`, the seq of an earlier published version, it publishes that version again, which is how an author rolls back:
+   * stories pin to the earlier version's seq. Like the three above it never sits in a batch, since pinFor reads the
+   * operation's own kind.
+   */
+  z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX), of: z.number().int().positive().optional() }),
   z.object({ kind: z.literal("batch"), label: z.string().trim().min(1).max(DESCRIPTION_MAX), bodies: z.array(SingleBody).min(1).max(50) }),
 ]);
 

@@ -242,6 +242,8 @@ async function everyAuthorActionIsRefused() {
     await ready.chooseRating(null, form({ ...world, rating: "teens" })),
     await ready.markWorldReady(null, form(world)),
     await ready.takeOffShelf(null, form(world)),
+    await ready.publishVersion(null, form({ ...world, label: "A version" })),
+    await ready.rollBackToVersion(null, form({ ...world, version: "1" })),
   ];
   const refused = (result: unknown) => typeof result === "object" && result !== null && ("error" in result || (result as { ok?: unknown }).ok === false);
   for (const result of results) expect(refused(result), JSON.stringify(result)).toBe(true);

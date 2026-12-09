@@ -2,6 +2,7 @@
 import type { Db } from "@/src/db";
 import { PROTAGONIST } from "@/src/story/pool";
 import { normalizeForMatch } from "@/src/world/mentions";
+import { snapshotAt, type WorldSnapshot } from "@/src/world/snapshot";
 
 export interface WorldPlace {
   id: string;
@@ -15,8 +16,28 @@ export interface WorldPlace {
 const MIN_NAME = 3;
 const fold = (text: string) => normalizeForMatch(text).toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim();
 
-/** The active places of a world, with the names each answers to. */
-export async function worldPlaces(db: Db, worldId: string): Promise<WorldPlace[]> {
+/** The active places of a snapshot, as the projection's rows give them. An alias another active entity also carries answers to no place. */
+function snapshotPlaces({ state, mentions }: WorldSnapshot): WorldPlace[] {
+  const active = Object.values(state.entities).filter((e) => e.status === "active");
+  const carriers = new Map<string, Set<string>>();
+  for (const e of active) for (const name of [e.name, ...e.aliases]) carriers.set(fold(name), (carriers.get(fold(name)) ?? new Set()).add(e.id));
+  return active
+    .filter((e) => e.kind === "place")
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      description: e.description,
+      mentions: mentions[e.id] ?? 0,
+      names: [e.name, ...e.aliases.filter((alias) => carriers.get(fold(alias))!.size === 1)],
+    }));
+}
+
+/**
+ * The active places of a world, with the names each answers to: as the world stood at `seq` (the pin of the plan they are
+ * wanted for), or from the live projection when no seq is given.
+ */
+export async function worldPlaces(db: Db, worldId: string, seq?: number | string | null): Promise<WorldPlace[]> {
+  if (seq != null) return snapshotPlaces(await snapshotAt(db, worldId, Number(seq)));
   const places = await db
     .selectFrom("entity")
     .select(["id", "name", "description", "mention_count"])

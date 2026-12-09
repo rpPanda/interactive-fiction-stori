@@ -210,7 +210,7 @@ export function isProof(pack: Pick<GenrePack, "threadKinds">, thread: Thread, re
  * filters what a reader may see (a who's who) read what is hidden, whatever the genre.
  */
 export const hiddenTexts = (plan: Pick<StoryPlan, "threads">): string[] =>
-  plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning)]);
+  plan.threads.flatMap((t) => [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => r.meaning), ...t.outcomes.map((o) => o.line).filter(Boolean)]);
 
 /** The chapter whose choice ends the story: the one after the second to last. Every plan's reckoning is here. */
 export const lastChoice = (plan: Pick<StoryPlan, "acts">) => plan.acts.length - 1;

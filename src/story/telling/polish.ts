@@ -46,7 +46,17 @@ export function acceptRewrite(original: string, rewrite: string): boolean {
   if (findStockPhrases(rewrite).length > 0) return false;
   if (Math.abs(rewrite.length - original.length) > original.length * LENGTH_SLACK) return false;
   if (!speechIn(original).every((s) => rewrite.includes(s))) return false;
-  return sentencesOf(original).every((sentence) => isFlagged(sentence) || rewrite.includes(sentence));
+  // Each untouched sentence stands whole and in order among the rewrite's own sentences, not buried inside another.
+  const kept = new Set(sentencesOf(rewrite));
+  let at = 0;
+  const after = sentencesOf(rewrite);
+  return sentencesOf(original).every((sentence) => {
+    if (isFlagged(sentence)) return true;
+    const found = after.indexOf(sentence, at);
+    if (found === -1 || !kept.has(sentence)) return false;
+    at = found + 1;
+    return true;
+  });
 }
 
 /**

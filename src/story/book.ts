@@ -46,7 +46,8 @@ export function castProblems(plan: Pick<StoryPlan, "cast">, material: CastingMat
   const twice = names.flatMap((n, i) => (names.indexOf(n) < i ? [`two cast members are named "${n}"; each person has one name, so a viewpoint can name only one of them`] : []));
   return [...twice, ...plan.cast.flatMap((c) => {
     if (!c.worldName) {
-      const same = material.candidates.find((x) => x.name.trim().toLowerCase() === c.name.trim().toLowerCase());
+      const taken = [...material.candidates.map((x) => x.name), ...(material.allNames ?? [])].map((n) => n.trim().toLowerCase());
+      const same = taken.includes(c.name.trim().toLowerCase());
       return same ? [`cast member "${c.name}" has the name of a character of the world; set worldName to it exactly, or give the invented person another name`] : [];
     }
     const found = material.candidates.find((x) => x.name === c.worldName);

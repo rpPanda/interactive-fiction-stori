@@ -122,6 +122,7 @@ describe("what the book says of the cast", () => {
     expect(castProblems(dead, material)[0]).toContain("dead in the book");
     // Not a way round it: the dead man under his own name, as someone invented; or two people with one name.
     expect(castProblems({ cast: [{ ...PLAN.cast[0], name: "Dead Man", worldName: null }] }, material)[0]).toContain("has the name of a character of the world");
+    expect(castProblems({ cast: [{ ...PLAN.cast[0], name: "Far Down The List", worldName: null }] }, { ...material, allNames: ["Far Down The List"] })[0]).toContain("has the name of a character of the world");
     expect(castProblems({ cast: [PLAN.cast[0], { ...PLAN.cast[1], name: PLAN.cast[0].name }] }, material).some((p) => p.includes("two cast members"))).toBe(true);
   });
 });

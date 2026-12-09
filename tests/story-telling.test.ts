@@ -79,6 +79,7 @@ describe("stock phrases", () => {
     // Only the flagged sentence may change: moving the key from one pocket to another is refused.
     const keyed = "Ada kept the key in her pocket. A wave of relief washed over her as she sat down. Ben stood by the door.";
     expect(acceptRewrite(keyed, "Ada kept the key in her pocket. She sat down, easier. Ben stood by the door.")).toBe(true);
+    expect(acceptRewrite(keyed, "“Ada kept the key in her pocket.” “That is a lie,” said Ben. She sat down, easier. Ben stood by the door.")).toBe(false);
     expect(acceptRewrite(keyed, "Ben kept the key in his pocket. She sat down, easier. Ada stood by the door.")).toBe(false);
   });
 });

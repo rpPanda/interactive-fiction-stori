@@ -35,6 +35,8 @@ export interface WorldBond {
 export interface CastingMaterial {
   candidates: CastingCandidate[];
   bonds: WorldBond[];
+  /** Every active character's name in the world, not only the candidates: an invented person may take none of them. */
+  allNames?: string[];
 }
 
 const MOMENT_MAX = 300;
@@ -178,7 +180,8 @@ export async function loadCastingMaterial(db: Db, worldId: string): Promise<Cast
       moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
     };
   });
-  return { candidates, bonds };
+  const everyone = await db.selectFrom("entity").select("name").where("world_id", "=", worldId).where("status", "=", "active").where("kind", "=", "character").execute();
+  return { candidates, bonds, allNames: everyone.map((e) => e.name) };
 }
 
 /** The bonds where both ends are among the names, in both directions. */

@@ -1,8 +1,14 @@
 import { streamText, type LanguageModelUsage } from "ai";
 import type { Db } from "@/src/db";
-import { providerOptionsFor, recordCall } from "@/src/llm/call";
+import { providerOptionsFor, recordCall, tokenBound } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { PromptText } from "./prompt";
+
+function withOutputCap(choice: ModelChoice, cap: number) {
+  const base = providerOptionsFor(choice) ?? {};
+  if (choice.provider !== "openai") return base;
+  return { ...base, openai: { ...(base.openai ?? {}), max_completion_tokens: cap } };
+}
 
 /** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
 export interface StreamedCall {
@@ -27,7 +33,21 @@ export async function streamProse(
   db: Db,
   choice: ModelChoice,
   prompt: PromptText,
-  meta: { stage: string; unit: string; maxOutputTokens: number },
+  meta: {
+    stage: string;
+    unit: string;
+    maxOutputTokens: number;
+    /** Called with the attempt's whole text so far, after each piece arrives. A retry starts again from "". */
+    onText?: (text: string) => void | Promise<void>;
+    /** One attempt only, for a caller that resumes from what was written instead of starting again. */
+    noRetry?: boolean;
+    /** Stops the stream, for a writer that has lost its claim on the chapter. */
+    signal?: AbortSignal;
+    /** The attempt number to log, for a caller that counts its own attempts. */
+    attempt?: number;
+    /** An input ceiling: a request estimated above it is refused without a call. */
+    maxInputTokens?: number;
+  },
 ): Promise<StreamedCall> {
   const total: StreamedCall = {
     callIds: [],
@@ -41,11 +61,15 @@ export async function streamProse(
     firstTextMs: null,
     error: null,
   };
+  if (meta.maxInputTokens !== undefined && tokenBound(prompt.system, prompt.prompt) > meta.maxInputTokens) {
+    return { callIds: [], text: "", attempts: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0, latencyMs: 0, firstTextMs: null, error: `request too long: over ${meta.maxInputTokens} input tokens` };
+  }
   const firstStarted = performance.now();
-  for (const attempt of [1, 2]) {
+  for (const attempt of meta.noRetry ? [1] : [1, 2]) {
     const started = performance.now();
     let firstTextMs: number | null = null;
     let text = "";
+    if (attempt > 1) await meta.onText?.(text);
     let usage: LanguageModelUsage | undefined;
     let finishReason: string | null = null;
     let error: string | null = null;
@@ -54,10 +78,12 @@ export async function streamProse(
         model: choice.languageModel,
         system: prompt.system,
         prompt: prompt.prompt,
-        // OpenAI's reasoning models reject the max_tokens the compatible adapter sends; they stop on their own.
+        // OpenAI's reasoning models reject the max_tokens the compatible adapter sends; they take max_completion_tokens,
+        // which the adapter passes through from provider options. Either way every call has a cap, so its cost has one.
         maxOutputTokens: choice.provider === "openai" ? undefined : meta.maxOutputTokens,
-        providerOptions: providerOptionsFor(choice),
+        providerOptions: withOutputCap(choice, meta.maxOutputTokens),
         maxRetries: 0,
+        abortSignal: meta.signal,
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
       });
       let streamError: unknown;
@@ -65,6 +91,7 @@ export async function streamProse(
         if (part.type === "text-delta") {
           if (firstTextMs === null && part.text.trim()) firstTextMs = Math.round(performance.now() - started);
           text += part.text;
+          await meta.onText?.(text);
         } else if (part.type === "error") {
           // Keep reading: the stream may still report usage for what was billed.
           streamError ??= part.error ?? "stream error without a reason";
@@ -78,6 +105,8 @@ export async function streamProse(
       });
       if (streamError !== undefined) error = streamError instanceof Error ? streamError.message : String(streamError);
       else if (finishReason === "length") error = "truncated: finish reason length";
+      // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
+      else if (finishReason !== "stop") error = `unfinished: finish reason ${finishReason}`;
       else if (!text.trim()) error = "empty output";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -95,7 +124,7 @@ export async function streamProse(
       finishReason,
       usage,
       latencyMs,
-      attempt,
+      attempt: meta.attempt ?? attempt,
       fallbackUsed: false,
       error,
     });

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Db } from "@/src/db";
 import { costOf } from "./prices";
 import { modelsFor, type ModelChoice, type Tier } from "./providers";
@@ -22,11 +22,20 @@ export interface CallContext {
   tier: Tier;
   runId?: string;
   unit?: string;
+  /** A named model instead of the tier's configured ones, with no fallback: for a model chosen on evidence, such as the story planner. */
+  choice?: ModelChoice;
+  /** One attempt only, for a caller that keeps its own retry budget across several calls. */
+  noRetry?: boolean;
+  /** An output cap, so the call's cost has a ceiling (sent as max_completion_tokens to OpenAI). */
+  maxOutputTokens?: number;
+  /** An input ceiling: a request whose text is estimated above it is refused without a call. */
+  maxInputTokens?: number;
 }
 
+/** callId is the last attempt; attemptIds lists every attempt, failed ones included, for cost reports. */
 export type CallResult<O> =
-  | { ok: true; output: O; callId: string; costUsd: number | null }
-  | { ok: false; error: string; callId: string };
+  | { ok: true; output: O; callId: string; costUsd: number | null; attemptIds: string[] }
+  | { ok: false; error: string; callId: string; attemptIds: string[] };
 
 export interface CallRecord {
   runId?: string;
@@ -86,6 +95,20 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
   return { id, costUsd };
 }
 
+/**
+ * An upper bound on a request's input tokens: its UTF-8 bytes, since no token is shorter than a byte, plus a margin
+ * for message framing. English runs about four bytes a token, so this overstates on purpose.
+ */
+export const tokenBound = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p, "utf8"), 0) + 200;
+
+/** OpenAI's reasoning models take max_completion_tokens (passed through provider options), not max_tokens. */
+function capped(choice: ModelChoice, cap: number | undefined) {
+  const providerOptions = providerOptionsFor(choice);
+  if (cap === undefined) return { providerOptions };
+  if (choice.provider !== "openai") return { providerOptions, maxOutputTokens: cap };
+  return { providerOptions: { ...providerOptions, openai: { ...(providerOptions?.openai ?? {}), max_completion_tokens: cap } } };
+}
+
 export function providerOptionsFor(choice: ModelChoice) {
   return choice.reasoningEffort ? { [choice.provider]: { reasoningEffort: choice.reasoningEffort } } : undefined;
 }
@@ -99,15 +122,21 @@ export async function callStructured<I, O>(
   prompt: PromptModule<I, O>,
   input: I,
 ): Promise<CallResult<O>> {
-  const { primary, fallback } = modelsFor(ctx.tier);
-  const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = [
-    { choice: primary, fallbackUsed: false },
-    { choice: primary, fallbackUsed: false },
-    ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
-  ];
+  const { primary, fallback } = ctx.choice ? { primary: ctx.choice, fallback: null } : modelsFor(ctx.tier);
+  const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = ctx.noRetry
+    ? [{ choice: primary, fallbackUsed: false }]
+    : [
+        { choice: primary, fallbackUsed: false },
+        { choice: primary, fallbackUsed: false },
+        ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
+      ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+  if (ctx.maxInputTokens !== undefined && tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) > ctx.maxInputTokens) {
+    return { ok: false, error: `request too long: over ${ctx.maxInputTokens} input tokens`, callId: "", attemptIds: [] };
+  }
   let lastError = "no attempt made";
   let lastCallId = "";
+  const attemptIds: string[] = [];
 
   for (const [index, { choice, fallbackUsed }] of attempts.entries()) {
     const started = performance.now();
@@ -123,7 +152,7 @@ export async function callStructured<I, O>(
         system: request.system,
         prompt: request.prompt,
         output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
-        providerOptions: providerOptionsFor(choice),
+        ...capped(choice, ctx.maxOutputTokens),
         maxRetries: 0,
         // Spans carry timing and usage only: book text is untrusted and may be private, and model_call keeps it.
         telemetry: { functionId: prompt.id, recordInputs: false, recordOutputs: false },
@@ -162,9 +191,10 @@ export async function callStructured<I, O>(
       fallbackUsed,
       error,
     });
-    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd };
+    attemptIds.push(id);
+    if (!error) return { ok: true, output: parsed as O, callId: id, costUsd, attemptIds };
     lastError = error;
     lastCallId = id;
   }
-  return { ok: false, error: lastError, callId: lastCallId };
+  return { ok: false, error: lastError, callId: lastCallId, attemptIds };
 }

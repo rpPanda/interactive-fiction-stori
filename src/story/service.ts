@@ -1,0 +1,237 @@
+// What the reading page asks of the story engine: begin a story for a live title, read it, choose. Server only.
+// Writing is started here and left to run after the response; every step is resumable, so a lost process only
+// delays a chapter, and the next read starts it again.
+//
+// Until accounts and per-reader caps exist (S4), paid work is held to global limits here: model spend per day,
+// stories begun per hour, and stories being written at once. Over a limit, nothing new is begun or written; what is
+// already written stays readable, and writing resumes on a later read once there is room.
+import { sql } from "kysely";
+import { createDb, type Db } from "@/src/db";
+import { keepWriting, makeChoice, prepare } from "./play";
+import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
+import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
+import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
+import { SMALL_INPUT_CAP } from "./telling/choices";
+import { LEAK_INPUT_CAP } from "./leaks";
+import { loadStory } from "./store";
+import type { Settings } from "./state";
+import { storyView, type ReaderStory } from "./view";
+
+const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
+export const storyDb = () => (globalForDb.storyDb ??= createDb());
+/** Work already running in this process, so a poll does not start the same writing twice. */
+const running = () => (globalForDb.storyWork ??= new Set());
+const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.resolve() });
+
+/** Free plans kept ready per world. */
+const POOL_TARGET = 2;
+const STAGES = ["story-plan", "story-chapter", "story-choices"];
+export const LIMITS = {
+  /** Model spend on stories in the last 24 hours, in US dollars. */
+  dailyUsd: Number(process.env.STORY_DAILY_USD ?? 5),
+  /** Stories begun in the last hour, across all readers. */
+  beginsPerHour: Number(process.env.STORY_BEGINS_PER_HOUR ?? 12),
+  /** Stories being written at once in this process. */
+  writing: Number(process.env.STORY_WRITING_AT_ONCE ?? 4),
+};
+/**
+ * The most each kind of paid work can cost, from its enforced caps, reserved before it starts. Measured costs are a
+ * fraction of these (a chapter about $0.02, a plan about $0.05).
+ */
+const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
+const COST = {
+  /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million), and any preparation keepWriting has to redo. */
+  write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD,
+  /** Two planning requests at both caps, and their spoiler checks on Luna. */
+  plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
+  /** Choice wording and a title on Luna, two attempts each, at their caps. */
+  prepare: PREPARE_USD,
+};
+
+/**
+ * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but
+ * never reported its usage (a timeout, a dropped connection) is charged this, since it may still have been billed.
+ */
+const UNKNOWN_CALL_USD = 0.2;
+
+async function spentToday(db: Db): Promise<number> {
+  const row = await db
+    .selectFrom("model_call")
+    .select(sql<string>`coalesce(sum(coalesce(cost_usd, ${UNKNOWN_CALL_USD})), 0)`.as("usd"))
+    .where("stage", "in", STAGES)
+    .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
+    .executeTakeFirstOrThrow();
+  return Number(row.usd);
+}
+
+/**
+ * Reserves the most a piece of paid work may cost, against the day's limit, before it starts. Reservations are made
+ * one at a time, so concurrent work cannot all pass the check. Returns a release to call when the work has ended (its
+ * real cost is then in model_call), or null when the limit would be passed. In-process: one server in S1; several
+ * servers need the reservation in the database (S4).
+ */
+async function reserve(usd: number): Promise<(() => void) | null> {
+  const b = budget();
+  const turn = b.queue.then(async () => {
+    const spent = await spentToday(storyDb());
+    if (spent + b.reserved + usd > LIMITS.dailyUsd) return null;
+    b.reserved += usd;
+    let released = false;
+    // A release waits its turn like an admission, so no admission reads the spend between a release and the cost it covered.
+    return () => {
+      if (released) return;
+      released = true;
+      b.queue = b.queue.then(() => {
+        b.reserved -= usd;
+      });
+    };
+  });
+  b.queue = turn.catch(() => undefined);
+  return turn;
+}
+
+const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).length;
+
+/** Runs paid work under a slot (taken before any await, so the count holds) and a budget reservation. */
+async function paid(key: string, usd: number, work: () => Promise<unknown>, slotFree = () => true) {
+  if (running().has(key) || !slotFree()) return;
+  running().add(key);
+  try {
+    const release = await reserve(usd);
+    if (!release) return;
+    try {
+      await work();
+    } finally {
+      release();
+    }
+  } catch (e) {
+    console.error(`story work ${key} failed`, e);
+  } finally {
+    running().delete(key);
+  }
+}
+
+export const writeOn = (storyId: string) =>
+  paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
+
+/**
+ * Tops a world's pool up to its target, one reserved plan at a time. Given a reader no free plan fits, it also makes
+ * up to two plans until one fits them, whatever the pool holds.
+ */
+export const refillPool = (worldId: string, forReader?: Settings) =>
+  paid(`pool/${worldId}`, 0, async () => {
+    const db = storyDb();
+    const planOne = async () => {
+      const release = await reserve(COST.plan);
+      if (!release) return false;
+      try {
+        await planAhead(db, worldId);
+      } finally {
+        release();
+      }
+      return true;
+    };
+    if (forReader) {
+      for (let tries = 0; tries < 2 && !(await fitsSomeFreePlan(db, worldId, forReader)); tries++) if (!(await planOne())) return;
+    }
+    for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) if (!(await planOne())) return;
+  });
+
+/** Runs choice wording and titles with models when the budget allows, and with code's own wording when not. */
+async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
+  const release = await reserve(COST.prepare);
+  try {
+    return await work(Boolean(release));
+  } finally {
+    release?.();
+  }
+}
+
+export type Begun =
+  | { ok: true; storyId: string; worldId: string }
+  | { ok: false; reason: "no-world" | "no-plan" | "busy"; worldId?: string; noneFit?: boolean };
+
+
+/** Starts a story on a plan made ahead; the same begin key always gives the same story. */
+export async function begin(worldName: string, settings: Settings, beginKey: string): Promise<Begun> {
+  const db = storyDb();
+  const world = await db.selectFrom("world").select("id").where("name", "=", worldName).where("archived_at", "is", null).executeTakeFirst();
+  if (!world) return { ok: false, reason: "no-world" };
+
+  let started;
+  try {
+    started = await startFromPool(db, world.id, settings, beginKey, LIMITS.beginsPerHour);
+  } catch (e) {
+    // Two requests with the same key at once: the other one's story stands.
+    const raced = await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
+    if (raced?.story_id) return { ok: true, storyId: raced.story_id, worldId: world.id };
+    throw e;
+  }
+  if ("none" in started) {
+    if (started.none === "busy") return { ok: false, reason: "busy", worldId: world.id };
+    return { ok: false, reason: "no-plan", worldId: world.id, noneFit: started.none === "none-fit" };
+  }
+  await preparing((models) => prepare(db, started.storyId, { models }));
+  return { ok: true, storyId: started.storyId, worldId: world.id };
+}
+
+/** True when something the reader needs next is unwritten and nobody is writing it. */
+export async function needsWriting(storyId: string): Promise<boolean> {
+  const db = storyDb();
+  const state = await loadStory(db, storyId);
+  const branch = state.chosen.at(-1)?.action ?? "";
+  const wanted = [`${state.chapter}/${branch}`, ...(state.offered[state.chapter] ?? []).map((c) => `${state.chapter + 1}/${c.action}`)];
+  const rows = await db
+    .selectFrom("story_chapter")
+    .select(["number", "branch", "complete", "error", sql<boolean>`lease_until is not null and lease_until > clock_timestamp()`.as("held")])
+    .where("story_id", "=", storyId)
+    .where("number", ">=", state.chapter)
+    .execute();
+  const have = new Map(rows.map((r) => [`${r.number}/${r.branch}`, r]));
+  // A chapter that is not the last needs its offer: a failed preparation after a choice leaves it to be made again.
+  if (!state.ending && !state.offered[state.chapter]) return true;
+  return wanted.some((k) => {
+    const r = have.get(k);
+    return !r || (!r.complete && !r.error && !r.held);
+  });
+}
+
+const MAX_RETRIES_PER_DAY = 3;
+
+/**
+ * Clears a failed chapter the reader is waiting on so it is written again, continuing after what was written.
+ * Bounded: a story may retry a few times a day. False when it may not.
+ */
+export async function retryFailed(storyId: string): Promise<boolean> {
+  const db = storyDb();
+  const state = await loadStory(db, storyId);
+  const branch = state.chosen.at(-1)?.action ?? "";
+  const retries = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("stage", "=", "story-chapter")
+    .where("unit", "like", `story/${storyId}/%`)
+    .where("error", "is not", null)
+    .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
+    .executeTakeFirstOrThrow();
+  if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2 || (await spentToday(db)) >= LIMITS.dailyUsd) return false;
+  const cleared = await db
+    .updateTable("story_chapter")
+    .set({ error: null })
+    .where("story_id", "=", storyId)
+    .where("number", "=", state.chapter)
+    .where("branch", "=", branch)
+    .where("error", "is not", null)
+    .returning("number")
+    .executeTakeFirst();
+  return Boolean(cleared);
+}
+
+export async function read(storyId: string): Promise<ReaderStory | null> {
+  return storyView(storyDb(), storyId);
+}
+
+export async function choose(storyId: string, action: string): Promise<ReaderStory | null> {
+  await preparing((models) => makeChoice(storyDb(), storyId, action, { models }));
+  return storyView(storyDb(), storyId);
+}

@@ -1,0 +1,185 @@
+// Writes one chapter into storage, whole paragraph by whole paragraph, as the stream completes them.
+//
+// A writer claims the row by setting lease_until; the exact timestamp it set is its token, and every later write is
+// fenced on it, so a writer that stalled and lost its lease can never overwrite the one that took over. A heartbeat
+// renews the lease while the model thinks; if a renewal finds the token gone, the stream is aborted.
+//
+// Paragraphs once stored are never taken back: the reader may have seen them. A write that is cut off (a failed
+// attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
+import { sql } from "kysely";
+import type { Db } from "@/src/db";
+import { namedChoice } from "@/src/llm/providers";
+import { Brief } from "@/src/story/brief";
+import { loadStory } from "@/src/story/store";
+import { loadWorldMaterial, passageTexts } from "@/src/story/world";
+import { chapterContext, voicePassageAddresses } from "./context";
+import { writerPrompt } from "./prompt";
+import { streamProse } from "./stream";
+import { typeset } from "./typeset";
+
+const LEASE_SECONDS = 90;
+const HEARTBEAT_MS = 20_000;
+/** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
+const ATTEMPT_MS = 4 * 60_000;
+const ATTEMPTS = 2;
+/** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
+export const CHAPTER_OUTPUT_CAP = 10_000;
+/** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
+export const CHAPTER_INPUT_CAP = 80_000;
+/** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
+export const proseModel = () => namedChoice("openai", "gpt-6.1-terra", "high");
+
+export interface ChapterKey {
+  storyId: string;
+  number: number;
+  /** The action that leads to this chapter, or "" for the first. */
+  branch: string;
+}
+
+/** Whole paragraphs in text so far: all but the last, unless the text is finished. */
+export function wholeParagraphs(text: string, finished: boolean): string[] {
+  const parts = text.split(/\n\s*\n/).map((p) => p.trim());
+  return (finished ? parts : parts.slice(0, -1)).filter(Boolean).map(typeset);
+}
+
+/** Milliseconds only, so the token survives the round trip through a JavaScript Date exactly. */
+const newLease = () => sql<Date>`date_trunc('milliseconds', clock_timestamp() + make_interval(secs => ${LEASE_SECONDS}))`;
+
+const row = (db: Db, k: ChapterKey) =>
+  db.updateTable("story_chapter").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch);
+
+/** Takes the chapter if nobody holds it and it is not done. Returns the lease token, or null. */
+export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
+  const taken = await row(db, k)
+    .set({ lease_until: newLease(), error: null })
+    .where("complete", "=", false)
+    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
+    .returning("lease_until")
+    .executeTakeFirst();
+  return taken?.lease_until ?? null;
+}
+
+/** A fenced update: applies only while this writer still holds the lease. Returns the new token, or null if lost. */
+export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; complete?: boolean; error?: string }) {
+  const done = changes.complete || changes.error !== undefined;
+  const updated = await row(db, k)
+    .set({
+      ...(changes.paragraphs ? { paragraphs: JSON.stringify(changes.paragraphs) } : {}),
+      ...(changes.complete ? { complete: true } : {}),
+      ...(changes.error !== undefined ? { error: changes.error } : {}),
+      lease_until: done ? null : newLease(),
+    })
+    .where("lease_until", "=", token)
+    .returning("lease_until")
+    .executeTakeFirst();
+  if (!updated) return null;
+  return updated.lease_until ?? token;
+}
+
+/**
+ * The chapters before this one, in order, for the writer's story so far. Chapter n was reached by the (n-1)th choice,
+ * so chosen must hold the choices up to the chapter before. Null if any of them is not yet complete.
+ */
+async function storySoFar(db: Db, storyId: string, chosen: { after: number; action: string }[], upTo: number): Promise<string | null> {
+  if (upTo <= 1) return "This is the first chapter.";
+  const branches = ["", ...chosen.map((c) => c.action)];
+  if (branches.length < upTo - 1) return null;
+  const rows = await db
+    .selectFrom("story_chapter")
+    .select(["number", "branch", "title", "paragraphs", "complete"])
+    .where("story_id", "=", storyId)
+    .where("number", "<", upTo)
+    .execute();
+  const chapters: string[] = [];
+  for (let i = 0; i < upTo - 1; i++) {
+    const r = rows.find((x) => x.number === i + 1 && x.branch === branches[i]);
+    if (!r?.complete) return null;
+    chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${(r.paragraphs as string[]).join("\n\n")}`);
+  }
+  return chapters.join("\n\n");
+}
+
+/**
+ * Writes a chapter that has been planned (its row and brief exist) once every chapter before it is written.
+ * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
+ * continuing from what the first stored; then the row keeps the error and is let go.
+ */
+export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
+  const state = await loadStory(db, k.storyId);
+  const soFar = await storySoFar(db, k.storyId, state.chosen, k.number);
+  if (soFar === null) return;
+  let token = await claim(db, k);
+  if (!token) return;
+
+  const current = await db
+    .selectFrom("story_chapter")
+    .select(["brief", "paragraphs"])
+    .where("story_id", "=", k.storyId)
+    .where("number", "=", k.number)
+    .where("branch", "=", k.branch)
+    .executeTakeFirstOrThrow();
+  const brief = Brief.parse(current.brief);
+  const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
+  const world = await loadWorldMaterial(db, story.world_id);
+  const ctx = chapterContext(state, brief, world, await passageTexts(db, voicePassageAddresses(world)), soFar);
+  let written = current.paragraphs as string[];
+
+  let abort = new AbortController();
+  let held = true;
+  // Fenced writes go one at a time: two at once would race on the token, and the loser would think the lease lost.
+  let queue: Promise<unknown> = Promise.resolve();
+  const write = (changes: Parameters<typeof fenced>[3]) => {
+    const next = queue.then(async () => {
+      if (!held || !token) return false;
+      const renewed = await fenced(db, k, token, changes);
+      if (renewed) token = renewed;
+      else {
+        held = false;
+        abort.abort();
+      }
+      return Boolean(renewed);
+    });
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
+
+  try {
+    let error = "not attempted";
+    for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
+      const prefix = written;
+      // The paragraphs this attempt has stored, from the raw stream, so a failure cannot take any of them back.
+      let seen: string[] = [];
+      abort = new AbortController();
+      const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
+      const result = await streamProse(db, proseModel(), writerPrompt(ctx, undefined, prefix), {
+        stage: "story-chapter",
+        unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
+        maxOutputTokens: CHAPTER_OUTPUT_CAP,
+        maxInputTokens: CHAPTER_INPUT_CAP,
+        noRetry: true,
+        attempt,
+        signal: abort.signal,
+        onText: async (text) => {
+          const fresh = wholeParagraphs(text, false);
+          if (fresh.length === seen.length || !held) return;
+          seen = fresh;
+          await write({ paragraphs: [...prefix, ...fresh] });
+        },
+      }).finally(() => clearTimeout(deadline));
+      // Whatever whole paragraphs came, even from a failed attempt, are kept, and the next attempt continues after them.
+      const fresh = result.error ? seen : wholeParagraphs(result.text, true);
+      written = [...prefix, ...(fresh.length >= seen.length ? fresh : seen)];
+      if (!held) return;
+      if (!result.error) {
+        await write({ paragraphs: written, complete: true });
+        return;
+      }
+      error = result.error;
+      if (!(await write({ paragraphs: written }))) return;
+    }
+    if (held) await write({ error });
+  } finally {
+    clearInterval(heartbeat);
+  }
+}

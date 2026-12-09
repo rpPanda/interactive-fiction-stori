@@ -20,6 +20,9 @@
     "world:archive": "tsx scripts/archive-world.ts",
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
+    "plan-story": "tsx scripts/plan-story.ts",
+    "play": "tsx scripts/play.ts",
+    "plan-pool": "tsx scripts/plan-pool.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
     "world:copy": "tsx scripts/copy-world.ts"

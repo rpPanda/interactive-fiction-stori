@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, type Title } from "@/lib/catalogue";
@@ -23,6 +23,8 @@ import { lookStyle, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { fill, numberWord, PLACES, SAMPLE_PATHS } from "@/lib/reading";
 import { compile, passageEnds, type ChapterView, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
+import type { ReaderStory } from "@/src/story/view";
+import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal } from "./Journal";
 import styles from "./read.module.css";
 
@@ -53,6 +55,8 @@ const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
 const NOTE_FOR = 6500;
+const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
+const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const LONG_WAIT_TEXT =
@@ -166,6 +170,12 @@ function Book({
   // Continue pressed past this point, in this chapter of this edition; a reload or another
   // tab's turn simply drops it, and the reader presses Continue again.
   const [asked, setAsked] = useState<{ path: string; from: number } | null>(null);
+  // A live title: the engine's story, read from the server, and what to say while it is being begun.
+  // Kept with the story it belongs to, so a new edition's story never shows the last one's pages.
+  const [liveRead, setLiveRead] = useState<{ storyId: string; view: ReaderStory } | null>(null);
+  const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
+  const [liveNote, setLiveNote] = useState<string | null>(null);
+  const beginning = useRef(false);
   const [note, setNote] = useState<Note | null>(() => {
     if (!story || sample !== "turn") return null;
     const chosen = compile(story, local.made).chapters.at(-2)?.chosen;
@@ -186,23 +196,32 @@ function Book({
 
   // Samples and previews never write to the reader's edition, or to the reader's settings.
   const persist = !sample && !preview;
+  const isLive = Boolean(t.live) && persist;
+  const storyId = isLive ? edition?.storyId : undefined;
+  const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
   const ready = edition !== undefined;
   const name = edition?.name ?? t.suggestion.name;
   const number = edition?.number;
   const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
 
   // The stored edition is the truth, so another tab's progress is never overwritten.
-  const progress: Progress = persist
-    ? { ...readProgress(edition), turnAt: edition?.turnAt, arrivedAt: edition?.arrivedAt }
-    : local;
+  const stored = readProgress(edition);
+  // A live story's choices are the engine's; the kept place counts only while it is on the same choices.
+  const liveMade = useMemo(() => liveView?.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : [])) ?? [], [liveView]);
+  const sameMade = stored.made.join(">") === liveMade.join(">");
+  const progress: Progress = isLive
+    ? { made: liveMade, beat: sameMade ? stored.beat : 0, arrivedAt: edition?.arrivedAt }
+    : persist
+      ? { ...stored, turnAt: edition?.turnAt, arrivedAt: edition?.arrivedAt }
+      : local;
   // The edition and choice path this page is showing; writes and requests are made against it.
   const basis = `${number ?? ""}|${progress.made.join(">")}`;
-  const view: StoryView | null = story ? compile(story, progress.made) : null;
+  const view: StoryView | null = isLive ? liveView : story ? compile(story, progress.made) : null;
   const ci = view ? view.chapters.length - 1 : 0;
   const current = view?.chapters[ci] ?? null;
   const ending = current?.last ? (view?.ending ?? null) : null;
   const seq: Paragraph[] = current ? [...current.paragraphs, ...(ending?.epilogue ?? [])] : [];
-  const unavailable = sample === "offline";
+  const unavailable = sample === "offline" || Boolean(isLive && liveView?.failed);
   const turnAt = progress.turnAt;
   // How much of the current chapter is set: everything once its turn is over; in the sample,
   // what the writer would have finished by now. A real engine sends what it has written.
@@ -242,6 +261,75 @@ function Book({
   useEffect(() => {
     if (persist && edition?.name && edition.set) markOpened(t.slug);
   }, [persist, edition?.name, edition?.set, t.slug]);
+
+  // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
+  // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
+  const beginKey = isLive ? edition?.beginKey : undefined;
+  useEffect(() => {
+    if (!isLive || !ready || !edition?.set || storyId) return;
+    if (!beginKey) {
+      saveEdition(t.slug, { beginKey: crypto.randomUUID() });
+      return;
+    }
+    if (beginning.current) return;
+    beginning.current = true;
+    let retry = 0;
+    let gone = false;
+    const about = [edition.background, edition.want && `wants ${edition.want}`, edition.flaw].filter(Boolean).join("; ");
+    const terms = { slug: t.slug, beginKey, name: edition.name ?? t.suggestion.name, about, tone: edition.tone ?? t.defaults.tone };
+    const attempt = async () => {
+      const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
+      if (gone) return;
+      // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
+      if (readEdition(t.slug)?.beginKey !== beginKey) return;
+      if ("storyId" in result) {
+        saveEdition(t.slug, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
+        setLiveNote(null);
+      } else if ("waiting" in result || "busy" in result) {
+        setLiveNote(
+          "waiting" in result
+            ? "Your story is being planned. This takes a few minutes the first time; the page will carry on by itself."
+            : "The press is busy just now. The page will try again in a minute.",
+        );
+        retry = window.setTimeout(attempt, PLAN_RETRY);
+      } else {
+        setLiveNote(result.error);
+      }
+    };
+    void attempt();
+    return () => {
+      gone = true;
+      beginning.current = false;
+      window.clearTimeout(retry);
+    };
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.suggestion.name, t.defaults.tone]);
+
+  // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
+  // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
+  const liveCurrent = liveView?.chapters.at(-1);
+  const liveSettled = Boolean(liveView && liveCurrent?.complete && (liveView.ending || liveCurrent.choices.length || liveCurrent.chosen));
+  const storedMade = stored.made.join(">");
+  useEffect(() => {
+    if (!storyId || liveView?.ending) return;
+    let stop = false;
+    const tick = async () => {
+      const next = await readLiveStory(storyId).catch(() => null);
+      if (!stop && next) setLiveRead({ storyId, view: next });
+    };
+    void tick();
+    const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    return () => {
+      stop = true;
+      window.clearInterval(every);
+    };
+  }, [storyId, liveSettled, liveView?.ending, storedMade, refresh]);
+
+  // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
+  // When the store is ahead (another tab chose), the effect above reads the story again instead.
+  useEffect(() => {
+    if (!isLive || !liveView || sameMade || liveMade.length <= stored.made.length) return;
+    saveEdition(t.slug, { made: liveMade, beat: 0, chapter: liveMade.length + 1 });
+  }, [isLive, liveView, sameMade, liveMade, stored.made.length, t.slug]);
 
   // The opening's flood settles into the world's own ground.
   useEffect(() => {
@@ -371,6 +459,8 @@ function Book({
     if (!ready || landedRef.current) return;
     // Mid-turn, wait for the clock, so the paragraphs already set are on the page to land on.
     if (persist && turnAt !== undefined && !now && !unavailable) return;
+    // A live story lands once its pages have come from the engine.
+    if (isLive && storyId && !liveView) return;
     landedRef.current = true;
     if (sample === "resume" || sample === "elsewhere") {
       keptRef.current?.scrollIntoView({ block: "center" });
@@ -394,7 +484,41 @@ function Book({
     }
   }
 
+  async function chooseLiveStory(id: string, at: number) {
+    if (!storyId || !current) return;
+    setLive(true);
+    followFocusRef.current = false;
+    const result = await chooseLive(storyId, id).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
+    if ("error" in result) {
+      // Perhaps another tab chose first: say so beside the choices, and read the story again.
+      setLiveNote(result.error);
+      setRefresh((n) => n + 1);
+      return;
+    }
+    // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
+    const now = readEdition(t.slug);
+    if (now?.storyId !== storyId) return;
+    setLiveNote(null);
+    setLiveRead({ storyId, view: result.story });
+    const chosen = result.story.chapters[ci]?.chosen;
+    const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
+    if (made.length <= readProgress(now).made.length) return;
+    saveEdition(t.slug, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
+    setAsked(null);
+    if (chosen) setNote({ chapter: made.length, text: chosen.changed, leaving: false });
+    requestAnimationFrame(() => {
+      const told = toldRef.current;
+      if (!told) return;
+      told.focus({ preventScroll: true });
+      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    });
+  }
+
   function choose(id: string, at: number) {
+    if (isLive) {
+      void chooseLiveStory(id, at);
+      return;
+    }
     if (!story || !current) return;
     // Only the choices this page walked count; anything stored after them is dropped.
     const made = [...progress.made.slice(0, ci), id];
@@ -528,7 +652,7 @@ function Book({
             </p>
           ) : null}
         </div>
-        {i === 0 ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
+        {i === 0 && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
         <div className={styles.beats}>
           {paragraphs.map((b, j) => (
@@ -583,9 +707,26 @@ function Book({
             <p className={styles.waiting}>
               This chapter can’t be set right now. Everything you have read stays here, and your place is kept.
             </p>
-            <Link href={`/t/${t.slug}/read?state=turn`} className={styles.textControl}>
-              Try again
-            </Link>
+            {isLive ? (
+              <>
+                {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
+                <button
+                  type="button"
+                  className={styles.textControl}
+                  onClick={async () => {
+                    const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
+                    setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
+                    setRefresh((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <Link href={`/t/${t.slug}/read?state=turn`} className={styles.textControl}>
+                Try again
+              </Link>
+            )}
           </div>
         ) : null}
 
@@ -607,6 +748,11 @@ function Book({
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
             <legend className={styles.choicesLegend}>{fill("What does {first} do?", name)}</legend>
+            {isLive && liveNote ? (
+              <p className={styles.waiting} role="status">
+                {liveNote}
+              </p>
+            ) : null}
             <ol>
               {ch.choices.map((c, k) => (
                 <li key={c.id}>
@@ -689,12 +835,32 @@ function Book({
             <h2 className={styles.heading} id="chapter-1">
               <span className={styles.chapterNo}>Chapter one</span> <span>{t.opening.chapterTitle}</span>
             </h2>
-            <p className={styles.sampleLabel}>Sample prose, synthetic</p>
-            <p className={`${styles.prose} ${styles.lone}`}>{fill(t.opening.paragraph, name)}</p>
-            <p className={styles.waiting}>
-              This title has only its first paragraph written. The sample stories are The Lamplighter’s Ledger
-              and A Winter Engagement.
-            </p>
+            {isLive ? (
+              <div className={styles.blank} role="status">
+                <span className={styles.blankRule} aria-hidden="true" />
+                <p className={styles.waiting}>
+                  {!ready
+                    ? ""
+                    : !edition?.set
+                      ? "Set your edition from the title’s back cover first, and the story will begin here."
+                      : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
+                </p>
+                {ready && !edition?.set ? (
+                  <Link href={`/t/${t.slug}`} className={styles.textControl}>
+                    The back cover
+                  </Link>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <p className={styles.sampleLabel}>Sample prose, synthetic</p>
+                <p className={`${styles.prose} ${styles.lone}`}>{fill(t.opening.paragraph, name)}</p>
+                <p className={styles.waiting}>
+                  This title has only its first paragraph written. The sample stories are The Lamplighter’s Ledger
+                  and A Winter Engagement.
+                </p>
+              </>
+            )}
           </section>
         )}
 

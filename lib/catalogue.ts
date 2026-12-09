@@ -32,6 +32,9 @@ export type Title = {
   defaults: { tone: Tone; canon: Canon };
   suggestion: { name: string; background: string; want: string; flaw: string };
   opening: { chapterTitle: string; paragraph: string }; // {name} is the reader's name
+  // A title the story engine plans and writes for the reader, in this built world (by its name in the world builder).
+  // Its question, cast and opening above describe the kind of story, not a fixed one.
+  live?: { world: string };
 };
 
 export const GENRES: Record<Genre, { label: string }> = {
@@ -299,10 +302,46 @@ const titles: Title[] = [
         "There had been forty-eight spoons in the plate cupboard at six o’clock, because {name} had counted them, and there were thirty-six at seven the next morning, because {name} counted them again.",
     },
   },
+  {
+    slug: "a-case-of-your-own",
+    batch: "commissioned",
+    title: "A Case of Your Own",
+    hook: "A mystery in Sherlock Holmes’s London, planned for you and written as you read.",
+    genre: "mystery",
+    world: "holmes",
+    cover: {
+      src: null,
+      alt: "Type-only cover: the question “Who did it, and why?” set large on ink.",
+    },
+    question: "Who did it, and why? A different wrong each time, decided before the first page.",
+    stakes: "Your place, your name, and someone else’s: the story can be lost, and every choice states its risk.",
+    blurb:
+      "This title is not a sample. A story plan is chosen for you from those made ahead for this world: a wrong, a culprit, a false suspect and the clues between them, fixed before you read. Then each chapter is written for you while you read the one before, and your two choices decide how it ends.",
+    seat: "a Londoner drawn into a case",
+    cast: [
+      { name: "Sherlock Holmes", part: "a consulting detective, perhaps" },
+      { name: "The rest", part: "decided by the plan", invented: true },
+    ],
+    length: "short",
+    rating: "12+: crime and menace, nothing graphic",
+    defaults: { tone: "tense", canon: "keep" },
+    suggestion: {
+      name: "Hester Dunn",
+      background: "a law-writer at a Chancery Lane stationer’s",
+      want: "to keep her place and her good name",
+      flaw: "lies well when cornered",
+    },
+    opening: {
+      chapterTitle: "Being planned",
+      paragraph: "{name}’s story is planned and being written. Its first chapter will be set here as it is written.",
+    },
+    live: { world: "The Adventures of Sherlock Holmes" },
+  },
 ];
 
 export const typeCoverLine: Record<string, string> = {
   "netherfield-inventory": "Who emptied the strongroom?",
+  "a-case-of-your-own": "Who did it, and why?",
 };
 
 export function allTitles() {

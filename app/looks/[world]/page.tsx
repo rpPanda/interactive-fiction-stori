@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading";
+import { readLookDrafts } from "@/src/looks/store";
+import { editingEnabled } from "@/src/world/edits";
 import { LookEditor } from "./LookEditor";
+import styles from "./looks.module.css";
 import "@/lib/font-faces.css";
+
+// The whole page depends on the world, and every world is prerendered, so navigation may wait for it.
+export const instant = false;
 
 const SAMPLE_TITLE: Record<WorldId, string> = { holmes: "lamplighters-ledger", austen: "winter-engagement" };
 
@@ -37,15 +45,29 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
         <span>Look editor</span>
         <span>{WORLDS[world].name}</span>
       </Masthead>
-      <LookEditor
-        world={world}
-        worldName={WORLDS[world].name}
-        sampleSlug={SAMPLE_TITLE[world]}
-        places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
-        otherWorlds={(Object.keys(WORLDS) as WorldId[])
-          .filter((w) => w !== world)
-          .map((w) => ({ id: w, name: WORLDS[w].name }))}
-      />
+      <Suspense fallback={<main className={styles.layout} />}>
+        <Editor world={world} />
+      </Suspense>
     </>
+  );
+}
+
+/** Drafted looks are files a drafting run rewrites, so they are read per request. */
+async function Editor({ world }: { world: WorldId }) {
+  await connection();
+  const drafts = await readLookDrafts(world);
+  return (
+    <LookEditor
+      key={world}
+      world={world}
+      worldName={WORLDS[world].name}
+      sampleSlug={SAMPLE_TITLE[world]}
+      places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
+      otherWorlds={(Object.keys(WORLDS) as WorldId[])
+        .filter((w) => w !== world)
+        .map((w) => ({ id: w, name: WORLDS[w].name }))}
+      drafts={drafts ? { drafted: drafts.drafted, steer: drafts.steer, candidates: drafts.candidates, dropped: drafts.dropped.length } : null}
+      canDraft={editingEnabled()}
+    />
   );
 }

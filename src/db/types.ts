@@ -173,6 +173,46 @@ export interface SampleCheck {
   world_id: string;
 }
 
+export interface Story {
+  created_at: Generated<Timestamp>;
+  id: string;
+  world_id: string;
+}
+
+export interface StoryChapter {
+  branch: string;
+  brief: Json;
+  complete: Generated<boolean>;
+  created_at: Generated<Timestamp>;
+  error: string | null;
+  lease_until: Timestamp | null;
+  number: number;
+  paragraphs: Generated<Json>;
+  story_id: string;
+  title: string;
+}
+
+export interface StoryOperation {
+  actor: string;
+  created_at: Generated<Timestamp>;
+  id: string;
+  kind: string;
+  payload: Json;
+  schema_version: number;
+  seq: Int8;
+  story_id: string;
+}
+
+export interface StoryPlanPool {
+  begin_key: string | null;
+  created_at: Generated<Timestamp>;
+  id: string;
+  plan: Json;
+  story_id: string | null;
+  taken_at: Timestamp | null;
+  world_id: string;
+}
+
 export interface Work {
   author: string | null;
   created_at: Generated<Timestamp>;
@@ -220,6 +260,10 @@ export interface DB {
   proposal: Proposal;
   relationship_interaction: RelationshipInteraction;
   sample_check: SampleCheck;
+  story: Story;
+  story_chapter: StoryChapter;
+  story_operation: StoryOperation;
+  story_plan_pool: StoryPlanPool;
   work: Work;
   world: World;
   world_profile: WorldProfile;

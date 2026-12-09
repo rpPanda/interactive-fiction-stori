@@ -55,7 +55,10 @@ export function briefFor(state: StoryState): Brief {
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
   const bonds = (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
   should.push(...bonds.map((b) => bondLine(plan, b)));
-  if (gap) should.push(`This chapter is set at a later time than the last${plan.telling?.span ? ` (${plan.telling.span})` : ""}: let the reader feel the years passed in what has changed for the people and the place, without a summary of the gap.`);
+  if (gap) {
+    const before = plan.acts[number - 2].time;
+    should.push(`This chapter is set at a later time than the last: the last was ${before}, this one is ${act.time}${plan.telling?.span ? ` (${plan.telling.span} in all)` : ""}. Let the reader feel exactly that much time passed, in what has changed for the people and the place, without a summary of the gap and without stating a different gap.`);
+  }
   const mustNot = [...act.mustNot];
   if (final) {
     const end = reckoning(plan, taken, state.clues);

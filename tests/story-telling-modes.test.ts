@@ -58,8 +58,8 @@ describe("ways of telling", () => {
     const ctx = chapterContext(state, briefFor(state), { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] }, [], "", false);
     expect(ctx.voice.narration.teller).toBe("Dr. Watson");
     expect(writerPrompt(ctx).prompt).toContain("told by Dr. Watson");
-    expect(briefFor(at(jumping, ["follow-ned"])).should.join(" ")).toContain("Across twenty years");
-    expect(briefFor(at(jumping)).should.join(" ")).not.toContain("Across twenty years");
+    expect(briefFor(at(jumping, ["follow-ned"])).should.join(" ")).toContain("1890, a winter morning");
+    expect(briefFor(at(jumping)).should.join(" ")).not.toContain("1890, a winter morning");
   });
 });
 

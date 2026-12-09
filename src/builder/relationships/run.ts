@@ -483,6 +483,25 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
   });
 }
 
+/**
+ * When the builder undoes the acceptance of a flagged interaction, it goes back to the review queue with its first reason.
+ * Runs in the undo's transaction.
+ */
+export async function reopenIfUndone(trx: Db, worldId: string, undoneSeq: number): Promise<void> {
+  const op = await trx.selectFrom("operation").select("proposal_id").where("world_id", "=", worldId).where("seq", "=", String(undoneSeq)).executeTakeFirst();
+  if (!op?.proposal_id) return;
+  const row = await trx
+    .selectFrom("proposal")
+    .select("reason")
+    .where("id", "=", op.proposal_id)
+    .where("stage", "=", STAGE)
+    .where("status", "=", "accepted")
+    .executeTakeFirst();
+  const first = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/.exec(row?.reason ?? "")?.[1];
+  if (!first) return;
+  await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", op.proposal_id).execute();
+}
+
 /** Rejects a flagged interaction. False when it was already decided. */
 export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
   const result = await db

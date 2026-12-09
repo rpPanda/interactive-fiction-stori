@@ -7,10 +7,11 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
-import { acceptFlagged, passageForQuote, rejectFlagged } from "@/src/builder/relationships/run";
+import { acceptFlagged, passageForQuote, rejectFlagged, reopenIfUndone } from "@/src/builder/relationships/run";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,
+  applyEditsInTransaction,
   assertEditing,
   currentState,
   EditingOff,
@@ -271,7 +272,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       return { ok: "preview", message: lead + message, effects: preview.effects, op: JSON.stringify(body), seq: state.seq };
     }
 
-    const result = await applyEdits(db, worldId, [body], "builder:form");
+    const result = await db.transaction().execute(async (trx) => {
+      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form");
+      if (body.kind === "undo" && applied.applied.length) await reopenIfUndone(trx, worldId, body.seq);
+      return applied;
+    });
     if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
     const seq = result.applied[0].seq;
     if (body.kind === "entity.merge" || body.kind === "entity.retire" || body.kind === "entity.restore") {

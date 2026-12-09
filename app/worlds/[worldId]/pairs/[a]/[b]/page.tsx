@@ -43,17 +43,27 @@ async function Pair({ params, searchParams }: Props) {
   const query = await searchParams;
   if (![worldId, a, b].every((x) => UUID.test(x)) || a === b) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  const pair = world ? await getPair(db, worldId, a, b) : null;
-  if (!world || !pair) notFound();
+  // The page, its forms and their tokens all come from one snapshot: the log and its projections commit together, so a
+  // repeatable read sees them agree, and a form can never pair a newer token with an older moment.
+  const read = await db
+    .transaction()
+    .setIsolationLevel("repeatable read")
+    .execute(async (trx) => {
+      const world = await getWorld(trx, worldId);
+      const pair = world ? await getPair(trx, worldId, a, b) : null;
+      if (!world || !pair) return null;
+      const flagged = (await getFlaggedInteractions(trx, worldId)).filter((f) => pairKey(f.from.id, f.toward.id) === pairKey(a, b));
+      const state = editingEnabled() ? await currentState(trx, worldId) : null;
+      return { world, pair, flagged, state };
+    });
+  if (!read) notFound();
+  const { world, pair, flagged } = read;
   const { first, second, columns, interactions, texts } = pair;
   const unit = unitWord(columns.map((c) => c.label));
   const editing = editingEnabled() && first.status === "active" && second.status === "active";
-  const flagged = (await getFlaggedInteractions(db, worldId)).filter((f) => pairKey(f.from.id, f.toward.id) === pairKey(a, b));
   // Forms carry a fingerprint of the moment they show, so a stale tab cannot overwrite a newer edit.
-  const state = editing ? await currentState(db, worldId) : null;
+  const state = editing ? read.state : null;
   const token = (id: string) => (state ? interactionToken(state, id) : "");
-  // Form fields come from the same snapshot as the token, never from the projection read before it.
   const formValue = (i: InteractionRow) => {
     const now = state?.interactions[i.id];
     if (!state || !now) return i;

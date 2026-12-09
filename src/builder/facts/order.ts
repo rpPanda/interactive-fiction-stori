@@ -8,7 +8,7 @@ import { callOrReuse } from "@/src/builder/extract/common";
 import type { PromptModule } from "@/src/llm/call";
 import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
 import { projectInTransaction } from "@/src/world/projection";
-import { apply, OperationRejected, replay, resolveEntity } from "@/src/world/reducer";
+import { apply, OperationRejected, replay, resolveEntity, snapshotToken } from "@/src/world/reducer";
 
 export const STAGE = "order";
 
@@ -75,12 +75,16 @@ export async function placeRecalled(db: Db, options: { worldId: string; reuseRun
       const eventId = ref.get(p.event.trim());
       const after = p.after.trim() ? (ref.get(p.after.trim()) ?? null) : null;
       const e = eventId ? now.events[eventId] : undefined;
-      if (eventId && e && e.after === after) continue;
+      // Only events still unplaced, and unchanged since they were read: a person's placement, or one made meanwhile, stands.
+      if (eventId && e && (e.placed || snapshotToken(e) !== snapshotToken(state.events[eventId]))) {
+        skipped.push(`${p.event}: placed or changed meanwhile; left as it is`);
+        continue;
+      }
       if (!eventId || !e || e.told !== "recalled" || (p.after.trim() && !after)) {
         skipped.push(`${p.event} after ${p.after || "the start"}: not a placeable told-later event`);
         continue;
       }
-      const body = { kind: "event.revise" as const, eventId, ...e, after };
+      const body = { kind: "event.revise" as const, eventId, ...e, after, placed: true };
       try {
         // Checked one by one against the world as each lands, so a loop is refused and the rest still apply.
         now = apply(now, { id: "check", seq: now.seq + 1, body, layer: "extracted", actor: STAGE, proposalId: null });

@@ -143,6 +143,19 @@ describe("relationships", () => {
     expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/names it; remove that first/);
   });
 
+  it("applies a batch as one decision and undoes it as one", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    const other = randomUUID();
+    const batch = apply(added, {
+      ...at(5),
+      body: { kind: "batch", label: "Two edits", bodies: [{ kind: "relationship.remove", interactionId: moment }, { ...interact, interactionId: other }] },
+    });
+    expect(Object.keys(batch.interactions)).toEqual([other]);
+    expect(() => apply(added, { ...at(5), body: { kind: "batch", label: "Bad", bodies: [{ kind: "relationship.remove", interactionId: moment }, { kind: "relationship.remove", interactionId: moment }] } })).toThrow(/unknown interaction/);
+    const undone = apply(batch, { ...at(6), body: { kind: "undo", seq: 5, changes: diffStates(added, batch) } });
+    expect(undone.interactions).toEqual(added.interactions);
+  });
+
   it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {
     const paragraphs = ["The rain came on.", "\u201cYou are late, Harrow,\u201d she said, and let him in.", "Nothing more."].map((text, i) => ({ blockId: `b${i}`, address: `w/1/p${i + 1}`, text }));
     expect(findQuote("you are LATE harrow ... let him in", [0], paragraphs)).toMatchObject({ found: 1 });
@@ -271,6 +284,22 @@ describe("fact merge", () => {
     expect(revisions).toEqual([{ op: expect.objectContaining({ kind: "fact.revise", factId: heldId, until: "w/5" }), proposalId: moved.id }]);
   });
 
+  it("never ends a held fact before it starts: an earlier part extracted later is ended by the held fact instead", () => {
+    const heldId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldId, subjectId: ann, link: "lives_at", objectId: quay, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const earlier = fact(ann, "lives_at", mill, "w/2");
+    const { revisions } = mergeFacts([earlier], held, position);
+    expect(revisions).toEqual([]);
+    expect(op(earlier).until).toBe("w/5");
+  });
+
   it("gives a flagged ending, as its operation, the revision a person would accept", () => {
     const engaged = fact(ann, "engaged_to", cal, "w/2");
     const doubted = { ...fact(ann, "engaged_to", cal, "w/3", { change: "ends" }), status: "flagged" as const };
@@ -281,10 +310,11 @@ describe("fact merge", () => {
 });
 
 describe("story order", () => {
-  it("moves events told after the fact to where they happened, and keeps the rest as told", () => {
-    const e = (id: string, told = "now", after: string | null = null): EventRow => ({ id, column: 0, summary: id, participants: [], place: null, told, after, passages: [], quote: "" });
-    const told = [e("arrive"), e("letter"), e("childhood", "recalled", null), e("quarrel", "recalled", "arrive"), e("leave")];
-    expect(storyOrder(told).map((x) => x.id)).toEqual(["childhood", "arrive", "quarrel", "letter", "leave"]);
+  it("moves placed events told after the fact to where they happened, and keeps the rest as told", () => {
+    const e = (id: string, told = "now", after: string | null = null, placed = told === "recalled"): EventRow => ({ id, column: 0, summary: id, participants: [], place: null, told, after, placed, passages: [], quote: "" });
+    const told = [e("arrive"), e("letter"), e("childhood", "recalled", null), e("quarrel", "recalled", "arrive"), e("rumour", "recalled", null, false), e("leave")];
+    // "rumour" is told later but not yet placed: it stays where the book tells it.
+    expect(storyOrder(told).map((x) => x.id)).toEqual(["childhood", "arrive", "quarrel", "letter", "rumour", "leave"]);
   });
 });
 

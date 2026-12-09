@@ -26,6 +26,8 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
   let query = db
     .selectFrom("relationship_interaction as ri")
     .innerJoin("division", "division.id", "ri.division_id")
+    .innerJoin("world_source", (j) => j.onRef("world_source.work_id", "=", "division.work_id").on("world_source.world_id", "=", worldId))
+    .leftJoin("block", "block.id", "ri.block_id")
     .select(["ri.id", "ri.from_id", "ri.toward_id", "ri.division_id", "division.address", "ri.summary", "ri.standings", "ri.passages", "ri.quote", "ri.certainty"])
     .where("ri.world_id", "=", worldId);
   if (only?.otherId) {
@@ -34,8 +36,15 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
   } else if (only) {
     query = query.where((eb) => eb.or([eb("ri.from_id", "=", only.entityId), eb("ri.toward_id", "=", only.entityId)]));
   }
-  // Book order is stored by the projection, so every reader agrees on which moment came last.
-  const rows = await query.orderBy("ri.book_order").execute();
+  // Book order is stored by the projection, so every reader agrees on which moment came last. Rows written before the
+  // column existed hold 0 until their world is rebuilt; part and paragraph order stand in for them meanwhile.
+  const rows = await query
+    .orderBy("ri.book_order")
+    .orderBy("world_source.in_world_order")
+    .orderBy("division.position")
+    .orderBy("block.position", (o) => o.nullsLast())
+    .orderBy("ri.id")
+    .execute();
   const interactions: InteractionRow[] = rows.flatMap((r) => {
     const columnId = columnOf.get(r.division_id);
     if (!columnId) return [];

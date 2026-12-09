@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
+import { acceptFlagged, rejectFlagged, reopenRejected, settleRivals, syncReviewed } from "@/src/builder/extract/review";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,
@@ -195,7 +195,7 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
     const event = state.events[recordId];
     if (!event) throw new OperationRejected("No such event.");
     const after = String(form.get("after") ?? "");
-    return { kind: "event.revise", eventId: recordId, ...event, after: after ? id.parse(after) : null };
+    return { kind: "event.revise", eventId: recordId, ...event, after: after ? id.parse(after) : null, placed: true };
   }
   const fact = state.facts[recordId];
   if (!fact) throw new OperationRejected("No such fact.");
@@ -331,9 +331,17 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     if (RECORD_EDITS[intent]) {
       const { part, key } = RECORD_EDITS[intent];
       const recordId = id.parse(form.get(key));
-      const body = recordBody(intent, recordId, form, state);
       // An end must lie in the book's parts, at or after the start.
       const order = new Map((await loadColumns(db, worldId)).columns.map((c, i) => [c.address, i]));
+      let body = recordBody(intent, recordId, form, state);
+      if (body.kind === "fact.revise" && intent === "fact.confirm") {
+        // Taking a claim as true settles the values it now competes with, in the same decision.
+        const revise = body;
+        const settled = settleRivals(state, state.facts[recordId] && { ...state.facts[recordId], says: null }, order);
+        if (settled.ends.length || settled.until !== revise.until) {
+          body = { kind: "batch", label: describeOperation(revise, names).replace(/^Revised/, "Took as true"), bodies: [...settled.ends, { ...revise, until: settled.until }] };
+        }
+      }
       if (body.kind === "fact.revise" && body.until !== null && !((order.get(body.until) ?? -1) >= (order.get(body.at) ?? Infinity))) {
         return { ok: false, error: "It cannot stop before it starts; choose a later part." };
       }

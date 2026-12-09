@@ -67,7 +67,9 @@ async function Timeline({ params, searchParams }: Props) {
         {e.told === "recalled" ? (
           <span className={s.meta}>
             {" "}
-            Told later; happened {e.after ? `after \u201c${(summaryOf.get(e.after) ?? "another event").slice(0, 80)}\u201d` : "before the book begins"}.
+            {!e.placed
+              ? "Told later; not yet placed in the story."
+              : `Told later; happened ${e.after ? `after \u201c${(summaryOf.get(e.after) ?? "another event").slice(0, 80)}\u201d` : "before the book begins"}.`}
           </span>
         ) : null}
         {withPart ? <span className={s.meta}> \u00b7 {title(e.column)}</span> : null}
@@ -106,7 +108,7 @@ async function Timeline({ params, searchParams }: Props) {
             <Editable fields={{ worldId, eventId: e.id, token: recordToken(state, "event", e.id), back }} intent="event.after" label="Where in the story…" view={null}>
               <label className={s.field}>
                 <span>Happened after</span>
-                <select name="after" defaultValue={e.after ?? ""} className={s.input}>
+                <select name="after" defaultValue={e.placed ? (e.after ?? "") : ""} className={s.input}>
                   <option value="">Before the book begins</option>
                   {events
                     .filter((o) => o.id !== e.id)

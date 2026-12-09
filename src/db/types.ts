@@ -243,6 +243,7 @@ export interface WorldEvent {
   participants: string[];
   passages: string[];
   place_id: string | null;
+  placed: Generated<boolean>;
   quote: string;
   summary: string;
   told: string;

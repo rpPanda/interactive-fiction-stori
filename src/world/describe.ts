@@ -123,6 +123,8 @@ export function describeOperation(
       return `Set the rule ${opening(body.text)}`;
     case "world.rule.remove":
       return "Removed a rule";
+    case "batch":
+      return body.label;
     case "undo":
       return `Undid operation ${body.seq}`;
     case "version.publish":

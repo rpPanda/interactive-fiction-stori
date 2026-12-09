@@ -152,6 +152,7 @@ async function recordProjection(trx: Db, worldId: string, state: WorldState, fir
         place_id: r(e.placeId),
         told: e.told,
         after_id: e.after,
+        placed: e.placed ?? false,
         passages: e.passages,
         quote: e.quote,
         book_order: order.get(id)!,

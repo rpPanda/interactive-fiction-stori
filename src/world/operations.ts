@@ -146,6 +146,8 @@ export const EventSnapshot = z.object({
   placeId: id.nullable(),
   told: z.enum(["now", "recalled"]),
   after: id.nullable(),
+  /** For an event told after the fact: whether it has been placed in the story. Unplaced, it stays where it is told. */
+  placed: z.boolean().default(false),
   passages,
   quote,
 });
@@ -184,7 +186,7 @@ export const StateChange = z.discriminatedUnion("part", [
 
 export type StateChange = z.infer<typeof StateChange>;
 
-export const OperationBody = z.discriminatedUnion("kind", [
+const SingleBody = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("entity.add"),
     entityId: id,
@@ -238,7 +240,18 @@ export const OperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),
 ]);
 
+/**
+ * One builder decision that changes several things at once, such as accepting a fact that ends its rival: applied as one,
+ * listed and undone as one.
+ */
+export const OperationBody = z.discriminatedUnion("kind", [
+  ...SingleBody.options,
+  z.object({ kind: z.literal("batch"), label: z.string().trim().min(1).max(DESCRIPTION_MAX), bodies: z.array(SingleBody).min(1).max(50) }),
+]);
+
 export type OperationBody = z.infer<typeof OperationBody>;
+/** Any operation but a batch: what a batch holds. */
+export type SingleOperationBody = z.infer<typeof SingleBody>;
 
 export interface Operation {
   id: string;

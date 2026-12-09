@@ -224,7 +224,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         continue;
       }
       settle(c, e, [...participants, ...(placeId ? [placeId] : [])], (passages) => ({
-        op: { kind: "event.add", eventId: randomUUID(), at: unit.at, summary, participants, placeId, told: e.told, after: null, passages, quote: quote(e.quote) },
+        op: { kind: "event.add", eventId: randomUUID(), at: unit.at, summary, participants, placeId, told: e.told, after: null, placed: false, passages, quote: quote(e.quote) },
         claim: e.told === "recalled" ? `Someone tells of an earlier event: ${summary}` : summary,
       }));
     }
@@ -485,16 +485,26 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     const f = c.proposal.op as FactOp;
     return position(f.at, f.passages[0]);
   };
-  /** On a one-value link, a narrated fact ends its rivals at its part; one from the same paragraph is a clash for a person. */
+  /**
+   * On a one-value link, intervals never overlap. A narrated fact ends each rival that started before it, at its own part;
+   * a rival that starts after it (an earlier part extracted later) ends it instead, at the rival's part. A rival stated in
+   * the same paragraph is a clash for a person.
+   */
   const settleRivals = (fact: FactSnapshot, key: string, c: Candidate): Open | null => {
     if (fact.says || linkType(state, fact.link)?.holds !== "one") return null;
     const mine = ends(resolved(fact));
     const rivals = [...open.entries()].filter(([k, o]) => k !== key && !o.fact.says && o.fact.link === fact.link && ends(resolved(o.fact)).some((x) => mine.includes(x)));
     const clash = rivals.find(([, o]) => before(o.last, pos(c)) === 0);
     if (clash) return clash[1];
+    const start = position(fact.at, fact.passages[0]);
     for (const [k, o] of rivals) {
-      close(o, fact.at, c);
-      open.delete(k);
+      const theirs = position(o.fact.at, o.fact.passages[0]);
+      if (before(theirs, start) < 0) {
+        close(o, fact.at, c);
+        open.delete(k);
+      } else if (fact.until === null || before(theirs, position(fact.until, undefined)) < 0) {
+        fact.until = o.fact.at;
+      }
     }
     return null;
   };
@@ -547,14 +557,25 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       const claimed = resolved(earlier.fact).says;
       // Narration, or a second speaker, confirms a claim: it becomes a fact, and then ends its rivals like one.
       if (claimed && speaker !== claimed) {
-        const clash = settleRivals({ ...earlier.fact, says: null, at: f.at }, key, c);
+        // It holds from the confirmation, whose passage comes first; the claim's passages stay as earlier evidence.
+        const confirmed: FactSnapshot = {
+          ...snapshotOf(earlier.fact),
+          says: null,
+          at: f.at,
+          passages: [...new Set([...f.passages.slice(0, 1), ...earlier.fact.passages])].slice(0, PASSAGES_MAX),
+          note: speaker ? "Confirmed by a second speaker." : "Confirmed by the narration.",
+        };
+        const clash = settleRivals(confirmed, key, c);
         if (clash) {
           c.status = "flagged";
           c.reason = clashReason(clash);
           continue;
         }
-        earlier.fact.says = null;
-        earlier.fact.note = speaker ? "Confirmed by a second speaker." : "Confirmed by the narration.";
+        Object.assign(earlier.fact, confirmed);
+        touch(earlier, c);
+        earlier.last = pos(c);
+        c.proposal.mergedInto = earlier.factId;
+        continue;
       }
       if (earlier.fact.passages.length < PASSAGES_MAX) earlier.fact.passages = [...new Set([...earlier.fact.passages, ...f.passages])].slice(0, PASSAGES_MAX);
       touch(earlier, c);

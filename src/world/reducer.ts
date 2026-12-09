@@ -280,6 +280,12 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "world.rule.remove":
       return next({ rules: dropRecord(state.rules, body.ruleId, "rule") });
+    case "batch": {
+      // Each part applies in turn to the state the one before left; one refusal refuses the whole decision.
+      let inner: WorldState = { ...next({}), seq: state.seq };
+      for (const part of body.bodies) inner = apply(inner, { ...op, seq: inner.seq + 1, body: part });
+      return { ...inner, seq: op.seq };
+    }
     case "undo":
       return next(undoChanges(state, body.seq, body.changes));
     case "version.publish":

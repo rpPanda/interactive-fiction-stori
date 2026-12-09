@@ -7,7 +7,7 @@ import type { FactProposal } from "@/src/builder/facts/run";
 import { STAGE as RELATIONSHIPS, type RelationshipProposal } from "@/src/builder/relationships/run";
 import { applyEditsInTransaction } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
-import type { OperationBody } from "@/src/world/operations";
+import type { FactSnapshot, OperationBody, SingleOperationBody } from "@/src/world/operations";
 import { linkType, OperationRejected, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadColumns } from "@/src/viewer/map";
 
@@ -62,6 +62,30 @@ function named(op: OperationBody): string[] {
 
 const lockWorld = (trx: Db, worldId: string) => trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
 
+/**
+ * What making `fact` a narrated fact does to the open values of its one-value link, so intervals never overlap: each
+ * rival that started at or before it ends at its part; one that starts after it ends it instead, at that rival's part.
+ */
+export function settleRivals(state: WorldState, fact: FactSnapshot, order: Map<string, number>): { ends: SingleOperationBody[]; until: string | null } {
+  const type = linkType(state, fact.link);
+  if (fact.says || type?.holds !== "one") return { ends: [], until: fact.until };
+  const sides = (f: { subjectId: string; objectId: string }) => (type.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveEntity(state, x));
+  const same = (f: FactSnapshot) =>
+    type.symmetric
+      ? [f.subjectId, f.objectId].map((x) => resolveEntity(state, x)).sort().join() === [fact.subjectId, fact.objectId].map((x) => resolveEntity(state, x)).sort().join()
+      : resolveEntity(state, f.subjectId) === resolveEntity(state, fact.subjectId) && resolveEntity(state, f.objectId) === resolveEntity(state, fact.objectId);
+  const mine = sides(fact);
+  const at = (a: string) => order.get(a) ?? Number.MAX_SAFE_INTEGER;
+  const ends: SingleOperationBody[] = [];
+  let until = fact.until;
+  for (const [factId, f] of Object.entries(state.facts)) {
+    if (f.says || f.link !== fact.link || f.until !== null || f.status !== "accepted" || same(f) || !sides(f).some((x) => mine.includes(x))) continue;
+    if (at(f.at) <= at(fact.at)) ends.push({ kind: "fact.revise", factId, ...f, until: fact.at });
+    else if (until === null || at(f.at) < at(until)) until = f.at;
+  }
+  return { ends, until };
+}
+
 /** Accepts a flagged item as the builder's decision: applied as a curator edit, in one transaction with the decision. */
 export async function acceptFlagged(db: Db, worldId: string, proposalId: string): Promise<{ ok: true; seq: number } | { ok: false; error: string }> {
   return db.transaction().execute(async (trx) => {
@@ -87,18 +111,12 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
       const was = (row.payload as unknown as FactProposal).before;
       if (!state.facts[op.factId] || snapshotToken(state.facts[op.factId]) !== snapshotToken(was)) return { ok: false, error: "That fact changed since; end it on its entity page instead." };
     }
-    if (op.kind === "fact.state" && !op.says && linkType(state, op.link)?.holds === "one") {
-      // A value accepted on a one-value link ends the other open value, as the merge would have; a later one blocks it.
+    if (op.kind === "fact.state") {
+      // A value accepted on a one-value link settles its rivals as the merge would, in the same decision.
       const { columns } = await loadColumns(trx, worldId);
-      const order = new Map(columns.map((c, i) => [c.address, i]));
-      const sides = (f: { subjectId: string; objectId: string; link: string }) =>
-        (linkType(state, f.link)?.symmetric ? [f.subjectId, f.objectId] : [f.subjectId]).map((x) => resolveEntity(state, x));
-      const mine = sides(op);
-      for (const [factId, f] of Object.entries(state.facts)) {
-        if (f.says || f.link !== op.link || f.until !== null || f.status !== "accepted" || !sides(f).some((x) => mine.includes(x))) continue;
-        if (resolveEntity(state, f.objectId) === resolveEntity(state, op.objectId) && resolveEntity(state, f.subjectId) === resolveEntity(state, op.subjectId)) continue;
-        if ((order.get(f.at) ?? 0) > (order.get(op.at) ?? 0)) return { ok: false, error: "A later fact holds the same link; end or dispute it first." };
-        ops.unshift({ kind: "fact.revise", factId, ...f, until: op.at });
+      const settled = settleRivals(state, { ...op }, new Map(columns.map((c, i) => [c.address, i])));
+      if (settled.ends.length || settled.until !== op.until) {
+        ops.splice(0, 1, { kind: "batch", label: `Accepted ${(row.payload as unknown as FactProposal).claim}`.slice(0, 200), bodies: [...settled.ends, { ...op, until: settled.until }] });
       }
     }
     let result;

@@ -48,6 +48,7 @@ create table world_event (
   place_id uuid,
   told text not null check (told in ('now', 'recalled')),
   after_id uuid,
+  placed boolean not null,
   passages text[] not null,
   quote text not null,
   book_order integer not null,
@@ -83,4 +84,6 @@ create table world_rule (
 );
 
 -- Moments get their stored book order too (decided 9 December 2026): the table is a projection, rewritten from the log.
+-- Existing rows get 0 until their world's projections are rewritten (npm run rebuild); readers fall back to part and
+-- paragraph order meanwhile.
 alter table relationship_interaction add column book_order integer not null default 0;

@@ -2,14 +2,13 @@
 // The rating and the ready mark. Every action is a public POST endpoint: each checks the editing switch and validates its input.
 
 import { refresh } from "next/cache";
-import { after } from "next/server";
 import { z } from "zod";
-import { refillPool } from "@/src/story/service";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { RATINGS } from "@/src/world/operations";
 import { OperationRejected } from "@/src/world/reducer";
 import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
+import { later } from "@/src/work";
 
 export type ReadyResult = { ok: true } | { ok: false; error: string } | null;
 
@@ -42,7 +41,7 @@ export async function markWorldReady(_: ReadyResult, form: FormData): Promise<Re
     const db = viewerDb();
     const already = (await readiness(db, worldId)).readyAt;
     await markReady(db, worldId, ACTOR);
-    if (!already) after(() => refillPool(worldId));
+    if (!already) later({ kind: "refill", worldId });
   });
 }
 

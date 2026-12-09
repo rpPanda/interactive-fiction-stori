@@ -8,11 +8,16 @@ export const DESCRIPTION_MAX = 200;
 /** A profile line, a voice aspect or a device: a few sentences. */
 export const TEXT_MAX = 800;
 export const PASSAGES_MAX = 3;
+/** The prose anchor (a passage of 500 to 1,000 words from the book) is the one voice line that cites many paragraphs. */
+export const ANCHOR_PASSAGES_MAX = 40;
 
 /** What the world profile says, in this order. */
 export const PROFILE_FIELDS = ["summary", "period", "setting", "socialOrder", "howItWorks", "genre", "rating"] as const;
 /** How the book is told. Devices the book itself uses are listed separately. */
 export const VOICE_ASPECTS = ["pointOfView", "tense", "rhythm", "diction"] as const;
+/** The voice line code sets from the book's own numbers and one passage (src/story/telling/cadence.ts); the builder's draft never writes it. */
+export const ANCHOR_ASPECT = "anchor";
+export const VOICE_KEYS = [...VOICE_ASPECTS, ANCHOR_ASPECT] as const;
 
 /** How one character regards another, on four axes. */
 export const AXES = ["trust", "affection", "respect", "fear"] as const;
@@ -68,7 +73,10 @@ const name = z
   .regex(/[\p{L}\p{N}]/u, "a name needs at least one letter or digit");
 const id = z.uuid();
 /** Paragraph addresses, such as "pride-and-prejudice/3/p12". The write path checks they exist. */
-const passages = z.array(z.string().regex(/^[^/\s]+\/[\d.]+\/p\d+$/)).max(PASSAGES_MAX);
+const address = z.string().regex(/^[^/\s]+\/[\d.]+\/p\d+$/);
+const passages = z.array(address).max(PASSAGES_MAX);
+/** A voice line's passages: the reducer holds every aspect but the anchor to PASSAGES_MAX. */
+const voicePassages = z.array(address).max(ANCHOR_PASSAGES_MAX);
 const text = z.string().trim().max(TEXT_MAX);
 
 export const EntitySnapshot = z.object({
@@ -82,7 +90,7 @@ export const EntitySnapshot = z.object({
   sourceDivisions: z.array(z.string()),
 });
 
-export const Passaged = z.object({ text, passages });
+export const Passaged = z.object({ text, passages: voicePassages });
 export const DeviceSnapshot = z.object({ name, text, passages });
 
 export const Standing = z.discriminatedUnion("axis", [
@@ -224,7 +232,7 @@ export type WorldLook = z.infer<typeof WorldLook>;
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
   z.object({ part: z.literal("profile"), key: z.enum(PROFILE_FIELDS), before: Passaged.nullable(), after: Passaged.nullable() }),
-  z.object({ part: z.literal("voice"), key: z.enum(VOICE_ASPECTS), before: Passaged.nullable(), after: Passaged.nullable() }),
+  z.object({ part: z.literal("voice"), key: z.enum(VOICE_KEYS), before: Passaged.nullable(), after: Passaged.nullable() }),
   z.object({ part: z.literal("device"), key: id, before: DeviceSnapshot.nullable(), after: DeviceSnapshot.nullable() }),
   z.object({ part: z.literal("interaction"), key: id, before: InteractionSnapshot.nullable(), after: InteractionSnapshot.nullable() }),
   z.object({ part: z.literal("fact"), key: id, before: FactSnapshot.nullable(), after: FactSnapshot.nullable() }),
@@ -274,7 +282,7 @@ const SingleBody = z.discriminatedUnion("kind", [
   /** The author's word that an entity's page is right as it stands ("This is them"). Undone like any edit. */
   z.object({ kind: z.literal("entity.check"), entityId: id }),
   z.object({ kind: z.literal("world.profile.set"), field: z.enum(PROFILE_FIELDS), text, passages }),
-  z.object({ kind: z.literal("world.voice.set"), aspect: z.enum(VOICE_ASPECTS), text, passages }),
+  z.object({ kind: z.literal("world.voice.set"), aspect: z.enum(VOICE_KEYS), text, passages: voicePassages }),
   z.object({ kind: z.literal("world.device.set"), deviceId: id, name, text, passages }),
   z.object({ kind: z.literal("world.device.remove"), deviceId: id }),
   z.object({ kind: z.literal("relationship.interact"), interactionId: id, ...InteractionSnapshot.shape }),

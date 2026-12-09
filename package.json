@@ -22,6 +22,8 @@
     "bench": "tsx scripts/bench.ts",
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
+    "prose-stats": "tsx scripts/prose-stats.ts",
+    "anchor": "tsx scripts/anchor.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
     "shelve": "tsx scripts/shelve.ts",
     "recheck-titles": "tsx scripts/recheck-titles.ts",

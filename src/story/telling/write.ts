@@ -152,6 +152,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const story = await db.selectFrom("story").select("world_id").where("id", "=", k.storyId).executeTakeFirstOrThrow();
   const world = await loadWorldMaterial(db, story.world_id);
   const passages = await passageTexts(db, voicePassageAddresses(world));
+  const anchor = await passageTexts(db, world.anchor?.passages ?? []);
   let written = current.paragraphs as string[];
 
   let abort = new AbortController();
@@ -182,7 +183,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k)), memory: inChapterOrder(recalled).map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;

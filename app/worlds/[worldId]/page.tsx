@@ -44,7 +44,7 @@ const MOST_NAMED = 12;
 const PLACES_SHOWN = 6;
 
 /** How the voice's four aspects read to someone who wrote the book. */
-const VOICE_WORDS: Record<keyof typeof VOICE_LABEL, string> = { pointOfView: "Who tells it", tense: "When it is told", rhythm: "Rhythm", diction: "Words" };
+const VOICE_WORDS: Record<Exclude<keyof typeof VOICE_LABEL, "anchor">, string> = { pointOfView: "Who tells it", tense: "When it is told", rhythm: "Rhythm", diction: "Words" };
 
 /** What the kinds are called to someone who wrote the book. */
 const KIND_WORDS: Record<string, string> = { character: "people", place: "places", faction: "groups", item: "things" };

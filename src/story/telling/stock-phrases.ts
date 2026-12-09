@@ -54,3 +54,26 @@ export function findStockPhrases(text: string): StockHit[] {
   }
   return hits;
 }
+
+// The last paragraph of a chapter lands the hook and stops. These are the ways a machine-written one sums up or points a moral
+// instead, checked in code on that paragraph only (polish.ts): elsewhere in a chapter, reflection is the writer's to use.
+const CLOSING: { label: string; pattern: RegExp }[] = [
+  { label: "nothing would be the same", pattern: /\bnothing (?:would|will|could) (?:ever )?be the same\b|\b(?:would|will) never (?:again )?be the same\b/gi },
+  { label: "whatever came next", pattern: /\bwhatever (?:came|lay|happened|was to come|the (?:morning|night|day|days|future|hours) (?:held|brought|might bring))\b/gi },
+  { label: "time would tell", pattern: /\b(?:only )?time (?:would|will|alone could) (?:tell|show|reveal)\b/gi },
+  { label: "what lay ahead", pattern: /\bwhat (?:lay|waited|was waiting|was coming|was to come) (?:ahead|beyond|for (?:him|her|them|you|me))\b|\bthe (?:days|weeks|hours) (?:ahead|to come)\b/gi },
+  { label: "a lesson or truth stated", pattern: /\b(?:the )?(?:real |true |hard |simple )?(?:lesson|moral) (?:was|is|of)\b|\bsome things (?:are|were|cannot|could not|must|had to)\b/gi },
+  { label: "understood at last", pattern: /\b(?:understood|realised|realized|knew|saw) (?:now|at last|then),? (?:that|what|how|why)\b|\bnow (?:s?he|you|I|they) (?:understood|knew|saw) (?:that|what|how|why)\b/gi },
+  { label: "in the end", pattern: /\bin the end,|\bafter all, (?:it|that|this) (?:was|is)\b/gi },
+  { label: "a reminder that", pattern: /\ba (?:quiet |gentle |small |sharp )?reminder (?:that|of)\b/gi },
+];
+
+/** Summing-up or moralising in a paragraph, by pattern. */
+export function findClosingSummary(text: string): StockHit[] {
+  const hits: StockHit[] = [];
+  for (const { label, pattern } of CLOSING) {
+    const examples = [...text.matchAll(pattern)].map((m) => m[0]);
+    if (examples.length) hits.push({ label, count: examples.length, examples: [...new Set(examples)].slice(0, 3) });
+  }
+  return hits;
+}

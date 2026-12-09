@@ -162,7 +162,7 @@ describe("code's grading layer", () => {
   const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 
   it("fails a chapter that is far off length, marks an epilogue early, leaves the placeholder or repeats a secret", () => {
-    expect(codeGrade(brief, [words(100)], PLAN, false)).toEqual({ pass: true, problems: [] });
+    expect(codeGrade(brief, [words(100)], PLAN, false)).toMatchObject({ pass: true, problems: [] });
     expect(codeGrade(brief, [words(20)], PLAN, false).problems[0]).toMatch(/20 words/);
     expect(codeGrade(brief, [words(100), "* * *"], PLAN, false).problems).toContain("an epilogue mark before the last chapter");
     expect(codeGrade(brief, [words(100), "{{protagonist}} left."], PLAN, false).problems).toContain("the protagonist placeholder is in the prose");

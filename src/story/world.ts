@@ -1,6 +1,7 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
 import type { Db } from "@/src/db";
-import type { Rating } from "@/src/world/operations";
+import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
+import { parseCadence, type Cadence } from "./telling/cadence";
 import { readiness } from "@/src/world/ready";
 
 /** Who a rated world's stories are for: the reader's "For" line, and the one line each model is told. */
@@ -19,6 +20,8 @@ export interface WorldMaterial {
   profile: { field: string; text: string }[];
   /** How the books are told: voice aspects and devices, each with the paragraphs that show it. */
   voice: { field: string; text: string; passages: string[] }[];
+  /** The world's prose anchor: its cadence in a line, and the addresses of the paragraphs of the passage that shows it; null before one is set. */
+  anchor?: { text: string; passages: string[] } | null;
   characters: { name: string; description: string }[];
   places: { name: string; description: string }[];
 }
@@ -31,6 +34,8 @@ export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldM
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
   const { rating } = await readiness(db, worldId);
   const profileRow = await db.selectFrom("world_profile").select(["profile", "voice", "devices"]).where("world_id", "=", worldId).executeTakeFirst();
+  const voiceRecord = (profileRow?.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
+  const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>
     Object.entries((record ?? {}) as Record<string, { text?: string }>).flatMap(([field, v]) => (v?.text ? [{ field, text: v.text }] : []));
   const top = (kind: string, limit: number) =>
@@ -48,13 +53,14 @@ export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldM
     id: world.id,
     name: world.name,
     rating,
-    profile: [...lines(profileRow?.profile), ...lines(profileRow?.voice)],
+    profile: [...lines(profileRow?.profile), ...lines(voiceLines)],
     voice: [
-      ...Object.entries((profileRow?.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>),
+      ...Object.entries(voiceLines),
       ...Object.values((profileRow?.devices ?? {}) as Record<string, { name?: string; text?: string; passages?: string[] }>).map(
         (d) => [d.name ?? "device", d] as const,
       ),
     ].flatMap(([field, v]) => (v?.text ? [{ field, text: v.text, passages: v.passages ?? [] }] : [])),
+    anchor: anchor?.text && anchor.passages?.length ? { text: anchor.text, passages: anchor.passages } : null,
     characters: await top("character", CHARACTERS),
     places: await top("place", PLACES),
   };
@@ -66,4 +72,14 @@ export async function passageTexts(db: Db, addresses: string[]): Promise<string[
   const rows = await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute();
   const byAddress = new Map(rows.map((r) => [r.address, r.text]));
   return addresses.flatMap((a) => byAddress.get(a) ?? []);
+}
+
+/** The cadence a world's anchor line states, or null when it has none (or an editor reworded it past reading). */
+export const cadenceOfWorld = (world: Pick<WorldMaterial, "anchor">): Cadence | null => (world.anchor ? parseCadence(world.anchor.text) : null);
+
+/** A world's cadence read from its stored anchor line alone, without loading the rest of its material. */
+export async function loadCadence(db: Db, worldId: string): Promise<Cadence | null> {
+  const row = await db.selectFrom("world_profile").select("voice").where("world_id", "=", worldId).executeTakeFirst();
+  const anchor = (row?.voice as Record<string, { text?: string }> | undefined)?.[ANCHOR_ASPECT];
+  return anchor?.text ? parseCadence(anchor.text) : null;
 }

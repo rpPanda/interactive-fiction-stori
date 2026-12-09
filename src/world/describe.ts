@@ -1,6 +1,6 @@
 // Operations in words, for History, Proposals and the line an edit leaves behind.
 import { CORE_LINKS, RATING_LABEL, type Axis, type OperationBody, type Standing, type STANDINGS } from "./operations";
-import type { PROFILE_FIELDS, VOICE_ASPECTS } from "./operations";
+import type { PROFILE_FIELDS, VOICE_KEYS } from "./operations";
 
 export const AXIS_LABEL: Record<Axis, string> = { trust: "Trust", affection: "Affection", respect: "Respect", fear: "Fear" };
 
@@ -59,11 +59,12 @@ export const SHEET_LABEL: Record<string, string> = {
   connections: "What it lies in and leads to",
 };
 
-export const VOICE_LABEL: Record<(typeof VOICE_ASPECTS)[number], string> = {
+export const VOICE_LABEL: Record<(typeof VOICE_KEYS)[number], string> = {
   pointOfView: "Point of view",
   tense: "Tense",
   rhythm: "Rhythm",
   diction: "Diction",
+  anchor: "Prose anchor",
 };
 
 const quote = (s: string) => `\u201c${s}\u201d`;

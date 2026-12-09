@@ -16,7 +16,10 @@ export const Brief = z.object({
   mustNot: z.array(z.string()),
   /** What the last paragraph lands on. */
   hook: z.string(),
+  /** The middle of the range, which stands for the length where a single number is wanted. */
   targetWords: z.number().int().positive(),
+  /** The length wanted, from the playbook; briefs stored before it was added have only targetWords. */
+  wordRange: z.object({ min: z.number().int().positive(), max: z.number().int().positive() }).optional(),
 });
 export type Brief = z.infer<typeof Brief>;
 

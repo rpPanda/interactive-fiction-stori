@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
+  ANCHOR_ASPECT,
   AXES,
   CORE_LINKS,
   SHEET_FIELDS,
   OperationBody,
+  PASSAGES_MAX,
   type EventSnapshot,
   type FactSnapshot,
   type InteractionSnapshot,
@@ -256,6 +258,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "world.profile.set":
       return next({ profile: { ...state.profile, [body.field]: passaged(body.text, body.passages, state.profile[body.field]) } });
     case "world.voice.set":
+      if (body.aspect !== ANCHOR_ASPECT && body.passages.length > PASSAGES_MAX) throw new OperationRejected(`a voice line cites at most ${PASSAGES_MAX} passages`);
       return next({ voice: { ...state.voice, [body.aspect]: passaged(body.text, body.passages, state.voice[body.aspect]) } });
     case "world.device.set": {
       checkText(body.name);

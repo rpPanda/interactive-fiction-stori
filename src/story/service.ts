@@ -158,13 +158,8 @@ export async function writeOn(storyId: string) {
   return paid(
     `write/${storyId}`,
     null,
-    async () => {
-      // A reader's limit that stopped a writer leaves its chapter claimed only by a lease: let it go, so writing resumes
-      // at once when the limit is raised, as it does after a refused reservation. Nothing is marked failed.
-      if ((await pay(payer, COST.write, () => keepWriting(db, storyId))) === "halted") {
-        await db.updateTable("story_chapter").set({ lease_until: null }).where("story_id", "=", storyId).where("complete", "=", false).where("error", "is", null).execute();
-      }
-    },
+    // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
+    async () => void (await pay(payer, COST.write, () => keepWriting(db, storyId))),
     () => writingNow() < LIMITS.writing,
   );
 }

@@ -102,14 +102,14 @@ const world = async (name: string) => {
 const who = (id: string | null) => ({ readerId: id, keyOwner: id });
 
 /** A story with an unwritten first chapter, begun by a reader (null: none) and paid for by an owner's key (null: the site's). */
-async function story(owner: string | null, { leased = false, reader = owner }: { leased?: boolean; reader?: string | null } = {}) {
+async function story(owner: string | null, { reader = owner }: { reader?: string | null } = {}) {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: `Story world ${worldId}` }).execute();
   const id = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
   await db.updateTable("story").set({ key_owner: owner, reader_id: reader }).where("id", "=", id).execute();
   await db
     .insertInto("story_chapter")
-    .values({ story_id: id, number: 1, branch: "", brief: "{}", title: "One", paragraphs: "[]", lease_until: leased ? sql<Date>`now() + interval '1 hour'` : null })
+    .values({ story_id: id, number: 1, branch: "", brief: "{}", title: "One", paragraphs: "[]" })
     .execute();
   return id;
 }
@@ -218,7 +218,8 @@ describe("a story whose reader brought a key", () => {
 
   it("leaves the chapter resumable, not failed, when a call would pass the reader's limit part way", async () => {
     await saveKey(0.01);
-    const id = await story(READER, { leased: true });
+    // (Letting go of a halted writer's claim is the writer's own, tested with writeChapter in story-telling.test.ts.)
+    const id = await story(READER);
     // A call that could cost far more than the cent left is refused before it is sent.
     play.maxOutputTokens = 20_000;
     await service.writeOn(id);

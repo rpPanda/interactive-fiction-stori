@@ -13,12 +13,14 @@
 // - an entity is shown once some part it was found in has begun (one with no recorded part is always shown); its
 //   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if its
 //   passages support it up to the cutoff. Names and kinds are not cut;
-// - an alias is shown, and found by a lookup, only once a paragraph at or before the cutoff names it; one the book
-//   never names is withheld;
+// - a name is shown, and found by a lookup, only once a paragraph at or before the cutoff names it, the entity's own
+//   name no less than an alias (the log keeps only the latest name as its own, and the one it had before as an alias).
+//   An entity is labelled with its own name if the book has named it by then, else with the alias the book used first;
+//   one the book has named in no form is labelled "an unnamed person" (place, group, thing) and its ID;
 // - identity is as the log first recorded it: the log holds no evidence of where the book reveals a merge or a
 //   disguise, so a cut view follows neither. An entity the log later merged away stays its own entity, with only its
 //   own names, and the one that absorbed it shows none of the names it took; a persona stays its own character;
-// - a rule or fixed fact that cites no passage has nothing to show it by, and is withheld;
+// - a rule or fixed fact that cites no passage has nothing to show it by, and is withheld from a cut view or a knower's;
 // - the end of a stay is shown only when the part where it ends has ended, and a stay is marked uncertain from what the
 //   view shows alone (it has no end in sight), so that a stay that ends later reads like one that never does;
 // - lookups and suggestions see only the entities and names the view shows.
@@ -27,7 +29,7 @@
 // hold is each record of theirs (learns, reveals, conceals) and each reveal made to them; a fact, event or moment is
 // known to them when they are party to it (subject, object, teller, participant, one side), or when a record they hold
 // shares a passage with it. A disguise is seen through only by its wearer. Entities, rules and tensions are not cut, but
-// a fixed fact that cites no passage is withheld. A knower's view holds no book text (paragraphs, quotes,
+// a rule or fixed fact that cites no passage is withheld. A knower's view holds no book text (paragraphs, quotes,
 // world_passages) unless it sets allowBookText: what the narrator saw is not what a character knows.
 //
 // Output is capped in characters; every string that came from the book or the world is wrapped with asData.
@@ -59,6 +61,7 @@ const PASSAGE_CHARS = 1500;
 const SEARCH_LIMIT = 8;
 const STAYS = new Set(["located_at", "lives_at"]);
 const STAY_WARNING = "An open stay: the book never says it ended, so do not read where they are now from it.";
+const UNNAMED: Record<string, string> = { character: "person", place: "place", faction: "group", item: "thing" };
 const NO_TEXT = "this view holds no book text: it reads as a character, who knows only what the world records";
 const STOP = new Set(["the", "and", "for", "was", "with", "that", "this", "from", "his", "her", "had", "are", "who", "what", "where", "when", "how", "not", "but", "did", "does", "have", "has", "were", "been", "into", "about", "they", "them", "their", "there", "which", "would", "could"]);
 
@@ -205,6 +208,12 @@ interface Lens {
   known: () => EntityState[];
   /** The aliases of an entity the view shows. */
   aliases: (entity: EntityState) => string[];
+  /** The names a lookup may match: its own name and aliases, those the view shows. */
+  names: (entity: EntityState) => string[];
+  /** What the view calls an entity: a name it shows, else a neutral label. Already wrapped as data. */
+  label: (entity: EntityState) => string;
+  /** Whether a rule or fixed fact that cites passages, or none, may be shown: one that cites none, only to a view that is neither cut nor a knower's. */
+  grounded: (passages: string[]) => boolean;
   /** Where a record lies in the book, for a range. */
   position: (record: Placed) => number;
   /** The last paragraph shown, for a search of the book's text. */
@@ -277,10 +286,20 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     if (!e.sourceDivisions.length) return true;
     return (forms!.get(formKey(id, e.name)) ?? Infinity) <= cutoff;
   };
-  const aliases = (e: EntityState) =>
-    scoped ? e.aliases.filter((a) => !taken.get(e.id)?.forms.has(a) && (forms!.get(formKey(e.id, a)) ?? Infinity) <= cutoff) : e.aliases;
+  const named = (e: EntityState, form: string) => (forms!.get(formKey(e.id, form)) ?? Infinity) <= cutoff;
+  const aliases = (e: EntityState) => (scoped ? e.aliases.filter((a) => !taken.get(e.id)?.forms.has(a) && named(e, a)) : e.aliases);
+  const names = (e: EntityState) => (scoped ? [...(named(e, e.name) ? [e.name] : []), ...aliases(e)] : [e.name, ...e.aliases]);
+  const label = (e: EntityState) => {
+    if (!scoped || named(e, e.name)) return d(e.name);
+    const first = (a: string) => forms!.get(formKey(e.id, a))!;
+    const earliest = aliases(e).sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1))[0];
+    return d(earliest ?? `an unnamed ${UNNAMED[e.kind] ?? "thing"} (${e.id})`);
+  };
   const known = () => Object.values(state.entities).filter((e) => (scoped ? e.status !== "retired" : e.status === "active") && met(e.id));
-  const name = (id: string | null) => d((id && state.entities[identity(id) ?? id]?.name) || "someone");
+  const name = (id: string | null) => {
+    const e = id ? state.entities[identity(id) ?? id] : undefined;
+    return e ? label(e) : "someone";
+  };
 
   let knows: Lens["knows"] = null;
   if (resolved) {
@@ -312,6 +331,9 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     forFacts,
     known,
     aliases,
+    names,
+    label,
+    grounded: (passages) => passages.length > 0 || !(scoped || knows),
     position: (r) => book.order.get(r.passages[0]) ?? book.spans.get(r.at)?.start ?? Infinity,
     limit: cutoff === Infinity ? null : book.paragraphs[cutoff],
     paragraph: lies,
@@ -347,15 +369,14 @@ function find(l: Lens, ref: string): Found {
   if (direct && l.met(direct)) return { id: direct };
   const lower = text.toLowerCase();
   const visible = l.known().sort((a, b) => (a.id < b.id ? -1 : 1));
-  const names = (e: EntityState) => [e.name, ...l.aliases(e)];
-  const hits = visible.filter((e) => names(e).some((n) => n.toLowerCase() === lower));
+  const hits = visible.filter((e) => l.names(e).some((n) => n.toLowerCase() === lower));
   if (hits.length === 1) return { id: hits[0].id };
   if (!hits.length) {
-    const near = visible.filter((e) => names(e).some((n) => n.toLowerCase().includes(lower) || (lower.includes(n.toLowerCase()) && n.length > 2))).slice(0, 5);
-    const maybe = near.length ? `; did you mean ${near.map((e) => `${d(e.name)} (${e.id})`).join(", ")}?` : "; try world_search";
+    const near = visible.filter((e) => l.names(e).some((n) => n.toLowerCase().includes(lower) || (lower.includes(n.toLowerCase()) && n.length > 2))).slice(0, 5);
+    const maybe = near.length ? `; did you mean ${near.map((e) => `${l.label(e)} (${e.id})`).join(", ")}?` : "; try world_search";
     return { error: `no entity called "${d(text)}"${maybe}` };
   }
-  return { error: `"${d(text)}" names more than one entity: ${hits.map((h) => `${d(h.name)} (${h.kind}, ${h.id})`).join("; ")}. Use an ID.` };
+  return { error: `"${d(text)}" names more than one entity: ${hits.map((h) => `${l.label(h)} (${h.kind}, ${h.id})`).join("; ")}. Use an ID.` };
 }
 
 const isError = (found: Found): found is { error: string } => "error" in found;
@@ -378,8 +399,8 @@ export async function worldEntity(db: Db, view: WorldView, ref: string) {
   return {
     id: entity.id,
     kind: entity.kind,
-    name: d(entity.name),
-    aliases: l.aliases(entity).map(d),
+    name: l.label(entity),
+    aliases: l.aliases(entity).map(d).filter((a) => a !== l.label(entity)),
     description: l.scoped ? null : d(entity.description),
     age: age ?? null,
     status: status ?? null,
@@ -548,7 +569,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p, a], [q, b]) => (a.binding === b.binding ? (p < q ? -1 : 1) : a.binding === "hard" ? -1 : 1))
         .flatMap(([id, r]) => {
           const passages = l.evidence(r.passages);
-          return passages && (passages.length || !l.scoped) ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
+          return passages && l.grounded(r.passages) ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
         }),
       share,
     ),
@@ -558,7 +579,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p], [q]) => (p < q ? -1 : 1))
         .flatMap(([id, i]) => {
           const passages = l.evidence(i.passages);
-          return passages && (passages.length || !(l.scoped || l.knows)) ? [{ id, text: d(i.text), passages }] : [];
+          return passages && l.grounded(i.passages) ? [{ id, text: d(i.text), passages }] : [];
         }),
       share,
     ),
@@ -623,14 +644,14 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
   };
 
   for (const e of l.known()) {
-    const named = `${e.name} ${l.aliases(e).join(" ")}`;
-    add("entity", e.id, scoreOf(l.scoped ? named : `${named} ${e.description}`, tokens, phrase), l.scoped ? `${e.name} (${e.kind})` : `${e.name} (${e.kind}): ${e.description}`);
+    const named = l.names(e).join(" ");
+    add("entity", e.id, scoreOf(l.scoped ? named : `${named} ${e.description}`, tokens, phrase), l.scoped ? `${l.label(e)} (${e.kind})` : `${l.label(e)} (${e.kind}): ${e.description}`);
   }
   for (const [id, f] of Object.entries(l.state.facts)) {
     const [subject, object] = [l.forFacts(f.subjectId), l.forFacts(f.objectId)];
     const seen = l.see(f);
     if (!subject || !object || !seen || (l.knows && !l.knows.fact(f, seen.passages))) continue;
-    const line = `${l.state.entities[subject].name} ${linkLabel(l.state, f.link)} ${l.state.entities[object].name}`;
+    const line = `${l.name(subject)} ${linkLabel(l.state, f.link)} ${l.name(object)}`;
     const quote = l.bookText ? seen.quote : "";
     add("fact", id, scoreOf(`${line} ${f.note} ${quote}`, tokens, phrase), `${line}. ${f.note} ${quote}`.trim(), f.at);
   }

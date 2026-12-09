@@ -20,7 +20,8 @@ export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () =>
   });
 
   const floodLayer = document.createElement("div");
-  Object.assign(floodLayer.style, { position: "absolute", inset: "0", background: band, opacity: "0" });
+  // Above the growing picture (1) and the sliding bands (2), so the flood covers both.
+  Object.assign(floodLayer.style, { position: "absolute", inset: "0", zIndex: "3", background: band, opacity: "0" });
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const undo = () => {

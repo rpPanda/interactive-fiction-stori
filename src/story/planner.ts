@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { castSheetProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, PlannedStory, type StoryPlan } from "./plan";
@@ -148,7 +148,7 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  * response and a failed check: the second is either the same request again or a repair with the problems listed.
  */
 export async function planStory(db: Db, input: PlannerInput, unit: string): Promise<PlanResult> {
-  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: namedChoice("openai", "gpt-6.1-terra", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
+  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   const check = async (plan: StoryPlan) => {
     const problems = validatePlan(plan, input.settings);

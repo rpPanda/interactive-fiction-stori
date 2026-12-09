@@ -6,6 +6,7 @@ import { currentViewer } from "@/src/auth/access";
 import { askedWorldGate, mayGoOn } from "@/src/publishing/gates";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { worldAccess } from "@/src/publishing/visibility";
+import { whoNow } from "@/src/keys/reader";
 import { plateFor, type Plate } from "@/src/plates";
 import { askedTitle } from "@/src/story/ask";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
@@ -30,7 +31,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
   const found = isId ? null : await worldBySlug(db, worldSlugOrId);
   const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
   if (!worldId) return { error: NOT_READY_FOR_STORY };
-  const asked = await ask(worldId, askKey, viewer);
+  const asked = await ask(worldId, askKey, await whoNow(db, { create: true }), viewer);
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: NOT_READY_FOR_STORY };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };

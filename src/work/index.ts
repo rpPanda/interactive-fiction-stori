@@ -4,9 +4,8 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { cloudflareEnv } from "@/src/cloudflare/env";
-import { drawPlatesForTitle } from "@/src/plates/draw";
-import { askedTitle } from "@/src/story/ask";
-import { planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
+import { safeMessage } from "@/src/llm/redact";
+import { drawAskedCover, planAsked, refillPool, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
@@ -31,11 +30,10 @@ export async function runWork(work: Work): Promise<void> {
   }
 }
 
-/** Plans a waiting request; once it is a title, draws its cover picture (capped, and a no-op for a place already drawn). */
+/** Plans a waiting request; once it is a title, draws its cover picture as its owner (capped, and a no-op for a place already drawn). */
 async function plan(askKey: string) {
   await planAsked(askKey);
-  const asked = await askedTitle(storyDb(), askKey);
-  if (asked?.status === "ready" && asked.title) await drawPlatesForTitle(storyDb(), asked.title.slug).catch((e: unknown) => console.error(`cover picture for ${asked.title!.slug} failed`, e));
+  await drawAskedCover(askKey);
 }
 
 const DEDUPE_MS = 60_000;
@@ -62,7 +60,7 @@ export function later(work: Work): void {
   after(() =>
     queue.send(work).catch((e: unknown) => {
       sent.delete(key);
-      console.error(`could not queue ${work.kind} work`, e);
+      console.error(`could not queue ${work.kind} work`, safeMessage(e));
     }),
   );
 }

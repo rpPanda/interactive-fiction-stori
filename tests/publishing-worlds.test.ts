@@ -577,7 +577,7 @@ describe("the backfill in the migration", () => {
         unready: await make("Public domain, not ready", [open.workId], "unready"),
         takenOff: await make("Public domain, taken off the shelf", [open.workId], "taken-off"),
       };
-      const sql = readFileSync("db/migrations/0015_publishing.sql", "utf8");
+      const sql = readFileSync("db/migrations/0017_publishing.sql", "utf8");
       const backfill = sql.slice(sql.indexOf("update world"));
       expect(backfill).toMatch(/^update world/);
       const { sql: raw } = await import("kysely");

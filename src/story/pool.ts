@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
+import { NOBODY, type Who } from "@/src/keys/run";
 import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
@@ -135,7 +136,7 @@ export async function templateOf(db: Db, templateId: string | null): Promise<{ t
  * same begin key always gives the same story. Otherwise says why not: the title is gone (taken off, or not a plan a
  * reader can open) or the hourly limit on begins is reached.
  */
-export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity, viewer?: Viewer): Promise<Started> {
+export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity, who: Who = NOBODY, viewer?: Viewer): Promise<Started> {
   return db.transaction().execute(async (trx) => {
     // Begins go one at a time, so the hourly limit below holds under concurrent requests.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
@@ -166,6 +167,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    // The reader who began it, and whose own key pays for it if they have one.
+    if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.
     if (template.first && template.offer && tone === template.tone && canon === DEFAULT_CANON) {

@@ -109,8 +109,10 @@ export interface BuildJob {
   error: string | null;
   finished_at: Timestamp | null;
   id: string;
+  key_owner: string | null;
   lease_until: Timestamp | null;
   progress: Generated<Json>;
+  reader_id: string | null;
   report: Generated<Json>;
   rights_answer: string;
   stage: string | null;
@@ -170,6 +172,7 @@ export interface ModelCall {
   finish_reason: string | null;
   id: string;
   input_tokens: number | null;
+  key_owner: string | null;
   latency_ms: number;
   model: string;
   output_tokens: number | null;
@@ -178,11 +181,13 @@ export interface ModelCall {
   prompt_version: number;
   provider: string;
   raw_output: string | null;
+  reader_id: string | null;
   reasoning_tokens: number | null;
   request: Json;
   request_sha256: string;
   run_id: string | null;
   settings: Json;
+  site: string | null;
   stage: string;
   unit: string | null;
 }
@@ -218,6 +223,20 @@ export interface Proposal {
   status: string;
   unit: string;
   world_id: string;
+}
+
+export interface ReaderKey {
+  cap_usd: Numeric | null;
+  created_at: Generated<Timestamp>;
+  key_ciphertext: Buffer;
+  key_hint: string;
+  key_iv: Buffer;
+  key_kid: string;
+  models: Json;
+  preset: string;
+  provider: string;
+  reader_id: string;
+  updated_at: Generated<Timestamp>;
 }
 
 export interface ReaderStore {
@@ -266,9 +285,20 @@ export interface SampleCheck {
   world_id: string;
 }
 
+export interface SpendReservation {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: string;
+  reader_id: string | null;
+  site: string | null;
+  usd: Numeric;
+}
+
 export interface Story {
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
+  reader_id: string | null;
   public_id: string | null;
   published_at: Timestamp | null;
   removed_at: Timestamp | null;
@@ -322,7 +352,9 @@ export interface StoryPlanPool {
   begin_key: string | null;
   created_at: Generated<Timestamp>;
   id: string;
+  key_owner: string | null;
   plan: Json;
+  reader_id: string | null;
   story_id: string | null;
   taken_at: Timestamp | null;
   world_id: string;
@@ -463,10 +495,12 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  reader_key: ReaderKey;
   reader_store: ReaderStore;
   relationship_interaction: RelationshipInteraction;
   report: Report;
   sample_check: SampleCheck;
+  spend_reservation: SpendReservation;
   story: Story;
   story_chapter: StoryChapter;
   story_fact_embedding: StoryFactEmbedding;

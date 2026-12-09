@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
 import { castSheetProblems } from "./headless";
 import { coverLeaks } from "./leaks";
 import { Blurb, Stakes, type StoryPlan } from "./plan";
@@ -103,7 +103,7 @@ export async function writeCover(db: Db, plan: StoryPlan, unit: string): Promise
   let previous: CoverInput["previous"];
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await callStructured(
-      { db, stage: "story-plan", tier: "small", unit, choice: namedChoice("openai", "gpt-6-luna", "medium"), noRetry: true, maxOutputTokens: 4_000, maxInputTokens: COVER_INPUT_CAP },
+      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), noRetry: true, maxOutputTokens: 4_000, maxInputTokens: COVER_INPUT_CAP },
       coverPrompt,
       { ...input, previous },
     );

@@ -75,6 +75,11 @@ export interface WorldState {
    */
   rating?: Rating;
   ready?: true;
+  /**
+   * The entities whose page the author called right ("This is them"). Left out until one is, so a world that never used
+   * it keeps its hash; unlike the rating it is one of StateChange's parts, so an undo takes a check back.
+   */
+  checked?: Record<string, true>;
   versions: { label: string; seq: number }[];
 }
 
@@ -242,6 +247,11 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (entity.status !== "retired") throw new OperationRejected(`entity ${entity.id} is ${entity.status}, not retired`);
       entities[entity.id] = { ...entity, status: "active" };
       return next({});
+    }
+    case "entity.check": {
+      const entity = activeEntity(state, body.entityId);
+      if (state.checked?.[entity.id]) throw new OperationRejected("nothing changed");
+      return next({ checked: { ...state.checked, [entity.id]: true } });
     }
     case "world.profile.set":
       return next({ profile: { ...state.profile, [body.field]: passaged(body.text, body.passages, state.profile[body.field]) } });
@@ -430,6 +440,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "undo": {
       const after = next(undoChanges(state, body.seq, body.changes));
+      if (after.checked && !Object.keys(after.checked).length) delete after.checked;
       if (after.ready && !after.look.look) throw new OperationRejected("the look cannot be taken away from a world that is ready for a story");
       checkPersonas(after);
       return after;
@@ -573,6 +584,7 @@ type RecordName =
   | "dependencies"
   | "invariants"
   | "personas"
+  | "checked"
   | "look";
 const PARTS: Record<Part, RecordName> = {
   entity: "entities",
@@ -591,6 +603,7 @@ const PARTS: Record<Part, RecordName> = {
   dependency: "dependencies",
   invariant: "invariants",
   persona: "personas",
+  check: "checked",
   look: "look",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
@@ -627,6 +640,7 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
     ...Object.values(out.seats ?? state.seats).flatMap((s) => s.meets),
     ...Object.values(out.tensions ?? state.tensions).flatMap((t) => t.parties),
     ...Object.entries(out.personas ?? state.personas).flat(),
+    ...Object.keys(out.checked ?? state.checked ?? {}),
   ];
   if (named.some((id) => !entities[id])) throw new OperationRejected("a moment, fact, event or piece of knowledge names it; remove that first");
   const events = out.events ?? state.events;
@@ -662,7 +676,7 @@ export type Expected = Pick<StateChange, "part" | "key" | "before">;
 /** The first piece that no longer matches what was expected, as "entity <id>" or "profile period"; null when all match. */
 export function firstChanged(state: WorldState, expected: Expected[]): string | null {
   for (const e of expected) {
-    const record = state[PARTS[e.part]] as Record<string, unknown>;
+    const record = (state[PARTS[e.part]] ?? {}) as Record<string, unknown>;
     if (!same(record[e.key], e.before)) return `${e.part} ${e.key}`;
   }
   return null;
@@ -672,8 +686,8 @@ export function firstChanged(state: WorldState, expected: Expected[]): string | 
 export function diffStates(before: WorldState, after: WorldState): StateChange[] {
   const changes: StateChange[] = [];
   for (const [part, name] of Object.entries(PARTS) as [Part, (typeof PARTS)[Part]][]) {
-    const a = before[name] as Record<string, unknown>;
-    const b = after[name] as Record<string, unknown>;
+    const a = (before[name] ?? {}) as Record<string, unknown>;
+    const b = (after[name] ?? {}) as Record<string, unknown>;
     if (a === b) continue;
     // The reducer shares every record an operation leaves alone, so only records that are not the same object are compared in depth.
     const moved = new Set<string>();

@@ -29,6 +29,7 @@ import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { looksFor } from "@/src/viewer/look";
 import { loadColumns } from "@/src/viewer/map";
+import { eventCorrection } from "@/src/viewer/story";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -66,8 +67,11 @@ function bodyFor(intent: string, form: FormData, state: WorldState): OperationBo
     case "merge": {
       const from = state.entities[entityId()];
       if (!from) throw new OperationRejected("Unknown entity.");
-      return { kind: "entity.merge", fromId: from.id, intoId: byName(state, from.kind, field("Into").parse(get("into"))) };
+      // A page that knows which entry to join names it by its ID: same-named entries cannot be told apart by name.
+      return { kind: "entity.merge", fromId: from.id, intoId: get("intoId") ? id.parse(get("intoId")) : byName(state, from.kind, field("Into").parse(get("into"))) };
     }
+    case "check":
+      return { kind: "entity.check", entityId: entityId() };
     case "split": {
       const from = state.entities[entityId()];
       if (!from) throw new OperationRejected("Unknown entity.");
@@ -187,6 +191,7 @@ const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: 
   "fact.remove": { part: "fact", key: "factId" },
   "event.remove": { part: "event", key: "eventId" },
   "event.after": { part: "event", key: "eventId" },
+  "event.edit": { part: "event", key: "eventId" },
   "event.undepend": { part: "event", key: "eventId" },
   "knowledge.remove": { part: "knowledge", key: "knowledgeId" },
 };
@@ -201,6 +206,11 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
       return { kind: "fact.remove", factId: recordId };
   }
   if (intent === "event.undepend") return { kind: "event.depend", eventId: recordId, on: [] };
+  if (intent === "event.edit") {
+    // The story page: what an event says and, if the book tells it after the fact, when it happens.
+    const summary = field("What happens").parse(form.get("summary")).slice(0, DESCRIPTION_MAX);
+    return eventCorrection(state, recordId, summary, form.has("when") ? String(form.get("when")) : null);
+  }
   if (intent === "event.after") {
     // Where an event told after the fact belongs in the story: after another event, or before the book begins.
     const event = state.events[recordId];
@@ -501,6 +511,10 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     });
     if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
     const seq = result.applied[0].seq;
+    // The author's pages ask to come back to themselves, where the edit's line with Undo shows.
+    if (body.kind === "entity.check" || (form.get("back") && (body.kind === "entity.merge" || body.kind === "entity.retire" || body.kind === "entity.restore"))) {
+      return back(seq, "people");
+    }
     if (body.kind === "entity.merge" || body.kind === "entity.retire" || body.kind === "entity.restore") {
       return { goTo: `/worlds/${worldId}/entities/${body.kind === "entity.merge" ? body.fromId : body.entityId}?edited=${seq}` };
     }
@@ -596,4 +610,30 @@ export async function takeBack(input: unknown): Promise<AnswerResult> {
     const done = await undoAnswers(viewerDb(), worldId, undo);
     return done.ok ? { ok: true, undo: { seqs: [], reopen: [] } } : done;
   });
+}
+
+/**
+ * "Not quite" on a line of a page: the author's words about the line go to the model as an instruction about that entity,
+ * and the changes it proposes wait in Questions. The page stays where it is.
+ */
+export type NotQuiteResult = { error: string } | { sent: true } | null;
+
+export async function notQuite(_: NotQuiteResult, form: FormData): Promise<NotQuiteResult> {
+  try {
+    assertEditing();
+    const worldId = id.parse(form.get("worldId"));
+    const entityId = id.parse(form.get("entityId"));
+    const said = z.string().trim().min(1, "Say what is not quite right first.").parse(form.get("said") ?? "");
+    const line = String(form.get("line") ?? "").trim().slice(0, 120);
+    const text = String(form.get("text") ?? "").trim().slice(0, 300);
+    const instruction = `On this page, the line \u201c${line}\u201d reads \u201c${text}\u201d; the author says it is not quite right: ${said}`.slice(0, INSTRUCTION_MAX);
+    const db = viewerDb();
+    const runId = await createEditRun(db, worldId, instruction, entityId);
+    after(() => proposeEdits(db, worldId, runId, instruction, entityId));
+    return { sent: true };
+  } catch (e) {
+    if (e instanceof EditingOff) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: e.issues.map((i) => i.message).join("; ") };
+    throw e;
+  }
 }

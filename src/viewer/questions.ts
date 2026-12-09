@@ -21,6 +21,15 @@ export interface QuestionQueue {
   requests: { id: string; instruction: string; state: "working" | "failed" | "empty"; detail: string }[];
 }
 
+/**
+ * The author's words as they said them. A "Not quite" on a line of a page files the line with it, as an instruction;
+ * here it reads as what they said, with the line it was about.
+ */
+export function authorWords(instruction: string): string {
+  const note = /^On this page, the line \u201c([\s\S]*?)\u201d reads \u201c[\s\S]*?\u201d; the author says it is not quite right: ([\s\S]*)$/.exec(instruction);
+  return note ? `${note[2]} (about \u201c${note[1]}\u201d)` : instruction;
+}
+
 const ABOUT: Partial<Record<OperationBody["kind"], string>> = { "fact.state": "A fact", "fact.revise": "An ending", "event.add": "An event", "knowledge.record": "What someone knows" };
 
 /** The entities an asked change is about, whichever field names them. */
@@ -133,7 +142,7 @@ export async function getQuestions(db: Db, worldId: string): Promise<QuestionQue
 
   for (const r of pending) {
     const proposal = r.payload as unknown as EditProposal;
-    const instruction = (r.params as { instruction: string }).instruction;
+    const instruction = authorWords((r.params as { instruction: string }).instruction);
     const op = proposal.body;
     const wording = wordQuestion({
       source: "asked",
@@ -179,7 +188,7 @@ export async function getQuestions(db: Db, worldId: string): Promise<QuestionQue
     .limit(10)
     .execute();
   const requests: QuestionQueue["requests"] = runs.flatMap((run): QuestionQueue["requests"] => {
-    const instruction = (run.params as { instruction: string }).instruction;
+    const instruction = authorWords((run.params as { instruction: string }).instruction);
     const report = run.report as { status: string; error?: string; notes?: string; proposed?: number } | null;
     const request = (state: "working" | "failed" | "empty", detail = "") => [{ id: run.id, instruction, state, detail }];
     if (!report) return Date.now() - run.created_at.getTime() > 5 * 60_000 ? request("failed", "The server stopped before it finished. Send it again.") : request("working");

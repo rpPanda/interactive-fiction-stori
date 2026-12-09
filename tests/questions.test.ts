@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerQuestion, keepStrengthDoubts, undoAnswers } from "@/src/builder/extract/answer";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { getQuestions } from "@/src/viewer/questions";
+import { authorWords, getQuestions } from "@/src/viewer/questions";
 import { excerptOf, groupQuestions, shapesStories, wordQuestion, type AskedInput, type DoubtInput, type Question } from "@/src/viewer/question-words";
 import { currentState } from "@/src/world/edits";
 import { appendOperations } from "@/src/world/log";
@@ -197,5 +197,13 @@ describe("answers and their undo", () => {
     expect(await undoAnswers(db, worldId, yes.undo)).toEqual({ ok: true });
     expect((await currentState(db, worldId)).entities[ann].aliases).not.toContain("Annie");
     expect(await status(askedId)).toBe("pending");
+  });
+});
+
+describe("requests from a page's Not quite", () => {
+  it("reads as the author's own words, with the line they were about", () => {
+    const filed = "On this page, the line \u201cWho she is\u201d reads \u201cA quiet girl.\u201d; the author says it is not quite right: she is loud.";
+    expect(authorWords(filed)).toBe("she is loud. (about \u201cWho she is\u201d)");
+    expect(authorWords("Ann also goes by Annie.")).toBe("Ann also goes by Annie.");
   });
 });

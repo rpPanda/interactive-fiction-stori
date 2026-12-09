@@ -37,6 +37,17 @@ export function StatusMark({ status }: { status: Status }) {
   );
 }
 
+/** A page the author checked: an inked square with a tick cut out of it, drawn like the status marks. */
+export function Tick({ label = "Checked" }: { label?: string }) {
+  return (
+    <svg className={s.mark} viewBox="0 0 14 14" role="img" aria-label={label}>
+      <title>{label}</title>
+      <rect x="1" y="1" width="12" height="12" fill="currentColor" />
+      <path d="M3.5 7.2 6 9.7 10.6 4.6" fill="none" stroke="var(--proof)" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 export function Legend({ statuses, unit, counting = "Mentions" }: { statuses: Status[]; unit: string; counting?: string }) {
   return (
     <div className={s.legend} aria-label="Key">

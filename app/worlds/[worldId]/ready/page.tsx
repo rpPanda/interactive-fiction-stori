@@ -6,9 +6,11 @@ import { Suspense, type ReactNode } from "react";
 import "@/lib/font-faces.css";
 import { lookStyle } from "@/lib/look";
 import { freePlans } from "@/src/story/pool";
+import { worldSlug } from "@/src/story/titles";
 import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSentence, suggestRating, testOpening, type TestOpening } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
+import { peopleChecked } from "@/src/viewer/people";
 import { getProfile, getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
@@ -50,7 +52,7 @@ async function Ready({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -60,6 +62,7 @@ async function Ready({ params, searchParams }: Props) {
     testOpening(db, worldId),
     topLabels(db, worldId),
     freePlans(db, worldId),
+    peopleChecked(db, worldId),
   ]);
   const editing = editingEnabled();
   const base = `/worlds/${worldId}`;
@@ -92,6 +95,27 @@ async function Ready({ params, searchParams }: Props) {
         </Link>
       ),
     },
+    ...(people.total
+      ? [
+          {
+            key: "people",
+            state: `${people.checked} of ${people.total}`,
+            note: "Not required",
+            title: "Your main people",
+            now: (
+              <p>
+                You’ve checked {people.checked} of the {people.total} people stories meet most.
+                {people.checked < people.total ? ` The other ${people.total - people.checked} are used as we read them.` : ""}
+              </p>
+            ),
+            change: (
+              <Link href={`${base}/people`} className={a.link}>
+                People
+              </Link>
+            ),
+          } satisfies Line,
+        ]
+      : []),
     {
       key: "page",
       state: looks.current ? "Done" : "To do",
@@ -146,7 +170,7 @@ async function Ready({ params, searchParams }: Props) {
         <p>Nothing has been confirmed as always true.{always.proposed ? ` ${always.proposed} proposed ${always.proposed === 1 ? "is" : "are"} waiting for you to confirm.` : ""}</p>
       ),
       change: (
-        <Link href={`${base}/material#invariants`} className={a.link}>
+        <Link href={`${base}/story#true`} className={a.link}>
           {always.proposed ? `${always.proposed} to confirm` : "See them"}
         </Link>
       ),
@@ -161,7 +185,7 @@ async function Ready({ params, searchParams }: Props) {
     },
   ];
   const todo = lines.filter((l) => l.todo).length;
-  const wait = open ? 1 : 0;
+  const wait = (open ? 1 : 0) + (people.total && people.checked < people.total ? 1 : 0);
   const done = lines.length - todo - wait;
 
   return (
@@ -290,11 +314,11 @@ async function Ready({ params, searchParams }: Props) {
             </h2>
             <p>
               {plans
-                ? "Its first story plans are made, so a story can begin at once."
-                : "Its first story plans are being made; the first is ready in about 3 minutes, at about $0.05 a plan. You can begin now and we’ll start the moment one is ready."}
+                ? "Its first stories are planned and their first chapters written, so a story can begin at once."
+                : "Its first stories are being planned and their first chapters written; the first is ready in about 3 minutes, at about $0.08 each. You can begin now and we’ll start the moment one is ready."}
             </p>
             <div className={a.actions}>
-              <Link href="/" className={a.button}>
+              <Link href={`/w/${worldSlug(world.name)}`} className={a.button}>
                 Begin a story in it
               </Link>
               <Link href={base} className={a.link}>
@@ -311,7 +335,7 @@ async function Ready({ params, searchParams }: Props) {
               </h2>
               <ul>
                 <li>{world.name} appears among the worlds you can begin a story in.</li>
-                <li>We plan its first stories ahead, so the first one can start without a wait: about 3 minutes and about $0.05 a plan.</li>
+                <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes and about $0.08 each.</li>
                 <li>You can keep correcting it. A correction reaches new stories, and the chapters not yet written of a story already begun.</li>
               </ul>
             </div>

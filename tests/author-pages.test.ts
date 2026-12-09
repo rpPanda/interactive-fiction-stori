@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { missingBeforeReady, suggestRating, testOpening } from "@/src/viewer/author";
+import { STAGES } from "@/src/builder/job";
+import { STEPS, usd } from "@/app/worlds/steps";
 import { createTestDb } from "./test-db";
 
 describe("what is missing before a world can be marked ready", () => {
@@ -12,6 +14,16 @@ describe("what is missing before a world can be marked ready", () => {
     expect(missingBeforeReady({ look: true, rating: null })).toBe("Choose a rating first.");
     expect(missingBeforeReady({ look: false, rating: "teens" })).toBe("Choose the page first.");
     expect(missingBeforeReady({ look: true, rating: "teens" })).toBeNull();
+  });
+});
+
+describe("the steps of reading a book, as an author is told them", () => {
+  it("cover every stage the runner has exactly once, so none is left out of the page", () => {
+    expect(STEPS.flatMap((s) => s.stages).sort()).toEqual([...STAGES].sort());
+  });
+
+  it("says a tiny cost as under a cent, never as zero", () => {
+    expect([usd(0), usd(0.004), usd(0.08), usd(1)]).toEqual(["under $0.01", "under $0.01", "$0.08", "$1.00"]);
   });
 });
 

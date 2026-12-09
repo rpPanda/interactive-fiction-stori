@@ -24,6 +24,17 @@ export type Edition = {
   beginKey?: string; // sent when beginning a live story, so beginning twice gives the same story
   ended?: string; // the book is finished and passed for press: the tone of its ending
   endedOn?: string; // ISO date the book was finished
+  // What Your books needs of a title once it has left the shelf, written when the book is opened.
+  title?: string;
+  hook?: string;
+  question?: string;
+  world?: string; // the name of the world it is set in
+  telling?: string; // how it is told, the one line the back cover prints ("Through Agnes Pell’s eyes")
+  readAt?: number; // the last time the reader did anything in this edition (ms since 1970); every save sets it
+  begunAt?: number; // when this edition was first saved; a new edition starts it again
+  // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
+  // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
+  ask?: { key: string; world: string; at: number };
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
@@ -84,8 +95,13 @@ export function readEdition(slug: string) {
   return parse(read(PREFIX + slug));
 }
 
+/** The record key of a title asked for and not yet planned; see Edition.ask. */
+export const askSlug = (askKey: string) => `ask:${askKey}`;
+
 export function saveEdition(slug: string, patch: Edition) {
-  const next = { ...readEdition(slug), ...patch };
+  const was = readEdition(slug);
+  const now = Date.now();
+  const next = { ...was, begunAt: was?.begunAt ?? now, ...patch, readAt: patch.readAt ?? now };
   write(PREFIX + slug, JSON.stringify(next));
   return next;
 }
@@ -104,10 +120,13 @@ export function issueNumber(slug: string) {
  * their terms, takes the next number, and starts again from chapter one.
  */
 export function beginNewEdition(slug: string) {
-  const { name, background, want, flaw, tone, length, canon, number: old } = readEdition(slug) ?? {};
+  const { name, background, want, flaw, tone, length, canon, number: old, title, hook, question, world, telling } =
+    readEdition(slug) ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
-  write(PREFIX + slug, JSON.stringify({ name, background, want, flaw, tone, length, canon, number, set: true }));
+  const now = Date.now();
+  const kept = { name, background, want, flaw, tone, length, canon, title, hook, question, world, telling };
+  write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
 
@@ -125,6 +144,31 @@ export function useEdition(slug: string): Edition | null | undefined {
     () => undefined,
   );
   return useMemo(() => (raw === undefined ? undefined : parse(raw)), [raw]);
+}
+
+/** Every edition record in this browser, by slug, as one string: a snapshot that only changes when a record does. */
+function allRaw() {
+  try {
+    const keys = Object.keys(window.localStorage)
+      .filter((k) => k.startsWith(PREFIX))
+      .sort();
+    return keys.map((k) => `${k.slice(PREFIX.length)}\t${window.localStorage.getItem(k)}`).join("\n");
+  } catch {
+    return "";
+  }
+}
+
+/** Undefined until the browser has been read; then every edition record in it, as Your books lists them. */
+export function useEditions(): [string, Edition][] | undefined {
+  const raw = useSyncExternalStore(subscribe, allRaw, () => undefined);
+  return useMemo(() => {
+    if (raw === undefined) return undefined;
+    return raw.split("\n").flatMap((line) => {
+      const at = line.indexOf("\t");
+      const edition = at < 0 ? null : parse(line.slice(at + 1));
+      return edition ? [[line.slice(0, at), edition] as [string, Edition]] : [];
+    });
+  }, [raw]);
 }
 
 const WHOLE_CHAPTER = "eoo:whole-chapter";

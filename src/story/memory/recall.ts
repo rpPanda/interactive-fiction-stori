@@ -13,8 +13,12 @@ export type RecalledFact = Fact & { chapter: number; score: number };
 /** How a fact reads in a prompt. */
 export const factLine = (f: Fact) => (f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
 
-/** How a recalled fact reads to the writer: the fact, and the words of the chapter that established it. */
-export const evidenceLine = (f: RecalledFact) => `${factLine(f)} (chapter ${f.chapter}: “${f.quote}”)`;
+/**
+ * How a recalled fact reads in a prompt: the chapter's own words, which are the record, and the fact as noted from
+ * them, which only indexes it.
+ */
+export const evidenceLine = (f: Fact & { chapter: number }) =>
+  f.quote ? `Chapter ${f.chapter} said: “${f.quote}” (noted as ${factLine(f)})` : `Chapter ${f.chapter}: ${factLine(f)}`;
 
 /** Embeds any current facts that have no embedding yet. */
 export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit: string, signal?: AbortSignal) {

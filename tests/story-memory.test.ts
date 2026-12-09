@@ -38,6 +38,9 @@ describe("the ledger", () => {
     expect(state.recorded).toEqual([1, 2]);
     expect(state.findings[2]).toEqual([]);
 
+    // Facts logged before quotes were kept still replay.
+    const legacy = { ...fact("f1"), quote: undefined } as unknown as Fact;
+    expect(replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [legacy] })).facts.f1.quote).toBe("");
     const again = () => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [] }, { kind: "fact.record", chapter: 1, facts: [] }));
     expect(again).toThrow(/already recorded/);
     const looseBelief = () => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1", { kind: "belief", holder: "Hester Dunn" })] }));
@@ -66,6 +69,9 @@ describe("code's checks on what the recorder and checker propose", () => {
     // A fact may restate its evidence, never add a time, number, colour or name to it.
     expect(acceptFact({ ...proposed, text: "Closed his day-book at six." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, text: "Closed his green day-book." }, "f2", new Set(), names, chapter)).toBeNull();
+    const denied = "Hurd did not steal the ledger.";
+    expect(acceptFact({ ...proposed, quote: denied, text: "Stole the ledger." }, "f2", new Set(), names, denied)).toBeNull();
+    expect(acceptFact({ ...proposed, quote: denied, text: "Did not steal the ledger." }, "f2", new Set(), names, denied)).not.toBeNull();
     // Names with apostrophes and hyphens are matched as text, not as patterns.
     for (const name of ["Mr. O’Brien", "Anne-Marie Hurd", "Hurd (the clerk)"]) {
       expect(() => acceptFact({ ...proposed, subject: name }, "f2", new Set(), [...names, name], chapter)).not.toThrow();

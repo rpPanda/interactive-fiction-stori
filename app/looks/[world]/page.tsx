@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading";
+import { currentLook } from "@/src/looks/current";
 import { readLookDrafts } from "@/src/looks/store";
 import { editingEnabled } from "@/src/world/edits";
 import { LookEditor } from "./LookEditor";
@@ -52,15 +53,16 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
   );
 }
 
-/** Drafted looks are files a drafting run rewrites, so they are read per request. */
+/** Drafted looks are files a drafting run rewrites, and the world's logged look is in the database, so both are read per request. */
 async function Editor({ world }: { world: WorldId }) {
   await connection();
-  const drafts = await readLookDrafts(world);
+  const [drafts, published] = await Promise.all([readLookDrafts(world), currentLook(world)]);
   return (
     <LookEditor
       key={world}
       world={world}
       worldName={WORLDS[world].name}
+      published={published}
       sampleSlug={SAMPLE_TITLE[world]}
       places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
       otherWorlds={(Object.keys(WORLDS) as WorldId[])

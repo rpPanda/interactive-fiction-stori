@@ -2,12 +2,12 @@
 // pass checkLook before anyone sees it; one that fails is repaired once by the model or dropped.
 import { randomUUID } from "node:crypto";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
-import SOURCES from "@/lib/look-drafts/sources.json";
 import { checkLook } from "@/lib/look";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
+import { builderWorldFor } from "./world";
 import { draftPrompt, repairPrompt, STEER_MAX, toLook, type Candidate, type DraftInput } from "./prompt";
 import type { Drafted, LookDrafts } from "./store";
 
@@ -18,29 +18,6 @@ const PASSAGE_CHARS = 700;
 const RATIONALE_CHARS = 400;
 
 type Line = { text: string; passages: string[] };
-
-/**
- * The live builder world, with a profile, made from the world's source book (by work slug, in
- * lib/look-drafts/sources.json). Given an id, only that world, if it is one of them. Otherwise one
- * named exactly as the catalogue names it, else the oldest, since later worlds on a book are copies.
- */
-export async function builderWorldFor(db: Db, world: WorldId, id?: string): Promise<{ id: string; name: string } | null> {
-  const slug = (SOURCES as Record<string, string>)[world];
-  if (!slug) return null;
-  const rows = await db
-    .selectFrom("world")
-    .innerJoin("world_profile", "world_profile.world_id", "world.id")
-    .innerJoin("world_source", "world_source.world_id", "world.id")
-    .innerJoin("work", "work.id", "world_source.work_id")
-    .select(["world.id", "world.name"])
-    .where("world.archived_at", "is", null)
-    .where("work.slug", "=", slug)
-    .orderBy("world.created_at")
-    .execute();
-  const name = WORLDS[world].name.toLowerCase();
-  const match = id ? rows.find((r) => r.id === id) : (rows.find((r) => r.name.toLowerCase() === name) ?? rows[0]);
-  return match ? { id: match.id, name: match.name } : null;
-}
 
 /** What the model designs from: profile and voice lines in the editor's order, devices, and a few cited passages. */
 export async function worldBrief(db: Db, worldId: string, worldName: string): Promise<Omit<DraftInput, "steer">> {

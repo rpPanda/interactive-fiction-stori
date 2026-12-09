@@ -17,7 +17,7 @@ import {
   platePrompt,
   type Look,
 } from "@/lib/look";
-import { clearDraft, PUBLISHED, saveDraft, useDraft } from "@/lib/looks";
+import { clearDraft, saveDraft, useDraft } from "@/lib/looks";
 import { Candidates, type DraftedLooks } from "./Candidates";
 import styles from "./looks.module.css";
 
@@ -58,6 +58,8 @@ function fontOptions(role: "heading" | "body") {
 type Props = {
   world: WorldId;
   worldName: string;
+  /** The look the world wears now: the one its log records, else the published file. */
+  published: Look;
   sampleSlug: string;
   places: { name: string; subject: string }[];
   otherWorlds: { id: WorldId; name: string }[];
@@ -123,18 +125,17 @@ function putBack(world: WorldId) {
 }
 
 /** The look a set-aside draft stands for: the draft if it is a look, else the published one. */
-function ownLook(world: WorldId, stored: unknown) {
+function ownLook(published: Look, stored: unknown) {
   const parsed = stored ? LookSchema.safeParse(stored) : null;
-  return parsed?.success ? { look: parsed.data, isDraft: true } : { look: PUBLISHED[world], isDraft: false };
+  return parsed?.success ? { look: parsed.data, isDraft: true } : { look: published, isDraft: false };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 type Preview = { look: Look; own: { look: Look; isDraft: boolean } };
 
-export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
+export function LookEditor({ world, worldName, published, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
-  const published = PUBLISHED[world];
   const parsed = stored ? LookSchema.safeParse(stored) : null;
   const look: Look = parsed?.success ? parsed.data : published;
   const isDraft = Boolean(parsed?.success);
@@ -147,7 +148,7 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   const previewing = useRef(false);
   // Set aside by a preview this tab is not showing: one in another tab, or one a closed tab left open.
   const asideRaw = useSyncExternalStore(subscribeAside, () => rawAside(world), () => "");
-  const strayAside = !preview && asideRaw ? ownLook(world, setAside(world)?.stored) : null;
+  const strayAside = !preview && asideRaw ? ownLook(published, setAside(world)?.stored) : null;
 
   useEffect(() => {
     previewing.current = Boolean(preview);
@@ -169,7 +170,7 @@ export function LookEditor({ world, worldName, sampleSlug, places, otherWorlds, 
   function show(candidate: Look) {
     const own = putAside(world, stored ?? null);
     if (!own) return;
-    setStarted({ look: candidate, own: ownLook(world, own.stored) });
+    setStarted({ look: candidate, own: ownLook(published, own.stored) });
     setCopied(false);
     saveDraft(world, candidate);
   }

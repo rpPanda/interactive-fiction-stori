@@ -11,7 +11,7 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { imageCostOf } from "@/src/llm/prices";
-import { drawPlates, drawPlatesForTitle, PLATE_CEILING_USD, platePrompt } from "@/src/plates/draw";
+import { drawPlates, drawPlatesForTitle, PLATE_CEILING_USD, platePrompt, redrawPlace } from "@/src/plates/draw";
 import { backfillRatings } from "@/src/plates/backfill";
 import { keepRating, plateFitsRating, writePlate } from "@/src/plates/files";
 import { plateFor, platesFor } from "@/src/plates";
@@ -103,6 +103,8 @@ describe("drawing place pictures", () => {
     await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
     await setRating(db, worldId, "teens", actor);
     await markReady(db, worldId, actor);
+    const profile = JSON.stringify({ period: { text: " London in 1889 " }, setting: { text: "Victorian London, its streets and offices" } });
+    await db.insertInto("world_profile").values({ world_id: worldId, profile, voice: "{}", devices: "{}" }).onConflict((oc) => oc.column("world_id").doUpdateSet({ profile })).execute();
     await addPlace(ids.baker, "Baker Street", "A long street of tall brick houses under gas lamps.");
     await addPlace(ids.lane, "Chancery Lane", "A narrow lane of law stationers and clerks.");
     await addPlace(ids.river, "Swandam Lane", "A dark lane running down to the river.");
@@ -128,6 +130,11 @@ describe("drawing place pictures", () => {
     expect(first.drawn[0].prompt).toContain(look.plate.direction);
     expect(first.drawn[0].prompt).toContain("A long street of tall brick houses");
     expect(first.drawn[0].prompt).toContain("No weapons drawn");
+    const { prompt } = first.drawn[0];
+    const era = prompt.slice(prompt.indexOf("<<<PLACE"), prompt.indexOf("END PLACE>>>"));
+    expect(era).toContain("Setting of the world: Victorian London, its streets and offices");
+    expect(era).toContain("as it was in London in 1889; nothing built or made after that time: no modern buildings, vehicles, signs or towers.");
+    expect(prompt.slice(prompt.indexOf("END PLACE>>>"))).not.toContain("1889");
 
     const [call] = await db.selectFrom("model_call").selectAll().where("stage", "=", "plate").execute();
     expect(call).toMatchObject({ unit: `plate/${worldId}/${ids.baker}`, provider: "openai", model: "gpt-image-2.5-flare", output_tokens: 439, error: null });
@@ -414,6 +421,40 @@ describe("drawing place pictures", () => {
       await small.destroy();
     }
   }, 20_000);
+
+  it("draws a place again over its picture only once the new one is written, under the same cap", async () => {
+    const redo = randomUUID();
+    await addPlace(redo, "Redo Row", "A terrace of shuttered shops.");
+    await writePlate(worldId, redo, WEBP, "everyone", dir);
+    const file = path.join(dir, worldId, `${redo}.webp`);
+    const NEW = Buffer.concat([WEBP, Buffer.from("-second-picture")]);
+    const side = async () => JSON.parse(await readFile(path.join(dir, worldId, `${redo}.json`), "utf8"));
+
+    const never = vi.fn();
+    const dry = await redrawPlace(db, worldId, redo, { dryRun: true, dir, fetch: never as never });
+    expect(never).not.toHaveBeenCalled();
+    expect(dry.wouldDraw[0].prompt).toContain("as it was in London in 1889");
+    expect(await readFile(file)).toEqual(WEBP);
+
+    const broken = vi.fn(async () => new Response("upstream trouble", { status: 503 }));
+    const failed = await redrawPlace(db, worldId, redo, { dir, apiKey: "k", fetch: broken });
+    expect(failed.failed).toHaveLength(1);
+    expect(await readFile(file)).toEqual(WEBP);
+    expect(await side()).toEqual({ rating: "everyone" });
+
+    const spent = failed.spentUsd;
+    const capped = await redrawPlace(db, worldId, redo, { dir, apiKey: "k", fetch: never as never, capUsd: spent + 0.001 });
+    expect(capped.stoppedBy).toBe("cap");
+    expect(never).not.toHaveBeenCalled();
+
+    const again = vi.fn(async () => new Response(JSON.stringify({ data: [{ b64_json: NEW.toString("base64") }], usage: { input_tokens: 100, output_tokens: 439 } })));
+    const done = await redrawPlace(db, worldId, redo, { dir, apiKey: "k", fetch: again });
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(done.drawn).toHaveLength(1);
+    expect(await readFile(file)).toEqual(NEW);
+    expect(await side()).toEqual({ rating: "teens" });
+    await expect(redrawPlace(db, worldId, randomUUID(), { dir, apiKey: "k", fetch: again })).rejects.toThrow(/no place/);
+  });
 
   it("serves only exact picture names that exist, and refuses everything else", async () => {
     vi.stubEnv("PLATES_DIR", dir);

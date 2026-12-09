@@ -101,10 +101,10 @@ export function Landing({ covers, worlds }: Props) {
               }
             >
               <ol className={styles.shelf}>
-                {covers.map((c) => (
+                {covers.map((c, i) => (
                   <li key={c.title.slug}>
                     <Link href={signUp(c.href)} className={styles.coverLink} aria-label={`${c.title.title}. Start reading.`}>
-                      <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" />
+                      <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" priority={i === 0} />
                     </Link>
                     <p className={styles.coverNote}>
                       <b>{c.kind}</b>

@@ -49,3 +49,7 @@ Critique pass (Opus 5.5 for the design judgement, the detector separately): A 24
 **The 1/1 mark and "Edition of One":** keep both as the cover imprint only (the top band, beside the number, so each story is still one numbered edition) and drop them from the masthead, favicon, colophon and app icon. Two marks in the page chrome would compete, and the imprint is what makes a cover a printed object.
 
 **Recommendation: bookends**, in variant A's look. Tagline: "Every book an edition of one."
+
+# Phase 2 (10 December 2026): landed
+
+The owner's pick: variant A, the open book, as is, and logo 3, bookends; name ifstori, tagline "Every book an edition of one."; Edition of One and the 1/1 mark only as the cover imprint. Built as the signed-out home of the app: `components/Landing.tsx` and `Landing.module.css`, copy in `lib/landing.ts`, data in `src/story/front.ts` (the shelf's own titles and plates, three listed worlds with a picture from one of their titles, all through the app's `/plates` route). `proxy.ts` lets only GET and HEAD of "/" through the sign-in gate; `app/page.tsx` shows the landing when the site needs an account and the visitor has no real session, the shelf otherwise. Tests: `tests/landing-gate.test.ts`, `tests/landing-page.test.ts`. Renamed in PRODUCT.md, DESIGN.md (a section for this page, the cream book page), the layout metadata, masthead, colophon and the icons (`brand/` now holds the ifstori logo, mark and favicon; the 1/1 files are `brand/imprint-*`).

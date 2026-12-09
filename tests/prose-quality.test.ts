@@ -158,10 +158,10 @@ describe("what the writer and the strict grader are told", () => {
   const state = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]);
   const world = { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [], anchor: { text: cadenceText({ dialogue: 47, sentenceMean: 20.7, noDialogueCap: 600 }), passages: ["b/1/p1"] } };
 
-  it("sends the cadence, the anchor passage and who knows what, and says to open inside the scene", () => {
+  it("sends the anchor passage, the cap on narration and who knows what, and says to open inside the scene", () => {
     const ctx = { ...chapterContext(state, briefFor(state), world, [], "", false, ["The anchor passage."]), knowledge: ["Mr. Hurd believes: Ned let the thief in."] };
     const { prompt, system, version } = writerPrompt(ctx);
-    expect(prompt).toContain("about 47% of its words are speech");
+    expect(prompt).not.toContain("of its words are speech");
     expect(prompt).toContain("break it with a line of speech");
     expect(prompt).toMatch(/<prose_anchor>\nThe anchor passage\.\n<\/prose_anchor>/);
     expect(prompt).toContain("<who_knows_what>");

@@ -48,7 +48,7 @@ How to treat the brief:
 How to write:
 - Write in the voice sheet's voice, person and tense, staying with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.
 - Open inside the scene, with someone doing or saying something. Do not open with the hour, the date or the weather as a stamp ("At nine o'clock on Monday morning…"); a first chapter may orient the reader first, briefly, but still starts from a person.
-- Keep to the voice sheet's cadence: the share of speech, the length of sentences, and no long stretch of narration without a line of talk. The prose anchor, where there is one, shows that cadence; match it, never its events, people or phrasing.
+- Keep no long stretch of narration without a line of talk. The prose anchor, where there is one, shows the book's cadence (sentence and paragraph length, how much is speech): match it, never its events, people or phrasing.
 - Prefer the specific to the general: one exact detail does more than three adjectives. Let the reader infer feeling from action, speech and the body; do not name the emotion and then show it too.
 - Vary sentence and paragraph length. Dialogue should sound like these particular people, each in their own register.
 - Avoid the stock phrases of machine-written fiction ("a testament to", "the weight of", "a shiver ran down", "the silence stretched", "barely above a whisper", "something shifted", "in that moment", "it was not X, it was Y"). Readers recognise them, and the book loses their trust.
@@ -195,7 +195,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  return { id: "telling.chapter", version: 10, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+  return { id: "telling.chapter", version: 11, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {

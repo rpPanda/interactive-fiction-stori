@@ -92,7 +92,6 @@ export function chapterContext(
     voice: {
       profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       cadence: [
-        ...(world.anchor ? [world.anchor.text] : []),
         `Where narration runs past about ${cap} words, break it with a line of speech or a short exchange.`,
       ],
       genreNotes: [MYSTERY.telling],

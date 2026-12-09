@@ -6,11 +6,11 @@ export const MYSTERY = {
   id: "mystery",
   /**
    * What a chapter of this kind is held to. A world's own voice may widen or narrow the dialogue share, the sentence
-   * length and the longest stretch without speech (telling/cadence.ts); the lengths are the playbook's. Chapters have run
-   * about 1,700 words, so the range names what the writer already does and the grader and the prompt agree on it.
+   * length and the longest stretch without speech (telling/cadence.ts); the lengths are the playbook's. The writer runs over what it is
+   * told (ordinary chapters by about a tenth, the one that ends the story by about half), so these ranges land them near 1,350 and 2,300 words.
    */
   prose: {
-    words: { chapter: [1400, 1800], final: [1600, 2000] },
+    words: { chapter: [1200, 1600], final: [1400, 1800] },
     dialogue: [30, 60],
     sentenceMean: [9, 22],
     noDialogueCap: 400,

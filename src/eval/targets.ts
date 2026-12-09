@@ -72,7 +72,7 @@ const choicesTarget = (db: Db): Target => ({
     const answered = ((row?.parsed as { choices?: { label: string }[] } | null)?.choices ?? []).map((c) => c.label);
     const usedModel = answered.length === choices.length && choices.every((c, i) => c.label === answered[i]);
     // Whom an offered action names is the plan's; whether the label says so is a word of naming, which code's check of the person's name (usedModel) goes on to confirm.
-    const accusing = choices.flatMap((c) => (plan.actions.find((a) => a.key === c.action)?.accuses ? [{ action: c.action, saysNaming: SAYS_NAMING.test(c.label) }] : []));
+    const accusing = choices.flatMap((c) => (plan.actions.find((a) => a.key === c.action)?.effects.names?.target ? [{ action: c.action, saysNaming: SAYS_NAMING.test(c.label) }] : []));
     return {
       ok: true,
       costUsd,

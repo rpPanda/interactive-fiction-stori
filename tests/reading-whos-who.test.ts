@@ -11,7 +11,7 @@ import { getStory } from "@/lib/reading";
 import { namedIn } from "@/lib/reading-text";
 import { compile, type SampleStory } from "@/lib/story";
 import type { Db } from "@/src/db";
-import { lastChoice, type StoryPlan } from "@/src/story/plan";
+import { hiddenTexts, lastChoice, type StoryPlan } from "@/src/story/plan";
 import type { Fact } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { fallbackPick } from "@/src/story/telling/choices";
@@ -80,7 +80,7 @@ describe("who's who in the journal", () => {
         const unmet = plan.cast.slice(2).map((c) => c.name);
         const cost = plan.actions.find((a) => a.effects.cost)!.effects.cost!;
         // As a fact records them (at most 300 characters), and again each chapter in a new sentence, so the latest lines are theirs if they get through.
-        const hidden = [plan.secrets.truth, plan.secrets.motive, plan.secrets.means, ...plan.clues.map((c) => c.meaning), cost].map((t) => t.slice(0, 250));
+        const hidden = [...hiddenTexts(plan), cost].map((t) => t.slice(0, 250));
 
         // A ledger full of what must and must not reach the reader, for every chapter up to the one being read.
         const rings: string[] = [];
@@ -98,7 +98,7 @@ describe("who's who in the journal", () => {
             fact(`f${next++}`, unmet[0], `${unmet[0]} keeps a second set of books, chapter ${n}.`),
             fact(`f${next++}`, one.name, `${surname(one.name)} is sure of the culprit, chapter ${n}.`, { kind: "belief", holder: one.name, cites: [first] }),
             ...hidden.map((text) => fact(`f${next++}`, one.name, `${text} (chapter ${n})`)),
-            fact(`f${next++}`, one.name, `${plan.secrets.truth.slice(0, 250)} Or so it seemed.`),
+            fact(`f${next++}`, one.name, `${plan.threads[0].answer.text.slice(0, 250)} Or so it seemed.`),
           ];
           // The third is true no longer by the end of its own chapter.
           await appendStoryOperations(db, id, [{ kind: "fact.record", chapter: n, facts }, { kind: "fact.retire", chapter: n, id: facts[2].id, by: null }], "test");
@@ -122,7 +122,7 @@ describe("who's who in the journal", () => {
           expect(out).not.toContain(surname(name));
         }
         expect(Object.keys(view.peopleKnown!).every((n) => n in view.people)).toBe(true);
-        expect(JSON.stringify(view)).not.toContain(plan.secrets.truth);
+        expect(JSON.stringify(view)).not.toContain(plan.threads[0].answer.text);
       });
     }
   }

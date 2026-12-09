@@ -253,11 +253,13 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     },
     onStepEnd: async (step) => {
       stepsDone += 1;
-      // The step's row becomes a checkpoint, a step a resumed run may skip, only now that its tool calls are known to have
-      // been valid and to have run without failing.
+      // The step's row becomes a checkpoint, a step a resumed run may skip, only now that every tool call in it is known to
+      // have been valid and to have run to a result: a call with no result (a tool that cannot run, a call still pending) or
+      // with an error leaves the step to be sent again.
       const id = log.current;
       log.current = null;
-      const sound = !state.fatal && !step.toolCalls.some((c) => c.invalid) && !step.content.some((part) => part.type === "tool-error");
+      const answered = new Set(step.toolResults.map((r) => r.toolCallId));
+      const sound = !state.fatal && step.toolCalls.every((c) => !c.invalid && answered.has(c.toolCallId)) && !step.content.some((part) => part.type === "tool-error");
       if (id && sound) await run.db.updateTable("model_call").set({ settings: sql`settings || '{"checkpoint":true}'::jsonb` }).where("id", "=", id).execute();
     },
     // Any tool that throws has failed for real: the run ends, whatever the model would have made of the error.

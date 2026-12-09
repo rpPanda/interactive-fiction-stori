@@ -130,6 +130,21 @@ export class RunBudget extends BuildBudget {
     }
   }
 
+  /** Reserves against this run's cap and the run caps above it, not the build's budget above those: for a call the site pays for. */
+  async admitRuns(usd: number): Promise<() => void> {
+    const own = await super.admit(usd);
+    try {
+      const above = this.parent instanceof RunBudget ? await this.parent.admitRuns(usd) : null;
+      return () => {
+        own();
+        above?.();
+      };
+    } catch (e) {
+      own();
+      throw e;
+    }
+  }
+
   note(usd: number) {
     this.spent.usd += usd;
     if (this.parent instanceof RunBudget) this.parent.note(usd);

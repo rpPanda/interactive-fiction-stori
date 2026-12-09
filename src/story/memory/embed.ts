@@ -43,9 +43,11 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
   const scope = currentKeyScope();
   const month = scope && scope.provider !== "openai" ? limitFromEnv("STORY_MONTHLY_USD") : null;
   if (month !== null && month - (await siteSpend(db, "month")) - (await reservedSpend(db)) < EMBED_MAX_USD) return null;
-  const budget = scope?.provider === "openai" ? currentBudget() : undefined;
+  // On the reader's own key every budget in force counts it; on the site's key only a run's own cap does.
+  const payer = scope?.provider === "openai" ? "reader" : "site";
+  const budget = currentBudget();
   for (let attempt = 1; attempt <= EMBED_LIMITS.attempts && !signal?.aborted; attempt++) {
-    const admission = await admitUsd(budget, EMBED_MAX_USD / EMBED_LIMITS.attempts);
+    const admission = await admitUsd(budget, EMBED_MAX_USD / EMBED_LIMITS.attempts, payer);
     try {
       const started = performance.now();
       let embeddings: number[][] | null = null;

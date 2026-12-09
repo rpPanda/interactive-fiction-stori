@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Landing option A · The Numbered Shelf (mockup)</title>
+<style>
+/* The way in's tokens, as in DESIGN.md, shared by the landing mockups. */
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-style: normal; src: url(../../journeys/reader/src/assets/schibsted-grotesk.woff2) format("woff2"); }
+@font-face { font-family: "Zilla Slab"; font-weight: 700; src: url(../../journeys/reader/src/assets/zilla-slab-700.woff2) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; src: url(../../journeys/reader/src/assets/literata-400.woff2) format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; font-style: italic; src: url(../../journeys/reader/src/assets/literata-400i.woff2) format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --greyboard: #c6c8c3; --greyboard-deep: #b3b5af; --greyboard-lift: #d3d5d0;
+  --ink: #111111; --ink-2: #363833;
+  --mystery: #f2b705; --mystery-ink: #111111;
+  --romance: #b3123a; --romance-ink: #ffffff;
+  --adventure: #2337c6; --adventure-ink: #ffffff;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --pad: clamp(1rem, 4vw, 3rem);
+  --cover-ratio: 1.55;
+  --lift: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: "Schibsted Grotesk", system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-height: 100svh; font-size: 1.0625rem; line-height: 1.5; font-variant-numeric: lining-nums; }
+h1, h2, h3, p, dl, dd, figure, ol, ul, blockquote { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration-thickness: 0.08em; text-underline-offset: 0.22em; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 3px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
+  min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0;
+  background: var(--ink); color: var(--greyboard-lift);
+  font-weight: 700; font-size: 1.0625rem; letter-spacing: -0.005em; text-decoration: none; cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.button:hover { background: #2a2a2a; }
+.textlink {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; border: 0; background: none;
+  font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; cursor: pointer;
+}
+.textlink:hover { text-decoration-thickness: 3px; }
+
+/* Cover: the fixed frame, 1 : 1.55, four parts */
+.cover {
+  container-type: inline-size; position: relative; display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto; aspect-ratio: 1 / var(--cover-ratio); width: 100%;
+  overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: var(--lift);
+}
+.cover .top { grid-row: 1; display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; }
+.cover .mk { height: 9.5cqw; width: auto; flex: none; fill: currentColor; }
+.cover .series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; }
+.cover .no { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cover .blank { display: inline-block; min-width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; text-align: center; min-height: 1em; }
+.cover .picture { grid-row: 3; position: relative; min-height: 0; overflow: hidden; background: color-mix(in oklab, var(--band) 16%, #e2e3df); }
+.cover .picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover .bottom { grid-row: 4; padding: 5cqw 6cqw 6cqw; }
+.cover .title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; }
+.cover .hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; letter-spacing: -0.003em; }
+.mystery { --band: var(--mystery); --band-ink: var(--mystery-ink); }
+.romance { --band: var(--romance); --band-ink: var(--romance-ink); }
+
+.coverlink { display: block; text-decoration: none; transition: transform 420ms var(--ease-out); }
+.coverlink:hover, .coverlink:focus-visible { transform: translateY(-0.375rem); }
+.coverlink:focus-visible { outline-offset: 6px; }
+.coverlink:hover .blank[data-no]::after, .coverlink:focus-visible .blank[data-no]::after { content: attr(data-no); animation: stamp 700ms var(--ease-out) both; display: inline-block; }
+@keyframes stamp { from { opacity: 0; filter: blur(3px); transform: translateY(0.35em); } to { opacity: 1; filter: none; transform: none; } }
+.caption { display: flex; flex-direction: column; gap: 0.125rem; margin-top: 1rem; line-height: 1.3; }
+.caption b { font-weight: 650; }
+.caption small, .small { font-size: 0.875rem; color: var(--ink-2); }
+
+.mocknotes { margin-top: 4rem; padding: 1.5rem var(--pad) 3rem; border-top: 1px dashed currentColor; font-size: 0.875rem; line-height: 1.45; font-family: "Schibsted Grotesk", system-ui, sans-serif; font-weight: 400; font-style: normal; }
+.mocknotes .in { max-width: 76rem; margin: 0 auto; display: grid; gap: 0.6rem; }
+.mocknotes p { max-width: 62rem; }
+.mocknotes strong { font-weight: 800; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  .coverlink:hover, .coverlink:focus-visible { transform: none; }
+}
+
+html { --focus: var(--ink); background: var(--greyboard); color: var(--ink); scrollbar-color: var(--ink-2) var(--greyboard-deep); }
+::selection { background: var(--ink); color: var(--greyboard); }
+.wide { max-width: calc(76rem + 2 * var(--pad)); margin: 0 auto; padding-inline: var(--pad); }
+
+/* Masthead */
+.masthead { display: flex; align-items: center; gap: 1.5rem 2rem; min-height: 4.5rem; padding-block: 0.75rem; }
+.logo { display: inline-flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; text-decoration: none; }
+.logo svg { height: 1.5rem; width: auto; display: block; }
+.wm { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1; white-space: nowrap; }
+.masthead .aside { margin-left: auto; display: flex; align-items: center; gap: 1.75rem; }
+
+/* Hero */
+.hero { padding-top: clamp(1.25rem, 4vh, 3rem); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.5rem clamp(2rem, 6vw, 6rem); align-items: end; }
+.display { font-size: clamp(2.5rem, 6.4vw, 5.25rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.035em; }
+.hero .side { padding-bottom: 0.35rem; }
+.lede { max-width: 30rem; font-size: 1.1875rem; line-height: 1.45; color: var(--ink-2); }
+.lede strong { color: var(--ink); font-weight: 700; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 2rem; margin-top: 1.5rem; }
+.entry { margin-top: 0.75rem; font-size: 0.875rem; color: var(--ink-2); }
+
+/* Shelf */
+.shelf { --gap: clamp(1.5rem, 3.2vw, 3.5rem); --cover-w: min(calc(min(62svh, 44rem) / var(--cover-ratio)), calc((min(100vw, 76rem + 2 * var(--pad)) - 2 * var(--pad) - 3 * var(--gap)) / 4)); padding-top: clamp(1.5rem, 4vh, 2.75rem); }
+.shelf ol { display: flex; justify-content: space-between; gap: var(--gap); }
+.shelf li { flex: none; width: var(--cover-w); }
+.slot { aspect-ratio: 1 / var(--cover-ratio); border-bottom: 2px solid var(--ink); display: flex; flex-direction: column; justify-content: flex-end; gap: 0.5rem; padding-bottom: 1.1rem; container-type: inline-size; }
+.slot .t { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; }
+.slot p { font-size: 4.6cqw; line-height: 1.3; color: var(--ink-2); }
+.slot .textlink { align-self: flex-start; font-size: 4.8cqw; }
+.swipe { display: none; }
+.shelf-note { text-align: center; margin-top: 2rem; font-size: 0.875rem; color: var(--ink-2); }
+
+/* Sections */
+.block { margin-top: clamp(4rem, 11vh, 7rem); }
+.block-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding-bottom: 0.9rem; border-bottom: 2px solid var(--ink); }
+.headline { font-size: clamp(2rem, 4.5vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+.block-head p { max-width: 30rem; color: var(--ink-2); }
+
+/* A page, then a choice */
+.read { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 2rem clamp(2rem, 6vw, 6rem); margin-top: 2rem; align-items: start; }
+.read .says p + p { margin-top: 1rem; }
+.read .says p { color: var(--ink-2); }
+.read .says p:first-child { color: var(--ink); font-weight: 700; font-size: 1.1875rem; line-height: 1.35; }
+.proof { --ground: #dde1d6; --ink-k: #18212e; background: var(--ground); color: var(--ink-k); padding: 2.25rem clamp(1.25rem, 3vw, 2.5rem) 2.5rem; border-bottom: 2px solid var(--ink); font-family: "Literata", Georgia, serif; }
+.proof .bar { width: 2.5rem; height: 0.4rem; background: var(--mystery); margin-bottom: 1.4rem; }
+.proof .num { font-style: italic; font-size: 1.25rem; line-height: 1.05; }
+.proof .ch { font-family: "Zilla Slab", serif; font-weight: 700; font-size: 1.875rem; line-height: 1.04; letter-spacing: -0.015em; margin-top: 0.15rem; }
+.proof p:not(.ch):not(.num) { margin-top: 1.1rem; font-size: 1.0625rem; line-height: 1.62; hyphens: auto; font-variant-numeric: oldstyle-nums; max-width: 34rem; }
+.proof p.q { margin-top: 0.8rem; }
+.proofcap { margin-top: 0.75rem; font-size: 0.875rem; color: var(--ink-2); }
+.pick { margin-top: 2rem; }
+.legend { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; }
+.hint { margin-top: 0.25rem; color: var(--ink-2); }
+.options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.85rem; }
+.option { position: relative; display: flex; flex-direction: column; justify-content: center; text-align: left; min-height: 3.25rem; padding: 0.7rem 0.9rem; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; cursor: pointer; transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out); font-size: 1.0625rem; font-weight: 700; line-height: 1.2; }
+.option:hover { background: var(--greyboard-lift); }
+.option[aria-pressed="true"] { background: var(--ink); color: var(--greyboard-lift); }
+.after { margin-top: 1.5rem; min-height: 4.5rem; }
+.after[data-shown] .proof { animation: rise 700ms var(--ease-out) both; }
+.after .proof { --ground: #d7dccf; }
+.after .told { font-weight: 700; margin-bottom: 0.75rem; }
+.after .note { color: var(--ink-2); }
+@keyframes rise { from { opacity: 0; transform: translateY(0.5em); } to { opacity: 1; transform: none; } }
+
+/* Endings */
+.endings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 4rem); margin-top: 1.75rem; }
+.endings li { border-top: 1px solid var(--greyboard-deep); padding-top: 1rem; }
+.endings b { display: block; font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; }
+.endings blockquote { margin-top: 0.75rem; font-family: "Literata", Georgia, serif; font-size: 1.125rem; line-height: 1.5; padding-left: 1rem; border-left: 2px solid var(--ink); }
+.endings .src { margin-top: 0.75rem; font-size: 0.875rem; color: var(--ink-2); }
+
+/* Worlds */
+.world-list { margin-top: 0; }
+.world { display: grid; grid-template-columns: 12rem minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; padding: 1.5rem 0; border-bottom: 1px solid var(--greyboard-deep); }
+.thumb { aspect-ratio: 3 / 2; overflow: hidden; background: color-mix(in oklab, var(--ink) 8%, var(--greyboard)); box-shadow: var(--lift); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.wname { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; }
+.wfrom { margin-top: 0.2rem; font-weight: 600; }
+.wabout { margin-top: 0.45rem; max-width: 40rem; color: var(--ink-2); line-height: 1.45; }
+.drafted { display: block; margin-top: 0.4rem; font-size: 0.875rem; color: var(--ink-2); }
+.wmeta { text-align: right; white-space: nowrap; line-height: 1.35; }
+.wmeta b { display: block; font-weight: 700; }
+
+/* Authors: an inked band */
+.authors { --focus: var(--greyboard-lift); margin-top: clamp(4rem, 11vh, 7rem); background: var(--ink); color: var(--greyboard-lift); padding-block: clamp(3rem, 8vh, 5rem); }
+.authors .headline { max-width: 44rem; }
+.authors .lede { color: color-mix(in oklab, var(--greyboard-lift) 78%, var(--ink)); margin-top: 1.1rem; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem clamp(1.25rem, 3vw, 3rem); margin-top: 2.5rem; counter-reset: s; }
+.steps li { border-top: 2px solid var(--greyboard-lift); padding-top: 0.9rem; counter-increment: s; }
+.steps li::before { content: counter(s); display: block; font-size: 2.5rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.steps b { display: block; margin-top: 0.6rem; font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.01em; }
+.steps p { margin-top: 0.35rem; color: color-mix(in oklab, var(--greyboard-lift) 78%, var(--ink)); line-height: 1.4; }
+.button.light { background: var(--greyboard-lift); color: var(--ink); }
+.button.light:hover { background: #e2e4df; }
+.authors .actions { margin-top: 2.5rem; }
+.authors .entry { color: color-mix(in oklab, var(--greyboard-lift) 78%, var(--ink)); }
+
+/* Colophon */
+.colophon { padding-block: 2rem 2.25rem; display: flex; flex-wrap: wrap; gap: 1.25rem 3rem; justify-content: space-between; color: var(--ink-2); }
+.colophon .id { max-width: 22rem; }
+.colophon .id .wm { color: var(--ink); font-size: 1.5rem; }
+.colophon .id p { margin-top: 0.4rem; }
+.colophon .who { max-width: 34rem; }
+.colophon .who b { color: var(--ink); font-weight: 700; }
+.colophon nav { display: flex; flex-direction: column; align-items: flex-start; }
+.colophon nav a { color: var(--ink); font-weight: 600; min-height: 2.75rem; display: inline-flex; align-items: center; }
+.colophon-wrap { border-top: 1px solid var(--greyboard-deep); margin-top: clamp(3rem, 8vh, 5rem); }
+
+html[data-name="ifstori"] .wm { letter-spacing: -0.045em; }
+
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; }
+  .read { grid-template-columns: 1fr; }
+  .endings { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 700px) {
+  .masthead .aside .textlink.hide-sm { display: none; }
+  .shelf { --cover-w: min(80vw, calc(64svh / var(--cover-ratio))); --gap: 1rem; padding-top: 1.5rem; }
+  .shelf ol { justify-content: flex-start; margin-inline: calc(-1 * var(--pad)); padding: 0.75rem var(--pad) 0.5rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); scrollbar-width: none; }
+  .shelf li { scroll-snap-align: start; }
+  .shelf-note { text-align: left; }
+  .hov { display: none; }
+  .swipe { display: inline; }
+  .options { grid-template-columns: 1fr; }
+  .world { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 1rem; }
+  .wmeta { grid-column: 2; text-align: left; margin-top: 0.6rem; white-space: normal; }
+  .wname { font-size: 1.1875rem; }
+  .steps { grid-template-columns: 1fr; }
+  .cover .hook { display: none; }
+  .actions .button { width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<header class="wide masthead">
+  <a class="logo" href="#top" aria-label="Home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>
+<span class="wm" data-brand>Edition of One</span></a>
+  <nav class="aside" aria-label="Account">
+    <a class="textlink hide-sm" href="#authors">Bring your book</a>
+    <a class="textlink" href="/sign-in">Sign in</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="wide hero" aria-labelledby="h1">
+    <h1 class="display" id="h1">A novel, written for you as&nbsp;you&nbsp;read&nbsp;it.</h1>
+    <div class="side">
+      <p class="lede">Choose a world built from a real book. Read a chapter, then choose what happens next. <strong>Every story ends, and every ending is a real one.</strong></p>
+      <div class="actions">
+        <a class="button" href="#tonight">Start reading</a>
+        <a class="textlink" href="#authors">Bring your book</a>
+      </div>
+      <p class="entry">Make an account or sign in to begin. <span data-tagline>Every story is printed once, for one reader.</span></p>
+    </div>
+  </section>
+
+  <section class="wide shelf" id="tonight" aria-label="Stories ready to read">
+    <ol>
+      <li>
+        <a class="coverlink" href="/sign-in" aria-label="The Altered Order. Start reading.">
+          <div class="cover mystery">
+            <div class="top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>
+<span class="series" data-series>Edition of One</span><span class="no">No.<span class="blank" data-no="0412"></span></span></div>
+            <div class="picture"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/5350d4ee-c3fe-4d0b-bc58-1a95eecbb789/8eabee22-7a5a-5ad8-a5cd-d66a75a249b1.webp" alt="A wet City street under the dome of St Paul’s, a lone figure walking away."></div>
+            <div class="bottom"><h2 class="title">The Altered Order</h2><p class="hook">A signed warehouse order returns to Leadenhall Street with a destination Agnes’s father insists he never wrote.</p></div>
+          </div>
+        </a>
+        <p class="caption"><b>Mystery · Sherlock Holmes’s London</b><small>From about 20 minutes</small></p>
+      </li>
+      <li>
+        <a class="coverlink" href="/sign-in" aria-label="The Warning at Lucas Lodge. Start reading.">
+          <div class="cover mystery">
+            <div class="top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>
+<span class="series" data-series>Edition of One</span><span class="no">No.<span class="blank" data-no="0413"></span></span></div>
+            <div class="picture"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/902907b5-edd4-463d-b188-05a1c6cf2e9c/8c5f4b81-fc88-563e-a0ba-eaf1cc1d564f.webp" alt="A Hertfordshire house in cut-paper silhouette, a woman waiting by a gate."></div>
+            <div class="bottom"><h2 class="title">The Warning at Lucas Lodge</h2><p class="hook">A letter in Catherine Harville’s father’s name advises Lady Lucas to stop supporting the little school in Meryton.</p></div>
+          </div>
+        </a>
+        <p class="caption"><b>Mystery · Pride and Prejudice</b><small>From about 20 minutes</small></p>
+      </li>
+      <li>
+        <a class="coverlink" href="/sign-in" aria-label="The Retraction. Start reading.">
+          <div class="cover mystery">
+            <div class="top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>
+<span class="series" data-series>Edition of One</span><span class="no">No.<span class="blank" data-no="0414"></span></span></div>
+            <div class="picture"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/5350d4ee-c3fe-4d0b-bc58-1a95eecbb789/300c7ad3-b731-54e8-8cc0-bea6c0089636.webp" alt="A misty street of tall brick buildings with a church spire at the far end."></div>
+            <div class="bottom"><h2 class="title">The Retraction</h2><p class="hook">A widow comes to the Evening Standard to deny a letter that Thomas Penrose has been told to put into print.</p></div>
+          </div>
+        </a>
+        <p class="caption"><b>Mystery · Sherlock Holmes’s London</b><small>From about 20 minutes</small></p>
+      </li>
+      <li>
+        <div class="slot"><p class="t">Your book, here.</p><p>Bring a book you have the rights to share, and it is read into a world readers can set a story in.</p><a class="textlink" href="#authors">Bring your book</a></div>
+        <p class="caption"><b>The next shelf space</b><small>Private until you publish it</small></p>
+      </li>
+    </ol>
+    <p class="shelf-note"><span class="hov">Hold a cover to see the number it would be printed with. </span><span class="swipe">Swipe for more titles. </span>Each story is printed once, for one reader.</p>
+  </section>
+
+  <section class="wide block" aria-labelledby="read-h">
+    <div class="block-head"><h2 class="headline" id="read-h">A page, then a choice.</h2><p>This is the last page of chapter one of <em>The Altered Order</em>, from a story written as a test on 9 December. Choose where Agnes goes.</p></div>
+    <div class="read">
+      <div class="says">
+        <p>You read it like a novel. At the end of each chapter you are offered a few moments to choose between.</p>
+        <p>Some are what the person does or says. Some are where the story goes. None is marked with a risk or a prize.</p>
+        <p>The next chapter is written after you choose, and it remembers.</p>
+      </div>
+      <div>
+        <div class="proof">
+          <div class="bar"></div>
+          <p class="num">Chapter one</p>
+          <p class="ch">A Matter of Routine</p>
+          <p>Her father picked up the sheet by its corners and carried it to the window. Agnes went to him. Beneath the destination, Grafton &amp; Co., the surface of the paper appeared pale and rough, as though it had been disturbed; one stroke of the lettering crossed the rough place.</p>
+          <p>The signed sheet had passed through several hands.</p>
+        </div>
+        <p class="proofcap">A page set in its world’s look. Text: <em>The Altered Order</em>, test run of 9 December 2026.</p>
+
+        <div class="pick" role="group" aria-labelledby="pick-l">
+          <h3 class="legend" id="pick-l">What happens next?</h3>
+          <p class="hint">Three moments from the story. Try one.</p>
+          <div class="options">
+            <button class="option" type="button" data-go="gresham">Go to Mr. Gresham’s office</button>
+            <button class="option" type="button" data-go="rook">Agnes questions Mr. Rook</button>
+            <button class="option" type="button" data-go="street">Go out into the street</button>
+          </div>
+        </div>
+        <div class="after" aria-live="polite" id="after"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wide block" aria-labelledby="end-h">
+    <div class="block-head"><h2 class="headline" id="end-h">Every ending is a real ending.</h2><p>No score and no game over. Stories end hopeful, bittersweet or dark, and each one closes properly. These are the last lines of three stories read through.</p></div>
+    <ul class="endings">
+      <li><b>Hopeful</b><blockquote>Agnes had her new post, though the five shillings were still missing from the household purse.</blockquote><p class="src"><em>The Altered Order</em></p></li>
+      <li><b>Bittersweet</b><blockquote>He could put right what the paper had nearly printed; there was no sentence he could write that would put Mrs. Hales back at her table of collars.</blockquote><p class="src"><em>The Retraction</em></p></li>
+      <li><b>Dark</b><blockquote>Miss Pritchard left Meryton to seek teaching elsewhere. The school did not reopen.</blockquote><p class="src"><em>The Warning at Lucas Lodge</em></p></li>
+    </ul>
+  </section>
+
+  <section class="wide block" aria-labelledby="worlds-h">
+    <div class="block-head"><h2 class="headline" id="worlds-h">Built from the book.</h2><p>Each world is read out of a real book, with every fact traced to a passage, so a story set there stays true to it.</p></div>
+    <ul class="world-list">
+      <li class="world">
+        <div class="thumb"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/5350d4ee-c3fe-4d0b-bc58-1a95eecbb789/39bbfed3-ef44-5d92-bde5-6703b5b1ca0d.webp" alt="The Thames in rain, Westminster beyond."></div>
+        <div><h3 class="wname">Sherlock Holmes’s London</h3><p class="wfrom">From The Adventures of Sherlock Holmes, by Arthur Conan Doyle, 1892</p><p class="wabout">London, with Baker Street as Holmes’s base and cases unfolding across commercial streets, residential districts, banks, wharves and poorer neighbourhoods. Trains, hansom cabs, gaslight and telegrams; the 1880s to 1890.</p></div>
+        <div class="wmeta"><b>Mysteries</b><span class="small">For 12 and over</span></div>
+      </li>
+      <li class="world">
+        <div class="thumb"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/902907b5-edd4-463d-b188-05a1c6cf2e9c/8fe4c757-1527-52ef-bcb2-918f4747f1b3.webp" alt="Meryton in cut-paper silhouette: a bridge, a river, a spire and an inn."></div>
+        <div><h3 class="wname">Pride and Prejudice</h3><p class="wfrom">From Pride and Prejudice, by Jane Austen, 1813</p><p class="wabout">Hertfordshire in the early nineteenth century: Longbourn, Netherfield, the market town of Meryton and the families whose business is who marries whom.</p><span class="drafted">Description drafted for this mockup.</span></div>
+        <div class="wmeta"><b>Mysteries</b><span class="small">For everyone</span></div>
+      </li>
+      <li class="world">
+        <div class="thumb"><img src="file:///Users/ruddhipanda/explore/interactive-fiction/.data/plates/fe1af7a7-9033-4641-a6ac-c307a48085cb/44d3ea24-a126-5944-b112-dc835a8ec3be.webp" alt="A large country house at the end of a gravel drive, seen through trees, in sepia."></div>
+        <div><h3 class="wname">Styles Court</h3><p class="wfrom">From The Mysterious Affair at Styles, by Agatha Christie, 1920</p><p class="wabout">An Essex country house in the summer of 1917, the village beside it, and a Belgian refugee detective who lives nearby.</p><span class="drafted">Description drafted for this mockup; the world’s name is a working one.</span></div>
+        <div class="wmeta"><b>Mysteries</b><span class="small">For 12 and over</span></div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="authors" id="authors" aria-labelledby="auth-h">
+    <div class="wide">
+      <h2 class="headline" id="auth-h">Have a book of your own? Bring it.</h2>
+      <p class="lede">It is read into a world, you check what was found, and then readers can have a story set in it. Your book stays private until you publish it.</p>
+      <ol class="steps">
+        <li><b>Bring the book in</b><p>Upload it, and confirm you have the rights to it.</p></li>
+        <li><b>Watch it being read</b><p>Reading <em>Pride and Prejudice</em> into a world took about half an hour.</p></li>
+        <li><b>Check what it found</b><p>The people, the places, the story. If something is wrong, say so in your own words.</p></li>
+        <li><b>Publish it</b><p>When you are ready, other readers can have a story set in your world.</p></li>
+      </ol>
+      <div class="actions">
+        <a class="button light" href="/sign-in?next=/worlds/new">Bring your book</a>
+        <a class="textlink" href="/sign-in">Sign in</a>
+      </div>
+      <p class="entry" style="margin-top:.75rem">Make an account or sign in first.</p>
+    </div>
+  </section>
+
+  <div class="colophon-wrap">
+    <footer class="wide colophon">
+      <div class="id"><span class="wm" data-brand>Edition of One</span><p data-tagline>Every story is printed once, for one reader.</p></div>
+      <p class="who"><b>Who writes it?</b> A language model writes each chapter from a plan it cannot change. The world, built from the book, keeps the story true to it. The books in the worlds above are in the public domain.</p>
+      <nav aria-label="Elsewhere"><a href="/sign-in">Sign in</a><a href="/sign-up">Make an account</a><a href="#authors">Bring your book</a></nav>
+    </footer>
+  </div>
+</main>
+
+<aside class="mocknotes"><div class="in">
+  <p><strong>Mockup notes, not part of the design.</strong> Option A, “The Numbered Shelf”, stays in DESIGN.md’s world: greyboard, ink, one face, square, covers as the only colour. Name switch: add <code>?name=first</code> or <code>?name=ifstori</code> to the address.</p>
+  <p><strong>Real:</strong> the three titles, hooks, the chapter-one page, choices, chapter-two opening and the last lines (docs/stories-to-vet/novel-first), the Holmes world’s profile, cover pictures (the world’s own plates, standing in for each story’s opening place). <strong>Synthetic or drafted:</strong> the edition numbers (0412 to 0414), the Pride and Prejudice and Styles world descriptions, “Styles Court” as a name, reading time “about 20 minutes” (from the five real stories, journeys/reader.md), the half-hour build time (measured on P&amp;P, journeys/author.md). No testimonials, counts or prices.</p>
+</div></aside>
+
+<script>
+const NAMES = {
+  eoo: { name: "Edition of One", tag: "Every story is printed once, for one reader.", series: "Edition of One" },
+  first: { name: "First Edition", tag: "Every story is printed once, for one reader.", series: "First Edition" },
+  ifstori: { name: "ifstori", tag: "Every book an edition of one.", series: "Edition of One" },
+};
+const key = new URLSearchParams(location.search).get("name");
+const N = NAMES[key] || NAMES.eoo;
+document.documentElement.dataset.name = NAMES[key] ? key : "eoo";
+document.querySelectorAll("[data-brand]").forEach((e) => (e.textContent = N.name));
+document.querySelectorAll("[data-tagline]").forEach((e) => (e.textContent = N.tag));
+document.querySelectorAll("[data-series]").forEach((e) => (e.textContent = N.series));
+document.title = "Landing option A · " + N.name + " (mockup)";
+
+const after = document.getElementById("after");
+const outcomes = {
+  gresham: `<div class="proof"><div class="bar"></div><p class="num">Chapter two</p><p class="ch">Behind the Inner Door</p><p>At ten o’clock Agnes carried the order into Mr. Gresham’s private office. Her father had asked her to make a copy of it for the proprietor, and she had brought it to the better light of the window while she looked for the letter-paper. Mr. Gresham’s typewriter stood upon a small table beside his desk. The cover had been drawn over the machine, but a sheet was still held in the roller.</p></div><p class="proofcap">The opening of chapter two, as written after this choice in the same test run.</p>`,
+  other: `<p class="note"><strong>Chapter two would open somewhere else.</strong> It is written after you choose, so there is nothing to show here until you are reading. Try the first moment to see a real one.</p>`,
+};
+document.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".option").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+  after.innerHTML = b.dataset.go === "gresham" ? outcomes.gresham : outcomes.other;
+  after.removeAttribute("data-shown"); void after.offsetWidth; after.setAttribute("data-shown", "");
+}));
+if (location.hash === "#chosen") document.querySelector('[data-go="gresham"]').click();
+</script>
+</body>
+</html>

@@ -16,8 +16,8 @@ export function plateFile(worldId: string, placeKey: string, dir = platesDir()):
   return isPlateId(worldId) && isPlateId(placeKey) ? path.join(dir, worldId, `${placeKey}.webp`) : null;
 }
 
-/** The address a picture is served at. */
-export const plateSrc = (worldId: string, placeKey: string) => `/plates/${worldId}/${placeKey}.webp`;
+/** The address a picture is served at; the rating it was drawn under is a version, so a changed picture is a new image address. */
+export const plateSrc = (worldId: string, placeKey: string, drawnUnder: Rating) => `/plates/${worldId}/${placeKey}.webp?r=${drawnUnder}`;
 
 export async function isDrawn(worldId: string, placeKey: string, dir = platesDir()): Promise<boolean> {
   const file = plateFile(worldId, placeKey, dir);
@@ -34,27 +34,30 @@ const LOOSENESS: Record<Rating, number> = { everyone: 0, teens: 1, adults: 2 };
 
 const sidecarFile = (file: string) => file.replace(/\.webp$/, ".json");
 
-/**
- * Whether a drawn picture may be shown in a world now rated `current`. The rating it was drawn under is kept in a
- * sidecar next to it; the world's rating may later tighten, and then the picture is not shown (type only). A picture
- * with no sidecar, or one that cannot be read, is not shown either (`backfillRatings` writes sidecars for older ones).
- */
-export async function plateFitsRating(worldId: string, placeKey: string, current: Rating, dir = platesDir()): Promise<boolean> {
+/** The rating a picture was drawn under, from its sidecar; null if there is no sidecar or it cannot be read. */
+export async function plateRating(worldId: string, placeKey: string, dir = platesDir()): Promise<Rating | null> {
   const file = plateFile(worldId, placeKey, dir);
-  if (!file) return false;
-  let text: string;
+  if (!file) return null;
   try {
-    text = await readFile(sidecarFile(file), "utf8");
+    const drawn = (JSON.parse(await readFile(sidecarFile(file), "utf8")) as { rating?: unknown }).rating;
+    return RATINGS.includes(drawn as Rating) ? (drawn as Rating) : null;
   } catch {
-    return false;
-  }
-  try {
-    const drawn = (JSON.parse(text) as { rating?: unknown }).rating;
-    return RATINGS.includes(drawn as Rating) && LOOSENESS[current] >= LOOSENESS[drawn as Rating];
-  } catch {
-    return false;
+    return null;
   }
 }
+
+/**
+ * Whether a drawn picture may be shown in a world now rated `current`. The world's rating may tighten after a picture
+ * was drawn, and then the picture is not shown (type only). A picture with no readable rating record is not shown
+ * either (`backfillRatings` writes records for older ones).
+ */
+export async function plateFitsRating(worldId: string, placeKey: string, current: Rating, dir = platesDir()): Promise<boolean> {
+  const drawn = await plateRating(worldId, placeKey, dir);
+  return drawn !== null && fitsRating(drawn, current);
+}
+
+/** Whether a picture drawn under `drawn` may be shown in a world now rated `current`. */
+export const fitsRating = (drawn: Rating, current: Rating) => LOOSENESS[current] >= LOOSENESS[drawn];
 
 /** Records the rating a picture was drawn under, if it has no record yet. Returns whether it wrote one. */
 export async function keepRating(worldId: string, placeKey: string, rating: Rating, dir = platesDir(), note?: string): Promise<boolean> {

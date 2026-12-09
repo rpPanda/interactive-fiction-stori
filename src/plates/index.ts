@@ -3,7 +3,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
-import { isDrawn, plateFitsRating, platesDir, plateSrc } from "./files";
+import { fitsRating, isDrawn, plateRating, platesDir, plateSrc } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 
 export interface Plate {
@@ -23,8 +23,10 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
 }
 
 async function drawnPlate(worldId: string, rating: Title["rating"], place: WorldPlace | null, dir: string): Promise<Plate | null> {
-  if (!place || !(await isDrawn(worldId, place.id, dir)) || !(await plateFitsRating(worldId, place.id, rating, dir))) return null;
-  return { src: plateSrc(worldId, place.id), alt: `${place.name}, where the story opens` };
+  if (!place || !(await isDrawn(worldId, place.id, dir))) return null;
+  const drawnUnder = await plateRating(worldId, place.id, dir);
+  if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
+  return { src: plateSrc(worldId, place.id, drawnUnder), alt: `${place.name}, where the story opens` };
 }
 
 /** The place in the title's world that its first chapter opens in, if the world has it. */

@@ -24,7 +24,7 @@
 - **An off-page event the reader never saw.** In chapter 2 Tom says "I saw him after six, and asked whether he had left the note here." That conversation is the path the reader did *not* choose (`question-pike`); the writer invented it as background.
 - **The motive never reaches the page.** The plan's motive (Pike held Hester's sewing machine against her debt) is not in the final chapter. Hester says only "I thought I could sell it." The director's last brief carries the ending, the question and `secrets.truth`, but not `secrets.motive` or `secrets.means`; this plan's truth paragraph left the sewing machine out.
 - **An invented person given a second role.** The plan's cast has Mrs. Eliza Finch as a key-cutter, and its truth mentions an unnamed sister of Pike's with a pawned watch. The prose makes Mrs. Eliza Finch the sister, and never shows a key-cutter, so the plan's means (a duplicate key ordered from Finch) becomes Hester filing a key herself. Nothing checks the prose against the cast.
-- **The truth arrives as a written account read aloud.** This happens in three of the five stories (see the others).
+- **The truth is completed by a written account.** Hester confesses aloud, then Watson reads her written statement out. Stories 2 and 3 also end on a written account.
 - **The remembered choice lines read flat:** *"Tom searched the rear alley ..." Tom had searched the rear alley.* (and "Tom" in a second-person story).
 - Good: canon kept (Jabez Wilson's shop in Saxe-Coburg Square, from "The Red-Headed League"); Watson helps but does not solve it; the clue in the coal-box is placed plainly and never explained until the end.
 

@@ -83,7 +83,7 @@ How entities get there:
 
 1. **Survey** (`src/builder/survey/`): the book is cut into windows at division boundaries; a division too long for one window is split at its sub-divisions, or else at paragraph boundaries (`windows.ts`). Luna reads each window and proposes a registry of names, aliases, kinds and descriptions (`survey.registry` v3, `prompt.ts`).
 2. **Code checks every name against the text** (`assemble.ts`): a name or alias that does not appear is dropped (a main name that never appears gives way to an alias that does), and aliases that are pronouns, possessive forms or descriptions rather than names are dropped too. Windows are merged by rules (equal names join; "Watson" joins "Dr. Watson"; people with different given names never merge). Entity IDs are derived from kind and name (`src/world/ids.ts`), so a rebuild gives the same world.
-3. **Review**: a person's decisions live in `curation/<work>.json` and `npm run curate` applies them as curator operations (`src/world/curation.ts`). In the viewer, with `WORLD_EDITING=on`, every edit form writes curator operations directly (`src/world/edits.ts`). "Ask for a change" (`src/builder/edit/`) is different: an instruction becomes proposals from one Luna call (`edit.propose` v1), stored in the `proposal` table, and each one is applied as a curator operation only when the builder accepts it, after code checks it again against the current world.
+3. **Review**: a person's decisions live in `curation/<work>.json` and `npm run curate` applies them as curator operations (`src/world/curation.ts`). In the viewer, with `WORLD_EDITING=on`, every edit form writes curator operations directly (`src/world/edits.ts`). "Ask for a change" (`src/builder/edit/`) is different: an instruction becomes proposals from one Luna call (`edit.propose` v2), stored in the `proposal` table, and each one is applied as a curator operation only when the builder accepts it, after code checks it again against the current world.
 4. **Answer keys** (`eval/keys/*.json`, `npm run key-recall`) measure what the survey missed. W1 found 69 of 69 for the Adventures and 45 of 45 for Pride and Prejudice.
 
 The two live worlds are "The Adventures of Sherlock Holmes" (`5350d4ee`, 389 entities after review) and "Pride and Prejudice" (`902907b5`, 144 entities). Other worlds in the database are archived practice builds or scratch copies.
@@ -109,13 +109,14 @@ Relationships landed on `main` at `f72cc2a`. A relationship is not one stored va
 ```mermaid
 flowchart LR
   T[A part of the book] --> X[Luna high proposes moments<br/>relationships.extract]
-  X --> CC{Code: known characters,<br/>a standing, the quote is<br/>really in that part}
+  X --> CC{Code: known characters,<br/>a standing, the quote<br/>is really in the book}
   CC -- fails --> RJ[Rejected]
-  CC -- passes --> J{Luna low judges:<br/>does the passage<br/>support it?}
-  J -- supports --> OP[relationship.interact<br/>extracted layer]
-  J -- partly, no, or a party<br/>never named there --> RV[Review tab: a person<br/>accepts or rejects]
+  CC -- passes, or flagged: a party<br/>never named in that part --> J{Luna low judges:<br/>does the passage<br/>support it?}
+  J -- supports, and not flagged --> OP[relationship.interact<br/>extracted layer]
+  J -- partly, no, no verdict,<br/>or already flagged --> RV[Review tab: a person<br/>accepts or rejects]
   RV -- accepts --> OP2[relationship.interact<br/>curator layer]
-  OP & OP2 --> LOG[(World operation log)]
+  OP & OP2 --> RD{Reducer checks}
+  RD --> LOG[(World operation log)]
   LOG --> PRJ[(relationship_interaction)]
   PRJ --> PAIR[Pair page: standings<br/>over the book]
 ```
@@ -133,21 +134,21 @@ flowchart LR
 
 This is the owner's "Words only" answer, and differs on purpose from world-builder-build.md, which had moments "move relationship axes by fixed steps, summed and clamped". The overnight log names the way back: add a numeric score beside each word, or derive the standing from several moments.
 
-**Operations.** `relationship.interact` adds a moment, `relationship.revise` replaces one whole, and `relationship.remove` takes one out; `undo` works on them as on everything else. The reducer (`src/world/reducer.ts`) refuses a moment unless both parties are active characters and different, each axis appears once, and its passages lie inside its part of the book; the summary and quote pass the safety scan.
+**Operations.** `relationship.interact` adds a moment, `relationship.revise` replaces one whole, and `relationship.remove` takes one out; `undo` works on them as on everything else. The reducer (`src/world/reducer.ts`) refuses a moment unless both parties resolve (through merges) to active characters, and to two different ones; each axis appears once; and its passage addresses fall under its part's address. The summary and quote pass the safety scan. The moment keeps the IDs it was recorded with, and merges are followed when it is read. That the part and paragraphs actually exist in the world's books is checked on the way in, by the builder's write path (`src/world/edits.ts`) and the extraction, not by the reducer.
 
 **Storage.** Migration `db/migrations/0005_relationships.sql` adds `relationship_interaction`, which the projection rewrites from the log with everything else (`interactionProjection` in `src/world/projection.ts`). Parties are followed through merges: a moment with a merged character moves to the one it was merged into, and one that a merge turned onto a single character, or whose party is retired, is left out. `appendAndProject` appends operations and rewrites projections in one transaction, so no page sees the log ahead of its tables. The same migration adds `sample_check`, for a person's yes or no on a sampled item; nothing writes to it yet.
 
 **Extraction** (`src/builder/relationships/`, `npm run relationships -- --world <id>`):
 
 1. The book is cut into units at division boundaries, a division above 6,000 words split at paragraph boundaries (`UNIT_MAX_WORDS`).
-2. Luna at high reasoning (`relationships.extract` v1, tier `strong`) gets the unit's text with paragraph numbers and a cast: the characters named in that part plus the ten most-named in the book. It refers to characters by short references, never free names.
-3. Code checks each proposal (`checkItem` in `run.ts`, `check.ts`): known and different characters, at least one standing, a cited paragraph, and a quote of at least 12 letters found, word-bounded and after folding spacing and punctuation, in that part of the book. A failure rejects it. A party never named in the part only flags it, because people in conversation are rarely named beside their own words.
-4. A judge, Luna at low reasoning (`relationships.judge` v1, tier `small`, twelve moments a call), sees the passage and the proposal but not the extractor's notes. Anything other than "supports" is flagged.
-5. What passes becomes `relationship.interact` in the `extracted` layer. Flagged moments wait on the world's **Review** tab, where a person accepts (a curator operation) or rejects each one.
+2. Luna at high reasoning (`relationships.extract` v1, tier `strong`) gets the unit's text with paragraph numbers and a cast: the characters named in that unit, then the ten most-named active characters in the world. It refers to characters by short references, never free names.
+3. Code checks each proposal (`checkItem` in `run.ts`, `check.ts`): known and different characters, at least one standing, a cited paragraph, and a quote of at least 12 letters or digits found, word-bounded and after folding spacing and punctuation, in the cited paragraphs or the ones beside them, looked up across the whole part the unit was cut from. A failure rejects it. A party never named in the part only flags it, because people in conversation are rarely named beside their own words.
+4. A judge, Luna at low reasoning (`relationships.judge` v1, tier `small`, up to twelve moments a call), sees the passage and the proposal but not the extractor's notes. Anything other than "supports", or a moment the judge gave no single verdict for, is flagged; a "supports" does not clear a flag code already set.
+5. What passes becomes `relationship.interact` in the `extracted` layer (the reducer can still refuse it). Flagged moments wait on the world's **Review** tab, where a person accepts (a curator operation) or rejects each one.
 
-Extracting a part again is refused unless forced (`--force`); a forced re-run can record the same moment twice, and nothing merges them. Stored model outputs can be reused (`--reuse-run`), so a re-run with the same prompt costs nothing.
+Extracting a part that already has relationship proposals in this world is refused unless forced (`--force`); a forced re-run can record the same moment twice, and nothing merges them. Earlier runs' outputs can be reused (`--reuse-run <run id>`): a call is skipped, at no cost, when one of those runs has a valid answer to exactly the same request (same prompt, version and rendered text); any other call is made and paid for. Each run reports the share of moments accepted, flagged and rejected, per part.
 
-**In the viewer:** a Pairs list on each world, a pair page (`app/worlds/[worldId]/pairs/[a]/[b]/`) showing each direction's standings moment by moment with the quotes and edit forms, relationships on each character's page, and the Review tab. "Ask for a change" can also add or remove a moment (`add_moment`, `remove_moment` in `src/builder/edit/prompt.ts`), as a proposal the builder accepts. **Answer keys** for relationships (`eval/relationship-keys/*.json`, drafted by an agent for you to correct) are scored by `npm run key-recall`.
+**In the viewer:** a Pairs list on each world, a pair page (`app/worlds/[worldId]/pairs/[a]/[b]/`) showing each direction's standings moment by moment with the quotes and edit forms, and "As of": the standings at the end of any part of the book (a time slider for one pair, not for the whole world), relationships on each character's page, and the Review tab. "Ask for a change" can also add or remove a moment (`add_moment`, `remove_moment` in `src/builder/edit/prompt.ts`), as a proposal the builder accepts. **Answer keys** for relationships (`eval/relationship-keys/*.json`, drafted by an agent for you to correct) are scored by `npm run key-recall`, per book.
 
 **In the database now:** the live Pride and Prejudice world holds 371 moments and the live Holmes world 141.
 
@@ -210,7 +211,7 @@ There are two planning requests at most. If the first answer fails its checks, t
 
 ### The plan pool
 
-A plan takes Terra about three minutes at high reasoning, too long to keep a reader waiting. So plans are made ahead (`src/story/pool.ts`), with the protagonist written as `{{protagonist}}`, and kept in `story_plan_pool` (migration `0007_story_plan_pool.sql`). `npm run plan-pool` tops a world up by hand. After each begin, and when a reader finds the pool empty, the service tries to top it up to two free plans (`refillPool` in `src/story/service.ts`), one plan at a time, at most four attempts, each only if the daily budget can reserve it.
+A plan takes Terra about three minutes at high reasoning, too long to keep a reader waiting. So plans are made ahead (`src/story/pool.ts`), with the protagonist written as `{{protagonist}}`, and kept in `story_plan_pool` (migration `0007_story_plan_pool.sql`). `npm run plan-pool` tops a world up by hand. After each begin, and when a reader finds the pool empty, the service tries to top it up to two free plans (`refillPool` in `src/story/service.ts`), one plan at a time, at most four attempts, each only if the daily budget can reserve it. When no free plan fits a reader, it first makes up to two more for that reader.
 
 When a reader begins, `startFromPool` claims the oldest free plan in one transaction, puts the reader's name in (`personalise`), checks it again for this reader (a cast member with the reader's name makes it unfit, so it is left for someone else), and creates the story. The browser makes one begin key per edition, so beginning twice with the same key (two tabs, a retry) gives the same story.
 
@@ -230,7 +231,7 @@ It loads the world's current material at each planning call and each chapter, an
 
 | Call | What it is sent | From |
 |---|---|---|
-| Planning (Terra) | The profile and voice lines (not the device lines or any passage), the top 40 characters and top 25 places with their descriptions, the playbook, and the reader's name, about-line and tone | `worldText` and `protagonistText` in `src/story/planner.ts` |
+| Planning (Terra) | The profile and voice lines (not the device lines or any passage), the top 40 characters and top 25 places with their descriptions, and the playbook. A plan made ahead for the pool gets `{{protagonist}}` as the name, no about-line and the tone "tense"; the reader's name goes in when the plan is claimed, and their about-line and tone reach only the writer. `npm run plan-story` sends a real name, about-line and tone | `worldText` and `protagonistText` in `src/story/planner.ts` |
 | Spoiler check (Luna) | The solution and every early brief; nothing of the world | `src/story/leaks.ts` |
 | Writing a chapter (Terra) | A voice sheet (the world's voice and device lines minus its own point of view and tense, its period and setting, the playbook's notes for the telling, the tone and the narration); a sheet for each character on stage, from the plan's cast, not the world; the world's places whose name appears in the chapter's place; up to four paragraphs of the book itself, for voice; every earlier chapter in full; and the brief | `chapterContext` in `src/story/telling/context.ts`, `writeChapter` in `src/story/telling/write.ts` |
 | Choice wording and the first title (Luna) | The legal actions (key, label, risk, whether it accuses), the protagonist's name, the tone; for the title, the first brief's setting, musts and hook. No prose and nothing of the world | `src/story/telling/choices.ts` |
@@ -247,7 +248,7 @@ What changes is the story's own state: clues found, flags set, danger, the chapt
 - **must not**: the act's own must-nots, and before the last chapter "do not suggest who is behind it ... do not explain what any clue means" and "do not resolve the central question".
 - the setting (the action's place, or the act's), who is present, the hook, and a target length (1,200 words, 1,400 for the last chapter).
 
-Of the secrets, only `secrets.truth` reaches a brief, and only in the final chapter. The culprit, motive, means and the clues' meanings are never passed on their own: they reach the page only as far as the planner wrote them into the truth paragraph, the endings or the last act's beats. Story 1 below shows the cost: its truth paragraph left out the motive, so the motive never appears. An early ending (caught after chapter 1) stays in the chapter's own place and time, takes the last act's restrictions, and skips the last act's beats.
+Of the secrets, only `secrets.truth` reaches a brief, and only in the final chapter. The culprit, motive, means and the clues' meanings are never passed on their own: they reach the page only as far as the planner wrote them into the truth paragraph, the endings or the last act's beats. Story 1 below shows the cost: its truth paragraph left out the motive, so the motive never appears. An early ending (caught after chapter 1) stays in the chapter's own place and time, takes the last act's restrictions, opens at the chosen action's place if it has one, and carries neither the current act's beats nor its cast, nor the last act's beats.
 
 **The writer** (`writeChapter` in `src/story/telling/write.ts`) streams Terra at high reasoning (`telling.chapter` v4, prompt in `src/story/telling/prompt.ts`). The prompt is ordered for caching: fixed instructions, then the voice sheet and world material, then the story so far (every earlier chapter in full) and the brief. The prompt tells the writer to land every must in scene, never hint at a must-not, keep to the characters present, invent only small incidental details, end on the hook and avoid listed stock phrases. Paragraphs are curled and dashed (`typeset.ts`) and stored as each one completes, so the page shows a chapter as it is written.
 
@@ -316,7 +317,7 @@ All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked
 | First chapter's title | gpt-6-luna | low | `story.title` v1 | $0.0001, about 3 s |
 | World survey | gpt-6-luna | high | `survey.registry` v3 | about $0.08 a book |
 | Profile and voice drafting | gpt-6-luna | high | `profile.observe`, `profile.combine` v1 | $0.02 to $0.03 a book |
-| Ask for a change | gpt-6-luna | high | `edit.propose` v1 | under $0.001 |
+| Ask for a change | gpt-6-luna | high | `edit.propose` v2 | under $0.001 |
 | Relationship extraction | gpt-6-luna | high | `relationships.extract` v1 | about $0.004 a part of the book |
 | Relationship judge | gpt-6-luna | low | `relationships.judge` v1 | under $0.001 a batch of twelve |
 | Look drafting | gpt-6-luna | high | `looks.draft` v1, `looks.repair` v1 | about $0.0015 a world |
@@ -330,8 +331,8 @@ How models are chosen:
 
 **Cost per story, from `model_call`.** Measured on the five stories written for this document:
 
-- **Telling: $0.21 to $0.23 a story**, 11 or 12 calls, 4 to 5 minutes from start to ending when the reader chooses at once. 8 of those calls are chapters (chapter 1, three chapter 2s, four chapter 3s), and 5 of the 8 are never read: **$0.13 to $0.15 of each story, about 60% of the telling, pays for chapters written ahead for choices not taken.** That is the price of the reader never waiting for the next chapter.
-- **Plan: $0.044 to $0.078**, 2.5 to 4 minutes, made ahead in the pool. About $0.045 when the first plan passes, about $0.075 when it needs a repair. One plan in six failed both tries and was discarded ($0.085 spent for nothing).
+- **Telling: $0.21 to $0.23 a story**, 11 or 12 calls, 4 to 5 minutes to write the whole story in the terminal (`npm run play`, which waits for every branch before choosing). 8 of those calls are chapters (chapter 1, three chapter 2s, four chapter 3s), and 5 of the 8 are never read: **$0.13 to $0.15 of each story, about 60% of the telling, pays for chapters written ahead for choices not taken.** That is the price of the next chapter usually being written, or under way, when the reader chooses.
+- **Plan: $0.044 to $0.078**, 2.5 to 4 minutes (planned directly with `npm run plan-story`; on the reading page this happens ahead, in the pool). About $0.045 when the first plan passes, about $0.075 when it needs a repair. One plan in six failed both tries and was discarded ($0.085 spent for nothing).
 - **Together: $0.26 to $0.30 a story.** Choice wording and titles on Luna are under $0.001 of it.
 
 ## Systems from the plan documents: what is used, and where more could go
@@ -344,7 +345,7 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 |---|---|
 | State rebuilt by replaying a log (event sourcing) | `src/world/reducer.ts`, `src/world/log.ts`, `src/story/state.ts`, `src/story/store.ts`; append-only triggers in `0001_init.sql` and `0006_story.sql` |
 | Code owns state; the model is a bounded surface layer (neuro-symbolic consensus, PUBG Ally) | The planner proposes, code checks (`checkPlan`, `validatePlan`); the writer cannot change what happens, and choices are made only among legal actions |
-| One point of decision feeding prose and state (Project Sid) | Partly: `takeAction` decides the state and `briefFor` turns that state into the only thing the writer sees; the prose cannot feed state back |
+| One point of decision feeding prose and state (Project Sid) | Partly: `takeAction` decides the state and `briefFor` turns it into the brief, the only plot data the writer is given (it also gets the voice sheet, character sheets and earlier chapters); the prose cannot feed state back |
 | Must, should, may and must not (PUBG Ally's reactivity priors) | `Brief` in `src/story/brief.ts`; cooldowns are not built |
 | Storylets with prerequisites and effects (Fallen London, Emily Short) | `Action.requires` and `Action.effects` in `src/story/plan.ts` |
 | Acts as bottlenecks (branch and bottleneck) | Three fixed acts; every route that does not end early passes through the same act beats |
@@ -352,18 +353,18 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | Choosing only among legal moves (LLM-ARK) | `legalActions`, `checkFairOffer`, `offerProblem` |
 | Scripted random playthroughs as tests (ChoiceScript's Randomtest) | `allRoutes` plays every route, not a sample |
 | The model renders text from engine state; hand-written playbooks (Hidden Door) | `src/story/playbooks/mystery.ts`, `src/story/telling/prompt.ts` |
-| Strict schemas, reasoning first, truncation checks, small schemas | `callStructured` for every structured call (strict schema, truncation and empty-output checks); the story schemas put a `reasoning` field first, some builder schemas (survey, profile, looks) do not |
+| Strict schemas, reasoning first, truncation checks, small schemas | `callStructured` for every structured call (strict schema, truncation and empty-output checks); the planner, choice and title schemas put a `reasoning` field first; the spoiler check reasons per brief, and some builder schemas (survey, profile, looks) have none |
 | One batch of changes per call | No tool loops anywhere; each structured call returns one object, and prose is one streamed call |
 | Think early, write fast | Planning at high reasoning, done ahead in the pool; prose is streamed. (The prose call also runs at high reasoning, chosen on quality; writing ahead hides the wait) |
 | Stable prompt prefix | Prompt order in `src/story/telling/prompt.ts` and `PromptModule.system` |
 | Engine facts as the only ground truth (PUBG Ally) | Partly: the story's state reaches the writer only through the brief. Earlier chapters are also sent in full, and nothing tells the writer that the brief wins over them |
-| The builder as a security boundary; five check points | Partly. `scanText` on world names, aliases, descriptions and profile, voice and device text (not on a `version.publish` label); `asData` on every untrusted string in the story prompts, but the world builder's prompts (survey, profile, looks, Ask for a change) put book text in without it, so a book could close a tag such as `</book_text>`; spoiler checks on briefs; the offer check on state changes. Output checks before a reader sees text are not built |
+| The builder as a security boundary; five check points | Partly. `scanText` on world names, aliases, descriptions and profile, voice and device text (not on a `version.publish` label); `asData` on every untrusted string in the story prompts, and relationship extraction and judging escape their delimiters too; but the survey and profile prompts put book text in raw, and the look prompt profile lines and passages, so a book could close a tag such as `</book_text>`; spoiler checks on briefs; the offer check on state changes. Output checks before a reader sees text are not built |
 | Stored chapters survive an outage (Suck Up!) | Paragraphs are stored as written; `storyView` reads only the database |
 | A second provider as fallback (Suck Up!) | Partly: the world builder's calls fall back to Anthropic's claude-haiku-5-5 after two failed attempts (`modelsFor`); story calls name their model and have no fallback |
 | Storylets anchored to turns for pacing (Suzerain) | Partly: every action is anchored to the chapter it follows (`Action.after`) |
 | Flags and callbacks inside shared scenes (Telltale) | Flags set and required by actions (`effects.flags`, `requires.flags`); a callback to each earlier choice as a `should` item in `briefFor` |
 | Facts as links between entities, closed lists of valid entities (lore triples, graph-constrained decoding) | Partly: every key a plan uses must name a cast member, clue or action that exists (`checkPlan`), and Ask for a change refers to entities by short references to known ones. World facts as links are not built |
-| Priority tiers so the main story always lands (Hades) | Partly: the beats in each act land on every route |
+| Priority tiers so the main story always lands (Hades) | Partly: each act's beats land on every route that reaches that act normally (an early ending skips them) |
 
 ### Not used yet, and where each would go
 
@@ -392,7 +393,7 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | Bounded scenes with exit conditions (hybrid state-graph pattern) | S3 | Arcs as small state machines in `StoryState`, their exit conditions checked in `takeAction` |
 | Authored text compiled offline into story material (Adaptive Narrative Strategy) | W3, S3 | W3's "native situations" (scenes the books keep returning to), derived once per world and read by the planner through `loadWorldMaterial` |
 | The best model for pivotal chapters | S3 | `proseModel()` in `src/story/telling/write.ts` returns one model for every chapter; it would take the brief and choose a stronger one for a final or gate chapter |
-| Facts, claims and events; time slider; vocabulary | W2 | `fact.state`, `claim.state`, `event.add`, `vocab.declare` in `src/world/operations.ts` (listed in world-builder-build.md, not built) |
+| Facts, claims and events; a world-wide time slider; vocabulary | W2 | Operations in `src/world/operations.ts`: committed on `feat/world-builder-w1` (`f5ba49d`), not on `main`; extraction of them is not built |
 | Content-rating check of each paragraph before it is revealed | S4 | Between `wholeParagraphs` and the fenced write in `writeChapter`, or in `storyView` before a paragraph is returned |
 | Accounts and per-reader cost caps | S4 | `reserve` in `service.ts` moves to the database and keys on the reader |
 | Reader profile; director temperaments (RimWorld) | Later | A setting read by `briefFor` and by the choice wording |
@@ -419,16 +420,16 @@ This section describes branches and a worktree as they stood on 9 December 2026.
 
 ### S2: story memory (`feat/story-memory`)
 
-State: 17 commits ahead of `main`, latest `5b9be26` ("Sol's eleventh review ..."). The code passed Sol in round 8 on condition that a 100-chapter stress run passes. Two full stress runs have failed so far, and a third is running. Migration `0008_story_memory` has not run on the shared database.
+State: 17 commits on top of `3c0cb25` (it has not merged `main` since), latest `5b9be26` ("Sol's eleventh review ..."). The code passed Sol in round 8 on condition that a 100-chapter stress run passes. Two full stress runs have failed so far, and a third is running. Migration `0008_story_memory` has not run on the shared database.
 
 **Facts in the story log.** Memory lives in the story's own log, as new story operations in `src/story/state.ts`:
 
 - `fact.record`: a fact the chapter established. It has an ID (`f12`), a kind (`detail`, `event`, `status` or `belief`), a holder and the facts it cites for a belief, whether the protagonist knows it, an importance of 1 to 3, and a quote of up to 400 characters from the chapter.
-- `fact.retire`: a fact that stopped being true from a given chapter, and the fact that replaced it if any. Code checks, before appending, that the chapter's own words show the change.
+- `fact.retire`: a fact that stopped being true from a given chapter, and the fact that replaced it if any. Code checks, before appending, that the retirement quotes words that are really in the chapter; whether they show the change is the model's judgement.
 - `finding.record`: a contradiction found by the check, with the quote and an explanation.
 - `chapter.open`: used by scripted runs.
 
-Luna at medium reasoning proposes the facts after each chapter (`story.memory.record` v4, `src/story/memory/record.ts`). Code accepts a fact only if: its quote appears in the chapter; its subject is named near the quote; it adds no number, colour or name the quote lacks; it does not flip a negation; and it does not repeat a fixed secret before the last chapter (`acceptFact`). Each memory job for a chapter has 120 seconds; a job that fails or times out is tried again later. A chapter may log at most 36 paid memory calls in all, counted from `model_call` (`MEMORY_CALLS_PER_CHAPTER`; about six is normal). Once another job would not fit under that, the chapter is given up and later chapters are remembered without it. `src/llm/call.ts` gains an optional abort `signal` so that deadline is hard.
+Luna at medium reasoning proposes the facts after each chapter (`story.memory.record` v4, `src/story/memory/record.ts`). Code accepts a fact only if: its quote appears in the chapter; its subject is named near the quote; it adds no number, colour or name the quote lacks; it does not flip a negation; and it does not repeat a fixed secret before the last chapter (`acceptFact`). Each memory job for a chapter has 120 seconds; a job that fails or times out is tried again later. A chapter may log at most 36 paid memory calls in all, counted from `model_call` (`MEMORY_CALLS_PER_CHAPTER`; about six is normal). Once another job would not fit under that, the chapter is given up and later chapters are remembered without it. `src/llm/call.ts` gains an optional abort `signal`, so a model call is cut off at the deadline (database work is not).
 
 **Recall with pgvector.** Facts are embedded with OpenAI's `text-embedding-3-small` into `story_fact_embedding` (a `vector(1536)` column, rebuilt from the log at any time). Recall (`src/story/memory/recall.ts`) first keeps only facts that are true now and known to the protagonist, then ranks them 0.5 relevance, 0.3 importance and 0.2 recency (`WEIGHTS`). The writer (`telling.chapter` v7) gets the last two chapters word for word plus the top 15 recalled facts, each with its quote, instead of every earlier chapter in full.
 
@@ -447,12 +448,10 @@ Since run 2, the repair was widened (paragraph plus neighbours, three tries) and
 
 ### W2: the rest of extraction
 
-Relationships are on `main` (above). The rest of W2 in world-builder-build.md is not:
+Relationships are on `main` (above). The rest of W2 in world-builder-build.md is not. State at about 11:30 IST on 9 December:
 
-- **facts, claims, events and knowledge** (`fact.state`, `claim.state`, `event.add`, `knowledge.learn` and the others), extracted in focused passes and verified in four layers;
-- **the vocabulary of link types**: at the time of writing, uncommitted work in the `world-builder-w1` worktree adds core link types in code (`CORE_LINKS`) and a `vocab.declare` operation for a world's own link types. It is not on `main`;
-- **the timeline outline and the time slider** (the world as it stands at any chapter);
-- **the quality report**: evidence pass rate, sampled precision (the `sample_check` table is ready for it), answer-key recall and coverage.
+- **The format is committed on the branch, not on `main`.** `feat/world-builder-w1` at `f5ba49d` ("Facts, events, knowledge, rules and declared links in the world format, with projections") adds operations for facts (`fact.state`, `fact.revise`, `fact.remove`), events (`event.add` ...), knowledge (`knowledge.record` ...), rules, and declared link types (`vocab.declare`, beside core link types in code, `CORE_LINKS`), with their projections and a migration numbered 0008 provisionally. S2's memory branch also has a `0008`, so one of them will be renumbered when it lands.
+- **Not built yet:** extracting facts, events and knowledge from the books and verifying them in four layers; the timeline outline; a time slider for the whole world (the pair page's "As of" already does this for one pair); and the world quality report (evidence pass rate, sampled precision, for which `sample_check` is ready, and coverage; answer-key recall already exists in `npm run key-recall`).
 
 ## Stories to vet
 
@@ -466,13 +465,13 @@ Five short stories, written on 9 December 2026 by the engine on `main` at `3c0cb
 | 4 | [The Promise in the Writing Table](stories-to-vet/4-austen-caught.md) | Pride and Prejudice | Kitty Brandon, governess; warm; second | examine the writing table → search the luggage | caught | $0.072 | $0.212 | $0.284 | 191 s + 311 s |
 | 5 | [The Letter on the Hall Table](stories-to-vet/5-austen-unproven.md) | Pride and Prejudice | Harriet Lowe, clergyman's niece; wry; third | question the household → accuse Frances | unproven | $0.067 | $0.229 | $0.296 | 199 s + 295 s |
 
-Total spend for this document, counted from `model_call`: **$1.49 priced**, of the $5.00 cap, over 78 calls (20 planning calls for six plans, one of them discarded, and 58 telling calls). Six of the telling calls are title calls that failed to connect and have no price. They were most likely never billed; the service's own budget rule would count each at $0.20, which would put the total at $2.69, still under the cap.
+Total spend for this document, counted from `model_call`: **$1.49 priced**, against this task's $5.00 cap (a separate thing from the reading page's own $5 daily limit), over 78 calls (20 planning calls for six plans, one of them discarded, and 58 telling calls). Six of the telling calls are title calls that failed to connect and have no price. They were most likely never billed. The reading page's daily limit counts every story call from `model_call`, these terminal runs included, and counts each unpriced one at $0.20, so for 24 hours these runs take up $2.69 of that limit.
 
 What the five have in common, which no single story shows:
 
 - **The plans are near-templates.** The shape is asked for: the playbook and the planner's prompt (`src/story/playbooks/mystery.ts`, `src/story/planner.ts`) ask for three courses of inquiry after chapter 1 and four to six actions after chapter 2, including both accusations and one that accuses nobody. All five plans took the minimum: seven actions each (three, then accuse the culprit, accuse the false suspect, wait, or one risky step; checked in the plan files, which are not in this repository). The contents repeat as well, and nothing asks for that. Four of the five wrongs are a paper or object taken from a locked drawer, desk or cabinet by someone who borrowed the key or had one copied from wax. Invented surnames repeat across plans: a Vale or Vane in four of the five plans (five different characters), a Finch in two, a Dacre in two, an Edwin in two. Both Austen plans hang the culprit on a blue thread from a glove or cuff (Kitty finds hers; Harriet's route never reaches it). The planner sees no other plan, so nothing pushes it away from the last one. The plan's own answer to sameness ("name lists", and beats drawn from a pool) is not built; a cheap first step is to give the planner the names and wrongs of the pool's existing plans as things to avoid, and to check names in code.
 - **The truth has to arrive somehow.** The brief for the last chapter always says the central question is answered on the page. When the protagonist did not earn the answer (wrong, escaped, caught, unproven), the writer reaches for a document or steps outside the protagonist. Three endings turn on a written account: in story 1 Hester confesses aloud and Watson then reads her written statement out; in story 2 Ruth reads an anonymous letter that explains everything; in story 3 Agnes reads the culprit's letter, weeks later, alone. Stories 4 and 5 use a narrator's aside outside the protagonist's head. A rule for failed endings, such as "the truth is told only as far as the protagonist could learn it, and the rest goes in the epilogue", would belong in `briefFor`.
 - **Choices are worded from the plan, not from the page.** Luna is sent the legal actions (key, label, risk, whether it accuses), the protagonist's name and the tone, but none of the chapter's prose, so a choice can name a person or place the reader has not met yet (story 2: "Question Bell with Vale present" before Vale appears; story 3: "Barlow may see you"). Passing the chapter's last paragraphs and the names already on the page to `wordChoices` would fix most of it.
-- **Small drifts nobody checks.** A sum changes (seven pounds becomes seventeen pounds ten), a night watchman becomes a carter, two invented people merge, a conversation the reader did not choose is mentioned as if it happened. On `main` nothing checks prose, against the plan or against itself. S2's contradiction check (in flight) will catch a later chapter contradicting an earlier one, such as a sum stated twice differently. It does not check prose against the plan (seven pounds in the plan, seventeen on the page; the plan's watchman), or against the route the reader took (the unchosen conversation). That would be a separate check, of each chapter against its brief and the cast.
+- **Small drifts nobody checks.** A sum changes (seven pounds becomes seventeen pounds ten), a night watchman becomes a carter, an invented character is given a second role the plan left open, a conversation the reader did not choose is mentioned as if it happened. On `main` nothing checks prose, against the plan or against itself. S2's contradiction check (in flight) is a model check that can flag a later chapter contradicting an earlier one, such as a sum stated twice differently. It does not check prose against the plan (seven pounds in the plan, seventeen on the page; the plan's watchman), or against the route the reader took (the unchosen conversation). That would be a separate check, of each chapter against its brief and the cast.
 - **Three of five first chapters are titled "Chapter 1".** Their title calls could not connect to OpenAI (two 10-second connection timeouts each, while three stories started at once), and code fell back to its own title as designed. The story calls have no fallback provider.
 - **What works:** every ending is the one the rules gave; on a read-through, no chapter before the last named the culprit or explained a clue; the world's own people (Watson, Lestrade, Jabez Wilson, Miss Bingley, Mrs. Philips, Mrs. Hill) appear in character and stay within canon; detectives help but never solve it for the protagonist; failures cost something real (a place lost, a reference refused, an innocent woman dismissed).

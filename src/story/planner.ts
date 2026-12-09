@@ -128,8 +128,6 @@ export interface PlannerInput {
   casting?: CastingMaterial;
   /** A way of telling to use, so the shelf shows more than one. The planner may refuse it where the world makes it impossible. */
   mode?: TellingMode;
-  /** The length asked for: a medium or novel story is planned in stages (planner-long.ts). Short when absent. */
-  length?: Length;
   settings: Settings;
   /** What the world's latest plans used, newest first. */
   recent?: RecentPlan[];

@@ -26,6 +26,7 @@ import { eligibleTitles, findTitle } from "./titles";
 import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
+import { planCost } from "./planner-long";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
@@ -77,8 +78,8 @@ const COST = {
   prepare: PREPARE_USD,
 };
 
-/** What planning a story of a length reserves: a short plan is COST.plan, a medium one five times that, a novel seven (a placeholder until the planner states its own cost). */
-export const planReserve = (length: Length = "short") => COST.plan * { short: 1, medium: 5, novel: 7 }[length];
+/** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches). */
+export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length));
 
 /**
  * True when the reader has spent their share of the site's keys for the day: spent, not reserved, so a chapter whose

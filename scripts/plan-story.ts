@@ -1,9 +1,9 @@
 // Plans one story with the planner and prints it with its checks. Makes model calls (about $0.03 to $0.08).
-// npm run plan-story -- --world "<world name>" --name "<protagonist>" [--about "<one line>"] [--tone tense] [--person third] [--mode close|alternating|narrator|time-jumps] [--canon keep|depart|after] [--out file.json]
+// npm run plan-story -- --world "<world name>" --name "<protagonist>" [--about "<one line>"] [--tone tense] [--person third] [--mode close|alternating|narrator|time-jumps] [--canon keep|depart|after] [--length medium|novel] [--out file.json]
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { allRoutes } from "@/src/story/headless";
+import { allRoutes, describePlan } from "@/src/story/headless";
 import { TELLING_MODES } from "@/src/story/plan";
 import { planStory } from "@/src/story/planner";
 import { recentPlans } from "@/src/story/recent";
@@ -21,6 +21,7 @@ async function main() {
       person: { type: "string", default: "third" },
       mode: { type: "string" },
       canon: { type: "string" },
+      length: { type: "string" },
       out: { type: "string" },
     },
   });
@@ -33,8 +34,10 @@ async function main() {
     const settings = Settings.parse({ protagonist: { name: values.name, about: values.about }, tone: values.tone, person: values.person, ...(values.canon ? { canon: values.canon } : {}) });
     const mode = values.mode ? TELLING_MODES.find((m) => m === values.mode) : undefined;
     if (values.mode && !mode) throw new Error(`--mode is one of ${TELLING_MODES.join(", ")}`);
+    const length = values.length === "medium" || values.length === "novel" ? values.length : undefined;
+    if (values.length && !length) throw new Error("--length is medium or novel");
     const started = performance.now();
-    const result = await planStory(db, { world: await loadWorldMaterial(db, world.id), settings, recent: await recentPlans(db, world.id), mode }, `plan/${Date.now()}`);
+    const result = await planStory(db, { world: await loadWorldMaterial(db, world.id), settings, recent: await recentPlans(db, world.id), mode, length }, `plan/${Date.now()}`);
     const calls = await db.selectFrom("model_call").select(["prompt_id", "cost_usd", "latency_ms", "error"]).where("id", "in", result.callIds).execute();
     console.table(calls);
     console.log(`${((performance.now() - started) / 1000).toFixed(0)} s`);
@@ -42,8 +45,8 @@ async function main() {
       console.log("Rejected:", result.problems);
       return;
     }
-    const { routes } = allRoutes(result.plan, settings);
-    for (const r of routes) console.log(`  ${r.actions.join(" → ").padEnd(50)} ${r.ending}`);
+    if (result.plan.acts.length > 4) console.log(describePlan(result.plan, settings));
+    else for (const r of allRoutes(result.plan, settings).routes) console.log(`  ${r.actions.join(" → ").padEnd(50)} ${r.ending}`);
     if (values.out) await writeFile(values.out, JSON.stringify({ settings, plan: result.plan }, null, 2));
     else console.log(JSON.stringify(result.plan, null, 2));
   } finally {

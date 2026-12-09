@@ -6,7 +6,7 @@ import type { Db } from "@/src/db";
 import { callStructured, tokenBound, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "./brief";
-import * as headless from "./headless";
+import { allRoutes, exploreStates } from "./headless";
 import type { StoryPlan } from "./plan";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
@@ -112,12 +112,10 @@ export const LEAK_INPUT_CAP = 60_000;
 /** Where a plan's briefs come from. */
 export type BriefsOf = (plan: StoryPlan, settings: Settings) => Brief[];
 
-// exploreStates is the state-graph walk of headless.ts; read by name so this file builds on either side of its arrival there.
-type Explore = (plan: StoryPlan, settings: Settings) => { briefs: Brief[] };
-const exploreBriefs: BriefsOf = (plan, settings) => (headless as unknown as { exploreStates: Explore }).exploreStates(plan, settings).briefs;
+const exploreBriefs: BriefsOf = (plan, settings) => exploreStates(plan, settings).briefs;
 
 /** A short plan's briefs are every route's; a longer plan has too many routes to list, so one per (chapter, last action) pair. */
-export const planBriefs: BriefsOf = (plan, settings) => (plan.acts.length > 4 ? exploreBriefs(plan, settings) : headless.allRoutes(plan, settings).briefs);
+export const planBriefs: BriefsOf = (plan, settings) => (plan.acts.length > 4 ? exploreBriefs(plan, settings) : allRoutes(plan, settings).briefs);
 
 /** What a brief takes of a request: its text as the prompt writes it, and its tags. */
 const briefBytes = (b: Brief) => Buffer.byteLength(asData(JSON.stringify(b)), "utf8") + 40;

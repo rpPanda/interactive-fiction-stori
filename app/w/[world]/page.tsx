@@ -9,6 +9,8 @@ import { Cover } from "@/components/Cover";
 import fm from "@/components/FrontMatter.module.css";
 import { Masthead } from "@/components/Masthead";
 import { GENRES } from "@/lib/catalogue";
+import { currentViewer } from "@/src/auth/access";
+import { worldAccess, worldListed } from "@/src/publishing/visibility";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
 import type { Title } from "@/src/story/titles";
@@ -61,7 +63,7 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
   const { world: slug } = await params;
   const db = viewerDb();
   const found = await worldBySlug(db, slug);
-  if (!found) notFound();
+  if (!found || !worldAccess(await currentViewer(), found.gate)) notFound();
   const [page, look, facts] = await Promise.all([worldPage(db, found.id), worldLook(db, found.id), bookFacts(db, found.id)]);
   if (!page) notFound();
   const plates = await platesFor(db, page.titles);
@@ -69,6 +71,7 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
 
   return (
     <Frame>
+      {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
       <Hero page={page} look={look} facts={facts} />
       <ReadyToRead page={page} slug={slug} plates={plates} />
       {page.people.length ? (

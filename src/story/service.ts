@@ -11,6 +11,7 @@
 // reader's own monthly limit, if they set one.
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
+import type { Viewer } from "@/src/publishing/visibility";
 import { readerFlags } from "@/src/identity/reader";
 import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
 import { safeMessage } from "@/src/llm/redact";
@@ -232,10 +233,10 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
 /**
  * Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules.
  * `who` is the asking reader, and the same reader as keyOwner when they have a key of their own, which then pays for the plan
- * and the first chapter.
+ * and the first chapter. `viewer` is checked against the world's visibility under its lock.
  */
-export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY) =>
-  askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who);
+export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer) =>
+  askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer);
 
 /**
  * Plans a waiting request, then writes its first chapter and offer, each under a budget reservation; it is shown as
@@ -299,7 +300,7 @@ export type Begun =
  * gives the same story (and keeps the reader and owner it began with). `who` is the beginning reader, and the key owner when
  * they have a key. Refuses, with the reason, a title that is gone or in a world that is not ready for a story.
  */
-export async function begin(slug: string, terms: Terms, beginKey: string, who: Who = NOBODY): Promise<Begun> {
+export async function begin(slug: string, terms: Terms, beginKey: string, who: Who = NOBODY, viewer?: Viewer): Promise<Begun> {
   const db = storyDb();
   const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
   // A begin key already used gives its story, whatever has happened to the title or its world since.
@@ -315,7 +316,7 @@ export async function begin(slug: string, terms: Terms, beginKey: string, who: W
 
   let started;
   try {
-    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour, who);
+    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour, who, viewer);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await key();

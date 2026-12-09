@@ -2,8 +2,11 @@
 // The rating and the ready mark. Every action is a public POST endpoint: each checks the editing switch and validates its input.
 
 import { refresh } from "next/cache";
+import { sql } from "kysely";
 import { z } from "zod";
 import { authorizeWorld, type Need } from "@/src/auth/access";
+import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
+import { newShareKey } from "@/src/publishing/visibility";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { RATINGS } from "@/src/world/operations";
@@ -53,4 +56,49 @@ export async function takeOffShelf(_: ReadyResult, form: FormData): Promise<Read
   return authorizedRun(form, "edit", async (worldId) => {
     await unmarkReady(viewerDb(), worldId, ACTOR);
   });
+}
+
+const VISIBILITIES = ["private", "unlisted", "public"] as const;
+
+/** A world may be opened to others when it is ready for a story, with a rating, and built from at least one book whose rights are answered. */
+async function readyToOpen(worldId: string): Promise<boolean> {
+  const db = viewerDb();
+  const { rating, readyAt } = await readiness(db, worldId);
+  if (!rating || !readyAt) return false;
+  const sources = await db
+    .selectFrom("world_source")
+    .innerJoin("work", "work.id", "world_source.work_id")
+    .select(["work.rights_basis"])
+    .where("world_source.world_id", "=", worldId)
+    .execute();
+  return sources.length > 0 && sources.every((s) => s.rights_basis !== "");
+}
+
+/**
+ * Who can read a world: only its owner (private), anyone with its link (unlisted), or everyone (public, listed on the front
+ * page). The link is made the first time the world is opened and kept after, so closing and opening it again sends the same one.
+ * A world an admin has taken down stays closed. Visibility is a column on the world, not a logged operation.
+ */
+export async function setWorldVisibility(worldId: string, visibility: string): Promise<ReadyResult> {
+  try {
+    assertEditing();
+    const id = z.uuid().parse(worldId);
+    const next = z.enum(VISIBILITIES).parse(visibility);
+    const allowed = await authorizeWorld(id, "edit");
+    if (!allowed.ok) return { ok: false, error: allowed.message };
+    if (allowed.row.removed_at) return { ok: false, error: TAKEN_DOWN };
+    if (next !== "private" && !(await readyToOpen(id))) return { ok: false, error: MARK_READY_FIRST };
+    await viewerDb()
+      .updateTable("world")
+      .set(next === "private" ? { visibility: next } : { visibility: next, share_key: sql<string>`coalesce(share_key, ${newShareKey()})` })
+      .where("id", "=", id)
+      .where("removed_at", "is", null)
+      .execute();
+  } catch (e) {
+    if (e instanceof EditingOff) return { ok: false, error: e.message };
+    if (e instanceof z.ZodError) return { ok: false, error: "That is not one of the choices." };
+    throw e;
+  }
+  refresh();
+  return { ok: true };
 }

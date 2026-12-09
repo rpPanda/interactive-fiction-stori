@@ -19,7 +19,7 @@ export type Book = {
   world: string | null;
   telling: string | null;
   number: number | null;
-  picture: { src: string; alt: string } | null;
+  picture: { src: string; alt: string; unoptimized?: boolean } | null;
   /** When the reader last did anything here. */
   readAt: number | null;
   /** Where its pages are read: a retired synthetic title still reads under /samples. */

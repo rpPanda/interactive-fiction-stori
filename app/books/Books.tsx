@@ -20,6 +20,7 @@ import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } 
 import { coverOf } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
+import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askedStatus } from "@/app/w/actions";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
 import styles from "./books.module.css";
@@ -46,6 +47,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
   const now = useOpenedAt();
   const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
   const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
+  const [closed, setClosed] = useState<Record<string, boolean>>({}); // stories whose world has been closed by its author
 
   // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
   const ids = shelf ? [...shelf.reading, ...shelf.finished].flatMap((b) => (b.storyId ? [b.storyId] : [])) : [];
@@ -66,7 +68,11 @@ export function Books({ tonight }: { tonight: ReactNode }) {
       readLiveProgress(id)
         .catch(() => null)
         .then((story) => {
-          if (!stop) setStories((s) => ({ ...s, [id]: story ?? s[id] ?? null }));
+          if (stop) return;
+          // Only a story has chapters; the other answer says its world is closed.
+          if (story && !("chapters" in story)) return setClosed((c) => ({ ...c, [id]: true }));
+          setClosed((c) => ({ ...c, [id]: false }));
+          setStories((s) => ({ ...s, [id]: story ?? s[id] ?? null }));
         });
     }
     return () => {
@@ -152,7 +158,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           </h2>
           <ul className={styles.books}>
             {shelf.reading.map((b, i) => (
-              <ReadingRow key={b.key} book={b} story={stories[b.storyId ?? ""] ?? null} now={now} primary={i === 0} />
+              <ReadingRow key={b.key} book={b} story={stories[b.storyId ?? ""] ?? null} closed={Boolean(closed[b.storyId ?? ""])} now={now} primary={i === 0} />
             ))}
           </ul>
         </section>
@@ -174,6 +180,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
                 key={b.key}
                 book={b}
                 story={stories[b.storyId ?? ""] ?? null}
+                closed={Boolean(closed[b.storyId ?? ""])}
                 now={now}
                 onNewEdition={() => {
                   if (beginNewEdition(b.slug) === null) return setNotStarted(true);
@@ -216,7 +223,7 @@ function CoverLink({ book }: { book: Book }) {
   );
 }
 
-function ReadingRow({ book, story, now, primary }: { book: Book; story: StoryGlance | null; now: number; primary: boolean }) {
+function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: StoryGlance | null; closed: boolean; now: number; primary: boolean }) {
   const lines = placeLines(book, story, now);
   return (
     <li className={styles.book}>
@@ -225,7 +232,7 @@ function ReadingRow({ book, story, now, primary }: { book: Book; story: StoryGla
         <h3 className={styles.t}>{book.title}</h3>
         <Edition book={book} />
         <p className={styles.where}>{lines.where}</p>
-        <p className={styles.when}>{lines.when}</p>
+        <p className={styles.when}>{closed ? WORLD_CLOSED : lines.when}</p>
       </div>
       <div className={styles.acts}>
         <Link href={book.href} className={primary ? "button" : "textlink"} aria-label={`Continue ${book.title}`}>
@@ -239,11 +246,13 @@ function ReadingRow({ book, story, now, primary }: { book: Book; story: StoryGla
 function FinishedRow({
   book,
   story,
+  closed,
   now,
   onNewEdition,
 }: {
   book: Book;
   story: StoryGlance | null;
+  closed: boolean;
   now: number;
   onNewEdition: () => void;
 }) {
@@ -255,7 +264,7 @@ function FinishedRow({
         <h3 className={styles.t}>{book.title}</h3>
         <Edition book={book} />
         {story?.ending ? <p className={styles.ended}>{story.ending.line}</p> : null}
-        {line ? <p className={styles.when}>{line}</p> : null}
+        {closed ? <p className={styles.when}>{WORLD_CLOSED}</p> : line ? <p className={styles.when}>{line}</p> : null}
       </div>
       <div className={styles.acts}>
         <Link href={`${book.href}${book.href.includes("?") ? "&" : "?"}again=1`} className="textlink" aria-label={`Read ${book.title} again`}>

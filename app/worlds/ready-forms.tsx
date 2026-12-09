@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { ask } from "./actions";
-import { chooseRating, markWorldReady, takeOffShelf } from "./ready-actions";
+import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
+import { chooseRating, markWorldReady, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
 import a from "./author.module.css";
 
 function Problem({ error }: { error: string | undefined }) {
@@ -89,5 +90,75 @@ export function SayItForm({ worldId }: { worldId: string }) {
       </button>
       <Problem error={state?.error} />
     </form>
+  );
+}
+
+const noop = () => () => {};
+/** This site's own address, which only the browser knows; empty while the server renders. */
+const useOrigin = () => useSyncExternalStore(noop, () => window.location.origin, () => "");
+
+/** The link to send, with a Copy button. */
+function SendLink({ path }: { path: string }) {
+  const origin = useOrigin();
+  const [copied, setCopied] = useState(false);
+  const link = `${origin}${path}`;
+  return (
+    <div className={a.linkRow}>
+      <label className={a.field}>
+        <span>Link to send</span>
+        <input className={a.input} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      <button
+        type="button"
+        className={a.textButton}
+        onClick={() => {
+          void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false));
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+/** Who can read the world, with the link to send once it is open. `takenDown`: an admin closed it, so there is nothing to choose. */
+export function WhoCanRead({ worldId, current, shareKey, worldPath, takenDown }: { worldId: string; current: string; shareKey: string | null; worldPath: string | null; takenDown: boolean }) {
+  const [state, action, pending] = useActionState((_: ReadyResult, form: FormData) => setWorldVisibility(String(form.get("worldId")), String(form.get("visibility"))), null);
+  if (takenDown) return <p className={a.lede}>{TAKEN_DOWN}</p>;
+  const path = current === "unlisted" && shareKey ? `/s/${shareKey}` : current === "public" ? worldPath : null;
+  return (
+    <>
+      <form action={action} aria-busy={pending} className={a.ratingForm}>
+        <input type="hidden" name="worldId" value={worldId} />
+        <fieldset>
+          <legend className="visually-hidden">Who can read stories set in this world</legend>
+          <div className={a.options}>
+            {WHO_CAN_READ.map((o) => (
+              <label key={o.value} className={a.option}>
+                <input type="radio" name="visibility" value={o.value} defaultChecked={current === o.value} required />
+                <b>{o.label}</b>
+                <small>{o.note}</small>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className={a.actions}>
+          <button type="submit" className={a.button} disabled={pending}>
+            {pending ? "Saving…" : "Save who can read it"}
+          </button>
+          {state?.ok ? <span className={a.hint}>Saved.</span> : null}
+        </div>
+        <Problem error={state?.ok === false ? state.error : undefined} />
+      </form>
+      {path ? (
+        <div className={a.answer}>
+          <SendLink path={path} />
+          <p className={a.hint}>
+            {current === "unlisted" ? "Only people you send this link to can begin a story. " : "It is on the front page, and anyone can begin a story. "}
+            Making it private hides it again at once, for everyone but you, including stories already begun in it. Nothing is deleted, and opening it again brings it all back.
+          </p>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -98,7 +98,7 @@ describe("drawing place pictures", () => {
     dir = await mkdtemp(path.join(tmpdir(), "plates-"));
     (globalThis as { storyDb?: Db }).storyDb = db;
     worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Plate world" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Plate world", visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
     await setRating(db, worldId, "teens", actor);
@@ -141,7 +141,7 @@ describe("drawing place pictures", () => {
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
-    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens" });
+    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens", unoptimized: true });
     expect((await platesFor(db, [title], dir))[title.slug]).not.toBeNull();
 
     const again = await drawPlates(db, { limit: 5, dir, apiKey: "test-key", fetch });
@@ -343,7 +343,7 @@ describe("drawing place pictures", () => {
   it("does not serve a picture to a world rated stricter than the one it was drawn under", async () => {
     vi.stubEnv("PLATES_DIR", dir);
     const strict = randomUUID();
-    await db.insertInto("world").values({ id: strict, name: "Strict world" }).execute();
+    await db.insertInto("world").values({ id: strict, name: "Strict world", visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: strict, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await setRating(db, strict, "everyone", actor);
     await writePlate(strict, ids.baker, WEBP, "adults", dir);

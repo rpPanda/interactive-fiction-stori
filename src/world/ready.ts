@@ -3,6 +3,7 @@ import type { Db } from "@/src/db";
 import { applyEdits } from "./edits";
 import type { OperationBody, Rating } from "./operations";
 import { OperationRejected } from "./reducer";
+import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
 
 const KINDS = ["world.rating.set", "world.ready", "world.unready"];
 
@@ -34,27 +35,33 @@ export async function readiness(db: Db, worldId: string): Promise<Readiness> {
   return fold(rows);
 }
 
-/** The worlds an author has marked ready and not taken off the shelf, not archived ones, oldest first. A world keeps its latest rating. */
-export async function readyWorlds(db: Db): Promise<Array<{ id: string; name: string; rating: Rating; readyAt: Date }>> {
+export type ReadyWorld = { id: string; name: string; rating: Rating; readyAt: Date } & WorldGate;
+
+/**
+ * The worlds an author has marked ready and not taken off the shelf, not archived ones, oldest first. A world keeps its
+ * latest rating. Each carries who owns it and who may open it (src/publishing/visibility.ts); this list itself filters on none of that.
+ */
+export async function readyWorlds(db: Db): Promise<ReadyWorld[]> {
   const rows = await db
     .selectFrom("operation")
     .innerJoin("world", "world.id", "operation.world_id")
-    .select(["operation.world_id", "world.name", "operation.kind", "operation.payload", "operation.created_at"])
+    .select(["operation.world_id", "world.name", "world.owner_id", "world.visibility", "world.share_key", "world.removed_at", "operation.kind", "operation.payload", "operation.created_at"])
     .where("world.archived_at", "is", null)
     .where("operation.kind", "in", KINDS)
     .orderBy("operation.world_id")
     .orderBy("operation.seq")
     .execute();
-  const byWorld = new Map<string, { name: string; rows: typeof rows }>();
+  const byWorld = new Map<string, { head: (typeof rows)[number]; rows: typeof rows }>();
   for (const row of rows) {
-    const entry = byWorld.get(row.world_id) ?? { name: row.name, rows: [] };
+    const entry = byWorld.get(row.world_id) ?? { head: row, rows: [] };
     entry.rows.push(row);
     byWorld.set(row.world_id, entry);
   }
-  const ready = [];
-  for (const [id, { name, rows: own }] of byWorld) {
+  const ready: ReadyWorld[] = [];
+  for (const [id, { head, rows: own }] of byWorld) {
     const { rating, readyAt } = fold(own);
-    if (rating && readyAt) ready.push({ id, name, rating, readyAt });
+    if (!rating || !readyAt) continue;
+    ready.push({ id, name: head.name, rating, readyAt, owner_id: head.owner_id, visibility: visibilityOf(head.visibility), share_key: head.share_key, removed_at: head.removed_at });
   }
   return ready.sort((a, b) => a.readyAt.getTime() - b.readyAt.getTime() || (a.id < b.id ? -1 : 1));
 }

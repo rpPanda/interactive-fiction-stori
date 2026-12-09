@@ -262,6 +262,19 @@ export interface RelationshipInteraction {
   world_id: string;
 }
 
+export interface Report {
+  created_at: Generated<Timestamp>;
+  id: string;
+  note: string | null;
+  reason: string;
+  reporter_id: string | null;
+  resolution: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: string | null;
+  story_id: string | null;
+  world_id: string | null;
+}
+
 export interface SampleCheck {
   checked_at: Generated<Timestamp>;
   holds: boolean;
@@ -286,6 +299,11 @@ export interface Story {
   id: string;
   key_owner: string | null;
   reader_id: string | null;
+  public_id: string | null;
+  published_at: Timestamp | null;
+  removed_at: Timestamp | null;
+  removed_by: string | null;
+  visibility: Generated<string>;
   world_id: string;
 }
 
@@ -362,6 +380,10 @@ export interface World {
   id: string;
   name: string;
   owner_id: string | null;
+  removed_at: Timestamp | null;
+  removed_by: string | null;
+  share_key: string | null;
+  visibility: Generated<string>;
 }
 
 export interface WorldDerived {
@@ -476,6 +498,7 @@ export interface DB {
   reader_key: ReaderKey;
   reader_store: ReaderStore;
   relationship_interaction: RelationshipInteraction;
+  report: Report;
   sample_check: SampleCheck;
   spend_reservation: SpendReservation;
   story: Story;

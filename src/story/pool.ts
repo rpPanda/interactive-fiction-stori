@@ -11,6 +11,7 @@ import { StoryPlan } from "./plan";
 import { recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { DEFAULT_CANON, DEFAULT_TONE, Terms } from "./terms";
+import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
@@ -101,10 +102,13 @@ export async function planAsked(db: Db, rowId: string, worldId: string): Promise
  * Whether a world is ready for a story and not archived, read inside the caller's transaction after taking the world's
  * row lock in share mode: the lock every operation on the world's log takes exclusively (src/world/log.ts), so a
  * "take it off the shelf" either lands before this read and is seen, or waits until the caller's transaction ends.
+ * With a viewer, the world must also be open to them (worldAccess) as the same read finds it; without one (the engine's
+ * own callers) only readiness is asked.
  */
-export async function lockReadyWorld(trx: Db, worldId: string): Promise<boolean> {
+export async function lockReadyWorld(trx: Db, worldId: string, viewer?: Viewer): Promise<boolean> {
   await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
-  return (await readyWorlds(trx)).some((w) => w.id === worldId);
+  const world = (await readyWorlds(trx)).find((w) => w.id === worldId);
+  return Boolean(world) && (viewer === undefined || worldAccess(viewer, world!) !== null);
 }
 
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" };
@@ -132,7 +136,7 @@ export async function templateOf(db: Db, templateId: string | null): Promise<{ t
  * same begin key always gives the same story. Otherwise says why not: the title is gone (taken off, or not a plan a
  * reader can open) or the hourly limit on begins is reached.
  */
-export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity, who: Who = NOBODY): Promise<Started> {
+export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity, who: Who = NOBODY, viewer?: Viewer): Promise<Started> {
   return db.transaction().execute(async (trx) => {
     // Begins go one at a time, so the hourly limit below holds under concurrent requests.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
@@ -149,7 +153,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !viewpoint) return { none: "gone" as const };
     // The world may have been taken off the shelf since the caller looked: no story is made for it.
-    if (!(await lockReadyWorld(trx, row.world_id))) return { none: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, row.world_id, viewer))) return { none: "not-ready" as const };
     const plan = personalise(row.plan, viewpoint.name);
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;

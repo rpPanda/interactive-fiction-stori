@@ -21,6 +21,7 @@ export type Title = {
   cover: {
     src: string | null; // null: the picture failed and the type-only cover shows
     alt: string;
+    unoptimized?: boolean; // a picture the image optimizer cannot fetch: it needs the visitor's cookies
   };
   question: string;
   stakes: string;

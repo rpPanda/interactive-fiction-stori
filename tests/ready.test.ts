@@ -56,7 +56,7 @@ describe("a world's rating and readiness", () => {
     expect(replayed).toMatchObject({ rating: "everyone", ready: true });
     expect(read.rating).toBe(replayed.rating);
     expect(read.readyAt).toBeInstanceOf(Date);
-    expect(await readyWorlds(db)).toEqual([{ id: worldId, name: "Lanterns", rating: "everyone", readyAt: read.readyAt }]);
+    expect(await readyWorlds(db)).toEqual([{ id: worldId, name: "Lanterns", rating: "everyone", readyAt: read.readyAt, owner_id: null, visibility: "private", share_key: null, removed_at: null }]);
     expect((await loadOperations(db, worldId)).filter((o) => o.body.kind === "world.ready")).toHaveLength(1);
   });
 

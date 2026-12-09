@@ -39,7 +39,7 @@ export type Edition = {
   begunAt?: number; // when this edition was first saved; a new edition starts it again
   // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
   // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
-  ask?: { key: string; world: string; at: number; canon?: "after" };
+  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel" };
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
@@ -231,6 +231,7 @@ type Opening = {
   world: { name: string };
   tone: Tone;
   canon: Canon;
+  length?: Length;
   picture: { src: string; alt: string; unoptimized?: boolean } | null;
 };
 
@@ -238,7 +239,7 @@ type Opening = {
 type OpenTerms = { name?: string; tone?: Tone; canon?: Canon };
 
 /**
- * Opens the book on the title's defaults: a short story, close to the books, the title's tone, printed for "a reader"
+ * Opens the book on the title's defaults: its own length, close to the books, the title's tone, printed for "a reader"
  * (terms the reader has already set on Your edition stand). The title's own words are kept in the record so Your books
  * can show it once it has left the shelf. An edition already begun is left as it is; the page goes on from its place.
  */
@@ -255,7 +256,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     picture: t.picture ?? undefined,
     name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
     tone: terms.tone ?? was?.tone ?? t.tone,
-    length: "short",
+    length: t.length ?? "short",
     canon: terms.canon ?? unbegunCanon(was?.canon) ?? t.canon,
     set: true,
   });
@@ -267,8 +268,8 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
  * A title asked for turns into its own edition once it is planned: the record kept under askSlug(key) is replaced by
  * one under the title's slug, holding what Your books needs to list it (it has no story until it is opened).
  */
-export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string }) {
-  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine });
+export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length }) {
+  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine, ...(t.length ? { length: t.length } : {}) });
   removeEdition(askSlug(askKey));
 }
 

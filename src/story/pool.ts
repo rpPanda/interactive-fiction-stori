@@ -10,7 +10,7 @@ import { planStory } from "./planner";
 import { StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
-import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon } from "./terms";
+import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
@@ -58,11 +58,11 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
 }
 
 /** Plans a story with the placeholder protagonist and checks it against the world's recent plans. */
-async function makePlan(db: Db, worldId: string, canon?: Canon): Promise<Awaited<ReturnType<typeof planStory>>> {
+async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length): Promise<Awaited<ReturnType<typeof planStory>>> {
   const world = await loadWorldMaterial(db, worldId);
   const recent = await recentPlans(db, worldId);
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
-  return planStory(db, { world, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent) }, `pool/${worldId}/${Date.now()}`);
+  return planStory(db, { world, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
 }
 
 /**
@@ -91,8 +91,8 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
  * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
  * Returns why not when it could not be planned.
  */
-export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon): Promise<{ ok: true } | { ok: false; problems: string[] }> {
-  const result = await makePlan(db, worldId, canon);
+export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+  const result = await makePlan(db, worldId, canon, length);
   if (!result.ok) return { ok: false, problems: result.problems };
   const kept = await keepPlan(db, worldId, result.plan, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan) }).where("id", "=", rowId).execute();
@@ -111,6 +111,16 @@ export async function lockReadyWorld(trx: Db, worldId: string, viewer?: Viewer):
   await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
   const world = (await readyWorlds(trx)).find((w) => w.id === worldId);
   return Boolean(world) && (viewer === undefined || worldAccess(viewer, world!) !== null);
+}
+
+/**
+ * The length a story begins at, or null when the plan cannot be begun that way. Pool plans are short; a medium or
+ * novel plan is made for one reader who asked, so it always begins at its own length, whatever the page sent.
+ */
+export function lengthToBegin(planned: Length | undefined, asked: Length | undefined): Length | null {
+  const own = planned ?? "short";
+  if (own !== "short") return own;
+  return asked && asked !== "short" ? null : "short";
 }
 
 export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" | "terms" };
@@ -159,7 +169,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const plan = personalise(row.plan, viewpoint.name);
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
     const canon = canonToBegin(parsed.data.canon, terms.canon);
-    if (!canon || (terms.length && terms.length !== (parsed.data.length ?? "short"))) return { none: "terms" as const };
+    const length = lengthToBegin(parsed.data.length, terms.length);
+    if (!canon || !length) return { none: "terms" as const };
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
@@ -168,7 +179,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       tone,
       person: plan?.telling?.person ?? "third",
       canon,
-      length: parsed.data.length ?? "short",
+      length,
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };

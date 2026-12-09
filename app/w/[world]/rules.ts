@@ -1,15 +1,26 @@
 // What the world page decides from data, apart from drawing it.
 
-/** A planned title is said to be "taking longer" once it has run this long past the "about three minutes" the page promises. */
+import type { Length } from "@/src/story/terms";
+
+/** A planned title is said to be "taking longer" once it has run this long past the "about three minutes" the page promises; a medium or novel story is promised more. */
 export const SLOW_AFTER_MS = 5 * 60 * 1000;
+const SLOW_AFTER_BY_LENGTH: Record<Length, number> = { short: SLOW_AFTER_MS, medium: 12 * 60 * 1000, novel: 20 * 60 * 1000 };
 export const POLL_MS = 4000;
 
 export type AskPhase = "planning" | "slow" | "ready" | "failed";
 
+/** What a link to a world page may ask for on opening (`?ask=`): another title of the usual length, or one of the long or "after" kinds. */
+export type StartAsk = "short" | "medium" | "novel" | "after";
+
+/** The ask a `?ask=` parameter names, or null when it names none. */
+export function startAskOf(value: string | string[] | undefined): StartAsk | null {
+  return value === "short" || value === "medium" || value === "novel" || value === "after" ? value : null;
+}
+
 /** What the ask slot says, from what the engine reports and when the title was asked for. */
-export function askPhase(status: "planning" | "ready" | "failed" | undefined, startedAt: number, now: number): AskPhase {
+export function askPhase(status: "planning" | "ready" | "failed" | undefined, startedAt: number, now: number, length: Length = "short"): AskPhase {
   if (status === "ready" || status === "failed") return status;
-  return now - startedAt > SLOW_AFTER_MS ? "slow" : "planning";
+  return now - startedAt > SLOW_AFTER_BY_LENGTH[length] ? "slow" : "planning";
 }
 
 /** The page's own first lines, set in the world's look: whole sentences up to a word limit, never cut mid-sentence unless one sentence alone is longer. */

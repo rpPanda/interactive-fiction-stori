@@ -32,6 +32,7 @@ describe("what the pages print of a title", () => {
     const card = cardOf(title);
     expect(card.world.slug).toBe("sherlock-holmess-london");
     expect(defaultsLine(card)).toBe("A short story of about 20 minutes, close to Doyle’s book, told through Ruth Ashby’s eyes.");
+    expect(defaultsLine({ ...card, length: "novel" })).toBe("A novel of about two hours, close to Doyle’s book, told through Ruth Ashby’s eyes.");
     expect(closeTo(null)).toBe("the book");
   });
 

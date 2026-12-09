@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askPhase, excerpt, SLOW_AFTER_MS } from "@/app/w/[world]/rules";
+import { askPhase, excerpt, SLOW_AFTER_MS, startAskOf } from "@/app/w/[world]/rules";
 
 describe("the world page's ask slot", () => {
   const start = Date.parse("2026-12-09T20:00:00Z");
@@ -10,6 +10,12 @@ describe("the world page's ask slot", () => {
     expect(askPhase(undefined, start, start + SLOW_AFTER_MS + 1)).toBe("slow");
     expect(askPhase("ready", start, start + SLOW_AFTER_MS * 3)).toBe("ready");
     expect(askPhase("failed", start, start + 1000)).toBe("failed");
+    // A medium or novel story is promised more minutes before it is "taking longer".
+    expect(askPhase("planning", start, start + SLOW_AFTER_MS + 1, "medium")).toBe("planning");
+    expect(askPhase("planning", start, start + 21 * 60_000, "novel")).toBe("slow");
+    expect(startAskOf("medium")).toBe("medium");
+    expect(startAskOf(["medium"])).toBeNull();
+    expect(startAskOf("<script>")).toBeNull();
   });
 });
 

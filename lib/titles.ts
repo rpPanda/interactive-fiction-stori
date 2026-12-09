@@ -2,7 +2,7 @@
 // may hold, and the words the pages use for it. The engine's Title carries the plan's telling and a date; a card keeps
 // only what is printed.
 import type { CoverTitle } from "@/components/Cover";
-import type { Canon, Tone } from "@/src/story/terms";
+import type { Canon, Length, Tone } from "@/src/story/terms";
 import type { Title } from "@/src/story/titles";
 
 export type TitleCard = {
@@ -26,6 +26,9 @@ export type TitleCard = {
   /** The terms a reader is offered by default. */
   tone: Tone;
   canon: Canon;
+  /** The length the title was planned for, and its chapters. */
+  length: Length;
+  chapters: number;
   /** The drawn picture for its cover, as src/plates gives it; null while there is none. */
   picture: { src: string; alt: string; unoptimized?: boolean } | null;
 };
@@ -61,7 +64,26 @@ export function sourceLine(world: string, book: string | null, author: string | 
   return `From ${book}${author ? `,${by}` : ""}`;
 }
 
-export const LENGTH_LINE = "A short story of about 20 minutes";
+const LENGTH_TEXT: Record<Length, { kind: string; line: string; fact: string; note: string; planning: string }> = {
+  short: { kind: "A short story", line: "A short story of about 20 minutes", fact: "A short story, about 20 minutes", note: "From about 20 minutes", planning: "about three minutes" },
+  medium: { kind: "A medium story", line: "A medium story of about an hour", fact: "A medium story, about an hour", note: "From about an hour", planning: "about six minutes" },
+  novel: { kind: "A novel", line: "A novel of about two hours", fact: "A novel, about two hours", note: "From about two hours", planning: "about ten minutes" },
+};
+
+/** "A short story of about 20 minutes", "A medium story of about an hour", "A novel of about two hours". */
+export const lengthLine = (length: Length) => LENGTH_TEXT[length].line;
+
+/** "A short story", "A medium story", "A novel". */
+export const lengthKind = (length: Length) => LENGTH_TEXT[length].kind;
+
+/** The short note under a cover: "From about 20 minutes". */
+export const lengthNote = (length: Length) => LENGTH_TEXT[length].note;
+
+/** How long a story of this length takes to plan for one reader: "about six minutes". */
+export const planningTime = (length: Length) => LENGTH_TEXT[length].planning;
+
+/** The same as a fact after "Length": "A short story, about 20 minutes". */
+export const lengthFact = (length: Length) => LENGTH_TEXT[length].fact;
 
 /** "Doyle’s book": the author's surname, for "close to …". */
 export function closeTo(author: string | null) {
@@ -72,8 +94,8 @@ export function closeTo(author: string | null) {
 const lower = (s: string) => s.replace(/^./, (c) => c.toLowerCase());
 
 /** The defaults as one printed line: "A short story of about 20 minutes, close to Doyle’s book, told through Agnes Pell’s eyes." */
-export function defaultsLine(t: Pick<TitleCard, "author" | "telling">) {
-  return `${LENGTH_LINE}, close to ${closeTo(t.author)}, told ${lower(t.telling)}.`;
+export function defaultsLine(t: Pick<TitleCard, "author" | "telling" | "length">) {
+  return `${lengthLine(t.length)}, close to ${closeTo(t.author)}, told ${lower(t.telling)}.`;
 }
 
 /** The first sentence of a paragraph, for the two lines an onward title gets. */

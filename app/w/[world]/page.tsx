@@ -13,24 +13,21 @@ import { currentViewer } from "@/src/auth/access";
 import { worldAccess, worldListed } from "@/src/publishing/visibility";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
-import type { Title } from "@/src/story/titles";
 import { viewerDb } from "@/src/viewer/queries";
-import { AGES, sourceLine } from "@/lib/titles";
+import { AGES, lengthNote, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
-import { excerpt } from "./rules";
+import { excerpt, startAskOf, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 import "@/lib/font-faces.css";
 
 export const metadata: Metadata = { title: "A world" };
 
-const READING_TIME: Record<Title["length"], string> = { short: "From about 20 minutes" };
-
-export default function WorldRoute({ params }: PageProps<"/w/[world]">) {
+export default function WorldRoute({ params, searchParams }: PageProps<"/w/[world]">) {
   return (
     <Suspense fallback={<Frame>{null}</Frame>}>
-      <World params={params} />
+      <World params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -58,9 +55,10 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) {
+async function World({ params, searchParams }: { params: PageProps<"/w/[world]">["params"]; searchParams: PageProps<"/w/[world]">["searchParams"] }) {
   await connection();
   const { world: slug } = await params;
+  const start = startAskOf((await searchParams).ask);
   const db = viewerDb();
   const found = await worldBySlug(db, slug);
   if (!found || !worldAccess(await currentViewer(), found.gate)) notFound();
@@ -73,7 +71,7 @@ async function World({ params }: { params: PageProps<"/w/[world]">["params"] }) 
     <Frame>
       {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
       <Hero page={page} look={look} facts={facts} />
-      <ReadyToRead page={page} slug={slug} plates={plates} />
+      <ReadyToRead page={page} slug={slug} plates={plates} start={start} />
       {page.people.length ? (
         <section className={styles.block} aria-labelledby="people">
           <div className={styles.blockHead}>
@@ -176,7 +174,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
   );
 }
 
-function ReadyToRead({ page, slug, plates }: { page: WorldPage; slug: string; plates: Record<string, Plate | null> }) {
+function ReadyToRead({ page, slug, plates, start }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null }) {
   return (
     <section className={styles.block} aria-labelledby="ready">
       <div className={styles.blockHead}>
@@ -198,13 +196,13 @@ function ReadyToRead({ page, slug, plates }: { page: WorldPage; slug: string; pl
             <p className={styles.caption}>
               <b>{t.tellingLine}</b>
               <small>
-                {GENRES[t.genre].label} · {READING_TIME[t.length]}
+                {GENRES[t.genre].label} · {lengthNote(t.length)}
               </small>
             </p>
           </li>
         ))}
         <li>
-          <Another world={slug} worldName={page.name} />
+          <Another world={slug} worldName={page.name} startWith={start} />
         </li>
       </ol>
     </section>

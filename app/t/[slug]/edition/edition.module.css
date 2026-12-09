@@ -145,6 +145,12 @@
   margin-top: 3rem;
 }
 
+.askNote {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-2);
+}
+
 /* Opening: the number is stamped on the page and on the cover. */
 .stamp,
 .page[data-opened] .front [data-part="top"] > span:last-child {

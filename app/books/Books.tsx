@@ -17,7 +17,7 @@ import {
   type StoryGlance,
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
-import { coverOf } from "@/lib/titles";
+import { coverOf, planningTime } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
@@ -301,7 +301,7 @@ function ReadyRow({ book }: { book: Book }) {
 }
 
 function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boolean }) {
-  const slow = askPhase(undefined, ask.at, now) === "slow";
+  const slow = askPhase(undefined, ask.at, now, ask.length) === "slow";
   const blank: CoverTitle = {
     slug: `ask-${ask.key}`,
     title: "Being planned",
@@ -319,7 +319,7 @@ function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boole
         <h3 className={styles.t}>A new title in {ask.world}</h3>
         <p className={styles.ed}>Asked {whenLine(ask.at, now)}</p>
         <p className={styles.where}>
-          {failed ? "It could not be planned." : slow ? "This is taking longer than usual." : "Being planned for you. About three minutes."}
+          {failed ? "It could not be planned." : slow ? "This is taking longer than usual." : `Being planned for you, in ${planningTime(ask.length ?? "short")}.`}
         </p>
         <p className={styles.when}>{failed ? "You can ask again from the world’s page." : "It will open here when it is ready."}</p>
       </div>

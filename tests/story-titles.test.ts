@@ -5,7 +5,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { PROTAGONIST, freePlans, personalise, startFromTitle } from "@/src/story/pool";
+import { PROTAGONIST, freePlans, lengthToBegin, personalise, startFromTitle } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { createStory, loadStory } from "@/src/story/store";
 import { plannerPrompt } from "@/src/story/planner";
@@ -57,6 +57,28 @@ describe("titles", () => {
   afterAll(async () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
     await drop();
+  });
+
+  it("takes a title's length and chapters from its plan, short when the plan records none", async () => {
+    const worldId = await worldWith("Length world", true);
+    const mediumId = await shelve(worldId, shelved("Ten Chapters"));
+    const shortId = await shelve(worldId, shelved("Three Chapters"));
+    // Only what the title page reads is changed: the row is listed, and the plan is not run.
+    const medium = { ...shelved("Ten Chapters"), length: "medium", acts: [...placeholdered.acts, ...placeholdered.acts, ...placeholdered.acts] };
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(medium) }).where("id", "=", mediumId).execute();
+    const listed = await titlesInWorld(db, worldId);
+    expect(listed.find((t) => t.planId === mediumId)).toMatchObject({ length: "medium", chapters: 9 });
+    expect(listed.find((t) => t.planId === shortId)).toMatchObject({ length: "short", chapters: 3 });
+  });
+
+  it("begins a plan at the length it was made for, and refuses a longer length asked of a short plan", () => {
+    expect(lengthToBegin(undefined, undefined)).toBe("short");
+    expect(lengthToBegin("short", "short")).toBe("short");
+    expect(lengthToBegin("short", "medium")).toBeNull();
+    expect(lengthToBegin(undefined, "novel")).toBeNull();
+    expect(lengthToBegin("medium", undefined)).toBe("medium");
+    expect(lengthToBegin("medium", "short")).toBe("medium");
+    expect(lengthToBegin("novel", "medium")).toBe("novel");
   });
 
   it("offers only complete plans in worlds that are ready, with the viewpoint's name in place of the placeholder and nothing secret", async () => {
@@ -264,8 +286,8 @@ describe("titles", () => {
     const { begin } = await import("@/src/story/service");
     const slug = titleSlug("Terms Title", id);
     expect(await begin(slug, { tone: "gloomy" as "dark" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
-    // Only a short story, and "begins after they end" is not offered until S3.
-    expect(await begin(slug, { length: "novel" as "short" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+    // A short plan cannot be begun as a novel, and "begins after they end" only on a plan made for it.
+    expect(await begin(slug, { length: "novel" }, randomUUID())).toMatchObject({ ok: false, reason: "bad-terms" });
     expect(await begin(slug, { canon: "after" }, randomUUID())).toMatchObject({ ok: false, reason: "bad-terms" });
     expect((await begin(slug, { length: "short", canon: "keep" }, randomUUID())).ok).toBe(true);
 

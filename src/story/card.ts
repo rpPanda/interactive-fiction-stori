@@ -23,6 +23,8 @@ export function cardOf(t: Title, picture: TitleCard["picture"] = null): TitleCar
     rating: t.rating,
     tone: (TONES as readonly string[]).includes(t.defaults.tone) ? (t.defaults.tone as Tone) : "tense",
     canon: t.defaults.canon,
+    length: t.length,
+    chapters: t.chapters,
     picture,
   };
 }

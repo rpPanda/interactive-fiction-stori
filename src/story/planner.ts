@@ -12,7 +12,7 @@ import { CRIME_KINDS, HIDING_PLACES, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, PlannedSt
 import { MYSTERY } from "./playbooks/mystery";
 import { repeatProblems, type RecentPlan } from "./recent";
 import { HEAVY_COSTS, type Settings } from "./state";
-import { CANON_LINE } from "./terms";
+import { CANON_LINE, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
 import { asData } from "./untrusted";
 import { AUDIENCE, type WorldMaterial } from "./world";
@@ -81,6 +81,8 @@ export interface PlannerInput {
   casting?: CastingMaterial;
   /** A way of telling to use, so the shelf shows more than one. The planner may refuse it where the world makes it impossible. */
   mode?: TellingMode;
+  /** The length asked for: a medium or novel story is planned in stages (planner-long.ts). Short when absent. */
+  length?: Length;
   settings: Settings;
   /** What the world's latest plans used, newest first. */
   recent?: RecentPlan[];

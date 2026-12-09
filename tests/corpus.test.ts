@@ -26,6 +26,10 @@ describe("matchHeading", () => {
     expect(matchHeading(line)).toMatchObject({ signature, number });
   });
 
+  it("reads the title after a chapter number's full stop", () => {
+    expect(matchHeading("CHAPTER I. I GO TO STYLES")).toMatchObject({ signature: "CHAPTER <n>", number: 1, title: "I GO TO STYLES" });
+  });
+
   it.each(["I. A Scandal in mixed case", "IIII.", "Chapter the first", "said I."])("rejects %s", (line) => {
     expect(matchHeading(line)).toBeNull();
   });
@@ -113,5 +117,33 @@ describe("ingestBook", () => {
     await expect(
       ingestBook(db, { raw: raw.replace("dusk", "dawn"), rightsBasis: "public_domain_us" }),
     ).rejects.toThrow(/different file/);
+  });
+});
+
+describe("a contents list and headings with the title on the next line", () => {
+  const chapter = (n: string, title: string, paragraph: number) =>
+    [`CHAPTER ${n}.`, title, "", `Paragraph ${paragraph} of this chapter is long enough to count as a paragraph, with a comma, and an end.`, "", `Paragraph ${paragraph + 1} follows it in the same chapter, with its own words.`, "", ""].join("\n");
+  const body = chapter("I", "I GO TO STYLES", 1) + chapter("II", "THE NIGHT OF THE TRAGEDY", 3) + chapter("III", "POIROT INVESTIGATES", 5);
+  const front = "The Title of the Book\n\nby A. Writer\n\nContents\n\n";
+  const asBlock = ["CHAPTER I. I GO TO STYLES", "CHAPTER II. THE NIGHT OF THE TRAGEDY", "CHAPTER III. POIROT INVESTIGATES"].join("\n");
+  const crlf = (text: string) => text.replace(/\n/g, "\r\n");
+
+  it("finds the body chapters with their titles and leaves the contents in the front matter, with CRLF line ends", () => {
+    const book = parseBook(crlf(`${front}${asBlock}\n\n\n\n${body}`));
+    expect(book.divisions.map((d) => [d.path, d.title])).toEqual([["1", "I GO TO STYLES"], ["2", "THE NIGHT OF THE TRAGEDY"], ["3", "POIROT INVESTIGATES"]]);
+    expect(book.report.frontMatter.blocks).toBe(4);
+    expect(book.report.paragraphs).toBe(6);
+  });
+
+  it("leaves a heading line followed by a sentence as a paragraph", () => {
+    const book = parseBook(`${front}CHAPTER I.\nHe left the house.\n\nCHAPTER II.\nShe stayed.\n\nSome text here.\n`);
+    expect(book.divisions).toEqual([]);
+  });
+
+  it("drops a contents list that has a blank line between its entries", () => {
+    const entries = asBlock.split("\n").join("\n\n");
+    const book = parseBook(`${front}${entries}\n\n\n${body}`);
+    expect(book.divisions.map((d) => d.path)).toEqual(["1", "2", "3"]);
+    expect(book.report.contentsEntriesDropped).toBe(3);
   });
 });

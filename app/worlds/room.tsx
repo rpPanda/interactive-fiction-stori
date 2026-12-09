@@ -39,7 +39,7 @@ const TABS: [AuthorTab, string, string][] = [
   ["questions", "Questions", "/review"],
   ["people", "People", "/map"],
   ["places", "Places", "/map?kind=place"],
-  ["story", "The story", "/timeline"],
+  ["story", "The story", "/story"],
   ["ready", "Ready for a story", "/ready"],
   ["history", "History", "/history"],
 ];

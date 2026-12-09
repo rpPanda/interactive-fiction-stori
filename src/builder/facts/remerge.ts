@@ -10,7 +10,7 @@ import { loadOperations } from "@/src/world/log";
 import { ENTITY_KINDS, type EventSnapshot, type FactSnapshot, type KnowledgeSnapshot, type Operation, type SingleOperationBody } from "@/src/world/operations";
 import { mentionsFor } from "@/src/world/projection";
 import { apply, replay, snapshotToken, type WorldState } from "@/src/world/reducer";
-import { factsPrompt, judgePrompt, knowledgePrompt } from "./prompt";
+import { earlierVersions, factsPrompt, judgePrompt, knowledgePrompt } from "./prompt";
 import { factsReport, linksFor, mergeFacts, outcome, positionsFor, proposeUnit, STAGE, type Candidate, type FactProposal, type FactsRunReport, type UnitEnv } from "./run";
 
 
@@ -127,9 +127,14 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
       state: then,
       mentions,
       links: linksFor(then),
-      call: async (unit, _tier, prompt, input) =>
-        (await storedCall(trx, prompt, input, reuseRuns)) ??
-        (await storedCall(trx, prompt, input, [runId], unit)) ?? { ok: false, error: `no stored call answers ${unit} as asked now`, callId: "", attemptIds: [] },
+      call: async (unit, _tier, prompt, input) => {
+        // The question as asked now, then as earlier versions of the prompt asked it: a run made before a prompt change still re-merges.
+        for (const asked of [prompt, ...earlierVersions(prompt)]) {
+          const stored = (await storedCall(trx, asked, input, reuseRuns)) ?? (await storedCall(trx, asked, input, [runId], unit));
+          if (stored) return stored;
+        }
+        return { ok: false, error: `no stored call answers ${unit} as asked now`, callId: "", attemptIds: [] };
+      },
       count: () => {},
       failures: [],
     };

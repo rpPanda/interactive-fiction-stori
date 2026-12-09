@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { rejectFlagged } from "@/src/builder/extract/review";
+import { earlierVersions, factsPrompt } from "@/src/builder/facts/prompt";
 import { remergeFacts, undoRemerge } from "@/src/builder/facts/remerge";
 import { extractFacts, type FactProposal } from "@/src/builder/facts/run";
 import { endStays } from "@/src/builder/facts/stays";
@@ -135,6 +136,23 @@ describe("facts re-merge", () => {
     expect(dry.changes.fact).toEqual({ added: 0, removed: 0, revised: 0 });
     await remergeFacts(db, { worldId: world, runId });
     expect((await currentState(db, world)).facts[moved[0]]).toEqual(moved[1]);
+  });
+
+  it("re-merges a run whose facts calls were made with an earlier version of the prompt", async () => {
+    const world = randomUUID();
+    await newWorld(world);
+    await appendOperations(db, world, cast);
+    await writeProjections(db, world);
+    const { runId } = await extractFacts(db, { worldId: world });
+    const [v2] = earlierVersions(factsPrompt);
+    const calls = await db.selectFrom("model_call").select(["id", "request"]).where("run_id", "=", runId).where("prompt_id", "=", factsPrompt.id).execute();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) {
+      const request = { ...(c.request as object), system: v2.system };
+      await db.updateTable("model_call").set({ prompt_version: 2, request: JSON.stringify(request) }).where("id", "=", c.id).execute();
+    }
+    const dry = await remergeFacts(db, { worldId: world, runId, dryRun: true });
+    expect(dry.changes.fact).toEqual({ added: 0, removed: 0, revised: 0 });
   });
 
   it("decides a run again from its stored calls, keeps people's decisions and edits, and undoes whole", async () => {

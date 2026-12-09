@@ -40,6 +40,7 @@
     "facts": "tsx scripts/facts.ts",
     "facts:remerge": "tsx scripts/facts-remerge.ts",
     "stays": "tsx scripts/stays.ts",
+    "names": "tsx scripts/names.ts",
     "frame": "tsx scripts/frame.ts",
     "chronology": "tsx scripts/chronology.ts",
     "derive": "tsx scripts/derive.ts",

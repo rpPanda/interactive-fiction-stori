@@ -143,6 +143,10 @@ export function describeOperation(
       return "Removed a rule";
     case "look.set":
       return `Chose the look ${quote(body.look.name)}`;
+    case "world.names.set": {
+      const given = body.given.masculine.length + body.given.feminine.length + body.given.unmarked.length;
+      return `Set the name lists: ${given} given names and ${body.surnames.length} surnames`;
+    }
     case "world.rating.set":
       return `Rated the world ${quote(RATING_LABEL[body.rating])}`;
     case "world.ready":

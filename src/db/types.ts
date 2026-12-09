@@ -471,6 +471,7 @@ export interface WorldLink {
 
 export interface WorldProfile {
   devices: Json;
+  names: Generated<Json>;
   profile: Json;
   voice: Json;
   world_id: string;

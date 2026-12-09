@@ -224,6 +224,17 @@ export type TensionSnapshot = z.infer<typeof TensionSnapshot>;
 export const InvariantSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), confirmed: z.boolean(), passages });
 export type InvariantSnapshot = z.infer<typeof InvariantSnapshot>;
 
+export const NAMES_MAX = 500;
+/**
+ * The names the book's own characters carry, for people a story invents: given names by what the book shows of the bearer
+ * (an honorific such as Mr or Miss), and surnames. Mined by code from the character entities, never written by hand.
+ */
+export const NameLists = z.object({
+  given: z.object({ masculine: z.array(name).max(NAMES_MAX), feminine: z.array(name).max(NAMES_MAX), unmarked: z.array(name).max(NAMES_MAX) }),
+  surnames: z.array(name).max(NAMES_MAX),
+});
+export type NameLists = z.infer<typeof NameLists>;
+
 /** The world's look, as the builder chose it, and where it came from ("published", "draft: <name>"). */
 export const WorldLook = z.object({ look: LookSchema, source: z.string().trim().min(1).max(NAME_MAX) });
 export type WorldLook = z.infer<typeof WorldLook>;
@@ -320,6 +331,8 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("entity.persona"), personaId: id, wearerId: id.nullable() }),
   /** The look the builder chose for the world: checked for contrast and fonts, versioned and published with it. */
   z.object({ kind: z.literal("look.set"), ...WorldLook.shape }),
+  /** Replaces the world's name lists whole. Written by the names miner, which is code only; an undo does not put it back. */
+  z.object({ kind: z.literal("world.names.set"), ...NameLists.shape }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */
   z.object({ kind: z.literal("undo"), seq: z.number().int().positive(), changes: z.array(StateChange).min(1) }),
   z.object({ kind: z.literal("version.publish"), label: z.string().trim().min(1).max(NAME_MAX) }),

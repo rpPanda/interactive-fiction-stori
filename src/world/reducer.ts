@@ -15,6 +15,7 @@ import {
   type InteractionSnapshot,
   type KnowledgeSnapshot,
   type LinkTypeDef,
+  type NameLists,
   type Operation,
   type Rating,
   type InvariantSnapshot,
@@ -82,6 +83,11 @@ export interface WorldState {
    * it keeps its hash; unlike the rating it is one of StateChange's parts, so an undo takes a check back.
    */
   checked?: Record<string, true>;
+  /**
+   * The names the book's characters carry (`world.names.set`). Left out until mined, so a world that never had them keeps
+   * its hash; outside StateChange's parts, so an undo does not put it back, and a re-mine replaces it whole.
+   */
+  names?: NameLists;
   versions: { label: string; seq: number }[];
 }
 
@@ -415,6 +421,13 @@ export function apply(state: WorldState, op: Operation): WorldState {
       const value = { look: body.look, source: body.source };
       if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
       return next({ look: { look: value } });
+    }
+    case "world.names.set": {
+      const { masculine, feminine, unmarked } = body.given;
+      checkText(...masculine, ...feminine, ...unmarked, ...body.surnames);
+      const names = { given: { masculine: sortedUnique(masculine), feminine: sortedUnique(feminine), unmarked: sortedUnique(unmarked) }, surnames: sortedUnique(body.surnames) };
+      if (same(state.names, names)) throw new OperationRejected("nothing changed");
+      return next({ names });
     }
     case "world.rating.set":
       if (state.rating === body.rating) throw new OperationRejected("nothing changed");

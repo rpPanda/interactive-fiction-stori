@@ -54,10 +54,11 @@ Rules for evidence:
 - quote: copy words exactly from the first paragraph you cite, enough to show it (one sentence is usual). You may leave words out with "...".
 - Record what this part shows, not what you know from elsewhere in the book.`;
 
-export const factsPrompt: PromptModule<FactsInput, FactsOutput> = {
-  id: "facts.extract",
-  version: 2,
-  system: `You read one part of a book and record what happens in it and the facts it establishes about its people, places, groups and things. The record becomes the canon of a story world, so it must be faithful to the text.
+/** What version 3 added: the departures a part shows, so stays that end off the page are proposed and not left open for ever. */
+const DEPARTURES = `
+- Departures: when the part shows someone leave a place where they were (setting out from it, going away, being seen out or driven off, being carried away, dying there), record located_at between them and that place with "ends", and quote the words that show them go. Do this even when the part never said they were there. Going out from where someone lives does not end where they live: lives_at ends only when they move away or die.`;
+
+const factsSystem = (departures: string) => `You read one part of a book and record what happens in it and the facts it establishes about its people, places, groups and things. The record becomes the canon of a story world, so it must be faithful to the text.
 
 ${SHARED}
 
@@ -65,13 +66,18 @@ Events: the things that happen in this part that matter to the story: arrivals a
 
 Facts: links between two entities, using only the link types listed between <links> tags. Each says what it joins and whether one entity can hold it with only one other at a time.
 - Record a fact where this part shows it: where someone lives or is, who is married or engaged to whom, who is whose parent or sibling, who belongs to or works for what, who owns what, which places lie within or connect to which.
-- "ends" when the part shows it stops: someone leaves a place, a marriage ends with a death, an engagement is broken.
+- "ends" when the part shows it stops: someone leaves a place, a marriage ends with a death, an engagement is broken.${departures}
 - When only a character says it (in dialogue or a letter) and the narration does not confirm it, give that character as "says": it is their claim, which may be false.
 - A place on a street, in a district or inside a larger place is part_of it. connected_to is only for places one travels or walks between: two towns on a road, adjoining rooms.
 - Do not repeat in one part a fact you already recorded there.
 - Under irony, record what the text means, and mark it implied.
 
-A part may have no events or facts worth recording; then return none.`,
+A part may have no events or facts worth recording; then return none.`;
+
+export const factsPrompt: PromptModule<FactsInput, FactsOutput> = {
+  id: "facts.extract",
+  version: 3,
+  system: factsSystem(DEPARTURES),
   schemaName: "facts",
   schema: FactsOutput,
   render: (input) =>
@@ -89,6 +95,12 @@ A part may have no events or facts worth recording; then return none.`,
       "</book_text>",
     ].join("\n"),
 };
+
+/** Version 2, which both live worlds' facts runs were made with: a re-merge still reads its stored calls (`earlierVersions`). */
+const factsPromptV2: PromptModule<FactsInput, FactsOutput> = { ...factsPrompt, version: 2, system: factsSystem("") };
+
+/** Versions of a prompt that code no longer asks but whose stored calls a re-merge still answers from. */
+export const earlierVersions = <I, O>(prompt: PromptModule<I, O>): PromptModule<I, O>[] => (prompt.id === factsPrompt.id ? ([factsPromptV2] as unknown as PromptModule<I, O>[]) : []);
 
 export const ExtractedKnowledge = z.object({
   who: z.string().describe("Ref of the character who learns, reveals or conceals"),

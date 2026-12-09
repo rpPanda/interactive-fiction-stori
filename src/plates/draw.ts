@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { checkLook, type Look } from "@/lib/look";
 import type { Db } from "@/src/db";
+import { withAdvisoryLock } from "@/src/db/lock";
 import { imageCostOf } from "@/src/llm/prices";
 import { askedTitle } from "@/src/story/ask";
 import { ASK_PREFIX, titled } from "@/src/story/pool";
@@ -11,7 +12,7 @@ import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
-import { isDrawn, platesDir, writePlate } from "./files";
+import { isDrawn, writePlate } from "./files";
 import { openingLines } from "./index";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 
@@ -170,7 +171,7 @@ async function worldContext(db: Db, worldId: string) {
 }
 
 /** The places that open these titles' covers and have no picture yet, in order, with their prompts. */
-async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir: string): Promise<Wanted[]> {
+async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir?: string): Promise<Wanted[]> {
   const context = await worldContext(db, world.id);
   if (!context) {
     report.noLook.push(world.id);
@@ -288,34 +289,29 @@ let turn: Promise<unknown> = Promise.resolve();
 /**
  * Draws one picture under the plates lock, which every draw in every process takes in turn, so that two draws never
  * make the same place and the cap is checked against all spend so far. Admitted only if the spend recorded so far plus
- * this request's ceiling fits under the cap. The whole draw uses one connection of its own: a session-level advisory
- * lock, and records that commit at once (so a crash keeps the reservation), all on that connection, unlocked in finally.
+ * this request's ceiling fits under the cap. The lock sits on a connection of its own (see withAdvisoryLock); the draw
+ * itself runs on the ordinary db, so its records commit at once and a crash keeps the reservation.
  */
-function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir: string; key: string; fetch: typeof fetch }) {
+function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; key: string; fetch: typeof fetch }) {
   const run = () =>
-    db.connection().execute(async (conn) => {
-      await sql`select pg_advisory_lock(hashtext('edition-of-one:plates'))`.execute(conn);
-      try {
-        if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir))) return { kind: "have" as const };
-        if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
-        if ((await spend(conn)) + PLATE_CEILING_USD > o.capUsd) return { kind: "cap" as const };
-        const reservation = await reserve(conn, want);
-        const made = await generate(want.prompt, o.key, o.fetch);
-        const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
-        let error = made.error;
-        let file = "";
-        if (made.bytes) {
-          try {
-            file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir);
-          } catch (e) {
-            error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
-          }
+    withAdvisoryLock(db, "edition-of-one:plates", { wait: true }, async () => {
+      if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir))) return { kind: "have" as const };
+      if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
+      if ((await spend(db)) + PLATE_CEILING_USD > o.capUsd) return { kind: "cap" as const };
+      const reservation = await reserve(db, want);
+      const made = await generate(want.prompt, o.key, o.fetch);
+      const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
+      let error = made.error;
+      let file = "";
+      if (made.bytes) {
+        try {
+          file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir);
+        } catch (e) {
+          error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
         }
-        await settle(conn, reservation, made, costUsd, error);
-        return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
-      } finally {
-        await sql`select pg_advisory_unlock(hashtext('edition-of-one:plates'))`.execute(conn);
       }
+      await settle(db, reservation, made, costUsd, error);
+      return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
     });
   const mine = turn.then(run, run);
   turn = mine.catch(() => undefined);
@@ -323,7 +319,7 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir: string; key: st
 }
 
 async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {
-  const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir = platesDir() } = options;
+  const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir } = options;
   const key = options.apiKey ?? process.env.OPENAI_API_KEY;
   if (!dryRun && !key) throw new Error("OPENAI_API_KEY is not set");
   report.spentUsd = await spend(db);
@@ -372,7 +368,7 @@ export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawRepo
   const report = emptyReport();
   const worlds = (await readyWorlds(db)).filter((w) => !options.worldId || w.id === options.worldId);
   const wanted: Wanted[] = [];
-  for (const world of worlds) wanted.push(...(await wantedIn(db, world, await coverTitles(db, world.id), report, options.dir ?? platesDir())));
+  for (const world of worlds) wanted.push(...(await wantedIn(db, world, await coverTitles(db, world.id), report, options.dir)));
   return drawWanted(db, wanted, options, report);
 }
 
@@ -385,7 +381,7 @@ export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<Dra
   const found = await findTitle(db, slug);
   if (!found.ok) return report;
   const world = (await readyWorlds(db)).find((w) => w.id === found.title.world.id);
-  const wanted = world ? await wantedIn(db, world, [found.title], report, options.dir ?? platesDir()) : [];
+  const wanted = world ? await wantedIn(db, world, [found.title], report, options.dir) : [];
   return drawWanted(db, wanted, { ...options, limit: 1 }, report);
 }
 

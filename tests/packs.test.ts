@@ -1,0 +1,111 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import { getPack, listPacks, skillSource } from "@/src/packs";
+import { GENERATED_FILE, parseSkill, readPacks, renderGenerated, SKILL_MAX } from "@/src/packs/build";
+import { GENERATED_PACKS } from "@/src/packs/generated";
+import { GenrePack } from "@/src/packs/schema";
+import { MYSTERY_ROLES } from "@/src/story/casting";
+import { HOPEFUL_OPENINGS, HOPEFUL_ROUTES } from "@/src/story/plan";
+import { PART_COUNT } from "@/src/story/planner-long";
+import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
+
+const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "mystery")!.data) as Record<string, unknown>;
+
+describe("the pack build", () => {
+  it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
+    const packs = await readPacks();
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1"]);
+    expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
+  });
+
+  it("reads a SKILL.md's frontmatter and refuses one without a name or description", () => {
+    expect(parseSkill('---\nname: gothic\ndescription: "Load when: a gothic letter."\n---\n\n# Gothic\n')).toEqual({ name: "gothic", description: "Load when: a gothic letter.", body: "# Gothic" });
+    expect(() => parseSkill("# no frontmatter")).toThrow(/frontmatter/);
+    expect(() => parseSkill("---\nname: gothic\n---\nbody")).toThrow(/description/);
+    expect(() => parseSkill("---\nname: gothic\ndescription: x\nmodel: big\n---\nbody")).toThrow(/not a name or description/);
+  });
+
+  it("keeps every skill short and says when to load it", () => {
+    for (const pack of GENERATED_PACKS) {
+      expect(pack.skill.length, pack.id).toBeLessThanOrEqual(SKILL_MAX);
+      expect(pack.description, pack.id).toMatch(/^Load when /);
+    }
+  });
+});
+
+describe("the pack loader", () => {
+  it("finds a pack by kind, id and version, the latest when no version is given", () => {
+    const mystery = getPack("genre", "mystery")!;
+    expect(mystery).toMatchObject({ kind: "genre", id: "mystery", version: 1, label: "Mystery" });
+    expect(mystery.skill).toMatch(/^# Mystery/);
+    expect(getPack("genre", "mystery", 1)).toBe(mystery);
+    expect(getPack("genre", "mystery", 2)).toBeUndefined();
+    expect(getPack("genre", "world-voice")).toBeUndefined();
+    expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
+    expect(listPacks("genre").map((p) => p.id)).toEqual(["mystery"]);
+    expect(listPacks("author").map((p) => p.id)).toEqual(["world-voice"]);
+  });
+
+  it("serves packs as skills: the latest version by name, any by id@version, and says which version it loaded", () => {
+    const skills = skillSource(["genre", "author"]);
+    expect(skills.list()).toEqual([
+      { name: "mystery", description: expect.stringMatching(/^Load when /), version: 1 },
+      { name: "world-voice", description: expect.stringMatching(/^Load when /), version: 1 },
+    ]);
+    expect(skills.load("mystery")).toBe(getPack("genre", "mystery")!.skill);
+    expect(skills.load("mystery@1")).toBe(skills.load("mystery"));
+    expect(skills.load("mystery@2")).toBeNull();
+    expect(skills.load("nothing")).toBeNull();
+    expect(skills.version("mystery")).toEqual({ kind: "genre", id: "mystery", version: 1 });
+    expect(skills.version("nothing")).toBeNull();
+    expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["world-voice"]);
+    expect(skillSource(["author"]).load("mystery")).toBeNull();
+  });
+});
+
+describe("the pack schema", () => {
+  it("refuses a misspelt field, a rule about a thread the pack lacks, a stage rule a stage does not allow, and a role no one can fill", () => {
+    const data = mysteryData();
+    expect(GenrePack.safeParse(data).success).toBe(true);
+    expect(GenrePack.safeParse({ ...data, shapes: "x" }).success).toBe(false);
+    const darken = (data.toneRules as { darken: unknown[] }).darken;
+    const other = { ...(data.toneRules as object), darken: [...darken, { key: "x", when: { kind: "named", thread: "will-they", as: "none" }, shades: 1, why: "x" }] };
+    expect(GenrePack.safeParse({ ...data, toneRules: other }).error?.issues[0].message).toMatch(/no kind for/);
+    expect(GenrePack.safeParse({ ...data, stageRules: [{ key: "x", stage: "check", does: { kind: "note", text: "x" } }] }).success).toBe(false);
+    const roles = (data.roles as Record<string, unknown>[]).map((r, i) => (i === 0 ? { ...r, mustBeInvented: true } : r));
+    expect(GenrePack.safeParse({ ...data, roles }).success).toBe(false);
+    expect(GenrePack.safeParse({ ...data, wordRanges: { chapter: [1600, 1200], final: [1400, 1800] } }).success).toBe(false);
+  });
+});
+
+describe("mystery@1 holds what the engine does today", () => {
+  const pack = getPack("genre", "mystery", 1)!;
+
+  it("has the roles and scoring of casting.ts", () => {
+    expect(pack.roles.map((r) => r.key)).toEqual(MYSTERY_ROLES.map((r) => r.role));
+    for (const spec of MYSTERY_ROLES) {
+      const role = pack.roles.find((r) => r.key === spec.role)!;
+      expect(role.score?.weights, spec.role).toEqual(spec.weights);
+      expect(role.sparesLeads, spec.role).toBe(spec.spareLeads ?? false);
+      expect(role.adultOnly, spec.role).toBe(spec.romantic);
+    }
+  });
+
+  it("has the word ranges, cadence and writer's notes of the playbook, and the notes are in the skill", () => {
+    expect(pack.wordRanges).toEqual(MYSTERY.prose.words);
+    expect(pack.cadence).toEqual({ dialogue: MYSTERY.prose.dialogue, sentenceMean: MYSTERY.prose.sentenceMean, noDialogueCap: MYSTERY.prose.noDialogueCap });
+    expect(pack.writerNotes).toEqual([MYSTERY.telling]);
+    for (const note of pack.writerNotes) expect(pack.skill).toContain(note);
+    expect(pack.threadKinds[0].question).toBe(MYSTERY.question);
+  });
+
+  it("has the chapters and parts each length is planned with, and the hope the planner asks for", () => {
+    for (const length of LENGTHS) {
+      expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+      const parts = pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+      expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
+    }
+    expect(pack.hope).toEqual({ routes: HOPEFUL_ROUTES, openings: HOPEFUL_OPENINGS });
+  });
+});

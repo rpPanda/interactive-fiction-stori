@@ -20,6 +20,7 @@
     "world:archive": "tsx scripts/archive-world.ts",
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
+    "packs": "tsx scripts/build-packs.ts",
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
     "prose-stats": "tsx scripts/prose-stats.ts",

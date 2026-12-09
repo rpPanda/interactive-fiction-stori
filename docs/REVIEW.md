@@ -4,6 +4,19 @@ For the owner. What is built, which ideas from other games the plan borrows and 
 
 Written 9 December 2026 against `main` at `4f6d628`. Nothing is pushed. The engineering detail, with the diagrams, is in [ARCHITECTURE.md](ARCHITECTURE.md); this page points into it and does not repeat it.
 
+## Direction change, 9 Dec
+
+You set a new direction: a novel with choices, not a game. The plan documents now say so; the rest of this page was written before it and still describes the old plan where it differs.
+
+- **Every ending is a real ending.** No losing, no game over, no early end; endings are hopeful, bittersweet or dark. [PRODUCT.md principle 4; PLAN.md "Decisions made"; plan/story-creator.md "How a story ends"]
+- **Choices are felt, not shown.** No risk or cost on a choice; later chapters remember it. [PRODUCT.md principle 2; plan/story-creator.md "The reading experience"]
+- **Two kinds of choice, mixed:** what the protagonist does or says, and where the story goes. [plan/story-creator.md, step 7 of "One chapter"]
+- **Mystery first.** S3 is now "Mystery as a novel", with a new "done when": a medium-length mystery reads to you like a novel, two routes reach different kinds of ending, and no route ends early. Romance, other playbooks and blending move to a new step, S7, after the beta (S4). [PLAN.md "Build order"; plan/story-creator.md "Build steps"]
+- **Game mechanics moved out:** danger that ends a story, forcing timers, Left 4 Dead-style pacing, cascades and damping, story cycles as mechanics, storyteller temperaments. Each is in PLAN.md "Later, maybe" with one line why. The rows for them in section B below are now history.
+- **Kept:** branch and bottleneck, callbacks, endings read from state, casting from sheets, stories reading the world's relationships, invariants as consistency. Code still owns the truth and the plot.
+
+What on main still follows the old plan (the reading page and engine are another session's work): S1 lets a story end early when the protagonist is caught (row 4 below), and every offered choice carries a stated risk (`OfferedChoice.risk`, section B, "Choice of Games' rules").
+
 How to read the status words:
 
 | Word | Meaning |

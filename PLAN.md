@@ -1,6 +1,6 @@
 # Interactive fiction platform: plan
 
-Written 8 December 2026 and revised the same day. This is the direction and build order, not a spec. Nothing is built yet.
+Written 8 December 2026 and revised the same day. Revised again on 9 December, when the owner set the direction: a novel with choices, not a game. This is the direction and build order, not a spec. What is built is in [docs/REVIEW.md](docs/REVIEW.md).
 
 The plan is in three files:
 
@@ -11,6 +11,8 @@ The plan is in three files:
 ## What this is
 
 A reading product: a book that reacts to you. The reader picks a world and the kind of story they want, reads a chapter, picks one of a few choices, and the next chapter is written for them.
+
+It reads like a novel with choices, not a game (the owner, 9 December 2026). The reader is reading a book, not playing one: there is no losing, no score, no game over and no risk shown on a choice. Choices matter because later chapters remember them. The world is there to keep each story consistent.
 
 Worlds come from three places, all built into the same format:
 
@@ -31,16 +33,20 @@ Worlds come from three places, all built into the same format:
 | Reader freedom at first | Choices only. Typed actions come last |
 | Story length | Short story (about 3 chapters), medium (about 10) or novel (about 20). Targets; the director decides the exact end |
 | Endings | Every story ends. The world carries on |
-| Early failure | Possible at any point |
+| What it feels like (9 Dec) | Reading a novel, a journey, not playing a game. Not too much gamification. Replaces the earlier framing of a reader as a player who can lose |
+| Losing (9 Dec) | Every ending is a real ending. No losing, no game over, no early end. Endings differ (hopeful, bittersweet, dark), and each one closes the story properly. Replaces "Early failure: possible at any point" |
+| Showing a choice's risk (9 Dec) | Felt, not shown. Choices matter and later chapters remember them, but nothing is labelled with a risk or a cost |
+| Kinds of choice (9 Dec) | A mix: what the protagonist does or says ("Agnes keeps the letter to herself") and where the story goes ("Follow Tench to the docks") |
+| Next genre (9 Dec) | Stay with mystery and make it read like a novel first (S3). Romance and other playbooks come later (S7) |
 | First audience | Private beta within a few months |
 | Stack | TypeScript end to end |
 | Medium | Text only. No voice |
 
 ## The core bet
 
-**Code owns the truth and the pacing. The model only proposes and writes.**
+**Code owns the truth and the plot. The model only proposes and writes.**
 
-This holds in both parts. In the world creator, the model proposes facts and code checks them against the text. In the story creator, the plot is decided as data and the model writes prose from it.
+This holds in both parts. In the world creator, the model proposes facts and code checks them against the text. In the story creator, the plot is decided as data and the model writes prose from it. The point is consistency: the world keeps every story true to itself, and the plot remembers every choice. It is not there to make a game of the story.
 
 There is no chat history to compact. Every prompt is rebuilt from state, so each part is a fixed pipeline, not an open agent loop.
 
@@ -101,20 +107,31 @@ The two parts have their own steps, listed in their files. This is the order the
 | 3 | W3 | World | Derive: character sheets, places, voice, entry seats, tensions |
 | 4 | S1 | Story | A first short story with an ending, and the reading page |
 | 5 | S2 | Story | Memory and the test harness |
-| 6 | S3 | Story | The full plot layer: playbooks, blending, casting, lengths, failure, endings |
+| 6 | S3 | Story | Mystery as a novel: the three lengths, casting from sheets, callbacks, endings from state |
 | 7 | S4 | Story | Beta readiness |
-| 8 | W4 | World | Other people's books |
-| 9 | S5 | Story | Atmosphere |
-| 10 | W5 | World | Generated and hand-built worlds |
-| 11 | S6 | Story | Publishing and typed actions |
+| 8 | S7 | Story | More genres: romance and others, and blending two |
+| 9 | W4 | World | Other people's books |
+| 10 | S5 | Story | Atmosphere |
+| 11 | W5 | World | Generated and hand-built worlds |
+| 12 | S6 | Story | Publishing and typed actions |
 
 The first three steps build no prose, and prose quality is the biggest unknown. Keep W1 to W3 thin, on two books, and move to S1 as soon as one world is good enough to write from.
 
+S7 was split out of S3 on 9 December, when the owner chose to make mystery read like a novel before adding genres. It comes after S4, so the beta tests the reading on one genre first. It is numbered S7 so the other steps keep their names.
+
 ## Later, maybe
 
-- **A tuned voice.** Fine-tune a small model on a book's prose, or on collected playthroughs for the recording step. Needs a provider that allows fine-tuning.
+- **A tuned voice.** Fine-tune a small model on a book's prose, or on collected stories for the recording step. Needs a provider that allows fine-tuning.
 - **Reader profile.** Track how a reader tends to choose, so the director and the antagonists can adapt.
-- **Director temperaments.** A steady, a gentle and a wild storyteller, as RimWorld offers.
+
+Moved here on 9 December because they make a story behave like a game, and the owner wants it to read like a novel. Each could come back only if a novel needs it:
+
+- **Danger that ends the story, and early failure.** Every ending is now a real ending; a story never stops early or is lost.
+- **Timers that force progress** (Drama Llama). A clock that makes things happen if the reader dawdles is a game's pressure; a novel's acts turn when the plan says.
+- **Pacing by frequency with relax periods** (Left 4 Dead's AI Director). Waves of trouble are an action game's rhythm; the playbook's pacing profile sets where a chapter tightens or rests.
+- **Cascade rules and damping** (Dwarf Fortress). A simulated chain of world events, and a brake on it; a novel needs the plot's events, not a simulation.
+- **Story cycles as mechanics** (Crusader Kings 3). Event chains that fire on their own; arcs stay, but as planned parts of the novel.
+- **Director temperaments** (RimWorld). A steady, a gentle and a wild storyteller are difficulty settings in disguise; tone and the reader's settings cover what a reader would want from them.
 - **A second character.** Re-enter a world as someone new and meet the first protagonist.
 - **For typed actions.** Map typed text to the nearest legal action before any model call, and add a classifier with a long window for attacks built up slowly. Candidate attack tools are Promptfoo, Garak and PyRIT; none is verified here.
 - **Voice narration.** Hosted speech is reported at 50 to 100 times the cost of the text it reads.
@@ -143,15 +160,15 @@ From "Interactive Narrative Game Architectures" and the research:
 | Acts as bottlenecks with free movement between them | Branch and bottleneck (Sam Ashwell) |
 | A few ending passages turned into many endings by reading state | The branch-and-bottleneck example, Telltale |
 | A spine of goals the director works toward | StoryAssembler |
-| Timers that force progress | Drama Llama (Kreminski) |
+| Timers that force progress (moved to "Later, maybe", 9 Dec) | Drama Llama (Kreminski) |
 | A coarse outline, re-planned as the story moves | DOC and Re3 |
 | Priority tiers so the main story always lands | Hades |
-| Pacing by frequency, with relax periods | Left 4 Dead's AI Director |
-| Selectable storyteller temperaments (later) | RimWorld |
+| Pacing by frequency, with relax periods (moved to "Later, maybe", 9 Dec) | Left 4 Dead's AI Director |
+| Selectable storyteller temperaments (moved to "Later, maybe", 9 Dec) | RimWorld |
 | Casting characters into the roles of a play | Wildermyth |
 | Trait profiles that scale reactions | Crusader Kings 3 |
-| Multi-chapter arcs as small state machines | Crusader Kings 3 story cycles |
-| Damping to stop runaway cascades | Dwarf Fortress |
+| Multi-chapter arcs (kept as planned parts of a novel; story cycles as mechanics moved to "Later, maybe", 9 Dec) | Crusader Kings 3 story cycles |
+| Damping to stop runaway cascades (moved to "Later, maybe", 9 Dec) | Dwarf Fortress |
 | Flags and callbacks inside shared scenes | Telltale |
 | Scripted random playthroughs as tests | ChoiceScript's Randomtest |
 | Memory scored by recency, importance, relevance | Generative Agents (Park et al.) |
@@ -187,7 +204,7 @@ From "Modern AI Game Narrative Systems":
 
 Read and left out because they do not apply to a text web app: on-device models, graphics-memory budgets, GPU scheduling, facial animation, voice latency, and grammar engines for self-hosted models.
 
-New in this plan, with no source to lean on: tensions and entry seats as the bridge between a world and its stories, evidence checking in four layers, and blending two playbooks with knots.
+New in this plan, with no source to lean on: tensions and entry seats as the bridge between a world and its stories, evidence checking in four layers, and blending two playbooks with knots (S7).
 
 ## Sources
 

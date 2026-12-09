@@ -13,6 +13,8 @@ import type { Db } from "@/src/db";
 import type { BuildJob, Work, World } from "@/src/db/types";
 import { currentReader, type Reader } from "@/src/identity/reader";
 import { hasReaderKey } from "@/src/keys/store";
+import { readLinkKeys } from "@/src/publishing/links";
+import { visibilityOf, worldAccess, type Viewer, type WorldAccess, type WorldGate } from "@/src/publishing/visibility";
 import { getWorld, listWorlds, UUID, viewerDb, type OwnerScope } from "@/src/viewer/queries";
 import { listBuilds } from "@/src/viewer/author";
 import { editingEnabled, EditingOff } from "@/src/world/edits";
@@ -138,6 +140,33 @@ export async function requireJob(jobId: string, need: Need = "view"): Promise<Ow
   const found = await authorizeJob(jobId, need);
   if (!found.ok) notFound();
   return found.row;
+}
+
+/** Who is looking, for the reader side: the reader id (none for a visitor with no cookie), the admin role, and the share keys this browser holds. */
+export async function currentViewer(): Promise<Viewer> {
+  const reader = await currentReader();
+  return { readerId: reader?.id ?? null, isAdmin: reader?.isOwner ?? false, linkKeys: await readLinkKeys() };
+}
+
+/** What the reader side needs of a world to decide, with its name. */
+export type GatedWorld = Pick<Selectable<World>, "id" | "name"> & WorldGate;
+
+/**
+ * The reader gate for a world, beside the author gate above: whether this viewer may open the world's pages, begin a story
+ * in it or see its pictures (docs/journeys/publishing.md). A missing world, a closed one and a bad id are one answer.
+ * It does not say the world is ready for a story; the engine's own checks do.
+ */
+export async function readableWorld(worldId: string, db: Db = viewerDb()): Promise<{ ok: true; access: WorldAccess; row: GatedWorld } | Refusal> {
+  if (!UUID.test(worldId)) return refuse("not_found", "world");
+  const row = await db.selectFrom("world").select(["id", "name", "owner_id", "visibility", "share_key", "removed_at"]).where("id", "=", worldId).executeTakeFirst();
+  const access = row ? worldAccess(await currentViewer(), { ...row, visibility: visibilityOf(row.visibility) }) : null;
+  return row && access ? { ok: true, access, row: { ...row, visibility: visibilityOf(row.visibility) } } : refuse("not_found", "world");
+}
+
+export async function requireReadableWorld(worldId: string) {
+  const found = await readableWorld(worldId);
+  if (!found.ok) notFound();
+  return found;
 }
 
 /**

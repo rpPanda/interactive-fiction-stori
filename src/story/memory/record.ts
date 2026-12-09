@@ -22,6 +22,8 @@ export const NARROW_CHECKS = 1;
 export const MEMORY_CALLS = { structured: CHECKS + NARROW_CHECKS + 1, embeds: 4 };
 /** How many established facts each step sees: the most relevant to the chapter. */
 const CONTEXT_FACTS = 30;
+/** The narrow check reads more: a slip of that kind can touch any fact, whatever the chapter is about. */
+const NARROW_FACTS = 80;
 const MAX_NEW_FACTS = 25;
 
 const ProposedFact = z.object({
@@ -327,8 +329,8 @@ export interface ChapterChecks {
 const MAX_FINDINGS = 40;
 
 /**
- * Runs the checks on a text against the facts true now, each on the same recalled facts, and keeps each one's
- * findings apart; every finding is checked by code. Null if any run failed, so the step is tried again whole.
+ * Runs the checks on a text against the facts true now (the general ones the 30 most relevant, the narrow one 80), and
+ * keeps each one's findings apart; every finding is checked by code. Null if any run failed, so the step is tried again whole.
  */
 export async function checkChapter(
   db: Db,
@@ -337,19 +339,21 @@ export async function checkChapter(
   chapter: string,
   unit: string,
   signal?: AbortSignal,
+  { only }: { only?: "narrow" } = {},
 ): Promise<ChapterChecks | null> {
-  const facts = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: false, unit, signal });
-  if (!facts.length) return { general: Array.from({ length: CHECKS }, () => []), narrow: [] };
-  const input = { hero: state.settings!.protagonist.name, names: people(state), facts, chapter };
+  const recalled = await recall(db, storyId, state, chapter, { limit: NARROW_FACTS, known: false, unit, signal });
+  if (!recalled.length) return { general: Array.from({ length: CHECKS }, () => []), narrow: [] };
+  const hero = state.settings!.protagonist.name;
   const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal } as const;
+  const general = { hero, names: people(state), facts: recalled.slice(0, CONTEXT_FACTS), chapter };
   // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
-  const [general, narrow] = await Promise.all([
-    Promise.allSettled(Array.from({ length: CHECKS }, () => callStructured(call, checkPrompt, input))),
-    Promise.allSettled(Array.from({ length: NARROW_CHECKS }, () => callStructured(call, narrowPrompt, input))),
+  const [generalRuns, narrowRuns] = await Promise.all([
+    Promise.allSettled(Array.from({ length: only ? 0 : CHECKS }, () => callStructured(call, checkPrompt, general))),
+    Promise.allSettled(Array.from({ length: NARROW_CHECKS }, () => callStructured(call, narrowPrompt, { ...general, facts: recalled }))),
   ]);
-  const generalOutputs = outputsOf(general);
-  const narrowOutputs = outputsOf(narrow);
-  if (generalOutputs.length < CHECKS || narrowOutputs.length < NARROW_CHECKS) return null;
+  const generalOutputs = outputsOf(generalRuns);
+  const narrowOutputs = outputsOf(narrowRuns);
+  if (generalOutputs.length < (only ? 0 : CHECKS) || narrowOutputs.length < NARROW_CHECKS) return null;
   return {
     general: generalOutputs.map((o) => o.contradictions.flatMap((f) => acceptFinding(f, state, chapter) ?? [])),
     narrow: narrowOutputs.flatMap((o) => o.findings.flatMap((f) => acceptNarrowFinding(f, state, chapter) ?? [])),

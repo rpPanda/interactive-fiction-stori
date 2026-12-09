@@ -1,5 +1,5 @@
 // Scores fixed plant sets with the current checks, without a stress run. Makes model calls (Luna; a few cents a set).
-// npm run -s plants-score -- [--out <report.json>] <set.json> [<set.json> ...]
+// npm run -s plants-score -- [--out <report.json>] [--narrow-only] <set.json> [<set.json> ...]
 // Each plant is shown with the checks that caught it: the general checks in turn, then the narrow one.
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -8,14 +8,14 @@ import { checkPlants, PlantSet } from "@/eval/stress/run";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
-  const { values, positionals } = parseArgs({ options: { out: { type: "string" } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ options: { out: { type: "string" }, "narrow-only": { type: "boolean", default: false } }, allowPositionals: true });
   const stopTelemetry = startTelemetry("edition-of-one-plants-score");
   const db = createDb();
   try {
     const report: Record<string, unknown> = {};
     for (const file of positionals) {
       const set = PlantSet.parse(JSON.parse(await readFile(file, "utf8")));
-      const results = await checkPlants(db, set, `plants-score/${Date.now()}`);
+      const results = await checkPlants(db, set, `plants-score/${Date.now()}`, { only: values["narrow-only"] ? "narrow" : undefined });
       report[file] = results.map(({ sentence: _s, ...r }) => r);
       console.log(`${file}: ${results.filter((r) => r.caught).length} of ${results.length} caught`);
       for (const r of results) {

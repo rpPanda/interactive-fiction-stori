@@ -194,7 +194,7 @@ export interface PlantResult {
  * the middle of its host chapter and checked against the ledger as it stood before that chapter. Nothing is recorded.
  * A plant is caught only if the checker cites its exact fact and quotes the sentence.
  */
-export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<PlantResult[]> {
+export async function checkPlants(db: Db, set: PlantSet, unit: string, { only }: { only?: "narrow" } = {}): Promise<PlantResult[]> {
   const state = await loadStressStory(db, set.story);
   const problems = plantSetProblems(set, state);
   if (problems.length) throw new Error(`plant set ${set.story}: ${problems.join("; ")}`);
@@ -212,7 +212,7 @@ export async function checkPlants(db: Db, set: PlantSet, unit: string): Promise<
     const before = ledgerBefore(state, plant.host);
     if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
     const sentence = plant.sentence.trim();
-    const checks = await checkChapter(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS));
+    const checks = await checkChapter(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS), { only });
     const hit = (findings: Finding[]) => findings.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)));
     const by = { general: (checks?.general ?? []).map(hit), narrow: hit(checks?.narrow ?? []) };
     results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, sentence });

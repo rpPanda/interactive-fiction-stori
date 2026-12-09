@@ -141,7 +141,7 @@ describe("drawing place pictures", () => {
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
-    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens" });
+    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens", unoptimized: true });
     expect((await platesFor(db, [title], dir))[title.slug]).not.toBeNull();
 
     const again = await drawPlates(db, { limit: 5, dir, apiKey: "test-key", fetch });

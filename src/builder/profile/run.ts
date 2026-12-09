@@ -154,7 +154,7 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
   // The anchor is the book's own cadence and a passage that shows it: code only, so it cannot fail the profile.
   const anchor = await setAnchor(db, options.worldId).catch((e: unknown) => ({ set: false as const, reason: e instanceof Error ? e.message : String(e) }));
   log(anchor.set ? `anchor: ${anchor.paragraphs} paragraphs, ${anchor.words} words` : `no anchor: ${anchor.reason}`);
-  const { hash } = appended;
+  const hash = anchor.set ? anchor.stateHash : appended.hash;
   const report = {
     windows: windows.length,
     observations: notes.length,

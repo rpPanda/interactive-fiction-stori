@@ -9,7 +9,7 @@ import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "./brief";
 import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
-import { actorOf, type StoryPlan } from "./plan";
+import { actorOf, tellerOf, type StoryPlan } from "./plan";
 import { PROTAGONIST } from "./pool";
 import { MYSTERY } from "./playbooks/mystery";
 import { loadStory } from "./store";
@@ -132,7 +132,7 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const story = await db.selectFrom("story").select("world_id").where("id", "=", storyId).executeTakeFirstOrThrow();
   const cadence = await loadCadence(db, story.world_id);
   const code = codeGrade(brief, paragraphs, plan, number === state.chapter && branch === (state.chosen.at(-1)?.action ?? "") && state.ending !== null, cadence);
-  const focus = actorOf(plan.telling, state.settings!.protagonist.name, number);
+  const focus = tellerOf(plan.telling) ?? actorOf(plan.telling, state.settings!.protagonist.name, number);
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(

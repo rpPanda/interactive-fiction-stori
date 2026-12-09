@@ -22,7 +22,7 @@ export async function bookParagraphs(db: Db, worldId: string): Promise<BookParag
   return rows.flatMap((r) => (r.address && r.division_id ? [{ address: r.address, text: r.text, division: r.division_id }] : []));
 }
 
-export type AnchorResult = { set: false; reason: string } | { set: true; changed: boolean; text: string; paragraphs: number; words: number };
+export type AnchorResult = { set: false; reason: string } | { set: true; changed: boolean; text: string; paragraphs: number; words: number; stateHash: string };
 
 export async function setAnchor(db: Db, worldId: string): Promise<AnchorResult> {
   const book = await bookParagraphs(db, worldId);
@@ -34,5 +34,5 @@ export async function setAnchor(db: Db, worldId: string): Promise<AnchorResult> 
   const result = await appendAndProject(db, worldId, [
     { body: { kind: "world.voice.set", aspect: ANCHOR_ASPECT, text, passages: anchor.addresses }, layer: "extracted", actor: STAGE },
   ]);
-  return { set: true, changed: result.applied.length > 0, text, paragraphs: anchor.addresses.length, words: anchor.words };
+  return { set: true, changed: result.applied.length > 0, text, paragraphs: anchor.addresses.length, words: anchor.words, stateHash: result.hash };
 }

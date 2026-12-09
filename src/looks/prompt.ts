@@ -4,6 +4,7 @@ import { z } from "zod";
 import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
 import { CHOICE_MARKS, CLOSES, FONTS, PLATE_FRAMES, type Look } from "@/lib/look";
+import { PLATE_FORMAT } from "@/lib/plate-prompt";
 
 export const STEER_MAX = 600;
 
@@ -56,7 +57,7 @@ const LOOK_GUIDE = `A look dresses the reading page of one world: a single colum
 - choiceMark: "ledger" (a numbered block), "cameo" (a small cut oval, labels in italic) or "rule" (hairlines only).
 - close, how a chapter ends: "double-rule" (thick and thin rule), "oval" (a small ink oval) or "rule" (one rule).
 - plateFrame: "ruled" (a ruled frame) or "bare". plateBlend: "multiply" prints the plate into the paper so the paper shows through; "normal" shows it as drawn.
-- plateDirection: names a historical medium and its few inks with their hex colours, printed on paper the colour of ground, then its texture. Never name a living artist or illustrator. End with "Wide landscape format."
+- plateDirection: names a historical medium and its few inks with their hex colours, printed on paper the colour of ground, then its texture. Never name a living artist or illustrator. End with "${PLATE_FORMAT}"
 
 The readability floor, checked by code; a look that fails it is never shown:
 - ink and ink2 each need a contrast ratio of at least 4.5:1 against both ground and leaf (WCAG relative luminance). Light paper with dark ink passes easily; keep ink2 clearly dark too, and keep leaf close to ground. Aim for 7:1 for ink and 5:1 or more for ink2.

@@ -6,7 +6,9 @@ import SOURCES from "@/lib/look-drafts/sources.json";
 import { checkLook, type Look } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
-import { currentLook, currentLookForWorld, NEUTRAL_LOOK, plateContext, READ_LIMITS } from "@/src/looks/current";
+import { currentLook, currentLookForWorld, NEUTRAL_LOOK, READ_LIMITS } from "@/src/looks/current";
+import { plateContext } from "@/src/looks/preview";
+import { plateWorld, subjectOf } from "@/src/plates/context";
 import { appendAndProject } from "@/src/world/projection";
 import { setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
@@ -92,13 +94,26 @@ describe("the look a world wears", () => {
     }
   });
 
-  it("gives the editor's prompts the rating and era of the built world, else teens and none", async () => {
+  it("builds the editor's preview from the built world's real places, rating and era, else teens, no era and no places", async () => {
     await setRating(db, worldId, "adults", "test");
-    expect(await plateContext("austen", db)).toEqual({ rating: "adults", era: { period: "A winter.", setting: null } });
-    expect(await plateContext("holmes", db)).toEqual({ rating: "teens", era: { period: null, setting: null } });
+    expect(await plateContext("austen", db)).toEqual({ rating: "adults", era: { period: "A winter.", setting: null }, subjects: null });
+
+    const place = (id: string, name: string, mentions: number) =>
+      db.insertInto("entity").values({ world_id: worldId, id, kind: "place", name, description: `${name} as the book has it.`, status: "active", merged_into: null, first_block_id: null, mention_count: mentions }).execute();
+    await place(randomUUID(), "Netherfield", 3);
+    await place(randomUUID(), "Longbourn", 9);
+    const { places, sheets, era } = await plateWorld(db, worldId);
+    const longbourn = places.find((p) => p.name === "Longbourn")!;
+
+    const context = await plateContext("austen", db);
+    expect(context.subjects?.map((s) => s.name)).toEqual(["Longbourn", "Netherfield"]);
+    expect(context.subjects?.[0]).toEqual(subjectOf(longbourn, sheets[longbourn.id]));
+    expect(context.era).toEqual(era);
+
+    expect(await plateContext("holmes", db)).toEqual({ rating: "teens", era: { period: null, setting: null }, subjects: null });
     const down = createDb("postgres://eoo:eoo@127.0.0.1:1/eoo");
     try {
-      expect(await plateContext("austen", down)).toEqual({ rating: "teens", era: { period: null, setting: null } });
+      expect(await plateContext("austen", down)).toEqual({ rating: "teens", era: { period: null, setting: null }, subjects: null });
     } finally {
       await down.destroy();
     }

@@ -7,7 +7,8 @@ import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading-text";
 import { requireSuperadmin } from "@/src/auth/access";
-import { currentLook, plateContext } from "@/src/looks/current";
+import { currentLook } from "@/src/looks/current";
+import { plateContext } from "@/src/looks/preview";
 import { readLookDrafts } from "@/src/looks/store";
 import { editingEnabled } from "@/src/world/edits";
 import { LookEditor } from "./LookEditor";
@@ -66,8 +67,12 @@ async function Editor({ world }: { world: WorldId }) {
         worldName={WORLDS[world].name}
         published={published}
         sampleSlug={SAMPLE_TITLE[world]}
-        places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
-        plateContext={context}
+        plateContext={{
+          rating: context.rating,
+          era: context.era,
+          subjects: context.subjects ?? Object.values(PLACES[world]).map((p) => ({ name: p.name, details: [p.subject] })),
+          sample: !context.subjects,
+        }}
         otherWorlds={(Object.keys(WORLDS) as WorldId[])
           .filter((w) => w !== world)
           .map((w) => ({ id: w, name: WORLDS[w].name }))}

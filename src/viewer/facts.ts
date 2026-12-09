@@ -93,8 +93,34 @@ export interface EventRow {
   participants: { id: string; name: string }[];
   place: { id: string; name: string } | null;
   told: string;
+  /** For an event told after the fact: the event it follows in the story, or null when it came before the book. */
+  after: string | null;
   passages: string[];
   quote: string;
+}
+
+/**
+ * Events in story order: each event told after the fact goes straight after the event it follows (or before the book's
+ * first event), and the rest keep the order the book tells them. Events whose placement is missing stay where told.
+ */
+export function storyOrder(events: EventRow[]): EventRow[] {
+  const byId = new Map(events.map((e) => [e.id, e]));
+  const followers = new Map<string | null, EventRow[]>();
+  const placed = (e: EventRow) => e.told === "recalled" && (e.after === null || byId.has(e.after));
+  for (const e of events) if (placed(e)) followers.set(e.after, [...(followers.get(e.after) ?? []), e]);
+  const out: EventRow[] = [];
+  const seen = new Set<string>();
+  const visit = (e: EventRow) => {
+    if (seen.has(e.id)) return;
+    seen.add(e.id);
+    out.push(e);
+    for (const f of followers.get(e.id) ?? []) visit(f);
+  };
+  for (const f of followers.get(null) ?? []) visit(f);
+  for (const e of events) if (!placed(e)) visit(e);
+  // Anything left hangs off a loop or an event that is gone: keep it, in the order told.
+  for (const e of events) visit(e);
+  return out;
 }
 
 /** Events in the order the book tells them: by part, then by the paragraph that shows them. */
@@ -103,7 +129,7 @@ export async function loadEvents(db: Db, worldId: string) {
   const order = new Map(columns.map((c, i) => [c.id, i]));
   const rows = await db
     .selectFrom("world_event as e")
-    .select(["e.id", "e.division_id", "e.summary", "e.participants", "e.place_id", "e.told", "e.passages", "e.quote", "e.book_order as position"])
+    .select(["e.id", "e.division_id", "e.summary", "e.participants", "e.place_id", "e.told", "e.after_id", "e.passages", "e.quote", "e.book_order as position"])
     .where("e.world_id", "=", worldId)
     .execute();
   const ids = [...new Set(rows.flatMap((r) => [...r.participants, ...(r.place_id ? [r.place_id] : [])]))];
@@ -121,6 +147,7 @@ export async function loadEvents(db: Db, worldId: string) {
         participants: r.participants.filter((p) => names.has(p)).map((p) => ({ id: p, name: names.get(p)! })),
         place: r.place_id && names.has(r.place_id) ? { id: r.place_id, name: names.get(r.place_id)! } : null,
         told: r.told,
+        after: r.after_id,
         passages: r.passages,
         quote: r.quote,
       },

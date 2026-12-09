@@ -177,6 +177,7 @@ const RECORD_EDITS: Record<string, { part: "fact" | "event" | "knowledge"; key: 
   "fact.end": { part: "fact", key: "factId" },
   "fact.remove": { part: "fact", key: "factId" },
   "event.remove": { part: "event", key: "eventId" },
+  "event.after": { part: "event", key: "eventId" },
   "knowledge.remove": { part: "knowledge", key: "knowledgeId" },
 };
 
@@ -188,6 +189,13 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
       return { kind: "knowledge.remove", knowledgeId: recordId };
     case "fact.remove":
       return { kind: "fact.remove", factId: recordId };
+  }
+  if (intent === "event.after") {
+    // Where an event told after the fact belongs in the story: after another event, or before the book begins.
+    const event = state.events[recordId];
+    if (!event) throw new OperationRejected("No such event.");
+    const after = String(form.get("after") ?? "");
+    return { kind: "event.revise", eventId: recordId, ...event, after: after ? id.parse(after) : null };
   }
   const fact = state.facts[recordId];
   if (!fact) throw new OperationRejected("No such fact.");

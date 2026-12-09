@@ -3,19 +3,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { loadEvents, worldAfter, type FactRow } from "@/src/viewer/facts";
+import { loadEvents, storyOrder, worldAfter, type FactRow } from "@/src/viewer/facts";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { loadInteractions, pairKey, standingList, standingsOver } from "@/src/viewer/relationships";
 import { standingWords } from "@/src/world/describe";
-import { editingEnabled } from "@/src/world/edits";
+import { currentState, editingEnabled } from "@/src/world/edits";
+import { recordToken } from "@/src/world/reducer";
+import { ActionForm, Editable } from "../../edit-form";
+import { LastEdit } from "../../last-edit";
 import { AskBar } from "../../ask";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
 export const metadata: Metadata = { title: "Timeline" };
 
-type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ at?: string }> };
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ at?: string; order?: string; edited?: string }> };
 
 export default function TimelinePage(props: Props) {
   return (
@@ -42,19 +45,96 @@ async function Timeline({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const { columns, events } = await loadEvents(db, worldId);
+  const editing = editingEnabled();
+  // Events and the tokens their forms carry come from one snapshot.
+  const { columns, events, state } = await db
+    .transaction()
+    .setIsolationLevel("repeatable read")
+    .execute(async (trx) => ({ ...(await loadEvents(trx, worldId)), state: editing ? await currentState(trx, worldId) : null }));
+  const story = query.order === "story";
   const unit = unitWord(columns.map((c) => c.label));
   const t = columns.findIndex((c) => c.id === query.at);
   const here = (i: number) => `/worlds/${worldId}/timeline?at=${columns[i].id}#after`;
   const title = (i: number) => (columns[i].title && !columns[i].label.includes(columns[i].title!) ? `${columns[i].label} ${columns[i].title}` : columns[i].label);
   const byColumn = new Map<number, typeof events>();
   for (const e of events) byColumn.set(e.column, [...(byColumn.get(e.column) ?? []), e]);
+  const summaryOf = new Map(events.map((e) => [e.id, e.summary]));
+  const back = `/worlds/${worldId}/timeline`;
+  const eventLine = (e: (typeof events)[number], withPart: boolean) => (
+    <li key={e.id} className={s.line}>
+      <p className={s.lineText}>
+        {e.summary}
+        {e.told === "recalled" ? (
+          <span className={s.meta}>
+            {" "}
+            Told later; happened {e.after ? `after \u201c${(summaryOf.get(e.after) ?? "another event").slice(0, 80)}\u201d` : "before the book begins"}.
+          </span>
+        ) : null}
+        {withPart ? <span className={s.meta}> \u00b7 {title(e.column)}</span> : null}
+      </p>
+      <p className={s.meta}>
+        {e.participants.map((p, k) => (
+          <span key={p.id}>
+            {k ? ", " : ""}
+            <Link href={`/worlds/${worldId}/entities/${p.id}`} className={s.link}>
+              {p.name}
+            </Link>
+          </span>
+        ))}
+        {e.place ? (
+          <>
+            {" \u00b7 at "}
+            <Link href={`/worlds/${worldId}/entities/${e.place.id}`} className={s.link}>
+              {e.place.name}
+            </Link>
+          </>
+        ) : null}
+      </p>
+      {e.passages[0] ? (
+        <ol className={s.samples}>
+          <li>
+            <blockquote>&ldquo;{e.quote}&rdquo;</blockquote>
+            <Link href={passageHref(e.passages[0])} className={s.link}>
+              {passageLabel(e.passages[0], unit, false)}
+            </Link>
+          </li>
+        </ol>
+      ) : null}
+      {state && state.events[e.id] ? (
+        <div className={s.actions}>
+          {e.told === "recalled" ? (
+            <Editable fields={{ worldId, eventId: e.id, token: recordToken(state, "event", e.id), back }} intent="event.after" label="Where in the story…" view={null}>
+              <label className={s.field}>
+                <span>Happened after</span>
+                <select name="after" defaultValue={e.after ?? ""} className={s.input}>
+                  <option value="">Before the book begins</option>
+                  {events
+                    .filter((o) => o.id !== e.id)
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {title(o.column)}: {o.summary.slice(0, 90)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </Editable>
+          ) : null}
+          <ActionForm fields={{ worldId, eventId: e.id, token: recordToken(state, "event", e.id), back }}>
+            <button type="submit" name="intent" value="event.remove" className={s.textButton}>
+              Remove
+            </button>
+          </ActionForm>
+        </div>
+      ) : null}
+    </li>
+  );
 
   return (
     <>
       <Masthead world={world} current="timeline" />
-      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
+      {editing ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.measure}`}>
+        {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Timeline</h1>
           <p className={s.lede}>
@@ -87,56 +167,34 @@ async function Timeline({ params, searchParams }: Props) {
             No events yet. Run <code>npm run facts -- --world {worldId}</code> to find them in the book.
           </p>
         ) : null}
-        {[...byColumn].map(([i, list]) => (
-          <section key={columns[i].id} className={s.section} aria-labelledby={`events-${i}`}>
-            <div className={s.panelHead}>
-              <h2 id={`events-${i}`} className={s.heading}>
-                {title(i)}
-              </h2>
-              <Link href={here(i)} className={s.link}>
-                The world after this {unit}
-              </Link>
-            </div>
-            <ol className={s.lines}>
-              {list.map((e) => (
-                <li key={e.id} className={s.line}>
-                  <p className={s.lineText}>
-                    {e.summary}
-                    {e.told === "recalled" ? <span className={s.meta}> Told later; happened earlier.</span> : null}
-                  </p>
-                  <p className={s.meta}>
-                    {e.participants.map((p, k) => (
-                      <span key={p.id}>
-                        {k ? ", " : ""}
-                        <Link href={`/worlds/${worldId}/entities/${p.id}`} className={s.link}>
-                          {p.name}
-                        </Link>
-                      </span>
-                    ))}
-                    {e.place ? (
-                      <>
-                        {" · at "}
-                        <Link href={`/worlds/${worldId}/entities/${e.place.id}`} className={s.link}>
-                          {e.place.name}
-                        </Link>
-                      </>
-                    ) : null}
-                  </p>
-                  {e.passages[0] ? (
-                    <ol className={s.samples}>
-                      <li>
-                        <blockquote>&ldquo;{e.quote}&rdquo;</blockquote>
-                        <Link href={passageHref(e.passages[0])} className={s.link}>
-                          {passageLabel(e.passages[0], unit, false)}
-                        </Link>
-                      </li>
-                    </ol>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
+        <nav className={s.tabs} aria-label="Order">
+          <Link href={`/worlds/${worldId}/timeline`} aria-current={story ? undefined : "page"}>
+            As the book tells it
+          </Link>
+          <Link href={`/worlds/${worldId}/timeline?order=story`} aria-current={story ? "page" : undefined}>
+            In story order
+          </Link>
+        </nav>
+        {story ? (
+          <section className={s.section} aria-label="Events in story order">
+            <p className={s.meta}>Events the book tells after the fact are moved to where they happened. Facts still date from the {unit} that states them.</p>
+            <ol className={s.lines}>{storyOrder(events).map((e) => eventLine(e, true))}</ol>
           </section>
-        ))}
+        ) : (
+          [...byColumn].map(([i, list]) => (
+            <section key={columns[i].id} className={s.section} aria-labelledby={`events-${i}`}>
+              <div className={s.panelHead}>
+                <h2 id={`events-${i}`} className={s.heading}>
+                  {title(i)}
+                </h2>
+                <Link href={here(i)} className={s.link}>
+                  The world after this {unit}
+                </Link>
+              </div>
+              <ol className={s.lines}>{list.map((e) => eventLine(e, false))}</ol>
+            </section>
+          ))
+        )}
       </main>
     </>
   );

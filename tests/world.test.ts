@@ -16,6 +16,7 @@ import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
 import { acceptFlagged, rejectFlagged, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
+import { storyOrder, type EventRow } from "@/src/viewer/facts";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -276,6 +277,14 @@ describe("fact merge", () => {
     mergeFacts([engaged, doubted], state, position);
     expect(doubted.proposal.op).toMatchObject({ kind: "fact.revise", factId: op(engaged).factId, until: "w/3" });
     expect(op(engaged).until).toBeNull();
+  });
+});
+
+describe("story order", () => {
+  it("moves events told after the fact to where they happened, and keeps the rest as told", () => {
+    const e = (id: string, told = "now", after: string | null = null): EventRow => ({ id, column: 0, summary: id, participants: [], place: null, told, after, passages: [], quote: "" });
+    const told = [e("arrive"), e("letter"), e("childhood", "recalled", null), e("quarrel", "recalled", "arrive"), e("leave")];
+    expect(storyOrder(told).map((x) => x.id)).toEqual(["childhood", "arrive", "quarrel", "letter", "leave"]);
   });
 });
 

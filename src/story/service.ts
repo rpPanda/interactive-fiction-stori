@@ -180,7 +180,10 @@ export async function begin(worldName: string, settings: Settings, beginKey: str
     if (started.none === "busy") return { ok: false, reason: "busy", worldId: world.id };
     return { ok: false, reason: "no-plan", worldId: world.id, noneFit: started.none === "none-fit" };
   }
-  await preparing((models) => prepare(db, started.storyId, { models }));
+  // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.
+  await preparing((models) => prepare(db, started.storyId, { models })).catch((e: unknown) => {
+    if (!(e instanceof StoryClosed)) throw e;
+  });
   return { ok: true, storyId: started.storyId, worldId: world.id };
 }
 

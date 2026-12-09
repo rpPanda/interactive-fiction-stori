@@ -35,7 +35,7 @@ describe("choices", () => {
       expect(pick.length).toBeLessThanOrEqual(4);
       expect(offerProblem(state, pick)).toBeNull();
     }
-    expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toMatch(/name the culprit/);
+    expect(offerProblem(two, ["accuse-lisle", "wait-holmes"])).toBe("the offer takes away every way to a hopeful ending");
   });
 
   it("states no risk or cost in a choice: the model's wording that does is replaced by code's", async () => {
@@ -43,6 +43,7 @@ describe("choices", () => {
     expect(warns("Go to Mr. Farrant, if you are wrong it may cost you")).toBe(true);
     expect(warns("Hester keeps the letter to herself")).toBe(false);
     expect(warns("Follow the clerk into the fog")).toBe(false);
+    expect(warns("The Cost: Her Place")).toBe(true);
     const { choices } = await wordChoices(null as never, started(), "test", ["Hester Dunn climbed the stair to Holmes's rooms."], false);
     for (const c of choices) {
       expect(warns(c.label), c.label).toBe(false);

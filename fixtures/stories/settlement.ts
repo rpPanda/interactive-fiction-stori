@@ -219,7 +219,7 @@ export const PLAN: StoryPlan = {
       requires: { clues: ["green-ink"], flags: [] },
       effects: { clues: [], flags: [], cost: null },
       outcome: "At dawn Hester takes the green-inked scrap to Baker Street, and Holmes goes with her to Chancery Lane.",
-      place: null,
+      place: "221B Baker Street at dawn, then Mr. Hurd's shop in Chancery Lane",
       present: [],
     },
     {

@@ -228,7 +228,8 @@ function Book({
         ? 0
         : setBy(now - turnAt, seq.length);
   const longWait = turnAt !== undefined && turnAt >= 0 && now > 0 && now - turnAt > LONG_WAIT && set === 0;
-  const allSet = set >= seq.length && (current?.complete ?? true);
+  // A closed edition will never be written further, so all it holds counts as set.
+  const allSet = set >= seq.length && (closed || (current?.complete ?? true));
   const showAll = Boolean(wholeChapter || reduced || preview);
   // A reveal is a passage, not a paragraph: real chapters run to a hundred paragraphs, many a
   // line of dialogue, so a quick exchange arrives together. `beat` counts paragraphs asked for.

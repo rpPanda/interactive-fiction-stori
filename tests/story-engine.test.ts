@@ -76,6 +76,10 @@ describe("story plan", () => {
     expect(checkPlan(allCourses)).toContain("after chapter 1: at least one deed must be open whatever happened before");
     const twins = withActions((a) => (a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : a));
     expect(checkPlan(twins)).toContain('actions "search-desk" and "wait-holmes" lead to the same thing: a choice between them would not matter');
+    // Wording, kind and a clue listed twice do not make a different choice.
+    const room = PLAN.actions.find((a) => a.key === "search-room")!;
+    const echo: StoryPlan = { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", kind: "course", label: "Search the room again", effects: { ...room.effects, clues: [...room.effects.clues, "debt-letter"] } }] };
+    expect(checkPlan(echo)).toContain('actions "search-room" and "search-again" lead to the same thing: a choice between them would not matter');
   });
 
   it("rejects a plan that cannot be solved fairly or whose clues cannot be found", () => {
@@ -145,14 +149,22 @@ describe("story state", () => {
     const at = (plan: StoryPlan, made: string[]) => made.reduce(takeAction, { ...started(), plan });
     // Deeds and courses together, while both are open.
     expect(() => replayStory(ops(log[0].body, offer(1, ["follow-ned", "ask-lisle"])))).toThrow(/the offer has no deed/);
-    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "accuse-lisle"])))).toThrow(/the offer has no course/);
+    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "accuse-lisle", "search-desk"])))).toThrow(/the offer has no course/);
     // The reader may always name whom they suspect, and the culprit is never the only one to name.
-    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-lisle", "wait-holmes"])))).toThrow(/no way to name the culprit/);
-    expect(() => replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "wait-holmes"])))).toThrow(/the only one to accuse/);
-    expect(replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned"]))).offered[2]).toHaveLength(3);
+    const viaLisle = [log[0].body, offer(1, ["search-room", "ask-lisle"]), { kind: "choice.make", after: 1, action: "ask-lisle" } as StoryOperationBody];
+    expect(() => replayStory(ops(...viaLisle, offer(2, ["accuse-lisle", "wait-holmes", "search-desk"])))).toThrow(/no way to name the culprit/);
+    const noHarm = withActions((a) => (a.accuses && a.accuses !== "hurd" ? { ...a, effects: { ...a.effects, cost: null } } : a));
+    expect(offerProblem(at(noHarm, ["follow-ned"]), ["accuse-hurd", "wait-holmes"])).toBe("the offer leaves the culprit as the only one to accuse");
+    expect(replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned", "wait-holmes"]))).offered[2]).toHaveLength(4);
     // Two choices that come to the same thing are one choice.
     const twins = withActions((a) => (a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : a));
     expect(offerProblem(at(twins, ["follow-ned"]), ["accuse-hurd", "accuse-lisle", "search-desk", "wait-holmes"])).toBe("two offered choices come to the same thing");
+    // An offer may not take away the last way to an ending the reader could still reach.
+    const moved = withActions((a) =>
+      a.key === "search-room" ? { ...a, effects: { ...a.effects, clues: ["unbolted-door"] } } : a.key === "follow-ned" ? { ...a, effects: { ...a.effects, clues: [...a.effects.clues, "debt-letter"] } } : a,
+    );
+    expect(offerProblem(at(moved, []), ["search-room", "ask-lisle"])).toBe("the offer takes away every way to a hopeful ending");
+    expect(offerProblem(at(moved, []), ["search-room", "follow-ned", "ask-lisle"])).toBeNull();
     // A choice that would leave the next chapter without a real choice is not offered.
     const narrow = withActions((a) => (a.after === 2 && a.key !== "accuse-hurd" ? { ...a, requires: { clues: ["debt-letter"], flags: [] } } : a));
     expect(offerProblem(at(narrow, []), ["search-room", "follow-ned"])).toBe('"follow-ned" leads to a chapter with no real choice after it');
@@ -273,5 +285,10 @@ describe("story store", () => {
     expect(view.chapters[0].chosen).toEqual({ id: "search-room", told: "Hester did search-room." });
     // It reached the old rules' early ending: shown as it was written, as the tone it amounts to.
     expect(view.ending).toEqual({ tone: "dark", line: "Hester is caught.", epilogue: [{ id: "2.e1", text: "After." }] });
+    // Had its last chapter been left unfinished, everything stored is still there to read, and no ending is claimed.
+    await db.updateTable("story_chapter").set({ complete: false }).where("story_id", "=", id).where("number", "=", 2).execute();
+    const unfinished = (await storyView(db, id))!;
+    expect(unfinished.chapters[1].paragraphs.map((p) => p.text)).toEqual(["The second.", "* * *", "After."]);
+    expect(unfinished.ending).toBeNull();
   });
 });

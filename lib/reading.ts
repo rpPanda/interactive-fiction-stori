@@ -412,7 +412,7 @@ const ledger: SampleStory = {
       epilogue: [
         {
           id: "lw1",
-          text: "Jem Hardy came home to Lambeth on the Monday he was meant to hang, and asked for his pole back before he asked for his dinner. The company gave him the Brook Street round, out of embarrassment, and he lit number 39 every night that winter, though nobody lived there any longer and nobody asked him to.",
+          text: "Jem Hardy came home to Lambeth on the Monday he was meant to hang, and asked for his pole back before he asked for his dinner. It came out at the trial how it had been done: Mr. Corder had put Brook Street out with his own new-cut key and lit number 39 with limelight, so that the dead man would be found at once, under the only light in the street, with Hardy’s page at his feet. The company gave him the Brook Street round, out of embarrassment, and he lit number 39 every night that winter, though nobody lived there any longer and nobody asked him to.",
         },
         {
           id: "lw2",
@@ -430,7 +430,7 @@ const ledger: SampleStory = {
         },
         {
           id: "ll2",
-          text: "In April the company found a new-cut key on Mr. Corder’s ring that opened the Brook Street regulator and was on no list, and let him go quietly, with a month’s salary; nobody thought to tell Lambeth. The lamp outside number 39 was taken down in the spring. {first} still keeps the Brook Street round, and lights the other eleven, and at the far end of the street, every evening, stops for a moment by the railings where there is now no light at all.",
+          text: "In April the company found a new-cut key on Mr. Corder’s ring that opened the Brook Street regulator and was on no list, and an iron cylinder of limelight in the area of his house in Mount Street. He had put the street out himself and lit number 39, so that the dead man would be found at once, under the only light in Brook Street, with Hardy’s page at his feet. The company let him go quietly, with a month’s salary; nobody thought to tell Lambeth. The lamp outside number 39 was taken down in the spring. {first} still keeps the Brook Street round, and lights the other eleven, and at the far end of the street, every evening, stops for a moment by the railings where there is now no light at all.",
         },
       ],
     },
@@ -440,7 +440,7 @@ const ledger: SampleStory = {
       epilogue: [
         {
           id: "lc1",
-          text: "The constable’s notebook reached Lestrade on the Monday morning, an hour before Jem Hardy was to hang, with a drawing of a crossed-out seven in the margin. Mr. Holmes’s proof came on the Wednesday, as he had said it would, and found Mr. Corder already at Rochester Row, in the cell {first} had left.",
+          text: "The constable’s notebook reached Lestrade on the Monday morning, an hour before Jem Hardy was to hang, with a drawing of a crossed-out seven in the margin. Lestrade took the notebook to Baker Street, and on the Wednesday Mr. Holmes laid out the rest: the new-cut key on Mr. Corder’s ring, and the limelight with which he had lit number 39, so that the dead man would be found at once, under the only light in the street, with Hardy’s page at his feet. It found Mr. Corder already at Rochester Row, in the cell {first} had left.",
         },
         {
           id: "lc2",

@@ -205,8 +205,8 @@ export function endingsReachable(state: StoryState): Set<EndingKind> {
 
 /**
  * An offer is a set of story moments that each matter and each lead on. It is refused when two of its choices come to
- * the same thing; when a choice would leave the next chapter without a real choice of its own; when it narrows the
- * endings still open to one while the legal actions keep more; when it drops the deeds or the courses while both are
+ * the same thing; when a choice would leave the next chapter without a real choice of its own; when it takes away the
+ * last way to an ending the legal actions could still reach (every ending stays open to the reader); when it drops the deeds or the courses while both are
  * legal (the reader gets a mix of what the protagonist does and where the story goes); or when, while naming them is
  * legal, it leaves out naming the culprit (the reader may always name whom they suspect) or naming someone else (the
  * culprit alone would give the answer away).
@@ -215,14 +215,15 @@ export function checkOffer(state: StoryState, offered: string[]) {
   const plan = state.plan!;
   const legal = legalActions(state);
   const picked = legal.filter((a) => offered.includes(a.key));
-  if (new Set(picked.map(consequence)).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
+  if (new Set(picked.map((a) => consequence(plan, a))).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
   for (const a of picked) {
     const next = takeAction(state, a.key);
     if (!next.ending && legalActions(next).length < 2) throw new StoryOperationRejected(`"${a.key}" leads to a chapter with no real choice after it`);
   }
   const open = new Set(legal.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
   const kept = new Set(picked.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
-  if (open.size > 1 && kept.size < 2) throw new StoryOperationRejected("the offer narrows the endings still open to one");
+  const lost = [...open].filter((tone) => !kept.has(tone));
+  if (lost.length) throw new StoryOperationRejected(`the offer takes away every way to a ${lost.join(" or ")} ending`);
   for (const kind of ["deed", "course"] as const) {
     if (legal.some((a) => a.kind === kind) && !picked.some((a) => a.kind === kind)) throw new StoryOperationRejected(`the offer has no ${kind}`);
   }
@@ -241,21 +242,24 @@ function combinations<T>(items: T[], n: number): T[][] {
   return items.flatMap((x, i) => combinations(items.slice(i + 1), n - 1).map((rest) => [x, ...rest]));
 }
 
-/** The largest offer, up to MAX_CHOICES, that checkOffer accepts, preferring actions in plan order; null if none does. */
-export function acceptedOffer(state: StoryState): Action[] | null {
+/** Every offer, up to MAX_CHOICES, that checkOffer accepts: the largest first, then in plan order. */
+export function* acceptedOffers(state: StoryState): Generator<Action[]> {
   const legal = legalActions(state);
   for (let n = Math.min(MAX_CHOICES, legal.length); n >= 2; n--) {
     for (const combo of combinations(legal, n)) {
       try {
         checkOffer(state, combo.map((a) => a.key));
-        return combo;
       } catch (e) {
         if (!(e instanceof StoryOperationRejected)) throw e;
+        continue;
       }
+      yield combo;
     }
   }
-  return null;
 }
+
+/** The first offer acceptedOffers gives, or null if none passes. */
+export const acceptedOffer = (state: StoryState): Action[] | null => acceptedOffers(state).next().value ?? null;
 
 /** Applies one operation. Throws StoryOperationRejected when it is invalid in this state. Does not mutate its input. */
 export function applyStory(state: StoryState, op: StoryOperation): StoryState {

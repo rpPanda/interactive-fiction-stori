@@ -8,7 +8,7 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { warns, type Action, type StoryPlan } from "@/src/story/plan";
-import { acceptedOffer, applyStory, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { acceptedOffer, acceptedOffers, applyStory, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 
 /** In bytes, as tokenBound measures, for choice wording and titles. */
@@ -193,11 +193,9 @@ export async function wordChoices(
     : null;
   if (result?.ok) {
     const worded = result.output.choices.map((c) => ({ ...c }));
-    // The whole offer is checked as it will be logged: wording within its limits, actions legal and fair, and no one
-    // named whom the reader has not met.
-    if (!offerProblem(state, worded) && !unmetNames(plan, hero, read, worded).length && !worded.some((c) => warns(c.label))) {
-      return { choices: worded, callIds: result.attemptIds };
-    }
+    // The whole offer is checked as it will be logged: wording within its limits, actions legal and fair, no one named
+    // whom the reader has not met, every choice tellable from the others, and no risk or cost in anything shown.
+    if (!offerProblem(state, worded) && !unmetNames(plan, hero, read, worded).length && readable(worded)) return { choices: worded, callIds: result.attemptIds };
   }
   const wording = (a: Action, mark = "") => {
     const label = `${clip(plain(a.label), 200 - mark.length)}${mark}`;
@@ -210,12 +208,20 @@ export async function wordChoices(
       title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
     };
   };
-  // Two actions that read the same once their unmet names are out must stay tellable apart: drop the repeat if what
-  // is left is still a fair offer, else number them.
+  // Code's own offer: the first accepted one whose choices still read differently once unmet names are out; numbered
+  // only if no accepted offer reads apart.
+  for (const offer of acceptedOffers(state)) {
+    const choices = offer.map((a) => wording(a));
+    if (readable(choices)) return { choices, callIds: result?.attemptIds ?? [] };
+  }
   const picked = fallbackPick(state);
-  const unique = picked.filter((a, i) => picked.findIndex((b) => wording(b).label === wording(a).label) === i);
-  const choices = unique.length >= 2 && !offerProblem(state, unique.map((a) => a.key)) ? unique.map((a) => wording(a)) : picked.map((a, i) => wording(a, i ? ` (${i + 1})` : ""));
-  return { choices, callIds: result?.attemptIds ?? [] };
+  return { choices: picked.map((a, i) => wording(a, i ? ` (${i + 1})` : "")), callIds: result?.attemptIds ?? [] };
+}
+
+/** Every choice reads differently from the others, and none states a risk or a cost in anything the reader sees. */
+function readable(choices: WordedChoice[]): boolean {
+  const labels = choices.map((c) => c.label.trim().toLowerCase().replace(/[.!]+$/, ""));
+  return new Set(labels).size === labels.length && !choices.some((c) => [c.label, c.told, c.title].some(warns));
 }
 
 const TitleOutput = z.object({ reasoning: z.string(), title: z.string().describe("Two to five words") });

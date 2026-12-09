@@ -113,7 +113,8 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
     const last = number === state.chapter && state.ending !== null;
     let texts = row.paragraphs as string[];
     let epilogue: string[] = [];
-    if (last) {
+    // A closed story's unfinished last chapter is shown whole, epilogue and all: it will never be completed.
+    if (last && (row.complete || !closed)) {
       const mark = texts.findIndex(isMark);
       if (mark >= 0) [texts, epilogue] = [texts.slice(0, mark), texts.slice(mark + 1)];
     }

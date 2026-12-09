@@ -15,6 +15,7 @@ async function main() {
   try {
     const storyId = values.story;
     const state = await loadStory(db, storyId);
+    if (!state.ending) throw new Error("only a finished story can be exported");
     const view = (await storyView(db, storyId))!;
     const plan = state.plan!;
     const settings = state.settings!;

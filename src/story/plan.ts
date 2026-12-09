@@ -128,14 +128,16 @@ export const PlannedStory = StoryPlan.extend({ signature: Signature });
 export type Action = z.infer<typeof Action>;
 
 /**
- * What taking an action changes in the story, as code sees it: the clues found, the flags set, whether it costs
- * something, whom it names, whether it is a deed or a course, and where the next chapter opens. Two actions with the
- * same consequence are one choice worded twice.
+ * What taking an action changes in the story, as code sees it: the clues found and flags set (as sets), whether it
+ * costs something, whom it names, and where the next chapter opens. Two actions with the same consequence are one
+ * choice worded twice, whatever their wording or kind.
  */
-export const consequence = (a: Action) =>
-  JSON.stringify([[...a.effects.clues].sort(), [...a.effects.flags].sort(), a.effects.cost !== null, a.accuses, a.kind, a.place]);
+export const consequence = (plan: StoryPlan, a: Action) => {
+  const set = (xs: string[]) => [...new Set(xs)].sort();
+  return JSON.stringify([set(a.effects.clues), set(a.effects.flags), a.effects.cost !== null, a.accuses, a.place ?? plan.acts[a.after]?.place ?? null]);
+};
 
-const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|(?:at the|may|might|will|could) cost|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
+const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|costs?|costing|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
 /** Whether a choice's label states a risk or a cost: a choice is a moment of the story, and what it costs is felt later. */
 export const warns = (label: string) => WARNING.test(label);
 
@@ -186,7 +188,7 @@ export function checkPlan(plan: StoryPlan): string[] {
       if (!open.some((a) => a.kind === kind)) problems.push(`after chapter ${after}: at least one ${kind} must be open whatever happened before`);
     }
     offered.forEach((a, i) => {
-      const twin = offered.slice(0, i).find((b) => consequence(b) === consequence(a));
+      const twin = offered.slice(0, i).find((b) => consequence(plan, b) === consequence(plan, a));
       if (twin) problems.push(`actions "${twin.key}" and "${a.key}" lead to the same thing: a choice between them would not matter`);
     });
   }

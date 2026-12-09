@@ -98,7 +98,7 @@ describe("whenLine", () => {
 
 describe("beginning a new edition of a finished book", () => {
   const store = new Map<string, string>();
-  let refuse = (_key: string) => false; // keys the browser will not keep
+  let refuse: (key: string) => boolean = () => false; // keys the browser will not keep
   vi.stubGlobal("window", {
     localStorage: {
       getItem: (k: string) => store.get(k) ?? null,

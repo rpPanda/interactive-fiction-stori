@@ -1,5 +1,6 @@
 // The S2 stress run. Makes model calls (Luna; about $1 for 100 chapters).
-// npm run stress -- [--chapters 100] [--plants <file>] [--old-plants <file>] [--world "<name>"]
+// npm run stress -- [--chapters 100] [--plants <file>] [--old-plants <file>] [--guard-plants <file>] [--narrow-plants <file>] [--world "<name>"]
+// Every chapter is checked by the two general checks and the narrow one (src/story/memory/record.ts), and every plant set by the same three.
 // (writes the script once to eval/stress/script.json; the plant sets are fixed files, committed before a run)
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -22,6 +23,7 @@ async function main() {
       plants: { type: "string", default: "eval/stress/plants/669842ce-v2.json" },
       "old-plants": { type: "string", default: "eval/stress/plants/669842ce-run2.json" },
       "guard-plants": { type: "string", default: "eval/stress/plants/669842ce-guard.json" },
+      "narrow-plants": { type: "string", default: "eval/stress/plants/669842ce-narrow.json" },
       world: { type: "string", default: "The Adventures of Sherlock Holmes" },
     },
   });
@@ -53,6 +55,8 @@ async function main() {
     // The set used before 9 December, scored the same way, so a change of plants is visible next to the gate's.
     // What check prompt v5's exemption must still catch, scored apart from the gate.
     const guardPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["guard-plants"]!, "utf8"))), `stress/${run.storyId}/guard-plants`));
+    // The narrow check's kinds (a change off the page, words credited to the wrong person), reported apart from the gate.
+    const narrowPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["narrow-plants"]!, "utf8"))), `stress/${run.storyId}/narrow-plants`));
     const oldPlants = tally(await checkPlants(db, PlantSet.parse(JSON.parse(await readFile(values["old-plants"]!, "utf8"))), `stress/${run.storyId}/old-plants`));
     // The gate (plan, S2): every chapter written, checked and recorded with nothing the checker still finds, and the
     // checker shown to catch most contradictions planted on purpose.
@@ -74,6 +78,7 @@ async function main() {
       planted,
       oldPlants: { file: values["old-plants"], ...oldPlants },
       guardPlants: { file: values["guard-plants"], ...guardPlants },
+      narrowPlants: { file: values["narrow-plants"], ...narrowPlants },
       costUsd: run.results.reduce((n, r) => n + r.costUsd, 0),
       minutes: Math.round((Date.now() - started) / 60_000),
     };
@@ -89,6 +94,8 @@ async function main() {
       console.log(`old plants (${values["old-plants"]}): ${oldPlants.found} of ${oldPlants.planted} caught`);
       console.log(`guard plants (${values["guard-plants"]}): ${guardPlants.found} of ${guardPlants.planted} caught`);
       for (const m of guardPlants.results.filter((x) => !x.caught)) console.log(`  missed guard ${m.kind} ${m.factId}: ${m.sentence}`);
+      console.log(`narrow plants (${values["narrow-plants"]}): ${narrowPlants.found} of ${narrowPlants.planted} caught`);
+      for (const m of narrowPlants.results.filter((x) => !x.caught)) console.log(`  missed narrow ${m.slip ?? m.kind} ${m.factId}: ${m.sentence}`);
     }
     if (gate && !pass) process.exitCode = 1;
   } finally {

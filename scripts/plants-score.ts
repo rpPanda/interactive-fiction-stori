@@ -16,7 +16,7 @@ async function main() {
     for (const file of positionals) {
       const set = PlantSet.parse(JSON.parse(await readFile(file, "utf8")));
       const results = await checkPlants(db, set, `plants-score/${Date.now()}`, { only: values["narrow-only"] ? "narrow" : undefined });
-      report[file] = results.map(({ sentence: _s, ...r }) => r);
+      report[file] = results.map((r) => ({ factId: r.factId, kind: r.kind, slip: r.slip, caught: r.caught, by: r.by }));
       console.log(`${file}: ${results.filter((r) => r.caught).length} of ${results.length} caught`);
       for (const r of results) {
         const by = `${r.by.general.map((c) => (c ? "x" : ".")).join("")}|${r.by.narrow ? "x" : "."}`;

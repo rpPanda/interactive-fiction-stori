@@ -29,6 +29,7 @@
     "stress": "tsx scripts/stress.ts",
     "stress-recheck": "tsx scripts/stress-recheck.ts",
     "plants-score": "tsx scripts/plants-score.ts",
+    "narrow-guard": "tsx scripts/narrow-guard.ts",
     "bot-run": "tsx scripts/bot-run.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",

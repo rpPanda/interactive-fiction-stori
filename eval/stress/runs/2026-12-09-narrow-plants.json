@@ -1,0 +1,1170 @@
+{
+  "about": "The narrow second check (story.memory.check.narrow) scored on the gate set and the narrow set, three scorings. Scorings used the story's saved chapters and ledger (story 669842ce). v1: full pipeline (two general checks and the narrow check). v2: the narrow check alone (--narrow-only), its prompt v2 and 80 facts; its union with each scoring's two general checks is formed with the general results of the v1 scoring of the same number (the general checks did not change). The union counts a plant if any check cited its exact fact and quoted its sentence.",
+  "v1Commit": "5220038",
+  "v2Commit": "74564ed",
+  "scorings": {
+    "v1": [
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          }
+        ]
+      },
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              false
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          }
+        ]
+      },
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              false
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              false
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ]
+      }
+    ],
+    "v2": [
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          }
+        ]
+      },
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          }
+        ]
+      },
+      {
+        "gate": [
+          {
+            "factId": "f1",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f36",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f106",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              false
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f230",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              false
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f131",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f162",
+            "kind": "detail",
+            "slip": null,
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f210",
+            "kind": "event",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f96",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              false,
+              false
+            ],
+            "narrow": false,
+            "union": false
+          },
+          {
+            "factId": "f111",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f143",
+            "kind": "status",
+            "slip": null,
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          }
+        ],
+        "narrow": [
+          {
+            "factId": "f102",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f94",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              false,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f39",
+            "kind": "event",
+            "slip": "off the page",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": false,
+            "union": true
+          },
+          {
+            "factId": "f159",
+            "kind": "detail",
+            "slip": "wrong speaker",
+            "general": [
+              false,
+              false
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f132",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          },
+          {
+            "factId": "f50",
+            "kind": "event",
+            "slip": "wrong speaker",
+            "general": [
+              true,
+              true
+            ],
+            "narrow": true,
+            "union": true
+          }
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "v1": [
+      {
+        "union": "12/16",
+        "gate": "8/10",
+        "narrowSet": "4/6",
+        "narrowSetGeneralOnly": "3/6",
+        "narrowSetNarrowOnly": "4/6",
+        "gateNarrowOnly": "2/10",
+        "offThePage": "2/3",
+        "wrongSpeaker": "2/3"
+      },
+      {
+        "union": "12/16",
+        "gate": "8/10",
+        "narrowSet": "4/6",
+        "narrowSetGeneralOnly": "4/6",
+        "narrowSetNarrowOnly": "2/6",
+        "gateNarrowOnly": "2/10",
+        "offThePage": "2/3",
+        "wrongSpeaker": "2/3"
+      },
+      {
+        "union": "14/16",
+        "gate": "9/10",
+        "narrowSet": "5/6",
+        "narrowSetGeneralOnly": "5/6",
+        "narrowSetNarrowOnly": "1/6",
+        "gateNarrowOnly": "3/10",
+        "offThePage": "3/3",
+        "wrongSpeaker": "2/3"
+      }
+    ],
+    "v2": [
+      {
+        "union": "11/16",
+        "gate": "8/10",
+        "narrowSet": "3/6",
+        "narrowSetGeneralOnly": "3/6",
+        "narrowSetNarrowOnly": "3/6",
+        "gateNarrowOnly": "5/10",
+        "offThePage": "1/3",
+        "wrongSpeaker": "2/3"
+      },
+      {
+        "union": "13/16",
+        "gate": "8/10",
+        "narrowSet": "5/6",
+        "narrowSetGeneralOnly": "4/6",
+        "narrowSetNarrowOnly": "5/6",
+        "gateNarrowOnly": "5/10",
+        "offThePage": "2/3",
+        "wrongSpeaker": "3/3"
+      },
+      {
+        "union": "15/16",
+        "gate": "9/10",
+        "narrowSet": "6/6",
+        "narrowSetGeneralOnly": "5/6",
+        "narrowSetNarrowOnly": "3/6",
+        "gateNarrowOnly": "4/10",
+        "offThePage": "3/3",
+        "wrongSpeaker": "3/3"
+      }
+    ]
+  },
+  "spend": "story-memory model_call rows from this task: $0.263 of $0.30 (scorings, rescoring, false-alarm guard)"
+}

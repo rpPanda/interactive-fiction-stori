@@ -18,6 +18,7 @@
 
 **Notes** (by the agent that ran it):
 
+- **Not verified by a live run at the landed settings:** written with ranges of 1,400 to 1,800 words and the numeric cadence line; what landed is 1,200 to 1,600 and no cadence line. See `stats.md`.
 - **Same plan and route as `novel-first/1-holmes-hopeful.md`** (The Altered Order; `gresham-office` then `accuse-gresham`), written with the prose-quality change (`telling.chapter` v10, anchor and cadence from the Holmes world's own book). Numbers against the old one are in `stats.md`.
 - **What changed on the page:** every chapter opens inside the scene (the old one opened all three on "At nine o'clock…"); chapters are 1,614 / 1,687 / 2,751 words against 1,306 / 1,394 / 2,271, and speech is 52% of the words against 37%.
 - **What the blind judge said** (`judge.md`): voice is level with the old story (2.7 and 2.7), craft is lower (3.7 down to 2.7) and the chapter that ends the story was marked reject: "the closing paragraphs keep restarting a scene that has already ended". The chapters repeat handling of the same order and dictate it line by line. Both are signs of more length on the same beats.

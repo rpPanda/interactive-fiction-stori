@@ -18,6 +18,7 @@
 
 **Notes** (by the agent that ran it):
 
+- **Not verified by a live run at the landed settings:** written with ranges of 1,400 to 1,800 words and the numeric cadence line; what landed is 1,200 to 1,600 and no cadence line. See `stats.md`.
 - **Same plan and route as `novel-first/2-austen-dark.md`** (The Warning at Lucas Lodge; `visit-school` then `name-pritchard`, dark), written with the prose-quality change (`telling.chapter` v10; the world's anchor is a conversation scene from the book about the distance to a country house).
 - **What changed on the page:** every chapter opens inside the scene (the old one stamped two of three); chapters are 1,733 / 2,007 / 2,826 words against 1,382 / 1,404 / 2,320, and speech is 52% against 41%. The longest stretch without speech is 757 words, in the chapter that ends the story; the world's own cap is 600.
 - **What the blind judge said** (`judge.md`): voice level (4.0 and 4.0), craft a little lower (4.0 down to 3.7); the new chapter 2 was ranked a print with voice 5 ("the irony of street conversation growing by the time it comes indoors"), and the old chapter 1 is still the best-liked opening ("Austen's quiet irony"). The new chapters are plainer in their first paragraph and slower in the middle: "repeated deliberations and the mechanics of addressing the reply".

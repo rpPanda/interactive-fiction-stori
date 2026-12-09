@@ -19,6 +19,7 @@
 
 **Notes** (by the agent that ran it):
 
+- **Not verified by a live run at the landed settings:** written with ranges of 1,400 to 1,800 words and the numeric cadence line; what landed is 1,200 to 1,600 and no cadence line. See `stats.md`.
 - **Styles has no earlier story**, so `styles-before.md` is the same plan (The Red Envelope at Styles; `open-portfolio` then `name-fenwick`, hopeful) written by the engine on `main` at `833d0bf`. This one was written with the prose-quality change under `telling.chapter` v9 (one writer sentence short of v10).
 - **What changed on the page:** the chapters open inside the scene; they are 1,912 / 1,710 / 2,936 words against 1,400 / 1,139 / 2,408; speech is 52% against 39%, close to the book's 59%; sentences average 8.2 words, which is under the book's 10.6.
 - **What the blind judge said** (`judge.md`): voice 3.0 down to 2.7, craft 3.7 down to 2.3, and the chapter that ends the story was marked reject: "repeated questioning and a long account of receipts and deliveries have little of the reference's brisk selectivity". The old chapter 2 was the best of the six ("the sharpest dialogue and most economical characterization").

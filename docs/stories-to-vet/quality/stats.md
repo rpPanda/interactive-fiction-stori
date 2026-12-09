@@ -1,5 +1,7 @@
 # Prose numbers: before and after
 
+> **Not verified by a live run.** These stories and the judge result in `judge.md` and `stats.md` were written before the final settings landed (`9588627`): they used chapter ranges of 1,400 to 1,800 words (ending 1,600 to 2,000) and the writer was sent the book's numeric cadence line. What landed is chapter 1,200 to 1,600 (ending 1,400 to 1,800) and no numeric cadence line (the anchor passage, "match its cadence, not its events" and the cap on narration without speech are kept). Neither change has had a live run; the longer-stories 10-chapter story is the first real check of them.
+
 Made by `npm run prose-stats` (no model calls). Dialogue is the share of words inside quotation marks; sentences are counted over the whole text, speech included; "no-speech run" is the longest stretch of words without a line of speech in any chapter; "stamp" counts chapters whose first sentence opens on the hour, the date or the clock.
 
 ## Before: the 12 stories already in `stories-to-vet/` (36 chapters, written before this change)

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { readyWorlds } from "@/src/world/ready";
-import { ASK_PREFIX, planAsked, titled } from "./pool";
+import { ASK_PREFIX, lockReadyWorld, planAsked, titled } from "./pool";
 import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
@@ -32,7 +32,7 @@ export async function askForTitle(
     // The same lock as begins, so the hourly limit holds across both.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     if (await trx.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) return { ok: true as const, fresh: false };
-    if (!(await worldIsReady(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
     const lastHour = await trx
       .selectFrom("story_plan_pool")
       .select((eb) => eb.fn.countAll<string>().as("n"))

@@ -250,7 +250,10 @@ export async function begin(slug: string, terms: Terms, beginKey: string): Promi
     if (raced?.story_id) return { ok: true, storyId: raced.story_id, worldId };
     throw e;
   }
-  if ("none" in started) return started.none === "busy" ? { ok: false, reason: "busy", worldId } : { ok: false, reason: "no-title", worldId };
+  if ("none" in started) {
+    const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : "no-title";
+    return { ok: false, reason, worldId };
+  }
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.
   await preparing((models) => prepare(db, started.storyId, { models })).catch((e: unknown) => {
     if (!(e instanceof StoryClosed)) throw e;

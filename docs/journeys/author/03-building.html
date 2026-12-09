@@ -151,6 +151,7 @@ body.room {
 @media (max-width: 700px) {
   .masthead { align-items: stretch; }
   .nav { order: 3; width: 100%; margin-left: calc(-1 * var(--pad)); margin-right: calc(-1 * var(--pad)); padding: 0 var(--pad); width: calc(100% + 2 * var(--pad)); }
+  .nav { flex-wrap: wrap; overflow: visible; column-gap: 1rem; }
   .passage { grid-template-columns: 1fr; }
   .passage a { justify-self: start; }
   .title { font-size: 1.5rem; }
@@ -162,6 +163,7 @@ body.room {
   .now-line { display: flex; flex-wrap: wrap; gap: 0.25rem 0; padding: 0.875rem 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: 1.375rem; font-weight: 800; letter-spacing: -0.015em; line-height: 1.25; }
   .now-line > span { padding-right: 2.25rem; }
   .now-line > span + span { padding-left: 2.25rem; border-left: 1px solid var(--rule); }
+  .now-line .cost, .now-line .cost small { font-size: 0.8125rem; font-weight: 400; color: var(--ink-2); letter-spacing: 0; }
   .now-line small { font-size: 0.9375rem; font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
 
   .desk { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2.5rem 3.5rem; align-items: start; }
@@ -172,7 +174,7 @@ body.room {
   .stage .state { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; font-weight: 700; padding-top: 0.15rem; align-self: start; }
   .stage .state.later { font-weight: 500; color: var(--ink-2); }
   .stage .body { display: grid; gap: 0.25rem; min-width: 0; }
-  .stage h3 { font-size: 1rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.005em; }
+  .stage h2 { font-size: 1rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.005em; }
   .stage p { color: var(--ink-2); font-size: 0.875rem; }
   .stage .got { color: var(--ink); font-weight: 600; }
   .stage.live { background: var(--wash); margin: 0 -0.875rem; padding-left: 0.875rem; padding-right: 0.875rem; box-shadow: inset 3px 0 0 var(--ink); }
@@ -204,6 +206,8 @@ body.room {
   .variant .strip > i { height: 1.125rem; background: var(--proof); }
   .variant .strip > i[data-s="4"] { background: var(--ink); }
   .variant .strip > i.failed { background: var(--proof); box-shadow: inset 0 0 0 2px var(--ink); }
+  .done-list .stage { padding: 0.5rem 0; }
+  .done-list .stage p { font-weight: 600; color: var(--ink); font-size: 0.9375rem; }
   .problem { font-weight: 700; max-width: 44rem; }
   .problem-more { max-width: 44rem; color: var(--ink-2); }
 
@@ -238,7 +242,7 @@ body.room {
 
   <p class="now-line" aria-live="polite">
     <span>14 minutes in <small>about 16 to go</small></span>
-    <span>$0.46 spent <small>of about $1.00</small></span>
+    <span class="cost">$0.46 spent <small>of about $1.00</small></span>
   </p>
 
   <div class="desk">
@@ -246,7 +250,7 @@ body.room {
       <li class="stage">
         <span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span>
         <div class="body">
-          <h3>Finding the people, places, groups and things</h3>
+          <h2>Finding the people, places, groups and things</h2>
           <p>Who and what your book names, under every name it uses for them.</p>
           <p class="got">67 people, 64 places, 4 groups, 9 things</p>
         </div>
@@ -254,14 +258,14 @@ body.room {
       <li class="stage">
         <span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span>
         <div class="body">
-          <h3>Learning how the book sounds</h3>
+          <h2>Learning how the book sounds</h2>
           <p>Its sentences, its words and how its people talk, so stories can sound like it.</p>
         </div>
       </li>
       <li class="stage live" aria-current="step">
         <span class="state">Now</span>
         <div class="body">
-          <h3>How people feel about each other, and what happens and who knows what</h3>
+          <h2>How people feel about each other, and what happens and who knows what</h2>
           <p>Chapter by chapter: each moment between two people, each event, and who learns what, when.</p>
           <p class="got">Chapter 38 of 61</p>
           <div class="strip" style="--cols:61" role="img" aria-label="37 chapters read, chapter 38 being read, 23 to come.">
@@ -280,28 +284,28 @@ body.room {
       <li class="stage">
         <span class="state later">Then</span>
         <div class="body">
-          <h3>Putting events in story order</h3>
+          <h2>Putting events in story order</h2>
           <p>One timeline for what happens, even where the book tells it out of order.</p>
         </div>
       </li>
       <li class="stage">
         <span class="state later">Then</span>
         <div class="body">
-          <h3>Writing up the main people and places</h3>
+          <h2>Writing up the main people and places</h2>
           <p>A page for each: what they want, how they speak, where they stand, with the passages it comes from.</p>
         </div>
       </li>
       <li class="stage">
         <span class="state later">Then</span>
         <div class="body">
-          <h3>Ways in and unsettled matters</h3>
+          <h2>Ways in and unsettled matters</h2>
           <p>Where a reader’s own character can enter your story, and what is still open for a story to turn on.</p>
         </div>
       </li>
       <li class="stage">
         <span class="state later">Last</span>
         <div class="body">
-          <h3>Three looks for the page</h3>
+          <h2>Three looks for the page</h2>
           <p>Three ways stories in this world could look to readers. You choose one, or none.</p>
         </div>
       </li>
@@ -323,16 +327,16 @@ body.room {
   </div>
 
   <div class="leave">
-    <p>You can close this page. We’ll email you when your world is ready.</p>
-    <p class="sample">Needs accounts and email, which don’t exist yet</p>
+    <p>You can close this page. Reading carries on, and this page shows where it has got to when you come back.</p>
+    <p class="sample">An email when it’s done comes later, with accounts.</p>
   </div>
 
   <section class="variants" aria-labelledby="h-var">
-    <p class="sample">Two other examples of this page, not part of it</p>
+    <p class="sample">Three other examples of this page, not part of it</p>
     <h2 id="h-var" class="heading">When something goes wrong</h2>
 
     <div class="variant">
-      <div class="strip" style="--cols:61" role="img" aria-label="Chapters 1 to 37 read except chapter 14, which didn’t come back.">
+      <div class="strip" style="--cols:61" role="img" aria-label="Chapters 1 to 37 read except chapter 14, which we couldn’t read yet.">
         <i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i>
         <i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i class="failed"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i>
         <i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i><i data-s="4"></i>
@@ -341,8 +345,8 @@ body.room {
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         <i></i>
       </div>
-      <div class="legend"><span><i class="sw read"></i> Read</span><span><i class="sw failed"></i> Didn’t come back</span><span><i class="sw not"></i> To come</span></div>
-      <p class="problem">Chapter XIV didn’t come back after two tries.</p>
+      <div class="legend"><span><i class="sw read"></i> Read</span><span><i class="sw failed"></i> Couldn’t read yet</span><span><i class="sw not"></i> To come</span></div>
+      <p class="problem">We couldn’t read chapter XIV after two tries.</p>
       <p class="problem-more">We’ve carried on and will try it once more at the end; if it still fails you can still check everything else.</p>
     </div>
 
@@ -354,11 +358,26 @@ body.room {
         <button class="textbutton" type="button">Stop here and check what we have</button>
       </div>
     </div>
+
+    <div class="variant">
+      <h2 class="heading" id="h-done">When it’s done</h2>
+      <ol class="stages done-list" aria-label="All seven steps, done">
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Finding the people, places, groups and things</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Learning how the book sounds</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>How people feel about each other, and what happens and who knows what</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Putting events in story order</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Writing up the main people and places</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Ways in and unsettled matters</p></div></li>
+        <li class="stage"><span class="state"><svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 7.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Done</span><div class="body"><p>Three looks for the page</p></div></li>
+      </ol>
+      <p class="problem">Your world is ready. It took 31 minutes and cost $0.98. <span class="sample">Illustrative figures</span></p>
+      <div class="actions"><a class="button" href="04-overview.html">See your world</a></div>
+    </div>
   </section>
 </main>
 
 <footer class="about">
-  <p><b>Mockup, author journey step 4 of 10: Reading your book.</b> Replaces nine npm scripts run by hand, one after another, with the world’s id copied from each into the next.</p>
+  <p><b>Mockup, author journey step 3 of 9: Reading your book.</b> Replaces nine npm scripts run by hand, one after another, with the world’s id copied from each into the next.</p>
   <p>Real, from the build of Pride and Prejudice on 9 December 2026: the totals of people, places, groups and things, the eight most-named people with their counts and the builder’s descriptions, and the per-stage time and cost this moment is drawn from. Synthetic: the moment itself (14 minutes, $0.46, chapter 38) is an illustration of a build in progress, worked from the measured stage costs; the failed chapter and the $2.00 limit are invented examples. Not built: one page that runs the whole reading, the limit, retrying a failed chapter at the end, accounts and email.</p>
 </footer>
 </body>

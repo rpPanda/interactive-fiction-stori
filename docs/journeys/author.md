@@ -2,9 +2,9 @@
 
 Design for phase 1, written 9 December 2026 on branch `design/author-journey`. Nothing here is built. It stops for the owner's approval before any code changes.
 
-The author is anyone with their own book. They bring it in, watch it being read, recognise and correct the world that comes out, open it to readers, see the stories readers make in it, and bring in a new draft when the book changes. Today every step of that is a developer's job.
+The author is anyone with their own book. **The core journey, built first:** they bring the book in, watch it being read (progress and cost), recognise and correct the world that comes out (questions, people, places, the story), and mark it ready so a story can be told in it. Today every step of that is a developer's job. **Later,** once accounts exist: a public way in for authors, opening a world to other readers with versions, seeing the stories readers make, and bringing in a new draft. Those are designed and kept (section 5) but are not in the build slices. This follows the owner's steer of 9 December: "Just focus on getting the world ready and then story based on the world, like those two experiences first, and then we can expand based on where we are at."
 
-**Mockups:** [`docs/journeys/author/`](author/), starting at [`index.html`](author/index.html). Each file is self-contained (fonts inlined) and works at 1440 and 390 wide; open it in a browser. Pride and Prejudice stands in for an author's own book: its passages, people, findings, counts and costs are real, from its build on 9 December 2026. Everything else (accounts, later dates, edition numbers, allowances, a new draft's changes) is synthetic and labelled on the page.
+**Mockups:** [`docs/journeys/author/`](author/), starting at [`index.html`](author/index.html): nine core screens `01`–`09`, four later ones `L1`–`L4`. Each file is self-contained (fonts inlined) and works at 1440 and 390 wide; open it in a browser. Pride and Prejudice stands in for an author's own book: its passages, people, findings, counts and costs are real, from its build on 9 December 2026. Everything else (later dates, edition numbers, allowances, a new draft's changes) is synthetic and labelled on the page.
 
 **Screenshots of today** are in `/private/var/folders/2y/fvc2nn_n1rj4fcv3m1qnr3qw0000gn/T/opencode/journeys/author/now/` (`1440-*.png`, `390-*.png`), of the mockups in `…/journeys/author/designed/`. They are working files, not committed.
 
@@ -30,40 +30,46 @@ Walked through on the running app (port 3455, `WORLD_EDITING=on`, model keys uns
 
 ## 2. Gaps, most blocking first
 
-Against PRODUCT.md (users, constraints, principle 5: "the builder can see and correct everything"), plan/world-creator.md's W4 ("a friend builds a world from their own book without your help"), and the owner's direction of 9 December.
+Against PRODUCT.md (principle 5: "the builder can see and correct everything"; uploaded books private, rights confirmed), plan/world-creator.md's W4 ("a friend builds a world from their own book without your help"), and the owner's direction of 9 December. The core gaps come first; the later ones are listed apart.
 
-1. **No way in and no upload.** An author cannot start without a terminal. (PRODUCT: "uploaded books are private by default, and the uploader confirms the rights" — neither exists as a screen.)
-2. **No accounts or ownership.** Nobody owns a world; "private" cannot mean anything yet. Blocks everything after step 1 for anyone but the owner. (S4.)
-3. **No build runner.** The pipeline is nine scripts; no progress, no estimate, no cost cap, no resume, no notice when it's done.
+**Core**
+
+1. **No way to bring a book in without a terminal.** No upload, no rights step on a screen.
+2. **No build runner.** Nine scripts by hand; no progress, no estimate, no cost cap, no resume.
+3. **Nothing makes a world one a story can be told in.** The story start finds a world by the name of a fixed catalogue title; a new world cannot host a story, and nothing plans its first stories ahead.
 4. **The review queue is not usable by a non-developer**, and it is split in two (Review, Proposals). This is W4's named deliverable.
-5. **Nothing opens a world to readers.** No publish, no rating or visibility setting, stories don't pin to a version.
-6. **No order to the work.** Nine equal tabs; nothing tells an author what matters before readers arrive or when they're done.
-7. **The world speaks the builder's language.** Internal terms, record ids and model figures on author pages.
-8. **Formats.** Only UTF-8 text; most authors have Word or EPUB.
-9. **No view of readers' stories** and no way to report a story that contradicts the book.
-10. **No new-draft flow.** Changed chapters can't be re-read; the plan's "only chapters whose hash changed" is not built.
-11. **Quality is measured against answer keys** only the test books have. For an author's book the useful signal is their own answers and checks, not recall.
+5. **No order to the work.** Nine equal tabs; nothing says what matters before a story can be told or when it's done.
+6. **The world speaks the builder's language.** Internal terms, record ids and model figures on author pages; the character sheet, which stories actually use, sits below the plumbing.
+7. **Formats.** Only UTF-8 text; most authors have Word or EPUB.
+8. **Quality is measured against answer keys** only the test books have. For an author's book the useful signal is their own answers and checks.
 
-## 3. The journey as designed
+**Later**
 
-One path, ten screens. "Exists" says what the screen reuses from `main`; "new" what it needs.
+9. No accounts or ownership, so "private" means nothing yet and nobody else can be let in (S4).
+10. No way in for authors from the reader's site.
+11. Nothing opens a world to other readers; no versions, so a correction reaches a story half-way through.
+12. No view of readers' stories and no way to report one that contradicts the book.
+13. No new-draft flow; changed chapters can't be re-read.
+
+## 3. The core journey as designed
+
+Nine screens. "Exists" says what the screen reuses from `main`; "new" what it needs. The world's nav for authors regroups today's nine tabs into: Overview, Questions, People, Places, The story, Ready for a story, History. Quality and Report move to a Workings page only the people who run Edition of One see.
 
 | # | Step | Screen | What the author does and sees | Exists | New |
 |---|---|---|---|---|---|
-| 1 | Arrive | [`01-arrive.html`](author/01-arrive.html) | Reached from the reader's colophon ("Make a world from your book"). In one viewport: what happens to a book here, shown with real material (where Elizabeth is named across 61 chapters, her one-line page with its passage, a story set in her world), the four steps, the facts (formats, private, rights, time), one action | The way-in look; the presence data | The page; sign-in behind the action (S4) |
-| 2 | Bring in your book | [`02-bring-in.html`](author/02-bring-in.html) | Choose the file (Word, EPUB, text, Markdown), confirm title and author, say who holds the rights (three plain options), told it stays private. An unreadable file says why and what to do | `ingestBook`, rights basis | Upload, `.docx` and `.epub` reading, a third rights value, the owner on the work |
-| 3 | Check we've read it right | [`03-check.html`](author/03-check.html) | The ingest report as a person reads it: 61 chapters, what was set aside (the 1894 title page and preface) with "read it as part of the book", what was checked and fine; then time and cost before anything is spent, and a cap | The ingest report (every figure on the page already exists) | Keeping front matter by choice; a per-book cost cap |
-| 4 | Reading your book | [`04-building.html`](author/04-building.html) | Seven stages in plain words; the current one shows chapters inking in; minutes and dollars so far; the people found so far, so recognition starts while waiting; close the page and get an email. Problems (a chapter that failed twice, the cap reached) are said in one sentence with one choice | Every stage, `model_call` cost and unit per call | A runner that chains the stages, records progress, enforces the cap, retries at the end, and emails |
-| 5 | Your world, first look | [`05-overview.html`](author/05-overview.html) | The world's front page: what we found, the chart of who is named where (12 most-named, ink density, which ones you've checked), places, how it sounds, and "Before readers can step in" with what's left | Chart, places, voice | The checklist; "checked" per person; the regrouped nav (Overview, Questions, People, Places, The story, Open to readers, History; Quality and Report under "Workings") |
-| 6 | Questions | [`06-questions.html`](author/06-questions.html) | Every doubt as a question beside its passage, grouped by the people readers meet most. A feeling is answered on its own scale (hates … loves) with our reading marked; a name the check couldn't find becomes "Is 'his overpowering friend' Mr. Darcy?". Bulk "keep all 6 as read" where only the strength of a word was doubted. Answers save with Undo. "Say it in your own words" feeds the same queue. Small questions can wait; the world opens without them | Flagged proposals, judge reasons, Accept/Reject/Reopen, Ask for a change, importance order | One queue for both sources; question wording per kind (in code, no model); the scale answer (revise then accept); bulk keep; "shape stories" vs "small"; a "who has left where" question kind (needs the held stays fix) |
-| 7 | One of your people | [`07-person.html`](author/07-person.html) | The sheet first, as a stranger would read it: who she is, age, what she's like, how she speaks, wants, fears, secrets, each with its passage and "Not quite". Edit in place, see the change with Undo. "This is her" when it's right. How she stands with others, names she goes by, and the rare structural fixes (join, separate, disguise) last | Sheets, passages, standings, aliases, merge/split/persona, edit with undo | "This is her" check; the reordering |
-| 8 | Open to readers | [`08-open.html`](author/08-open.html) | A sign-off sheet: rights, questions (optional), main people checked (optional), the page, rating, always true, never in a romance (by rule: Lydia at fifteen, Georgiana at sixteen, and everyone whose age the book doesn't give), who can read it. The three looks shown as real pages. Open, as version 1 | Looks and `checkLook`, invariants, ages on sheets, `version.publish` | Rating and visibility as settings; publishing; stories pinned to a version; the reader's catalogue listing open worlds |
-| 9 | Stories set in your world | [`09-readers.html`](author/09-readers.html) | Each reader's edition: number, title, the reader's character, how it ended in words, which of your people appear, which way in. Full text only when the reader shares it. Who readers meet, which ways in they take. "Something in a story goes against your book?" becomes a question | Stories, plans, endings in the story log | A page; a reader's "share with the author"; story reports as proposals |
-| 10 | A new draft | [`10-revise.html`](author/10-revise.html) | Bring the new file; see which chapters changed and what in the world rests on them; your answers and corrections are kept (two to look at again); only changed chapters are read, at a fraction of the cost; stories underway stay on version 1 | Paragraph and chapter hashes, curator layer keyed by entity | A work revision; re-reading changed parts as a diff of proposals; re-addressing moved paragraphs; version 2 |
+| 1 | Bring in your book | [`01-bring-in.html`](author/01-bring-in.html) | Choose the file, confirm title and author, say who holds the rights (three plain options: I wrote it; I have written permission; public domain in the US). Told it isn't shown to readers or other authors, and that its text goes to the AI models we use. An unreadable file says why and what to do | `ingestBook`, the two rights values | Upload; the rights step on screen (the three options map onto today's two values, so no migration) |
+| 2 | Check we've read it right | [`02-check.html`](author/02-check.html) | The ingest report as a person reads it: 61 chapters, what was set aside (the 1894 title page and preface) with "read it as part of the book instead", what was checked and fine; then time and cost before anything is spent, and the author's own cap | The ingest report (every figure already exists) | The estimate from word count; the cap; keeping front matter by choice |
+| 3 | Reading your book | [`03-building.html`](author/03-building.html) | Seven stages in plain words; the current one shows chapters inking in; minutes so far and money spent; the people found so far, so recognition starts while waiting. Close the page and come back. Problems (a chapter that couldn't be read twice, the cap reached) are one sentence and one choice; when done, "See your world" | Every stage; `model_call` cost and unit per call | A runner that chains the stages, records progress, enforces the cap, retries at the end |
+| 4 | Your world, first look | [`04-overview.html`](author/04-overview.html) | What we found: the chart of who is named where (12 most-named, ink density, a drawn tick on the ones you've checked), places, how it sounds, and "Before a story can be told in it" with what's left | Chart, places, voice | The checklist; the regrouped nav |
+| 5 | Questions | [`05-questions.html`](author/05-questions.html) | Every doubt as a question over its passage, grouped by the people stories meet most. A feeling is answered on its own scale (hates … loves) with our reading marked; a name the check couldn't find becomes "Is 'his overpowering friend' Mr. Darcy?". "Keep all 6 as read" where only the strength of a word was doubted. Answers save with Undo. "Say it in your own words" feeds the same queue. Questions that can wait don't hold anything up | Flagged proposals, judge reasons, accept/reject/reopen, Ask for a change, importance order | One queue for both sources; question wording per kind (in code, no model); scale answers (revise then accept); bulk keep; "shape stories" vs "can wait"; later a "who has left where" kind (needs the held stays fix) |
+| 6 | One of your people | [`06-person.html`](author/06-person.html) | The sheet first, as a stranger would read it, as of the end of the book: who she is, age, what she's like, how she speaks, wants, fears, secrets, each with its passage and "Not quite". Edit in place, see the change with Undo. "This is her" when it's right. How she stands with others, names she goes by, and the rare fixes (join, separate, disguise) last | Sheets, passages, standings, aliases, merge/split/persona, edit with undo | The "This is her" check; the order |
+| 7 | Places | [`07-places.html`](author/07-places.html) | One place's page, sheet first, as a stranger would read it: what it is, who it belongs to, how it feels, what's there, how it connects, each with passages and "Not quite"; "This is Pemberley"; who is found there, where it sits, names it goes by; the other places beside it as the index. Real corrections shown: the sheet says the rooms aren't described when chapter 43 describes them; Pemberley is said to be in Derbyshire but no link records it; Gracechurch Street and Mr. Gardiner's house may be one place | Place sheets, mentions, facts (`part_of`, owns), aliases, merge, edits with undo | The "This is it" check; who is found there gathered from facts and events; a near-duplicate suggestion for places |
+| 8 | The story | [`08-story.html`](author/08-story.html) | What happens in story order, chapter by chapter, with memories and letters marked where the book tells them later and "Before the book begins" for what happened earlier; the ways in where a reader's own character can step in; the unsettled matters still open between people; what is always true. Each with passages and an edit | Events in story order (`order.ts`), `event.revise`, seats, tensions, invariants and their edits (today split across Timeline and Material) | One page for all four; an event's place in time editable as a correction |
+| 9 | Ready for a story | [`09-ready.html`](author/09-ready.html) | A sign-off sheet: rights, questions (optional), main people checked (optional), the page, the rating, always true, never in a romance (no story puts anyone in a romance unless the book shows they're grown; Lydia at fifteen and Georgiana at sixteen stay out). The three looks shown as real pages set with a test story's opening. "Mark Pride and Prejudice ready"; then "Begin a story in it", while its first story plans are made ahead (about 3 minutes, $0.045 each). Corrections afterwards reach new stories and the unwritten chapters of stories begun | Looks, `checkLook` and `look.set`; invariants; ages on sheets; the plan pool (`refillPool`) | A rating setting; a "ready" mark on the world; the story start offering ready worlds (reader side) |
 
 ### Words on the author's screens
 
-New user-facing terms. They name existing concepts for authors; code and docs keep the internal terms. They need the owner's approval (see open questions).
+New user-facing terms. They name existing concepts for authors; code and docs keep the internal terms. They need the owner's approval (open question 1).
 
 | Internal | On screen |
 |---|---|
@@ -75,52 +81,68 @@ New user-facing terms. They name existing concepts for authors; code and docs ke
 | tension | unsettled matters |
 | invariant | always true |
 | look | the page |
-| `version.publish` | open to readers; version 1, 2 |
 | survey, profile, facts, derive | reading your book |
 | the judge | a second reading |
-| a reader's story | an edition (Edition of One · No. 0412) |
+| ready for a story (new) | a world a story can be told in; later, "open to readers" and versions |
 
-## 4. What the journey needs from accounts (S4)
+## 4. Build plan: the core
 
-- **Sign-in** by email link: an author arrives from the reader's site and must not need a password to try.
-- **Ownership:** an owner on each work and world; every builder page and action checks it. Admins (the owner of Edition of One) see everything.
-- **Private by default:** a world and its book visible only to its owner until opened; "people with the link" needs an unguessable link per world.
-- **Spend:** a ledger per author for build cost, the per-book cap, and whatever allowance the owner decides.
-- **Email:** "your world is ready", "the cap was reached", "a reader shared an edition with you".
-- **Reader side:** a reader's choice to share an edition with the author, and a reader account to tie it to.
-- **Audit:** the rights confirmation stored with who confirmed it and when.
-
-## 5. Build plan
-
-Slices in order. Sizes are rough: S about a day of agent work, M two to three days, L about a week. Each ends with the screens working on the real worlds and the repository's checks green.
+Slices in order. Sizes are rough: S about a day of agent work, M two to three days, L about a week. Each ends with the screens working on a real book and the repository's checks green. Until accounts exist the builder stays as it is today: the owner's, behind `WORLD_EDITING=on`.
 
 | Slice | Delivers | Screens | Needs from the engine and database | Size |
 |---|---|---|---|---|
-| **A0. Accounts** (S4, shared with the reader side) | Sign-in, ownership, private worlds, spend ledger, email | 01's action | `user`, `session` tables; `owner_id` on `work` and `world`; ownership checks in `src/viewer/queries.ts` and every action; email sending | L (S4 owns it) |
-| **A1. Bring in and check** | Upload, formats, rights, the legible ingest report | 01, 02, 03 | Upload route and file storage; `.docx` and `.epub` to text (a new dependency each, or a small EPUB unzip; needs approval); a third rights value (migration on `work_rights_basis_check`) and who confirmed; an option to keep front matter | M |
-| **A2. The build runner** | One click starts the whole pipeline; progress, cost, cap, retry, email | 04 | A `build_job` table (stage, status, units done, cost so far, cap); a worker that runs survey → profile → relationships → frame → facts → chronology → derive → looks in order, with the existing CLI code as its steps; progress read from `model_call` (unit, cost); a cap checked before each call in `src/llm/call.ts`; failed units retried at the end | L |
-| **A3. Front page, nav, people** | The world front page, regrouped nav, sheet-first person page, "This is them" | 05, 07 | Pages over existing projections; a curator operation for "checked" (undoable); Quality and Report behind "Workings" | M |
-| **A4. Questions** | One usable queue | 06 | Review and Proposals merged in `src/viewer/review.ts`; question wording per proposal kind in code; scale answers as revise-then-accept; bulk keep for "partly" items; "shape stories" by main people; later the "who has left where" kind, after the held stays fix | M (+M for stays) |
-| **A5. Open to readers** | Rating, visibility, publish, version pinning | 08 | `world.rating.set`, `world.visibility.set` operations; the publish action calling `version.publish`; `story.world_version` and reading the world as of that version (a projection at a log position, or a frozen copy at publish); the never-romance rule in code (already an S3 question); the reader's catalogue reading open worlds (reader-side session) | L |
-| **A6. Readers** | Stories set in your world; reports | 09 | Stories by world and version; title, protagonist and ending from the story log; a reader's share flag; story reports stored as proposals | M |
-| **A7. New draft** | Re-read only what changed | 10 | A work revision; division and paragraph hash diff (hashes exist); mapping evidence addresses on changed paragraphs to findings; extraction of changed parts as a diff of proposals instead of a refusal; re-addressing paragraphs that moved; version 2 through A5 | L |
+| **C1. Book to a story, end to end** (the smallest whole path) | Upload a text or Markdown file, confirm rights, see the check, start reading, watch it, see the world's front page, choose the page and rating, mark it ready, begin a story in it | 01, 02, 03, 04 (as a front page over today's tabs), 09 (page, rating, ready) | Upload route and file storage; a `build_job` table (stage, status, cost so far, cap); a worker that runs today's stage code in order (survey → profile → relationships → frame → facts → chronology → derive → look drafts), reading progress from `builder_run` and `model_call` (unit, cost) and stopping at the cap; look drafting keyed by builder world id instead of the catalogue's source book (`builderWorldFor`); `world.rating.set` and a `world.ready` operation; on ready, `refillPool` for the world; the reader side's story start offering ready worlds instead of looking a world up by a catalogue title's name (`begin` in `src/story/service.ts`; shared with the reader session). Check first that every stage runs on a third book with no changes (`tests/boundaries.test.ts` guards this) | L |
+| **C2. Questions** | One usable queue | 05 | Review and Proposals merged in `src/viewer/review.ts`; question wording per proposal kind in code; scale answers as revise-then-accept; bulk keep for "partly" items; "shape stories" by main people | M |
+| **C3. People and places** | Sheet-first pages; "This is them" | 06, 07 | Pages over existing projections; an undoable curator operation for "checked"; "who is found there" gathered from facts and events; joining two place entries (`entity.merge` exists) offered as a suggestion | M |
+| **C4. The story** | One page for what happens, ways in, unsettled matters, always true | 08 | Today's Timeline and Material data and edits on one page; moving an event in story order as an undoable correction | S–M |
+| **C5. Rounding the core** | Word and EPUB; keep front matter; retry at the end and the cap prompt; "who has left where" questions | 01–05 | A converter for `.docx` and one for `.epub` (each a new dependency, or a small EPUB unzip; needs approval); re-ingest with front matter kept; the held "stays that never close" fix before the new question kind | M |
 
-**Order and the first real test.** A0 and A1 can run side by side; then A2; then A3 and A4 side by side; then A5. A0 to A5 meets W4's "a friend builds a world from their own book without your help", with "Only you" as the first visibility. A6 and A7 follow.
+C1 is the first slice because it is the shortest path from a book to a story: everything after it improves recognising and correcting a world that already works end to end. C2 to C4 can run side by side after C1.
+
+## 5. Later (designed, not in the build slices)
+
+Kept as mockups for when accounts and other readers come. Each needs accounts (S4) or versions first.
+
+| Screen | What it is | Needs |
+|---|---|---|
+| [`L1-arrive.html`](author/L1-arrive.html) | The way in for authors from the reader's site: what happens to a book here, proved with real material, four steps, one action | Sign-in |
+| [`L2-open.html`](author/L2-open.html) | Open to readers: who can read it ("only you", "people you send a link to"; "everyone" later and undecided), version 1, the link to send | Accounts, unguessable links, versions, stories pinned to a version |
+| [`L3-readers.html`](author/L3-readers.html) | Stories set in your world: each reader's edition, who appears, how it ended; full text only if the reader shares it; report a story that goes against the book | Other readers, a reader's share flag, story reports as proposals |
+| [`L4-revise.html`](author/L4-revise.html) | A new draft: only changed chapters are read again; answers kept; stories begun stay on version 1 | Work revisions, paragraph re-addressing, extraction as a diff, versions |
+
+**What the later journey needs from accounts (S4):** sign-in by email link; an owner on each work and world, checked on every builder page and action; private by default, with an unguessable link for "people you send a link to"; a spend ledger per author for build cost and the cap; email ("your world is ready", "the cap was reached", "a reader shared an edition"); a reader's choice to share an edition with the author; the rights confirmation stored with who confirmed it and when.
 
 ## 6. Open questions only the owner can answer
 
-1. **Who pays for reading a book?** About $1.00 for a 120,000-word novel, measured once. Free in the beta with an allowance per author, or the author pays? The screens show the slot, labelled "not decided".
-2. **Can an author read the stories readers make in their world?** Recommended: they see title, who appears and how it ended; the full text only when the reader shares it.
-3. **Who can a world be opened to in the beta?** Recommended: "Only you" and "People you send a link to" first; "Everyone" later, and only for books the author holds the rights to or that are public domain.
-4. **Can an author close a world again,** and do stories already begun still finish? Recommended: yes, and yes.
-5. **Do stories stay on the version they began with?** Recommended: yes (also an open S3 question).
-6. **Formats at first:** Word, EPUB, plain text and Markdown; PDF later. Word and EPUB need a new dependency each.
-7. **Can a world open with questions unanswered?** Recommended: yes; unanswered readings stay out of the world, so stories never lean on them.
-8. **The author's words** in section 3: approve, or name others.
-9. **Show the author the cost of each build?** Recommended: yes, estimate before and actual after, whoever pays.
+For the core:
+
+1. **The author's words** in section 3 ("Questions", "ways in", "unsettled matters", "always true", "Ready for a story", "a second reading"): approve, or name others.
+2. **Can a world be marked ready with questions unanswered?** Recommended: yes; unanswered readings stay out of the world, so stories never lean on them.
+3. **Is a rating required before a story can be told?** Recommended: yes; the builder already drafts one, so it is one click.
+4. **A correction after "ready" reaches stories already under way** (until versions come later). Recommended: accept that for now.
+5. **The default cost cap per book.** A 120,000-word novel cost about $1.00 once; the screens show $2.00 as an example.
+6. **Formats:** text and Markdown in C1; Word and EPUB in C5, each a new dependency.
+
+For later:
+
+7. **Who pays for reading a book** once other authors come (free in a beta with an allowance, or the author pays).
+8. **What we promise about an unpublished manuscript.** Reading it sends its text to model providers (OpenAI today, Anthropic as fallback), and the people who run Edition of One can open any world. The screens say only that, and that terms are not decided. Needs settling before anyone but the owner uploads.
+9. **Can an author read the stories readers make in their world?** Recommended: title, who appears and how it ended; the full text only when the reader shares it.
+10. **Who can a world be opened to,** can it be closed again, and do stories stay on the version they began with? Recommended: "only you" and "by link" first; yes; yes.
 
 ## 7. Critique
 
-One design critique pass, run with impeccable's critique by an Opus subagent over all ten mockups. Its findings and what was applied are recorded below.
+One pass with impeccable's critique, by an Opus subagent reading the sources and screenshots of the first ten mockups, before the owner's core-first steer (it could not spawn its own sub-reviewers, so it ran as a single context). Score 28 of 40 ("good"): status, error recovery and plain words strong; shortcuts and help weakest. Nothing read as a game; the remaining tool-like spots were the sign-off table's state squares, the live dollar figure and a few leftover terms. File names below are the current ones.
 
-(Filled in after the pass.)
+Applied, all of it:
+
+- **P0, a false privacy promise.** L1 and 01 said nobody else could see the book, but reading it sends its text to a model provider and admins can see every world. Now: "It isn't shown to readers or other authors", plus one line saying the text goes to the AI models we use and that what they keep, and our own terms, are not decided (open question 8).
+- **P1.** In L2, "Everyone on Edition of One" is shown disabled as "later, and not decided", and it gains the moment after opening; L3 no longer promises a listing date. The romance rule (L2 and 09) now matches PRODUCT.md: nobody is put in a romance unless the book shows they're grown; an author can give an age with its passage, and Lydia and Georgiana stay out because the book gives their ages.
+- **P2.** 03 gains a "your world is ready" state; the spending cap on 02 is the author's own field with an example amount; one mark no longer means three things (a drawn tick for "checked" on 04, words only in the sign-off sheet's state column); the nav wraps on phones so its last item is never hidden; the feeling scale on 05 reads as one column from hates to loves on a phone; Yes/No answers show keyboard focus; naming "his overpowering friend" as Darcy no longer silently applies book-wide; Elizabeth's page (06) says it shows her as of the end of the book, and her marriage moved out of "Who she is"; leftover developer words went ("Workings" is no longer on the author's page; "couldn't read chapter XIV"; "Can wait" instead of "Small").
+- **P3.** Heading levels, labels on chart cells, hidden decorative marks, a per-person bar for "who readers meet" (L3), and a quieter cost figure while who pays is undecided.
+
+Kept, as the critique asked: L1's proof made of real data, checking before spending (02), the chapter strip and "found so far" (03), the question format (05), the sheet-first order (06), the real sample pages (09, L2), the reader owning their story (L3), and the promises of L4.
+
+After the critique, the owner's core-first steer moved L1 to L4 out of the first build, added 07 Places and 08 The story to complete "recognise and correct", and turned "Open to readers" into 09 "Ready for a story". Those three screens were not in the critique pass.
+
+Not done: a way to ask a person for help when stuck (heuristic 10) and keyboard shortcuts through Questions (heuristic 7). Both belong in the build (C2, and with accounts later), not in mockups.

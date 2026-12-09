@@ -151,6 +151,7 @@ body.room {
 @media (max-width: 700px) {
   .masthead { align-items: stretch; }
   .nav { order: 3; width: 100%; margin-left: calc(-1 * var(--pad)); margin-right: calc(-1 * var(--pad)); padding: 0 var(--pad); width: calc(100% + 2 * var(--pad)); }
+  .nav { flex-wrap: wrap; overflow: visible; column-gap: 1rem; }
   .passage { grid-template-columns: 1fr; }
   .passage a { justify-self: start; }
   .title { font-size: 1.5rem; }
@@ -173,24 +174,33 @@ body.room {
 </header>
 <main class="page">
   <div>
-    <h1 class="title">From a book to a world readers can step into</h1>
-    <p class="lede">Ten screens, in the order an author meets them. Each file is self-contained and works at desktop and phone widths. The plan behind them is in <b>docs/journeys/author.md</b>.</p>
+    <h1 class="title">From a book to a world a story can be told in</h1>
+    <p class="lede">Nine screens for the first build, in the order an author meets them: from a book to a world a story can be told in. Four more are designed for later. Each file is self-contained and works at desktop and phone widths. The plan behind them is in <b>docs/journeys/author.md</b>.</p>
   </div>
   <ol class="steps">
-    <li><span class="n">1</span><a class="name" href="01-arrive.html">Arrive</a><p>Someone with a book learns what happens to it here, and starts.</p><em>New</em></li>
-    <li><span class="n">2</span><a class="name" href="02-bring-in.html">Bring in your book</a><p>The file, the title, and who holds the rights.</p><em>New; today a terminal command</em></li>
-    <li><span class="n">3</span><a class="name" href="03-check.html">Check we’ve read it right</a><p>Chapters found, what was set aside, time and cost before anything is spent.</p><em>New; today a developer report</em></li>
-    <li><span class="n">4</span><a class="name" href="04-building.html">Reading your book</a><p>Stages in plain words, chapters inking in, money spent so far.</p><em>New; today nine scripts</em></li>
-    <li><span class="n">5</span><a class="name" href="05-overview.html">Your world, first look</a><p>Who’s in it and where, and what’s left before readers can step in.</p><em>Reworks the Map tab</em></li>
-    <li><span class="n">6</span><a class="name" href="06-questions.html">Questions</a><p>Where a second reading wasn’t sure; one tap each.</p><em>Replaces Review and Proposals</em></li>
-    <li><span class="n">7</span><a class="name" href="07-person.html">One of your people</a><p>Read them as a stranger would; correct a line; say “This is her”.</p><em>Reworks the entity page</em></li>
-    <li><span class="n">8</span><a class="name" href="08-open.html">Open to readers</a><p>The page, the rating, who can read, and what every story keeps true.</p><em>New; publish exists, unused</em></li>
-    <li><span class="n">9</span><a class="name" href="09-readers.html">Stories set in your world</a><p>Each reader’s edition: who appears, how it ended.</p><em>New</em></li>
-    <li><span class="n">10</span><a class="name" href="10-revise.html">A new draft</a><p>Only the changed chapters are read again; your answers are kept.</p><em>New</em></li>
+    <li><span class="n">1</span><a class="name" href="01-bring-in.html">Bring in your book</a><p>The file, the title, and who holds the rights.</p><em>New; today a terminal command</em></li>
+    <li><span class="n">2</span><a class="name" href="02-check.html">Check we’ve read it right</a><p>Chapters found, what was set aside, time and cost before anything is spent.</p><em>New; today a developer report</em></li>
+    <li><span class="n">3</span><a class="name" href="03-building.html">Reading your book</a><p>Stages in plain words, chapters inking in, money spent so far.</p><em>New; today nine scripts</em></li>
+    <li><span class="n">4</span><a class="name" href="04-overview.html">Your world, first look</a><p>Who’s in it and where, and what’s left before a story can be told in it.</p><em>Reworks the Map tab</em></li>
+    <li><span class="n">5</span><a class="name" href="05-questions.html">Questions</a><p>Where a second reading wasn’t sure; one tap each.</p><em>Replaces Review and Proposals</em></li>
+    <li><span class="n">6</span><a class="name" href="06-person.html">One of your people</a><p>Read them as a stranger would; correct a line; say “This is her”.</p><em>Reworks the entity page</em></li>
+    <li><span class="n">7</span><a class="name" href="07-places.html">Places</a><p>One place’s page, sheet first; the other places beside it.</p><em>Reworks the place pages</em></li>
+    <li><span class="n">8</span><a class="name" href="08-story.html">The story</a><p>What happens, in story order; ways in; unsettled matters; what is always true.</p><em>Reworks Timeline and Material</em></li>
+    <li><span class="n">9</span><a class="name" href="09-ready.html">Ready for a story</a><p>The page, the rating, what every story keeps true; then begin a story in it.</p><em>New</em></li>
+  </ol>
+  <div class="section">
+    <h2 class="heading">Later</h2>
+    <p class="meta">Designed, kept for when accounts and other readers come. Not in the first build.</p>
+  </div>
+  <ol class="steps">
+    <li><span class="n">L1</span><a class="name" href="L1-arrive.html">The way in for authors</a><p>Someone with a book learns what happens to it here, and starts.</p><em>Needs accounts</em></li>
+    <li><span class="n">L2</span><a class="name" href="L2-open.html">Open to readers</a><p>Who can read it, versions, the link to send.</p><em>Needs accounts</em></li>
+    <li><span class="n">L3</span><a class="name" href="L3-readers.html">Stories set in your world</a><p>Each reader’s edition: who appears, how it ended.</p><em>Needs other readers</em></li>
+    <li><span class="n">L4</span><a class="name" href="L4-revise.html">A new draft</a><p>Only the changed chapters are read again; your answers are kept.</p><em>Needs versions</em></li>
   </ol>
 </main>
 <footer class="about">
-  <p><b>About these mockups.</b> Pride and Prejudice stands in for an author’s own book: its passages, people, findings, counts and costs are real, from its build on 9 December 2026. Accounts, dates after 9 December, edition numbers, allowances and the changed chapters of a new draft are synthetic and labelled where they appear.</p>
+  <p><b>About these mockups.</b> Pride and Prejudice stands in for an author’s own book: its passages, people, findings, counts and costs are real, from its build on 9 December 2026. Dates after 9 December, edition numbers, allowances and the changed chapters of a new draft are synthetic and labelled where they appear.</p>
 </footer>
 </body>
 </html>

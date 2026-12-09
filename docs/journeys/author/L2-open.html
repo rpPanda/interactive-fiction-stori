@@ -151,6 +151,7 @@ body.room {
 @media (max-width: 700px) {
   .masthead { align-items: stretch; }
   .nav { order: 3; width: 100%; margin-left: calc(-1 * var(--pad)); margin-right: calc(-1 * var(--pad)); padding: 0 var(--pad); width: calc(100% + 2 * var(--pad)); }
+  .nav { flex-wrap: wrap; overflow: visible; column-gap: 1rem; }
   .passage { grid-template-columns: 1fr; }
   .passage a { justify-self: start; }
   .title { font-size: 1.5rem; }
@@ -172,9 +173,8 @@ body.room {
   .sheet-cols, .line { display: grid; grid-template-columns: 8.5rem 13rem minmax(0, 1fr) 11.5rem; gap: 0.25rem 1.5rem; }
   .sheet-cols { padding: 0.5rem 0; border-bottom: 1px solid var(--ink); font-size: 0.8125rem; font-weight: 700; }
   .line { padding: 1rem 0 1.125rem; border-bottom: 1px solid var(--rule); align-items: start; }
-  .line .state { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 700; padding-top: 0.15rem; }
+  .line .state { display: block; font-size: 0.8125rem; font-weight: 700; padding-top: 0.15rem; }
   .line .state small { display: block; font-weight: 500; color: var(--ink-2); }
-  .line .state .glyph { width: 1.25rem; height: 1.25rem; }
   .line h3 { font-size: 1rem; font-weight: 800; letter-spacing: -0.005em; line-height: 1.3; }
   .line h3 small { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
   .line .now { display: grid; gap: 0.5rem; max-width: 40rem; }
@@ -192,6 +192,8 @@ body.room {
   .line .now.wide { grid-column: 3 / 5; max-width: none; }
   .who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
   .who .option { align-content: start; }
+  .who .option.off { opacity: 0.55; cursor: not-allowed; }
+  .who .option.off:hover { background: transparent; }
   .sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; padding-top: 0.75rem; font-size: 0.8125rem; color: var(--ink-2); }
   .sheet-foot b { color: var(--ink); }
 
@@ -211,8 +213,9 @@ body.room {
     min-height: 100%;
   }
   .proof .num { font-style: italic; font-variant-numeric: inherit; color: var(--k-ink-2); font-size: 0.95em; }
-  .proof h4 { font-family: var(--k-head); font-weight: var(--k-head-w); letter-spacing: var(--k-track); font-size: 1.9em; line-height: 1.04; margin: 0.15em 0 0.7em; text-wrap: balance; }
+  .proof .chap { font-family: var(--k-head); font-weight: var(--k-head-w); letter-spacing: var(--k-track); font-size: 1.9em; line-height: 1.04; margin: 0.15em 0 0.7em; text-wrap: balance; }
   .proof p + p { text-indent: 1.25em; }
+  .proof .chap + p { text-indent: 0; }
   .proof .choice { margin-top: 1.1rem; border-top: 1px solid var(--k-hair); }
   .proof .legend-k { font-family: var(--k-head); font-weight: var(--k-head-w); letter-spacing: var(--k-track); font-size: 1.1em; padding: 0.7em 0 0.45em; }
   .proof .row-k { display: flex; align-items: center; gap: 0.75em; padding: 0.55em 0; border-top: 1px solid var(--k-hair); border-bottom: 1px solid var(--k-hair); font-family: var(--k-head); font-weight: var(--k-head-w); letter-spacing: var(--k-track); font-size: 1.02em; line-height: 1.25; }
@@ -222,7 +225,7 @@ body.room {
   .k-silhouette { --k-ground: #e9d3cc; --k-ink: #1c1316; --k-ink-2: #5b4247; --k-hair: #cfaea6; --k-head: "Gilda Display", serif; --k-head-w: 400; --k-track: 0; --k-body: "EB Garamond", serif; --k-size: 1.0625rem; --k-lead: 1.62; }
   .k-letterpress { --k-ground: #f4eedf; --k-ink: #29231d; --k-ink-2: #51483d; --k-hair: #d1c6b2; --k-head: "IM Fell English", serif; --k-head-w: 400; --k-track: 0.025em; --k-body: "EB Garamond", serif; --k-size: 1rem; --k-lead: 1.65; }
   .k-assembly { --k-ground: #eef2f1; --k-ink: #172c3a; --k-ink-2: #3f4a4d; --k-hair: #c5d0d0; --k-head: "Bodoni Moda", serif; --k-head-w: 600; --k-track: 0.07em; --k-body: "Source Serif 4", serif; --k-size: 0.96rem; --k-lead: 1.55; }
-  .k-assembly h4 { font-size: 1.7em; }
+  .k-assembly .chap { font-size: 1.7em; }
   .look .option { min-height: 3.25rem; }
 
   .rating { display: grid; gap: 0.5rem; max-width: 46rem; }
@@ -236,6 +239,11 @@ body.room {
   .press li::before { content: ""; width: 0.5rem; height: 2px; background: var(--ink); transform: translateY(-0.25rem); }
   .press .go { display: grid; gap: 0.5rem; justify-items: end; text-align: right; }
   .press .go .hint b { color: var(--ink); }
+
+  .variant { display: grid; gap: 0.875rem; padding-top: 1.25rem; border-top: 2px solid var(--ink); margin-top: 1.5rem; max-width: 40rem; }
+  .linkrow { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 1.25rem; }
+  .linkrow .field { flex: 1 1 18rem; }
+  .variant .actions { gap: 0.5rem 2rem; }
 
   @media (max-width: 1100px) {
     .sheet-cols, .line { grid-template-columns: 8rem minmax(0, 1fr) 10rem; }
@@ -258,20 +266,16 @@ body.room {
 </style>
 </head>
 <body class="room">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="todo" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-  <symbol id="done" viewBox="0 0 16 16"><rect x="0.5" y="0.5" width="15" height="15" fill="currentColor"/></symbol>
-</svg>
 <header class="masthead">
-  <a class="house" href="05-overview.html"><svg viewBox="0 0 60 100" aria-hidden="true"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>World builder</a>
-  <div class="where"><strong><a href="05-overview.html" style="text-decoration:none">Pride and Prejudice</a></strong><span>Not open to readers yet</span></div>
+  <a class="house" href="04-overview.html"><svg viewBox="0 0 60 100" aria-hidden="true"><path fill="currentColor" d="M30,0h16v40h-16V16L14,27V11zM4,45h52v10h-52zM30,60h16v40h-16V76L14,87V71z"/></svg>World builder</a>
+  <div class="where"><strong><a href="04-overview.html" style="text-decoration:none">Pride and Prejudice</a></strong><span>Not open to readers yet</span></div>
   <nav class="nav" aria-label="World">
-    <a href="05-overview.html">Overview</a>
-    <a href="06-questions.html">Questions <span>23</span></a>
-    <a href="07-person.html">People</a>
-    <a href="#">Places</a>
-    <a href="#">The story</a>
-    <a href="08-open.html" aria-current="page">Open to readers</a>
+    <a href="04-overview.html">Overview</a>
+    <a href="05-questions.html">Questions <span>23</span></a>
+    <a href="06-person.html">People</a>
+    <a href="07-places.html">Places</a>
+    <a href="08-story.html">The story</a>
+    <a href="L2-open.html" aria-current="page">Open to readers</a>
     <a href="#">History</a>
   </nav>
 </header>
@@ -288,42 +292,42 @@ body.room {
       <div class="sheet-cols" aria-hidden="true"><span>State</span><span>What it is</span><span>Now</span><span>Where to change it</span></div>
 
       <div class="line">
-        <span class="state"><svg class="glyph"><use href="#done"/></svg><span>Done</span></span>
+        <span class="state"><span>Done</span></span>
         <h3>Rights<small>Required</small></h3>
         <div class="now"><p>You said it’s in the public domain in the United States. <span class="meta">9 Dec</span></p></div>
         <div class="change"><a class="link" href="#">Your answer at upload</a></div>
       </div>
 
       <div class="line">
-        <span class="state"><svg class="glyph"><use href="#todo"/></svg><span>23 open<small>Not required</small></span></span>
+        <span class="state"><span>23 open<small>Not required</small></span></span>
         <h3>Questions that shape stories</h3>
         <div class="now"><p>Open now and stories leave those readings out; answer them later and new stories use your answers.</p></div>
-        <div class="change"><a class="link" href="06-questions.html">Questions</a></div>
+        <div class="change"><a class="link" href="05-questions.html">Questions</a></div>
       </div>
 
       <div class="line">
-        <span class="state"><svg class="glyph"><use href="#todo"/></svg><span>9 of 13<small>Not required</small></span></span>
+        <span class="state"><span>9 of 13<small>Not required</small></span></span>
         <h3>Your main people</h3>
         <div class="now"><p>You’ve checked 9 of the 13 people readers meet most. The other 4 go out as we read them.</p><p class="sample">Sample: how many you’ve checked is illustrative.</p></div>
-        <div class="change"><a class="link" href="07-person.html">People</a></div>
+        <div class="change"><a class="link" href="06-person.html">People</a></div>
       </div>
 
       <div class="line todo">
-        <span class="state"><svg class="glyph"><use href="#todo"/></svg><span>To do<small>Required</small></span></span>
+        <span class="state"><span>To do<small>Required</small></span></span>
         <h3>The page readers read on</h3>
         <div class="now"><p>Not chosen. How every story in this world looks: its paper, inks and two typefaces.</p></div>
         <div class="change"><a class="link" href="#the-page">Choose below</a></div>
       </div>
 
       <div class="line todo">
-        <span class="state"><svg class="glyph"><use href="#todo"/></svg><span>To do<small>Required</small></span></span>
+        <span class="state"><span>To do<small>Required</small></span></span>
         <h3>Rating</h3>
         <div class="now"><p>Not chosen. Who the stories are suitable for, shown to readers before they begin.</p></div>
         <div class="change"><a class="link" href="#rating">Choose below</a></div>
       </div>
 
       <div class="line">
-        <span class="state"><svg class="glyph"><use href="#done"/></svg><span>Done<small>2 things</small></span></span>
+        <span class="state"><span>Done<small>2 things</small></span></span>
         <h3>Always true<small>What every story keeps true</small></h3>
         <div class="now">
           <ul class="facts">
@@ -335,7 +339,7 @@ body.room {
       </div>
 
       <div class="line">
-        <span class="state"><svg class="glyph"><use href="#done"/></svg><span>Done<small>Set by rule</small></span></span>
+        <span class="state"><span>Done<small>Set by rule</small></span></span>
         <h3>Never cast in a romance<small>Not yours to lift</small></h3>
         <div class="now">
           <ul class="facts">
@@ -344,23 +348,23 @@ body.room {
           </ul>
           <details class="more">
             <summary>and 31 people whose age the book doesn’t give</summary>
-            <p>No story puts anyone in a romance unless the book shows they’re grown. Where the book gives no age, we treat them as too young to cast, until you say otherwise for each one.</p>
+            <p>No story puts anyone in a romance unless the book shows they’re grown. To change that for someone, give their age with the passage that shows it.</p>
           </details>
-          <p class="hint">You can add more people here. You can’t remove these.</p>
+          <p class="hint">Lydia and Georgiana stay out of any romance: the book gives their ages.</p>
         </div>
         <div class="change"><button class="textbutton" type="button" style="min-height:1.75rem">Add someone</button></div>
       </div>
 
       <div class="line todo">
-        <span class="state"><svg class="glyph"><use href="#todo"/></svg><span>To do<small>Required</small></span></span>
+        <span class="state"><span>To do<small>Required</small></span></span>
         <h3>Who can read it</h3>
         <div class="now wide">
           <fieldset>
             <legend class="sr">Who can read stories set in Pride and Prejudice</legend>
             <div class="who">
-              <label class="option"><input type="radio" name="who"><b>Only you, to try it yourself</b><small>Nobody else can find it or begin a story.</small></label>
+              <label class="option"><input type="radio" name="who"><b>Only you, to try it yourself</b><small>Nobody else can find it or begin a story. You can begin a story in it straight away.</small></label>
               <label class="option"><input type="radio" name="who"><b>People you send a link to</b><small>Anyone with the link can begin. It isn’t listed anywhere.</small></label>
-              <label class="option"><input type="radio" name="who"><b>Everyone on Edition of One</b><small>Listed among the worlds readers choose from. This rests on the rights you confirmed: public domain in the United States.</small></label>
+              <label class="option off"><input type="radio" name="who" disabled aria-disabled="true"><b>Everyone on Edition of One</b><small>Later, and not decided: whether and when worlds are listed for everyone.</small></label>
             </div>
           </fieldset>
         </div>
@@ -385,11 +389,11 @@ body.room {
           <div class="look-name"><b>Silhouette</b><span>In use on today’s reading page</span></div>
           <div class="proof k-silhouette" aria-label="Silhouette, a sample page">
             <span class="num">Chapter one</span>
-            <h4>The Empty Tray</h4>
+            <p class="chap">The Empty Tray</p>
             <p>The clock in Mrs. Philips’s sitting room had just struck half past one when Mrs. Vale produced the letter. Harriet, who had been listening to an account of the assembly, saw her take it from the pocket of her cloak and lay it beside her teacup.</p>
             <p>“I have brought you my proposal, Miss Lowe,” said she. “It is all set down there, and I think you will find it sufficiently plain.”</p>
             <div class="choice">
-              <div class="legend-k">What does Harriet do?</div>
+              <p class="legend-k">What does Harriet do?</p>
               <div class="row-k"><i class="cameo" aria-hidden="true"></i><span class="italic-label">Question the household</span></div>
             </div>
           </div>
@@ -400,11 +404,11 @@ body.room {
           <div class="look-name"><b>Longbourn Letterpress</b><span>Drafted from your book</span></div>
           <div class="proof k-letterpress" aria-label="Longbourn Letterpress, a sample page">
             <span class="num">Chapter one</span>
-            <h4>The Empty Tray</h4>
+            <p class="chap">The Empty Tray</p>
             <p>The clock in Mrs. Philips’s sitting room had just struck half past one when Mrs. Vale produced the letter. Harriet, who had been listening to an account of the assembly, saw her take it from the pocket of her cloak and lay it beside her teacup.</p>
             <p>“I have brought you my proposal, Miss Lowe,” said she. “It is all set down there, and I think you will find it sufficiently plain.”</p>
             <div class="choice">
-              <div class="legend-k">What does Harriet do?</div>
+              <p class="legend-k">What does Harriet do?</p>
               <div class="row-k"><i class="ledger" aria-hidden="true">II</i><span>Question the household</span></div>
             </div>
           </div>
@@ -415,11 +419,11 @@ body.room {
           <div class="look-name"><b>The Assembly-Room Plate</b><span>Drafted from your book</span></div>
           <div class="proof k-assembly" aria-label="The Assembly-Room Plate, a sample page">
             <span class="num">Chapter one</span>
-            <h4>The Empty Tray</h4>
+            <p class="chap">The Empty Tray</p>
             <p>The clock in Mrs. Philips’s sitting room had just struck half past one when Mrs. Vale produced the letter. Harriet, who had been listening to an account of the assembly, saw her take it from the pocket of her cloak and lay it beside her teacup.</p>
             <p>“I have brought you my proposal, Miss Lowe,” said she. “It is all set down there, and I think you will find it sufficiently plain.”</p>
             <div class="choice">
-              <div class="legend-k">What does Harriet do?</div>
+              <p class="legend-k">What does Harriet do?</p>
               <div class="row-k"><i class="cameo" aria-hidden="true"></i><span class="italic-label">Question the household</span></div>
             </div>
           </div>
@@ -461,10 +465,25 @@ body.room {
       <p class="hint"><b>Choose the page, a rating and who can read it first.</b></p>
     </div>
   </section>
+
+  <section class="variant" aria-labelledby="h-open">
+    <p class="meta">Another example of this page: just after you open it</p>
+    <h2 id="h-open" class="heading">Pride and Prejudice is open, version 1.</h2>
+    <p>Only people you send the link to can begin a story.</p>
+    <div class="linkrow">
+      <label class="field"><span>Link to send</span><input class="input" readonly value="editionofone.example/w/pride-and-prejudice-7Kq2"></label>
+      <button class="textbutton" type="button">Copy</button>
+    </div>
+    <p class="sample">Synthetic link</p>
+    <div class="actions">
+      <a class="button" href="#">Begin a story yourself</a>
+      <a class="link" href="L3-readers.html">See stories set in your world</a>
+    </div>
+  </section>
 </main>
 
 <footer class="about">
-  <p><b>Mockup, author journey step 8 of 10: Open to readers.</b> Replaces nothing an author can reach today: opening a version exists in the engine but nothing calls it, and the look is chosen on the Profile tab of a developer page.</p>
+  <p><b>Mockup for later, not in the first build: Open to readers.</b> Replaces nothing an author can reach today: opening a version exists in the engine but nothing calls it, and the look is chosen on the Profile tab of a developer page.</p>
   <p>Sample: Pride and Prejudice stands in for an author’s own book. The rights answer, 23 questions, the two things always true, the two stated ages, the builder’s drafted rating, and all three looks (inks, faces, choice marks) are real, from the build on 9 December 2026; the story prose is the real opening of a test story written in this world that day. “9 of 13 checked”, “31 people whose age the book doesn’t give”, and the rule’s wording are illustrative; the “Who can read it” and “Rating” choices are new and do not exist yet.</p>
 </footer>
 </body>

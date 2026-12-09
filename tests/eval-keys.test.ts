@@ -33,8 +33,9 @@ describe("answer keys", () => {
     const key = JSON.parse(readFileSync(`eval/relationship-keys/${file}`, "utf8")) as RelationshipKey;
     const entityKey = JSON.parse(readFileSync(`eval/keys/${file}`, "utf8")) as AnswerKey;
 
-    it(`${key.work}: every relationship names key characters and real standings`, () => {
-      const names = new Set(entityKey.entries.filter((e) => e.kind === "character").map((e) => e.name));
+    it(`${key.work}: every relationship names key characters (or their other names) and real standings`, () => {
+      // A key name, or one of a key character's other names: a persona such as a disguise is named by its alias.
+      const names = new Set(entityKey.entries.filter((e) => e.kind === "character").flatMap((e) => [e.name, ...e.aliases]));
       expect(key.entries.flatMap((e) => [e.from, e.toward]).filter((n) => !names.has(n))).toEqual([]);
       const words = STANDINGS as Record<string, readonly string[]>;
       expect(key.entries.filter((e) => !e.words.length || e.words.some((w) => !words[e.axis]?.includes(w)))).toEqual([]);

@@ -1,6 +1,6 @@
 {
   "work": "pride-and-prejudice",
-  "note": "Facts any reader of the book would know, as links between key entities. 'links' lists the link types that count; 'when': 'any' means the world records it at some point, 'end' that it still holds at the end. Symmetric links count either way round. Drafted by the agent on 10 December 2026 from knowledge of the book, before reading the full extraction; for the owner to correct.",
+  "note": "Facts any reader of the book would know, as links between key entities. 'links' lists the link types that count; 'when': 'any' means the world records it at some point, 'end' that it still holds at the end. Symmetric links count either way round. Drafted by the agent from knowledge of the book, then corrected by the owner's reviewer on 9 December 2026 against the Gutenberg text (see CHANGES.md).",
   "entries": [
     {
       "subject": "Mr. Bennet",
@@ -91,7 +91,7 @@
       ],
       "object": "Netherfield",
       "when": "any",
-      "note": "he takes Netherfield Park"
+      "note": "he takes Netherfield Park; at the end he buys an estate elsewhere, so 'any'"
     },
     {
       "subject": "Lady Catherine de Bourgh",
@@ -116,7 +116,7 @@
       ],
       "object": "Lady Catherine de Bourgh",
       "when": "any",
-      "note": "his patroness"
+      "note": "his patroness (ch. 15); borderline link, the nearest core link"
     },
     {
       "subject": "Charlotte Lucas",
@@ -198,7 +198,8 @@
         "sibling_of"
       ],
       "object": "Mrs. Bennet",
-      "when": "any"
+      "when": "any",
+      "note": "ch. 25 'her brother and his wife'"
     },
     {
       "subject": "Mr. Gardiner",
@@ -265,6 +266,51 @@
       ],
       "object": "Brighton",
       "when": "any"
+    },
+    {
+      "subject": "Elizabeth Bennet",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Pemberley",
+      "when": "end",
+      "note": "ch. 61: after the marriage Lady Catherine 'condescended to wait on them at Pemberley'"
+    },
+    {
+      "subject": "Georgiana",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Pemberley",
+      "when": "end",
+      "note": "ch. 61 'Pemberley was now Georgiana's home'"
+    },
+    {
+      "subject": "Sir William Lucas",
+      "links": [
+        "married_to"
+      ],
+      "object": "Lady Lucas",
+      "when": "any",
+      "note": "ch. 5"
+    },
+    {
+      "subject": "Mrs. Reynolds",
+      "links": [
+        "employed_by"
+      ],
+      "object": "Mr. Darcy",
+      "when": "any",
+      "note": "the Pemberley housekeeper, ch. 43"
+    },
+    {
+      "subject": "Charlotte Lucas",
+      "links": [
+        "lives_at"
+      ],
+      "object": "Hunsford",
+      "when": "any",
+      "note": "the parsonage, ch. 28"
     }
   ]
 }

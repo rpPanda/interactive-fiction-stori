@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import {
+  ageOf,
+  bondsAmong,
+  bondsText,
+  castable,
+  castingText,
+  deadOf,
+  MYSTERY_ROLES,
+  shortlist,
+  type CastingCandidate,
+  type CastingMaterial,
+  type WorldBond,
+} from "@/src/story/casting";
+
+const person = (name: string, over: Partial<CastingCandidate> = {}): CastingCandidate => ({
+  name,
+  description: `${name} of the book`,
+  mentions: 10,
+  age: "adult",
+  dead: false,
+  summary: "",
+  traits: "",
+  wants: "",
+  fears: "",
+  speech: "",
+  hasSecret: false,
+  tensions: [],
+  ...over,
+});
+
+const bond = (from: string, toward: string, standings: WorldBond["standings"]): WorldBond => ({ from, toward, standings, moment: `${from} and ${toward} met` });
+
+const role = (name: string) => MYSTERY_ROLES.find((r) => r.role === name)!;
+
+describe("ageOf", () => {
+  it.each([
+    ["about twenty; the book says she is not yet one-and-twenty", "adult"],
+    ["Unknown; a young lady still at school", "minor"],
+    ["Fifteen", "minor"],
+    ["middle-aged", "adult"],
+    ["not yet sixteen", "minor"],
+    ["a girl of twelve", "minor"],
+    ["a man of fifty", "adult"],
+    ["elderly widow", "adult"],
+    ["Unknown", "unknown"],
+    ["", "unknown"],
+    ["tall and thin", "unknown"],
+  ] as const)("reads %j as %s", (text, age) => expect(ageOf(text)).toBe(age));
+
+  it("treats a missing line as unknown", () => expect(ageOf(null)).toBe("unknown"));
+});
+
+describe("deadOf", () => {
+  it("reads plain statements of death", () => {
+    for (const text of ["Dead; killed at the Reichenbach", "died years ago", "the late Mr. Darcy", "murdered in the first chapter"]) {
+      expect(deadOf(text)).toBe(true);
+    }
+  });
+  it("leaves the living alone", () => {
+    for (const text of ["Alive and well", "believed dead, but alive", "nearly killed in the fall", "steward to the late Mr. Darcy's estate"]) {
+      expect(deadOf(text)).toBe(false);
+    }
+  });
+});
+
+describe("castable", () => {
+  const romantic = { role: "lead", romantic: true, weights: {} };
+  it("never casts the dead", () => expect(castable(person("Ghost", { dead: true }), role("witness"))).toBe(false));
+  it("keeps minors and unknown ages out of a romantic role only", () => {
+    expect(castable(person("Girl", { age: "minor" }), romantic)).toBe(false);
+    expect(castable(person("Who", { age: "unknown" }), romantic)).toBe(false);
+    expect(castable(person("Adult"), romantic)).toBe(true);
+    expect(castable(person("Girl", { age: "minor" }), role("ally"))).toBe(true);
+  });
+});
+
+describe("shortlist", () => {
+  const material: CastingMaterial = {
+    candidates: [
+      person("Hero", { mentions: 100, wants: "to clear his name" }),
+      person("Schemer", { mentions: 20, hasSecret: true, wants: "the inheritance", tensions: [{ nature: "grievance", stake: "a stolen will", with: ["Hero"] }] }),
+      person("Bystander", { mentions: 5 }),
+      person("Ghost", { mentions: 60, dead: true, hasSecret: true, wants: "revenge" }),
+    ],
+    bonds: [bond("Hero", "Schemer", [{ axis: "trust", word: "distrusts" }]), bond("Bystander", "Hero", [{ axis: "trust", word: "trusts" }])],
+  };
+
+  it("ranks by the weighted signals, gives reasons from the data, and never picks the dead", () => {
+    const list = shortlist(material, { roles: [role("culprit"), role("ally")] });
+    const culprit = list.roles[0].picks;
+    expect(culprit[0].candidate.name).toBe("Schemer");
+    expect(culprit[0].reasons.length).toBeGreaterThan(0);
+    expect(culprit[0].reasons.length).toBeLessThanOrEqual(3);
+    expect(culprit[0].reasons.join(" ")).toContain("grievance with Hero");
+    expect(list.roles.flatMap((r) => r.picks).some((p) => p.candidate.name === "Ghost")).toBe(false);
+    expect(list.roles[1].picks[0].candidate.name).toBe("Hero");
+    expect(list.excluded).toEqual([{ name: "Ghost", why: "dead" }]);
+  });
+
+  it("keeps the number of picks to the size", () => {
+    expect(shortlist(material, { roles: [role("culprit")], size: 1 }).roles[0].picks).toHaveLength(1);
+  });
+});
+
+describe("bondsAmong", () => {
+  const bonds = [bond("A", "B", [{ axis: "trust", word: "trusts" }]), bond("B", "A", [{ axis: "fear", word: "afraid" }]), bond("A", "C", [{ axis: "trust", word: "doubts" }])];
+  it("keeps bonds with both ends in the names, in both directions", () => {
+    expect(bondsAmong({ bonds }, ["A", "B"]).map((b) => `${b.from}>${b.toward}`)).toEqual(["A>B", "B>A"]);
+  });
+});
+
+describe("castingText", () => {
+  it("lists the excluded in one line each, and escapes tags", () => {
+    const material: CastingMaterial = {
+      candidates: [
+        person("Keeper", { hasSecret: true, wants: "to hide <b>it</b>", description: "a quiet keeper" }),
+        person("Ghost", { dead: true }),
+        person("Girl", { age: "minor" }),
+      ],
+      bonds: [],
+    };
+    const text = castingText(shortlist(material, { roles: [...MYSTERY_ROLES, { role: "lead", romantic: true, weights: { prominence: 1 } }] }));
+    expect(text).not.toMatch(/<b>/);
+    expect(text).toContain("Ghost: dead");
+    expect(text).toMatch(/Girl: a minor, so not for the romantic role lead/);
+  });
+
+  it("fits 6 KB for forty long-winded characters", () => {
+    const long = "x".repeat(400);
+    const candidates = Array.from({ length: 40 }, (_, i) =>
+      person(`Person ${i}`, { mentions: 100 - i, description: long, traits: long, speech: long, wants: long, hasSecret: true, tensions: [{ nature: "danger", stake: long, with: ["Person 0"] }] }),
+    );
+    const bonds = candidates.slice(1).map((c) => bond(c.name, "Person 0", [{ axis: "trust", word: "distrusts" }, { axis: "fear", word: "afraid" }]));
+    const text = castingText(shortlist({ candidates, bonds }, { roles: MYSTERY_ROLES }));
+    expect(Buffer.byteLength(text)).toBeLessThan(6 * 1024);
+    expect(bondsText(bonds.slice(0, 1))).toContain("Person 1 toward Person 0");
+  });
+});

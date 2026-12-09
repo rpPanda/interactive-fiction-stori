@@ -23,7 +23,8 @@ export interface WorldMaterial {
   places: { name: string; description: string }[];
 }
 
-const CHARACTERS = 40;
+/** How many of a world's most-named characters the story creator reads. */
+export const CHARACTERS = 40;
 const PLACES = 25;
 
 export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldMaterial> {

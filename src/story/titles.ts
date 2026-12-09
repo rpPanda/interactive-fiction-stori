@@ -8,7 +8,7 @@ import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
-import { openable, personalise, protagonistOf, titled } from "./pool";
+import { openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
@@ -210,15 +210,18 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
 /** Free, listed titles in the given ready worlds, oldest first. */
 async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
   if (!worlds.length) return [];
-  const rows = await db
+  const all = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_id", "plan", "created_at", "story_id"])
+    .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
     .where("world_id", "in", worlds.map((w) => w.id))
     .where("taken_at", "is", null)
     .where(titled)
     .orderBy("created_at")
     .orderBy("id")
     .execute();
+  // A title planned against another version than the one new stories read is not on the shelf, even before it is retired.
+  const fits = publicationCheck(db);
+  const rows = (await Promise.all(all.map(async (r) => ((await fits(r.world_id, r.world_seq)) ? [r] : [])))).flat();
   const byId = new Map(worlds.map((w) => [w.id, w]));
   const from = await sources(db, worlds.map((w) => w.id));
   const opening = await openings(db, rows);
@@ -265,12 +268,15 @@ export type Found = { ok: true; title: Title } | { ok: false; reason: "no-title"
 export async function findTitle(db: Db, slug: string): Promise<Found> {
   const id = /-([0-9a-f]{8})$/.exec(slug)?.[1];
   if (!id) return { ok: false, reason: "no-title" };
-  const rows = await db
+  const found = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_id", "plan", "created_at", "story_id"])
+    .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id", "taken_at"])
     .where((eb) => eb(eb.cast<string>("id", "text"), "like", `${id}%`))
     .where(openable)
     .execute();
+  const fits = publicationCheck(db);
+  // A title on the shelf that is stale is not found, even before it is retired; one asked for by a reader is looked at as before.
+  const rows = (await Promise.all(found.map(async (r) => (r.taken_at === null && !(await fits(r.world_id, r.world_seq)) ? [] : [r])))).flat();
   const worlds = await readySlugged(db);
   let notReady = false;
   for (const row of rows) {

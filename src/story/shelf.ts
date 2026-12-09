@@ -9,7 +9,7 @@ import { sql } from "kysely";
 import { validatePlan } from "./headless";
 import { planningProblems } from "./planner";
 import type { StoryPlan } from "./plan";
-import { openable, personalise, protagonistOf, titled } from "./pool";
+import { openable, personalise, planFitsPublication, protagonistOf, publicationCheck, titled } from "./pool";
 import { DEFAULT_TONE } from "./terms";
 import { StoryClosed } from "./state";
 import { StoryPlan as PlanSchema } from "./plan";
@@ -82,16 +82,19 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
 
 /** Titles on a world's shelf whose first chapter or the offer after it is not written, and whose chapter has not already failed (a failure waits for a person). */
 export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promise<string[]> {
-  const rows = await db
+  const all = await db
     .selectFrom("story_plan_pool as p")
     .leftJoin("story_chapter as c", (join) => join.onRef("c.story_id", "=", "p.story_id").on("c.number", "=", 1).on("c.branch", "=", ""))
-    .select(["p.id", "p.story_id", "c.complete", "c.error"])
+    .select(["p.id", "p.story_id", "p.world_seq", "c.complete", "c.error"])
     .where("p.world_id", "=", worldId)
     .where("p.taken_at", "is", null)
     .where(titled)
     .orderBy("p.created_at")
     .orderBy("p.id")
     .execute();
+  // A title planned against another version than the one new stories read gets no chapter written, even before it is retired.
+  const fits = publicationCheck(db);
+  const rows = (await Promise.all(all.map(async (r) => ((await fits(worldId, r.world_seq)) ? [r] : [])))).flat();
   const ids = rows.flatMap((r) => (r.story_id ? [r.story_id] : []));
   const ops = ids.length ? await db.selectFrom("story_operation").select(["story_id", "payload"]).where("kind", "=", "choice.offer").where("story_id", "in", ids).execute() : [];
   const offered = new Set(ops.filter((o) => (o.payload as { after?: number }).after === 1).map((o) => o.story_id));
@@ -121,6 +124,9 @@ async function templateStory(db: Db, planId: string): Promise<string | null> {
  * holds a budget reservation (service.ts). A chapter that fails keeps its error and is left alone until a person looks.
  */
 export async function writeFirstChapter(db: Db, planId: string): Promise<void> {
+  // A title on the shelf planned against another version than the one new stories read is not worth a chapter: it is about to leave.
+  const pooled = await db.selectFrom("story_plan_pool").select(["world_id", "world_seq", "taken_at"]).where("id", "=", planId).executeTakeFirst();
+  if (pooled && pooled.taken_at === null && !(await planFitsPublication(db, pooled.world_id, pooled.world_seq))) return;
   const storyId = await templateStory(db, planId);
   if (!storyId) return;
   await prepare(db, storyId);

@@ -47,16 +47,11 @@ export const openable = sql<boolean>`(${titled}) and (taken_at is null or begin_
 /** A plan's viewpoint character, whose name stands for the placeholder once a story is begun. Null for a plan that does not say. */
 export const protagonistOf = (plan: StoryPlan) => plan.telling?.viewpoints[0] ?? null;
 
-/** Titles on the shelf for a world. */
+/** Titles on the shelf for a world: those that fit the version new stories read (see planFitsPublication), so a stale row that slipped through is never counted. */
 export async function freePlans(db: Db, worldId: string): Promise<number> {
-  const row = await db
-    .selectFrom("story_plan_pool")
-    .select((eb) => eb.fn.countAll<string>().as("n"))
-    .where("world_id", "=", worldId)
-    .where("taken_at", "is", null)
-    .where(titled)
-    .executeTakeFirstOrThrow();
-  return Number(row.n);
+  const rows = await db.selectFrom("story_plan_pool").select(["world_id", "world_seq"]).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).execute();
+  const fits = publicationCheck(db);
+  return (await Promise.all(rows.map((r) => fits(r.world_id, r.world_seq)))).filter(Boolean).length;
 }
 
 /** Operations that change nothing a story reads of its world: the ready mark, and publishing itself. */
@@ -79,6 +74,16 @@ export async function planFitsPublication(db: Db, worldId: string, seq: number |
   return !changed;
 }
 
+/** planFitsPublication for many rows at once: one answer per world and pin. */
+export function publicationCheck(db: Db) {
+  const answers = new Map<string, Promise<boolean>>();
+  return (worldId: string, seq: number | string | null): Promise<boolean> => {
+    const key = `${worldId}:${seq}`;
+    if (!answers.has(key)) answers.set(key, planFitsPublication(db, worldId, seq));
+    return answers.get(key)!;
+  };
+}
+
 /**
  * Takes titles planned against another version than the one new stories read off the shelf, and says how many went. A
  * retired row is marked taken at the epoch: not free (so not listed, not counted, and the shelf is refilled), not openable,
@@ -87,13 +92,9 @@ export async function planFitsPublication(db: Db, worldId: string, seq: number |
  */
 export async function retireStaleTitles(db: Db, worldId: string): Promise<number> {
   const rows = await db.selectFrom("story_plan_pool").select(["id", "world_seq"]).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).execute();
-  const fits = new Map<string, boolean>();
+  const fits = publicationCheck(db);
   const stale: string[] = [];
-  for (const row of rows) {
-    const key = String(row.world_seq);
-    if (!fits.has(key)) fits.set(key, await planFitsPublication(db, worldId, row.world_seq));
-    if (!fits.get(key)) stale.push(row.id);
-  }
+  for (const row of rows) if (!(await fits(worldId, row.world_seq))) stale.push(row.id);
   if (stale.length) await db.updateTable("story_plan_pool").set({ taken_at: sql<Date>`to_timestamp(0)` }).where("id", "in", stale).where("taken_at", "is", null).execute();
   return stale.length;
 }
@@ -116,23 +117,33 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length)
 /**
  * Keeps a planned story with `save`, after a last look at what the world's plans have become. Plans made at the same
  * moment (the service and plan-pool) were each compared with history that lacked the other, so the look is under a lock.
+ * The plan took minutes to make, against the world at `pin`: the look also asks whether that still fits the version new
+ * stories read, under the world's row lock in share mode (as lockReadyWorld does), so a publish or rollback either lands
+ * before this and the plan is dropped, or waits for this to commit and then takes the saved plan off the shelf.
  */
-async function keepPlan(db: Db, worldId: string, plan: StoryPlan, save: (trx: Db) => Promise<void>): Promise<boolean> {
+async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, save: (trx: Db) => Promise<void>): Promise<"kept" | "alike" | "stale"> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
-    if (repeatProblems(plan, await recentPlans(trx, worldId)).length) return false;
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
+    if (!(await planFitsPublication(trx, worldId, pin))) return "stale";
+    if (repeatProblems(plan, await recentPlans(trx, worldId)).length) return "alike";
     await save(trx);
-    return true;
+    return "kept";
   });
 }
+
+const STALE = "the world was published again while the plan was being made";
 
 /** Plans one story ahead and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
 export async function planAhead(db: Db, worldId: string): Promise<boolean> {
   const result = await makePlan(db, worldId);
   if (!result.ok) return false;
-  return keepPlan(db, worldId, result.plan, async (trx) => {
+  const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
     await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan), world_seq: result.pin }).execute();
   });
+  // Dropped, not shelved: it was made against a version that is no longer the one new stories read, and the refill plans another.
+  if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
+  return kept === "kept";
 }
 
 /**
@@ -142,10 +153,11 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
 export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length): Promise<{ ok: true } | { ok: false; problems: string[] }> {
   const result = await makePlan(db, worldId, canon, length);
   if (!result.ok) return { ok: false, problems: result.problems };
-  const kept = await keepPlan(db, worldId, result.plan, async (trx) => {
+  const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan), world_seq: result.pin }).where("id", "=", rowId).execute();
   });
-  return kept ? { ok: true } : { ok: false, problems: ["the plan was too like a recent plan for this world"] };
+  if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
+  return kept === "kept" ? { ok: true } : { ok: false, problems: [kept === "stale" ? STALE : "the plan was too like a recent plan for this world"] };
 }
 
 /**

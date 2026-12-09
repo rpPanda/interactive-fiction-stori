@@ -4,21 +4,31 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { drawPlates } from "@/src/plates/draw";
 import { openingPlace } from "@/src/plates";
 import { loadCastingMaterial } from "@/src/story/casting";
-import { freePlans, PROTAGONIST, retireStaleTitles, startFromTitle } from "@/src/story/pool";
-import { readyWorldsWithTitles, titlesInWorld, worldPage } from "@/src/story/titles";
+import { freePlans, planAhead, PROTAGONIST, retireStaleTitles, startFromTitle } from "@/src/story/pool";
+import { eligibleTitles, readyWorldsWithTitles, titlesInWorld, worldPage } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
 import { pinFor, publishedVersions } from "@/src/world/snapshot";
 import { createTestDb } from "./test-db";
 import { writeTemplate } from "./shelf-fixture";
 import { buildWorld, para, part } from "./world-fixture";
+
+// The planner answers at once with the plan a test sets; `during` runs first, standing for the minutes a real plan takes.
+const planner = vi.hoisted(() => ({ plan: null as unknown, during: null as null | (() => Promise<void>) }));
+vi.mock("@/src/story/planner", async (original) => ({
+  ...(await original<typeof import("@/src/story/planner")>()),
+  planStory: vi.fn(async () => {
+    await planner.during?.();
+    return { ok: true, plan: planner.plan, callIds: [] };
+  }),
+}));
 
 const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
 const opening = (title: string, place: string) => ({
@@ -95,23 +105,6 @@ describe("a world as its pin has it", () => {
     expect(await loadCastingMaterial(db, world.worldId, null)).toEqual(now);
   });
 
-  it("shows a world's page and card as its published version, and as it stands while it was never published", async () => {
-    const harrowLine = async () => (await worldPage(db, world.worldId))?.people.find((p) => p.name === "Captain Harrow")?.line;
-    const card = async () => (await readyWorldsWithTitles(db)).find((w) => w.id === world.worldId)?.summary;
-    // Never published: no version to hold back, so an edit shows at once.
-    await edit({ kind: "sheet.set", entityId: world.id.harrow, field: "summary", text: "A captain home from the sea, by now.", passages: [] });
-    expect(await harrowLine()).toBe("A captain home from the sea, by now.");
-
-    await edit({ kind: "version.publish", label: "Opened" });
-    await edit({ kind: "sheet.set", entityId: world.id.harrow, field: "summary", text: "A captain nobody expected.", passages: [] }, { kind: "world.profile.set", field: "summary", text: "A different town.", passages: [] });
-    expect(await harrowLine()).toBe("A captain home from the sea, by now.");
-    expect(await card()).toBe("A harbour town and its lamps.");
-
-    await edit({ kind: "version.publish", label: "Reworked" });
-    expect(await harrowLine()).toBe("A captain nobody expected.");
-    expect(await card()).toBe("A different town.");
-  });
-
   it("finds a cover's opening place in the world as the plan was made, and in the live world for a plan with no pin", async () => {
     const titles = await titlesInWorld(db, world.worldId);
     const pinned = titles.find((t) => t.planId === titleId)!;
@@ -131,6 +124,23 @@ describe("a world as its pin has it", () => {
     expect(wanted["Blue Lantern"]).toContain("An inn on the harbour steps.");
     expect(wanted.Quell).toContain("The port the Gull sails from.");
     expect(report.unmatched).toEqual([]);
+  });
+
+  it("shows a world's page and card as its published version, and as it stands while it was never published", async () => {
+    const harrowLine = async () => (await worldPage(db, world.worldId))?.people.find((p) => p.name === "Captain Harrow")?.line;
+    const card = async () => (await readyWorldsWithTitles(db)).find((w) => w.id === world.worldId)?.summary;
+    // Never published: no version to hold back, so an edit shows at once.
+    await edit({ kind: "sheet.set", entityId: world.id.harrow, field: "summary", text: "A captain home from the sea, by now.", passages: [] });
+    expect(await harrowLine()).toBe("A captain home from the sea, by now.");
+
+    await edit({ kind: "version.publish", label: "Opened" });
+    await edit({ kind: "sheet.set", entityId: world.id.harrow, field: "summary", text: "A captain nobody expected.", passages: [] }, { kind: "world.profile.set", field: "summary", text: "A different town.", passages: [] });
+    expect(await harrowLine()).toBe("A captain home from the sea, by now.");
+    expect(await card()).toBe("A harbour town and its lamps.");
+
+    await edit({ kind: "version.publish", label: "Reworked" });
+    expect(await harrowLine()).toBe("A captain nobody expected.");
+    expect(await card()).toBe("A different town.");
   });
 });
 
@@ -194,10 +204,13 @@ describe("a new edition begun from a title after a publish or a rollback", () =>
     const [v1, v2] = await publishedVersionSeqs();
     const stale = await title(v1, "Planned on v1");
     const legacy = await title(null, "Planned before pins");
-    // The two before it (one planned before anything was published, one against v1 and since passed by v2) are on the shelf too.
-    expect(await freePlans(db, world.worldId)).toBe(4);
+    // Four free rows are planned against another version (two earlier ones, these two); none is counted as on the shelf.
+    const freeRows = () => db.selectFrom("story_plan_pool").select((eb) => eb.fn.countAll<string>().as("n")).where("world_id", "=", world.worldId).where("taken_at", "is", null).executeTakeFirstOrThrow().then((r) => Number(r.n));
+    expect(await freeRows()).toBe(4);
+    expect(await freePlans(db, world.worldId)).toBe(0);
     expect(await begin(stale)).toEqual({ none: "gone" });
-    // One refused begin took every stale title off, as the refill does, so the shelf is empty and is refilled against v2.
+    // One refused begin took every stale title off, as the refill does, so the shelf is refilled against v2.
+    expect(await freeRows()).toBe(0);
     expect(await retired(stale)).toBe(true);
     expect(await retired(legacy)).toBe(true);
     expect(await freePlans(db, world.worldId)).toBe(0);
@@ -237,4 +250,65 @@ describe("a new edition begun from a title after a publish or a rollback", () =>
   async function publishedVersionSeqs() {
     return (await publishedVersions(db, world.worldId)).map((v) => v.seq).reverse();
   }
+});
+
+describe("a plan made while the world is published", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let world: Awaited<ReturnType<typeof buildWorld>>;
+  const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => {
+    const result = await applyEdits(db, world.worldId, bodies, world.actor);
+    expect(result.rejected).toEqual([]);
+    return result.applied.at(-1)!.seq;
+  };
+  const free = () => db.selectFrom("story_plan_pool").select(["id", "world_seq", "taken_at"]).where("world_id", "=", world.worldId).execute();
+  let before = 0;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    world = await buildWorld(db);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await markReady(db, world.worldId, world.actor);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", world.worldId).execute();
+    planner.plan = opening("A Slow Plan", "The common room of the Blue Lantern");
+  });
+  afterAll(async () => {
+    planner.during = null;
+    await drop();
+  });
+
+  it("is dropped, not shelved, when a publish lands between the pin and the save, and the refill plans another against the new version", async () => {
+    before = await pinFor(db, world.worldId);
+    let published = 0;
+    planner.during = async () => {
+      await edit({ kind: "entity.describe", entityId: world.id.harrow, description: "Changed while the plan was being made." });
+      published = await edit({ kind: "version.publish", label: "While planning" });
+    };
+    expect(await planAhead(db, world.worldId)).toBe(false);
+    expect(published).toBeGreaterThan(before);
+    expect(await free()).toEqual([]);
+    expect(await freePlans(db, world.worldId)).toBe(0);
+    expect(await eligibleTitles(db, world.worldId)).toBe(0);
+
+    // The refill's next plan is made against the version now in use.
+    planner.during = null;
+    expect(await planAhead(db, world.worldId)).toBe(true);
+    const [row] = await free();
+    expect(Number(row.world_seq)).toBe(published);
+    expect(row.taken_at).toBeNull();
+    expect(await eligibleTitles(db, world.worldId)).toBe(1);
+  });
+
+  it("never shows or counts a title planned against another version, even one that slipped onto the shelf, so the refill is not held back", async () => {
+    const [kept] = await free();
+    const slipped = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: slipped, world_id: world.worldId, world_seq: before, plan: JSON.stringify(opening("Slipped Through", "The common room of the Blue Lantern")) }).execute();
+    await writeTemplate(db, slipped);
+    await writeTemplate(db, kept.id);
+    // The world was edited, then published, after `slipped` was planned and before `kept` was, so only `kept` fits the version in use.
+    expect((await titlesInWorld(db, world.worldId)).map((t) => t.title)).toEqual(["A Slow Plan"]);
+    expect(await freePlans(db, world.worldId)).toBe(1);
+    expect(await eligibleTitles(db, world.worldId)).toBe(1);
+    expect((await readyWorldsWithTitles(db)).find((w) => w.id === world.worldId)?.titles).toBe(1);
+  });
 });

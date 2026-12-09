@@ -13,7 +13,7 @@ import styles from "./edition.module.css";
 import {
   canonHint,
   canonLabel,
-  CANONS,
+  OFFERED_CANONS,
   DEFAULT_PRINTED_FOR,
   isCanon,
   isTone,
@@ -129,7 +129,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
               legend="How close to the books"
               hint={canonHint(t.world.name, t.author)}
               columns={3}
-              options={CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
+              options={OFFERED_CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
               defaultValue={canon}
             />
             <Options

@@ -10,6 +10,7 @@ import { allTitles, formatNumber } from "@/lib/catalogue";
 import {
   ARRIVE_KEY,
   beginNewEdition,
+  copyKey,
   markOpened,
   readEdition,
   readProgress,
@@ -150,13 +151,18 @@ export function ReaderShell({ look }: { look: Look }) {
 
 export function Reader(props: Props) {
   const params = useSearchParams();
-  const stored = useEdition(props.slug);
+  // An earlier edition kept beside a newer one (?copy=<its number>) is read from its own record.
+  const copy = params.get("copy");
+  const editionKey = copy && /^\d+$/.test(copy) ? copyKey(props.slug, Number(copy)) : props.slug;
+  const stored = useEdition(editionKey);
   const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
   const preview = Boolean(props.samples) && params.get("preview") === "draft";
   const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
   const title = props.title ?? keptReadTitle(props.slug, stored);
   if (!title) return stored === undefined ? <ReaderShell look={props.look} /> : <Gone look={props.look} />;
-  return <Book key={`${sample ?? "reading"}-${preview}`} {...props} title={title} sample={sample} preview={preview} again={again} />;
+  return (
+    <Book key={`${editionKey}-${sample ?? "reading"}-${preview}`} {...props} title={title} editionKey={editionKey} sample={sample} preview={preview} again={again} />
+  );
 }
 
 /** A title that is neither on the shelf nor kept in this browser's edition. */
@@ -182,7 +188,8 @@ function Book({
   preview,
   again,
   after,
-}: Omit<Props, "title"> & { title: ReadTitle; sample?: SampleState; preview: boolean; again: boolean }) {
+  editionKey: ek,
+}: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
   const editions = useEditions();
@@ -190,7 +197,7 @@ function Book({
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const look = preview && draft ? draft : published;
-  const edition = useEdition(t.slug);
+  const edition = useEdition(ek);
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
@@ -292,8 +299,8 @@ function Book({
   const newest = fresh[0]?.id;
 
   useEffect(() => {
-    if (persist && edition?.name && edition.set) markOpened(t.slug);
-  }, [persist, edition?.name, edition?.set, t.slug]);
+    if (persist && edition?.name && edition.set) markOpened(ek);
+  }, [persist, edition?.name, edition?.set, ek]);
 
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
@@ -301,7 +308,7 @@ function Book({
   useEffect(() => {
     if (!isLive || t.retired || !ready || !edition?.set || storyId) return;
     if (!beginKey) {
-      saveEdition(t.slug, { beginKey: crypto.randomUUID() });
+      saveEdition(ek, { beginKey: crypto.randomUUID() });
       return;
     }
     if (beginning.current) return;
@@ -314,9 +321,9 @@ function Book({
       const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;
       // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
-      if (readEdition(t.slug)?.beginKey !== beginKey) return;
+      if (readEdition(ek)?.beginKey !== beginKey) return;
       if ("storyId" in result) {
-        saveEdition(t.slug, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
+        saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
       } else if ("busy" in result) {
         setLiveNote("The press is busy just now. The page will try again in a minute.");
@@ -331,7 +338,7 @@ function Book({
       beginning.current = false;
       window.clearTimeout(retry);
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, t.defaultTone, t.retired]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -357,8 +364,8 @@ function Book({
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
   useEffect(() => {
     if (!isLive || !liveView || sameMade || liveMade.length <= stored.made.length) return;
-    saveEdition(t.slug, { made: liveMade, beat: 0, chapter: liveMade.length + 1 });
-  }, [isLive, liveView, sameMade, liveMade, stored.made.length, t.slug]);
+    saveEdition(ek, { made: liveMade, beat: 0, chapter: liveMade.length + 1 });
+  }, [isLive, liveView, sameMade, liveMade, stored.made.length, ek]);
 
   // The opening's flood settles into the world's own ground.
   useEffect(() => {
@@ -385,36 +392,36 @@ function Book({
       setLocal((p) => ({ ...p, ...patch }));
       return true;
     }
-    return saveIfCurrent(t.slug, basis, { made: progress.made, ...patch });
+    return saveIfCurrent(ek, basis, { made: progress.made, ...patch });
   }
 
   // Text once shown stays shown: whole-chapter reading raises the kept place, so turning it
   // off later hides nothing.
   useEffect(() => {
     if (!persist || !showAll || !ready || !current) return;
-    if (progress.beat < set) saveIfCurrent(t.slug, basis, { beat: set });
-  }, [persist, showAll, ready, current, progress.beat, set, t.slug, basis]);
+    if (progress.beat < set) saveIfCurrent(ek, basis, { beat: set });
+  }, [persist, showAll, ready, current, progress.beat, set, ek, basis]);
 
   // A passage that closed while the reader waited is revealed; keep it revealed.
   useEffect(() => {
     if (!persist || !ready || showAll || shown <= progress.beat) return;
-    saveIfCurrent(t.slug, basis, { beat: shown });
-  }, [persist, ready, showAll, shown, progress.beat, t.slug, basis]);
+    saveIfCurrent(ek, basis, { beat: shown });
+  }, [persist, ready, showAll, shown, progress.beat, ek, basis]);
 
   // The first chapter's arrival starts the writing ahead of its choices.
   useEffect(() => {
     if (!persist || !ready || progress.arrivedAt !== undefined || !current) return;
     const at = Date.now();
-    saveIfCurrent(t.slug, basis, { arrivedAt: at });
-  }, [persist, ready, progress.arrivedAt, current, t.slug, basis]);
+    saveIfCurrent(ek, basis, { arrivedAt: at });
+  }, [persist, ready, progress.arrivedAt, current, ek, basis]);
 
   // A finished book is passed for press once, and stays finished.
   useEffect(() => {
     if (!persist || !finished || !ending || edition?.ended) return;
     const d = new Date();
     const on = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-    saveIfCurrent(t.slug, basis, { ended: ending.tone, endedOn: on });
-  }, [persist, finished, ending, edition?.ended, t.slug, basis]);
+    saveIfCurrent(ek, basis, { ended: ending.tone, endedOn: on });
+  }, [persist, finished, ending, edition?.ended, ek, basis]);
 
   // The sample's writer: while a chapter is being set, read the clock; once it is all set,
   // the turn is over. The turn's start is kept, so a reload mid-turn carries on from there.
@@ -429,7 +436,7 @@ function Book({
         return setLocal((p) => ({ ...p, turnAt: at - (sample === "slow" ? LONG_WAIT + 1000 : FIRST_PARAGRAPH - 4000) }));
       setNow(at);
       if (sample !== "slow" && setBy(at - turnAt, total) >= total) {
-        if (persist) saveIfCurrent(t.slug, basis, { turnAt: undefined });
+        if (persist) saveIfCurrent(ek, basis, { turnAt: undefined });
         else setLocal((p) => ({ ...p, turnAt: undefined }));
       }
     };
@@ -439,7 +446,7 @@ function Book({
       window.clearTimeout(first);
       window.clearInterval(every);
     };
-  }, [turnAt, unavailable, sample, total, persist, t.slug, basis]);
+  }, [turnAt, unavailable, sample, total, persist, ek, basis]);
 
   // Bring a new passage and what follows it into view; if both cannot fit, the passage's top
   // wins, so a new plate is never half above the screen.
@@ -514,13 +521,13 @@ function Book({
       return;
     }
     // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
-    const now = readEdition(t.slug);
+    const now = readEdition(ek);
     if (now?.storyId !== storyId) return;
     setLiveNote(null);
     setLiveRead({ storyId, view: result.story });
     const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
     if (made.length <= readProgress(now).made.length) return;
-    saveEdition(t.slug, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
+    saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
     setAsked(null);
     requestAnimationFrame(() => {
       const told = toldRef.current;

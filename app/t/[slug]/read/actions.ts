@@ -47,6 +47,12 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   return view;
 }
 
+/** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */
+export async function readLiveProgress(storyId: string): Promise<ReaderStory | null> {
+  if (!StoryId.safeParse(storyId).success) return null;
+  return read(storyId);
+}
+
 export type ChooseResult = { story: ReaderStory } | { error: string };
 
 /** The reader's choice. The chapter it leads to has usually been written already. */

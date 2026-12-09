@@ -2,7 +2,8 @@
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
 import { CANONS, LENGTH_LABEL, TONE_LABEL, TONES, type Canon, type Tone } from "@/src/story/terms";
 
-export { CANONS };
+/** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
+export const OFFERED_CANONS = CANONS.filter((c) => c !== "after");
 
 /** Printed when the reader leaves "Printed for" blank. */
 export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
@@ -18,7 +19,7 @@ export function isTone(value: string): value is Tone {
 }
 
 export function isCanon(value: string): value is Canon {
-  return (CANONS as readonly string[]).includes(value);
+  return (OFFERED_CANONS as readonly string[]).includes(value);
 }
 
 const stories = (author: string | null) => (author ? `${author}’s stories` : "the books");

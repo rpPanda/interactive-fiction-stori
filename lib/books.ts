@@ -2,9 +2,11 @@
 // Pure: the browser's records go in, so the rules can be tested without a browser.
 
 import { getTitle } from "./catalogue";
-import { readProgress, type Edition } from "./edition";
+import { readProgress, splitKey, type Edition } from "./edition";
 
 export type Book = {
+  /** The record's key: the slug, or the slug and number of an edition kept beside a newer one. */
+  key: string;
   slug: string;
   kind: "reading" | "finished" | "ready";
   edition: Edition;
@@ -41,14 +43,16 @@ export function sortBooks(records: readonly [string, Edition][]): Shelf {
   const finished: Book[] = [];
   const ready: Book[] = [];
   const asked: Asked[] = [];
-  for (const [slug, edition] of records) {
-    if (slug.startsWith(ASK)) {
+  for (const [key, edition] of records) {
+    if (key.startsWith(ASK)) {
       if (edition.ask) asked.push(edition.ask);
       continue;
     }
+    const { slug, copy } = splitKey(key);
     if (!edition.storyId && !edition.title) continue;
     const known = getTitle(slug);
     const book: Book = {
+      key,
       slug,
       kind: !edition.storyId ? "ready" : edition.ended ? "finished" : "reading",
       edition,
@@ -62,7 +66,7 @@ export function sortBooks(records: readonly [string, Edition][]): Shelf {
       number: edition.number ?? null,
       picture: edition.picture ?? null,
       readAt: edition.readAt ?? edition.arrivedAt ?? null,
-      href: !edition.storyId ? `/t/${slug}` : known ? `/samples/${slug}/read` : `/t/${slug}/read`,
+      href: !edition.storyId ? `/t/${slug}` : `${known ? `/samples/${slug}/read` : `/t/${slug}/read`}${copy === null ? "" : `?copy=${copy}`}`,
     };
     (book.kind === "finished" ? finished : book.kind === "ready" ? ready : reading).push(book);
   }

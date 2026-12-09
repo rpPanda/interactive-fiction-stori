@@ -70,6 +70,19 @@ describe("edits", () => {
     expect(() => apply(set, { ...at(3), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } })).toThrow(/nothing changed/);
   });
 
+  it("diffs two states by what changed, not by which records were copied", () => {
+    const withGull = apply(base, { ...at(2), body: { kind: "entity.add", entityId: gull, entityKind: "character", name: "Gull", description: "", aliases: [], sourceDivisions: [] } });
+    // A record rebuilt with the same content is no change; a new, a changed and a removed record each are, keys in order.
+    const rebuilt = { ...withGull, entities: { ...withGull.entities, [pell]: structuredClone(withGull.entities[pell]) } };
+    expect(diffStates(withGull, rebuilt)).toEqual([]);
+    const { [gull]: removed, ...rest } = withGull.entities;
+    const changed = { ...withGull, entities: { ...rest, [pell]: { ...withGull.entities[pell], name: "Agnes Pell" } } };
+    expect(diffStates(withGull, changed)).toEqual(
+      [pell, gull].sort().map((id) => ({ part: "entity", key: id, before: withGull.entities[id], after: id === gull ? null : changed.entities[id] })),
+    );
+    expect(removed.name).toBe("Gull");
+  });
+
   it("will not undo an entity's addition while another entity is merged into it", () => {
     const added = apply(base, { ...at(2), body: { kind: "entity.add", entityId: gull, entityKind: "character", name: "Agnes Pell", description: "", aliases: ["Pell"], sourceDivisions: [] } });
     const merged = apply(added, { ...at(3), body: { kind: "entity.merge", fromId: pell, intoId: gull } });

@@ -34,13 +34,15 @@ export function renderReport(r: GoldenResult, opts: { showHeldOut?: boolean } = 
   ];
   if (r.halted) lines.push(`STOPPED (${r.halted.reason}): ${r.halted.message}. Cases below have fewer runs than asked; compare only cases with equal runs.`);
   const row = (c: CaseSummary) =>
-    `${c.id.padEnd(34)} ${c.adversarial ? "adv " : "    "}${`${c.passes}/${c.runs}`.padStart(5)} ${pct(c.passRate).padStart(5)}  var ${c.variance === null ? "  - " : c.variance.toFixed(2)}${c.errors ? `  errors ${c.errors}` : ""}`;
+    `${c.id.padEnd(34)} ${c.adversarial ? "adv " : "    "}${`${c.passes}/${c.runs}`.padStart(5)} ${pct(c.passRate).padStart(5)}  var ${c.variance === null ? "  - " : c.variance.toFixed(2)}${c.errors ? `  errors ${c.errors}` : ""}${c.ungraded ? `  UNGRADED ${c.ungraded}` : ""}`;
   for (const c of [...dev, ...(opts.showHeldOut ? held : [])]) {
     lines.push(row(c));
-    for (const rec of r.records.filter((x) => x.caseId === c.id && !x.pass).slice(0, 2)) lines.push(`    run ${rec.run}: ${rec.note ?? rec.failed.join(", ")}`);
+    for (const rec of r.records.filter((x) => x.caseId === c.id && !x.pass && !x.ungraded).slice(0, 2)) lines.push(`    run ${rec.run}: ${rec.note ?? rec.failed.join(", ")}`);
   }
   const t = totals(dev);
   lines.push(`development: ${t.cases} cases, mean pass rate ${pct(t.passRate)}, ${t.flaky} flaky, ${t.runs} runs`);
+  const ungraded = totals(r.cases);
+  if (ungraded.ungraded) lines.push(`UNGRADED: ${ungraded.ungraded} runs passed their checks but have a rubric and no judge graded them (${r.judge ? "the judge" : "no --judge given"}); they are not in any pass rate above. Run again with --judge for their verdicts.`);
   if (held.length) {
     const h = totals(held);
     lines.push(`held out: ${h.cases} cases, mean pass rate ${pct(h.passRate)}, ${h.flaky} flaky, ${h.runs} runs`);
@@ -56,6 +58,8 @@ export function pairingProblems(before: GoldenResult, after: GoldenResult): stri
   if (before.set !== after.set) problems.push(`different sets: ${before.set} and ${after.set}`);
   else if (before.setVersion !== after.setVersion) problems.push(`the set changed from v${before.setVersion} to v${after.setVersion}; its cases are not the same`);
   if (before.runsPerCase !== after.runsPerCase) problems.push(`runs per case differ: ${before.runsPerCase} and ${after.runsPerCase}`);
+  // A rubric's verdict comes from the judge, so two judges (or one and none) grade it differently.
+  if (before.judge !== after.judge) problems.push(`the judge differs: ${before.judge ?? "none"} and ${after.judge ?? "none"}`);
   return problems;
 }
 
@@ -67,6 +71,7 @@ export function renderComparison(before: GoldenResult, after: GoldenResult): str
   const c: Comparison = compare(before.cases, after.cases);
   const lines = [
     `${after.set} v${after.setVersion} · ${model}`,
+    ...[before, after].filter((r) => r.halted).map((r) => `${r.label} was STOPPED (${r.halted!.reason}); only cases with the same number of graded runs on both sides are compared.`),
     `before: ${before.label} (${versions(before)}) · after: ${after.label} (${versions(after)})`,
     `cost: ${usd(before.spentUsd)} → ${usd(after.spentUsd)}`,
   ];
@@ -88,5 +93,7 @@ export function renderComparison(before: GoldenResult, after: GoldenResult): str
   if (c.bigDrops.length > drops.length) lines.push("a held-out case dropped by a third or more");
   const unpaired = c.unpaired.filter((id) => !heldIds.has(id));
   if (unpaired.length) lines.push(`not paired (run on one side only): ${unpaired.join(", ")}`);
+  const incomplete = c.incomplete.filter((id) => !heldIds.has(id));
+  if (c.incomplete.length) lines.push(`not compared, unequal graded runs (a stop by the cap, or ungraded runs): ${incomplete.join(", ")}${c.incomplete.length > incomplete.length ? ` and ${c.incomplete.length - incomplete.length} held out` : ""}`);
   return lines.join("\n");
 }

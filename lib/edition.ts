@@ -32,7 +32,7 @@ export type Edition = {
   hook?: string;
   question?: string;
   world?: string; // the name of the world it is set in
-  picture?: { src: string; alt: string }; // its drawn cover, when it had one
+  picture?: { src: string; alt: string; unoptimized?: boolean }; // its drawn cover, when it had one
   viewpoint?: string; // whom the story is with at the start, for the page to name until the story itself says
   telling?: string; // how it is told, the one line the back cover prints ("Through Agnes Pell’s eyes")
   readAt?: number; // the last time the reader did anything in this edition (ms since 1970); every save sets it
@@ -231,7 +231,7 @@ type Opening = {
   world: { name: string };
   tone: Tone;
   canon: Canon;
-  picture: { src: string; alt: string } | null;
+  picture: { src: string; alt: string; unoptimized?: boolean } | null;
 };
 
 /** The terms a reader sets on Your edition; left out, they are the title's own defaults. */

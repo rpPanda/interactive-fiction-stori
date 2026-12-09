@@ -27,7 +27,7 @@ export type TitleCard = {
   tone: Tone;
   canon: Canon;
   /** The drawn picture for its cover, as src/plates gives it; null while there is none. */
-  picture: { src: string; alt: string } | null;
+  picture: { src: string; alt: string; unoptimized?: boolean } | null;
 };
 
 /**
@@ -35,7 +35,7 @@ export type TitleCard = {
  * large on ink). Every cover in the app takes what this returns.
  */
 export function coverOf(
-  t: { slug: string; title: string; hook: string; question: string; picture?: { src: string; alt: string } | null },
+  t: { slug: string; title: string; hook: string; question: string; picture?: { src: string; alt: string; unoptimized?: boolean } | null },
 ): CoverTitle {
   return {
     slug: t.slug,

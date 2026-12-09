@@ -98,7 +98,7 @@ describe("drawing place pictures", () => {
     dir = await mkdtemp(path.join(tmpdir(), "plates-"));
     (globalThis as { storyDb?: Db }).storyDb = db;
     worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Plate world" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Plate world", visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
     await setRating(db, worldId, "teens", actor);
@@ -343,7 +343,7 @@ describe("drawing place pictures", () => {
   it("does not serve a picture to a world rated stricter than the one it was drawn under", async () => {
     vi.stubEnv("PLATES_DIR", dir);
     const strict = randomUUID();
-    await db.insertInto("world").values({ id: strict, name: "Strict world" }).execute();
+    await db.insertInto("world").values({ id: strict, name: "Strict world", visibility: "public" }).execute();
     await db.insertInto("world_source").values({ world_id: strict, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
     await setRating(db, strict, "everyone", actor);
     await writePlate(strict, ids.baker, WEBP, "adults", dir);

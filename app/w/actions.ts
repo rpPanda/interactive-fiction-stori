@@ -2,17 +2,20 @@
 
 // The world page's link to the story engine: ask for a title planned for this reader alone, and see how it is going.
 import { z } from "zod";
+import { currentViewer } from "@/src/auth/access";
+import { askedWorldGate, mayGoOn } from "@/src/publishing/gates";
+import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
+import { worldAccess } from "@/src/publishing/visibility";
 import { plateFor, type Plate } from "@/src/plates";
 import { askedTitle } from "@/src/story/ask";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
-import { worldBySlug } from "@/src/story/titles";
 import type { AskStatus } from "@/src/story/ask";
-import type { Title } from "@/src/story/titles";
+import { publicTitle, worldBySlug, type PublicTitle } from "@/src/story/titles";
 import { later } from "@/src/work";
 
 const AskKey = z.uuid();
 
-export type AskResult = { status: AskStatus; title?: Title; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
+export type AskResult = { status: AskStatus; title?: PublicTitle; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
 
 /**
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
@@ -21,10 +24,14 @@ export type AskResult = { status: AskStatus; title?: Title; picture?: Plate | nu
 export async function askForAnother(worldSlugOrId: string, askKey: string): Promise<AskResult> {
   if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120) return { error: "That request is not valid." };
   const db = storyDb();
-  const worldId = z.uuid().safeParse(worldSlugOrId).success ? worldSlugOrId : (await worldBySlug(db, worldSlugOrId))?.id;
-  if (!worldId) return { error: "This world is not ready for a story yet." };
-  const asked = await ask(worldId, askKey);
-  if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: "This world is not ready for a story yet." };
+  const viewer = await currentViewer();
+  // A slug is checked here; an id goes straight to the engine, which checks it again under the world's lock.
+  const isId = z.uuid().safeParse(worldSlugOrId).success;
+  const found = isId ? null : await worldBySlug(db, worldSlugOrId);
+  const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
+  if (!worldId) return { error: NOT_READY_FOR_STORY };
+  const asked = await ask(worldId, askKey, viewer);
+  if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: NOT_READY_FOR_STORY };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };
 }
@@ -33,8 +40,10 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
 export async function askedStatus(askKey: string): Promise<Exclude<AskResult, { busy: true }> | null> {
   if (!AskKey.safeParse(askKey).success) return null;
   const db = storyDb();
+  const world = await askedWorldGate(db, askKey);
+  if (world && !(await mayGoOn(world))) return { error: WORLD_CLOSED };
   const asked = await askedTitle(db, askKey);
   if (asked?.status === "planning") later({ kind: "ask", askKey });
   // A planned title comes with its drawn cover, when it has one.
-  return asked?.title ? { ...asked, picture: await plateFor(db, asked.title) } : asked;
+  return asked?.title ? { ...asked, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : asked;
 }

@@ -7,7 +7,9 @@ import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { AGES, coverOf, defaultsLine } from "@/lib/titles";
+import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
+import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
@@ -29,7 +31,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   await connection();
   const db = storyDb();
   const found = await titleBySlug(db, (await params).slug);
-  if (!found) notFound();
+  if (!found || !worldAccess(await currentViewer(), found.world.gate)) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
 

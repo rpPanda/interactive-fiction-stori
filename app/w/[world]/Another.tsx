@@ -53,7 +53,7 @@ export function Another({ world, worldName }: Props) {
     setProblem(message);
   }
 
-  function done(key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string } | null) {
+  function done(key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) {
     keepAskedTitle(key, worldName, title);
     setKept(null);
     setReady(picture ? { ...title, cover: picture } : title);
@@ -77,7 +77,7 @@ export function Another({ world, worldName }: Props) {
   );
 }
 
-function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string } | null) => void }) {
+function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now()));
   const ready = useRef(onReady);
   useEffect(() => {

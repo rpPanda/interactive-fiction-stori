@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import { bandStyle } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
+import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
+import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
@@ -20,7 +22,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
   await connection();
   const db = storyDb();
   const t = await titleBySlug(db, (await params).slug);
-  if (!t) notFound();
+  if (!t || !worldAccess(await currentViewer(), t.world.gate)) notFound();
 
   return (
     <>

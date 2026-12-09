@@ -7,6 +7,7 @@
 // already written stays readable, and writing resumes on a later read once there is room.
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
+import type { Viewer } from "@/src/publishing/visibility";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
@@ -181,7 +182,7 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
 }
 
 /** Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules. */
-export const askForAnother = (worldId: string, askKey: string) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour);
+export const askForAnother = (worldId: string, askKey: string, viewer?: Viewer) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, viewer);
 
 /**
  * Plans a waiting request, then writes its first chapter and offer, each under a budget reservation; it is shown as
@@ -227,7 +228,7 @@ export type Begun =
  * Starts a story on a copy of a live title, which stays on the shelf for other readers; the same begin key always
  * gives the same story. Refuses, with the reason, a title that is gone or in a world that is not ready for a story.
  */
-export async function begin(slug: string, terms: Terms, beginKey: string): Promise<Begun> {
+export async function begin(slug: string, terms: Terms, beginKey: string, viewer?: Viewer): Promise<Begun> {
   const db = storyDb();
   const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
   // A begin key already used gives its story, whatever has happened to the title or its world since.
@@ -243,7 +244,7 @@ export async function begin(slug: string, terms: Terms, beginKey: string): Promi
 
   let started;
   try {
-    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour);
+    started = await startFromTitle(db, title.planId, parsedTerms.data, beginKey, LIMITS.beginsPerHour, viewer);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await key();

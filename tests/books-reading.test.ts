@@ -13,7 +13,9 @@ vi.mock("@/src/story/service", () => ({
   choose: vi.fn(),
   refillPool: vi.fn(),
   retryFailed: vi.fn(),
+  storyDb: vi.fn(),
 }));
+vi.mock("@/src/publishing/gates", () => ({ storyWorldGate: async () => null, mayGoOn: async () => true }));
 
 const { readLiveProgress, readLiveStory } = await import("@/app/t/[slug]/read/actions");
 const id = "9661dd93-716d-4684-aaf4-d60d6d5f9561";

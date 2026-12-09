@@ -5,7 +5,9 @@ import { Suspense } from "react";
 import { lookFontFiles } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { afterOf, liveReadTitle } from "@/lib/read-title";
+import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
+import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
 import { currentLookForWorld } from "@/src/looks/current";
 import { storyDb } from "@/src/story/service";
@@ -32,7 +34,9 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   await connection();
   const { slug } = await params;
   const db = storyDb();
-  const found = await titleBySlug(db, slug);
+  const title = await titleBySlug(db, slug);
+  // A title in a world this viewer may not open is as good as gone from the shelf: nothing of its world is read.
+  const found = title && worldAccess(await currentViewer(), title.world.gate) ? title : null;
   const look = found ? await currentLookForWorld(found.world.id) : Object.values(PUBLISHED)[0];
   for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const card = found ? cardOf(found) : null;

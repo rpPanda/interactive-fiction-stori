@@ -35,3 +35,7 @@ export const worldListed = (world: Pick<WorldGate, "visibility" | "removed_at">)
 
 /** Anyone with the link, or everyone: what other readers' stories in the world need, and not private or taken down. */
 export const worldOpenToOthers = (world: Pick<WorldGate, "visibility" | "removed_at">): boolean => world.visibility !== "private" && !world.removed_at;
+
+/** A story already begun can be read on and chosen in while its world is open to others, and always for the world's owner and admins. */
+export const storyWorldOpen = (viewer: Viewer, world: WorldGate): boolean =>
+  worldOpenToOthers(world) || viewer.isAdmin || (viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id);

@@ -38,10 +38,22 @@ export function briefFor(state: StoryState): Brief {
   if (final) {
     must.push(`Then, because of it: ${plan.endings[state.ending!]}`);
     if (!early) must.push(...act.beats);
-    must.push(`The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`);
-    must.push(
-      `Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
-    );
+    if (state.ending === "solved") {
+      must.push(`The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`);
+      must.push(
+        `Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
+      );
+    } else {
+      // The protagonist has failed and never learns the answer, so neither does the reader: the truth stays out of the brief.
+      must.push(`The central question stays open on the page: ${plan.question} ${hero} does not learn the answer.`);
+      must.push(
+        `Close with a short passage, a sentence or two for ${hero} and for each person ${hero} has dealt with, as ${hero} comes to know where the story has left them. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
+      );
+      mustNot.push(
+        `Anything ${hero} never learned: who did it, why or how, in any form. No letter, confession, report, telegram, overheard talk or aside from the narrator supplies it, in the chapter or after the closing line.`,
+        `Anything out of ${hero}'s sight: stay with ${hero} from the first line to the last, including the closing passage.`,
+      );
+    }
   } else {
     must.push(...act.beats);
     mustNot.push("Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.");

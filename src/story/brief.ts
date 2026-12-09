@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 /**
- * The brief is the only thing that crosses from plot to telling (plan/story-creator.md, "The brief is the contract").
+ * The brief is the plot's contract with the telling (plan/story-creator.md, "The brief is the contract"); the writer is also given
+ * the plan's cast sheets, places, voice passages and the story so far (telling/context.ts).
  * must: has to land. should: a callback or character moment. may: colour. mustNot: never on the page, not even hinted.
  */
 export const Brief = z.object({

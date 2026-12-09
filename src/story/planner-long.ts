@@ -100,7 +100,7 @@ ${RULES.secrets}
 ${RULES.clues} Every clue is found by a choice in exactly one part (see findsClues).
 - parts: the request gives the number of chapters and parts. A part is a run of chapters with one purpose: title; from and to (the first part begins at chapter 1, each next part begins the chapter after the one before it ends, the last ends at the last chapter; every part has at least two chapters); purpose, what turns in it, as story; chapters, one entry for each chapter of the part, numbered from from to to; findsClues.
 - chapters: ${ACT_FIELDS} Give each two to four beats. Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
-- findsClues: the clue keys that the choices after this part's chapters will let the protagonist find (a clue found by a choice after chapter k is on the page in chapter k + 1). Each clue is in exactly one part's findsClues. The reader's last choice (after the second to last chapter) finds nothing, and neither does the last chapter, so the final part holds only clues that choices before the last two chapters find, and its findsClues is empty if it has no other chapter. A part may find no clue: it is then a part of people and pressure.
+- findsClues: the clue keys that the choices after this part's chapters will let the protagonist find (a clue found by a choice after chapter k is on the page in chapter k + 1). Each clue is in exactly one part's findsClues. The reader's last choice (after the second to last chapter) finds nothing, and neither does the last chapter, so the final part holds only clues that choices before the last two chapters find, and its findsClues is empty if it has no other chapter. A part of one or two chapters may find no clue; a part of three or more chapters before the last choice finds at least one, and a novel has seven or eight clues so that every part has some. No part holds more than three.
 - Hope is found more than one way: the story needs at least ${HOPEFUL_ROUTES} routes to the hopeful ending, from at least ${HOPEFUL_OPENINGS} different first choices (after chapter 1). So the clues that point at the culprit, the motive or the means (the proof) are spread over at least two parts, and the first part's findsClues holds at least two of them, so that the first part can offer at least two first choices that each find proof, by different means. proofNeeded is less than the number of proof clues, so that more than one set of choices reaches it.
 - How the story ends is worked out by code, not by you. Every route reads every chapter and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if a heavy number of costs were paid along the way (the number rises with the story's length): no shade is hopeful, one or two bittersweet, three or more dark. Only clues found by choices before the last count: the last choice finds none.
 ${RULES.proofNeeded}
@@ -132,7 +132,7 @@ export type SpineInput = PlannerInput & { length: LongLength };
 
 export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> = {
   id: "story.plan.spine",
-  version: 2,
+  version: 3,
   system: SPINE_SYSTEM,
   schemaName: "story_spine",
   schema: SpineOutput,
@@ -210,7 +210,7 @@ Plan part ${n} of ${spine.parts.length}, "${asData(part.title)}": chapters ${par
 
 export const partPrompt: PromptModule<PartInput, PartOutput> = {
   id: "story.plan.part",
-  version: 2,
+  version: 3,
   system: PART_SYSTEM,
   schemaName: "story_part",
   schema: PartOutput,
@@ -219,7 +219,7 @@ export const partPrompt: PromptModule<PartInput, PartOutput> = {
 
 export const partRepairPrompt: PromptModule<PartInput & { previous: PartOutput; problems: string[] }, PartOutput> = {
   id: "story.plan.part.repair",
-  version: 2,
+  version: 3,
   system: PART_SYSTEM,
   schemaName: "story_part",
   schema: PartOutput,
@@ -301,6 +301,11 @@ export function spineProblems(spine: Spine, length: LongLength): string[] {
   const proof = new Set(spine.clues.filter((c) => c.pointsTo !== "false-suspect").map((c) => c.key));
   const proofIn = parts.map((p) => p.findsClues.filter((k) => proof.has(k)).length);
   if (proofIn.filter((n) => n > 0).length < 2) problems.push("the clues that point at the truth are all found in one part; spread them over at least two parts");
+  // A long story keeps moving: a part of three or more chapters before the last choice finds at least one clue, so no stretch of choices leaves the reader with nothing new.
+  parts.forEach((p, i) => {
+    const finding = Math.min(p.to, last - 2) - p.from + 1;
+    if (finding >= 3 && !p.findsClues.length) problems.push(`part ${i + 1} ("${p.title}") has ${finding} chapters of choices and finds no clue; give it at least one, so the reader is never three chapters without something new`);
+  });
   if ((proofIn[0] ?? 0) < HOPEFUL_OPENINGS) problems.push(`the first part finds ${proofIn[0] ?? 0} clue(s) that point at the truth; at least ${HOPEFUL_OPENINGS} are needed, so that ${HOPEFUL_OPENINGS} first choices can each find one`);
   return problems;
 }

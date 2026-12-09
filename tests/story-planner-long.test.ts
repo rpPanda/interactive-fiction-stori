@@ -121,6 +121,17 @@ describe("the spine and the parts", () => {
     expect(spineProblems(shut, "medium").join("\n")).toMatch(/assigned to 2 parts|assigned to 0 parts/);
   });
 
+  it("refuses a part of three or more chapters that finds no clue, so the reader is never long without something new", () => {
+    const spine = makeSpine();
+    const bare = spine.parts.findIndex((p) => p.to - p.from + 1 >= 3 && p.to <= spine.parts.at(-1)!.to - 2);
+    expect(bare).toBeGreaterThanOrEqual(0);
+    const moved = spine.parts[bare].findsClues;
+    const other = (bare + 1) % spine.parts.length;
+    spine.parts[bare].findsClues = [];
+    spine.parts[other].findsClues = [...spine.parts[other].findsClues, ...moved];
+    expect(spineProblems(spine, "medium").join("\n")).toMatch(/finds no clue/);
+  });
+
   it("are joined into a plan: chapters renumbered, parts from their ranges, and checkPlan has nothing to say", () => {
     const spine = makeSpine();
     const plan = assembleLong(spine, outputs(spine), casting, settings, "medium");

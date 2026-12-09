@@ -150,6 +150,7 @@ async function Pair({ params, searchParams }: Props) {
                       return (
                         <td key={d.from.id}>
                           {now ? <strong>{STANDING_LABEL[now]}</strong> : <span className={s.meta}>Not shown</span>}
+                          {now && d.shown[axis] ? <span className={s.meta}>last shown in {columns.find((c) => c.id === d.shown[axis])?.label}</span> : null}
                           {arc.length > 1 ? <span className={s.meta}>{arc.map((w) => STANDING_LABEL[w]).join(" → ")}</span> : null}
                         </td>
                       );

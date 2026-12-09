@@ -25,8 +25,8 @@ export interface FactRow {
 /** Facts in book order, optionally only those naming one entity. */
 export async function loadFacts(db: Db, worldId: string, entityId?: string) {
   const { columns, columnOf } = await loadColumns(db, worldId);
-  const order = new Map(columns.map((c, i) => [c.id, i]));
-  const position = (divisionId: string | null) => (divisionId ? order.get(columnOf.get(divisionId) ?? "") : undefined);
+  const partOf = new Map(columns.map((c, i) => [c.id, i]));
+  const position = (divisionId: string | null) => (divisionId ? partOf.get(columnOf.get(divisionId) ?? "") : undefined);
   let q = db
     .selectFrom("world_fact as f")
     .innerJoin("entity as s", (j) => j.onRef("s.world_id", "=", "f.world_id").onRef("s.id", "=", "f.subject_id"))
@@ -50,6 +50,7 @@ export async function loadFacts(db: Db, worldId: string, entityId?: string) {
       "f.until_division_id",
       "f.passages",
       "f.quote",
+      "f.book_order",
     ])
     .where("f.world_id", "=", worldId);
   if (entityId) q = q.where((eb) => eb.or([eb("f.subject_id", "=", entityId), eb("f.object_id", "=", entityId)]));
@@ -77,7 +78,8 @@ export async function loadFacts(db: Db, worldId: string, entityId?: string) {
       },
     ];
   });
-  facts.sort((a, b) => a.from - b.from || a.subject.localeCompare(b.subject) || a.label.localeCompare(b.label));
+  const order = new Map(rows.map((r) => [r.id, r.book_order]));
+  facts.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   return { columns, facts };
 }
 
@@ -101,8 +103,7 @@ export async function loadEvents(db: Db, worldId: string) {
   const order = new Map(columns.map((c, i) => [c.id, i]));
   const rows = await db
     .selectFrom("world_event as e")
-    .leftJoin("block", "block.id", "e.block_id")
-    .select(["e.id", "e.division_id", "e.summary", "e.participants", "e.place_id", "e.told", "e.passages", "e.quote", "block.position"])
+    .select(["e.id", "e.division_id", "e.summary", "e.participants", "e.place_id", "e.told", "e.passages", "e.quote", "e.book_order as position"])
     .where("e.world_id", "=", worldId)
     .execute();
   const ids = [...new Set(rows.flatMap((r) => [...r.participants, ...(r.place_id ? [r.place_id] : [])]))];
@@ -125,8 +126,8 @@ export async function loadEvents(db: Db, worldId: string) {
       },
     ];
   });
-  const at = new Map(rows.map((r) => [r.id, r.position ?? Number.MAX_SAFE_INTEGER]));
-  events.sort((a, b) => a.column - b.column || at.get(a.id)! - at.get(b.id)! || a.id.localeCompare(b.id));
+  const at = new Map(rows.map((r) => [r.id, r.position]));
+  events.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
   return { columns, events };
 }
 
@@ -150,8 +151,7 @@ export async function loadKnowledge(db: Db, worldId: string, entityId?: string) 
     .selectFrom("world_knowledge as k")
     .innerJoin("entity as w", (j) => j.onRef("w.world_id", "=", "k.world_id").onRef("w.id", "=", "k.who_id"))
     .leftJoin("entity as o", (j) => j.onRef("o.world_id", "=", "k.world_id").onRef("o.id", "=", "k.other_id"))
-    .leftJoin("block", "block.id", "k.block_id")
-    .select(["k.id", "k.division_id", "k.who_id", "w.name as who", "k.act", "k.what", "k.other_id", "o.name as other", "k.passages", "k.quote", "block.position"])
+    .select(["k.id", "k.division_id", "k.who_id", "w.name as who", "k.act", "k.what", "k.other_id", "o.name as other", "k.passages", "k.quote", "k.book_order as position"])
     .where("k.world_id", "=", worldId);
   if (entityId) q = q.where((eb) => eb.or([eb("k.who_id", "=", entityId), eb("k.other_id", "=", entityId)]));
   const rows = await q.execute();
@@ -172,8 +172,8 @@ export async function loadKnowledge(db: Db, worldId: string, entityId?: string) 
       },
     ];
   });
-  const at = new Map(rows.map((r) => [r.id, r.position ?? Number.MAX_SAFE_INTEGER]));
-  items.sort((a, b) => a.column - b.column || at.get(a.id)! - at.get(b.id)! || a.id.localeCompare(b.id));
+  const at = new Map(rows.map((r) => [r.id, r.position]));
+  items.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
   return { columns, items };
 }
 

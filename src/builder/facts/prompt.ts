@@ -56,7 +56,7 @@ Rules for evidence:
 
 export const factsPrompt: PromptModule<FactsInput, FactsOutput> = {
   id: "facts.extract",
-  version: 1,
+  version: 2,
   system: `You read one part of a book and record what happens in it and the facts it establishes about its people, places, groups and things. The record becomes the canon of a story world, so it must be faithful to the text.
 
 ${SHARED}
@@ -67,6 +67,7 @@ Facts: links between two entities, using only the link types listed between <lin
 - Record a fact where this part shows it: where someone lives or is, who is married or engaged to whom, who is whose parent or sibling, who belongs to or works for what, who owns what, which places lie within or connect to which.
 - "ends" when the part shows it stops: someone leaves a place, a marriage ends with a death, an engagement is broken.
 - When only a character says it (in dialogue or a letter) and the narration does not confirm it, give that character as "says": it is their claim, which may be false.
+- A place on a street, in a district or inside a larger place is part_of it. connected_to is only for places one travels or walks between: two towns on a road, adjoining rooms.
 - Do not repeat in one part a fact you already recorded there.
 - Under irony, record what the text means, and mark it implied.
 

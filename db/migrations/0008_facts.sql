@@ -28,6 +28,7 @@ create table world_fact (
   block_id uuid references block (id),
   passages text[] not null,
   quote text not null,
+  book_order integer not null,
   primary key (world_id, id),
   foreign key (world_id, subject_id) references entity (world_id, id),
   foreign key (world_id, object_id) references entity (world_id, id),
@@ -49,6 +50,7 @@ create table world_event (
   after_id uuid,
   passages text[] not null,
   quote text not null,
+  book_order integer not null,
   primary key (world_id, id),
   foreign key (world_id, place_id) references entity (world_id, id)
 );
@@ -65,6 +67,7 @@ create table world_knowledge (
   passages text[] not null,
   quote text not null,
   certainty text not null check (certainty in ('stated', 'implied')),
+  book_order integer not null,
   primary key (world_id, id),
   foreign key (world_id, who_id) references entity (world_id, id),
   foreign key (world_id, other_id) references entity (world_id, id)
@@ -78,3 +81,6 @@ create table world_rule (
   passages text[] not null,
   primary key (world_id, id)
 );
+
+-- Moments get their stored book order too (decided 9 December 2026): the table is a projection, rewritten from the log.
+alter table relationship_interaction add column book_order integer not null default 0;

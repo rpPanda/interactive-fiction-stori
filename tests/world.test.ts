@@ -512,6 +512,12 @@ describe("operation log", () => {
     await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: keeper, intoId: into }], "builder:test");
     const pair = await getPair(db, worldId, into, harrow);
     expect(pair?.interactions.map((i) => [i.id, i.fromId])).toEqual([[moment, into]]);
+    // Book order is stored by the projection, and a rebuild from the log gives the same order.
+    const orderOf = async () => (await db.selectFrom("relationship_interaction").select(["id", "book_order"]).where("world_id", "=", worldId).orderBy("id").execute());
+    const first = await orderOf();
+    await writeProjections(db, worldId);
+    expect(await orderOf()).toEqual(first);
+    expect(first.every((r) => r.book_order > 0)).toBe(true);
   });
 
   it("returns an accepted flagged moment to review when its acceptance is undone, and accepts it again when that undo is undone", async () => {

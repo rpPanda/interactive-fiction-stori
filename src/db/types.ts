@@ -151,6 +151,7 @@ export interface Proposal {
 
 export interface RelationshipInteraction {
   block_id: string | null;
+  book_order: Generated<number>;
   certainty: string;
   division_id: string;
   from_id: string;
@@ -236,6 +237,7 @@ export interface World {
 export interface WorldEvent {
   after_id: string | null;
   block_id: string | null;
+  book_order: Generated<number>;
   division_id: string;
   id: string;
   participants: string[];
@@ -249,6 +251,7 @@ export interface WorldEvent {
 
 export interface WorldFact {
   block_id: string | null;
+  book_order: Generated<number>;
   certainty: string;
   division_id: string;
   id: string;
@@ -267,6 +270,7 @@ export interface WorldFact {
 export interface WorldKnowledge {
   act: string;
   block_id: string | null;
+  book_order: Generated<number>;
   certainty: string;
   division_id: string;
   id: string;

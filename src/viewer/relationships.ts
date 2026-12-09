@@ -1,7 +1,6 @@
 // Relationships as the viewer reads them: interactions in book order, and where each pair stands at any part. Server code only.
 import type { Db } from "@/src/db";
 import { sql } from "kysely";
-import { quoteStart } from "@/src/builder/extract/check";
 import { AXES, type Axis, type Standing } from "@/src/world/operations";
 import { loadColumns, type Column, type MapRow } from "./map";
 
@@ -27,23 +26,7 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
   let query = db
     .selectFrom("relationship_interaction as ri")
     .innerJoin("division", "division.id", "ri.division_id")
-    .innerJoin("world_source", (j) => j.onRef("world_source.work_id", "=", "division.work_id").on("world_source.world_id", "=", worldId))
-    .leftJoin("block", "block.id", "ri.block_id")
-    .select([
-      "ri.id",
-      "ri.from_id",
-      "ri.toward_id",
-      "ri.division_id",
-      "ri.block_id",
-      "division.address",
-      "ri.summary",
-      "ri.standings",
-      "ri.passages",
-      "ri.quote",
-      "ri.certainty",
-      "block.text as block_text",
-      sql<string | null>`(select min(o.seq) from operation o where o.world_id = ri.world_id and o.kind = 'relationship.interact' and o.payload->>'interactionId' = ri.id::text)`.as("seq"),
-    ])
+    .select(["ri.id", "ri.from_id", "ri.toward_id", "ri.division_id", "division.address", "ri.summary", "ri.standings", "ri.passages", "ri.quote", "ri.certainty"])
     .where("ri.world_id", "=", worldId);
   if (only?.otherId) {
     const [a, b] = [only.entityId, only.otherId];
@@ -51,22 +34,8 @@ export async function loadInteractions(db: Db, worldId: string, only?: { entityI
   } else if (only) {
     query = query.where((eb) => eb.or([eb("ri.from_id", "=", only.entityId), eb("ri.toward_id", "=", only.entityId)]));
   }
-  const fetched = await query
-    .orderBy("world_source.in_world_order")
-    .orderBy("division.position")
-    .orderBy("block.position", (o) => o.nullsLast())
-    .execute();
-  // Within one paragraph, the moment whose quote comes first comes first; ties go to the earlier operation.
-  const startOf = (r: (typeof fetched)[number]) => {
-    const at = r.block_text ? quoteStart(r.quote, r.block_text) : -1;
-    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
-  };
-  const rank = new Map(fetched.map((r, i) => [r.id, i]));
-  const rows = [...fetched].sort((x, y) => {
-    const sameParagraph = rank.get(x.id)! - rank.get(y.id)!;
-    if (x.block_id !== y.block_id || x.division_id !== y.division_id) return sameParagraph;
-    return startOf(x) - startOf(y) || Number(x.seq ?? 0) - Number(y.seq ?? 0);
-  });
+  // Book order is stored by the projection, so every reader agrees on which moment came last.
+  const rows = await query.orderBy("ri.book_order").execute();
   const interactions: InteractionRow[] = rows.flatMap((r) => {
     const columnId = columnOf.get(r.division_id);
     if (!columnId) return [];
@@ -145,19 +114,25 @@ export async function getPairsMap(db: Db, worldId: string): Promise<{ columns: C
 
 export type Standings = Partial<Record<Axis, Standing["word"]>>;
 
-/** Where one character stands toward the other after each interaction in turn: the latest word per axis wins. */
+/**
+ * Where one character stands toward the other after each interaction in turn: the latest word per axis is the record of
+ * what the book last showed, and `shown` says in which part it last showed it. A story should read W3's reviewed
+ * standing instead, since a passing reaction late in the book can be the latest word.
+ */
 export function standingsOver(interactions: InteractionRow[], fromId: string, towardId: string) {
   const now: Standings = {};
   const arcs: Partial<Record<Axis, Standing["word"][]>> = {};
+  const shown: Partial<Record<Axis, string>> = {};
   for (const i of interactions) {
     if (i.fromId !== fromId || i.towardId !== towardId) continue;
     for (const s of i.standings) {
       (now as Record<string, string>)[s.axis] = s.word;
+      shown[s.axis] = i.columnId;
       const arc = (arcs[s.axis] ??= []);
       if (arc[arc.length - 1] !== s.word) arc.push(s.word);
     }
   }
-  return { now, arcs };
+  return { now, arcs, shown };
 }
 
 /** Standings back as a list, in axis order. */

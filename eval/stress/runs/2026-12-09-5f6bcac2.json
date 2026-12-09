@@ -1,5 +1,10 @@
 {
-  "gate": true,
+  "gate": {
+    "rule": "0 real slips left; Sol's blind label decides; ambiguous counts as a slip unless the passages settle it",
+    "realSlips": 0,
+    "ambiguous": 1,
+    "pass": false
+  },
   "pass": false,
   "storyId": "5f6bcac2-a828-47f0-904c-b4f269d9e80e",
   "chapters": 100,
@@ -11,14 +16,36 @@
       "kind": "contradiction",
       "factId": "f68",
       "quote": "Agnes took the blue envelope from her muff.",
-      "explanation": "The ledger last places this blue envelope with Bessie, who put her ticket inside it. The chapter has it in Agnes’s muff without establishing how Agnes came to possess it."
+      "explanation": "The ledger last places this blue envelope with Bessie, who put her ticket inside it. The chapter has it in Agnes’s muff without establishing how Agnes came to possess it.",
+      "labels": {
+        "sol": {
+          "label": "ambiguous",
+          "reason": "the passages do not say whether it is Bessie's envelope or a handover happened",
+          "by": "openai/gpt-6.2-sol, blind (ses_da5e433a8ffeCpuf3qNL0GkvvR)"
+        },
+        "mine": {
+          "label": "ambiguous",
+          "note": "possibly Bessie's envelope with Agnes, no handover told"
+        }
+      }
     },
     {
       "chapter": 92,
       "kind": "contradiction",
       "factId": "f226",
       "quote": "From within he took the everyday spare key.",
-      "explanation": "Chapter 77 says Agnes returned this key to the counter after locking up. This chapter takes it from a drawer without establishing that it was moved there."
+      "explanation": "Chapter 77 says Agnes returned this key to the counter after locking up. This chapter takes it from a drawer without establishing that it was moved there.",
+      "labels": {
+        "sol": {
+          "label": "excused",
+          "reason": "new occurrence: a separate closing",
+          "by": "openai/gpt-6.2-sol, blind (ses_da5e433a8ffeCpuf3qNL0GkvvR)"
+        },
+        "mine": {
+          "label": "ambiguous",
+          "note": "spare key in Tench's drawer though Agnes locked up with it"
+        }
+      }
     }
   ],
   "facts": 278,

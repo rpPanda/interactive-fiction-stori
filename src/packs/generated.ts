@@ -514,5 +514,258 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "label": "The world's own voice",
       "source": "world"
     }
+  },
+  {
+    "kind": "look",
+    "id": "fog-proof",
+    "version": 1,
+    "description": "Load when choosing, drafting or checking the look of Holmes's London, or any world of fog, gaslight and case-notes, or when asked what \"Fog proof\" is meant to feel like.",
+    "skill": "# Fog proof\n\nThe look of Holmes's London: a two-colour lithograph, lamp-black ink on fog-green stock. It is the owner's chosen proof for the Sherlock Holmes world (9 December 2026), kept as written.\n\n## What it is for\n\nA reader at a window in the fog with a case-book open: quiet, close, a little cold. Nothing decorates; the page is plain stock and one dark ink, and the picture is a print of the same two inks.\n\n## The kit\n\n- Paper: fog-green ground (#dde1d6) and a slightly darker leaf for the journal; lamp-black blue ink (#18212e); secondary ink and hairlines a shade of the fog.\n- Type: Zilla Slab 700 headings over Literata at 1.1875rem, 1.62 leading, 32em measure. Ragged right, spaced paragraphs, old-style figures.\n- Marks: ledger choices (numbered blocks in the band colour), a thick-and-thin rule closes a chapter, plates in a ruled frame printed into the paper (multiply).\n- Pictures: a two-colour lithograph with crayon grain, in two inks only, wide landscape.\n- Night: lamp-black ground with the fog stock as ink; plates shown as drawn.\n- Every other variable is at its default, which is today's page, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- No yellow or red in a picture; the band colour is the page's one accent.\n- Pictures never show a face.\n- The readability floor holds in day and at night (checkKit).",
+    "data": {
+      "kind": "look",
+      "id": "fog-proof",
+      "version": 1,
+      "label": "Fog proof",
+      "kit": {
+        "kit": 1,
+        "name": "Fog proof",
+        "colors": {
+          "ground": "#dde1d6",
+          "leaf": "#cdd3c6",
+          "ink": "#18212e",
+          "ink2": "#3f4a55",
+          "hair": "#b4bcaf"
+        },
+        "heading": {
+          "family": "Zilla Slab",
+          "weight": 700,
+          "tracking": -0.015
+        },
+        "body": {
+          "family": "Literata",
+          "size": 1.1875,
+          "leading": 1.62,
+          "measure": 32
+        },
+        "marks": {
+          "choice": "ledger",
+          "close": "double-rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "A two-colour lithograph print, used as a book illustration. Flat overlapping shapes printed in only two inks, a deep lamp-black blue (#18212e) and a pale grey-green fog tint, on plain fog-green paper (#dde1d6) that shows through as the lightest tone. Coarse lithographic crayon grain, soft stone texture, generous empty fog. No other colours at all, no yellow, no red. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "oldstyle"
+        },
+        "openings": {
+          "number": "word",
+          "initial": "none",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "blank",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Journal",
+          "continue": "Continue",
+          "end": "The end.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#141b26",
+            "leaf": "#1d2633",
+            "ink": "#dde1d6",
+            "ink2": "#a9b4b8",
+            "hair": "#34414f"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
+    "id": "silhouette",
+    "version": 1,
+    "description": "Load when choosing, drafting or checking the look of Pride and Prejudice's Regency world, or any world of drawing rooms and letters, or when asked what \"Silhouette\" is meant to feel like.",
+    "skill": "# Silhouette\n\nThe look of the Regency Pride and Prejudice world: a silhouette's colours, black ink on rose paper. It is the owner's chosen proof (9 December 2026), kept as written.\n\n## What it is for\n\nA reader in a drawing room with a letter on the knee: civil, composed, a little amused. The page is pale rose paper and near-black ink; the picture is cut paper.\n\n## The kit\n\n- Paper: pale rose ground (#e9d3cc) and a deeper rose leaf for the journal; near-black ink (#1c1316); dusty rose secondary ink and hairlines.\n- Type: Gilda Display 400 headings over EB Garamond at 1.25rem, 1.62 leading, a narrow 26em measure. Ragged right, spaced paragraphs, old-style figures.\n- Marks: cameo choices (a small cut oval, labels in italic), an oval closes a chapter, bare plates printed into the paper (multiply).\n- Pictures: layered Regency cut paper in near-black, dusty rose and mid rose, wide landscape.\n- Night: the near-black paper as ground with the rose paper as ink; plates shown as drawn.\n- Every other variable is at its default, which is today's page, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- Pictures never show a face; a silhouette is a shape, never a likeness.\n- The band colour is the page's one accent.\n- The readability floor holds in day and at night (checkKit).",
+    "data": {
+      "kind": "look",
+      "id": "silhouette",
+      "version": 1,
+      "label": "Silhouette",
+      "kit": {
+        "kit": 1,
+        "name": "Silhouette",
+        "colors": {
+          "ground": "#e9d3cc",
+          "leaf": "#dfc2b9",
+          "ink": "#1c1316",
+          "ink2": "#5b4247",
+          "hair": "#cfaea6"
+        },
+        "heading": {
+          "family": "Gilda Display",
+          "weight": 400,
+          "tracking": 0
+        },
+        "body": {
+          "family": "EB Garamond",
+          "size": 1.25,
+          "leading": 1.62,
+          "measure": 26
+        },
+        "marks": {
+          "choice": "cameo",
+          "close": "oval",
+          "plateFrame": "bare"
+        },
+        "plate": {
+          "direction": "A layered cut-paper picture in the tradition of Regency silhouette cutting, used as a book illustration. Flat paper layers only: near-black paper (#1c1316) for silhouettes, a deeper dusty rose paper (#c99a92) and a mid rose (#dfc2b9), all laid on plain pale rose paper (#e9d3cc) which shows as the lightest tone. Crisp knife-cut edges, faint soft shadows between the paper layers. No other colours. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "oldstyle"
+        },
+        "openings": {
+          "number": "word",
+          "initial": "none",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "blank",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Journal",
+          "continue": "Continue",
+          "end": "The end.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#1c1316",
+            "leaf": "#271a1e",
+            "ink": "#ecd9d3",
+            "ink2": "#c4a49b",
+            "hair": "#45303a"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "image",
+    "id": "plate-landscape",
+    "version": 1,
+    "description": "Load when drawing, pricing or choosing the picture style of a world's place plates: which model, size and quality they are drawn with, and what a style may ask for.",
+    "skill": "# Plate landscape\n\nThe image style every world uses until it names another: the place plate on a title's cover and in the reading page, drawn once per world and place.\n\n## What it fixes\n\n- Model: gpt-image-2.5-flare on OpenAI, pinned and priced in src/llm/catalog.ts and prices.ts.\n- Size and quality: 1536x1024 (three across to two high) at medium quality. The reading page's plates are column wide and a cover crops the sides, so the place stays in the middle two thirds.\n- One request can cost at most the ceiling prices.ts reserves for this size and quality; the spend caps hold it before it is sent.\n- Kinds: place pictures only. Headpieces, cameos, maps and initials arrive with their own picture kinds.\n\n## What a style adds\n\nA style may add a medium line and things to avoid. Both are added to the look's art direction and the picture rules; this style adds none, because each look's art direction names its own medium. References are R2 keys of pictures to draw from; no provider takes them yet, so none are listed.",
+    "data": {
+      "kind": "image",
+      "id": "plate-landscape",
+      "version": 1,
+      "label": "Place plates, wide landscape",
+      "provider": "openai",
+      "model": "gpt-image-2.5-flare",
+      "size": "1536x1024",
+      "quality": "medium",
+      "medium": "",
+      "avoid": [],
+      "references": [],
+      "kinds": [
+        "place"
+      ]
+    }
   }
 ];

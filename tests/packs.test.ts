@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getPack, listPacks, skillSource } from "@/src/packs";
 import { GENERATED_FILE, parseSkill, readPacks, renderGenerated, SKILL_MAX } from "@/src/packs/build";
 import { GENERATED_PACKS } from "@/src/packs/generated";
+import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
 import { PART_COUNT } from "@/src/story/planner-long";
 import { MYSTERY_ROLES } from "@/tests/golden/old/roles";
@@ -14,7 +15,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -112,5 +113,23 @@ describe("mystery@1 holds what the engine does today", () => {
       expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
     }
     expect(pack.hope).toEqual({ routes: 3, openings: 2 });
+  });
+});
+
+describe("look and image packs", () => {
+  it("hold the two published looks and today's plate style, each with its prose", () => {
+    expect(listPacks("look").map((p) => [p.id, p.kit.name])).toEqual([["fog-proof", "Fog proof"], ["silhouette", "Silhouette"]]);
+    expect(listPacks("image").map((p) => [p.id, p.model, p.size, p.quality])).toEqual([["plate-landscape", "gpt-image-2.5-flare", "1536x1024", "medium"]]);
+    for (const look of listPacks("look")) expect(getPack("image", look.kit.pictures.style), look.id).toBeDefined();
+    expect(getPack("look", "fog-proof")!.skill).toMatch(/^# Fog proof/);
+    expect(skillSource(["look", "image"]).list().map((s) => s.name)).toEqual(["fog-proof", "plate-landscape", "silhouette"]);
+  });
+
+  it("refuses a look pack whose kit breaks the floor, naming the field", () => {
+    const pack = structuredClone(GENERATED_PACKS.find((p) => p.id === "fog-proof")!.data) as Record<string, unknown>;
+    expect(LookPack.safeParse(pack).success).toBe(true);
+    const kit = pack.kit as { colors: { ink: string; ground: string } };
+    const broken = LookPack.safeParse({ ...pack, kit: { ...kit, colors: { ...kit.colors, ink: kit.colors.ground } } });
+    expect(broken.error?.issues.map((i) => i.path.join("."))).toContain("kit.colors.ink");
   });
 });

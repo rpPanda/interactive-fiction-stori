@@ -1,0 +1,37 @@
+// What an image-style pack holds (plan/book-engine/g-art-and-vibe.md, G3): how a world's pictures are drawn, as data. The
+// model is pinned and priced (src/llm/catalog.ts, prices.ts) and the request has a reserved ceiling, so a pack can only
+// name a request the spend caps can hold. A world's kit names its pack (kit.pictures.style); src/plates/draw.ts reads it.
+import { z } from "zod";
+import { isOfferedImageModel } from "@/src/llm/catalog";
+import { imageCeilingUsd } from "@/src/llm/prices";
+
+/** The kinds of picture a style can draw. Only "place" is drawn today; the others arrive with G4. */
+export const PICTURE_KINDS = ["place", "headpiece", "cameo", "map", "initial"] as const;
+export type PictureKind = (typeof PICTURE_KINDS)[number];
+
+export const ImagePack = z
+  .strictObject({
+    kind: z.literal("image"),
+    id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase id, such as plate-landscape"),
+    version: z.number().int().min(1),
+    label: z.string().trim().min(1).max(80),
+    /** Only OpenAI draws pictures today: a second provider is a code change with its prices verified. */
+    provider: z.literal("openai"),
+    model: z.string().min(1).max(60),
+    /** Width x height in pixels, as the Images API takes it. */
+    size: z.string().regex(/^\d{3,4}x\d{3,4}$/, "a size such as 1536x1024"),
+    quality: z.enum(["low", "medium", "high"]),
+    /** The medium every picture of the style is in, added to the look's art direction; empty when the look's names it. */
+    medium: z.string().trim().max(200),
+    /** What no picture of the style shows, added to the picture rules. */
+    avoid: z.array(z.string().trim().min(1).max(60)).max(8),
+    /** Reference pictures, as R2 keys. No provider takes them yet, so a style that lists one waits for that. */
+    references: z.array(z.string().regex(/^[a-z0-9][a-z0-9/_.-]{0,119}$/, "an R2 key")).max(4),
+    kinds: z.array(z.enum(PICTURE_KINDS)).min(1),
+  })
+  .superRefine((p, ctx) => {
+    if (!isOfferedImageModel(p.provider, p.model)) ctx.addIssue({ code: "custom", path: ["model"], message: `${p.model} is not an image model pinned and priced for ${p.provider} in src/llm/catalog.ts and prices.ts` });
+    else if (imageCeilingUsd(p.model, p.size, p.quality) === null) ctx.addIssue({ code: "custom", path: ["size"], message: `${p.model} has no reserved ceiling for ${p.size} at ${p.quality} quality in src/llm/prices.ts` });
+    if (new Set(p.kinds).size !== p.kinds.length) ctx.addIssue({ code: "custom", path: ["kinds"], message: "a kind is listed twice" });
+  });
+export type ImagePack = z.infer<typeof ImagePack>;

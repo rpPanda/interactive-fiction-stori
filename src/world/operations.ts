@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LookSchema } from "@/lib/look";
+import { LookOrKit } from "@/lib/kit";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -235,8 +235,8 @@ export const NameLists = z.object({
 });
 export type NameLists = z.infer<typeof NameLists>;
 
-/** The world's look, as the builder chose it, and where it came from ("published", "draft: <name>"). */
-export const WorldLook = z.object({ look: LookSchema, source: z.string().trim().min(1).max(NAME_MAX) });
+/** The world's look (or kit, lib/kit.ts), as the builder chose it, and where it came from ("published", "draft: <name>"). */
+export const WorldLook = z.object({ look: LookOrKit, source: z.string().trim().min(1).max(NAME_MAX) });
 export type WorldLook = z.infer<typeof WorldLook>;
 
 /** One piece of world state as it was before and after an operation; null where it did not exist. */

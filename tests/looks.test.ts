@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BANDS, checkLook, lookFontFiles } from "@/lib/look";
 import { PLATE_FORMAT, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
-import { PUBLISHED } from "@/lib/published-looks";
+import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
 
@@ -72,6 +72,15 @@ describe("the readability floor", () => {
       expect(css).toContain(`--${genre}-ink: ${ink};`);
     }
     for (const look of Object.values(PUBLISHED)) expect(checkLook(look).problems).toEqual([]);
+  });
+
+  it("reads the published looks from the look packs, as the owner chose them", () => {
+    expect(Object.keys(PUBLISHED)).toEqual(["holmes", "austen"]);
+    expect(PUBLISHED.holmes).toMatchObject({ name: "Fog proof", colors: { ground: "#dde1d6", leaf: "#cdd3c6", ink: "#18212e", ink2: "#3f4a55", hair: "#b4bcaf" }, heading: { family: "Zilla Slab", weight: 700, tracking: -0.015 }, body: { family: "Literata", size: 1.1875, leading: 1.62, measure: 32 }, marks: { choice: "ledger", close: "double-rule", plateFrame: "ruled" } });
+    expect(PUBLISHED.austen).toMatchObject({ name: "Silhouette", colors: { ground: "#e9d3cc", leaf: "#dfc2b9", ink: "#1c1316", ink2: "#5b4247", hair: "#cfaea6" }, heading: { family: "Gilda Display", weight: 400, tracking: 0 }, body: { family: "EB Garamond", size: 1.25, leading: 1.62, measure: 26 }, marks: { choice: "cameo", close: "oval", plateFrame: "bare" } });
+    expect(Object.keys(PUBLISHED.holmes)).toEqual(["name", "colors", "heading", "body", "marks", "plate"]);
+    expect(PUBLISHED_KITS.holmes.night).toBeDefined();
+    expect(PUBLISHED_KITS.austen.night).toBeDefined();
   });
 
   it("preloads the body face in roman and italic 400, with the heading's file", () => {

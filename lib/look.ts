@@ -1,10 +1,14 @@
 // A world's look: the tokens that dress the reading page. Data, not code, so a model can
 // draft one and a world builder can edit it. The schema bounds the shape; checkLook holds
-// the readability floor, which no look may break.
+// the readability floor, which no look may break. A kit (lib/kit.ts) is a look with more variables.
 
 import type { CSSProperties } from "react";
 import { z } from "zod";
 import fontCatalog from "./font-catalog.json";
+import type { Kit } from "./kit";
+import { kitStyle } from "./kit-style";
+
+export { kitData as lookData, kitWords as lookWords } from "./kit-style";
 
 export type FontFace = { weight: number; italic: boolean; file: string };
 export type CatalogFont = { family: string; category: string; roles: string[]; faces: FontFace[] };
@@ -140,8 +144,12 @@ function stack(family: string) {
   return `"${family}", ${FALLBACK[category] ?? "Georgia, serif"}`;
 }
 
-/** The look as the reading page's CSS variables. */
-export function lookStyle(look: Look): CSSProperties {
+/**
+ * The look as the reading page's CSS variables: today's, and for the kit's new variables the custom properties of
+ * kitStyle (a look with no kit wears their defaults, which are today's page). The data attributes and the page's words
+ * come from lookData and lookWords.
+ */
+export function lookStyle(look: Look | Kit): CSSProperties {
   return {
     "--ground": look.colors.ground,
     "--leaf": look.colors.leaf,
@@ -157,6 +165,7 @@ export function lookStyle(look: Look): CSSProperties {
     "--leading": String(look.body.leading),
     "--measure": `${look.body.measure}em`,
     "--plate-blend": look.plate.blend,
+    ...kitStyle(look),
   } as CSSProperties;
 }
 

@@ -64,6 +64,25 @@ const IMAGE_PRICES: Record<string, { textInput: number; imageInput: number; imag
   "gpt-image-2.5-flare": { textInput: 5, imageInput: 8, imageOutput: 30 },
 };
 
+/**
+ * The most one request can cost, in USD, by image model, size and quality, reserved before the request is sent: only
+ * a request listed here may be drawn, so every one has a ceiling. The bill is the prompt as input text plus the image
+ * tokens returned. The prompt is refused above 4,000 bytes (PROMPT_MAX_BYTES in src/plates/draw.ts), so it is at most
+ * 4,200 tokens (a token is never under a byte, plus framing): $0.021 at $5 per million. OpenAI's calculator gave 439
+ * output tokens for 1024x1024 at medium quality; 1536x1024 has half as many pixels again, so about 660 (an estimate, not
+ * yet measured: the first drawn picture records the real count). Allowing 1,000, half as much again, is $0.030 at $30
+ * per million. Together $0.051, rounded up.
+ */
+const IMAGE_CEILINGS: Record<string, Record<string, number>> = {
+  "gpt-image-2.5-flare": { "1536x1024/medium": 0.06 },
+};
+
+/** The reserved ceiling of one request of this image model, size and quality, or null when it is not one that may be drawn. */
+export const imageCeilingUsd = (model: string, size: string, quality: string): number | null => IMAGE_CEILINGS[model]?.[`${size}/${quality}`] ?? null;
+
+/** Whether the image model has a price entry. */
+export const hasImagePrice = (model: string): boolean => Object.hasOwn(IMAGE_PRICES, model);
+
 export interface ImageUsage {
   textInputTokens: number;
   imageInputTokens: number;

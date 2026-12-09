@@ -1,0 +1,108 @@
+{
+  "kind": "look",
+  "id": "fog-proof",
+  "version": 1,
+  "label": "Fog proof",
+  "kit": {
+    "kit": 1,
+    "name": "Fog proof",
+    "colors": {
+      "ground": "#dde1d6",
+      "leaf": "#cdd3c6",
+      "ink": "#18212e",
+      "ink2": "#3f4a55",
+      "hair": "#b4bcaf"
+    },
+    "heading": {
+      "family": "Zilla Slab",
+      "weight": 700,
+      "tracking": -0.015
+    },
+    "body": {
+      "family": "Literata",
+      "size": 1.1875,
+      "leading": 1.62,
+      "measure": 32
+    },
+    "marks": {
+      "choice": "ledger",
+      "close": "double-rule",
+      "plateFrame": "ruled"
+    },
+    "plate": {
+      "direction": "A two-colour lithograph print, used as a book illustration. Flat overlapping shapes printed in only two inks, a deep lamp-black blue (#18212e) and a pale grey-green fog tint, on plain fog-green paper (#dde1d6) that shows through as the lightest tone. Coarse lithographic crayon grain, soft stone texture, generous empty fog. No other colours at all, no yellow, no red. Wide landscape format.",
+      "blend": "multiply"
+    },
+    "paper": {
+      "texture": "none",
+      "vignette": 0,
+      "margin": 1
+    },
+    "type": {
+      "justify": "ragged",
+      "paragraph": "spaced",
+      "firstLine": "plain",
+      "headingCase": "as-set",
+      "headingAlign": "left",
+      "figures": "oldstyle"
+    },
+    "openings": {
+      "number": "word",
+      "initial": "none",
+      "initialLines": 3,
+      "epigraph": "none",
+      "headpiece": "none"
+    },
+    "breaks": {
+      "scene": "blank",
+      "close": "base",
+      "sections": "heading"
+    },
+    "choices": {
+      "mark": "base",
+      "legend": "question",
+      "told": "italic"
+    },
+    "documents": {
+      "tint": "none",
+      "rule": "hair",
+      "letter": "plain",
+      "diary": "plain",
+      "telegram": "plain",
+      "testimony": "plain",
+      "cutting": "plain",
+      "caseFile": "plain"
+    },
+    "motion": {
+      "arrival": "flood",
+      "reveal": "rise",
+      "tempo": "measured"
+    },
+    "pictures": {
+      "style": "plate-landscape",
+      "frequency": "place",
+      "cover": "plate"
+    },
+    "words": {
+      "journal": "Journal",
+      "continue": "Continue",
+      "end": "The end.",
+      "runningHead": "title"
+    },
+    "marginalia": {
+      "footnotes": "off",
+      "whosWho": "journal"
+    },
+    "night": {
+      "colors": {
+        "ground": "#141b26",
+        "leaf": "#1d2633",
+        "ink": "#dde1d6",
+        "ink2": "#a9b4b8",
+        "hair": "#34414f"
+      },
+      "blend": "normal"
+    },
+    "locks": {}
+  }
+}

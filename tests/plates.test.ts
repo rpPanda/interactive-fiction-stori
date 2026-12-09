@@ -7,8 +7,8 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
 import { PLAN } from "@/fixtures/stories/settlement";
-import { plateInstruction, plateRules } from "@/lib/plate-prompt";
-import { PUBLISHED } from "@/lib/published-looks";
+import { plateInstruction, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
+import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { imageCostOf } from "@/src/llm/prices";
@@ -16,6 +16,8 @@ import { plateWorld, subjectOf } from "@/src/plates/context";
 import { drawPlates, drawPlatesForTitle, PLATE_CEILING_USD, platePrompt, redrawPlace } from "@/src/plates/draw";
 import { backfillRatings } from "@/src/plates/backfill";
 import { keepRating, plateFitsRating, writePlate } from "@/src/plates/files";
+import { ceilingOf, defaultImageStyle, imageStyleOf, styledLook } from "@/src/plates/style";
+import { ImagePack } from "@/src/packs/image";
 import { plateFor, platesFor } from "@/src/plates";
 import { matchPlace, type WorldPlace } from "@/src/plates/resolve";
 import { PROTAGONIST } from "@/src/story/pool";
@@ -26,6 +28,13 @@ import { markReady, setRating } from "@/src/world/ready";
 import { writeTemplate } from "./shelf-fixture";
 import { createDb } from "@/src/db";
 import { createTestDb } from "./test-db";
+
+// A test can ask for a different style than the world's kit names, without a second pack being built.
+const asked = vi.hoisted(() => ({ style: null as null | Partial<ImagePack> }));
+vi.mock("@/src/plates/style", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/src/plates/style")>();
+  return { ...real, imageStyleOf: (stored: unknown) => (asked.style ? { ...real.imageStyleOf(stored), ...asked.style } : real.imageStyleOf(stored)) };
+});
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
 const actor = "author:test";
@@ -142,6 +151,8 @@ describe("drawing place pictures", () => {
     const [call] = await db.selectFrom("model_call").selectAll().where("stage", "=", "plate").execute();
     expect(call).toMatchObject({ unit: `plate/${worldId}/${ids.baker}`, provider: "openai", model: "gpt-image-2.5-flare", output_tokens: 439, error: null });
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
+    expect(call.settings).toEqual({ size: "1536x1024", quality: "medium" });
+    expect(JSON.parse(String((fetch.mock.calls as unknown as [unknown, RequestInit][])[0][1].body))).toMatchObject({ model: "gpt-image-2.5-flare", size: "1536x1024", quality: "medium" });
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
     expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens", unoptimized: true });
@@ -250,6 +261,22 @@ describe("drawing place pictures", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(first.drawn.length + second.drawn.length).toBe(1);
     });
+  });
+
+  it("draws with the style the world's kit names: its medium and what it avoids in the prompt, and no places when its kinds leave them out", async () => {
+    await addPlace(randomUUID(), "Craven Court", "A paved court off the Strand.");
+    await shelve("Court Title", "Craven Court at noon");
+    const dry = async () => (await drawPlates(db, { worldId, limit: 50, dryRun: true, dir })).wouldDraw;
+    const lane = async () => (await dry()).find((w) => w.placeName === "Craven Court");
+    expect((await lane())?.prompt).not.toContain("Medium:");
+    try {
+      asked.style = { medium: "Chalk on slate", avoid: ["gold"] };
+      expect((await lane())?.prompt).toContain("Medium: Chalk on slate. Avoid: gold.");
+      asked.style = { kinds: ["headpiece"] };
+      expect(await dry()).toEqual([]);
+    } finally {
+      asked.style = null;
+    }
   });
 
   it("reserves the ceiling before sending, so a request in flight or lost to a crash still counts, and settles to what was measured", async () => {
@@ -511,5 +538,34 @@ describe("drawing place pictures", () => {
       expect((await get(world, name)).status).toBe(404);
     }
     vi.unstubAllEnvs();
+  });
+});
+
+describe("image-style packs", () => {
+  const pack = { kind: "image", id: "wash", version: 1, label: "Wash", provider: "openai", model: "gpt-image-2.5-flare", size: "1536x1024", quality: "medium", medium: "", avoid: [], references: [], kinds: ["place"] };
+
+  it("holds today's request in the default pack, and gives any world without a style of its own that one", () => {
+    const style = defaultImageStyle();
+    expect(style).toMatchObject({ provider: "openai", model: "gpt-image-2.5-flare", size: PLATE_SIZE, quality: "medium", medium: "", avoid: [], references: [], kinds: ["place"] });
+    expect(PLATE_CEILING_USD).toBe(0.06);
+    expect(ceilingOf(style)).toBe(PLATE_CEILING_USD);
+    expect(imageStyleOf(PUBLISHED.holmes)).toBe(style);
+    expect(imageStyleOf(PUBLISHED_KITS.austen)).toBe(style);
+    expect(imageStyleOf({ ...PUBLISHED_KITS.austen, pictures: { ...PUBLISHED_KITS.austen.pictures, style: "not-built" } })).toBe(style);
+    expect(imageStyleOf(null)).toBe(style);
+  });
+
+  it("refuses a style the spend caps could not hold: an unpinned model, a size or quality with no reserved ceiling, another provider", () => {
+    expect(ImagePack.safeParse(pack).success).toBe(true);
+    for (const bad of [{ model: "gpt-image-9" }, { size: "1024x1024" }, { quality: "high" }, { provider: "anthropic" }, { kinds: ["place", "place"] }, { references: ["../etc/passwd"] }, { avoid: ["x".repeat(61)] }, { extra: 1 }]) {
+      expect(ImagePack.safeParse({ ...pack, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("adds a style's medium and what it avoids to the art direction, and changes nothing for a style with neither", () => {
+    expect(styledLook(look, { medium: "", avoid: [] })).toBe(look);
+    const styled = styledLook(look, { medium: "Chalk on slate", avoid: ["gold", "text"] });
+    expect(styled.plate.direction).toBe(`${look.plate.direction} Medium: Chalk on slate. Avoid: gold; text.`);
+    expect(plateInstruction(styled, { name: "Quay", details: [] }, "teens")).toContain("Avoid: gold; text.");
   });
 });

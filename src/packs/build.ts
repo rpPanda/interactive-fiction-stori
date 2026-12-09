@@ -81,6 +81,12 @@ export async function readPacks(root = PACKS_DIR): Promise<GeneratedPack[]> {
     const kinds = new Set(packs.filter((p) => p.id === id).map((p) => p.kind));
     if (kinds.size > 1) problems.push(`"${id}" is the id of packs of more than one kind (${[...kinds].join(", ")})`);
   }
+  // A look names the image style its pictures are drawn with, and the style must be built.
+  const styles = new Set(packs.filter((p) => p.kind === "image").map((p) => p.id));
+  for (const look of packs.filter((p) => p.kind === "look")) {
+    const style = (look.data as { kit?: { pictures?: { style?: string } } }).kit?.pictures?.style;
+    if (style && !styles.has(style)) problems.push(`packs/look/${look.id}@${look.version}: pictures.style "${style}" is not an image pack`);
+  }
   if (problems.length) throw new Error(`packs fail their checks:\n${problems.map((p) => `- ${p}`).join("\n")}`);
   return packs.sort((a, b) => PACK_KINDS.indexOf(a.kind) - PACK_KINDS.indexOf(b.kind) || a.id.localeCompare(b.id) || a.version - b.version);
 }

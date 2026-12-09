@@ -1,7 +1,7 @@
 // The providers a reader may bring a key for, and the models offered on each. Both are fixed here: a base URL never comes
 // from input, and a model is offered only if it is pinned below and has a price in prices.ts (so its cost can be shown
 // and held to a cap). A provider's live model list may hide a pinned model; it never adds one.
-import { hasPrice } from "./prices";
+import { hasImagePrice, hasPrice } from "./prices";
 
 export type ProviderId = "openai" | "anthropic" | "opencode";
 /** What a model does for the app: the story planner, the chapter writer, and everything small. */
@@ -117,3 +117,11 @@ export function modelListHeaders(provider: ProviderId, apiKey: string): Record<s
   if (provider === "anthropic") return { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION };
   return {};
 }
+
+/** The image models a world's pictures may be drawn with, by provider. Pinned here, priced and given a ceiling in prices.ts. */
+export const IMAGE_MODELS: Partial<Record<ProviderId, readonly string[]>> = {
+  openai: ["gpt-image-2.5-flare"],
+};
+
+/** True only for an image model that is pinned for the provider and has a price. */
+export const isOfferedImageModel = (provider: ProviderId, model: string): boolean => !!IMAGE_MODELS[provider]?.includes(model) && hasImagePrice(model);

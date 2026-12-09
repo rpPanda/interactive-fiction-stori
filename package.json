@@ -24,6 +24,7 @@
     "play": "tsx scripts/play.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
     "shelve": "tsx scripts/shelve.ts",
+    "recheck-titles": "tsx scripts/recheck-titles.ts",
     "draw-plates": "tsx scripts/draw-plates.ts",
     "stress": "tsx scripts/stress.ts",
     "stress-recheck": "tsx scripts/stress-recheck.ts",

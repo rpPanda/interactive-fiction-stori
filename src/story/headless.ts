@@ -1,7 +1,7 @@
 // Headless runs: every route through a plan, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, ENDING_KINDS, type EndingKind, type StoryPlan } from "./plan";
+import { checkPlan, ENDING_KINDS, tellingLine, type EndingKind, type StoryPlan } from "./plan";
 import { acceptedOffer, emptyStory, legalActions, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
@@ -71,7 +71,8 @@ export function castSheetProblems(plan: StoryPlan): string[] {
     hook: "",
     targetWords: 1,
   };
-  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet, an action's label or the cover"));
+  const cover = [plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, plan.telling ? tellingLine(plan.telling) : null];
+  return [...copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet, an action's label or the cover")), ...publicTextProblems(plan, cover)];
 }
 
 const SHINGLE = 8;
@@ -87,6 +88,44 @@ const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? 
 /** Whether a text repeats a fixed secret as copiedSecrets judges it, for text that is not a brief (a cast sheet, a fact). */
 export const repeatsSecret = (plan: StoryPlan, text: string) =>
   copiedSecrets(plan, [{ chapter: { number: 1, of: 2 }, setting: { place: "", time: "" }, present: [], must: [text], should: [], may: [], mustNot: [], hook: "", targetWords: 1 }]).length > 0;
+
+/**
+ * What a reader must not be handed before the first page, for the public text of a title (its title, hook, question,
+ * stakes, blurb, how it is told and the first sentence of chapter one): the fixed secrets, what every clue says and
+ * means, the reveal, the endings, and what happens in chapters 2 and 3 (their beats, and what each choice leads to).
+ * The same overlap rule as copiedSecrets: eight words in a row, or the whole source when it is shorter.
+ */
+export function publicTextProblems(plan: StoryPlan, texts: (string | null | undefined)[]): string[] {
+  const sources = [
+    plan.secrets.truth,
+    plan.secrets.motive,
+    plan.secrets.means,
+    plan.reveal,
+    ...Object.values(plan.endings),
+    ...plan.clues.flatMap((c) => [c.text, c.meaning]),
+    ...plan.acts.slice(1).flatMap((a) => a.beats),
+    ...plan.actions.map((a) => a.outcome),
+  ];
+  const shingles = new Set(
+    sources.flatMap((t) => {
+      const w = words(t);
+      const n = Math.min(SHINGLE, w.length);
+      return w.length ? w.slice(0, w.length - n + 1).map((_, i) => w.slice(i, i + n).join(" ")) : [];
+    }),
+  );
+  const sizes = [...new Set([...shingles].map((x) => x.split(" ").length))];
+  const problems = new Set<string>();
+  for (const text of texts) {
+    const w = words(text ?? "");
+    for (const n of sizes) {
+      for (let i = 0; i + n <= w.length; i++) {
+        const run = w.slice(i, i + n).join(" ");
+        if (shingles.has(run)) problems.add(`the public text of the title repeats what the story keeps for later: "${run}"`);
+      }
+    }
+  }
+  return [...problems];
+}
 
 export function copiedSecrets(plan: StoryPlan, briefs: Brief[]): string[] {
   const secrets = [plan.secrets.truth, plan.secrets.motive, plan.secrets.means, ...plan.clues.map((c) => c.meaning)];

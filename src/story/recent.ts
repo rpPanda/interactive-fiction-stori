@@ -46,7 +46,8 @@ export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS)
     .selectFrom("story_plan_pool")
     .select(["plan", "created_at"])
     .where("world_id", "=", worldId)
-    .where(sql<boolean>`not (plan ? 'copyOf')`)
+    // Not a reader's copy of a title, and not a request still waiting or failed (ask.ts): neither holds a plan.
+    .where(sql<boolean>`not (plan ? 'copyOf') and not (plan ? 'ask')`)
     .orderBy("created_at", "desc")
     .limit(limit)
     .execute();

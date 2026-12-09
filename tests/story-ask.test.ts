@@ -7,6 +7,7 @@ import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { askedTitle, askForTitle } from "@/src/story/ask";
 import { PROTAGONIST } from "@/src/story/pool";
+import { recentPlans } from "@/src/story/recent";
 import { loadStory } from "@/src/story/store";
 import { findTitle, titlesInWorld, tonightsTitles, worldBySlug, worldPage, worldSlug } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
@@ -24,11 +25,15 @@ vi.mock("@/src/story/planner", async (original) => ({
 }));
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
-const writer = vi.hoisted(() => ({ chapters: 0 }));
+const writer = vi.hoisted(() => ({ chapters: 0, fail: false }));
 vi.mock("@/src/story/telling/write", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/write")>()),
   writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {
     writer.chapters++;
+    if (writer.fail) {
+      await db.updateTable("story_chapter").set({ error: "stubbed failure" }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
+      return;
+    }
     await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
   }),
 }));
@@ -70,6 +75,7 @@ describe("asking for another title", () => {
   beforeEach(() => {
     planner.calls = 0;
     writer.chapters = 0;
+    writer.fail = false;
   });
 
   it("is one request per key, refused for a world that is not ready, and held to the hourly limit", async () => {
@@ -129,6 +135,55 @@ describe("asking for another title", () => {
     expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
     await planAsked(key);
     expect(planner.calls).toBe(1);
+  });
+
+  it("stays planning until its first chapter and offer are written, and fails if that writing fails", async () => {
+    const { askForAnother, planAsked } = await import("@/src/story/service");
+    const worldId = await world("Writing world");
+    const key = randomUUID();
+    await askForAnother(worldId, key);
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    writer.fail = true;
+    await planAsked(key);
+    expect(planner.calls).toBe(1);
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    expect((await askedTitle(db, key))?.title).toBeUndefined();
+
+    // A planned request whose writing has not happened yet is still planning, and a later pass writes it.
+    const slow = randomUUID();
+    await askForAnother(worldId, slow);
+    const row = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${slow}`).executeTakeFirstOrThrow();
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(ahead()) }).where("id", "=", row.id).execute();
+    expect(await askedTitle(db, slow)).toMatchObject({ status: "planning" });
+    writer.fail = false;
+    await planAsked(slow);
+    expect(planner.calls).toBe(1);
+    expect(await askedTitle(db, slow)).toMatchObject({ status: "ready" });
+  });
+
+  it("is refused for a world that is archived, and spends nothing on a request whose world was taken back", async () => {
+    const { askForAnother, planAsked } = await import("@/src/story/service");
+    const gone = await world("Archived world");
+    await db.updateTable("world").set({ archived_at: new Date() }).where("id", "=", gone).execute();
+    expect(await askForAnother(gone, randomUUID())).toEqual({ ok: false, reason: "not-ready" });
+
+    const worldId = await world("Taken back");
+    const key = randomUUID();
+    await askForAnother(worldId, key);
+    await db.updateTable("world").set({ archived_at: new Date() }).where("id", "=", worldId).execute();
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await planAsked(key);
+    expect(planner.calls).toBe(0);
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+  });
+
+  it("does not let waiting or failed requests use up the window of recent plans", async () => {
+    const worldId = await world("Recent world");
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ ...PLAN, title: "The one real plan" }), created_at: new Date("2026-01-01") }).execute();
+    for (let i = 0; i < 15; i++) {
+      await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ ask: i % 2 ? "planning" : "failed" }), taken_at: new Date(), begin_key: `ask/${randomUUID()}` }).execute();
+    }
+    expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["The one real plan"]);
   });
 
   it("names a world by its slug and describes it for its page without a secret", async () => {

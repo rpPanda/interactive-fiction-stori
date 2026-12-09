@@ -20,6 +20,7 @@ import { PROTAGONIST } from "@/src/story/pool";
 import { titleSlug, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import { writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
@@ -82,6 +83,8 @@ describe("drawing place pictures", () => {
   const shelve = async (title: string, line: string) => {
     const id = randomUUID();
     await db.insertInto("story_plan_pool").values({ id, world_id: worldId, plan: JSON.stringify(opening(title, line)), created_at: new Date("2026-01-01") }).execute();
+    // A title is listed once its first chapter and offer are written.
+    await writeTemplate(db, id);
     return id;
   };
   const addPlace = (id: string, name: string, description: string) =>
@@ -181,6 +184,7 @@ describe("drawing place pictures", () => {
     const ask = async (key: string, plan: unknown, title?: string) => {
       const id = randomUUID();
       await db.insertInto("story_plan_pool").values({ id, world_id: asked, plan: JSON.stringify(plan), taken_at: sql`now()`, begin_key: `ask/${key}` }).execute();
+      await writeTemplate(db, id);
       return title ? titleSlug(title, id) : id;
     };
     const addAskedPlace = (name: string) =>

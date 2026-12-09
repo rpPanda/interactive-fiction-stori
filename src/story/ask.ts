@@ -6,14 +6,17 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { readiness } from "@/src/world/ready";
+import { readyWorlds } from "@/src/world/ready";
 import { ASK_PREFIX, planAsked, titled } from "./pool";
-import { titleFromRow, type Row, type Title } from "./titles";
+import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
 
 const keyOf = (askKey: string) => `${ASK_PREFIX}${askKey}`;
 const PLANNING = { ask: "planning" };
+
+/** Whether a world is ready for a story and not archived: asked of every paid step, since a world may be taken back after the ask. */
+export const worldIsReady = async (db: Db, worldId: string) => (await readyWorlds(db)).some((w) => w.id === worldId);
 
 /**
  * Starts a request for a title in a ready world, for this reader alone. The same key is the same request. Refused when
@@ -29,8 +32,7 @@ export async function askForTitle(
     // The same lock as begins, so the hourly limit holds across both.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     if (await trx.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) return { ok: true as const, fresh: false };
-    const { rating, readyAt } = await readiness(trx, worldId);
-    if (!rating || !readyAt) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await worldIsReady(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
     const lastHour = await trx
       .selectFrom("story_plan_pool")
       .select((eb) => eb.fn.countAll<string>().as("n"))
@@ -58,14 +60,23 @@ export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskS
   const { ask } = stateOf(row.plan);
   if (ask === "planning") return { status: "planning", startedAt: row.created_at };
   if (ask === "failed") return { status: "failed", startedAt: row.created_at };
-  const title = await titleFromRow(db, row);
-  return title ? { status: "ready", title, startedAt: row.created_at } : { status: "failed", startedAt: row.created_at };
+  // Ready only once the first chapter and the offer after it are written, so opening it is at once.
+  const listed = await listing(db, row);
+  if ("title" in listed) return { status: "ready", title: listed.title, startedAt: row.created_at };
+  return { status: listed.not === "writing" ? "planning" : "failed", startedAt: row.created_at };
 }
 
-/** The request's row id and world while it is still waiting to be planned; null once planned, failed or unknown. */
-export async function waitingRequest(db: Db, askKey: string): Promise<{ id: string; worldId: string } | null> {
+/**
+ * What a request is waiting for, or null when nothing is: "plan" (not yet planned) or "write" (planned, its first
+ * chapter and offer not yet written and not failed).
+ */
+export async function waitingRequest(db: Db, askKey: string): Promise<{ id: string; worldId: string; stage: "plan" | "write" } | null> {
   const row = await requestRow(db, askKey);
-  return row && stateOf(row.plan).ask === "planning" ? { id: row.id, worldId: row.world_id } : null;
+  if (!row) return null;
+  if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan" };
+  if (stateOf(row.plan).ask === "failed") return null;
+  const listed = await listing(db, row);
+  return "not" in listed && listed.not === "writing" ? { id: row.id, worldId: row.world_id, stage: "write" } : null;
 }
 
 /** Records that a request could not be planned, and why. */

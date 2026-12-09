@@ -154,7 +154,8 @@ export const cleanQuote = (q: string) => q.trim().replace(/^[“”"‘'\s]+/, "
 
 /**
  * The chapter's own words for a quote: the whole sentence or sentences it falls in, with their dialogue marks and
- * attribution ("“It is an old wound,” Watson said."), at most 400 characters. Null if the quote is not in the chapter.
+ * attribution ("“It is an old wound,” she said."), at most 400 characters. Null if the quote is not in the chapter,
+ * or if its speech cannot be kept whole within that length: a fact without its context is not recorded.
  */
 export function sourceExcerpt(chapter: string, quote: string): string | null {
   const exact = quote.trim();
@@ -179,8 +180,13 @@ export function sourceExcerpt(chapter: string, quote: string): string | null {
     const after = end.exec(chapter);
     if (shut >= 0) stop = after ? after.index + after[0].length : chapter.length;
   }
+  // A speech closed with ! or ? may run on into its attribution ("“I did it!” she lied."): a short clause after it,
+  // up to six words, is kept with it. A short sentence of narration may come along too, which does no harm.
+  const tail = /^[”’"']\s+([^.!?…“\n]{1,60}[.!?…])/u.exec(chapter.slice(stop - 1));
+  if (/[!?][”’"']$/.test(chapter.slice(start, stop)) && tail && tail[1].split(/\s+/).length <= 6) stop += tail[0].length - 1;
   const excerpt = chapter.slice(start, stop).trim();
-  return excerpt.length <= 400 && !excerpt.includes("\n") ? excerpt : found;
+  if (excerpt.length > 400 || excerpt.includes("\n") || count(excerpt, "“") !== count(excerpt, "”")) return null;
+  return excerpt;
 }
 
 const NEGATIONS = new Set(["not", "never", "no", "nor", "nothing", "nobody", "none", "neither", "without", "cannot"]);

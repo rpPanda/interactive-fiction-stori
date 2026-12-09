@@ -84,6 +84,10 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, ends)?.quote).toBe(
       "Hurd said, “I never touched the ledger. I was out.”",
     );
+    const lie = "Rain fell. “I stole the ledger!” Hurd lied. He went out.";
+    expect(acceptFact({ ...proposed, quote: "I stole the ledger!", text: "Said he stole the ledger." }, "f2", new Set(), names, lie)?.quote).toBe("“I stole the ledger!” Hurd lied.");
+    const endless = `Hurd said, “${"I was out. ".repeat(50)}I never touched the ledger.”`;
+    expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, endless)).toBeNull();
     const denied = "Hurd did not steal the ledger.";
     expect(acceptFact({ ...proposed, quote: denied, text: "Stole the ledger." }, "f2", new Set(), names, denied)).toBeNull();
     expect(acceptFact({ ...proposed, quote: denied, text: "Did not steal the ledger." }, "f2", new Set(), names, denied)).not.toBeNull();

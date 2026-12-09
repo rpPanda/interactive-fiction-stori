@@ -85,10 +85,25 @@ export interface DraftOptions {
 }
 
 export async function draftLooks(db: Db, options: DraftOptions): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
-  const log = options.log ?? (() => {});
-  const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
   const source = await builderWorldFor(db, options.world, options.builderWorldId);
   if (!source) throw new Error(`No live built world with a profile is made from the source book of ${WORLDS[options.world].name}${options.builderWorldId ? ` with id ${options.builderWorldId}` : ""}.`);
+  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, log: options.log });
+}
+
+/** Drafts for any builder world, such as one built from an author's book. The drafts belong to the caller to keep. */
+export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; log?: (message: string) => void } = {}) {
+  const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
+  if (!world) throw new Error(`No world ${worldId}.`);
+  return draftLooksFrom(db, world, { label: world.id, ...options });
+}
+
+async function draftLooksFrom(
+  db: Db,
+  source: { id: string; name: string },
+  options: { label: string; steer?: string | null; log?: (message: string) => void },
+): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
+  const log = options.log ?? (() => {});
+  const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
   const brief = await worldBrief(db, source.id, source.name);
   if (!brief.profile.length && !brief.voice.length) {
     throw new Error(`${source.name} has no profile or voice yet; draft them under /worlds first.`);
@@ -101,7 +116,7 @@ export async function draftLooks(db: Db, options: DraftOptions): Promise<{ draft
       id: runId,
       world_id: source.id,
       stage: STAGE,
-      params: JSON.stringify({ world: options.world, steer, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] }),
+      params: JSON.stringify({ world: options.label, steer, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] }),
     })
     .execute();
   log(`run ${runId}: drafting for ${source.name} (${source.id})`);
@@ -139,7 +154,7 @@ export async function draftLooks(db: Db, options: DraftOptions): Promise<{ draft
   }));
   const costUsd = Number(calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0).toFixed(6));
   const drafts: LookDrafts = {
-    world: options.world,
+    world: options.label,
     builderWorldId: source.id,
     runId,
     drafted: new Date().toISOString(),

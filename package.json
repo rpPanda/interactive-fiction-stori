@@ -37,6 +37,7 @@
     "frame": "tsx scripts/frame.ts",
     "chronology": "tsx scripts/chronology.ts",
     "derive": "tsx scripts/derive.ts",
+    "build-book": "tsx scripts/build-book.ts",
     "quality": "tsx scripts/quality.ts",
     "quality:import-checks": "tsx scripts/import-checks.ts",
     "review:apply": "tsx scripts/apply-review.ts",

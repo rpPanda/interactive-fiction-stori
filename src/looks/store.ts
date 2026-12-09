@@ -33,7 +33,17 @@ function fileFor(world: WorldId) {
   return path.join(DRAFTS_DIR, `${world}.json`);
 }
 
-/** The world's latest drafts, or null. A candidate that fails the floor is never returned, even if the file was edited by hand. */
+/** Drafts as stored, from a file or a build job's report. A candidate that fails the floor is never returned, even if what was stored was edited by hand. */
+export function parseLookDrafts(stored: unknown): LookDrafts {
+  const file = DraftFile.parse(stored);
+  const candidates = file.candidates.flatMap((c) => {
+    const { look, problems } = checkLook(c.look);
+    return look && !problems.length ? [{ look, rationale: c.rationale, repaired: c.repaired }] : [];
+  });
+  return { ...file, candidates };
+}
+
+/** The world's latest drafts, or null. */
 export async function readLookDrafts(world: WorldId): Promise<LookDrafts | null> {
   let raw: string;
   try {
@@ -42,12 +52,7 @@ export async function readLookDrafts(world: WorldId): Promise<LookDrafts | null>
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
-  const file = DraftFile.parse(JSON.parse(raw));
-  const candidates = file.candidates.flatMap((c) => {
-    const { look, problems } = checkLook(c.look);
-    return look && !problems.length ? [{ look, rationale: c.rationale, repaired: c.repaired }] : [];
-  });
-  return { ...file, candidates };
+  return parseLookDrafts(JSON.parse(raw));
 }
 
 export async function writeLookDrafts(world: WorldId, drafts: LookDrafts) {

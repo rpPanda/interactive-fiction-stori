@@ -52,7 +52,9 @@ export function chapterContext(
     // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
     const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
     const hidden = !last && repeatsSecret(plan, sheet);
-    const worldNote = plan.book?.notes.find((n) => n.key === member.key)?.note;
+    // The book's note is held back, like the sheet, wherever it repeats a fixed secret.
+    const note = plan.book?.notes.find((n) => n.key === member.key)?.note;
+    const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
     return { name, sheet: hidden ? member.name : sheet, ...(worldNote && !hidden ? { worldNote } : {}) };
   });
   const where = brief.setting.place.toLowerCase();

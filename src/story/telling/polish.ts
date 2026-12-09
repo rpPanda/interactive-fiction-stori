@@ -35,14 +35,18 @@ function speechIn(paragraph: string): string[] {
   return (paragraph.match(SPEECH) ?? []).filter((s) => s.split(/\s+/).filter(Boolean).length > SPEECH_WORDS);
 }
 
+const sentencesOf = (paragraph: string) => paragraph.split(/(?<=[.!?][”’]?)\s+/).filter(Boolean);
+
 /**
- * Whether a rewrite (already typeset) may replace the paragraph: no stock phrase left, about the same length, and
- * every long passage of quoted speech in the original still there word for word.
+ * Whether a rewrite (already typeset) may replace the paragraph: no stock phrase left, about the same length, every long
+ * passage of quoted speech still there word for word, and every sentence without a stock phrase untouched, so a rewrite
+ * can change the flagged sentences and nothing else of what happens.
  */
 export function acceptRewrite(original: string, rewrite: string): boolean {
   if (findStockPhrases(rewrite).length > 0) return false;
   if (Math.abs(rewrite.length - original.length) > original.length * LENGTH_SLACK) return false;
-  return speechIn(original).every((s) => rewrite.includes(s));
+  if (!speechIn(original).every((s) => rewrite.includes(s))) return false;
+  return sentencesOf(original).every((sentence) => isFlagged(sentence) || rewrite.includes(sentence));
 }
 
 /**

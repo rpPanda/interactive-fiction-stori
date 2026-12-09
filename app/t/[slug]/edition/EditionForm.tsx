@@ -39,7 +39,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
   const undoRef = useRef<(() => void) | null>(null);
   const begun0 = Boolean(edition?.storyId);
   const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
-  const [canon, setCanon] = useState<Canon>((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon);
+  const [canon, setCanon] = useState<Canon>(t.canon === "after" ? "after" : ((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon));
   const [name, setName] = useState(edition?.name && edition.name !== DEFAULT_PRINTED_FOR ? edition.name : "");
   const [changing, setChanging] = useState(false);
   const [opening, setOpening] = useState(false);

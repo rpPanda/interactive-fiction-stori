@@ -39,7 +39,7 @@ export type Edition = {
   begunAt?: number; // when this edition was first saved; a new edition starts it again
   // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
   // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
-  ask?: { key: string; world: string; at: number };
+  ask?: { key: string; world: string; at: number; canon?: "after" };
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };

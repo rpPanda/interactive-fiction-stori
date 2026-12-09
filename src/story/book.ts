@@ -42,11 +42,16 @@ export function bookFor(plan: Pick<StoryPlan, "cast">, material: CastingMaterial
 
 /** Problems with who the plan casts from the world: someone the world does not have, or someone the book has dead. */
 export function castProblems(plan: Pick<StoryPlan, "cast">, material: CastingMaterial): string[] {
-  return plan.cast.flatMap((c) => {
-    if (!c.worldName) return [];
+  const names = plan.cast.map((c) => c.name.trim().toLowerCase());
+  const twice = names.flatMap((n, i) => (names.indexOf(n) < i ? [`two cast members are named "${n}"; each person has one name, so a viewpoint can name only one of them`] : []));
+  return [...twice, ...plan.cast.flatMap((c) => {
+    if (!c.worldName) {
+      const same = material.candidates.find((x) => x.name.trim().toLowerCase() === c.name.trim().toLowerCase());
+      return same ? [`cast member "${c.name}" has the name of a character of the world; set worldName to it exactly, or give the invented person another name`] : [];
+    }
     const found = material.candidates.find((x) => x.name === c.worldName);
     if (!found) return [`cast member "${c.name}" has worldName "${c.worldName}", which is not one of the world's characters as listed; use the name exactly, or invent the person (worldName null)`];
     if (found.dead) return [`cast member "${c.name}" is dead in the book and may not appear alive in a story`];
     return [];
-  });
+  })];
 }

@@ -76,6 +76,10 @@ describe("stock phrases", () => {
     expect(acceptRewrite(original, "“I never saw the note before tonight,” said Varley, and a wave of relief took him.")).toBe(false);
     expect(acceptRewrite(original, "“I never saw that note until tonight,” said Varley, and he sat down heavily.")).toBe(false);
     expect(acceptRewrite(original, "“I never saw the note before tonight,” said Varley.")).toBe(false);
+    // Only the flagged sentence may change: moving the key from one pocket to another is refused.
+    const keyed = "Ada kept the key in her pocket. A wave of relief washed over her as she sat down. Ben stood by the door.";
+    expect(acceptRewrite(keyed, "Ada kept the key in her pocket. She sat down, easier. Ben stood by the door.")).toBe(true);
+    expect(acceptRewrite(keyed, "Ben kept the key in his pocket. She sat down, easier. Ada stood by the door.")).toBe(false);
   });
 });
 

@@ -64,7 +64,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
                   <span className={styles.name}>{v.name}</span> <span className={styles.part}>{v.about}</span>
                 </li>
               ))}
-              {t.cast.map((c) => (
+              {t.cast.filter((c) => !t.viewpoints.some((v) => v.name === c.name)).map((c) => (
                 <li key={c.name}>
                   <span className={styles.name}>{c.name}</span>{" "}
                   <span className={styles.part}>{c.inWorld ? c.part : `${c.part.replace(/[.\s]+$/, "")}, new to this story`}</span>

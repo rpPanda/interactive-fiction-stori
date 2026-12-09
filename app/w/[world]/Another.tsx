@@ -17,7 +17,7 @@ type Props = { world: string; worldName: string };
 
 const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: "", genre: "mystery" };
 const ASKED = "ask:";
-const newAsk = (world: string) => ({ key: crypto.randomUUID(), world, at: Date.now() });
+const newAsk = (world: string, canon?: "after") => ({ key: crypto.randomUUID(), world, at: Date.now(), ...(canon ? { canon } : {}) });
 
 export function Another({ world, worldName }: Props) {
   const editions = useEditions();
@@ -26,14 +26,14 @@ export function Another({ world, worldName }: Props) {
     .map(([, e]) => e.ask!)
     .sort((a, b) => b.at - a.at)[0];
   // Storage can be unavailable (private mode); the ask is then kept for as long as the page is open.
-  const [kept, setKept] = useState<{ key: string; at: number } | null>(null);
+  const [kept, setKept] = useState<{ key: string; at: number; canon?: "after" } | null>(null);
   const [ready, setReady] = useState<CoverTitle | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [, start] = useTransition();
   const ask = stored ?? kept;
 
   function again(canon?: "after") {
-    const next = newAsk(worldName);
+    const next = newAsk(worldName, canon);
     const { key } = next;
     if (ask) removeEdition(askSlug(ask.key));
     setProblem(null);
@@ -60,7 +60,7 @@ export function Another({ world, worldName }: Props) {
   }
 
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
-  if (ask) return <Developing ask={ask} onAsk={() => again()} onReady={done} />;
+  if (ask) return <Developing ask={ask} onAsk={() => again(ask.canon)} onReady={done} />;
 
   return (
     <div className={styles.slot}>
@@ -80,7 +80,7 @@ export function Another({ world, worldName }: Props) {
   );
 }
 
-function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
+function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number; canon?: "after" }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now()));
   const ready = useRef(onReady);
   useEffect(() => {

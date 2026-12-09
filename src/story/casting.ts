@@ -123,7 +123,7 @@ export async function loadCastingMaterial(db: Db, worldId: string): Promise<Cast
       field("wants"),
       field("fears"),
       field("speech"),
-      sql<boolean>`coalesce(btrim(d.sheets -> e.id::text -> 'secrets' ->> 'text') <> '', false)`.as("has_secret"),
+      sql<boolean>`coalesce(jsonb_exists(d.sheets -> e.id::text, 'secrets'), false)`.as("has_secret"),
     ])
     .where("e.world_id", "=", worldId)
     .where("e.status", "=", "active")

@@ -103,12 +103,26 @@ describe("what the book says of the cast", () => {
     expect(ctx.characters.find((c) => c.name === "Sherlock Holmes")?.worldNote).toContain("precise");
   });
 
+  it("holds the book's note back from the writer, before the last chapter, where it repeats a fixed secret", () => {
+    const note = `${PLAN.secrets.truth} and more besides.`;
+    const plan = { ...PLAN, book: { bonds: [], notes: [{ key: "holmes", note }] } };
+    const state = at(plan);
+    const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
+    const early = chapterContext(state, briefFor(state), world, [], "", false);
+    expect(early.characters.find((c) => c.name === "Sherlock Holmes")?.worldNote).toBeUndefined();
+    const last = chapterContext(state, briefFor(state), world, [], "", true);
+    expect(last.characters.find((c) => c.name === "Sherlock Holmes")?.worldNote).toBe(note);
+  });
+
   it("refuses a world person who is not in the world or is dead in the book", () => {
     expect(castProblems({ cast: PLAN.cast.filter((c) => ["holmes", "watson"].includes(c.key)) }, material)).toEqual([]);
     const unknown = { cast: [{ ...PLAN.cast[0], worldName: "Nobody At All" }] };
     expect(castProblems(unknown, material)[0]).toContain("not one of the world's characters");
     const dead = { cast: [{ ...PLAN.cast[0], worldName: "Dead Man" }] };
     expect(castProblems(dead, material)[0]).toContain("dead in the book");
+    // Not a way round it: the dead man under his own name, as someone invented; or two people with one name.
+    expect(castProblems({ cast: [{ ...PLAN.cast[0], name: "Dead Man", worldName: null }] }, material)[0]).toContain("has the name of a character of the world");
+    expect(castProblems({ cast: [PLAN.cast[0], { ...PLAN.cast[1], name: PLAN.cast[0].name }] }, material).some((p) => p.includes("two cast members"))).toBe(true);
   });
 });
 

@@ -208,7 +208,7 @@ Rewrite each flagged paragraph:
 - Replace every listed phrase with something specific to this scene, or cut it.
 - Keep what happens, in the same order, and every line of speech exactly as written, word for word.
 - Keep the voice, person and tense, and stay in period. Do not add events, facts, names or revelations. Never reveal what the brief marks as must not.
-- Change as little as you can, and keep the paragraph within about ten percent of its length. It must read on from the paragraph before and into the paragraph after.
+- Change only the sentences that hold a listed phrase: every other sentence stays exactly as written, character for character, or the rewrite is refused. Keep the paragraph within about ten percent of its length. It must read on from the paragraph before and into the paragraph after.
 - Do not use any other stock phrase in its place.
 
 Reason briefly first, then give each rewrite with its index, the paragraph's number as given. Rewrite only the flagged paragraphs.`;

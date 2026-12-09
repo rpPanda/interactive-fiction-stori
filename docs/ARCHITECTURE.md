@@ -440,6 +440,20 @@ What decides what happens next, in order:
 
 The director in the plan (story-creator.md, "The director at run time") does much more: clocks, cascades, beats picked from a pool by pacing, cooldowns, canon handling, re-planning at each gate. None of that is built yet; see the next section for where each would go.
 
+## Accounts
+
+Readers sign in with email and password, or Google, through Better Auth (`src/auth/server.ts`, mounted at `/api/auth/*`) over this database's `auth_*` tables (`0012_auth.sql`). Sessions last 30 days, refreshed daily, with no cookie cache, so a revoked session stops working at once. `currentReader()` (`src/identity/reader.ts`) returns the signed-in user, else an anonymous reader named by the `eoo_reader` cookie.
+
+| Variable | Meaning |
+|---|---|
+| `BETTER_AUTH_SECRET` | Required in production, at least 32 characters (`openssl rand -base64 32`); the app refuses to start accounts without it. Dev and tests use a fixed string. |
+| `BETTER_AUTH_URL` | The site's public URL. Cookies are `Secure` when it is https; it is also the one trusted origin. `BETTER_AUTH_TRUSTED_ORIGINS` adds more, comma separated. |
+| `OWNER_EMAIL`, `SITE_KEY_ALLOWLIST` | Addresses nobody may sign up with on the web (the allowlist is comma separated). The owner makes them with `npm run auth:user`; an allowlisted address may build on the site's own keys, an `admin` is the owner. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in appears only when both are set. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/google`. |
+| `BETTER_AUTH_IP_HEADER` | The one header the proxy sets with the client's address (`cf-connecting-ip` behind Cloudflare). Limits (5 sign-ins a minute, 3 sign-ups in ten minutes) are kept per address; if no address is found, every visitor shares one limit. |
+
+On Workers the secrets (`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`) are Worker secrets, not vars. Scripts: `AUTH_PASSWORD=... npm run auth:user -- --email a@b.com --name "A B" [--admin]` and `npm run auth:password -- --email a@b.com` (which also ends that account's sessions); without `AUTH_PASSWORD` they ask at a hidden prompt.
+
 ## Which models are used where
 
 All calls go through `src/llm/call.ts` (`callStructured`, strict schema, checked for truncation and empty output) or `src/story/telling/stream.ts` (`streamProse`, for prose). Every call, failed ones included, is a row in `model_call` with its prompt ID and version, model, reasoning effort, tokens, cost and latency. Prices are in `src/llm/prices.ts`.

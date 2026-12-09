@@ -43,13 +43,16 @@
     "review:apply": "tsx scripts/apply-review.ts",
     "review:promote": "tsx scripts/promote-accepted-claims.ts",
     "world:copy": "tsx scripts/copy-world.ts",
-    "export-story": "tsx scripts/export-story.ts"
+    "export-story": "tsx scripts/export-story.ts",
+    "auth:user": "tsx scripts/auth-user.ts",
+    "auth:password": "tsx scripts/auth-password.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",
     "@ai-sdk/otel": "^1.0.191",
     "@opentelemetry/sdk-node": "^0.302.0",
     "ai": "^7.1.1",
+    "better-auth": "^1.7.30",
     "kysely": "^0.29.9",
     "next": "16.5.1",
     "pg": "^8.23.1",

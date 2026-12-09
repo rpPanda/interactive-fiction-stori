@@ -163,11 +163,13 @@ const KEY_OWNER_TABLES = ["story", "story_plan_pool", "build_job", "model_call"]
 /**
  * Sign-in merge: the anonymous reader's key and the rows it paid for become the account's. The account's own key wins:
  * the anonymous one is then deleted. A key that cannot be read now is deleted too, since it could not be used again.
- * Both key rows are locked first, in id order, so two sign-ins at once take turns; a second call with the same ids does nothing.
+ * The destination is locked first (a lock on its id, held to the end of the transaction, since it may have no row yet to
+ * lock), then both key rows in id order, so two sign-ins into one account take turns; a second call with the same ids does nothing.
  */
 export async function moveReaderKeys(trx: Db, fromReaderId: string, toReaderId: string): Promise<void> {
   if (fromReaderId === toReaderId) return;
 
+  await sql`select pg_advisory_xact_lock(hashtext(${`reader-key:${toReaderId}`}))`.execute(trx);
   const rows = await trx
     .selectFrom("reader_key")
     .selectAll()

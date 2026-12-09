@@ -17,6 +17,7 @@ import { passageForQuote } from "@/src/builder/extract/common";
 import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { storyOrder, type EventRow } from "@/src/viewer/facts";
+import { PUBLISHED } from "@/lib/published-looks";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -442,6 +443,15 @@ describe("derived material", () => {
     const cleared = apply(aOnB, { ...at(8), body: { kind: "event.depend", eventId: events[0], on: [] } });
     const bOnA = apply(cleared, { ...at(9), body: { kind: "event.depend", eventId: events[1], on: [events[0]] } });
     expect(() => apply(bOnA, { ...at(10), body: { kind: "undo", seq: 8, changes: diffStates(aOnB, cleared) } })).toThrow(/loop/);
+  });
+
+  it("records a chosen look only when it passes the look's checks", () => {
+    const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+    const chosen = apply(base, { ...at(5), body: { kind: "look.set", look, source: "published" } });
+    expect(chosen.look.look?.look.name).toBe(look.name);
+    expect(() => apply(chosen, { ...at(6), body: { kind: "look.set", look, source: "published" } })).toThrow(/nothing changed/);
+    const unreadable = { ...look, colors: { ...look.colors, ink: look.colors.ground } };
+    expect(() => apply(base, { ...at(5), body: { kind: "look.set", look: unreadable, source: "builder" } })).toThrow(/fails its checks/);
   });
 
   it("counts facts about a persona for its wearer, and refuses a persona of a persona", () => {

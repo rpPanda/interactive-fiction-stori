@@ -75,6 +75,8 @@ export interface CallRecord {
   error: string | null;
   /** The cost to record when the call reported none, for an attempt that may still have been billed. */
   chargeUsd?: number;
+  /** More to keep in the row's settings (skill versions an agent had loaded); not part of the request hash. */
+  settingsExtra?: Record<string, unknown>;
 }
 
 /** Writes one model_call row. Every call is recorded, including failures. */
@@ -93,7 +95,7 @@ export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; c
       prompt_version: r.promptVersion,
       provider: r.choice.provider,
       model: r.choice.model,
-      settings: JSON.stringify(settings),
+      settings: JSON.stringify({ ...settings, ...r.settingsExtra }),
       request_sha256: requestSha256(r.choice.model, settings, r.request),
       request: JSON.stringify(r.request),
       raw_output: r.rawOutput,

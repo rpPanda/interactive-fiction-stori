@@ -27,6 +27,8 @@ export interface StepMeta {
   promptVersion: number;
   /** The most one step may write; under a budget it is what the step reserves. */
   maxOutputTokens?: number;
+  /** Read at each step, for what to keep in its row's settings besides the model's. */
+  settings?: () => Record<string, unknown>;
   log: StepLog;
 }
 
@@ -61,6 +63,7 @@ const toUsage = (u: StepResult["usage"]): LanguageModelUsage => ({
 /** What a step's row keeps of its answer, enough to give the same answer again. */
 const storedStep = z.object({
   content: z.array(z.looseObject({ type: z.string() })),
+  structuredOutputText: z.string().optional(),
   finishReason: z.looseObject({ unified: z.string() }),
   usage: z.looseObject({ inputTokens: z.looseObject({}), outputTokens: z.looseObject({}) }),
   providerMetadata: z.record(z.string(), z.any()).optional(),
@@ -96,7 +99,7 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           choice: meta.choice,
           request,
           rawOutput: result ? result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("") || null : null,
-          parsed: result && { content: result.content, finishReason: result.finishReason, usage: result.usage, providerMetadata: result.providerMetadata },
+          parsed: result && { content: result.content, structuredOutputText: result.structuredOutputText, finishReason: result.finishReason, usage: result.usage, providerMetadata: result.providerMetadata },
           finishReason: result?.finishReason.unified ?? null,
           usage,
           latencyMs: Math.round(performance.now() - started),
@@ -104,6 +107,7 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           fallbackUsed: false,
           error,
           chargeUsd: admission.chargeUsd(meta.choice.model, usage, thrown !== undefined && isRejected(thrown)),
+          settingsExtra: meta.settings?.(),
         });
         meta.log.calls.push({ id, costUsd });
         failures = error ? failures + 1 : 0;
@@ -117,10 +121,10 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
 }
 
 /**
- * Answers a step from a stored successful call with the same model, settings and request, and sends nothing. A run that
- * crashed and starts again finds every finished step here and continues from the first unfinished one.
+ * Answers a step from a stored successful call of the same stage with the same model, settings and request, and sends
+ * nothing. A run that crashed and starts again finds every finished step here and continues from the first unfinished one.
  */
-export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "log">): LanguageModelMiddleware {
+export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "log">): LanguageModelMiddleware {
   return {
     wrapGenerate: async ({ doGenerate, params }) => {
       const sha = requestSha256(meta.choice.model, settingsOf(meta.choice), stepRequest(params));
@@ -129,6 +133,7 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "log">): Lang
         .select("parsed")
         .where("request_sha256", "=", sha)
         .where("model", "=", meta.choice.model)
+        .where("stage", "=", meta.stage)
         .where("error", "is", null)
         .where("parsed", "is not", null)
         .orderBy("created_at", "desc")

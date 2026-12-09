@@ -113,6 +113,13 @@ describe("the day", () => {
     vi.stubEnv("SPEND_SITE", "cloudflare");
     expect(await siteSpend(db, "day")).toBeCloseTo(4.2, 6);
   });
+
+  it("counts the grader and the reviewer, which are story work too", async () => {
+    await call({ at: hoursAgo(1), usd: 1, stage: "story-grade" });
+    await call({ at: hoursAgo(1), usd: 2, stage: "story-review" });
+    await call({ at: hoursAgo(1), usd: null, stage: "story-review" });
+    expect(await siteSpend(db, "day")).toBeCloseTo(3.2, 6);
+  });
 });
 
 describe("a reader's share of the site's keys", () => {

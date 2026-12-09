@@ -10,6 +10,7 @@ import { allTitles, formatNumber } from "@/lib/catalogue";
 import {
   ARRIVE_KEY,
   beginNewEdition,
+  unbegunCanon,
   copyKey,
   markOpened,
   readEdition,
@@ -316,7 +317,7 @@ function Book({
     let retry = 0;
     let gone = false;
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
-    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: edition.canon, printedFor: edition.name };
+    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), printedFor: edition.name };
     const attempt = async () => {
       const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;

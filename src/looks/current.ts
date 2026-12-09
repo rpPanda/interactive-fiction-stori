@@ -3,11 +3,16 @@
 import type { WorldId } from "@/lib/catalogue";
 import { checkLook, type Look } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
-import type { Db } from "@/src/db";
-import { viewerDb } from "@/src/viewer/queries";
+import { createDb, type Db } from "@/src/db";
 import { builderWorldFor } from "./world";
 
-const READ_LIMIT_MS = 2000;
+/** A request waits no longer than this for a connection or an answer; the page then wears the published look. */
+const LIMIT_MS = 2000;
+export const READ_LIMITS = { max: 2, connectionTimeoutMillis: LIMIT_MS, statement_timeout: LIMIT_MS };
+
+// Its own small pool, so a database that stalls cannot hold the connections the rest of the app uses.
+const globalForDb = globalThis as unknown as { lookDb?: Db };
+const lookDb = () => (globalForDb.lookDb ??= createDb(undefined, READ_LIMITS));
 
 /** The look the world's log has set, if the built world exists, has one, and it still passes the floor. */
 export async function loggedLook(db: Db, world: WorldId): Promise<Look | null> {
@@ -19,11 +24,10 @@ export async function loggedLook(db: Db, world: WorldId): Promise<Look | null> {
 }
 
 /** The logged look, or the published one when none applies or the database cannot answer in time. */
-export async function currentLook(world: WorldId, db: Db = viewerDb()): Promise<Look> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const read = loggedLook(db, world).catch(() => null);
-  const limit = new Promise<null>((resolve) => (timer = setTimeout(resolve, READ_LIMIT_MS, null)));
-  const look = await Promise.race([read, limit]);
-  clearTimeout(timer);
-  return look ?? PUBLISHED[world];
+export async function currentLook(world: WorldId, db: Db = lookDb()): Promise<Look> {
+  try {
+    return (await loggedLook(db, world)) ?? PUBLISHED[world];
+  } catch {
+    return PUBLISHED[world];
+  }
 }

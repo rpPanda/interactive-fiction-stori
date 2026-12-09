@@ -465,7 +465,7 @@ export function LookEditor({ world, worldName, published, sampleSlug, places, ot
           ) : null}
           <p className={styles.note} role="status">
             {copied
-              ? "Copied. Publishing comes with world storage; until then the record is published by hand."
+              ? "Copied. A world’s Profile page logs only the published and drafted looks; an edited look is published by hand."
               : problems.length
                 ? "The record can be copied once the checks pass."
                 : null}

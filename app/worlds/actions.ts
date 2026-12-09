@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
-import { acceptFlagged, passageForQuote, rejectFlagged, reopenIfUndone } from "@/src/builder/relationships/run";
+import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,
@@ -274,7 +274,7 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
 
     const result = await db.transaction().execute(async (trx) => {
       const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form");
-      if (body.kind === "undo" && applied.applied.length) await reopenIfUndone(trx, worldId, body.seq);
+      if (body.kind === "undo" && applied.applied.length) await syncReviewed(trx, worldId, applied.state);
       return applied;
     });
     if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };

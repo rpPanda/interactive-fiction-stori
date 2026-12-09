@@ -483,23 +483,30 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
   });
 }
 
+const ACCEPTED_BY_BUILDER = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/;
+
 /**
- * When the builder undoes the acceptance of a flagged interaction, it goes back to the review queue with its first reason.
+ * After an undo, flagged interactions the builder accepted follow the world: one whose moment the undo took away goes
+ * back to review with its first reason, and one whose moment an undo of that undo restored is accepted again.
  * Runs in the undo's transaction.
  */
-export async function reopenIfUndone(trx: Db, worldId: string, undoneSeq: number): Promise<void> {
-  const op = await trx.selectFrom("operation").select("proposal_id").where("world_id", "=", worldId).where("seq", "=", String(undoneSeq)).executeTakeFirst();
-  if (!op?.proposal_id) return;
-  const row = await trx
+export async function syncReviewed(trx: Db, worldId: string, state: WorldState): Promise<void> {
+  const rows = await trx
     .selectFrom("proposal")
-    .select("reason")
-    .where("id", "=", op.proposal_id)
+    .select(["id", "status", "reason", "payload"])
+    .where("world_id", "=", worldId)
     .where("stage", "=", STAGE)
-    .where("status", "=", "accepted")
-    .executeTakeFirst();
-  const first = /^Accepted by the builder \(flagged: ([\s\S]*)\)$/.exec(row?.reason ?? "")?.[1];
-  if (!first) return;
-  await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", op.proposal_id).execute();
+    .where("status", "in", ["accepted", "flagged"])
+    .execute();
+  for (const r of rows) {
+    const present = !!state.interactions[(r.payload as unknown as RelationshipProposal).interactionId];
+    const first = ACCEPTED_BY_BUILDER.exec(r.reason ?? "")?.[1];
+    if (r.status === "accepted" && first !== undefined && !present) {
+      await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", r.id).execute();
+    } else if (r.status === "flagged" && present) {
+      await trx.updateTable("proposal").set({ status: "accepted", reason: `Accepted by the builder (flagged: ${r.reason})` }).where("id", "=", r.id).execute();
+    }
+  }
 }
 
 /** Rejects a flagged interaction. False when it was already decided. */

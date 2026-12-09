@@ -3,8 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { appendOperations, loadOperations } from "@/src/world/log";
-import { writeProjections } from "@/src/world/projection";
+import { loadOperations } from "@/src/world/log";
+import { appendAndProject } from "@/src/world/projection";
 
 async function main() {
   const { values } = parseArgs({ options: { world: { type: "string" }, name: { type: "string" } } });
@@ -17,13 +17,13 @@ async function main() {
     await db.insertInto("world").values({ id: worldId, name: values.name }).execute();
     await db.insertInto("world_source").values(sources.map((s) => ({ ...s, world_id: worldId }))).execute();
     const ops = await loadOperations(db, values.world);
-    const result = await appendOperations(
+    const result = await appendAndProject(
       db,
       worldId,
       ops.map((o) => ({ body: o.body, layer: o.layer, actor: o.actor })),
     );
     if (result.rejected.length) throw new Error(`rejected: ${JSON.stringify(result.rejected)}`);
-    const { hash } = await writeProjections(db, worldId);
+    const { hash } = result;
     console.log(`world ${worldId}: ${result.applied.length} operations; state ${hash.slice(0, 16)}`);
   } finally {
     await db.destroy();

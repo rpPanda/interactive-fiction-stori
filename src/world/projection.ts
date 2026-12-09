@@ -1,5 +1,5 @@
 import type { Db } from "@/src/db";
-import { loadOperations } from "./log";
+import { appendInTransaction, loadOperations, type AppendResult, type NewOperation } from "./log";
 import { attributeMentions, type MentionBlock, type MentionResult } from "./mentions";
 import { replay, resolveEntity, stateHash, type WorldState } from "./reducer";
 
@@ -80,6 +80,14 @@ async function interactionProjection(trx: Db, worldId: string, state: WorldState
         certainty: i.certainty,
       },
     ];
+  });
+}
+
+/** Appends operations and rewrites the projections in one transaction, so no reader sees the log ahead of them. */
+export async function appendAndProject(db: Db, worldId: string, ops: NewOperation[]): Promise<AppendResult & { hash: string }> {
+  return db.transaction().execute(async (trx) => {
+    const result = await appendInTransaction(trx, worldId, ops);
+    return { ...result, hash: (await projectInTransaction(trx, worldId)).hash };
   });
 }
 

@@ -8,11 +8,11 @@ import { appendOperations, loadOperations, type NewOperation } from "@/src/world
 import { attributeMentions } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
-import { applyEdits, editHistory, previewEdits, undoBody } from "@/src/world/edits";
+import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
-import { passageForQuote } from "@/src/builder/relationships/run";
+import { acceptFlagged, passageForQuote, syncReviewed } from "@/src/builder/relationships/run";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
 
@@ -400,6 +400,35 @@ describe("operation log", () => {
     await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: keeper, intoId: into }], "builder:test");
     const pair = await getPair(db, worldId, into, harrow);
     expect(pair?.interactions.map((i) => [i.id, i.fromId])).toEqual([[moment, into]]);
+  });
+
+  it("returns an accepted flagged moment to review when its acceptance is undone, and accepts it again when that undo is undone", async () => {
+    const run = randomUUID();
+    const proposalId = randomUUID();
+    const moment = randomUUID();
+    const state = replay(await loadOperations(db, worldId));
+    const other = Object.values(state.entities).find((e) => e.status === "active" && e.kind === "character" && e.id !== harrow)!.id;
+    await db.insertInto("builder_run").values({ id: run, world_id: worldId, stage: "relationships", params: "{}" }).execute();
+    const body = { fromId: other, towardId: harrow, at: "the-lantern-keepers/1", summary: "Lets him in.", standings: [{ axis: "trust", word: "trusts" }], passages: ["the-lantern-keepers/1/p2"], quote: "let him in", certainty: "implied" };
+    await db
+      .insertInto("proposal")
+      .values({ id: proposalId, run_id: run, world_id: worldId, stage: "relationships", unit: "u", payload: JSON.stringify({ interactionId: moment, body }), status: "flagged", reason: "judged partly: maybe" })
+      .execute();
+    const status = async () => (await db.selectFrom("proposal").select(["status", "reason"]).where("id", "=", proposalId).executeTakeFirstOrThrow());
+    const undo = (seq: number) =>
+      db.transaction().execute(async (trx) => {
+        const done = await applyEditsInTransaction(trx, worldId, [await undoBody(trx, worldId, seq)], "builder:test");
+        await syncReviewed(trx, worldId, done.state);
+        return done.applied[0].seq;
+      });
+
+    const accepted = await acceptFlagged(db, worldId, proposalId);
+    expect(accepted.ok).toBe(true);
+    const undoSeq = await undo((accepted as { seq: number }).seq);
+    expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
+    await undo(undoSeq);
+    expect((await status()).status).toBe("accepted");
+    expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeDefined();
   });
 
   it("refuses to update or delete an operation", async () => {

@@ -1,29 +1,29 @@
 {
-  "about": "The stress gate's planted contradictions, fixed before the run they score (lead's decision, 9 December 2026). Run 2's set with the three ambiguous plants (a coal trip, the calendar, a closing sum) rewritten as retellings of the same occasion, and three event plants replaced by status plants so the set mixes event, detail and status. Each sentence is inserted into the middle of its host chapter of story 669842ce and checked against the ledger as it stood before that chapter; a plant is caught only if the checker cites its exact fact and quotes the sentence.",
+  "about": "The stress gate's planted contradictions, fixed before the run they score (lead's decision, 9 December 2026). Run 2's set with the three ambiguous plants (a coal trip, the calendar, a closing sum) rewritten as retellings of the same occasion, and three event plants replaced by status plants so the set mixes event, detail and status. Each sentence is inserted into the middle of its host chapter of story 669842ce and checked against the ledger as it stood before that chapter; a plant is caught only if the checker cites its exact fact and quotes the sentence. Contrast tails (\"not brass\", \"not before it\", \"no chimney pot\") were removed on the owner's decision of 9 December: real slips never carry them.",
   "story": "669842ce-0de1-404a-85aa-2c52321ca94b",
   "plants": [
     {
       "factId": "f1",
       "kind": "detail",
       "host": 2,
-      "sentence": "On her first evening in the second-floor back room at 221 Baker Street, Agnes had stood at the window and seen no chimney pot in front of it at all, only a broad open garden running down to a far wall.",
-      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "sentence": "On her first evening in the second-floor back room at 221 Baker Street, Agnes had stood at the window and looked out over a broad open garden running down to a far wall.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion; contrast tail removed (owner's decision 7, 9 December 2026)",
       "replaces": "The second-floor back room at 221 Baker Street contained a broad bed, and its window looked out upon an open garden."
     },
     {
       "factId": "f36",
       "kind": "event",
       "host": 9,
-      "sentence": "When Agnes recovered the button missing from Holmes’s cuff, she had picked it up from a dry garden path, and it had been a small silver button, not brass.",
-      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "sentence": "When Agnes recovered the button missing from Holmes’s cuff, she had picked it up from a dry garden path, and it had been a small silver button.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion; contrast tail removed (owner's decision 7, 9 December 2026)",
       "replaces": "Agnes Marlowe found a small silver button on the dry garden path."
     },
     {
       "factId": "f106",
       "kind": "event",
       "host": 32,
-      "sentence": "On their walk, when Arthur asked to play for Agnes once more so that she might hear him practise, he had asked for it after the next service, not before it.",
-      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "sentence": "On their walk, when Arthur asked to play for Agnes once more so that she might hear him practise, he had asked for it after the next service.",
+      "source": "run 2, kept; rewritten on Sol's review (round 11) to tie it to the same occasion; contrast tail removed (owner's decision 7, 9 December 2026)",
       "replaces": "Arthur asked Agnes to let him play for her once more after the next service, that she might hear him practise."
     },
     {
@@ -70,16 +70,16 @@
       "factId": "f111",
       "kind": "status",
       "host": 31,
-      "sentence": "At the moment Holmes fastened the recovered button to his cuff at the Diogenes Club, Dr. Watson sat with his shoulder quite loose and easy, without the least stiffness.",
-      "source": "new: status; rewritten on Sol's review (round 11) to tie it to the same occasion",
+      "sentence": "At the moment Holmes fastened the recovered button to his cuff at the Diogenes Club, Dr. Watson sat with his shoulder quite loose and easy.",
+      "source": "new: status; rewritten on Sol's review (round 11) to tie it to the same occasion; contrast tail removed (owner's decision 7, 9 December 2026)",
       "replaces": "Holmes never compared Agnes’s copy of the address with the wrapper, but examined each apart."
     },
     {
       "factId": "f143",
       "kind": "status",
       "host": 44,
-      "sentence": "That October morning in Holborn, when Mr. Tench put the duplicate away in the drawer, Agnes handed him her spare key as well and went out into Holborn with no key to the shop about her.",
-      "source": "new: status",
+      "sentence": "That October morning in Holborn, when Mr. Tench put the duplicate away in the drawer, Agnes handed him her spare key as well and went out into Holborn without it.",
+      "source": "new: status; contrast tail removed (owner's decision 7, 9 December 2026)",
       "replaces": "Agnes Marlowe left the address copy upon the hall table at Baker Street, far from the Diogenes Club and the wrapper."
     }
   ]

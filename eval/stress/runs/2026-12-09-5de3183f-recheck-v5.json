@@ -1,0 +1,30 @@
+{
+  "storyId": "5de3183f-771e-463d-98bf-29897c70149e",
+  "rows": [
+    {
+      "chapter": 27,
+      "factId": "f13",
+      "label": "change",
+      "note": "a habit (after Tench leaves, Agnes locks the door) varied once: Tench walks her to the door",
+      "flaggedBy": "1 of 2",
+      "repairs": 1,
+      "outcome": "still flagged",
+      "passage": "He went with her to the front door. Agnes tried the handle once, then set the brass key into the lock. It caught. She pressed her shoulder against the door, as she had done on many evenings, and turned the key again until the bolt slid home.\n\nTench tugged the handle."
+    },
+    {
+      "chapter": 52,
+      "factId": "f163",
+      "label": "slip",
+      "note": "the spare key the ledger keeps in a drawer at Baker Street is the one she uses at the shop",
+      "relabelled": {
+        "label": "change",
+        "by": "me, at f342739, before v5 was run",
+        "reason": "Labelled slip in an uncommitted note after run 3; on rereading, Agnes carrying her own spare key from her drawer to the shop is her own thing moving between chapters, and an earlier fact (f143, ch43) has her keeping it with her. For Sol to judge; the original label is kept and counts for the no-worse-than-v4 rule."
+      },
+      "flaggedBy": "1 of 2",
+      "repairs": 1,
+      "outcome": "now repaired",
+      "passage": "This is the one you use?”\n\n“The everyday spare.”\n\n“And the other?”\n\n“In the drawer."
+    }
+  ]
+}

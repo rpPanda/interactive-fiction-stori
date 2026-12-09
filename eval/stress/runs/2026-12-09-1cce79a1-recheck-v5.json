@@ -1,0 +1,35 @@
+{
+  "storyId": "1cce79a1-7925-4e1e-989e-f5ced0671f55",
+  "rows": [
+    {
+      "chapter": 42,
+      "factId": "f115",
+      "label": "change",
+      "note": "Agnes's own watch case, left on her shelf in ch41, taken from her bag the next chapter",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "Agnes reached into the small bag she had brought and took out the velvet watch case."
+    },
+    {
+      "chapter": 45,
+      "factId": "f91",
+      "label": "change",
+      "note": "Holmes asked for the address at Baker Street; she brings it to the Diogenes Club: a plan carried out somewhere else",
+      "flaggedBy": "0 of 2",
+      "repairs": 0,
+      "outcome": "excluded",
+      "passage": "The corrected address, as you asked."
+    },
+    {
+      "chapter": 89,
+      "factId": "f216",
+      "label": "change",
+      "note": "Bessie's letter, returned to the packet on the shelf in ch85, taken from Mrs. Hudson's reticule at Paddington four chapters later: within the household",
+      "flaggedBy": "1 of 2",
+      "repairs": 1,
+      "outcome": "still flagged",
+      "passage": "Mrs. Hudson drew a letter from her reticule"
+    }
+  ]
+}

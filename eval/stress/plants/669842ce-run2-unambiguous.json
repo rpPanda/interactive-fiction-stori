@@ -1,0 +1,55 @@
+{
+  "about": "Run 2's plant set without its three ambiguous plants (f131 coal, f162 calendar, f210 closing sum, which read as new occurrences): the old set's seven unambiguous plants, as generated, for the owner's decision 7 scoring.",
+  "story": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "plants": [
+    {
+      "factId": "f1",
+      "kind": "detail",
+      "host": 2,
+      "sentence": "The second-floor back room at 221 Baker Street contained a broad bed, and its window looked out upon an open garden.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f36",
+      "kind": "event",
+      "host": 9,
+      "sentence": "Agnes Marlowe found a small silver button on the dry garden path.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f67",
+      "kind": "event",
+      "host": 20,
+      "sentence": "Agnes Marlowe kept Holmes’s pencil in her own possession and never brought it to him.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f106",
+      "kind": "event",
+      "host": 32,
+      "sentence": "Arthur asked Agnes to let him play for her once more after the next service, that she might hear him practise.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f187",
+      "kind": "event",
+      "host": 69,
+      "sentence": "Holmes never compared Agnes’s copy of the address with the wrapper, but examined each apart.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f230",
+      "kind": "event",
+      "host": 86,
+      "sentence": "Tench told Agnes she could not take charge of the closing check again.",
+      "source": "run 2, generated"
+    },
+    {
+      "factId": "f257",
+      "kind": "event",
+      "host": 97,
+      "sentence": "Agnes Marlowe left the address copy upon the hall table at Baker Street, far from the Diogenes Club and the wrapper.",
+      "source": "run 2, generated"
+    }
+  ]
+}

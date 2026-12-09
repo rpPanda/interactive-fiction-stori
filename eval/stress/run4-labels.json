@@ -19,7 +19,12 @@
       "chapter": 89,
       "factId": "f216",
       "label": "change",
-      "note": "Bessie's letter, returned to the packet on the shelf in ch85, taken from Mrs. Hudson's reticule at Paddington four chapters later: within the household"
+      "note": "Bessie's letter, returned to the packet on the shelf in ch85, taken from Mrs. Hudson's reticule at Paddington four chapters later: within the household",
+      "relabelled": {
+        "label": "slip",
+        "by": "owner's decision 7, 9 December 2026",
+        "reason": "v5's own rule: the letter turns up with Mrs. Hudson, whom the ledger never left it with (Agnes returned it to the packet on the shelf in ch85). In a mystery, where a letter is matters."
+      }
     }
   ]
 }

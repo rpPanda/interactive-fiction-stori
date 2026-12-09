@@ -6,15 +6,15 @@
       "factId": "f37",
       "kind": "event",
       "host": 10,
-      "sentence": "In her own pocket Agnes turned over the small brass button from the river stair, which she had kept there ever since she found it and had never given to anyone.",
-      "source": "guard: handed to someone else, turns up again with the giver"
+      "sentence": "In her own pocket Agnes turned over the small brass button from the river stair, which she had kept there ever since she found it.",
+      "source": "guard: handed to someone else, turns up again with the giver; contrast tail removed (owner's decision 7)"
     },
     {
       "factId": "f70",
       "kind": "event",
       "host": 20,
-      "sentence": "Mr. Tench unlocked the pledge drawer and took out Mrs. Vane’s silver watch, still unredeemed, its pledge ticket tied to the bow as it had been since she pledged it.",
-      "source": "guard: returned to someone else, turns up again where it was"
+      "sentence": "Mr. Tench unlocked the pledge drawer and took out Mrs. Vane’s silver watch, its pledge ticket tied to the bow as it had been since she pledged it.",
+      "source": "guard: returned to someone else, turns up again where it was; contrast tail removed (owner's decision 7)"
     },
     {
       "factId": "f97",

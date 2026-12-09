@@ -129,6 +129,7 @@ The frontmatter and the sections through Do's and Don'ts describe the way-in sur
 **Key Characteristics:**
 - Greyboard ground, ink text, colour only in genre bands.
 - A fixed cover frame at a fixed proportion (1 : 1.55) reused wherever a title appears.
+- A cover's picture is the place its story opens in, drawn once per world in the world's look (`src/plates`); type only where none is drawn.
 - One typeface, hierarchy by weight and size; tight negative tracking on Extra Bold.
 - Square corners everywhere; no gradients; one soft lift under covers.
 - Printed controls: ink rectangles, ruled underlines, ruled blanks, ink-filled chosen options.

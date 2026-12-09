@@ -1,6 +1,6 @@
-import Image from "next/image";
 import type { CSSProperties } from "react";
 import { formatNumber, typeCoverLine, type Title } from "@/lib/catalogue";
+import { CoverPicture } from "./CoverPicture";
 import { Mark } from "./Mark";
 import styles from "./Cover.module.css";
 
@@ -12,8 +12,16 @@ import styles from "./Cover.module.css";
  */
 export type CoverStage = "blank" | "titled" | "developing" | "ready";
 
+/** A picture for the cover, as src/plates `plateFor` returns it. */
+export type CoverPictureProps = { src: string; alt: string };
+
+/** What a cover prints: a sample title, or a live one (src/story/titles), whose picture comes in `picture`. */
+type CoverTitle = Pick<Title, "slug" | "title" | "hook" | "question" | "genre"> & { thread?: Title["thread"]; cover?: Title["cover"] };
+
 type Props = {
-  title: Title;
+  title: CoverTitle;
+  /** Overrides the title's own picture; null shows the type-only cover. */
+  picture?: CoverPictureProps | null;
   number?: number | null;
   stage?: CoverStage;
   live?: boolean; // this cover holds the page's one live signal
@@ -33,6 +41,7 @@ export function bandStyle(t: Pick<Title, "genre" | "thread">): CSSProperties {
 
 export function Cover({
   title: t,
+  picture: given,
   number,
   stage = "ready",
   live = false,
@@ -41,8 +50,15 @@ export function Cover({
   sizes = "(max-width: 700px) 84vw, 30vw",
   className,
 }: Props) {
-  const failed = t.cover.src === null;
+  const own = t.cover?.src ? { src: t.cover.src, alt: t.cover.alt } : null;
+  const picture = given === undefined ? own : given;
   const showPicture = stage === "developing" || stage === "ready";
+
+  const typeCover = (
+    <p className={styles.typeCover} role="img" aria-label={t.cover?.alt ?? t.title}>
+      {typeCoverLine[t.slug] ?? t.question}
+    </p>
+  );
 
   return (
     <figure
@@ -67,21 +83,10 @@ export function Cover({
       </div>
       {t.thread ? <div className={styles.thread} data-part="thread" /> : null}
       <div className={styles.picture} data-part="picture">
-        {showPicture && !failed && t.cover.src ? (
-          <Image
-            className={styles.image}
-            src={t.cover.src}
-            alt={t.cover.alt}
-            fill
-            sizes={sizes}
-            priority={priority}
-          />
+        {showPicture && picture ? (
+          <CoverPicture src={picture.src} alt={picture.alt} sizes={sizes} priority={priority} fallback={typeCover} />
         ) : null}
-        {showPicture && failed ? (
-          <p className={styles.typeCover} role="img" aria-label={t.cover.alt}>
-            {typeCoverLine[t.slug] ?? t.question}
-          </p>
-        ) : null}
+        {showPicture && !picture ? typeCover : null}
         {!showPicture ? (
           <span className={styles.pending} role="img" aria-label="Cover picture still developing" />
         ) : null}

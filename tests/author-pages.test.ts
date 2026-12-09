@@ -5,7 +5,7 @@ import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { missingBeforeReady, suggestRating, testOpening } from "@/src/viewer/author";
 import { STAGES } from "@/src/builder/job";
-import { STEPS, usd } from "@/app/worlds/steps";
+import { aboutUsd, STEPS, usd } from "@/app/worlds/steps";
 import { createTestDb } from "./test-db";
 
 describe("what is missing before a world can be marked ready", () => {
@@ -24,6 +24,10 @@ describe("the steps of reading a book, as an author is told them", () => {
 
   it("says a tiny cost as under a cent, never as zero", () => {
     expect([usd(0), usd(0.004), usd(0.08), usd(1)]).toEqual(["under $0.01", "under $0.01", "$0.08", "$1.00"]);
+  });
+
+  it("says an estimate as about a sum, but a tiny one only as under a cent", () => {
+    expect([aboutUsd(0.004), aboutUsd(0.87)]).toEqual(["under $0.01", "about $0.87"]);
   });
 });
 

@@ -109,7 +109,7 @@ async function templateStory(db: Db, planId: string): Promise<string | null> {
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     const plan = viewpoint && personalise(row.plan, viewpoint.name);
     if (!plan || !viewpoint) return null;
-    const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const) };
+    const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const), ...(plan.canon === "after" ? { canon: "after" as const } : {}) };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "shelf");
     await trx.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
     return storyId;

@@ -11,7 +11,7 @@ import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { planAhead, startFromTitle } from "./pool";
-import { Terms } from "./terms";
+import { Terms, type Canon } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
 import { askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
@@ -184,7 +184,7 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
 }
 
 /** Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules. */
-export const askForAnother = (worldId: string, askKey: string) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour);
+export const askForAnother = (worldId: string, askKey: string, terms: { canon?: Canon } = {}) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, terms);
 
 /**
  * Plans a waiting request, then writes its first chapter and offer, each under a budget reservation; it is shown as
@@ -205,7 +205,7 @@ export const planAsked = (askKey: string) =>
       try {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return await failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId);
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon);
       } finally {
         release();
       }
@@ -254,7 +254,7 @@ export async function begin(slug: string, terms: Terms, beginKey: string): Promi
     throw e;
   }
   if ("none" in started) {
-    const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : "no-title";
+    const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : started.none === "terms" ? "bad-terms" : "no-title";
     return { ok: false, reason, worldId };
   }
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.

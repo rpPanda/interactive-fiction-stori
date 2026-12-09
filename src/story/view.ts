@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
-import { viewpointName } from "./plan";
+import { actorOf } from "./plan";
 import { replayStory } from "./state";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
@@ -19,7 +19,7 @@ export interface ReaderStory extends StoryView {
   closed: boolean;
   /** The name the edition is printed for, for the colophon: null if the reader gave none. */
   printedFor: string | null;
-  /** Whom the story is with: the plan's viewpoint (the protagonist's name for a plan without one); null for a story under the old rules. */
+  /** Whose choice the next one is: whoever acts in the chapter it leads to (the protagonist, or the second viewpoint of an alternating story); null for a story under the old rules. */
   viewpoint: string | null;
 }
 
@@ -46,7 +46,7 @@ function current(ops: StoredOperation[]): Shape {
     cast: plan.cast,
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
-    viewpoint: plan.telling ? viewpointName(plan.telling) : (state.settings?.protagonist.name ?? null),
+    viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
   };
 }
 

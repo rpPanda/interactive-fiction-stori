@@ -16,14 +16,14 @@ export type AskResult = { status: AskStatus; title?: Title; picture?: Plate | nu
 
 /**
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
- * with it is the same request. Planning runs after the response and takes a few minutes.
+ * with it is the same request. A request may ask for a story that begins after the book ends. Planning runs after the response and takes a few minutes.
  */
-export async function askForAnother(worldSlugOrId: string, askKey: string): Promise<AskResult> {
-  if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120) return { error: "That request is not valid." };
+export async function askForAnother(worldSlugOrId: string, askKey: string, canon?: "after"): Promise<AskResult> {
+  if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120 || (canon !== undefined && canon !== "after")) return { error: "That request is not valid." };
   const db = storyDb();
   const worldId = z.uuid().safeParse(worldSlugOrId).success ? worldSlugOrId : (await worldBySlug(db, worldSlugOrId))?.id;
   if (!worldId) return { error: "This world is not ready for a story yet." };
-  const asked = await ask(worldId, askKey);
+  const asked = await ask(worldId, askKey, canon ? { canon } : {});
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: "This world is not ready for a story yet." };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };

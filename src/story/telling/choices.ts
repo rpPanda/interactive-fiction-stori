@@ -8,7 +8,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { warns, type Action, type StoryPlan } from "@/src/story/plan";
+import { actorOf, warns, type Action, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffer, acceptedOffers, applyStory, legalActions, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 
@@ -233,7 +233,8 @@ export async function wordChoices(
 ): Promise<{ choices: WordedChoice[]; callIds: string[] }> {
   const plan = state.plan!;
   const legal = legalActions(state);
-  const hero = state.settings!.protagonist.name;
+  // The choice is what whoever acts in the next chapter does: the protagonist, or the second viewpoint in their chapters.
+  const hero = actorOf(plan.telling, state.settings!.protagonist.name, state.chapter + 1);
   const count = Math.min(MAX_CHOICES, legal.length);
   const plain = (a: Action) => withoutUnmet(a.label, plan, hero, read, a.place);
   const { people, words } = unmet(plan, hero, read);

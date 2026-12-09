@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { validatePlan } from "./headless";
 import { consequence, StoryPlan, type Action, type EndingKind } from "./plan";
-import { CANONS, PRINTED_FOR_MAX } from "./terms";
+import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
 /**
  * 2: stories under the novel rules (every route a whole story, no stated risks). A story whose log holds version 1
@@ -20,6 +20,8 @@ export const Settings = z.object({
   person: z.enum(["second", "third"]),
   /** How close to the book the story keeps; absent on stories begun before it was asked, which read as "keep". */
   canon: z.enum(CANONS).optional(),
+  /** How long the story was planned to be; absent on stories begun before it was recorded, which are short. */
+  length: z.enum(LENGTHS).optional(),
   /** The name the edition is printed for. For the colophon only: never put in a prompt. */
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
 });

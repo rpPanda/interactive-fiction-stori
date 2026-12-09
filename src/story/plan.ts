@@ -147,11 +147,6 @@ export const Stakes = line;
 /** The back-cover paragraph. */
 export const Blurb = z.string().trim().min(1).max(900);
 
-/** Whose story it is with, as a name: the protagonist, or both people a story alternates between. */
-export function viewpointName(telling: Telling): string {
-  return telling.mode === "alternating" && telling.viewpoints[1] ? `${telling.viewpoints[0].name} and ${telling.viewpoints[1].name}` : telling.viewpoints[0].name;
-}
-
 /**
  * Who acts in a chapter: whose eyes it is seen through in alternating mode, the protagonist otherwise. The choice at the
  * end of a chapter belongs to whoever acts in the chapter it leads to, so the reader decides what that person does.

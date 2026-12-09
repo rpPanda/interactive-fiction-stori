@@ -14,6 +14,8 @@ export interface RecentPlan {
   /** Null for a plan made before plans carried a signature. */
   crime: string | null;
   hiding: string | null;
+  /** How it was told; null on plans made before ways of telling were chosen. */
+  mode: string | null;
   /** Full names of the characters invented for that plan (not the world's own). */
   invented: string[];
 }
@@ -35,6 +37,7 @@ export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
     question: plan.question,
     crime: plan.signature?.crime ?? null,
     hiding: plan.signature?.hiding ?? null,
+    mode: plan.telling?.mode ?? null,
     invented: [...plan.cast.filter((c) => c.worldName === null).map((c) => c.name), ...(plan.telling?.viewpoints.map((v) => v.name) ?? [])],
   };
 }
@@ -99,4 +102,10 @@ export function repeatProblems(plan: StoryPlan, recent: RecentPlan[]): string[] 
   if (same) problems.push(`the plan repeats the recent plan "${same.title}": the same kind of wrong (${signature.crime}) with the evidence kept in the same way (${signature.hiding}); choose a different kind of wrong`);
   else if (signed[0]?.crime === signature.crime) problems.push(`the plan is the same kind of wrong (${signature.crime}) as the latest plan, "${signed[0].title}": choose a different kind`);
   return problems;
+}
+
+/** The way of telling the world's recent plans have used least, the first in the list on a tie: what the next plan is asked to try. */
+export function leastUsedMode<T extends string>(modes: readonly T[], recent: RecentPlan[]): T {
+  const used = (m: T) => recent.filter((r) => r.mode === m).length;
+  return modes.reduce((best, m) => (used(m) < used(best) ? m : best), modes[0]);
 }

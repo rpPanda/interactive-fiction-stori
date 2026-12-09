@@ -8,12 +8,13 @@ import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { readyWorlds } from "@/src/world/ready";
 import { ASK_PREFIX, lockReadyWorld, planAsked, titled } from "./pool";
+import type { Canon } from "./terms";
 import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
 
 const keyOf = (askKey: string) => `${ASK_PREFIX}${askKey}`;
-const PLANNING = { ask: "planning" };
+const planning = (canon?: Canon) => ({ ask: "planning", ...(canon ? { canon } : {}) });
 
 /** Whether a world is ready for a story and not archived: asked of every paid step, since a world may be taken back after the ask. */
 export const worldIsReady = async (db: Db, worldId: string) => (await readyWorlds(db)).some((w) => w.id === worldId);
@@ -27,6 +28,8 @@ export async function askForTitle(
   worldId: string,
   askKey: string,
   perHour = Infinity,
+  /** What the reader wants that changes what is planned: "begins after they end". The others are applied when the story begins. */
+  terms: { canon?: Canon } = {},
 ): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" }> {
   return db.transaction().execute(async (trx) => {
     // The same lock as begins, so the hourly limit holds across both.
@@ -41,7 +44,7 @@ export async function askForTitle(
     if (Number(lastHour.n) >= perHour) return { ok: false as const, reason: "busy" as const };
     await trx
       .insertInto("story_plan_pool")
-      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(PLANNING), taken_at: sql`now()`, begin_key: keyOf(askKey) })
+      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined)), taken_at: sql`now()`, begin_key: keyOf(askKey) })
       .execute();
     return { ok: true as const, fresh: true };
   });
@@ -51,7 +54,7 @@ async function requestRow(db: Db, askKey: string): Promise<Row | null> {
   return (await db.selectFrom("story_plan_pool").select(["id", "world_id", "plan", "created_at", "story_id"]).where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) ?? null;
 }
 
-const stateOf = (plan: unknown): { ask?: string; problems?: string[] } => (plan && typeof plan === "object" ? (plan as { ask?: string; problems?: string[] }) : {});
+const stateOf = (plan: unknown): { ask?: string; problems?: string[]; canon?: Canon } => (plan && typeof plan === "object" ? (plan as { ask?: string; problems?: string[]; canon?: Canon }) : {});
 
 /** Where a request stands, with its title once planned, or null if there is no such request. */
 export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskStatus; title?: Title; startedAt: Date } | null> {
@@ -70,10 +73,10 @@ export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskS
  * What a request is waiting for, or null when nothing is: "plan" (not yet planned) or "write" (planned, its first
  * chapter and offer not yet written and not failed).
  */
-export async function waitingRequest(db: Db, askKey: string): Promise<{ id: string; worldId: string; stage: "plan" | "write" } | null> {
+export async function waitingRequest(db: Db, askKey: string): Promise<{ id: string; worldId: string; stage: "plan" | "write"; canon?: Canon } | null> {
   const row = await requestRow(db, askKey);
   if (!row) return null;
-  if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan" };
+  if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan", canon: stateOf(row.plan).canon };
   if (stateOf(row.plan).ask === "failed") return null;
   const listed = await listing(db, row);
   return "not" in listed && listed.not === "writing" ? { id: row.id, worldId: row.world_id, stage: "write" } : null;
@@ -85,8 +88,8 @@ export async function failRequest(db: Db, rowId: string, problems: string[]): Pr
 }
 
 /** Plans a waiting request (paid: the caller holds the budget). Returns the row's id when it is now a title. */
-export async function planRequest(db: Db, rowId: string, worldId: string): Promise<string | null> {
-  const planned = await planAsked(db, rowId, worldId);
+export async function planRequest(db: Db, rowId: string, worldId: string, canon?: Canon): Promise<string | null> {
+  const planned = await planAsked(db, rowId, worldId, canon);
   if (!planned.ok) {
     await failRequest(db, rowId, planned.problems);
     return null;

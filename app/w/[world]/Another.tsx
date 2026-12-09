@@ -32,7 +32,7 @@ export function Another({ world, worldName }: Props) {
   const [, start] = useTransition();
   const ask = stored ?? kept;
 
-  function again() {
+  function again(canon?: "after") {
     const next = newAsk(worldName);
     const { key } = next;
     if (ask) removeEdition(askSlug(ask.key));
@@ -41,7 +41,7 @@ export function Another({ world, worldName }: Props) {
     setKept(next);
     saveEdition(askSlug(key), { ask: next });
     start(async () => {
-      const result = await askForAnother(world, key).catch(() => ({ error: "It could not be asked for just now." }));
+      const result = await askForAnother(world, key, canon).catch(() => ({ error: "It could not be asked for just now." }));
       if ("busy" in result) fail(key, "Too many titles have been asked for just now. Try again in a little while.");
       else if ("error" in result) fail(key, result.error);
     });
@@ -59,8 +59,8 @@ export function Another({ world, worldName }: Props) {
     setReady(picture ? { ...title, cover: picture } : title);
   }
 
-  if (ready) return <Developed title={ready} onAsk={again} />;
-  if (ask) return <Developing ask={ask} onAsk={again} onReady={done} />;
+  if (ready) return <Developed title={ready} onAsk={() => again()} />;
+  if (ask) return <Developing ask={ask} onAsk={() => again()} onReady={done} />;
 
   return (
     <div className={styles.slot}>
@@ -70,8 +70,11 @@ export function Another({ world, worldName }: Props) {
           {problem}
         </p>
       ) : null}
-      <button type="button" className={`textlink ${styles.ask}`} onClick={again}>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
         Ask for another
+      </button>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again("after")}>
+        Ask for one that begins after the book ends
       </button>
     </div>
   );

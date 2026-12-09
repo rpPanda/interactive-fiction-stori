@@ -155,6 +155,24 @@ export async function applyEditsInTransaction(
   return result;
 }
 
+/** Every event of the given states, in the order the book tells them: by part, then by first paragraph, then by ID. */
+async function tellingOrder(trx: Db, worldId: string, states: WorldState[]): Promise<string[]> {
+  const events = new Map(states.flatMap((st) => Object.entries(st.events)));
+  const part = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
+  const firsts = [...new Set([...events.values()].flatMap((e) => e.passages.slice(0, 1)))];
+  const block = new Map(
+    firsts.length
+      ? (await trx.selectFrom("block").select(["address", "position"]).where("address", "in", firsts).execute()).map((b) => [b.address!, b.position])
+      : [],
+  );
+  const MAX = Number.MAX_SAFE_INTEGER;
+  const key = (id: string) => {
+    const e = events.get(id)!;
+    return [part.get(e.at) ?? MAX, e.passages[0] ? (block.get(e.passages[0]) ?? MAX) : MAX];
+  };
+  return [...events.keys()].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1] || (a < b ? -1 : 1));
+}
+
 /**
  * The checks no single operation can make on its own, run on what the edits would leave: nobody holds two values of a
  * one-value link at once, and no event comes before an event it depends on in the story. Only new breaks are refused,
@@ -179,7 +197,9 @@ export async function checkCanon(trx: Db, worldId: string, before: WorldState, b
     }
   }
   if (story) {
-    const told = (await trx.selectFrom("world_event").select("id").where("world_id", "=", worldId).orderBy("book_order").execute()).map((r) => r.id);
+    // Telling order from the states themselves, the way the projection places events: part, then first paragraph. An
+    // event the edit brings back is then where the book tells it, not wherever a stale projection left it.
+    const told = await tellingOrder(trx, worldId, [before, after]);
     if (dependenciesOutOfOrder(after, told) > dependenciesOutOfOrder(before, told)) {
       throw new OperationRejected("that would put an event before an event it depends on in the story; change the placement or the dependency first");
     }

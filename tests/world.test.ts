@@ -793,6 +793,17 @@ describe("operation log", () => {
     expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
   });
 
+  it("undoes the removal of an event something depends on, through the checked write path", async () => {
+    const [first, second] = [randomUUID(), randomUUID()];
+    const someone = Object.values(replay(await loadOperations(db, worldId)).entities).find((e) => e.status === "active" && e.kind === "character")!.id;
+    const add = (eventId: string, at: string, p: string) => ({ kind: "event.add" as const, eventId, at, summary: eventId.slice(0, 6), participants: [someone], placeId: null, told: "now" as const, after: null, placed: false, passages: [p], quote: "" });
+    await applyEdits(db, worldId, [add(first, "the-lantern-keepers/1", "the-lantern-keepers/1/p1"), add(second, "the-lantern-keepers/3", "the-lantern-keepers/3/p1")], "builder:test");
+    await applyEdits(db, worldId, [{ kind: "event.depend", eventId: second, on: [first] }], "builder:test");
+    const removed = await applyEdits(db, worldId, [{ kind: "event.remove", eventId: first }], "builder:test");
+    await applyEdits(db, worldId, [await undoBody(db, worldId, removed.applied[0].seq)], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).dependencies[second]).toEqual([first]);
+  });
+
   it("refuses to update or delete an operation", async () => {
     await expect(sql`update operation set actor = 'x'`.execute(db)).rejects.toThrow(/append-only/);
     await expect(sql`delete from operation`.execute(db)).rejects.toThrow(/append-only/);

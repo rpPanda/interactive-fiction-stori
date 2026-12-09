@@ -49,6 +49,29 @@ export async function missingPassages(db: Db, worldId: string, bodies: Operation
   return wanted.filter((a) => !have.has(a));
 }
 
+/** Division addresses named by the operations (where an interaction happens) that are not parts of this world's books. */
+export async function missingParts(db: Db, worldId: string, bodies: OperationBody[]): Promise<string[]> {
+  const wanted = [...new Set(bodies.flatMap((b) => ("at" in b ? [b.at] : [])))];
+  if (!wanted.length) return [];
+  const found = await db
+    .selectFrom("division")
+    .innerJoin("world_source", "world_source.work_id", "division.work_id")
+    .select("division.address")
+    .where("world_source.world_id", "=", worldId)
+    .where("division.address", "in", wanted)
+    .execute();
+  const have = new Set(found.map((f) => f.address));
+  return wanted.filter((a) => !have.has(a));
+}
+
+/** Why the operations point outside the world's books, or null when they do not. */
+async function outsideBooks(db: Db, worldId: string, bodies: OperationBody[]): Promise<string | null> {
+  const [paragraphs, parts] = await Promise.all([missingPassages(db, worldId, bodies), missingParts(db, worldId, bodies)]);
+  if (paragraphs.length) return `no such paragraph: ${paragraphs.join(", ")}`;
+  if (parts.length) return `no such part of the book: ${parts.join(", ")}`;
+  return null;
+}
+
 export async function currentState(db: Db, worldId: string): Promise<WorldState> {
   return replay(await loadOperations(db, worldId));
 }
@@ -72,8 +95,8 @@ export async function previewEdits(db: Db, worldId: string, bodies: OperationBod
     if (e instanceof OperationRejected) return { ok: false, reason: e.message };
     throw e;
   }
-  const missing = await missingPassages(db, worldId, bodies);
-  if (missing.length) return { ok: false, reason: `no such paragraph: ${missing.join(", ")}` };
+  const outside = await outsideBooks(db, worldId, bodies);
+  if (outside) return { ok: false, reason: outside };
   const touched = diffStates(before, after).filter((c) => c.part === "entity").map((c) => c.key);
   if (!touched.length) return { ok: true, effects: [], after };
   const [was, now] = await Promise.all([mentionsFor(db, worldId, before), mentionsFor(db, worldId, after)]);
@@ -96,9 +119,13 @@ export async function applyEdits(
   bodies: OperationBody[],
   actor: string,
   proposalId: string | null = null,
+  guard?: Guard,
 ): Promise<AppendResult> {
-  return db.transaction().execute((trx) => applyEditsInTransaction(trx, worldId, bodies, actor, proposalId));
+  return db.transaction().execute((trx) => applyEditsInTransaction(trx, worldId, bodies, actor, proposalId, guard));
 }
+
+/** Checked against the world under its lock, before an edit applies: why the edit no longer fits, or null. */
+export type Guard = (state: WorldState) => string | null;
 
 export async function applyEditsInTransaction(
   trx: Db,
@@ -106,9 +133,15 @@ export async function applyEditsInTransaction(
   bodies: OperationBody[],
   actor: string,
   proposalId: string | null = null,
+  guard?: Guard,
 ): Promise<AppendResult> {
-  const missing = await missingPassages(trx, worldId, bodies);
-  if (missing.length) throw new OperationRejected(`no such paragraph: ${missing.join(", ")}`);
+  if (guard) {
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+    const stale = guard(replay(await loadOperations(trx, worldId)));
+    if (stale) throw new OperationRejected(stale);
+  }
+  const outside = await outsideBooks(trx, worldId, bodies);
+  if (outside) throw new OperationRejected(outside);
   const result = await appendInTransaction(
     trx,
     worldId,
@@ -123,6 +156,8 @@ export interface HistoryEntry {
   at: Date;
   /** Entity names as they were when the operation applied, for describing it. */
   names: Record<string, string>;
+  /** Interactions as they were when the operation applied, as "Ann → Ben". */
+  interactions: Record<string, string>;
   /** Set when a later operation undid this one. */
   undoneBy: number | null;
   /** Why Undo is not possible now; null when it is. */
@@ -159,7 +194,11 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
     const names = Object.fromEntries(
       Object.values({ ...before.entities, ...state.entities }).map((e) => [e.id, before.entities[e.id]?.name ?? e.name]),
     );
-    entries.push({ op, at, names, undoneBy: null, blocked: null });
+    const interactions: Record<string, string> = {};
+    for (const [id, i] of Object.entries(before.interactions)) {
+      if (!state.interactions[id]) interactions[id] = `${names[i.fromId] ?? "?"} \u2192 ${names[i.towardId] ?? "?"}`;
+    }
+    entries.push({ op, at, names, interactions, undoneBy: null, blocked: null });
   }
   const undone = new Map(ops.flatMap(({ op }) => (op.body.kind === "undo" ? [[op.body.seq, op.seq] as const] : [])));
   const keysOf = (seq: number) => new Set(changes.get(seq)!.map((c) => `${c.part}:${c.key}`));

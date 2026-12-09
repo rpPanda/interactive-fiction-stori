@@ -6,6 +6,8 @@ import { Suspense } from "react";
 import { namesPattern } from "@/src/viewer/highlight";
 import { getEntityPresence, KINDS, passageLabel, unitWord } from "@/src/viewer/map";
 import { getEntity, getWorld, listNames, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { getCharacterRelationships, pairKey, standingList, type Standings } from "@/src/viewer/relationships";
+import { standingWords } from "@/src/world/describe";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../../ask";
 import { ChartSkeleton, PresenceChart } from "../../../chart";
@@ -58,6 +60,8 @@ async function Entity({ params, searchParams }: Props) {
   const editing = editingEnabled() && entity.status === "active";
   const ids = { worldId, entityId };
   const sameKind = editing ? (await listNames(db, worldId, entity.kind)).filter((n) => n !== entity.name) : [];
+  const relationships = entity.kind === "character" ? await getCharacterRelationships(db, worldId, entityId) : [];
+  const words = (now: Standings) => standingWords(standingList(now)) || "shows nothing yet";
   const row = { id: entity.id, name: entity.name, kind: entity.kind, description: entity.description, mentions: entity.mention_count, cells, status: [] };
 
   return (
@@ -258,6 +262,35 @@ async function Entity({ params, searchParams }: Props) {
               Restore
             </button>
           </ActionForm>
+        ) : null}
+
+        {relationships.length ? (
+          <section className={s.section} aria-labelledby="relationships">
+            <h2 id="relationships" className={s.heading}>
+              Relationships
+            </h2>
+            <p className={s.meta}>Where each stands at the end of the book, from the moments it shows.</p>
+            <ol className={s.ledger}>
+              {relationships.map((r) => (
+                <li key={r.id} className={s.ledgerRow}>
+                  <Link href={`/worlds/${worldId}/pairs/${pairKey(entityId, r.id).replace(".", "/")}`} className={s.link}>
+                    {r.name}
+                  </Link>
+                  <div>
+                    <p>
+                      {entity.name} {words(r.mine)}
+                    </p>
+                    <p className={s.meta}>
+                      {r.name} {words(r.theirs)}
+                    </p>
+                  </div>
+                  <span className={`${s.num} ${s.meta}`}>
+                    {r.count} {r.count === 1 ? "moment" : "moments"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
         ) : null}
 
         <section className={s.section} aria-labelledby="first">

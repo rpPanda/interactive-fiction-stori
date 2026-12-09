@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
 import { namesPattern } from "@/src/viewer/highlight";
 import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { countPairs, getPairsMap } from "@/src/viewer/relationships";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../ask";
 import { ChartSkeleton, PresenceChart } from "../chart";
@@ -44,19 +45,24 @@ async function World({ params, searchParams }: Props) {
   const { worldId } = await params;
   const query = await searchParams;
   if (!UUID.test(worldId)) notFound();
+  const pairs = query.kind === "pairs";
   const kind: Kind = isKind(query.kind) ? query.kind : "character";
-  const kindLabel = KINDS.find((k) => k.kind === kind)!.label;
+  const kindLabel = pairs ? "Pairs" : KINDS.find((k) => k.kind === kind)!.label;
   const [entityId, columnId] = (query.cell ?? "").split(".");
   const selected = UUID.test(entityId ?? "") && UUID.test(columnId ?? "") ? { entityId, columnId } : undefined;
   const showOnce = query.once === "1";
 
   const db = viewerDb();
-  const map = await getWorldMap(db, worldId, kind);
+  const [map, pairMap, pairCount] = await Promise.all([
+    getWorldMap(db, worldId, kind),
+    pairs ? getPairsMap(db, worldId) : null,
+    countPairs(db, worldId),
+  ]);
   if (!map) notFound();
   const books = map.works.map((w) => w.title).join(", ");
-  const href = (next: { kind?: Kind; cell?: string | null; once?: boolean }) => {
+  const href = (next: { kind?: Kind | "pairs"; cell?: string | null; once?: boolean }) => {
     const p = new URLSearchParams();
-    const k = next.kind ?? kind;
+    const k = next.kind ?? (pairs ? "pairs" : kind);
     if (k !== "character") p.set("kind", k);
     const cell = next.cell === undefined ? query.cell : next.cell;
     if (cell) p.set("cell", cell);
@@ -87,13 +93,17 @@ async function World({ params, searchParams }: Props) {
             <div className={s.toolbar}>
               <nav className={s.tabs} aria-label="Kinds">
                 {KINDS.map((k) => (
-                  <Link key={k.kind} href={href({ kind: k.kind, cell: null, once: false })} aria-current={k.kind === kind ? "page" : undefined}>
+                  <Link key={k.kind} href={href({ kind: k.kind, cell: null, once: false })} aria-current={!pairs && k.kind === kind ? "page" : undefined}>
                     {k.label}
                     <span>{map.kindCounts.get(k.kind) ?? 0}</span>
                   </Link>
                 ))}
+                <Link href={href({ kind: "pairs", cell: null, once: false })} aria-current={pairs ? "page" : undefined}>
+                  Pairs
+                  <span>{pairCount}</span>
+                </Link>
               </nav>
-              <Legend statuses={statuses} unit={unit} />
+              <Legend statuses={pairs ? [] : statuses} unit={unit} counting={pairs ? "Interactions" : undefined} />
             </div>
             {titled ? (
               <div className={s.keyTop}>
@@ -104,7 +114,26 @@ async function World({ params, searchParams }: Props) {
                 {map.columns.length} {unit}s, numbered across the top.
               </p>
             )}
-            {map.rows.length + map.namedOnce.length === 0 ? (
+            {pairMap ? (
+              pairMap.rows.length ? (
+                <PresenceChart
+                  worldId={worldId}
+                  kindLabel="Pairs"
+                  columns={pairMap.columns}
+                  rows={pairMap.rows}
+                  namedOnce={[]}
+                  showOnce={false}
+                  rowHref={(key) => `/worlds/${worldId}/pairs/${key.replace(".", "/")}`}
+                  cellHref={(key, c) => `/worlds/${worldId}/pairs/${key.replace(".", "/")}#part-${c}`}
+                  onceHref=""
+                  counts={["interaction", "interactions"]}
+                />
+              ) : (
+                <p className={s.lede}>
+                  No relationships yet. Run <code>npm run relationships -- --world {worldId}</code> to find them in the book.
+                </p>
+              )
+            ) : map.rows.length + map.namedOnce.length === 0 ? (
               <p className={s.lede}>No {kindLabel.toLowerCase()} in this world.</p>
             ) : (
               <PresenceChart
@@ -119,7 +148,7 @@ async function World({ params, searchParams }: Props) {
                 onceHref={href({ once: !showOnce })}
               />
             )}
-            {editingEnabled() ? (
+            {editingEnabled() && !pairs ? (
               <Editable
                 key={kind}
                 fields={{ worldId, kind }}

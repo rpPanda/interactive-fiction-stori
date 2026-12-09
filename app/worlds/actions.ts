@@ -1,14 +1,17 @@
 "use server";
 // The builder's edits. Every action is a public POST endpoint: each checks the editing switch and validates its input.
 
+import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
+import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
 import { describeOperation, inWords } from "@/src/world/describe";
 import {
   applyEdits,
+  applyEditsInTransaction,
   assertEditing,
   currentState,
   EditingOff,
@@ -18,8 +21,8 @@ import {
   undoBody,
   type Effect,
 } from "@/src/world/edits";
-import { ENTITY_KINDS, OperationBody, PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
-import { OperationRejected, type WorldState } from "@/src/world/reducer";
+import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
+import { interactionToken, OperationRejected, resolveEntity, type WorldState } from "@/src/world/reducer";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -111,6 +114,49 @@ function bodyFor(intent: string, form: FormData, state: WorldState): OperationBo
   }
 }
 
+/** An interaction from its form: who toward whom, the standings chosen, and a passage found from typed words. */
+async function relationshipBody(intent: string, form: FormData, state: WorldState, db: ReturnType<typeof viewerDb>, worldId: string): Promise<OperationBody> {
+  const get = (key: string) => form.get(key);
+  if (intent === "relationship.remove") return { kind: "relationship.remove", interactionId: id.parse(get("interactionId")) };
+  const was = intent === "relationship.revise" ? state.interactions[id.parse(get("interactionId"))] : undefined;
+  if (intent === "relationship.revise" && !was) throw new OperationRejected("No such interaction.");
+  let [fromId, towardId] = z.tuple([id, id]).parse(String(get("direction") ?? "").split(":"));
+  // A revision keeps the IDs the moment was recorded with (reversed if the direction flips), so undoing a merge since
+  // still takes the moment back to the character it was about.
+  if (was) {
+    const same = resolveEntity(state, was.fromId) === fromId && resolveEntity(state, was.towardId) === towardId;
+    const flipped = resolveEntity(state, was.fromId) === towardId && resolveEntity(state, was.towardId) === fromId;
+    if (same) [fromId, towardId] = [was.fromId, was.towardId];
+    else if (flipped) [fromId, towardId] = [was.towardId, was.fromId];
+  }
+  const standings = AXES.flatMap((axis) => {
+    const word = String(get(axis) ?? "");
+    return word ? [Standing.parse({ axis, word })] : [];
+  });
+  if (!standings.length) throw new OperationRejected("Choose at least one standing.");
+  const at = was?.at ?? z.string().min(1, "Choose a part of the book.").parse(get("at"));
+  const quote = String(get("quote") ?? "").trim().slice(0, QUOTE_MAX);
+  let passages = was?.passages ?? [];
+  if (quote) {
+    const found = await passageForQuote(db, worldId, at, quote);
+    if ("error" in found) throw new OperationRejected(`${found.error.charAt(0).toUpperCase()}${found.error.slice(1)}.`);
+    passages = [found.address];
+  }
+  const body = {
+    fromId,
+    towardId,
+    at,
+    summary: field("Summary").parse(get("summary")).trim().slice(0, DESCRIPTION_MAX),
+    standings,
+    passages,
+    quote: quote || (was?.quote ?? ""),
+    certainty: z.enum(["stated", "implied"]).parse(get("certainty")),
+  };
+  return was
+    ? { kind: "relationship.revise", interactionId: id.parse(get("interactionId")), ...body }
+    : { kind: "relationship.interact", interactionId: randomUUID(), ...body };
+}
+
 /** For a name the book never prints: a note that it adds no mentions. */
 async function unprintedNote(db: ReturnType<typeof viewerDb>, worldId: string, body: OperationBody): Promise<string> {
   if (body.kind === "entity.alias.add") {
@@ -159,6 +205,23 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const intent = bar < 0 ? raw : raw.slice(0, bar);
     if (bar >= 0 && intent === "alias.remove") form.set("alias", raw.slice(bar + 1));
     const db = viewerDb();
+    // Edits that remove the form that made them return to the page they came from, which shows the edit with its Undo.
+    const back = (seq: number) => {
+      const path = String(form.get("back") ?? "");
+      const base = path.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(path) ? path : `/worlds/${worldId}/review`;
+      return { goTo: `${base}?edited=${seq}` };
+    };
+    if (intent === "review.accept" || intent === "review.reject") {
+      const proposalId = id.parse(form.get("proposalId"));
+      if (intent === "review.reject") {
+        const rejected = await rejectFlagged(db, worldId, proposalId);
+        refresh();
+        return rejected ? { ok: true, message: "Rejected", undoSeq: null } : { ok: false, error: "This interaction was already decided." };
+      }
+      const accepted = await acceptFlagged(db, worldId, proposalId);
+      if (!accepted.ok) return { ok: false, error: accepted.error };
+      return back(accepted.seq);
+    }
     if (intent === "accept" || intent === "reject") {
       const proposalId = id.parse(form.get("proposalId"));
       if (intent === "reject") {
@@ -176,6 +239,26 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const state = await currentState(db, worldId);
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
+    const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (intent.startsWith("relationship.")) {
+      const body = await relationshipBody(intent, form, state, db, worldId);
+      // A revision or removal applies only to the moment as the form showed it.
+      const shown = form.get("token");
+      const guard = shown
+        ? (now: WorldState) => {
+            return interactionToken(now, String(form.get("interactionId"))) === shown
+              ? null
+              : "This moment changed since the page was opened; reload and try again.";
+          }
+        : intent === "relationship.interact"
+          ? undefined
+          : () => "This form is out of date; reload the page.";
+      const result = await applyEdits(db, worldId, [body], "builder:form", null, guard);
+      if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
+      if (body.kind === "relationship.remove") return back(result.applied[0].seq);
+      refresh();
+      return { ok: true, message: describeOperation(body, names, devices, interactions), undoSeq: result.applied[0].seq };
+    }
     const confirmed = PREVIEWED[intent] ? confirmedBody(intent, form) : null;
     const body = intent === "undo" ? await undoBody(db, worldId, z.coerce.number().int().parse(form.get("seq"))) : (confirmed ?? bodyFor(intent, form, state));
     const message = describeOperation(body, names, devices);
@@ -189,7 +272,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       return { ok: "preview", message: lead + message, effects: preview.effects, op: JSON.stringify(body), seq: state.seq };
     }
 
-    const result = await applyEdits(db, worldId, [body], "builder:form");
+    const result = await db.transaction().execute(async (trx) => {
+      const applied = await applyEditsInTransaction(trx, worldId, [body], "builder:form");
+      if (body.kind === "undo" && applied.applied.length) await syncReviewed(trx, worldId, applied.state);
+      return applied;
+    });
     if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
     const seq = result.applied[0].seq;
     if (body.kind === "entity.merge" || body.kind === "entity.retire" || body.kind === "entity.restore") {

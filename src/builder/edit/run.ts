@@ -5,8 +5,9 @@ import { callStructured } from "@/src/llm/call";
 import { describeOperation, inWords, PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { applyEditsInTransaction, currentState, newDeviceId, newEntityId, previewEdits, type Effect } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
-import { DESCRIPTION_MAX, PROFILE_FIELDS, VOICE_ASPECTS, type OperationBody } from "@/src/world/operations";
-import { diffStates, firstChanged, OperationRejected, replay, type Expected, type WorldState } from "@/src/world/reducer";
+import { AXES, DESCRIPTION_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, STANDINGS, VOICE_ASPECTS, type OperationBody } from "@/src/world/operations";
+import { passageForQuote } from "@/src/builder/relationships/run";
+import { diffStates, firstChanged, OperationRejected, replay, resolveEntity, type Expected, type WorldState } from "@/src/world/reducer";
 import { proposePrompt, type ProposedChange } from "./prompt";
 
 export const STAGE = "edit";
@@ -43,10 +44,23 @@ function refsFor(state: WorldState) {
   return { entities, entityRef, deviceRef };
 }
 
+/** Short refs for the focus character's moments ("m3"), so remove_moment never copies a UUID. */
+function momentRefs(state: WorldState, focus: string | null) {
+  const parties = (id: string) => [resolveEntity(state, state.interactions[id].fromId), resolveEntity(state, state.interactions[id].towardId)];
+  const ids = focus ? Object.keys(state.interactions).filter((id) => parties(id).includes(focus)).sort() : [];
+  return new Map(ids.map((id, i) => [`m${i + 1}`, id]));
+}
+
 class Refused extends Error {}
 
 /** One proposed change as an operation, or why it cannot be one. */
-function toBody(c: ProposedChange, state: WorldState, refs: ReturnType<typeof refsFor>): OperationBody {
+async function toBody(
+  c: ProposedChange,
+  state: WorldState,
+  refs: ReturnType<typeof refsFor>,
+  moments: Map<string, string>,
+  findPassage: (quote: string) => Promise<{ address: string; at: string } | { error: string }>,
+): Promise<OperationBody> {
   const entity = () => {
     const id = refs.entityRef.get(c.entity.trim());
     if (!id) throw new Refused(`it names an entity that is not in the world (${c.entity || "none"})`);
@@ -111,6 +125,36 @@ function toBody(c: ProposedChange, state: WorldState, refs: ReturnType<typeof re
       if (!id) throw new Refused(`it names a device that is not in the world (${c.target || "none"})`);
       return { kind: "world.device.remove", deviceId: id };
     }
+    case "add_moment": {
+      const fromId = entity();
+      const towardId = refs.entityRef.get(c.target.trim());
+      if (!towardId) throw new Refused(`it names a character that is not in the world (${c.target || "none"})`);
+      const standings = c.names.map((word) => {
+        const axis = AXES.find((a) => (STANDINGS[a] as readonly string[]).includes(word.trim()));
+        if (!axis) throw new Refused(`"${word}" is not a standing`);
+        return Standing.parse({ axis, word: word.trim() });
+      });
+      if (!standings.length) throw new Refused("it gives no standing");
+      const found = await findPassage(need(c.name, "words from the book"));
+      if ("error" in found) throw new Refused(found.error);
+      return {
+        kind: "relationship.interact",
+        interactionId: randomUUID(),
+        fromId,
+        towardId,
+        at: found.at,
+        summary: oneLine(need(c.text, "moment")),
+        standings,
+        passages: [found.address],
+        quote: c.name.trim().slice(0, QUOTE_MAX),
+        certainty: "stated",
+      };
+    }
+    case "remove_moment": {
+      const id = moments.get(c.target.trim());
+      if (!id) throw new Refused(`it names a moment that is not recorded (${c.target || "none"})`);
+      return { kind: "relationship.remove", interactionId: id };
+    }
   }
 }
 
@@ -127,6 +171,10 @@ function beforeAndAfter(body: OperationBody, state: WorldState): { was: string |
       return { was: state.voice[body.aspect]?.text ?? null, now: body.text };
     case "world.device.set":
       return { was: state.devices[body.deviceId]?.text ?? null, now: body.text };
+    case "relationship.interact":
+      return { was: null, now: `${body.summary} \u201c${body.quote}\u201d` };
+    case "relationship.remove":
+      return { was: state.interactions[body.interactionId]?.summary ?? null, now: null };
     case "entity.add":
     case "entity.split":
       return { was: null, now: body.description || null };
@@ -170,6 +218,8 @@ export async function proposeEdits(db: Db, worldId: string, runId: string, instr
       .orderBy("world_source.in_world_order")
       .execute();
     const devices = [...refs.deviceRef].map(([ref, id]) => `${ref} | ${state.devices[id].name} | ${state.devices[id].text}`);
+    const moments = momentRefs(state, focusEntityId);
+    const nameOf = (id: string) => state.entities[id]?.name ?? "?";
     const result = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: "instruction" }, proposePrompt, {
       worldName: world.name,
       books: works.map((w) => w.title).join(", "),
@@ -181,18 +231,23 @@ export async function proposeEdits(db: Db, worldId: string, runId: string, instr
       profile: PROFILE_FIELDS.filter((f) => state.profile[f]).map((f) => `${f} (${PROFILE_LABEL[f]}): ${state.profile[f].text}`),
       voice: VOICE_ASPECTS.filter((a) => state.voice[a]).map((a) => `${a} (${VOICE_LABEL[a]}): ${state.voice[a].text}`),
       devices,
+      moments: [...moments].map(([ref, id]) => {
+        const m = state.interactions[id];
+        return `${ref} | ${nameOf(m.fromId)} \u2192 ${nameOf(m.towardId)} | ${m.standings.map((x) => x.word).join(", ")} | ${m.summary}`;
+      }),
     });
     if (!result.ok) return finish({ status: "failed", error: result.error });
 
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const deviceNames = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
+    const momentNames = Object.fromEntries(Object.entries(state.interactions).map(([k, m]) => [k, `${nameOf(m.fromId)} \u2192 ${nameOf(m.towardId)}`]));
     const rows: { unit: string; proposal: EditProposal; status: "pending" | "flagged"; reason: string | null }[] = [];
     for (const [index, change] of result.output.changes.entries()) {
       let proposal: EditProposal;
       let status: "pending" | "flagged" = "pending";
       let reason: string | null = null;
       try {
-        const body = toBody(change, state, refs);
+        const body = await toBody(change, state, refs, moments, (quote) => passageForQuote(db, worldId, null, quote));
         const preview = await previewEdits(db, worldId, [body], state);
         if (!preview.ok) {
           status = "flagged";
@@ -201,7 +256,7 @@ export async function proposeEdits(db: Db, worldId: string, runId: string, instr
         proposal = {
           body,
           change,
-          summary: describeOperation(body, names, deviceNames),
+          summary: describeOperation(body, names, deviceNames, momentNames),
           ...beforeAndAfter(body, state),
           effects: preview.ok ? preview.effects : [],
           expected: preview.ok ? diffStates(state, preview.after).map(({ part, key, before }) => ({ part, key, before }) as Expected) : [],

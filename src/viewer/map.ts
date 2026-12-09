@@ -79,7 +79,7 @@ interface DivisionRow {
 }
 
 /** Columns per work: the finest division level that every paragraph sits in (stories, or chapters inside volumes). */
-async function loadColumns(db: Db, worldId: string) {
+export async function loadColumns(db: Db, worldId: string) {
   const works = await db
     .selectFrom("world_source")
     .innerJoin("work", "work.id", "world_source.work_id")

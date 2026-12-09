@@ -8,9 +8,12 @@ import { appendOperations, loadOperations, type NewOperation } from "@/src/world
 import { attributeMentions } from "@/src/world/mentions";
 import { writeProjections } from "@/src/world/projection";
 import { acceptProposal } from "@/src/builder/edit/run";
-import { applyEdits, editHistory, previewEdits, undoBody } from "@/src/world/edits";
+import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBody } from "@/src/world/edits";
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
+import { findQuote, quoteStart, splitByWords } from "@/src/builder/relationships/check";
+import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
+import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
 
 const harrow = randomUUID();
@@ -75,6 +78,92 @@ describe("edits", () => {
     const set = apply(base, { ...at(2), body: { kind: "world.profile.set", field: "period", text: "The 1880s.", passages: [] } });
     const undone = apply(set, { ...at(3), body: { kind: "undo", seq: 2, changes: diffStates(base, set) } });
     expect(undone.profile).toEqual({});
+  });
+});
+
+describe("relationships", () => {
+  const at = (seq: number) => ({ id: randomUUID(), seq, layer: "curator" as const, actor: "t", proposalId: null });
+  const ship = randomUUID();
+  const moment = randomUUID();
+  const base = replay([
+    { ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } },
+    { ...at(2), body: { kind: "entity.add", entityId: pell, entityKind: "character", name: "Mrs. Pell", description: "", aliases: [], sourceDivisions: [] } },
+    { ...at(3), body: { kind: "entity.add", entityId: ship, entityKind: "item", name: "the Gull", description: "", aliases: [], sourceDivisions: [] } },
+  ]);
+  const interact = {
+    kind: "relationship.interact" as const,
+    interactionId: moment,
+    fromId: pell,
+    towardId: harrow,
+    at: "w/1",
+    summary: "Pell lets Harrow in without a word.",
+    standings: [{ axis: "trust" as const, word: "trusts" as const }, { axis: "affection" as const, word: "fond" as const }],
+    passages: ["w/1/p2"],
+    quote: "You are late, Harrow",
+    certainty: "implied" as const,
+  };
+
+  it("records an interaction only between two characters, each axis once, citing passages inside its part", () => {
+    expect(apply(base, { ...at(4), body: interact }).interactions[moment].standings.map((x) => x.axis)).toEqual(["trust", "affection"]);
+    expect(() => apply(base, { ...at(4), body: { ...interact, towardId: ship } })).toThrow(/two characters/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, towardId: pell } })).toThrow(/two different/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, standings: [interact.standings[0], { axis: "trust", word: "doubts" }] } })).toThrow(/once/);
+    expect(() => apply(base, { ...at(4), body: { ...interact, passages: ["w/2/p1"] } })).toThrow(/outside w\/1/);
+  });
+
+  it("revises and removes an interaction, refuses a revision that changes nothing, and undoes the removal", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    expect(() => apply(added, { ...at(5), body: { ...interact, kind: "relationship.revise" } })).toThrow(/nothing changed/);
+    const removed = apply(added, { ...at(5), body: { kind: "relationship.remove", interactionId: moment } });
+    expect(removed.interactions).toEqual({});
+    const restored = apply(removed, { ...at(6), body: { kind: "undo", seq: 5, changes: diffStates(added, removed) } });
+    expect(restored.interactions).toEqual(added.interactions);
+  });
+
+  it("keeps a moment's recorded parties through a merge, so a revision survives undoing the merge", () => {
+    const agnes = randomUUID();
+    const added = apply(apply(base, { ...at(4), body: interact }), {
+      ...at(5),
+      body: { kind: "entity.add", entityId: agnes, entityKind: "character", name: "Agnes", description: "", aliases: [], sourceDivisions: [] },
+    });
+    const merged = apply(added, { ...at(6), body: { kind: "entity.merge", fromId: pell, intoId: agnes } });
+    const revised = apply(merged, { ...at(7), body: { ...interact, kind: "relationship.revise", summary: "Agnes lets him in." } });
+    expect(revised.interactions[moment].fromId).toBe(pell);
+    const unmerged = apply(revised, { ...at(8), body: { kind: "undo", seq: 6, changes: diffStates(added, merged) } });
+    expect(unmerged.entities[pell].status).toBe("active");
+    expect(unmerged.interactions[moment]).toMatchObject({ fromId: pell, summary: "Agnes lets him in." });
+  });
+
+  it("will not undo a character's addition while an interaction names them", () => {
+    const added = apply(base, { ...at(4), body: interact });
+    const undoAdd = { kind: "undo" as const, seq: 1, changes: diffStates(replay([]), replay([{ ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } }])) };
+    expect(() => apply(added, { ...at(5), body: undoAdd })).toThrow(/interaction names it/);
+  });
+
+  it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {
+    const paragraphs = ["The rain came on.", "\u201cYou are late, Harrow,\u201d she said, and let him in.", "Nothing more."].map((text, i) => ({ blockId: `b${i}`, address: `w/1/p${i + 1}`, text }));
+    expect(findQuote("you are LATE harrow ... let him in", [0], paragraphs)).toMatchObject({ found: 1 });
+    expect(findQuote("you are late, Harrow", [2], paragraphs)).toMatchObject({ found: 1 });
+    const twice = [...paragraphs.slice(0, 2), { blockId: "x", address: "w/1/p3", text: "You are late, Harrow, he said too." }];
+    expect(findQuote("you are late, Harrow", [0, 2], twice)).toMatchObject({ found: 2 });
+    expect(findQuote("you are late Harr ow", [1], paragraphs)).toHaveProperty("error");
+    expect(findQuote("let him in ... you are late", [1], paragraphs)).toHaveProperty("error");
+    expect(findQuote("late", [1], paragraphs)).toEqual({ error: "the quote is too short to check" });
+    // The viewer orders moments by the same start the verifier found, even when the quote opens with an ellipsis.
+    expect(quoteStart("\u2026 she said, and let him in", paragraphs[1].text)).toBe((findQuote("she said, and let him in", [1], paragraphs) as { offset: number }).offset);
+  });
+
+  it("cuts a long part into roughly equal units at paragraph boundaries", () => {
+    const paragraphs = Array.from({ length: 10 }, () => ({ text: Array(100).fill("word").join(" ") }));
+    expect(splitByWords(paragraphs, 450).map((u) => u.length)).toEqual([3, 3, 4]);
+    expect(splitByWords(paragraphs, 5000)).toHaveLength(1);
+  });
+
+  it("puts the latest word per axis forward and keeps each axis's arc", () => {
+    const row = (word: "dislikes" | "fond" | "loves") => ({ ...interact, id: word, columnId: "c", standings: [{ axis: "affection" as const, word }] });
+    const { now, arcs } = standingsOver([row("dislikes"), row("fond"), row("fond"), row("loves")], pell, harrow);
+    expect(now).toEqual({ affection: "loves" });
+    expect(arcs.affection).toEqual(["dislikes", "fond", "loves"]);
   });
 });
 
@@ -274,6 +363,77 @@ describe("operation log", () => {
     expect(replay(await loadOperations(db, worldId)).entities[harrow].description).toBe("By hand, later.");
     const row = await db.selectFrom("proposal").select(["status", "reason"]).where("id", "=", proposalId).executeTakeFirstOrThrow();
     expect(row.status).toBe("flagged");
+  });
+
+  it("shows a pair's interactions through a merge, and finds a typed quote's paragraph in its part", async () => {
+    const before = replay(await loadOperations(db, worldId));
+    const keeper = randomUUID();
+    const moment = randomUUID();
+    await applyEdits(db, worldId, [{ kind: "entity.add", entityId: keeper, entityKind: "character", name: "the lamp keeper", description: "", aliases: [], sourceDivisions: [] }], "builder:test");
+    await applyEdits(
+      db,
+      worldId,
+      [
+        {
+          kind: "relationship.interact",
+          interactionId: moment,
+          fromId: keeper,
+          towardId: harrow,
+          at: "the-lantern-keepers/1",
+          summary: "She lets him in.",
+          standings: [{ axis: "trust", word: "trusts" }],
+          passages: ["the-lantern-keepers/1/p2"],
+          quote: "let him in without another word",
+          certainty: "implied",
+        },
+      ],
+      "builder:test",
+    );
+    expect(await passageForQuote(db, worldId, "the-lantern-keepers/1", "let him in without another word")).toEqual({ address: "the-lantern-keepers/1/p2", at: "the-lantern-keepers/1" });
+    expect(await passageForQuote(db, worldId, "the-lantern-keepers/2", "let him in without another word")).toHaveProperty("error");
+    expect(await passageForQuote(db, worldId, null, "who had written his name in a book")).toEqual({ address: "the-lantern-keepers/3/p2", at: "the-lantern-keepers/3" });
+    await expect(
+      applyEdits(db, worldId, [{ kind: "relationship.remove", interactionId: moment }, { kind: "relationship.interact", interactionId: moment, fromId: keeper, towardId: harrow, at: "the-lantern-keepers/9", summary: "x", standings: [{ axis: "fear", word: "afraid" }], passages: [], quote: "", certainty: "stated" }], "builder:test"),
+    ).rejects.toThrow(/no such part/);
+
+    const into = Object.values(before.entities).find((e) => e.status === "active" && e.kind === "character" && e.id !== harrow)!.id;
+    await applyEdits(db, worldId, [{ kind: "entity.merge", fromId: keeper, intoId: into }], "builder:test");
+    const pair = await getPair(db, worldId, into, harrow);
+    expect(pair?.interactions.map((i) => [i.id, i.fromId])).toEqual([[moment, into]]);
+  });
+
+  it("returns an accepted flagged moment to review when its acceptance is undone, and accepts it again when that undo is undone", async () => {
+    const run = randomUUID();
+    const proposalId = randomUUID();
+    const moment = randomUUID();
+    const state = replay(await loadOperations(db, worldId));
+    const other = Object.values(state.entities).find((e) => e.status === "active" && e.kind === "character" && e.id !== harrow)!.id;
+    await db.insertInto("builder_run").values({ id: run, world_id: worldId, stage: "relationships", params: "{}" }).execute();
+    const body = { fromId: other, towardId: harrow, at: "the-lantern-keepers/1", summary: "Lets him in.", standings: [{ axis: "trust", word: "trusts" }], passages: ["the-lantern-keepers/1/p2"], quote: "let him in", certainty: "implied" };
+    await db
+      .insertInto("proposal")
+      .values({ id: proposalId, run_id: run, world_id: worldId, stage: "relationships", unit: "u", payload: JSON.stringify({ interactionId: moment, body }), status: "flagged", reason: "judged partly: maybe" })
+      .execute();
+    const status = async () => (await db.selectFrom("proposal").select(["status", "reason"]).where("id", "=", proposalId).executeTakeFirstOrThrow());
+    const undo = (seq: number) =>
+      db.transaction().execute(async (trx) => {
+        const done = await applyEditsInTransaction(trx, worldId, [await undoBody(trx, worldId, seq)], "builder:test");
+        await syncReviewed(trx, worldId, done.state);
+        return done.applied[0].seq;
+      });
+
+    const accepted = await acceptFlagged(db, worldId, proposalId);
+    expect(accepted.ok).toBe(true);
+    const undoSeq = await undo((accepted as { seq: number }).seq);
+    expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
+    await undo(undoSeq);
+    expect((await status()).status).toBe("accepted");
+    expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeDefined();
+    // Undone again and then rejected: undoing that undo would bring back a rejected moment, so it is refused.
+    const again = await undo(undoSeq + 1);
+    expect(await rejectFlagged(db, worldId, proposalId)).toBe(true);
+    await expect(undo(again)).rejects.toThrow(/rejected this moment/);
+    expect(replay(await loadOperations(db, worldId)).interactions[moment]).toBeUndefined();
   });
 
   it("refuses to update or delete an operation", async () => {

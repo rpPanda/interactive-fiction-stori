@@ -1,0 +1,23 @@
+{
+  "work": "pride-and-prejudice",
+  "note": "Relationships any reader of the novel would name, each as one direction and one axis. 'when': 'any' means some moment in the book shows one of the words; 'end' means the last word the world holds for that axis is one of them. Drafted by the agent on 10 December 2026 from knowledge of the book, before reading the full extraction; for the owner to correct.",
+  "entries": [
+    { "from": "Elizabeth Bennet", "toward": "Mr. Darcy", "axis": "affection", "words": ["dislikes", "hates"], "when": "any", "note": "after the first ball" },
+    { "from": "Elizabeth Bennet", "toward": "Mr. Darcy", "axis": "affection", "words": ["loves", "fond"], "when": "end" },
+    { "from": "Mr. Darcy", "toward": "Elizabeth Bennet", "axis": "respect", "words": ["disdains", "despises"], "when": "any", "note": "\"tolerable\"" },
+    { "from": "Mr. Darcy", "toward": "Elizabeth Bennet", "axis": "affection", "words": ["loves"], "when": "end" },
+    { "from": "Mr. Darcy", "toward": "Elizabeth Bennet", "axis": "respect", "words": ["admires", "respects"], "when": "end" },
+    { "from": "Jane Bennet", "toward": "Mr. Bingley", "axis": "affection", "words": ["loves", "fond"], "when": "end" },
+    { "from": "Mr. Bingley", "toward": "Jane Bennet", "axis": "affection", "words": ["loves", "fond"], "when": "end" },
+    { "from": "Elizabeth Bennet", "toward": "Mr. Wickham", "axis": "trust", "words": ["trusts", "confides"], "when": "any", "note": "believes his story of Darcy" },
+    { "from": "Elizabeth Bennet", "toward": "Mr. Wickham", "axis": "trust", "words": ["distrusts", "doubts"], "when": "end", "note": "after Darcy's letter" },
+    { "from": "Elizabeth Bennet", "toward": "Jane Bennet", "axis": "affection", "words": ["loves", "fond"], "when": "any" },
+    { "from": "Mr. Bennet", "toward": "Elizabeth Bennet", "axis": "affection", "words": ["loves", "fond"], "when": "any" },
+    { "from": "Mr. Darcy", "toward": "Mr. Wickham", "axis": "respect", "words": ["despises", "disdains"], "when": "any" },
+    { "from": "Lady Catherine de Bourgh", "toward": "Elizabeth Bennet", "axis": "respect", "words": ["disdains", "despises"], "when": "any", "note": "at Longbourn, chapter 56" },
+    { "from": "Mrs. Bennet", "toward": "Mr. Darcy", "axis": "affection", "words": ["dislikes", "hates"], "when": "any" },
+    { "from": "Elizabeth Bennet", "toward": "Mr. Collins", "axis": "respect", "words": ["disdains", "despises"], "when": "any" },
+    { "from": "Miss Bingley", "toward": "Elizabeth Bennet", "axis": "affection", "words": ["dislikes", "hates"], "when": "any" },
+    { "from": "Georgiana", "toward": "Mr. Darcy", "axis": "affection", "words": ["loves", "fond"], "when": "any" }
+  ]
+}

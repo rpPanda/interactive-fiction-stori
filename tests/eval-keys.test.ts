@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseBook } from "@/src/corpus/parse";
 import { normalizeForMatch } from "@/src/world/mentions";
-import type { AnswerKey } from "@/eval/key-recall";
+import { relationshipRecall, type AnswerKey, type RelationshipKey } from "@/eval/key-recall";
+import { STANDINGS } from "@/src/world/operations";
 
 const BOOK_FILES: Record<string, string> = {
   "the-adventures-of-sherlock-holmes": "fixtures/books/gutenberg-1661.txt",
@@ -27,4 +28,33 @@ describe("answer keys", () => {
       expect(missing).toEqual([]);
     });
   }
+
+  for (const file of readdirSync("eval/relationship-keys")) {
+    const key = JSON.parse(readFileSync(`eval/relationship-keys/${file}`, "utf8")) as RelationshipKey;
+    const entityKey = JSON.parse(readFileSync(`eval/keys/${file}`, "utf8")) as AnswerKey;
+
+    it(`${key.work}: every relationship names key characters and real standings`, () => {
+      const names = new Set(entityKey.entries.filter((e) => e.kind === "character").map((e) => e.name));
+      expect(key.entries.flatMap((e) => [e.from, e.toward]).filter((n) => !names.has(n))).toEqual([]);
+      const words = STANDINGS as Record<string, readonly string[]>;
+      expect(key.entries.filter((e) => !e.words.length || e.words.some((w) => !words[e.axis]?.includes(w)))).toEqual([]);
+    });
+  }
+
+  it("relationship recall tells the last word from any word, and prefers a key name to a shared alias", () => {
+    const entities = [
+      { id: "j", kind: "character", name: "Jane Bennet", aliases: ["Miss Bennet"] },
+      { id: "e", kind: "character", name: "Elizabeth Bennet", aliases: ["Miss Bennet"] },
+      { id: "b", kind: "character", name: "Mr. Bingley", aliases: [] },
+    ];
+    const entityKey: AnswerKey = { work: "w", entries: [{ kind: "character", name: "Jane Bennet", aliases: ["Miss Bennet"], importance: "major" }] };
+    const moments = [
+      { fromId: "e", towardId: "b", standings: [{ axis: "affection", word: "fond" }] },
+      { fromId: "j", towardId: "b", standings: [{ axis: "affection", word: "loves" }] },
+      { fromId: "j", towardId: "b", standings: [{ axis: "affection", word: "indifferent" }] },
+    ];
+    const entry = { from: "Jane Bennet", toward: "Mr. Bingley", axis: "affection", words: ["loves"] };
+    expect(relationshipRecall({ work: "w", entries: [{ ...entry, when: "any" }] }, entityKey, entities, moments).recall).toBe(1);
+    expect(relationshipRecall({ work: "w", entries: [{ ...entry, when: "end" }] }, entityKey, entities, moments).rows[0].seen).toEqual(["loves", "indifferent"]);
+  });
 });

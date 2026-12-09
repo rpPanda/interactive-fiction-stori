@@ -23,7 +23,9 @@
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
     "plan-pool": "tsx scripts/plan-pool.ts",
-    "profile": "tsx scripts/profile.ts"
+    "profile": "tsx scripts/profile.ts",
+    "relationships": "tsx scripts/relationships.ts",
+    "world:copy": "tsx scripts/copy-world.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

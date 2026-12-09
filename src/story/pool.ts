@@ -1,5 +1,6 @@
 // Plans made ahead: the planner takes minutes, so plans are made in the background with a placeholder for the
-// protagonist, and a reader takes one at once (owner's decision, 9 December 2026).
+// protagonist. A free, complete plan is a title on the shelf (titles.ts); a reader opens one at once, and begin
+// copies it, so the title stays free for the next reader (owner's decision, 9 December 2026).
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
@@ -16,7 +17,7 @@ export const PROTAGONIST = "{{protagonist}}";
 
 const AHEAD: Settings = { protagonist: { name: PROTAGONIST, about: "" }, tone: "tense", person: "third" };
 
-/** Puts the reader's name in place of the placeholder, everywhere in the plan. Null if the result does not fit the schema. */
+/** Puts a name in place of the placeholder, everywhere in the plan: a title's own viewpoint character. Null if the result does not fit the schema. */
 export function personalise(plan: unknown, name: string): StoryPlan | null {
   const swap = (v: unknown): unknown =>
     typeof v === "string" ? v.split(PROTAGONIST).join(name) : Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v;
@@ -25,18 +26,25 @@ export function personalise(plan: unknown, name: string): StoryPlan | null {
 }
 
 /**
- * Plans made under the novel rules, whose endings are tones. Plans made before 9 December 2026 under the old,
- * game-like rules (solved, caught and the rest) are retired: left in the pool table as they are, never counted or taken.
+ * Plans made under the novel rules (endings are tones) that say how they are told and have a blurb and stakes: the
+ * plans a reader can open. Older plans (the old game-like rules before 9 December 2026, or novel plans made before
+ * telling, blurb and stakes) are retired: left in the pool table as they are, never counted or opened. A reader's
+ * copy of a title is a row that holds a pointer instead of a plan, so it is not one either.
  */
-const novelRules = sql<boolean>`plan->'endings'->>'hopeful' is not null`;
+export const titled = sql<boolean>`plan->'endings'->>'hopeful' is not null
+  and jsonb_typeof(plan->'telling') = 'object' and jsonb_typeof(plan->'blurb') = 'string' and jsonb_typeof(plan->'stakes') = 'string'`;
 
+/** A plan's viewpoint character, whose name stands for the placeholder once a story is begun. Null for a plan that does not say. */
+export const protagonistOf = (plan: StoryPlan) => plan.telling?.viewpoints[0] ?? null;
+
+/** Titles on the shelf for a world. */
 export async function freePlans(db: Db, worldId: string): Promise<number> {
   const row = await db
     .selectFrom("story_plan_pool")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("world_id", "=", worldId)
     .where("taken_at", "is", null)
-    .where(novelRules)
+    .where(titled)
     .executeTakeFirstOrThrow();
   return Number(row.n);
 }
@@ -65,14 +73,20 @@ export async function fillPool(db: Db, worldId: string, target: number, allowed:
   return made;
 }
 
-export type Started = { storyId: string; fresh: boolean } | { none: "empty" | "none-fit" | "busy" };
+export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" };
+
+/** What a reader chooses when they open a title (S2 adds length, canon and a printed-for name). */
+export interface Terms {
+  tone: string;
+}
 
 /**
- * Starts a story for a reader on a free plan, all in one transaction: the plan is claimed, the story created and the
- * two linked, or nothing happens. The same begin key always gives the same story. Otherwise says why not: the pool is
- * empty, no free plan fits this reader, or the hourly limit on begins is reached.
+ * Starts a story from a copy of a title, all in one transaction: the plan is copied for the reader (the title's own row
+ * stays free), the story is created and linked to a row that records it and the begin key, or nothing happens. The
+ * same begin key always gives the same story. Otherwise says why not: the title is gone (taken off, or not a plan a
+ * reader can open) or the hourly limit on begins is reached.
  */
-export async function startFromPool(db: Db, worldId: string, settings: Settings, beginKey: string, beginsPerHour = Infinity): Promise<Started> {
+export async function startFromTitle(db: Db, planId: string, terms: Terms, beginKey: string, beginsPerHour = Infinity): Promise<Started> {
   return db.transaction().execute(async (trx) => {
     // Begins go one at a time, so the hourly limit below holds under concurrent requests.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
@@ -84,39 +98,18 @@ export async function startFromPool(db: Db, worldId: string, settings: Settings,
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const tried: string[] = [];
-    // Every free plan is a candidate, as fitsSomeFreePlan sees them; the pool is a handful of plans per world.
-    for (;;) {
-      // One candidate at a time, so other readers can take the rest meanwhile.
-      const row = await trx
-        .selectFrom("story_plan_pool")
-        .select(["id", "plan"])
-        .where("world_id", "=", worldId)
-        .where("taken_at", "is", null)
-        .where(novelRules)
-        .$if(tried.length > 0, (q) => q.where("id", "not in", tried))
-        .orderBy("created_at")
-        .forUpdate()
-        .skipLocked()
-        .limit(1)
-        .executeTakeFirst();
-      if (!row) return { none: tried.length ? ("none-fit" as const) : ("empty" as const) };
-      tried.push(row.id);
-      const plan = personalise(row.plan, settings.protagonist.name);
-      // A plan that does not fit this reader (a cast member already has their name) is left for another reader.
-      if (!plan || validatePlan(plan, settings).length) continue;
-      const storyId = await createStoryIn(trx, worldId, { kind: "story.start", plan, settings }, "reader");
-      await trx.updateTable("story_plan_pool").set({ taken_at: sql`now()`, story_id: storyId, begin_key: beginKey }).where("id", "=", row.id).execute();
-      return { storyId, fresh: true };
-    }
-  });
-}
-
-/** Whether some free plan would fit this reader, without taking it. */
-export async function fitsSomeFreePlan(db: Db, worldId: string, settings: Settings): Promise<boolean> {
-  const free = await db.selectFrom("story_plan_pool").select("plan").where("world_id", "=", worldId).where("taken_at", "is", null).where(novelRules).execute();
-  return free.some((row) => {
-    const plan = personalise(row.plan, settings.protagonist.name);
-    return plan !== null && validatePlan(plan, settings).length === 0;
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    const parsed = StoryPlan.safeParse(row?.plan);
+    const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+    if (!row || !viewpoint) return { none: "gone" as const };
+    const plan = personalise(row.plan, viewpoint.name);
+    const settings: Settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: terms.tone, person: plan?.telling?.person ?? "third" };
+    if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    await trx
+      .insertInto("story_plan_pool")
+      .values({ id: randomUUID(), world_id: row.world_id, plan: JSON.stringify({ copyOf: planId }), taken_at: sql`now()`, story_id: storyId, begin_key: beginKey })
+      .execute();
+    return { storyId, fresh: true };
   });
 }

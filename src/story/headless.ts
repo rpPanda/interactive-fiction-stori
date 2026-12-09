@@ -54,20 +54,24 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   return problems;
 }
 
-/** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label, so none may copy a fixed secret either. Plan time only. */
+/** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label and the cover, so none may copy a fixed secret either. Plan time only. */
 export function castSheetProblems(plan: StoryPlan): string[] {
   const sheets: Brief = {
     chapter: { number: 1, of: 3 },
     setting: { place: "", time: "" },
     present: [],
-    must: [...plan.cast.flatMap((c) => [c.part, c.sheet]), ...plan.actions.map((a) => a.label)],
+    must: [
+      ...plan.cast.flatMap((c) => [c.part, c.sheet]),
+      ...plan.actions.map((a) => a.label),
+      ...[plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, ...(plan.telling?.viewpoints.map((v) => v.about) ?? [])].flatMap((t) => (t ? [t] : [])),
+    ],
     should: [],
     may: [],
     mustNot: [],
     hook: "",
     targetWords: 1,
   };
-  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet or an action's label"));
+  return copiedSecrets(plan, [sheets]).map((p) => p.replace("the brief for chapter 1", "a cast sheet, an action's label or the cover"));
 }
 
 const SHINGLE = 8;

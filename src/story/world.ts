@@ -1,9 +1,20 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
 import type { Db } from "@/src/db";
+import type { Rating } from "@/src/world/operations";
+import { readiness } from "@/src/world/ready";
+
+/** Who a rated world's stories are for: the reader's "For" line, and the one line each model is told. */
+export const AUDIENCE: Record<Rating, { reader: string; models: string }> = {
+  everyone: { reader: "Everyone: nothing frightening beyond a lively adventure", models: "Stories in this world are for readers of every age: keep menace and any violence mild." },
+  teens: { reader: "12 and over: crime and menace, nothing graphic", models: "Stories in this world are for readers of twelve and over: crime and menace are fine, nothing graphic." },
+  adults: { reader: "Adults: darker matter, handled with care", models: "Stories in this world are for adult readers: darker matter is allowed, handled with care." },
+};
 
 export interface WorldMaterial {
   id: string;
   name: string;
+  /** Who the author rated the world's stories for, or null if it has no rating yet. */
+  rating: Rating | null;
   /** Profile and voice lines, by field: "period", "setting", "pointOfView"… */
   profile: { field: string; text: string }[];
   /** How the books are told: voice aspects and devices, each with the paragraphs that show it. */
@@ -17,6 +28,7 @@ const PLACES = 25;
 
 export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldMaterial> {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
+  const { rating } = await readiness(db, worldId);
   const profileRow = await db.selectFrom("world_profile").select(["profile", "voice", "devices"]).where("world_id", "=", worldId).executeTakeFirst();
   const lines = (record: unknown) =>
     Object.entries((record ?? {}) as Record<string, { text?: string }>).flatMap(([field, v]) => (v?.text ? [{ field, text: v.text }] : []));
@@ -34,6 +46,7 @@ export async function loadWorldMaterial(db: Db, worldId: string): Promise<WorldM
   return {
     id: world.id,
     name: world.name,
+    rating,
     profile: [...lines(profileRow?.profile), ...lines(profileRow?.voice)],
     voice: [
       ...Object.entries((profileRow?.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>),

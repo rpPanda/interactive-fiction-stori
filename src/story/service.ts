@@ -10,13 +10,14 @@ import { createDb, type Db } from "@/src/db";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { fitsSomeFreePlan, freePlans, planAhead, startFromPool } from "./pool";
+import { freePlans, planAhead, startFromTitle, type Terms } from "./pool";
+import { findTitle } from "./titles";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
 import { loadStory } from "./store";
-import { StoryClosed, type Settings, type StoryState } from "./state";
+import { StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
 const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string>; storyBudget?: { reserved: number; queue: Promise<unknown> } };
@@ -25,8 +26,8 @@ export const storyDb = () => (globalForDb.storyDb ??= createDb());
 const running = () => (globalForDb.storyWork ??= new Set());
 const budget = () => (globalForDb.storyBudget ??= { reserved: 0, queue: Promise.resolve() });
 
-/** Free plans kept ready per world. */
-const POOL_TARGET = 2;
+/** Free titles kept ready per world. */
+export const POOL_TARGET = 3;
 const STAGES = ["story-plan", "story-chapter", "story-choices", "story-memory"];
 export const LIMITS = {
   /** Model spend on stories in the last 24 hours, in US dollars. */
@@ -123,27 +124,19 @@ async function paid(key: string, usd: number, work: () => Promise<unknown>, slot
 export const writeOn = (storyId: string) =>
   paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
 
-/**
- * Tops a world's pool up to its target, one reserved plan at a time. Given a reader no free plan fits, it also makes
- * up to two plans until one fits them, whatever the pool holds.
- */
-export const refillPool = (worldId: string, forReader?: Settings) =>
+/** Tops a world's pool up to its target, one reserved plan at a time. */
+export const refillPool = (worldId: string) =>
   paid(`pool/${worldId}`, 0, async () => {
     const db = storyDb();
-    const planOne = async () => {
+    for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) {
       const release = await reserve(COST.plan);
-      if (!release) return false;
+      if (!release) return;
       try {
         await planAhead(db, worldId);
       } finally {
         release();
       }
-      return true;
-    };
-    if (forReader) {
-      for (let tries = 0; tries < 2 && !(await fitsSomeFreePlan(db, worldId, forReader)); tries++) if (!(await planOne())) return;
     }
-    for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) if (!(await planOne())) return;
   });
 
 /** Runs choice wording and titles with models when the budget allows, and with code's own wording when not. */
@@ -158,33 +151,42 @@ async function preparing<T>(work: (models: boolean) => Promise<T>): Promise<T> {
 
 export type Begun =
   | { ok: true; storyId: string; worldId: string }
-  | { ok: false; reason: "no-world" | "no-plan" | "busy"; worldId?: string; noneFit?: boolean };
+  | { ok: false; reason: "no-title" | "not-ready" | "busy"; worldId?: string };
 
+/** What a reader chooses when they open a title; tone defaults to "tense". */
+export type BeginTerms = Partial<Terms>;
 
-/** Starts a story on a plan made ahead; the same begin key always gives the same story. */
-export async function begin(worldName: string, settings: Settings, beginKey: string): Promise<Begun> {
+/**
+ * Starts a story on a copy of a live title, which stays on the shelf for other readers; the same begin key always
+ * gives the same story. Refuses, with the reason, a title that is gone or in a world that is not ready for a story.
+ */
+export async function begin(slug: string, terms: BeginTerms, beginKey: string): Promise<Begun> {
   const db = storyDb();
-  const world = await db.selectFrom("world").select("id").where("name", "=", worldName).where("archived_at", "is", null).executeTakeFirst();
-  if (!world) return { ok: false, reason: "no-world" };
+  const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
+  // A begin key already used gives its story, whatever has happened to the title or its world since.
+  const earlier = await key();
+  if (earlier?.story_id) return { ok: true, storyId: earlier.story_id, worldId: earlier.world_id };
+
+  const found = await findTitle(db, slug);
+  if (!found.ok) return { ok: false, reason: found.reason };
+  const { title } = found;
+  const worldId = title.world.id;
 
   let started;
   try {
-    started = await startFromPool(db, world.id, settings, beginKey, LIMITS.beginsPerHour);
+    started = await startFromTitle(db, title.planId, { tone: terms.tone ?? "tense" }, beginKey, LIMITS.beginsPerHour);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
-    const raced = await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", beginKey).executeTakeFirst();
-    if (raced?.story_id) return { ok: true, storyId: raced.story_id, worldId: world.id };
+    const raced = await key();
+    if (raced?.story_id) return { ok: true, storyId: raced.story_id, worldId };
     throw e;
   }
-  if ("none" in started) {
-    if (started.none === "busy") return { ok: false, reason: "busy", worldId: world.id };
-    return { ok: false, reason: "no-plan", worldId: world.id, noneFit: started.none === "none-fit" };
-  }
+  if ("none" in started) return started.none === "busy" ? { ok: false, reason: "busy", worldId } : { ok: false, reason: "no-title", worldId };
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.
   await preparing((models) => prepare(db, started.storyId, { models })).catch((e: unknown) => {
     if (!(e instanceof StoryClosed)) throw e;
   });
-  return { ok: true, storyId: started.storyId, worldId: world.id };
+  return { ok: true, storyId: started.storyId, worldId };
 }
 
 /** True when something the reader needs next is unwritten and nobody is writing it. */

@@ -34,7 +34,7 @@ export type Title = {
   opening: { chapterTitle: string; paragraph: string }; // {name} is the reader's name
   // A title the story engine plans and writes for the reader, in this built world (by its name in the world builder).
   // Its question, cast and opening above describe the kind of story, not a fixed one.
-  live?: { world: string };
+  live?: true;
 };
 
 export const GENRES: Record<Genre, { label: string }> = {
@@ -335,7 +335,7 @@ const titles: Title[] = [
       chapterTitle: "Being planned",
       paragraph: "{name}’s story is planned and being written. Its first chapter will be set here as it is written.",
     },
-    live: { world: "The Adventures of Sherlock Holmes" },
+    live: true,
   },
 ];
 

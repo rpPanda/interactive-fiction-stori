@@ -92,12 +92,47 @@ export const Signature = z.object({
   hiding: z.enum(HIDING_PLACES).describe("Where the stolen, forged or hidden thing was kept; not-applicable if nothing was"),
 });
 
+/**
+ * How a story is told, as plan data, so nothing downstream assumes one protagonist. Only "close" is written today:
+ * close on one character, in the third person. S3 adds alternating voices, a narrator, letters and time jumps, each a
+ * mode here with its own use of `viewpoints`; the writer, the director and the choices follow the plan, not the reverse.
+ */
+export const TELLING_MODES = ["close"] as const;
+
+export const Viewpoint = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** A line on who they are, public: it is on the back cover and reaches the writer as the protagonist's description. */
+  about: z.string().trim().min(1).max(400),
+});
+
+export const Telling = z.object({
+  mode: z.enum(TELLING_MODES),
+  /** Whose eyes the story is seen through: exactly one for "close". */
+  viewpoints: z.array(Viewpoint).min(1).max(4),
+  person: z.enum(["second", "third"]),
+});
+export type Telling = z.infer<typeof Telling>;
+
+/** The line readers see for how a story is told: "Through Agnes Pell’s eyes". The one place that words it. */
+export function tellingLine(telling: Telling): string {
+  switch (telling.mode) {
+    case "close":
+      return `Through ${telling.viewpoints[0].name}’s eyes`;
+  }
+}
+
 export const StoryPlan = z.object({
   title: z.string().trim().min(1).max(80),
   /** The back-cover line. */
   hook: line,
   /** The central question the story answers. */
   question: line,
+  /** What is at stake, in one line, spoiler-free. Null on plans made before it was asked for. */
+  stakes: line.nullable().default(null),
+  /** The back-cover paragraph: who, where and what is wrong, spoiler-free. Null on plans made before it was asked for. */
+  blurb: z.string().trim().min(1).max(900).nullable().default(null),
+  /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
+  telling: Telling.nullable().default(null),
   cast: z.array(CastMember).min(2).max(8),
   /** Fixed secrets: true from the start, hidden from the writer until the final chapter. */
   secrets: z.object({
@@ -123,8 +158,13 @@ export const StoryPlan = z.object({
 });
 export type StoryPlan = z.infer<typeof StoryPlan>;
 
-/** What the planner returns: the same plan, with the signature required. */
-export const PlannedStory = StoryPlan.extend({ signature: Signature });
+/** What the planner returns: the same plan, with the signature, stakes, blurb and telling required. */
+export const PlannedStory = StoryPlan.extend({
+  stakes: line,
+  blurb: StoryPlan.shape.blurb.unwrap().unwrap(),
+  telling: Telling,
+  signature: Signature,
+});
 export type Action = z.infer<typeof Action>;
 
 /**
@@ -158,6 +198,10 @@ export function checkPlan(plan: StoryPlan): string[] {
   dup(plan.cast.map((c) => c.key), "cast key");
   dup(plan.clues.map((c) => c.key), "clue key");
   dup(plan.actions.map((a) => a.key), "action key");
+
+  if (plan.telling?.mode === "close" && plan.telling.viewpoints.length !== 1) problems.push("a story told close on one character has exactly one viewpoint");
+  const castNames = new Set(plan.cast.map((c) => c.name.trim().toLowerCase()));
+  for (const v of plan.telling?.viewpoints ?? []) if (castNames.has(v.name.trim().toLowerCase())) problems.push(`the viewpoint character "${v.name}" is in the cast; the cast is everyone else`);
 
   if (!plan.suspects.includes(plan.secrets.culprit)) problems.push("the culprit is not among the suspects");
   for (const k of [plan.secrets.culprit, ...plan.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);

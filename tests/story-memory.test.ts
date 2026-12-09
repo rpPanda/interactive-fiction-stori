@@ -156,7 +156,7 @@ describe("the writer's cast sheets", () => {
     const state = { ...replayStory(ops(start)), plan };
     const name = plan.cast[0].name;
     const brief = (number: number) => ({ chapter: { number, of: 3 }, setting: { place: "", time: "" }, present: [name], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 });
-    const world = { id: "w", name: "w", profile: [], voice: [], characters: [], places: [] };
+    const world = { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [] };
     expect(chapterContext(state, brief(1), world, [], "", false).characters[0].sheet).toBe(name);
     expect(chapterContext(state, brief(3), world, [], "", true).characters[0].sheet).toContain(PLAN.secrets.truth);
   });

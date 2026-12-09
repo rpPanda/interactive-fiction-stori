@@ -27,7 +27,7 @@ export function surname(name: string): string {
 }
 
 /** What a summary reads of a plan: a plan under either the old rules or the novel rules has these. */
-const Summarised = StoryPlan.pick({ title: true, question: true, cast: true, signature: true });
+const Summarised = StoryPlan.pick({ title: true, question: true, cast: true, telling: true, signature: true });
 
 export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
   return {
@@ -35,13 +35,21 @@ export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
     question: plan.question,
     crime: plan.signature?.crime ?? null,
     hiding: plan.signature?.hiding ?? null,
-    invented: plan.cast.filter((c) => c.worldName === null).map((c) => c.name),
+    invented: [...plan.cast.filter((c) => c.worldName === null).map((c) => c.name), ...(plan.telling?.viewpoints.map((v) => v.name) ?? [])],
   };
 }
 
 /** The latest plans for a world, newest first: those waiting in the pool and those already taken by a reader. */
 export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS): Promise<RecentPlan[]> {
-  const pooled = await db.selectFrom("story_plan_pool").select(["plan", "created_at"]).where("world_id", "=", worldId).orderBy("created_at", "desc").limit(limit).execute();
+  // A reader's copy of a title (see pool.ts) holds a pointer, not the plan: the title itself is counted once.
+  const pooled = await db
+    .selectFrom("story_plan_pool")
+    .select(["plan", "created_at"])
+    .where("world_id", "=", worldId)
+    .where(sql<boolean>`not (plan ? 'copyOf')`)
+    .orderBy("created_at", "desc")
+    .limit(limit)
+    .execute();
   // Stories begun some other way (npm run play) have no pool row; the others are already counted above.
   const started = await db
     .selectFrom("story_operation as o")
@@ -72,9 +80,10 @@ export function repeatProblems(plan: StoryPlan, recent: RecentPlan[]): string[] 
   const problems: string[] = [];
   const used = new Map<string, string>();
   for (const r of recent) for (const name of r.invented) if (!used.has(surname(name))) used.set(surname(name), r.title);
-  for (const c of plan.cast.filter((x) => x.worldName === null)) {
-    const title = used.get(surname(c.name));
-    if (title) problems.push(`the invented character "${c.name}" has a surname used in the recent plan "${title}": invent a different surname`);
+  const invented = [...plan.cast.filter((x) => x.worldName === null).map((x) => x.name), ...(plan.telling?.viewpoints.map((v) => v.name) ?? [])];
+  for (const name of invented) {
+    const title = used.get(surname(name));
+    if (title) problems.push(`the invented character "${name}" has a surname used in the recent plan "${title}": invent a different surname`);
   }
   const { signature } = plan;
   if (!signature) return [...problems, "the plan has no signature"];

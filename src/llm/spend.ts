@@ -23,7 +23,7 @@ export async function readerMonthSpend(db: Db, readerId: string, now = new Date(
 }
 
 /** The stages of a story's own model calls. */
-export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory"];
+export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory", "story-grade", "story-review"];
 
 /**
  * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but

@@ -2,7 +2,7 @@ import { embedMany } from "ai";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
-import { recordCall } from "@/src/llm/call";
+import { admitUsd, recordCall } from "@/src/llm/meter";
 import { EMBEDDING_MODEL, embeddingModel } from "@/src/llm/providers";
 import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
@@ -45,7 +45,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
   if (month !== null && month - (await siteSpend(db, "month")) - (await reservedSpend(db)) < EMBED_MAX_USD) return null;
   const budget = scope?.provider === "openai" ? currentBudget() : undefined;
   for (let attempt = 1; attempt <= EMBED_LIMITS.attempts && !signal?.aborted; attempt++) {
-    const release = budget ? await budget.admit(EMBED_MAX_USD / EMBED_LIMITS.attempts) : null;
+    const admission = await admitUsd(budget, EMBED_MAX_USD / EMBED_LIMITS.attempts);
     try {
       const started = performance.now();
       let embeddings: number[][] | null = null;
@@ -87,7 +87,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       });
       if (embeddings) return embeddings;
     } finally {
-      release?.();
+      admission.release();
     }
   }
   return null;

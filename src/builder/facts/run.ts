@@ -605,9 +605,17 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
         c.proposal.mergedInto = earlier.factId;
         continue;
       }
-      if (earlier.fact.passages.length < PASSAGES_MAX) earlier.fact.passages = [...new Set([...earlier.fact.passages, ...f.passages])].slice(0, PASSAGES_MAX);
+      if (claimed && before(pos(c), startOf(earlier)) < 0) {
+        // The same speaker said it earlier than the claim on record: the claim dates from the earlier statement, whose
+        // passage and words lead, so a later confirmation is measured from it.
+        earlier.fact.at = f.at;
+        earlier.fact.passages = [...new Set([...f.passages.slice(0, 1), ...earlier.fact.passages])].slice(0, PASSAGES_MAX);
+        earlier.fact.quote = f.quote;
+      } else if (earlier.fact.passages.length < PASSAGES_MAX) {
+        earlier.fact.passages = [...new Set([...earlier.fact.passages, ...f.passages])].slice(0, PASSAGES_MAX);
+      }
       touch(earlier, c);
-      earlier.last = pos(c);
+      if (before(pos(c), earlier.last) > 0) earlier.last = pos(c);
       c.proposal.mergedInto = earlier.factId;
       continue;
     }

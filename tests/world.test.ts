@@ -267,6 +267,22 @@ describe("fact merge", () => {
     expect(revisions).toEqual([{ op: expect.objectContaining({ factId: heldClaim, says: null, at: "w/5", quote: "at the mill", passages: ["w/5/p1", "w/2/p1"] }), proposalId: sooner.id }]);
   });
 
+  it("dates a claim from its speaker's earliest statement, so a second speaker confirms it from there", () => {
+    const heldClaim = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: heldClaim, subjectId: ann, link: "lives_at", objectId: mill, at: "w/5", until: null, says: ben, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const benEarlier = fact(ann, "lives_at", mill, "w/2", { says: ben });
+    const calThen = fact(ann, "lives_at", mill, "w/3", { says: cal });
+    const { revisions } = mergeFacts([benEarlier, calThen], held, position);
+    expect(revisions).toEqual([{ op: expect.objectContaining({ factId: heldClaim, says: null, at: "w/3" }), proposalId: calThen.id }]);
+  });
+
   it("sees claims beside a later narrated stretch: two speakers before it confirm their own stretch", () => {
     const narrated = randomUUID();
     const held = apply(state, {

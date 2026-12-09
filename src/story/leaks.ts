@@ -176,21 +176,30 @@ function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
   };
 }
 
+/** A verdict count that does not match the briefs is a malformed answer, not a finding: the batch is asked once more. */
+const VERDICT_TRIES = 2;
+
 async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
-  const result = await callStructured(
-    { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
-    promptFor(plan),
-    leakInput(plan, briefs),
-  );
-  if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds: result.attemptIds };
-  // The check fails closed: every brief needs exactly one verdict.
-  const indexes = result.output.briefs.map((b) => b.index).sort((x, y) => x - y);
-  if (indexes.join() !== briefs.map((_, i) => i).join()) {
-    return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds: result.attemptIds };
+  const callIds: string[] = [];
+  for (let attempt = 1; attempt <= VERDICT_TRIES; attempt++) {
+    const result = await callStructured(
+      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
+      promptFor(plan),
+      leakInput(plan, briefs),
+    );
+    callIds.push(...result.attemptIds);
+    if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds };
+    // The check fails closed: every brief needs exactly one verdict.
+    const indexes = result.output.briefs.map((b) => b.index).sort((x, y) => x - y);
+    if (indexes.join() !== briefs.map((_, i) => i).join()) {
+      if (attempt < VERDICT_TRIES) continue;
+      return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds };
+    }
+    const problems = result.output.briefs
+      .filter((b) => b.leaks)
+      .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
+    if (result.output.sheets.leaks) problems.push(`${SHEETS_PROBLEM} ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
+    return { problems, callIds };
   }
-  const problems = result.output.briefs
-    .filter((b) => b.leaks)
-    .map((b) => `the brief for chapter ${briefs[b.index].chapter.number} gives the solution away ("${b.quote}"): ${b.reasoning}`);
-  if (result.output.sheets.leaks) problems.push(`${SHEETS_PROBLEM} ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
-  return { problems, callIds: result.attemptIds };
+  return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds };
 }

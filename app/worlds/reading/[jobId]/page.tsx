@@ -10,7 +10,7 @@ import { editingEnabled } from "@/src/world/edits";
 import { AnswerForm } from "../../book-forms";
 import { RefreshWhileWorking } from "../../refresh-while";
 import { Masthead } from "../../room";
-import { carryOnOffer, STEPS, usd, type Step } from "../../steps";
+import { aboutUsd, carryOnOffer, STEPS, usd, type Step } from "../../steps";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
 
@@ -76,7 +76,7 @@ async function Reading({ params }: Props) {
   const states = STEPS.map((step) => ({ step, ...stepState(step, view) }));
   const firstLater = states.findIndex((x) => x.kind === "later");
   const spent = usd(view.spentUsd);
-  const total = usd(Number((view.spentUsd + view.moreUsd).toFixed(2)));
+  const total = aboutUsd(Number((view.spentUsd + view.moreUsd).toFixed(2)));
   const counts = view.found.counts;
   const offer = carryOnOffer(view.capUsd, view.moreUsd);
   const world = view.worldId ? `/worlds/${view.worldId}` : null;
@@ -92,7 +92,7 @@ async function Reading({ params }: Props) {
           <p className={a.lede}>
             {finished
               ? "Every step is done. Look through what we found, put right anything that’s wrong, then mark it ready for a story."
-              : `We’re reading your book in ${STEPS.length} steps. You don’t need to watch; the people we’ve found so far are on the right, so you can start recognising your book.`}
+              : `We’re reading your book in ${STEPS.length} steps. You don’t need to watch; the people we’ve found so far are listed here as we go, so you can start recognising your book.`}
           </p>
         </div>
 
@@ -111,7 +111,7 @@ async function Reading({ params }: Props) {
                 {view.minutesSoFar} {view.minutesSoFar === 1 ? "minute" : "minutes"} in{working ? <small> about {view.moreMinutes} to go</small> : null}
               </span>
               <span className={a.cost}>
-                {spent} spent <small>of about {total}</small>
+                {spent} spent <small>of {total}</small>
               </span>
             </>
           )}
@@ -192,7 +192,9 @@ async function Reading({ params }: Props) {
                     {strip && kind !== "done" && kind !== "later" ? (
                       <>
                         <p className={a.got}>
-                          {strip.unit === "chapters" ? "Chapter" : "Part"} {Math.min(read + 1, strip.total)} of {strip.total}
+                          {kind === "trouble"
+                            ? `${read} of ${strip.total} ${strip.unit} read`
+                            : `${strip.unit === "chapters" ? "Chapter" : "Part"} ${Math.min(read + 1, strip.total)} of ${strip.total}`}
                         </p>
                         <div
                           className={a.liveStrip}
@@ -225,14 +227,18 @@ async function Reading({ params }: Props) {
 
           <section className={a.found} aria-labelledby="h-found">
             <h2 id="h-found" className={s.heading}>
-              Found so far
+              {finished ? "What we found" : "Found so far"}
             </h2>
             {view.found.people.length ? (
               <>
-                <p className={a.meta}>The people your book names most, as we’ve described them. Some descriptions will be off; you can check them when we’re done.</p>
+                <p className={a.meta}>
+                  {finished
+                    ? "The people your book names most, as we’ve described them. Some descriptions will be off; open one to check it."
+                    : "The people your book names most, as we’ve described them. Some descriptions will be off; you can check them when we’re done."}
+                </p>
                 {view.found.people.map((p) => (
                   <div key={p.id} className={a.person}>
-                    <b>{world ? <Link href={`${world}/entities/${p.id}`}>{p.name}</Link> : p.name}</b>
+                    <b>{world ? <Link href={`${world}/people/${p.id}`}>{p.name}</Link> : p.name}</b>
                     <span className={a.count}>{number.format(p.mentions)} times</span>
                     {p.description ? <p>{p.description}</p> : null}
                   </div>

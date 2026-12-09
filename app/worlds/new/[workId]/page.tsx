@@ -9,7 +9,7 @@ import { editingEnabled } from "@/src/world/edits";
 import { StartForm } from "../../book-forms";
 import { OpenOnWide } from "../../wide-details";
 import { Masthead } from "../../room";
-import { STEPS, usd } from "../../steps";
+import { aboutUsd, STEPS, usd } from "../../steps";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
 
@@ -203,7 +203,7 @@ async function Check({ params, searchParams }: Props) {
 
         <section className={a.section} aria-labelledby="h-cost">
           <h2 id="h-cost" className={a.costTitle}>
-            Reading it takes about {estimate.minutes} {estimate.minutes === 1 ? "minute" : "minutes"} and about {usd(estimate.usd)}
+            Reading it takes about {estimate.minutes} {estimate.minutes === 1 ? "minute" : "minutes"} and {aboutUsd(estimate.usd)}
           </h2>
           <details className={s.details} open>
             <summary>What the time and money go on</summary>
@@ -232,7 +232,7 @@ async function Check({ params, searchParams }: Props) {
                 <tr>
                   <td>In all, for a book this long</td>
                   <td className={`${a.r} ${a.hide}`}>about {estimate.minutes} min</td>
-                  <td className={a.r}>about {usd(estimate.usd)}</td>
+                  <td className={a.r}>{aboutUsd(estimate.usd)}</td>
                 </tr>
               </tfoot>
             </table>

@@ -88,7 +88,7 @@ async function Place({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world} current="places" />
-      {editing ? <AskBar worldId={worldId} entity={{ id: entityId, name: entity.name }} /> : null}
+      {editing ? <AskBar worldId={worldId} entity={{ id: entityId, name: entity.name }} author /> : null}
       <main className={p.page}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div className={p.head}>

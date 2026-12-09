@@ -35,3 +35,6 @@ export function carryOnOffer(capUsd: number, moreUsd: number): { fromCapUsd: num
   const room = Math.max(0.5, Math.ceil(moreUsd * 1.5 * 2) / 2);
   return { fromCapUsd: capUsd, toCapUsd: Number((capUsd + room).toFixed(2)) };
 }
+
+/** An estimate in words: "about $0.87", or "under $0.01" rather than "about under $0.01". */
+export const aboutUsd = (n: number) => (n < 0.01 ? usd(n) : `about ${usd(n)}`);

@@ -223,6 +223,13 @@
   font-size: 2.25rem;
 }
 
+/* Bringing a book in, checking it and reading it are steps, not the world's own page: the room's page title. */
+.narrow .intro .title,
+.check .intro .title,
+.reading .intro .title {
+  font-size: 1.75rem;
+}
+
 .intro .lede {
   font-size: 1rem;
 }
@@ -452,7 +459,11 @@
   border-left: 2px solid var(--ink);
 }
 
+/* Each place on its own line, so a long one never squeezes the line it backs. */
 .whereIn {
+  display: grid;
+  justify-items: end;
+  gap: 0.15rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-2);
@@ -709,6 +720,10 @@
     gap: 0;
   }
 
+  .whereIn {
+    justify-items: start;
+  }
+
   .sayIt {
     grid-template-columns: 1fr;
   }
@@ -761,6 +776,7 @@
   display: grid;
   gap: 0.875rem;
   min-width: 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -768,7 +784,7 @@
 .partHeading {
   width: 100%;
   padding: 1rem 0 0 0;
-    border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--ink);
   font-size: 1.125rem;
   line-height: 1.25;
   font-weight: 800;
@@ -993,7 +1009,6 @@
   font-weight: 800;
   letter-spacing: -0.015em;
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
 }
 
 .totals small {
@@ -1041,7 +1056,12 @@
   padding: 0.2rem 0;
   border-bottom: 1px solid var(--wash);
   break-inside: avoid;
+}
+
+/* Tabular figures on the counts only: on a heading they would widen its full stops. */
+.chapters li > span:last-child {
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .num {

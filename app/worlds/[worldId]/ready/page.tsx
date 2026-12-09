@@ -105,8 +105,9 @@ async function Ready({ params, searchParams }: Props) {
             title: "Your main people",
             now: (
               <p>
-                You’ve checked {people.checked} of the {people.total} people stories meet most.
-                {people.checked < people.total ? ` The other ${people.total - people.checked} are used as we read them.` : ""}
+                {people.checked
+                  ? `You’ve checked ${people.checked} of the ${people.total} people stories meet most.${people.checked < people.total ? ` The other ${people.total - people.checked} are used as we read them.` : ""}`
+                  : `You haven’t checked any of the ${people.total} people stories meet most yet. Until you do, they are used as we read them.`}
               </p>
             ),
             change: (
@@ -155,13 +156,10 @@ async function Ready({ params, searchParams }: Props) {
             <li key={inv.text}>
               <span>{inv.text}</span>
               <span className={a.whereIn}>
-                {inv.passages.slice(0, 2).map((p, i) => (
-                  <span key={p}>
-                    {i ? " · " : ""}
-                    <Link href={passageHref(p)} className={a.link}>
-                      {passageLabel(p, unit, false)}
-                    </Link>
-                  </span>
+                {inv.passages.slice(0, 2).map((p) => (
+                  <Link key={p} href={passageHref(p)} className={a.link}>
+                    {passageLabel(p, unit, false)}
+                  </Link>
                 ))}
               </span>
             </li>

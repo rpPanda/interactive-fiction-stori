@@ -1,0 +1,59 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  max-width: calc(26rem + 2 * var(--pad));
+  margin: 0 auto;
+  padding: clamp(2rem, 12vh, 6rem) var(--pad) 4rem;
+}
+
+.logo {
+  height: 1.375rem;
+  width: auto;
+  margin-bottom: 1rem;
+}
+
+.title {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.lede {
+  color: var(--ink-2);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  justify-items: start;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+}
+
+.field > span {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--greyboard-lift);
+}
+
+.problem {
+  font-size: 0.9375rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--ink);
+}

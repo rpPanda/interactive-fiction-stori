@@ -270,6 +270,7 @@ describe("tonight's three while titles arrive", () => {
     await setRating(db, worldId, "teens", actor);
     await markReady(db, worldId, actor);
     const list = (title: string, at: string) => shelvePlan(db, worldId, shelved(title), new Date(at));
+    // June: London is an hour ahead of UTC, so this night runs from 23:00 UTC the day before to 23:00 UTC.
     const at = (hour: string) => new Date(`2027-06-01T${hour}:00Z`);
     const slugsAt = async (hour: string) => (await tonightsTitles(db, at(hour))).map((t) => t.title);
 
@@ -287,10 +288,10 @@ describe("tonight's three while titles arrive", () => {
     expect(three.slice(0, 2)).toEqual(atStart);
     expect(three[2]).toBe("Late 1");
     expect(await slugsAt("02:30")).toEqual(three);
-    expect(await slugsAt("23:00")).toEqual(three);
+    expect(await slugsAt("22:00")).toEqual(three);
 
     // A fourth, listed later still, changes nothing.
     await list("Late 4", "2027-06-01T05:00:00Z");
-    expect(await slugsAt("23:00")).toEqual(three);
+    expect(await slugsAt("22:00")).toEqual(three);
   });
 });

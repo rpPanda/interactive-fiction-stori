@@ -6,6 +6,7 @@ import type { Db } from "@/src/db";
 import { rejectFlagged } from "@/src/builder/extract/review";
 import { remergeFacts, undoRemerge } from "@/src/builder/facts/remerge";
 import { extractFacts, type FactProposal } from "@/src/builder/facts/run";
+import { endStays } from "@/src/builder/facts/stays";
 import { applyEdits, currentState, undoBody } from "@/src/world/edits";
 import { appendOperations } from "@/src/world/log";
 import { writeProjections } from "@/src/world/projection";
@@ -19,6 +20,11 @@ vi.mock("@/src/llm/call", async (importOriginal) => {
     const ref = (name: string) => input.cast?.find((l) => l.includes(`| ${name} |`))?.split(" | ")[0] ?? "";
     if (promptId === "facts.judge") return { verdicts: input.items!.map((item, i) => ({ item: i + 1, verdict: item.claim.includes("works for") ? "partly" : "supports", reason: "canned" })) };
     if (promptId === "knowledge.extract") return { notes: "", knowledge: [] };
+    if (promptId === "facts.stays") {
+      // Chapter 3 (the Gull sails) ends the first stay listed; the question is empty elsewhere.
+      const ended = input.paragraphs?.[0]?.includes("By morning the Gull") ? [{ stay: "s1", paragraphs: [1], quote: "By morning the Gull had sailed from Quell Harbour" }] : [];
+      return { notes: "", ended };
+    }
     if (!input.paragraphs?.[0]?.includes("harbour steps")) return { notes: "", events: [], facts: [] };
     const fact = (subject: string, link: string, object: string, says: string, paragraph: number, quote: string) => ({
       subject: ref(subject),
@@ -92,6 +98,22 @@ describe("facts re-merge", () => {
     await writeProjections(db, worldId);
   });
   afterAll(async () => drop());
+
+  it("closes a stay the book ends off-page, from the part's own words, and leaves the rest open", async () => {
+    const world = randomUUID();
+    await newWorld(world);
+    await appendOperations(db, world, cast);
+    await writeProjections(db, world);
+    await extractFacts(db, { worldId: world });
+    const stay = Object.values((await currentState(db, world)).facts).find((f) => f.link === "lives_at")!;
+    expect(stay.until).toBeNull();
+    // The stay is listed in chapter 3 only if it holds there; the canned reader ends it from the passage it quotes.
+    const report = await endStays(db, { worldId: world });
+    expect(report.ended.accepted).toBe(1);
+    expect(Object.values((await currentState(db, world)).facts).find((f) => f.link === "lives_at")?.until).toMatch(/lantern-keepers\/3$/);
+    // A second run finds nothing more to close.
+    expect((await endStays(db, { worldId: world })).ended.accepted).toBe(0);
+  });
 
   it("keeps every effect of a candidate it keeps: a fact a kept candidate made stays when the fact it ended was edited", async () => {
     const world = randomUUID();

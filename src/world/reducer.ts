@@ -772,16 +772,42 @@ function checkPersonas(state: WorldState) {
  * How many pairs of narrated, accepted facts hold two values of a one-value link for the same entity at the same time,
  * as facts see entities (through merges and disguises). `order` places parts in book order.
  */
+/**
+ * Whether two values of a link nest: places one within the other by narrated part_of facts, so living at a parsonage
+ * and living in its village are one stay, not rivals. Never for part_of itself. `extra` adds part_of facts not yet in
+ * the world, such as a run's own.
+ */
+export function nestedValues(state: WorldState, extra: FactSnapshot[] = []): (link: string, a: string, b: string) => boolean {
+  const parents = new Map<string, Set<string>>();
+  for (const f of [...Object.values(state.facts), ...extra]) {
+    if (f.link !== "part_of" || f.says || f.status !== "accepted") continue;
+    const [inner, outer] = [resolveForFacts(state, f.subjectId) ?? f.subjectId, resolveForFacts(state, f.objectId) ?? f.objectId];
+    parents.set(inner, (parents.get(inner) ?? new Set()).add(outer));
+  }
+  const within = (a: string, b: string) => {
+    const seen = new Set<string>();
+    for (const stack = [a]; stack.length; ) {
+      for (const p of parents.get(stack.pop()!) ?? []) {
+        if (p === b) return true;
+        if (!seen.has(p)) stack.push(seen.add(p) && p);
+      }
+    }
+    return false;
+  };
+  return (link, a, b) => link !== "part_of" && a !== b && (within(a, b) || within(b, a));
+}
+
 export function oneValueOverlaps(state: WorldState, order: Map<string, number>): number {
   const at = (a: string | null) => (a === null ? Number.MAX_SAFE_INTEGER : (order.get(a) ?? Number.MAX_SAFE_INTEGER));
-  const stretches = new Map<string, { object: string | null; from: number; until: number }[]>();
+  const nested = nestedValues(state);
+  const stretches = new Map<string, { link: string; object: string | null; from: number; until: number }[]>();
   for (const f of Object.values(state.facts)) {
     const type = linkType(state, f.link);
     if (f.says || f.status !== "accepted" || type?.holds !== "one") continue;
     const [subject, object] = [resolveForFacts(state, f.subjectId), resolveForFacts(state, f.objectId)];
     for (const [side, other] of type.symmetric ? [[subject, object], [object, subject]] : [[subject, object]]) {
       const key = `${f.link}|${side}`;
-      stretches.set(key, [...(stretches.get(key) ?? []), { object: other, from: at(f.at), until: at(f.until) }]);
+      stretches.set(key, [...(stretches.get(key) ?? []), { link: f.link, object: other, from: at(f.at), until: at(f.until) }]);
     }
   }
   let overlaps = 0;
@@ -789,7 +815,7 @@ export function oneValueOverlaps(state: WorldState, order: Map<string, number>):
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const [a, b] = [list[i], list[j]];
-        if (a.object !== b.object && a.from < b.until && b.from < a.until) overlaps += 1;
+        if (a.object !== b.object && !(a.object && b.object && nested(a.link, a.object, b.object)) && a.from < b.until && b.from < a.until) overlaps += 1;
       }
     }
   }

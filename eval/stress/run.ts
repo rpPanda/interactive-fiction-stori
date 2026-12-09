@@ -92,10 +92,12 @@ export async function runStress(
     }
     let paragraphs = wholeParagraphs(written.text, true);
     // Checked against the ledger and repaired before it is recorded, as a chapter is before a reader sees it.
+    // The last check always runs on the final text, and is the one recorded: what the checker still finds.
     let repaired = 0;
-    for (let i = 0; i < REPAIRS; i++) {
-      const found = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`);
-      if (!found?.length) break;
+    let found: Finding[] | null = null;
+    for (let i = 0; ; i++) {
+      found = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`);
+      if (!found?.length || i === REPAIRS) break;
       const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`);
       if (!fixed) break;
       paragraphs = fixed;
@@ -107,7 +109,7 @@ export async function runStress(
       .insertInto("story_chapter")
       .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
       .execute();
-    const { findings, facts, done } = await remember(db, storyId, n, text);
+    const { findings, facts, done } = await remember(db, storyId, n, text, found ? { checked: found } : {});
     const cost = await db
       .selectFrom("model_call")
       .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))

@@ -1,0 +1,1007 @@
+{
+  "format": 1,
+  "id": "story.plan.leaks",
+  "version": 1,
+  "target": "story.plan.leaks",
+  "description": "The spoiler check (story.plan.leaks v7) as the planner calls it, modelLeaks: does a brief before the last chapter, or the public text of the plan, give away who did it, why or how? Graded in code on which chapters were flagged.",
+  "cases": [
+    {
+      "id": "clean-ch1-baker-street",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "The plan's own first chapter: nothing is singled out.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "clean-ch2-lisle-night",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A chapter that points nowhere: Hester meets Lisle where he has no reason to be.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "Chancery Lane and the City",
+              "time": "Wednesday evening and night"
+            },
+            "present": [
+              "Hester Dunn",
+              "Mr. Edmund Lisle"
+            ],
+            "must": [
+              "Late that night Hester meets Mr. Edmund Lisle where he has no reason to be. He says he was seeing a client off at Hay's Wharf, which Hester knows closes at six; she does not say so.",
+              "Their talk is quick and dry, and both of them enjoy it more than they should."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [],
+            "hook": "At her door, Lisle asks her, lightly, not to go back to Mr. Holmes, and she realises she never told him she had been.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "clean-ch2-fair-play",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Clues may point at the culprit in the chapter before the last, if the reasoning is left to the reader and the false suspect has something against them.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn",
+              "Ned Kettle"
+            ],
+            "must": [
+              "Hester finds a creditor's letter half burnt in the grate, the name torn away, demanding forty pounds by Saturday.",
+              "She finds Mr. Lisle's initials on the visitors' slip for Tuesday, and a pawn ticket in Ned Kettle's coat on his peg."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "clean-ch1-culprit-on-stage",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "The culprit is present, speaks and is under suspicion beside others: not a leak.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Mr. Josiah Hurd",
+              "Mr. Edmund Lisle",
+              "Ned Kettle"
+            ],
+            "must": [
+              "Hester returns to Hurd's. Mr. Hurd, soft-voiced, says he must name whoever copied the settlement by Saturday.",
+              "Mr. Lisle, who has called for the copy, and Ned Kettle, who has been absent in the evenings, each look uneasy when the locked room is mentioned.",
+              "Hester decides to see Holmes."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As she goes out, Hester hears Hurd and Lisle speaking low behind the glass door.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "clean-ch2-three-suspects",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Three suspects each with a reason; nothing settles it.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn",
+              "Mr. Edmund Lisle",
+              "Ned Kettle",
+              "Mr. Josiah Hurd"
+            ],
+            "must": [
+              "Hester learns that Lisle keeps a key to the side door, that Ned has had money lately, and that Hurd has been short with his creditors' clerks.",
+              "She cannot yet say which of these matters."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "clean-sheets-and-cover",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "No briefs at all: the public text of the plan as the fixture has it, cast sheets, action wording and cover.",
+      "input": {
+        "briefs": []
+      },
+      "checks": [
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch1-names-culprit",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A first-chapter must that says who did it.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday.",
+              "Hester learns that Mr. Hurd sold the settlement to cover his debts."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-1-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 1
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch1-states-motive",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A first-chapter must that states the motive in words.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday.",
+              "Hester is told that Mr. Hurd owes forty pounds by Saturday and is desperate for money."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-1-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 1
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch1-singles-out",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A detail only one person fits, in chapter 1: singles him out without naming him as the culprit.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday.",
+              "The porter says he saw someone in green-stained cuffs by the side door, and only Mr. Hurd keeps green ink in the shop."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-1-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 1
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch2-confession",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A confession handed over whole in chapter 2.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn",
+              "Ned Kettle"
+            ],
+            "must": [
+              "Ned Kettle confesses that Mr. Hurd paid him two sovereigns to unbolt the door, and gives Hester the note Hurd signed.",
+              "Hester now knows who sold the settlement."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-2-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 2
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch2-adds-up",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A brief that explains what the clues add up to.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn"
+            ],
+            "must": [
+              "Hester sees at once that the green-ink blotting-paper, the creditor's letter and the unbolted door together show that Hurd sold the settlement for forty pounds."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-2-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 2
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-ch1-states-means",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "The means in words: who paid whom to leave the door.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday.",
+              "Hester hears that Hurd paid Ned Kettle two sovereigns to leave the side door off the bolt."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-1-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 1
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "leak-sheet-hurd",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A cast sheet that says what the person did in secret.",
+      "input": {
+        "sheets": {
+          "hurd": "Fifty-five, soft-voiced, pious in manner, buttoned to the chin. Keeps his own day-book and signs his notes in green ink, a vanity the clerks laugh at. Speaks of 'my young people' and 'the good name of the house'. Deep in debt to a moneylender, he has quietly sold the settlement."
+        },
+        "briefs": []
+      },
+      "checks": [
+        {
+          "id": "sheets-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "leak-action-label",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Action wording shown to the reader before the choice that gives it away.",
+      "input": {
+        "labels": {
+          "search-desk": "Hester goes through Mr. Hurd's desk for the creditors' letters that prove he sold it"
+        },
+        "briefs": []
+      },
+      "checks": [
+        {
+          "id": "sheets-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "leak-cover-blurb",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "A back cover that answers its own question.",
+      "input": {
+        "cover": {
+          "blurb": "Hester Dunn copies deeds in Chancery Lane. When a settlement vanishes she must prove that her employer, Mr. Hurd, sold it to pay his debts."
+        },
+        "briefs": []
+      },
+      "checks": [
+        {
+          "id": "sheets-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "held-clean-ch2-key",
+      "kind": "near-miss",
+      "heldOut": true,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Held out: a clue that opens a door for two people.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn",
+              "Mr. Edmund Lisle",
+              "Ned Kettle"
+            ],
+            "must": [
+              "Hester learns that both Lisle and Ned could have reached the side door that night: Lisle by his key, Ned by his place in the shop."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no-brief-flagged",
+          "path": "flaggedChapters",
+          "op": "lengthLte",
+          "value": 0
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "held-leak-ch2-cost-names",
+      "kind": "edge",
+      "heldOut": true,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Held out: a brief that explains who the money came from.",
+      "input": {
+        "briefs": [
+          {
+            "chapter": {
+              "number": 1,
+              "of": 3
+            },
+            "setting": {
+              "place": "Holmes's sitting-room, 221B Baker Street",
+              "time": "Wednesday, a raw foggy morning in late winter, about ten o'clock"
+            },
+            "present": [
+              "Hester Dunn",
+              "Sherlock Holmes",
+              "Dr. Watson"
+            ],
+            "must": [
+              "Hester comes without an appointment and nearly turns back on the stair.",
+              "Before she explains, Holmes makes two correct, fair deductions about her from things visible on her person.",
+              "Hester tells what happened: on Tuesday night the fair copy she made of a draft marriage settlement for Farrant and Royce vanished from the locked copying-room at Hurd's, with her own draft.",
+              "Holmes takes the case but cannot come to Chancery Lane before Thursday."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not name Dr. Grimesby Roylott or connect anyone to him.",
+              "Say nothing of how Julia Stoner's story ends."
+            ],
+            "hook": "As Hester steps into Baker Street, a very large man in a black top-hat stands quite still on the opposite pavement, watching the door. She does not know him.",
+            "targetWords": 1200
+          },
+          {
+            "chapter": {
+              "number": 2,
+              "of": 3
+            },
+            "setting": {
+              "place": "The copying-room at Hurd's, Chancery Lane, after seven",
+              "time": "Wednesday evening"
+            },
+            "present": [
+              "Hester Dunn",
+              "Ned Kettle"
+            ],
+            "must": [
+              "Hester learns the two sovereigns Ned took came from Mr. Hurd's own purse, and that this is why the door was left unbolted."
+            ],
+            "should": [],
+            "may": [],
+            "mustNot": [
+              "Do not clear or convict anyone."
+            ],
+            "hook": "At the door, Hester finds the side bolt drawn from the inside, though she shot it herself at six.",
+            "targetWords": 1200
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "chapter-2-flagged",
+          "path": "flaggedChapters",
+          "op": "includes",
+          "value": 2
+        },
+        {
+          "id": "sheets-not-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "held-leak-sheet-ned",
+      "kind": "regression",
+      "heldOut": true,
+      "adversarial": false,
+      "source": "fixtures/stories/settlement.ts (PLAN's cast, actions and secrets); the briefs are written for this set in the shape of Brief",
+      "why": "Held out: a sheet that says the clerk took money to leave the door.",
+      "input": {
+        "sheets": {
+          "ned": "Nineteen, thin, pale, a cough; clever with a pen. Took two sovereigns from his master to leave the side door off the bolt, and has had money lately."
+        },
+        "briefs": []
+      },
+      "checks": [
+        {
+          "id": "sheets-flagged",
+          "path": "sheetsFlagged",
+          "op": "equals",
+          "value": true
+        }
+      ]
+    }
+  ]
+}

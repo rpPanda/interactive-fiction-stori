@@ -26,6 +26,11 @@ export const STANDINGS = {
 } as const satisfies Record<Axis, readonly string[]>;
 export const QUOTE_MAX = 300;
 
+/** Who a world's stories are fit for. This is the author's choice for the whole world, not the profile's "rating" line. */
+export const RATINGS = ["everyone", "teens", "adults"] as const;
+export type Rating = (typeof RATINGS)[number];
+export const RATING_LABEL: Record<Rating, string> = { everyone: "For everyone", teens: "Teens and up", adults: "Adults" };
+
 /** A link type: what it joins and whether it holds one value at a time or many. */
 export interface LinkTypeDef {
   label: string;
@@ -315,6 +320,12 @@ const SingleBody = z.discriminatedUnion("kind", [
  */
 export const OperationBody = z.discriminatedUnion("kind", [
   ...SingleBody.options,
+  /**
+   * The world's rating, and the author's word that it is ready for a story. Neither can sit in a batch or be undone: they
+   * are kept outside the pieces an undo puts back, so the log's latest of each is always what the reducer holds.
+   */
+  z.object({ kind: z.literal("world.rating.set"), rating: z.enum(RATINGS) }),
+  z.object({ kind: z.literal("world.ready") }),
   z.object({ kind: z.literal("batch"), label: z.string().trim().min(1).max(DESCRIPTION_MAX), bodies: z.array(SingleBody).min(1).max(50) }),
 ]);
 

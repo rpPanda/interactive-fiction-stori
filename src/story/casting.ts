@@ -225,7 +225,7 @@ export const MYSTERY_ROLES: RoleSpec[] = [
 ];
 
 /** How many of the most-mentioned characters count as the world's leads. */
-const LEADS = 2;
+const LEADS = 3;
 const SIGNAL_CAP = 3;
 const BONDS_CAP = 6;
 const MIN_SCORE = 1;

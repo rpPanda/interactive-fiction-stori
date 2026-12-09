@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,14 +7,20 @@ import { asTool, handOff, loadSkillTool, memorySkills, runAgent, schemaNameFor, 
 import type { Db } from "@/src/db";
 import { skillSource } from "@/src/packs";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
+import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { withReader } from "@/src/llm/scope";
 import { createTestDb } from "./test-db";
 
 let db: Db;
 let drop: () => Promise<void>;
+/** A builder run, for the agents that belong to one; a story's agents have none. */
+const RUN_ID = randomUUID();
 beforeAll(async () => {
   ({ db, drop } = await createTestDb());
+  const world = randomUUID();
+  await db.insertInto("world").values({ id: world, name: "W" }).execute();
+  await db.insertInto("builder_run").values({ id: RUN_ID, world_id: world, stage: "relationships", params: "{}" }).execute();
 });
 afterAll(async () => {
   await drop();
@@ -53,6 +60,7 @@ const base = (languageModel: MockLanguageModelV4, extra: Partial<AgentRun<{ verd
   maxSteps: 5,
   stage: "agent-test",
   unit: "u1",
+  resumeKey: "attempt-1",
   choice: choiceOf(languageModel),
   ...extra,
 });
@@ -193,7 +201,8 @@ describe("runAgent", () => {
       execute: async () => ({ facts: [{ id: "fact-17", passages: ["the-book/2/p3"], note: "y".repeat(3_000) }] }),
     });
     const model = scripted([reply([call("facts", { q: "door" })]), text('{"wrong":1}'), final("fixed")]);
-    expect(await runAgent(base(model, { stage: "agent-repair-evidence", tools: { facts }, maxSteps: 4 }))).toMatchObject({ ok: true, output: { verdict: "fixed" } });
+    // Three steps in all: the lookup, the answer that did not fit, and its repair.
+    expect(await runAgent(base(model, { stage: "agent-repair-evidence", tools: { facts }, maxSteps: 4 }))).toMatchObject({ ok: true, output: { verdict: "fixed" }, steps: 3 });
     const repair = JSON.stringify(model.doGenerateCalls[2].prompt);
     expect(repair).toContain("fact-17");
     expect(repair).toContain("the-book/2/p3");
@@ -244,6 +253,87 @@ describe("runAgent", () => {
     const unit = scripted(script);
     await runAgent(base(unit, { stage: "agent-scope", reuse: true, unit: "another-unit" }));
     expect(unit.doGenerateCalls).toHaveLength(2);
+  });
+
+  it("replays only checkpoints: not a step with a bad tool call or a failed tool, and not without the run's unit and resume key", async () => {
+    // A tool call that does not fit its schema is corrected by the model; the step is sent again, the next one is a checkpoint.
+    const script = [reply([call("lookup", {})]), final("ok")];
+    expect(await runAgent(base(scripted(script), { stage: "agent-cp-invalid", reuse: true }))).toMatchObject({ ok: true, steps: 2 });
+    const again = scripted(script);
+    expect(await runAgent(base(again, { stage: "agent-cp-invalid", reuse: true }))).toMatchObject({ ok: true, replayed: 1 });
+    expect(again.doGenerateCalls).toHaveLength(1);
+
+    // A tool that fails for real ends the run; its step is not a checkpoint.
+    const broken = tool({
+      description: "Broken.",
+      inputSchema: z.object({ q: z.string() }),
+      execute: async (): Promise<string> => {
+        throw new Error("database is down");
+      },
+    });
+    const failing = [reply([call("broken", { q: "x" })]), final("never")];
+    expect(await runAgent(base(scripted(failing), { stage: "agent-cp-fatal", reuse: true, tools: { broken } }))).toMatchObject({ ok: false, outcome: "failed" });
+    const retry = scripted(failing);
+    expect(await runAgent(base(retry, { stage: "agent-cp-fatal", reuse: true, tools: { broken } }))).toMatchObject({ ok: false, outcome: "failed", replayed: 0 });
+    expect(retry.doGenerateCalls).toHaveLength(1);
+
+    // Only the step that came out whole is marked: the bad call, sent again in the second run, is not.
+    const marked = await rowsFor("agent-cp-invalid");
+    expect(marked.map((r) => (r.settings as { checkpoint?: boolean }).checkpoint)).toEqual([undefined, true, undefined]);
+
+    // Whose checkpoints they are has to be said, by unit and resume key; a builder run is not needed and not enough.
+    await expect(runAgent(base(scripted(script), { reuse: true, resumeKey: undefined }))).rejects.toThrow(/unit and resume key/);
+    await expect(runAgent(base(scripted(script), { reuse: true, unit: undefined }))).rejects.toThrow(/unit and resume key/);
+    await expect(runAgent(base(scripted(script), { reuse: true, resumeKey: undefined, runId: RUN_ID }))).rejects.toThrow(/unit and resume key/);
+    // Another attempt, or a run under a builder run, does not take these checkpoints.
+    for (const other of [{ resumeKey: "attempt-2" }, { runId: RUN_ID }]) {
+      const apart = scripted(script);
+      expect(await runAgent(base(apart, { stage: "agent-cp-invalid", reuse: true, ...other }))).toMatchObject({ replayed: 0 });
+      expect(apart.doGenerateCalls).toHaveLength(2);
+    }
+  });
+
+  it("resumes a story-style run, with no builder run, from the steps it had checkpointed", async () => {
+    const fill = tool({ description: "Fill.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => `filled ${q}` });
+    // The first attempt is cut off after two steps; its tools ran and its two steps are checkpoints.
+    const first = scripted([reply([call("fill", { q: "a" })])]);
+    expect(await runAgent(base(first, { stage: "agent-story-resume", tools: { fill }, maxSteps: 2, reuse: true }))).toMatchObject({ ok: false, outcome: "capped", steps: 2 });
+    expect((await rowsFor("agent-story-resume")).map((r) => r.run_id)).toEqual([null, null]);
+    expect((await rowsFor("agent-story-resume")).map((r) => (r.settings as { resume?: string; checkpoint?: boolean }).resume)).toEqual(["attempt-1", "attempt-1"]);
+
+    // The next one, under the same unit and key, replays them and sends only what is new.
+    const next = scripted([final("done")]);
+    expect(await runAgent(base(next, { stage: "agent-story-resume", tools: { fill }, maxSteps: 5, reuse: true }))).toMatchObject({ ok: true, output: { verdict: "done" }, steps: 3, replayed: 2 });
+    expect(next.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("ends as timed_out when a tool outlasts the step, not as failed", async () => {
+    const slow = tool({
+      description: "Slow.",
+      inputSchema: z.object({ q: z.string() }),
+      execute: (_, { abortSignal }) => new Promise((_resolve, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason))),
+    });
+    const model = scripted([reply([call("slow", { q: "x" })]), final("never")]);
+    expect(await runAgent(base(model, { stage: "agent-slow-tool", tools: { slow }, stepTimeoutMs: 30 }))).toMatchObject({ ok: false, outcome: "timed_out" });
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("counts every metered call a tool makes against the run's cap, not only the agent's own steps", async () => {
+    const prompt: PromptModule<{ n: number }, { ok: boolean }> = { id: "test.inside", version: 1, system: "Answer.", schemaName: "answer", schema: z.object({ ok: z.boolean() }), render: (i) => `n=${i.n}` };
+    const inner = scripted([text('{"ok":true}', "stop")]);
+    const ask = tool({
+      description: "Ask.",
+      inputSchema: z.object({ n: z.number() }),
+      execute: async ({ n }) => {
+        const result = await callStructured({ db, stage: "agent-inside", tier: "small", choice: choiceOf(inner), noRetry: true, maxOutputTokens: 100 }, prompt, { n });
+        return result.ok ? "answered" : result.error;
+      },
+    });
+    // The agent's step costs a little, the first inner call a little more; the second inner call no longer fits the cap.
+    const parent = scripted([reply([call("ask", { n: 1 }, "a1"), call("ask", { n: 2 }, "a2")], "tool-calls"), final("never")]);
+    const sequential = await runAgent(base(parent, { stage: "agent-inside-cap", tools: { ask }, maxCostUsd: 0.0102, maxOutputTokens: 100, toolsContext: {} }));
+    expect(sequential).toMatchObject({ ok: false, outcome: "out_of_budget" });
+    expect(inner.doGenerateCalls).toHaveLength(1);
   });
 
   it("is refused over the build's cap before the model is called, with the outcome out_of_budget", async () => {

@@ -21,7 +21,7 @@
 
 - **The truth is told behind the protagonist's back.** In an unproven ending Harriet cannot learn the answer, so the writer steps outside her head for one paragraph ("Within it lay the letter she had taken from the tray ...") to answer the central question, as the brief requires. Story 4 does the same.
 - **Another Vale.** The culprit is Miss Frances Vale; stories 1 and 2 also have a Vale (Hester, Edwin) and story 3 a Vane. Across the five plans: Vale or Vane four times, Finch twice, Dacre twice, Edwin twice.
-- **Another blue thread on a glove.** The culprit clue is a blue silk thread from a glove caught on something, as in story 4 (a blue thread from a cuff caught in a drawer).
+- **Another blue thread on a glove.** The plan's culprit clue is a blue silk thread from Frances's glove caught on the courtyard lattice, as in story 4 (a blue thread from a cuff caught in a drawer). This route never finds it.
 - **Mr. Philips leaves off the page.** He is present in chapter 2; in chapter 3 Mrs. Philips says he "helped us to look before he went out".
 - This route found the two clues that point at the motive and at the false suspect, but not the culprit clue in the courtyard, so the accusation is unproven by rule, which is what the reader would expect.
 - The plan was the second attempt for this protagonist: the first plan (logged as plan-austen-1) failed the spoiler check twice and was discarded, at $0.085.

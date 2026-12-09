@@ -22,7 +22,7 @@
 - **Telephones in 1889.** Agnes telephones Holmes at Baker Street, and the dock office has a telephone on the wall. Not impossible for the period, but never in the books; nothing checks the prose against the world's period.
 - **A choice mentions someone unseen, in the wrong person.** "Search the coal cellar (Risk: Barlow may see you trespassing, and another intrusion could bring you into custody)": Barlow has not appeared, the story is in third person, and there has been no first intrusion.
 - **The epilogue contradicts the plan's cast.** Barlow is a night watchman in the plan and a carter in the epilogue.
-- **The truth arrives as the culprit's letter**, weeks later, enclosed by Watson. This is the third story of five to answer its question with a document read out.
+- **The truth arrives as the culprit's letter**, weeks later, enclosed by Watson, which Agnes reads alone. Stories 1 and 2 also turn on a written account at the end.
 - The plan needed one repair: the first draft failed the spoiler check, and the repair passed ($0.078 for the plan, the dearest of the five).
 - Good: the "escaped" ending is earned and costs Agnes her place; the false suspect's innocent explanation (a note about a wrong address) is kept back until the end.
 

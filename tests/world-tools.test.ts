@@ -201,7 +201,7 @@ describe("a view inside one viewer column", () => {
 
   it("shows a morning view nothing from the evening of the same chapter", async () => {
     const { id } = s;
-    const morning = [id.fMorning, id.fSplit, id.fStranger, id.fGirl, id.fStay];
+    const morning = [id.fMorning, id.fSplit, id.fStranger, id.fGirl, id.fStay, id.fCottage];
     expect(new Set(ids(await worldFacts(db, view(s.parts.morning), {})))).toEqual(new Set(morning));
     expect(ids(await worldTimeline(db, view(s.parts.morning)))).toEqual([id.eMorning]);
     // The evening, and the chapter that holds both, once the evening is behind the view.
@@ -210,7 +210,7 @@ describe("a view inside one viewer column", () => {
     expect(new Set(ids(await worldFacts(db, view(s.parts.one), {})))).toEqual(new Set(chapter));
     expect(ids(await worldTimeline(db, view(s.parts.evening)))).toEqual([id.eMorning, id.eEvening]);
     // A paragraph is a cutoff too.
-    expect(new Set(ids(await worldFacts(db, view(p("1.1", 1)), {})))).toEqual(new Set([id.fMorning]));
+    expect(new Set(ids(await worldFacts(db, view(p("1.1", 1)), {})))).toEqual(new Set([id.fMorning, id.fCottage]));
   });
 
   it("drops a citation or quote that lies later, and hides a record whose only evidence does", async () => {
@@ -335,5 +335,46 @@ describe("a view inside one viewer column", () => {
     expect(await stay(view(s.parts.two), id.fStay)).not.toHaveProperty("uncertain");
     expect(await stay(view(s.parts.two), id.fMorning)).toMatchObject({ until: null, uncertain: expect.any(String) });
     expect(await stay(view(), id.fStay)).not.toHaveProperty("uncertain");
+  });
+
+  it("labels an entity with a name the book has used by the cutoff, though the log has since renamed it", async () => {
+    const { id } = s;
+    // The log calls it "Saltings", and keeps "the cottage" as an alias; the book first says "Saltings" in the evening.
+    const morning = view(s.parts.morning);
+    expect(await worldEntity(db, morning, "the cottage")).toMatchObject({ id: id.cottage, name: "the cottage", aliases: [] });
+    expect(await worldEntity(db, morning, "Saltings")).toEqual({ error: 'no entity called "Saltings"; try world_search' });
+    expect(await worldEntity(db, morning, id.cottage)).toMatchObject({ name: "the cottage" });
+    const early = await worldFacts(db, morning, { about: "the cottage" });
+    expect(early).toMatchObject({ items: [{ id: id.fCottage, subject: "Ana", object: "the cottage" }] });
+    const everything = JSON.stringify([early, await worldFacts(db, morning, {}), await worldSearch(db, morning, "cottage Saltings", 20), await worldTimeline(db, morning), await worldEntity(db, morning, "Ana")]);
+    expect(everything).not.toContain("Saltings");
+    expect(JSON.stringify(await worldSearch(db, morning, "cottage"))).toContain('"entity"');
+
+    const evening = view(s.parts.evening);
+    expect(await worldEntity(db, evening, "Saltings")).toMatchObject({ id: id.cottage, name: "Saltings", aliases: ["the cottage"] });
+    expect(await worldEntity(db, evening, "the cottage")).toMatchObject({ id: id.cottage, name: "Saltings" });
+    expect(await worldFacts(db, evening, { about: "Saltings" })).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: id.fCottage, object: "Saltings" })]) });
+    expect(await worldEntity(db, view(), "the cottage")).toMatchObject({ name: "Saltings", aliases: ["the cottage"] });
+  });
+
+  it("withholds the label of an entity the book has named in no form, and finds it by no name", async () => {
+    const { id } = s;
+    for (const asOf of [s.parts.morning, s.parts.two]) {
+      expect(await worldEntity(db, view(asOf), id.weir)).toMatchObject({ id: id.weir, name: `an unnamed place (${id.weir})`, aliases: [] });
+      expect(await worldEntity(db, view(asOf), "the weir")).toEqual({ error: 'no entity called "the weir"; try world_search' });
+      expect(JSON.stringify(await worldSearch(db, view(asOf), "weir"))).not.toContain("the weir");
+    }
+    expect(await worldEntity(db, view(), "the weir")).toMatchObject({ id: id.weir, name: "the weir" });
+  });
+
+  it("withholds a rule that cites no passage from a cut view and from a knower's, and shows it to neither alone", async () => {
+    const texts = async (v: WorldView) => (await worldMaterial(db, v)).rules.items.map((r) => r.text).sort();
+    expect(await texts(view())).toEqual(["The ferry never runs at night", "The ferry runs at noon"]);
+    // A knower alone: the cited rule stays, the uncited one goes.
+    expect(await texts({ ...view(), knower: s.id.ana })).toEqual(["The ferry runs at noon"]);
+    expect(await texts({ ...view(), knower: s.id.ana, allowBookText: true })).toEqual(["The ferry runs at noon"]);
+    expect(await texts(view(s.parts.two))).toEqual(["The ferry runs at noon"]);
+    expect(await texts({ ...view(s.parts.two), knower: s.id.ana })).toEqual(["The ferry runs at noon"]);
+    expect(await texts(view(s.parts.morning))).toEqual([]);
   });
 });

@@ -160,13 +160,13 @@ export async function buildSaltRoad(db: Db, filler = 0) {
 
 ### Morning
 
-Ana left the house at dawn and walked to the ferry.
+Ana left the cottage at dawn and walked to the ferry. The ferry girl waved.
 
-Her brother Bo waited at the ferry with the letter.
+Her brother Bo waited at the ferry with the letter, and Stranger stood by the rail.
 
 ### Evening
 
-By evening Ana knew the letter was forged and said nothing to Bo. The far bank called her Annie.
+By evening Ana knew the letter was forged and said nothing to Bo. The far bank called her Annie and the cottage Saltings.
 
 ## Two
 
@@ -198,6 +198,10 @@ ${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon
     fGirl: randomUUID(),
     fStay: randomUUID(),
     uncited: randomUUID(),
+    uncitedRule: randomUUID(),
+    cottage: randomUUID(),
+    weir: randomUUID(),
+    fCottage: randomUUID(),
   };
   const [m, e, one, two] = [`${SALT}/1.1`, `${SALT}/1.2`, `${SALT}/1`, `${SALT}/2`];
   const fact = (factId: string, subjectId: string, link: string, objectId: string, at: string, passages: string[], quote: string, until: string | null = null): OperationBody => ({
@@ -222,9 +226,11 @@ ${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon
     [
       { kind: "entity.add", entityId: id.ana, entityKind: "character", name: "Ana", description: "Ana, who forges nothing but betrays Bo in the end.", aliases: ["Annie", "Nell"], sourceDivisions: [m] },
       { kind: "entity.add", entityId: id.stranger, entityKind: "character", name: "Stranger", description: "A man in a grey coat.", aliases: [], sourceDivisions: [] },
+      { kind: "entity.add", entityId: id.cottage, entityKind: "place", name: "the cottage", description: "Where Ana lives.", aliases: [], sourceDivisions: [m] },
+      { kind: "entity.add", entityId: id.weir, entityKind: "place", name: "the weir", description: "A place the book never names.", aliases: [], sourceDivisions: [] },
       { kind: "entity.add", entityId: id.girl, entityKind: "character", name: "The ferry girl", description: "A girl at the landing.", aliases: [], sourceDivisions: [m] },
       { kind: "entity.add", entityId: id.bo, entityKind: "character", name: "Bo", description: "Ana's brother.", aliases: [], sourceDivisions: [e] },
-      { kind: "entity.add", entityId: id.ferry, entityKind: "place", name: "Ferry", description: "A crossing.", aliases: [], sourceDivisions: [] },
+      { kind: "entity.add", entityId: id.ferry, entityKind: "place", name: "the ferry", description: "A crossing.", aliases: [], sourceDivisions: [m] },
       { kind: "sheet.set", entityId: id.ana, field: "summary", text: "She walks to the ferry.", passages: [`${m}/p1`] },
       { kind: "sheet.set", entityId: id.ana, field: "status", text: "knows the letter was forged", passages: [`${e}/p1`] },
       { kind: "sheet.set", entityId: id.ana, field: "age", text: "thirty", passages: [] },
@@ -233,6 +239,7 @@ ${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon
       fact(id.fEvening, id.bo, "employed_by", id.ana, e, [`${e}/p1`], "said nothing to Bo"),
       fact(id.fChapter, id.ana, "owns", id.ferry, one, [`${e}/p1`], ""),
       fact(id.fBare, id.ana, "parent_of", id.bo, one, [], ""),
+      fact(id.fCottage, id.ana, "lives_at", id.cottage, m, [`${m}/p1`], ""),
       fact(id.fStranger, id.stranger, "knows", id.ana, m, [`${m}/p2`], ""),
       fact(id.fGirl, id.girl, "knows", id.bo, m, [`${m}/p2`], ""),
       fact(id.fStay, id.bo, "located_at", id.ferry, m, [`${m}/p2`], "", two),
@@ -246,10 +253,13 @@ ${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon
   );
   expect(made.rejected).toEqual([]);
   // Who the stranger is, and that the ferry girl is Ana, are the author's findings: the log gives no part of the book for either.
-  const found = await applyEdits(db, worldId, [{ kind: "entity.persona", personaId: id.stranger, wearerId: id.bo }, { kind: "entity.merge", fromId: id.girl, intoId: id.ana }], actor);
+  const found = await applyEdits(db, worldId, [{ kind: "entity.persona", personaId: id.stranger, wearerId: id.bo }, { kind: "entity.merge", fromId: id.girl, intoId: id.ana }, { kind: "entity.rename", entityId: id.cottage, name: "Saltings" }], actor);
   expect(found.rejected).toEqual([]);
   // A confirmed fixed fact that cites nothing: an edit cannot make one, an old or extracted record can.
-  const loose = await appendOperations(db, worldId, [{ body: { kind: "world.invariant.set", invariantId: id.uncited, text: "Bo is never named at dusk", confirmed: true, passages: [] }, layer: "extracted", actor }]);
+  const loose = await appendOperations(db, worldId, [
+    { body: { kind: "world.invariant.set", invariantId: id.uncited, text: "Bo is never named at dusk", confirmed: true, passages: [] }, layer: "extracted", actor },
+    { body: { kind: "world.rule.set", ruleId: id.uncitedRule, text: "The ferry never runs at night", binding: "lore", passages: [] }, layer: "extracted", actor },
+  ]);
   expect(loose.rejected).toEqual([]);
-  return { worldId, id, seq: loose.applied[0].seq, actor, parts: { morning: m, evening: e, one, two } };
+  return { worldId, id, seq: loose.applied[loose.applied.length - 1].seq, actor, parts: { morning: m, evening: e, one, two } };
 }

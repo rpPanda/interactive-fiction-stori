@@ -89,8 +89,35 @@ async function countRows(db: Db, table: string) {
   return rows[0].n;
 }
 
-async function copyData(target: string, tables: string[]) {
+// What a table owner can do without superuser: drop the foreign keys and the user triggers (the append-only guards reject TRUNCATE) around the load, then put them back.
+async function loadPlan(db: Db, tables: string[]) {
+  const foreignKeys = await sql<{ drop: string; add: string }>`
+    select format('alter table %I.%I drop constraint %I', n.nspname, c.relname, k.conname) as drop,
+           format('alter table %I.%I add constraint %I %s', n.nspname, c.relname, k.conname, pg_get_constraintdef(k.oid)) as add
+    from pg_constraint k
+    join pg_class c on c.oid = k.conrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where k.contype = 'f' and k.conparentid = 0 and n.nspname = 'public' and c.relname = any(${tables})
+    order by c.relname, k.conname`.execute(db);
+  const triggered = await sql<{ table: string }>`
+    select format('%I.%I', n.nspname, c.relname) as table
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = any(${tables})
+      and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal)
+    order by c.relname`.execute(db);
+  const each = (rows: string[]) => rows.map((statement) => `${statement};\n`).join("");
+  const toggle = (action: string) => each(triggered.rows.map((r) => `alter table ${r.table} ${action} trigger user`));
   const quoted = tables.map((t) => `"${t.replaceAll('"', '""')}"`).join(", ");
+  return {
+    before: `${each(foreignKeys.rows.map((r) => r.drop))}${toggle("disable")}truncate table ${quoted} restart identity cascade;\n`,
+    // The dump empties search_path, and constraint definitions name their tables unqualified.
+    after: `set local search_path = public;\n${toggle("enable")}${each(foreignKeys.rows.map((r) => r.add))}`,
+  };
+}
+
+async function copyData(db: Db, target: string, tables: string[]) {
+  const plan = await loadPlan(db, tables);
   const dump = spawn(
     "docker",
     ["exec", CONTAINER, "pg_dump", "-U", "eoo", "-d", "eoo", "--data-only", "--no-owner", "--no-privileges", ...KEPT_TABLES.map((t) => `--exclude-table=${t}`)],
@@ -104,12 +131,18 @@ async function copyData(target: string, tables: string[]) {
   const dumped = finished(dump, []);
   const loaded = finished(psql, [PGPASSWORD ?? ""]);
   psql.stdin.on("error", () => {});
-  // Replica mode skips triggers: the append-only guards on the operation tables reject TRUNCATE, and foreign keys (division points at itself) need not be loaded in order.
-  psql.stdin.write(`SET LOCAL session_replication_role = replica;\nTRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE;\n`);
-  await pipeline(dump.stdout!, withoutRestrictLines, psql.stdin).catch(() => {});
+  async function* script(chunks: AsyncIterable<Buffer>) {
+    yield plan.before;
+    yield* withoutRestrictLines(chunks);
+    // psql commits what it has when its input ends, so a failed dump must kill it instead.
+    if ((await dumped).code !== 0) return void psql.kill("SIGKILL");
+    yield plan.after;
+  }
+  await pipeline(dump.stdout!, script, psql.stdin).catch(() => {});
   const [d, l] = await Promise.all([dumped, loaded]);
-  if (l.code !== 0) throw new Error(`psql load failed (${l.code}): ${l.stderr}`);
+  if (l.code !== 0 && l.stderr) throw new Error(`psql load failed (${l.code}): ${l.stderr}`);
   if (d.code !== 0) throw new Error(`pg_dump in ${CONTAINER} failed (${d.code}): ${d.stderr}`);
+  if (l.code !== 0) throw new Error(`psql load failed (${l.code})`);
 }
 
 async function main() {
@@ -136,7 +169,7 @@ async function main() {
     }
 
     const targetTables = (await publicTables(target)).filter((t) => !KEPT_TABLES.includes(t));
-    await copyData(targetUrl, targetTables);
+    await copyData(target, targetUrl, targetTables);
 
     const sourceTables = (await publicTables(source)).filter((t) => !KEPT_TABLES.includes(t));
     const names = [...new Set([...sourceTables, ...targetTables])].sort();

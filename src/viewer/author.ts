@@ -146,3 +146,6 @@ export async function listBuilds(db: Db) {
     .orderBy("build_job.created_at", "desc")
     .execute();
 }
+
+/** Whether a book's own text may be shown to someone who is not signed in as its author: only a public-domain book's, never an uploaded manuscript's. */
+export const sourceServable = (rightsBasis: string, editing: boolean) => editing || rightsBasis === "public_domain_us";

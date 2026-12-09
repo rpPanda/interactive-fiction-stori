@@ -17,7 +17,7 @@ import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
-import { MarkReady, RatingForm } from "../../ready-forms";
+import { MarkReady, RatingForm, TakeOffShelf } from "../../ready-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -325,7 +325,8 @@ async function Ready({ params, searchParams }: Props) {
                 Back to your world
               </Link>
             </div>
-            <p className={a.hint}>Only you can begin stories in it for now. Corrections you make reach new stories, and the chapters not yet written of a story already begun.</p>
+            {editing ? <TakeOffShelf worldId={worldId} name={world.name} /> : null}
+            <p className={a.hint}>Only you can begin stories in it for now. A correction reaches stories planned after it.</p>
           </section>
         ) : (
           <section className={a.press} aria-labelledby="press-h">
@@ -336,7 +337,7 @@ async function Ready({ params, searchParams }: Props) {
               <ul>
                 <li>{world.name} appears among the worlds you can begin a story in.</li>
                 <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes and about $0.08 each.</li>
-                <li>You can keep correcting it. A correction reaches new stories, and the chapters not yet written of a story already begun.</li>
+                <li>You can keep correcting it. A correction reaches stories planned after it.</li>
               </ul>
             </div>
             {editing ? <MarkReady worldId={worldId} name={world.name} missing={missing} /> : null}

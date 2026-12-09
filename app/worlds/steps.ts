@@ -26,3 +26,12 @@ export const STEPS: Step[] = STAGES.flatMap((stage): Step[] => {
 });
 
 export const usd = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
+
+/**
+ * What carrying on is offered as: the paused build's cap now and the cap it would go on to, which leaves room for what is
+ * left (half as much again, in half-dollars, at least fifty cents). The page shows the new cap and sends both with the form.
+ */
+export function carryOnOffer(capUsd: number, moreUsd: number): { fromCapUsd: number; toCapUsd: number } {
+  const room = Math.max(0.5, Math.ceil(moreUsd * 1.5 * 2) / 2);
+  return { fromCapUsd: capUsd, toCapUsd: Number((capUsd + room).toFixed(2)) };
+}

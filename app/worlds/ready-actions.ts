@@ -9,7 +9,7 @@ import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { RATINGS } from "@/src/world/operations";
 import { OperationRejected } from "@/src/world/reducer";
-import { markReady, readiness, setRating } from "@/src/world/ready";
+import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
 
 export type ReadyResult = { ok: true } | { ok: false; error: string } | null;
 
@@ -43,5 +43,12 @@ export async function markWorldReady(_: ReadyResult, form: FormData): Promise<Re
     const already = (await readiness(db, worldId)).readyAt;
     await markReady(db, worldId, ACTOR);
     if (!already) after(() => refillPool(worldId));
+  });
+}
+
+/** Takes the world off the shelf: no new story begins in it until it is marked ready again. */
+export async function takeOffShelf(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return run(async () => {
+    await unmarkReady(viewerDb(), z.uuid().parse(form.get("worldId")), ACTOR);
   });
 }

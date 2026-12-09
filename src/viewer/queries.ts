@@ -140,7 +140,7 @@ export async function getDivision(db: Db, workSlug: string, path: string) {
   const division = await db
     .selectFrom("division")
     .innerJoin("work", "work.id", "division.work_id")
-    .select(["division.id", "division.label", "division.title", "division.address", "division.position", "division.work_id", "work.title as work_title", "work.slug"])
+    .select(["division.id", "division.label", "division.title", "division.address", "division.position", "division.work_id", "work.title as work_title", "work.slug", "work.rights_basis"])
     .where("division.address", "=", `${workSlug}/${path}`)
     .executeTakeFirst();
   if (!division) return null;

@@ -421,6 +421,13 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (!state.rating) throw new OperationRejected("a world needs a rating before it is ready for a story");
       if (!state.look.look) throw new OperationRejected("a world needs a look before it is ready for a story");
       return next({ ready: true });
+    case "world.unready": {
+      if (!state.ready) throw new OperationRejected("the world is not marked ready for a story");
+      const after = next({});
+      // Left out again, not set to false, so a world taken off the shelf hashes as it did before it was ready.
+      delete after.ready;
+      return after;
+    }
     case "entity.persona": {
       // Set and clear the disguise of whatever the persona ID now stands for: every mapping that resolves to it.
       const persona = party(state, body.personaId, ["character"]);

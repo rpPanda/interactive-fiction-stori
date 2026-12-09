@@ -40,7 +40,8 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sh
 async function WorldList() {
   await connection();
   const db = viewerDb();
-  const [worlds, builds] = await Promise.all([listWorlds(db), listBuilds(db)]);
+  // Unfinished uploads are the author's: listed only where editing is on.
+  const [worlds, builds] = await Promise.all([listWorlds(db), editingEnabled() ? listBuilds(db) : []]);
   const reading = builds.length ? (
     <section className={s.section} aria-labelledby="reading">
       <h2 id="reading" className={s.heading}>

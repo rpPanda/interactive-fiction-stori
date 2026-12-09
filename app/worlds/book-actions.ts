@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { carryOn, ingestUpload, isRightsAnswer, jobProgress, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
+import { carryOn as carryOnRunner, ingestUpload, isRightsAnswer, resumeIfIdle, startBuild, stopHere, suggestFromUpload, tryAgain, MAX_UPLOAD_BYTES } from "@/src/builder/job";
+import type { Db } from "@/src/db";
+import type { BuildJobSummary } from "@/src/builder/job";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 
@@ -85,8 +87,13 @@ export async function startReading(_: StartResult, form: FormData): Promise<Star
   redirect(target);
 }
 
-/** What a paused build needs to finish, with room: the amount the cap is raised by. */
-const roomFor = (moreUsd: number) => Math.max(0.5, Math.ceil(moreUsd * 1.5 * 2) / 2);
+/**
+ * The runner's carryOn takes the paused job's cap as the page showed it and the cap offered, and applies only if the job is
+ * still paused at that cap, so a second press does nothing. Typed here as that shape.
+ */
+const carryOn = carryOnRunner as unknown as (db: Db, jobId: string, offer: { fromCapUsd: number; toCapUsd: number }) => Promise<BuildJobSummary | null>;
+
+const money = z.coerce.number().positive().max(1000);
 
 export type Answer = { error: string } | null;
 
@@ -103,10 +110,10 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       if (!(await tryAgain(db, jobId))) return { error: "This reading hasn't stopped on a problem, so there is nothing to try again." };
       after(() => resumeIfIdle(db, jobId));
     } else {
-      // The amount comes from what is left on the server, never from the form.
-      const view = await jobProgress(db, jobId);
-      if (!view) return { error: "We can't find this reading." };
-      if (!(await carryOn(db, jobId, roomFor(view.moreUsd)))) return { error: "This reading isn't waiting for an answer." };
+      const fromCapUsd = money.parse(form.get("fromCap"));
+      const toCapUsd = money.parse(form.get("toCap"));
+      if (toCapUsd <= fromCapUsd) return { error: "That limit is no higher than the one the reading stopped at." };
+      if (!(await carryOn(db, jobId, { fromCapUsd, toCapUsd }))) return { error: "This reading has already been answered, or its limit has changed: reload the page." };
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

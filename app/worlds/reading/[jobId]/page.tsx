@@ -10,7 +10,7 @@ import { editingEnabled } from "@/src/world/edits";
 import { AnswerForm } from "../../book-forms";
 import { RefreshWhileWorking } from "../../refresh-while";
 import { Masthead } from "../../room";
-import { STEPS, usd, type Step } from "../../steps";
+import { carryOnOffer, STEPS, usd, type Step } from "../../steps";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
 
@@ -19,6 +19,8 @@ export const metadata: Metadata = { title: "Reading your book" };
 type Props = { params: Promise<{ jobId: string }> };
 
 export default function ReadingPage(props: Props) {
+  // A book being brought in, and its build, are the author's: not found where editing is off, before anything is read.
+  if (!editingEnabled()) notFound();
   return (
     <Suspense
       fallback={
@@ -62,9 +64,8 @@ async function Reading({ params }: Props) {
   const { jobId } = await params;
   if (!UUID.test(jobId)) notFound();
   const db = viewerDb();
-  const editing = editingEnabled();
   // The poll that finds nothing working on a build sets it going again.
-  if (editing) await resumeIfIdle(db, jobId);
+  await resumeIfIdle(db, jobId);
   const view = await jobProgress(db, jobId);
   if (!view) notFound();
   const work = await workTitle(db, view.workId);
@@ -77,6 +78,7 @@ async function Reading({ params }: Props) {
   const spent = usd(view.spentUsd);
   const total = usd(Number((view.spentUsd + view.moreUsd).toFixed(2)));
   const counts = view.found.counts;
+  const offer = carryOnOffer(view.capUsd, view.moreUsd);
   const world = view.worldId ? `/worlds/${view.worldId}` : null;
   const moreHidden = Math.max(0, counts.character - view.found.people.length);
 
@@ -84,7 +86,7 @@ async function Reading({ params }: Props) {
     <>
       <Masthead />
       <main className={`${a.page} ${a.reading}`}>
-        {working && editing ? <RefreshWhileWorking forMs={POLL_MS} /> : null}
+        {working ? <RefreshWhileWorking forMs={POLL_MS} /> : null}
         <div className={a.intro}>
           <h1 className={a.title}>{finished ? `${title} has been read` : view.status === "stopped" ? `Reading ${title}: stopped here` : `Reading ${title}`}</h1>
           <p className={a.lede}>
@@ -121,13 +123,15 @@ async function Reading({ params }: Props) {
               {view.status === "stopped" ? "You stopped here. Everything read so far is kept." : (view.message ?? "Reading is waiting for you.")}
             </p>
             {view.status === "paused" ? (
-              <p className={a.problemMore}>Carrying on finishes the steps that are left; stopping lets you check what we have, and you can carry on later.</p>
+              <p className={a.problemMore}>
+                Carrying on raises the limit to {usd(offer.toCapUsd)}: about {usd(view.moreUsd)} more is needed to finish the steps that are left. Stopping lets you check what we have, and you can carry on later.
+              </p>
             ) : null}
             {view.status === "failed" ? <p className={a.problemMore}>You can try again, or stop here and check what we have.</p> : null}
-            {editing && (view.status === "paused" || view.status === "failed" || view.status === "stopped") ? (
+            {view.status === "paused" || view.status === "failed" || view.status === "stopped" ? (
               <AnswerForm
                 jobId={view.id}
-                carryOnLabel={view.status === "paused" || view.status === "stopped" ? `Carry on (about ${usd(view.moreUsd)} more)` : null}
+                carryOn={view.status === "paused" || view.status === "stopped" ? { ...offer, label: `Carry on to ${usd(offer.toCapUsd)}` } : null}
                 tryAgain={view.status === "failed"}
                 stop={view.status === "stopped" ? null : "Stop here and check what we have"}
               />
@@ -254,7 +258,6 @@ async function Reading({ params }: Props) {
             </p>
           </div>
         ) : null}
-        {working && !editing ? <p className={a.meta}>Editing is switched off on this server, so nothing here carries a reading on.</p> : null}
       </main>
     </>
   );

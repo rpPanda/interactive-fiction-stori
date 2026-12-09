@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { missingBeforeReady, suggestRating, testOpening } from "@/src/viewer/author";
+import { missingBeforeReady, sourceServable, suggestRating, testOpening } from "@/src/viewer/author";
+import { getDivision } from "@/src/viewer/queries";
 import { STAGES } from "@/src/builder/job";
-import { STEPS, usd } from "@/app/worlds/steps";
+import { carryOnOffer, STEPS, usd } from "@/app/worlds/steps";
 import { createTestDb } from "./test-db";
 
 describe("what is missing before a world can be marked ready", () => {
@@ -24,6 +25,14 @@ describe("the steps of reading a book, as an author is told them", () => {
 
   it("says a tiny cost as under a cent, never as zero", () => {
     expect([usd(0), usd(0.004), usd(0.08), usd(1)]).toEqual(["under $0.01", "under $0.01", "$0.08", "$1.00"]);
+  });
+});
+
+describe("carrying a paused build on", () => {
+  it("offers an exact new cap above the one it stopped at, with room for what is left", () => {
+    expect(carryOnOffer(2, 0.3)).toEqual({ fromCapUsd: 2, toCapUsd: 2.5 });
+    expect(carryOnOffer(2, 1.2)).toEqual({ fromCapUsd: 2, toCapUsd: 4 });
+    expect(carryOnOffer(0.5, 0)).toEqual({ fromCapUsd: 0.5, toCapUsd: 1 });
   });
 });
 
@@ -54,6 +63,17 @@ describe("the sign-off sheet's data", () => {
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
   });
   afterAll(async () => drop());
+
+  it("shows a book's own text without editing only if it is public domain, never an uploaded manuscript", async () => {
+    const raw = readFileSync("fixtures/books/synthetic-small.txt", "utf8");
+    const mine = await ingestBook(db, { raw: `${raw}\n`, slug: "my-manuscript", rightsBasis: "uploader_confirmed" });
+    const address = (await db.selectFrom("division").select("address").where("work_id", "=", mine.workId).orderBy("position").executeTakeFirstOrThrow()).address;
+    const found = await getDivision(db, mine.slug, address.slice(address.indexOf("/") + 1));
+    expect(found?.division.rights_basis).toBe("uploader_confirmed");
+    expect(sourceServable(found!.division.rights_basis, false)).toBe(false);
+    expect(sourceServable(found!.division.rights_basis, true)).toBe(true);
+    expect(sourceServable("public_domain_us", false)).toBe(true);
+  });
 
   it("sets the looks in the book's own words until a story has been told, then in that story's opening", async () => {
     const fromBook = await testOpening(db, worldId);

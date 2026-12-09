@@ -88,7 +88,8 @@ export interface WorldState {
    * its hash; outside StateChange's parts, so an undo does not put it back, and a re-mine replaces it whole.
    */
   names?: NameLists;
-  versions: { label: string; seq: number }[];
+  /** Published versions, oldest first: `seq` is the operation that published it, `of` the earlier version it publishes again (a rollback). */
+  versions: { label: string; seq: number; of?: number }[];
 }
 
 export type Interaction = InteractionSnapshot;
@@ -468,8 +469,18 @@ export function apply(state: WorldState, op: Operation): WorldState {
       checkPersonas(after);
       return after;
     }
-    case "version.publish":
-      return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
+    case "version.publish": {
+      const latest = versions[versions.length - 1];
+      const inUse = latest ? (latest.of ?? latest.seq) : null;
+      if (body.of === undefined) {
+        if (inUse === state.seq) throw new OperationRejected("nothing has changed since the version in use was published");
+        return next({ versions: [...versions, { label: body.label, seq: op.seq }] });
+      }
+      const target = versions.find((v) => v.seq === body.of);
+      if (!target || target.of !== undefined) throw new OperationRejected(`operation ${body.of} did not publish a version`);
+      if (target.seq === inUse) throw new OperationRejected("that version is already the one in use");
+      return next({ versions: [...versions, { label: body.label, seq: op.seq, of: target.seq }] });
+    }
   }
 }
 

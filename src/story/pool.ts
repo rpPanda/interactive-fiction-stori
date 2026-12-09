@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { NOBODY, type Who } from "@/src/keys/run";
+import { loadCastingMaterial } from "./casting";
 import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan, TELLING_MODES } from "./plan";
@@ -60,15 +61,16 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
 
 /**
  * Plans a story with the placeholder protagonist and checks it against the world's recent plans. The plan is made from
- * the world at its pin, which is returned with it and kept with the plan, so the story that is begun from it writes and
- * is graded against the same world.
+ * the world at its pin (its material and its casting both), which is returned with it and kept with the plan, so the
+ * story that is begun from it writes and is graded against the same world.
  */
 async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
   const pin = await pinFor(db, worldId);
   const world = await loadWorldMaterial(db, worldId, pin);
+  const casting = await loadCastingMaterial(db, worldId, pin);
   const recent = await recentPlans(db, worldId);
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
-  const result = await planStory(db, { world, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
+  const result = await planStory(db, { world, casting, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
   return { ...result, pin };
 }
 

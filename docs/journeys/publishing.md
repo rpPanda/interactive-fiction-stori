@@ -32,7 +32,7 @@ The owner changes it at any time. Making something private hides it at once, eve
 - Pages others can open show only what a world page, back cover or story already shows: never manuscript text beyond the world page's one passage, never a link into author tools (`/worlds/*`, `/works/*`, `/looks/*`), never a story id.
 - The site stays behind the deploy's passphrase gate (`SITE_PASSPHRASE`) until the owner lifts it. Publishing works inside it: "everyone" means everyone who is past the gate.
 
-**Later, not in this build.** World versions and stories pinned to a version ([L4](author/L4-revise.html)): an author's correction still reaches stories under way, as today. A new link for an unlisted world (revoking the old one). Telling the author by email that a story was shared or a report came. "Something in a story goes against your book" as a question for the author (L3's form). Readers' stories on the front page. A "Readers" page for authors (L3).
+**Later, not in this build.** New drafts of a book ([L4](author/L4-revise.html)). World versions and stories pinned to a version are built (build-status.md, "Versions"): an author's correction reaches new stories when they publish a version, and no story already begun. A new link for an unlisted world (revoking the old one). Telling the author by email that a story was shared or a report came. "Something in a story goes against your book" as a question for the author (L3's form). Readers' stories on the front page. A "Readers" page for authors (L3).
 
 ## Screens
 

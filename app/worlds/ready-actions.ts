@@ -9,10 +9,12 @@ import { currentReader } from "@/src/identity/reader";
 import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
 import { newShareKey } from "@/src/publishing/visibility";
 import { viewerDb } from "@/src/viewer/queries";
-import { assertEditing, EditingOff } from "@/src/world/edits";
-import { RATINGS } from "@/src/world/operations";
+import { inWords } from "@/src/world/describe";
+import { applyEdits, assertEditing, EditingOff } from "@/src/world/edits";
+import { NAME_MAX, RATINGS, type OperationBody } from "@/src/world/operations";
 import { OperationRejected } from "@/src/world/reducer";
 import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
+import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { later } from "@/src/work";
 
 export type ReadyResult = { ok: true } | { ok: false; error: string } | null;
@@ -60,6 +62,37 @@ export async function markWorldReady(_: ReadyResult, form: FormData): Promise<Re
 export async function takeOffShelf(_: ReadyResult, form: FormData): Promise<ReadyResult> {
   return authorizedRun(form, "edit", async (worldId) => {
     await unmarkReady(viewerDb(), worldId, ACTOR);
+  });
+}
+
+async function publish(worldId: string, body: Extract<OperationBody, { kind: "version.publish" }>) {
+  const db = viewerDb();
+  const { rejected } = await applyEdits(db, worldId, [body], ACTOR);
+  if (rejected.length) throw new OperationRejected(inWords(rejected[0].reason, {}));
+  // The version's snapshot is made now, by the author's request, so the first reader to open the world does not wait for it.
+  await snapshotAt(db, worldId, await pinFor(db, worldId));
+}
+
+/**
+ * Publishes the world as it stands, under a name the author will recognise. Stories begun from then on read this version
+ * (src/world/snapshot.ts, pinFor); stories already begun keep the one they began with.
+ */
+export async function publishVersion(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    const label = String(form.get("label") ?? "").trim();
+    if (!label) throw new OperationRejected("Give this version a name you will recognise, such as “After the first read-through”.");
+    if (label.length > NAME_MAX) throw new OperationRejected(`Keep the name under ${NAME_MAX} letters.`);
+    await publish(worldId, { kind: "version.publish", label });
+  });
+}
+
+/** Rolls back to a version the author published: it is published again, so stories begun from now read that one. Nothing is deleted. */
+export async function rollBackToVersion(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    const seq = z.coerce.number().int().positive().parse(form.get("version"));
+    const version = (await publishedVersions(viewerDb(), worldId)).find((v) => v.seq === seq);
+    if (!version) throw new OperationRejected("That is not a version you published.");
+    await publish(worldId, { kind: "version.publish", label: `Back to ${version.label}`.slice(0, NAME_MAX), of: version.seq });
   });
 }
 

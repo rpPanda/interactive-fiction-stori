@@ -1,8 +1,10 @@
 // A world as it stood at one seq of its log, replayed once and kept. Stories and agents read this, never the live projection.
 import type { Db } from "@/src/db";
+import type { InteractionRow } from "@/src/viewer/relationships";
+import { loadColumns } from "@/src/viewer/map";
 import { loadOperations } from "./log";
-import { mentionsFor } from "./projection";
-import { replay, type WorldState } from "./reducer";
+import { locator, mentionsFor } from "./projection";
+import { replay, resolveEntity, type EntityState, type WorldState } from "./reducer";
 
 export interface WorldSnapshot {
   worldId: string;
@@ -18,15 +20,72 @@ const cache = new Map<string, WorldSnapshot>();
 /** Reads and builds under way, so callers that miss together wait for one. */
 const loading = new Map<string, Promise<WorldSnapshot>>();
 
+/** The seq of the world's latest published version, or null if it never was published. A rollback (`of`) names the earlier version's seq. */
+export async function publishedPin(db: Db, worldId: string): Promise<number | null> {
+  const published = await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).where("kind", "=", "version.publish").orderBy("seq", "desc").limit(1).executeTakeFirst();
+  return published ? ((published.payload as { of?: number }).of ?? Number(published.seq)) : null;
+}
+
 /** The seq a new story pins: the world's latest published version, or its current seq if it never was published. */
 export async function pinFor(db: Db, worldId: string): Promise<number> {
-  const max = (kind?: string) => {
-    let query = db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId);
-    if (kind) query = query.where("kind", "=", kind);
-    return query.executeTakeFirst();
-  };
-  const published = (await max("version.publish"))?.seq;
-  return Number(published ?? (await max())?.seq ?? 0);
+  const published = await publishedPin(db, worldId);
+  if (published !== null) return published;
+  const latest = await db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId).executeTakeFirst();
+  return Number(latest?.seq ?? 0);
+}
+
+export interface PublishedVersion {
+  /** The operation that published it, which is also the seq a story pins to. */
+  seq: number;
+  label: string;
+  at: Date;
+  /** Whether stories begun now pin to it. */
+  inUse: boolean;
+}
+
+/** The versions an author published, newest first. A rollback publishes an earlier version again; it makes no version of its own, only changes which one is in use. */
+export async function publishedVersions(db: Db, worldId: string): Promise<PublishedVersion[]> {
+  const rows = await db.selectFrom("operation").select(["seq", "payload", "created_at"]).where("world_id", "=", worldId).where("kind", "=", "version.publish").orderBy("seq", "desc").execute();
+  const bodies = rows.map((r) => ({ seq: Number(r.seq), at: r.created_at, ...(r.payload as { label: string; of?: number }) }));
+  const pin = bodies[0] ? (bodies[0].of ?? bodies[0].seq) : null;
+  return bodies.flatMap((b) => (b.of === undefined ? [{ seq: b.seq, label: b.label, at: b.at, inUse: b.seq === pin }] : []));
+}
+
+/** A snapshot's active entities of one kind, the most named first (then by name and id): the order the projection's `entity` rows give. */
+export function topEntities(snapshot: Pick<WorldSnapshot, "state" | "mentions">, kind: string, limit: number): EntityState[] {
+  const { state, mentions } = snapshot;
+  return Object.values(state.entities)
+    .filter((e) => e.status === "active" && e.kind === kind)
+    .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+    .slice(0, limit);
+}
+
+/**
+ * A snapshot's interactions in book order, as the projection stores them (loadInteractions reads those rows for the live
+ * world): each between the active entities its two ends now stand for, placed in a part of the book, and left out
+ * when it cannot be. Reads the book's structure, which the log does not change, and the log up to the snapshot for ties.
+ */
+export async function interactionsAt(db: Db, snapshot: WorldSnapshot): Promise<InteractionRow[]> {
+  const { worldId, state } = snapshot;
+  const firstSeq = new Map<string, number>();
+  for (const op of await loadOperations(db, worldId)) {
+    if (op.seq > snapshot.seq) break;
+    if ("interactionId" in op.body && !firstSeq.has(op.body.interactionId)) firstSeq.set(op.body.interactionId, op.seq);
+  }
+  const records = Object.entries(state.interactions).map(([id, i]) => ({ id, ...i }));
+  const place = await locator(db, worldId, records.flatMap((i) => i.passages.slice(0, 1)), firstSeq);
+  const { columnOf } = await loadColumns(db, worldId);
+  const order = place.rank(records);
+  return records
+    .flatMap((i): InteractionRow[] => {
+      const fromId = resolveEntity(state, i.fromId);
+      const towardId = resolveEntity(state, i.towardId);
+      const division = place.division(i.at);
+      const columnId = division ? columnOf.get(division) : undefined;
+      if (!fromId || !towardId || fromId === towardId || !columnId) return [];
+      return [{ id: i.id, fromId, towardId, columnId, at: i.at, summary: i.summary, standings: i.standings, passages: i.passages, quote: i.quote, certainty: i.certainty }];
+    })
+    .sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 }
 
 /**

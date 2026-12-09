@@ -176,7 +176,7 @@ export function describeOperation(
     case "undo":
       return `Undid operation ${body.seq}`;
     case "version.publish":
-      return `Published version ${body.label}`;
+      return body.of ? `Went back to an earlier version: ${body.label}` : `Published version ${body.label}`;
   }
 }
 

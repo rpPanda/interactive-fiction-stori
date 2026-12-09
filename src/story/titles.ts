@@ -7,6 +7,7 @@ import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
+import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
 import { openable, personalise, protagonistOf, titled } from "./pool";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
@@ -287,6 +288,42 @@ export async function titleBySlug(db: Db, slug: string): Promise<Title | null> {
   return found.ok ? found.title : null;
 }
 
+type Lines = Record<string, { text?: string } | undefined>;
+
+/**
+ * What a world's card and page say of it, as its readers see the world: the version its author published (the snapshot at
+ * its pin). A world never published has no version to hold back, and the live projection is that same world, so it is
+ * read without making a snapshot of every state the author passes through.
+ */
+interface Described {
+  profile: Lines | undefined;
+  /** Each character's or place's sheet lines, by entity id. */
+  sheets: () => Promise<Record<string, Lines | undefined>>;
+  top: (kind: string, limit: number) => Promise<{ id: string; name: string; description: string }[]>;
+}
+
+async function described(db: Db, worldId: string): Promise<Described> {
+  const pin = await publishedPin(db, worldId);
+  if (pin !== null) {
+    const snapshot = await snapshotAt(db, worldId, pin);
+    return { profile: snapshot.state.profile, sheets: async () => snapshot.state.sheets, top: async (kind, limit) => topEntities(snapshot, kind, limit) };
+  }
+  const profile = (await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile as Lines | undefined;
+  const sheets = async () => ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst())?.sheets ?? {}) as Record<string, Lines | undefined>;
+  const top = (kind: string, limit: number) =>
+    db
+      .selectFrom("entity")
+      .select(["id", "name", "description"])
+      .where("world_id", "=", worldId)
+      .where("status", "=", "active")
+      .where("kind", "=", kind)
+      .orderBy("mention_count", "desc")
+      .orderBy("name")
+      .limit(limit)
+      .execute();
+  return { profile, sheets, top };
+}
+
 /** The listed (public) ready worlds, oldest ready first, the same for every viewer, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
 export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
   const worlds = (await readySlugged(db)).filter(worldListed);
@@ -295,10 +332,10 @@ export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
   const counts = new Map<string, number>();
   for (const t of await shelf(db, worlds)) counts.set(t.world.id, (counts.get(t.world.id) ?? 0) + 1);
   const from = await sources(db, ids);
-  const profiles = await db.selectFrom("world_profile").select(["world_id", "profile"]).where("world_id", "in", ids).execute();
-  const line = (profile: unknown, field: string) => (profile as Record<string, { text?: string } | undefined> | null)?.[field]?.text?.trim() || null;
+  const profiles = new Map(await Promise.all(ids.map(async (id) => [id, (await described(db, id)).profile] as const)));
+  const line = (profile: Lines | undefined, field: string) => profile?.[field]?.text?.trim() || null;
   return worlds.map((w) => {
-    const profile = profiles.find((p) => p.world_id === w.id)?.profile;
+    const profile = profiles.get(w.id);
     return {
       id: w.id,
       name: w.name,
@@ -402,19 +439,10 @@ const oneLine = (text: string | undefined) => {
 export async function worldPage(db: Db, worldId: string): Promise<WorldPage | null> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   if (!world) return null;
-  const profile = (await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile as Record<string, { text?: string } | undefined> | undefined;
-  const sheets = ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst())?.sheets ?? {}) as Record<string, Record<string, { text?: string } | undefined> | undefined>;
+  const { profile, sheets: sheetsOf, top: topRows } = await described(db, worldId);
+  const sheets = await sheetsOf();
   const top = async (kind: string, limit: number) => {
-    const rows = await db
-      .selectFrom("entity")
-      .select(["id", "name", "description"])
-      .where("world_id", "=", worldId)
-      .where("status", "=", "active")
-      .where("kind", "=", kind)
-      .orderBy("mention_count", "desc")
-      .orderBy("name")
-      .limit(limit)
-      .execute();
+    const rows = await topRows(kind, limit);
     return rows.flatMap((r) => {
       const line = oneLine(sheets[r.id]?.summary?.text) ?? oneLine(r.description);
       return line ? [{ name: r.name, line }] : [];

@@ -127,7 +127,17 @@ As of main, 9 December 2026. Covers the two approved designs, [reader.md](reader
   - **The sign-off sheet:** rights, questions (optional), main people checked (optional), the page shown as real pages, the rating with the book's own reading and a suggestion, always true, and the no-romance rule.
   - **Mark ready:** it plans the first titles and writes their chapter ones.
   - "Take it off the shelf" reverses it.
-  - Corrections reach stories planned after them.
+  - A correction reaches new stories when the author publishes a version (next section); until one is published, it reaches stories planned or begun after it.
+
+### Versions: what a story reads of its world
+
+- **What:** a story reads the world as it stood when it was planned or begun, never the live world, so a correction never reaches a story half-way through. An author decides which version new stories read.
+- **How:**
+  - **The pin:** `story.world_seq`, and `story_plan_pool.world_seq` for a plan made ahead. `pinFor` (`src/world/snapshot.ts`) gives the seq of the latest published version, or the world's current seq while none is published. A plan copies its pin to the story begun from it.
+  - **What reads it:** the writer, the grader, the planner's material and its casting (`loadCastingMaterial`), the world's page and cards (`src/story/titles.ts`), and the place a cover picture is drawn for (`src/plates`). Each reads the snapshot at the pin (the world replayed to that seq, kept in `world_snapshot`). A row with no pin (made before pins) reads the live projection.
+  - **Publish:** the Ready page has a Versions section: "Publish this version" with a name, the versions published so far with their dates, and "Roll back to this version". It is `version.publish`, an operation of its own (never in a batch); the author or superadmin who may edit the world may publish, as for every edit form. Publishing with nothing changed since the version in use is refused.
+  - **Roll back:** `version.publish` with `of`, the seq of an earlier published version. Nothing is deleted; `pinFor` returns that earlier seq, so stories begun from then on read it. A later publish moves on again.
+  - Stories already begun, and titles already planned, keep the version they were made against.
 
 ### Where it stands now
 
@@ -162,13 +172,15 @@ As of main, 9 December 2026. Covers the two approved designs, [reader.md](reader
   - A crash between a stage's work and its saved outcome reruns that stage. Commit them together. Survey and profile calls are also not reused on a retry.
   - Retry happens per chapter, not per unit, and Derive does not refresh sheets after an upstream retry.
   - A suffixed world slug could collide with another world's natural slug.
-  - Corrections do not reach the unwritten chapters of stories already begun, because the writer reads each story's saved plan.
+  - Publishing a version does not plan the shelf again: titles already planned keep the version they were planned against, and plans made after it use the new one.
+  - The reading page's look and its font links (`app/w/[world]/look.ts`) are still read live, so a look changed after a story began shows at once.
+  - Whether a world is on the shelf, and the rating a title shows and a cover picture is checked against, are read live, by design: taking a world off the shelf or tightening its rating takes effect at once. The writer reads the rating at the story's pin.
   - The no-romance rule is enforced only from S7, when plans can have romantic roles.
 
 ### Not started
 - **Author C5:** Word and EPUB uploads, keeping front matter by choice, and the "who has left where" question (needs the held stays fix).
 - **Reader slice 7, other ways of telling:** alternating voices, a narrator, letters, time jumps. This is S3 engine work.
 - **With S3:** the Medium and Novel lengths, and "Begins after they end".
-- **Later in both designs:** accounts and sign-in, email, reading across devices, opening a world to other readers, versions, readers' stories shown to authors, revising a book.
+- **Later in both designs:** accounts and sign-in, email, reading across devices, opening a world to other readers, readers' stories shown to authors, revising a book.
 - **Docs:** `docs/ARCHITECTURE.md` does not yet describe titles, the shelf, chapter one ahead, picture covers, the build runner or `build_job`.
 - **Clean-up:** the merged worktrees and `build/*` branches from this work can be removed.

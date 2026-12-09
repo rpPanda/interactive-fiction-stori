@@ -19,10 +19,11 @@ import { ASK_PREFIX, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
+import { publishedPin, snapshotAt } from "@/src/world/snapshot";
 import type { Rating } from "@/src/world/operations";
 import { plateWorld, subjectOf } from "./context";
 import { isDrawn, writePlate } from "./files";
-import { openingLines } from "./index";
+import { planOpenings } from "./index";
 import { matchPlace, type WorldPlace } from "./resolve";
 
 export const PLATE_MODEL = "gpt-image-2.5-flare";
@@ -102,9 +103,10 @@ async function spend(db: Db): Promise<number> {
   return Number(rows[0].spent);
 }
 
-async function worldLook(db: Db, worldId: string): Promise<Look | null> {
-  const row = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
-  const { look, problems } = checkLook((row?.look as { look?: unknown } | null)?.look);
+/** The world's look at `seq` (the pin of the plan a picture is for), or its live look when no seq is given. */
+async function worldLook(db: Db, worldId: string, seq?: number | null): Promise<Look | null> {
+  const stored = seq != null ? (await snapshotAt(db, worldId, seq)).state.look.look : ((await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst())?.look as { look?: unknown } | null);
+  const { look, problems } = checkLook(stored?.look);
   return look && !problems.length ? look : null;
 }
 
@@ -124,28 +126,31 @@ async function coverTitles(db: Db, worldId: string): Promise<Title[]> {
   return [...shelf, ...asked.flatMap((a) => (a?.title ? [a.title] : []))];
 }
 
-/** What a prompt for a place of this world is made from, or null if the world has no readable look. */
-async function worldContext(db: Db, worldId: string) {
-  const look = await worldLook(db, worldId);
+/** What a prompt for a place of this world is made from, as the world stood at `seq`, or null if the world has no readable look then. */
+async function worldContext(db: Db, worldId: string, seq?: number | null) {
+  const look = await worldLook(db, worldId, seq);
   if (!look) return null;
-  return { look, ...(await plateWorld(db, worldId)) };
+  return { look, ...(await plateWorld(db, worldId, seq)) };
 }
 
-/** The places that open these titles' covers and have no picture yet, in order, with their prompts. */
+/** The places that open these titles' covers and have no picture yet, in order, with their prompts. Each title is read against the world as its plan was made. */
 async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir?: string): Promise<Wanted[]> {
-  const context = await worldContext(db, world.id);
-  if (!context) {
-    report.noLook.push(world.id);
-    return [];
-  }
-  const { look, places, sheets, era } = context;
-  const lines = await openingLines(db, titles.map((t) => t.planId));
+  const openings = await planOpenings(db, titles.map((t) => t.planId));
+  const contexts = new Map<string, Awaited<ReturnType<typeof worldContext>>>();
   const wanted = new Map<string, Wanted>();
   for (const title of titles) {
-    const line = lines.get(title.planId);
-    const place = line ? matchPlace(places, line) : null;
+    const opening = openings.get(title.planId);
+    const seq = opening?.seq ?? null;
+    if (!contexts.has(`${seq}`)) contexts.set(`${seq}`, await worldContext(db, world.id, seq));
+    const context = contexts.get(`${seq}`);
+    if (!context) {
+      if (!report.noLook.includes(world.id)) report.noLook.push(world.id);
+      continue;
+    }
+    const { look, places, sheets, era } = context;
+    const place = opening?.line ? matchPlace(places, opening.line) : null;
     if (!place) {
-      if (line) report.unmatched.push({ worldId: world.id, line });
+      if (opening?.line) report.unmatched.push({ worldId: world.id, line: opening.line });
       continue;
     }
     if (wanted.has(place.id) || (await isDrawn(world.id, place.id, dir))) continue;
@@ -390,7 +395,8 @@ export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<Dra
 export async function redrawPlace(db: Db, worldId: string, placeKey: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {
   const world = (await readyWorlds(db)).find((w) => w.id === worldId);
   if (!world) throw new Error(`world ${worldId} is not ready for a story`);
-  const context = await worldContext(db, worldId);
+  // A world nobody has published has no version to hold back: its live state is its current version.
+  const context = await worldContext(db, worldId, await publishedPin(db, worldId));
   if (!context) throw new Error(`world ${worldId} has no readable look`);
   const place = context.places.find((p) => p.id === placeKey);
   if (!place) throw new Error(`world ${worldId} has no place ${placeKey}`);

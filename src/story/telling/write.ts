@@ -12,7 +12,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
-import { roleChoice } from "@/src/llm/providers";
+import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
@@ -31,6 +31,7 @@ const RECALL_MS = 20_000;
 const HEARTBEAT_MS = 20_000;
 /** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
 const ATTEMPT_MS = 4 * 60_000;
+/** Attempts on the writer's own model; on the site's key one more follows on the fallback provider, when one is set. */
 const ATTEMPTS = 2;
 /** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
 export const CHAPTER_OUTPUT_CAP = 10_000;
@@ -132,7 +133,9 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
 /**
  * Writes a chapter that has been planned (its row and brief exist) once every chapter before it is written.
  * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
- * continuing from what the first stored; then the row keeps the error and is let go.
+ * continuing from what the first stored. On the site's key, when both fail and a fallback provider is set, a third
+ * attempt on it continues the same way, from the stored paragraphs with the same brief and context; a reader's own key
+ * pays for its own provider only and has none. Then the row keeps the error and is let go.
  */
 export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const state = await loadStory(db, k.storyId);
@@ -185,19 +188,24 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     if (!held) return;
     const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
-    for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
+    const primary = proseModel();
+    const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
+    const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
+    for (let attempt = 1; attempt <= attempts && held; attempt++) {
+      const onFallback = attempt > ATTEMPTS;
       const prefix = written;
       // The paragraphs this attempt has stored, from the raw stream, so a failure cannot take any of them back.
       let seen: string[] = [];
       abort = new AbortController();
       const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
-      const result = await streamProse(db, proseModel(), writerPrompt(ctx, undefined, prefix), {
+      const result = await streamProse(db, onFallback ? fallback! : primary, writerPrompt(ctx, undefined, prefix), {
         stage: "story-chapter",
         unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
         maxOutputTokens: CHAPTER_OUTPUT_CAP,
         maxInputTokens: CHAPTER_INPUT_CAP,
         noRetry: true,
         attempt,
+        fallbackUsed: onFallback,
         signal: abort.signal,
         onText: async (text) => {
           const whole = wholeParagraphs(text, false);

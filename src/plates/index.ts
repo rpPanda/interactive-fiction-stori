@@ -13,15 +13,20 @@ export interface Plate {
   unoptimized?: true;
 }
 
-/** The line each plan gives for where chapter one opens, by plan ID. */
-export async function openingLines(db: Db, planIds: string[]): Promise<Map<string, string>> {
+/** What each plan holds for its cover: the line it gives for where chapter one opens, and the world seq it was made against (null for a plan made before pinning: its world is read live). */
+export async function planOpenings(db: Db, planIds: string[]): Promise<Map<string, { line: string | null; seq: number | null }>> {
   if (!planIds.length) return new Map();
   const rows = await db
     .selectFrom("story_plan_pool")
-    .select(["id", sql<unknown>`plan->'acts'->0->>'place'`.as("line")])
+    .select(["id", "world_seq", sql<unknown>`plan->'acts'->0->>'place'`.as("line")])
     .where("id", "in", planIds)
     .execute();
-  return new Map(rows.flatMap((r) => (typeof r.line === "string" ? [[r.id, r.line] as const] : [])));
+  return new Map(rows.map((r) => [r.id, { line: typeof r.line === "string" ? r.line : null, seq: r.world_seq === null ? null : Number(r.world_seq) }]));
+}
+
+/** The line each plan gives for where chapter one opens, by plan ID. */
+export async function openingLines(db: Db, planIds: string[]): Promise<Map<string, string>> {
+  return new Map([...(await planOpenings(db, planIds))].flatMap(([id, o]) => (o.line === null ? [] : [[id, o.line] as const])));
 }
 
 async function drawnPlate(world: Title["world"], rating: Title["rating"], place: WorldPlace | null, dir?: string): Promise<Plate | null> {
@@ -34,10 +39,10 @@ async function drawnPlate(world: Title["world"], rating: Title["rating"], place:
   return { src: plateSrc(worldId, place.id, version), alt: `${place.name}, where the story opens`, unoptimized: true as const };
 }
 
-/** The place in the title's world that its first chapter opens in, if the world has it. */
-export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world">, places?: WorldPlace[]): Promise<WorldPlace | null> {
-  const line = (await openingLines(db, [title.planId])).get(title.planId);
-  return line ? matchPlace(places ?? (await worldPlaces(db, title.world.id)), line) : null;
+/** The place in the title's world that its first chapter opens in, if the world as the plan was made against has it. */
+export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world">): Promise<WorldPlace | null> {
+  const opening = (await planOpenings(db, [title.planId])).get(title.planId);
+  return opening?.line ? matchPlace(await worldPlaces(db, title.world.id, opening.seq), opening.line) : null;
 }
 
 /** The picture already drawn for the place a title opens in, or null: type only. Reads files and the database, never a model. */
@@ -47,13 +52,14 @@ export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "
 
 /** plateFor for several titles at once, by slug. */
 export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world" | "rating">[], dir?: string): Promise<Record<string, Plate | null>> {
-  const lines = await openingLines(db, titles.map((t) => t.planId));
+  const openings = await planOpenings(db, titles.map((t) => t.planId));
   const places = new Map<string, WorldPlace[]>();
   const out: Record<string, Plate | null> = {};
   for (const title of titles) {
-    const line = lines.get(title.planId);
-    if (!places.has(title.world.id)) places.set(title.world.id, await worldPlaces(db, title.world.id));
-    out[title.slug] = await drawnPlate(title.world, title.rating, line ? matchPlace(places.get(title.world.id)!, line) : null, dir);
+    const opening = openings.get(title.planId);
+    const key = `${title.world.id}:${opening?.seq ?? ""}`;
+    if (opening?.line && !places.has(key)) places.set(key, await worldPlaces(db, title.world.id, opening.seq));
+    out[title.slug] = await drawnPlate(title.world, title.rating, opening?.line ? matchPlace(places.get(key)!, opening.line) : null, dir);
   }
   return out;
 }

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
+import { loadCastingMaterial } from "@/src/story/casting";
 import { planAhead, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { createStory } from "@/src/story/store";
@@ -141,6 +142,8 @@ describe("a pooled plan's pin", () => {
     // The planner was given the world as it stood at the pin.
     const input = vi.mocked(planStory).mock.calls.at(-1)![1];
     expect(input.world).toEqual(await loadWorldMaterial(db, world.worldId, planned));
+    // So was the casting: the plan's cast is chosen from the people as they stood at the pin.
+    expect(input.casting).toEqual(await loadCastingMaterial(db, world.worldId, planned));
     const row = await db.selectFrom("story_plan_pool").select(["id", "world_seq"]).where("world_id", "=", world.worldId).executeTakeFirstOrThrow();
     expect(Number(row.world_seq)).toBe(planned);
 
@@ -156,6 +159,7 @@ describe("a pooled plan's pin", () => {
     const material = await loadWorldMaterial(db, story.world_id, story.world_seq);
     expect(material).toEqual(input.world);
     expect(material.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("A captain who comes ashore at dusk.");
+    expect(input.casting?.candidates.find((c) => c.name === "Captain Harrow")?.description).toBe("A captain who comes ashore at dusk.");
   });
 
   it("gives a plan made before pinning a pin when its story is begun", async () => {

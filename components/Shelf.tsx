@@ -1,27 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { formatNumber, genreLine, getTitle, LENGTHS, type Length, type Title } from "@/lib/catalogue";
-import { useCurrentSlug, useEdition } from "@/lib/edition";
-import { bandStyle, Cover, type CoverStage } from "./Cover";
+import { useEffect, useState, type ReactNode } from "react";
+import { formatNumber, LENGTHS, type Genre } from "@/lib/catalogue";
+import { sortBooks } from "@/lib/books";
+import { useEditions } from "@/lib/edition";
+import { bandStyle, Cover, type CoverStage, type CoverTitle } from "./Cover";
 import { Mark } from "./Mark";
 import styles from "./Shelf.module.css";
 
+/** A title on the shelf: its cover, where its back cover is, and the two lines under it. */
+export type ShelfTitle = CoverTitle & {
+  href: string;
+  kind: string; // "Mystery · Sherlock Holmes’s London"
+  note: string | null; // "From about 20 minutes"
+};
+
+/** A book the reader is part-way through, standing spine-out before the covers. */
 export type InProgress = {
   slug: string;
+  href: string;
+  title: string;
+  genre: Genre;
+  thread?: Genre;
   number: number;
   chapter: number;
+  of: number; // about how many chapters
   elsewhere?: boolean; // last read on another device
-  sample?: boolean; // a demonstration reader, shown at the reading page's resume sample
+  finished?: boolean;
 };
 
 type Props = {
-  titles: Title[];
+  titles: ShelfTitle[];
   emerge?: boolean; // covers arrive one at a time instead of all at once
-  inProgress?: InProgress | "browser" | null; // "browser": whatever this browser has open
+  inProgress?: InProgress | "browser" | null; // "browser": the book this browser was last reading
   label: string;
-  samples?: boolean; // synthetic titles, which live under /samples
+  welcome?: ReactNode; // a line above the covers; the page decides whom it is for
 };
 
 const TITLE_STEP = 450;
@@ -71,99 +85,80 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, samples = false }: Props) {
-  const root = samples ? "/samples" : "/t";
-  const { stages, live } = useEmergence(titles.length, emerge);
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome }: Props) {
+  const mine = useInProgress(inProgress);
+  // A book being read is not also offered as a fresh title on the same shelf.
+  const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
+  const { stages, live } = useEmergence(shown.length, emerge);
 
   return (
     <section className={styles.shelf} aria-label={label}>
+      {welcome}
       {emerge ? (
         <p className={styles.status} role="status">
           {statusLine(stages)}
         </p>
       ) : null}
       <div className={styles.stage}>
-      {inProgress === "browser" ? (
-        <BrowserInProgress root={root} />
-      ) : inProgress ? (
-        <Continue {...inProgress} root={root} />
-      ) : null}
-      <ol className={styles.row}>
-        {titles.map((t, i) => (
-          <li key={t.slug} className={styles.item}>
-            <Link
-              href={`${root}/${t.slug}`}
-              className={styles.link}
-              aria-label={`${t.title}. ${t.hook} Read the back cover.`}
-              data-pending={stages[i] === "blank" || undefined}
-            >
-              <Cover
-                title={t}
-                stage={stages[i]}
-                live={live === i}
-                heading="h2"
-                priority={i < 2}
-                sizes="(max-width: 700px) 80vw, 30vw"
-              />
-            </Link>
-            <p className={styles.caption}>
-              <span className={styles.genre}>{genreLine(t)}</span>
-              {samples ? (
-                <span className={styles.sample}>{t.live ? "Written for you as you read" : "Sample title, synthetic"}</span>
-              ) : null}
-            </p>
-          </li>
-        ))}
-      </ol>
+        {mine ? <Continue {...mine} /> : null}
+        <ol className={styles.row}>
+          {shown.map((t, i) => (
+            <li key={t.slug} className={styles.item}>
+              <Link
+                href={t.href}
+                className={styles.link}
+                aria-label={`${t.title}. ${t.hook} Read the back cover.`}
+                data-pending={stages[i] === "blank" || undefined}
+              >
+                <Cover
+                  title={t}
+                  stage={stages[i]}
+                  live={live === i}
+                  heading="h2"
+                  priority={i < 2}
+                  sizes="(max-width: 700px) 80vw, 30vw"
+                />
+              </Link>
+              <p className={styles.caption}>
+                <span className={styles.genre}>{t.kind}</span>
+                {t.note ? <span className={styles.sample}>{t.note}</span> : null}
+              </p>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
 }
 
-function BrowserInProgress({ root }: { root: string }) {
-  const slug = useCurrentSlug();
-  const edition = useEdition(slug ?? "");
-  if (!slug || !edition?.chapter || !edition.number) return null;
-  return (
-    <Continue
-      root={root}
-      slug={slug}
-      number={edition.number}
-      chapter={edition.chapter}
-      length={edition.length}
-      finished={Boolean(edition.ended)}
-    />
-  );
+/** The book to stand first: the one given, or the one this browser was last reading. */
+function useInProgress(inProgress: InProgress | "browser" | null): InProgress | null {
+  const records = useEditions();
+  if (inProgress !== "browser") return inProgress;
+  const book = records ? sortBooks(records).reading[0] : undefined;
+  if (!book) return null;
+  return {
+    slug: book.slug,
+    href: book.href,
+    title: book.title,
+    genre: book.genre,
+    number: book.number ?? 0,
+    chapter: book.edition.chapter ?? 1,
+    of: LENGTHS[book.edition.length ?? "short"].chapters,
+  };
 }
 
 // A story's length is a target, so the shelf never promises an exact count.
-function Continue({
-  slug,
-  number,
-  chapter,
-  elsewhere,
-  sample,
-  length,
-  finished,
-  root,
-}: InProgress & { length?: Length; finished?: boolean; root: string }) {
-  const t = getTitle(slug);
-  if (!t) return null;
-  const of = LENGTHS[length ?? t.length].chapters;
+function Continue({ href, title, genre, thread, number, chapter, of, elsewhere, finished }: InProgress) {
   const where = elsewhere ? "Last read on another device. " : "";
   const label = finished
-    ? `${t.title}, ${formatNumber(number)}, finished. Open the bound edition.`
-    : `Continue ${t.title}, ${formatNumber(number)}, chapter ${chapter} of about ${of}. ${where}`;
+    ? `${title}, ${formatNumber(number)}, finished. Open the bound edition.`
+    : `Continue ${title}, ${formatNumber(number)}, chapter ${chapter} of about ${of}. ${where}`;
   return (
     <div className={styles.continueItem}>
-      <Link
-        href={sample ? `${root}/${slug}/read?state=${elsewhere ? "elsewhere" : "resume"}` : `${root}/${slug}/read`}
-        className={styles.spine}
-        style={bandStyle(t)}
-        aria-label={label}
-      >
+      <Link href={href} className={styles.spine} style={bandStyle({ genre, thread })} aria-label={label}>
         <Mark className={styles.spineMark} />
-        <span className={styles.spineTitle}>{t.title}</span>
+        <span className={styles.spineTitle}>{title}</span>
         <span className={styles.spineNumber}>{formatNumber(number)}</span>
       </Link>
       <p className={styles.caption}>

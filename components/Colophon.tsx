@@ -1,9 +1,16 @@
+import Link from "next/link";
 import styles from "./Colophon.module.css";
 
 export function Colophon() {
   return (
     <footer className={styles.colophon}>
-      <p className={styles.note}>Three new titles each night, the same three for everyone.</p>
+      <p className={styles.note}>
+        Edition of One prints each story once, for one reader. Three titles are ready each night, the same three for
+        everyone.
+      </p>
+      <nav aria-label="More">
+        <Link href="/books">Your books</Link>
+      </nav>
     </footer>
   );
 }

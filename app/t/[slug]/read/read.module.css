@@ -683,6 +683,83 @@
   outline-offset: 6px;
 }
 
+/* Not part of the bound page: after a pause, the next title in the same world. */
+.onward {
+  margin-top: clamp(5rem, 14vh, 8rem);
+  animation: fade 900ms var(--ease-out) 4500ms both;
+}
+
+.nextHeading {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.375rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: end;
+  margin-top: 1.25rem;
+  /* A cover is the imprint's object, set in the imprint's face whatever world it sits in. */
+  font-family: var(--font-frame), system-ui, sans-serif;
+  font-variant-numeric: lining-nums;
+  line-height: normal;
+}
+
+.feature > div {
+  font-family: var(--body);
+  line-height: 1.5;
+}
+
+.featureTitle {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: var(--head-tracking);
+}
+
+.featureLead {
+  max-width: 24rem;
+  margin-top: 0.6rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.ways {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 2rem;
+}
+
+.ways a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 1.0625rem;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+@media (max-width: 700px) {
+  .feature {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .featureTitle {
+    font-size: 1.25rem;
+  }
+
+  /* The hook is unreadable at this width. */
+  .feature figcaption > p:nth-child(2) {
+    display: none;
+  }
+}
+
 .imprint {
   font-family: var(--head);
   font-weight: var(--head-weight);
@@ -970,6 +1047,10 @@
   .blankRule {
     animation: none;
     --blank-ink: var(--ink-2);
+  }
+
+  .onward {
+    animation: fade 300ms linear both;
   }
 
   .afterLink {

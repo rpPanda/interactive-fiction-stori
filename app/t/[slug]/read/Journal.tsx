@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Title } from "@/lib/catalogue";
+import type { ReadTitle } from "@/lib/read-title";
 import { fill, numberWord } from "@/lib/reading";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import styles from "./read.module.css";
@@ -9,7 +9,7 @@ import styles from "./read.module.css";
 type Props = {
   open: boolean;
   onClose: () => void;
-  title: Title;
+  title: ReadTitle;
   view: StoryView | null;
   chapter: ChapterView | null; // the chapter the reader is in
   ended: EndingView | null; // the story is over
@@ -124,7 +124,7 @@ export function Journal({
           ) : (
             <p>
               Chapter {numberWord(number)}
-              {chapter?.last ? ", the last" : ""}, {chapter?.title ?? t.opening.chapterTitle}.
+              {chapter?.last ? ", the last" : ""}, {chapter?.title ?? t.chapterOne ?? "not yet set"}.
               {place ? ` ${place}.` : null}
             </p>
           )}

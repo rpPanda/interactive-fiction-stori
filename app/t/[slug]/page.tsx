@@ -1,0 +1,113 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { bandStyle, Cover } from "@/components/Cover";
+import { Masthead } from "@/components/Masthead";
+import { YourBooksLink } from "@/components/YourBooksLink";
+import { cardOf, coverOf, defaultsLine, FOR } from "@/lib/titles";
+import { storyDb } from "@/src/story/service";
+import { titleBySlug } from "@/src/story/titles";
+import { OpenBook } from "./OpenBook";
+import styles from "./back-cover.module.css";
+
+export const metadata: Metadata = { title: "The back cover" };
+
+export default function BackCover({ params }: PageProps<"/t/[slug]">) {
+  return (
+    <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
+      <Title params={params} />
+    </Suspense>
+  );
+}
+
+/** A title is read per request: it is on the shelf only while its plan is free and its world is ready. */
+async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
+  await connection();
+  const found = await titleBySlug(storyDb(), (await params).slug);
+  if (!found) notFound();
+  const t = cardOf(found);
+  const cover = coverOf(t);
+
+  return (
+    <>
+      <Masthead band={bandStyle(cover)} aside={<YourBooksLink />}>
+        <span>The back cover</span>
+      </Masthead>
+      <main className={styles.page}>
+        <div className={styles.spread}>
+          <div className={styles.front} id="front-cover">
+            <Cover title={cover} heading="p" priority sizes="(max-width: 760px) 64vw, 28vw" />
+          </div>
+          <article className={styles.back} style={bandStyle(cover)} aria-label={`${t.title}, back cover`}>
+            <h1 className={styles.question}>{t.question}</h1>
+            <p className={styles.stakes}>{t.stakes}</p>
+            <p className={styles.blurb}>{t.blurb}</p>
+
+            {t.firstSentence ? (
+              <section className={styles.begins} aria-labelledby="begins">
+                <h2 id="begins">It begins</h2>
+                <blockquote>{t.firstSentence}</blockquote>
+              </section>
+            ) : null}
+
+            <h2 className={styles.castHeading}>Cast</h2>
+            <ul className={styles.cast}>
+              {t.viewpoints.map((v) => (
+                <li key={v.name}>
+                  <span className={styles.name}>{v.name}</span> <span className={styles.part}>{v.about}</span>
+                </li>
+              ))}
+              {t.cast.map((c) => (
+                <li key={c.name}>
+                  <span className={styles.name}>{c.name}</span>{" "}
+                  <span className={styles.part}>
+                    {c.part}
+                    {c.inWorld ? "" : ", new to this story"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <dl className={styles.facts}>
+              <div>
+                <dt>Set in</dt>
+                <dd>
+                  <Link href={`/w/${t.world.slug}`}>{t.world.name}</Link>
+                  {t.book && t.book.toLowerCase() !== t.world.name.toLowerCase() ? `, after ${t.book}` : ""}
+                </dd>
+              </div>
+              <div>
+                <dt>Kind</dt>
+                <dd>Mystery</dd>
+              </div>
+              <div>
+                <dt>Told</dt>
+                <dd>{t.telling}</dd>
+              </div>
+              <div>
+                <dt>Length</dt>
+                <dd>A short story, about 20 minutes</dd>
+              </div>
+              <div>
+                <dt>For</dt>
+                <dd>{FOR[t.rating]}</dd>
+              </div>
+            </dl>
+            <p className={styles.made}>Planned in full before you begin, then written chapter by chapter while you read.</p>
+          </article>
+        </div>
+        <div className={styles.open}>
+          <p className={styles.terms}>{defaultsLine(t)}</p>
+          <div className={styles.actions}>
+            <OpenBook title={t} cover="front-cover" />
+            <Link href="/" className="textlink">
+              Back to tonight’s titles
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

@@ -10,7 +10,7 @@ import { loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
 
 async function main() {
-  const { values } = parseArgs({ options: { story: { type: "string" }, out: { type: "string" }, heading: { type: "string", default: "" } } });
+  const { values } = parseArgs({ options: { story: { type: "string" }, out: { type: "string" }, heading: { type: "string", default: "" }, partial: { type: "boolean", default: false } } });
   if (!values.story || !values.out) throw new Error("--story and --out are required");
   const db = createDb();
   try {
@@ -18,7 +18,7 @@ async function main() {
     const state = await loadStory(db, storyId);
     const view = (await storyView(db, storyId))!;
     // The ending is in the view only once the last chapter is wholly written.
-    if (!view.ending) throw new Error("only a finished story, its last chapter written, can be exported");
+    if (!view.ending && !values.partial) throw new Error("only a finished story, its last chapter written, can be exported (--partial exports one stopped part way)");
     const plan = state.plan!;
     const settings = state.settings!;
     const world = await db.selectFrom("story").innerJoin("world", "world.id", "story.world_id").select("world.name").where("story.id", "=", storyId).executeTakeFirstOrThrow();
@@ -28,12 +28,12 @@ async function main() {
     const read = new Set(["1/", ...state.chosen.map((c, i) => `${i + 2}/${c.action}`)]);
     const unread = chapterRows.filter((r) => !read.has(`${r.number}/${r.branch}`)).length;
     const words = view.chapters.flatMap((c) => c.paragraphs).concat(view.ending?.epilogue ?? []).map((p) => p.text.split(/\s+/).length).reduce((a, b) => a + b, 0);
-    const end = reckoning(plan, actionsTaken(state), state.clues);
+    const end = state.ending ? reckoning(plan, actionsTaken(state), state.clues) : { named: null, understood: false, costs: [] as string[] };
     const failed = calls.filter((c) => c.error).map((c) => `${c.prompt_id}: ${c.error}`);
     const name = (key: string | null) => (key ? (plan.cast.find((c) => c.key === key)?.name ?? key) : "no one");
 
     const out: string[] = [];
-    out.push(`# ${plan.title}`, "", `*${values.heading} · ending: ${state.ending}*`, "");
+    out.push(`# ${plan.title}`, "", `*${values.heading} · ${state.ending ? `ending: ${state.ending}` : `first ${view.chapters.length} of ${plan.acts.length} chapters`}*`, "");
     out.push("| | |", "|---|---|");
     out.push(`| World | ${world.name} |`);
     out.push(`| Protagonist | ${settings.protagonist.name}${settings.protagonist.about ? `: ${settings.protagonist.about}` : ""} |`);
@@ -44,7 +44,11 @@ async function main() {
     const bonds = (plan.book?.bonds ?? []).map((b) => `${name(b.from)} → ${name(b.toward)}: ${b.standings.map((x) => x.word).join(", ")}`);
     if (bonds.length) out.push(`| Bonds kept from the book | ${bonds.join("; ")} |`);
     out.push(`| Choices taken | ${state.chosen.map((c) => `\`${c.action}\``).join(" → ")} |`);
-    out.push(`| Ending | **${state.ending}** (named ${name(end.named)}; ${end.understood ? "pieced it together" : "did not piece it together"}; ${end.costs.length} cost(s) paid) |`);
+    out.push(
+      state.ending
+        ? `| Ending | **${state.ending}** (named ${name(end.named)}; ${end.understood ? "pieced it together" : "did not piece it together"}; ${end.costs.length} cost(s) paid) |`
+        : `| Stopped | after chapter ${view.chapters.length} of ${plan.acts.length}: the first ${view.chapters.length} chapters of a longer story, not finished |`,
+    );
     out.push(`| Story ID | \`${storyId}\` |`);
     out.push(`| Telling | ${calls.length} calls (${chapterRows.length} chapters written, ${unread} of them never read): $${usd(calls).toFixed(3)} |`);
     out.push(`| Length read | about ${words} words |`);

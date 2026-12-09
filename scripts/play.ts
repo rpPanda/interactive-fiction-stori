@@ -1,6 +1,6 @@
 // Plays a story in the terminal, with real prose: start, read as it is written, choose, to the end.
 // Makes model calls (about $0.25 a story). Uses the fixture plan unless --plan names a JSON file from plan-story.
-// npm run play -- [--plan file.json] [--world "<world name>"] [--choose action,action]
+// npm run play -- [--plan file.json] [--world "<world name>"] [--choose action,action] [--stop-at <chapter>]
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -18,6 +18,7 @@ async function main() {
       plan: { type: "string" },
       world: { type: "string", default: "The Adventures of Sherlock Holmes" },
       choose: { type: "string" },
+      "stop-at": { type: "string" },
     },
   });
   const stopTelemetry = startTelemetry("edition-of-one-play");
@@ -31,7 +32,8 @@ async function main() {
     const started = Date.now();
     const storyId = await startStory(db, world.id, plan, settings);
     console.log(`story ${storyId}\n`);
-    let writing = keepWriting(db, storyId);
+    const stopAt = values["stop-at"] ? Number(values["stop-at"]) : undefined;
+    let writing = keepWriting(db, storyId, { stopAt });
     let shown = 0;
     let chapter = 0;
     for (;;) {
@@ -50,6 +52,10 @@ async function main() {
         for (const p of view.ending.epilogue) console.log(`${p.text}\n`);
         break;
       }
+      if (stopAt !== undefined && current.number >= stopAt && current.complete) {
+        console.log(`\n--- stopped after chapter ${current.number}`);
+        break;
+      }
       if (current.complete && current.choices.length) {
         current.choices.forEach((c, i) => console.log(`  ${i + 1}. ${c.label}`));
         const pick = scripted.length
@@ -59,7 +65,7 @@ async function main() {
         console.log(`  chose: ${pick.label}`);
         await writing;
         await makeChoice(db, storyId, pick.id);
-        writing = keepWriting(db, storyId);
+        writing = keepWriting(db, storyId, { stopAt });
         continue;
       }
       await sleep(2_000);

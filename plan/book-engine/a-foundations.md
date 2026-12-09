@@ -6,15 +6,15 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 Today every model call is single-shot (generateText with Output.object, or streamText); there are no tools, no tool loops and no agents (src/llm/call.ts, stream.ts). The story reads the world's live projection and only a sliver of it: profile, voice, top 40 characters, top 25 places (src/story/world.ts). The director and planner agents of later segments need a harness, cheap recovery, a pinned world, and tools that read the world the way MAI's state-gated retrieval says: as of a point, known to whom.
 
 ## Steps
-- [ ] A1 Agent wrapper in src/agents/
-- [ ] A2 Shared metering for every model call
-- [ ] A3 Model-call cache as checkpoints
-- [ ] A4 Pinned world versions and snapshots
-- [ ] A5 Read-only world tools
+- [x] A1 Agent wrapper in src/agents/
+- [x] A2 Shared metering for every model call
+- [x] A3 Model-call cache as checkpoints
+- [x] A4 Pinned world versions and snapshots
+- [x] A5 Read-only world tools
 - [ ] A6 Quick fixes: provider fallback, writer reasoning, cache breakpoints
 - [ ] A7 Spike: queue time limit and crash resume
 - [ ] A8 Docs: ARCHITECTURE.md corrections, PLAN.md decision row
-- [ ] A9 Harness contract: multi-turn runs, tools and skills defined correctly (reviewed with the llm-app-engineering skill)
+- [x] A9 Harness contract: multi-turn runs, tools and skills defined correctly (reviewed with the llm-app-engineering skill)
 
 ## A1 Agent wrapper (src/agents/)
 - run.ts: runAgent({ role, effort, instructions, tools, skills, output, maxSteps, stage, unit, signal }) wraps ToolLoopAgent from ai@7. stopWhen: [isStepCount(maxSteps), hasToolCall("submit")]. A final structured output. Per-step timeout; the abort signal passed through to sub-agents.

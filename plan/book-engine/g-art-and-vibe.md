@@ -1,6 +1,6 @@
 # Engine G: art and vibe
 
-Status: plan only. G1 is in progress on build/ph1-look-fixes. Part of [the book engine overview](00-overview.md). Needs Engine B (pack loader); the visual brief needs Engine E's showrunner. Revised 10 December 2026: the author gets control over far more than colour (G9 to G12).
+Status: G1 done (phase 1); G2, G3 and the G9 core in phase 2. Part of [the book engine overview](00-overview.md). Needs Engine B (pack loader); the visual brief needs Engine E's showrunner. Revised 10 December 2026: the author gets control over far more than colour (G9 to G12).
 
 ## Why
 Today:
@@ -31,7 +31,7 @@ The director can own a story's mood and art as the one point of decision (MAI: P
 | Ending | Code, from story state | Frontispiece details that show what happened |
 
 ## Steps
-- [ ] G1 Fix today's look and image defects (in progress)
+- [x] G1 Fix today's look and image defects
 - [ ] G2 Look packs
 - [ ] G3 Image-style packs and a pluggable provider
 - [ ] G4 New picture kinds

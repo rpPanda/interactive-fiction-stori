@@ -34,7 +34,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 - Packs are first-party only to start. Medium (about 10 chapters) before novel (about 20). Romance is the second genre.
 
 ## Steps
-- [ ] Engine A: foundations, agent harness and world access
+- [ ] Engine A: foundations, agent harness and world access (A1–A5, A9 done in phase 1; A6 partly, A7 spike and A8 docs open)
 - [ ] Engine B: genre-neutral story core and packs (mystery golden test, then romance)
 - [ ] Engine C: author and narrator
 - [ ] Engine D: cast, canon and entry points

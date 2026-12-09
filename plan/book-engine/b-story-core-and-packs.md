@@ -6,10 +6,10 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 Mystery is built into about 40 places, not loaded from one file: the plan schema has culprit, clues.pointsTo and proofNeeded (src/story/plan.ts:221-236); the ending rule counts who was named, proof and costs (src/story/state.ts:163-184); the planner says "You plan one short mystery" (src/story/planner.ts:26); casting roles are culprit, false suspect and pressure (src/story/casting.ts:221-228); playbooks/mystery.ts holds only prompt notes. Every later segment assumes a genre-neutral plan.
 
 ## Steps
-- [ ] B1 Pack format, loader and build step
-- [ ] B2 Genre pack manifest
+- [x] B1 Pack format, loader and build step
+- [x] B2 Genre pack manifest
 - [ ] B3 Plan v3: threads and generic effects
-- [ ] B4 Rule language and the six rule stages
+- [x] B4 Rule language and the six rule stages
 - [ ] B5 Port the engine to threads
 - [ ] B6 Old plans through a converter; golden replay
 - [ ] B7 Mystery pack

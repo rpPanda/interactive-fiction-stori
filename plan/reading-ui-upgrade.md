@@ -3,9 +3,9 @@
 Status: plan only, nothing changed. Built from impeccable's audit of /t/[slug]/read on 10 December 2026: a code-level review of app/t/[slug]/read/Reader.tsx, Journal.tsx, read.module.css, OpenBook.tsx, lib/look.ts and lib/font-faces.css against DESIGN.md "The reading page", plus the impeccable detector. Not seen in a browser (the server on :3000 belonged to another project). Score 14/20, Good: accessibility 3, performance 2, responsive 3, theming 3, integrity 3. The detector's 26 font-size findings are false positives: this page's own type scale is documented in DESIGN.md's reading-page section.
 
 ## Steps
-- [ ] UI-1 Accessibility and state fixes (1 P1, 4 P2, P3s)
-- [ ] UI-2 Performance: polling, sample tick, bundle, fonts
-- [ ] UI-3 Copy, CSS and theming cleanup
+- [x] UI-1 Accessibility and state fixes (1 P1, 4 P2, P3s)
+- [x] UI-2 Performance: polling, sample tick, bundle, fonts
+- [x] UI-3 Copy, CSS and theming cleanup
 - [ ] UI-4 Night reading and text size
 - [ ] UI-5 Who's who, spoiler-safe (interim, then full after Engine A)
 - [ ] UI-6 Longer books: part pages, interlude, position (after Engine E)

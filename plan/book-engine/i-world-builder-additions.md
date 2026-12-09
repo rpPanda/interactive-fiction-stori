@@ -6,10 +6,10 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 The director needs richer and more reliable material than the world gives today, and the research points at four things the builder can mine offline at no cost to readers.
 
 ## Steps
-- [ ] I1 Close stays (departures)
+- [x] I1 Close stays (departures)
 - [ ] I2 Native situations, compiled offline
 - [ ] I3 Story sifting for seeds
-- [ ] I4 Curated name lists
+- [x] I4 Curated name lists
 - [ ] I5 Structured standings for major pairs
 
 ## I1 Close stays

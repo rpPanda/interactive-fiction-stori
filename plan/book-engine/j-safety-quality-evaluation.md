@@ -6,7 +6,7 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 Agents passing text to each other and a stored reader world open new paths for injection and drift (MAI: Prompt Infection, memory write gates). Longer books and many packs need testing that scales (INA: Randomtest; MAI: adversarial test gyms, cascaded graders).
 
 ## Steps
-- [ ] J1 Text between models is data
+- [x] J1 Text between models is data
 - [ ] J2 Five check points, with an output check
 - [ ] J3 Grading cascade
 - [ ] J4 Villain test per genre pack

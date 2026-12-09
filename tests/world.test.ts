@@ -12,6 +12,7 @@ import { applyEdits, applyEditsInTransaction, editHistory, previewEdits, undoBod
 import type { StateChange } from "@/src/world/operations";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, stateHash } from "@/src/world/reducer";
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
+import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { acceptFlagged, passageForQuote, rejectFlagged, syncReviewed } from "@/src/builder/relationships/run";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { createTestDb } from "./test-db";
@@ -164,6 +165,80 @@ describe("relationships", () => {
     const { now, arcs } = standingsOver([row("dislikes"), row("fond"), row("fond"), row("loves")], pell, harrow);
     expect(now).toEqual({ affection: "loves" });
     expect(arcs.affection).toEqual(["dislikes", "fond", "loves"]);
+  });
+});
+
+describe("fact merge", () => {
+  const [ann, ben, cal, mill, quay] = Array.from({ length: 5 }, () => randomUUID());
+  const state = replay(
+    [
+      [ann, "character", "Ann"],
+      [ben, "character", "Ben"],
+      [cal, "character", "Cal"],
+      [mill, "place", "the mill"],
+      [quay, "place", "the quay"],
+    ].map(([entityId, entityKind, name], i) => ({
+      id: randomUUID(),
+      seq: i + 1,
+      layer: "extracted" as const,
+      actor: "t",
+      proposalId: null,
+      body: { kind: "entity.add" as const, entityId, entityKind: entityKind as "character", name, description: "", aliases: [], sourceDivisions: [] },
+    })),
+  );
+  const fact = (subjectId: string, link: string, objectId: string, at: string, extra: { change?: "holds" | "ends"; says?: string } = {}): Candidate =>
+    ({
+      id: randomUUID(),
+      unit: units[at] ??= { offset: 0 } as Candidate["unit"],
+      callId: "",
+      status: "accepted",
+      reason: null,
+      found: 0,
+      change: extra.change ?? "holds",
+      proposal: {
+        kind: "fact",
+        claim: "",
+        raw: {} as never,
+        unitLabel: "",
+        checks: { quote: "found", names: null, judge: null },
+        op: { kind: "fact.state", factId: randomUUID(), subjectId, link, objectId, at, until: null, says: extra.says ?? null, certainty: "stated", status: "accepted", note: "", passages: [`w/${at.split("/")[1]}/p1`], quote: "" },
+      },
+    }) as Candidate;
+  const units: Record<string, Candidate["unit"]> = {};
+  const op = (c: Candidate) => c.proposal.op as { until: string | null; passages: string[]; factId: string };
+
+  it("folds a fact found again into the first, either way round for a symmetric link, keeping its passages", () => {
+    const first = fact(ann, "married_to", ben, "w/1");
+    const again = fact(ben, "married_to", ann, "w/3");
+    mergeFacts([first, again], state);
+    expect(again.proposal.mergedInto).toBe(op(first).factId);
+    expect(op(first).passages).toEqual(["w/1/p1", "w/3/p1"]);
+  });
+
+  it("ends a one-value fact when a later part gives another value, flags two in one part, and lets claims stand apart", () => {
+    const atMill = fact(ann, "lives_at", mill, "w/1");
+    const claim = fact(ann, "lives_at", quay, "w/2", { says: ben });
+    const atQuay = fact(ann, "lives_at", quay, "w/4");
+    const clash = fact(ann, "lives_at", mill, "w/4");
+    const later = { ...fact(ann, "lives_at", mill, "w/4"), found: 3 };
+    mergeFacts([atMill, claim, atQuay, clash, later], state);
+    expect(op(atMill).until).toBe("w/4");
+    expect(op(claim).until).toBeNull();
+    expect(clash.status).toBe("flagged");
+    expect(clash.reason).toMatch(/contradicts another fact in the same paragraph: Ann lives at the quay/);
+    // Later in the same part, the move back ends the stay at the quay within that part.
+    expect(later.status).toBe("accepted");
+    expect(op(atQuay).until).toBe("w/4");
+  });
+
+  it("closes the open fact an ending names, and flags an ending with nothing to end", () => {
+    const engaged = fact(ann, "engaged_to", cal, "w/2");
+    const broken = fact(cal, "engaged_to", ann, "w/5", { change: "ends" });
+    const stray = fact(ben, "engaged_to", cal, "w/6", { change: "ends" });
+    mergeFacts([engaged, broken, stray], state);
+    expect(op(engaged).until).toBe("w/5");
+    expect(broken.proposal.op).toBeNull();
+    expect(stray.status).toBe("flagged");
   });
 });
 

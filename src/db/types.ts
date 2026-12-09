@@ -279,6 +279,7 @@ export interface WorldKnowledge {
 }
 
 export interface WorldLink {
+  both_ways: boolean;
   from_kinds: string[];
   holds: string;
   label: string;

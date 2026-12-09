@@ -31,22 +31,24 @@ export interface LinkTypeDef {
   from: readonly (typeof ENTITY_KINDS)[number][];
   to: readonly (typeof ENTITY_KINDS)[number][];
   holds: "one" | "many";
+  /** Holds both ways: A married to B is B married to A. */
+  symmetric: boolean;
 }
 
 /** The link types every world starts with. A world declares its own with vocab.declare. */
 export const CORE_LINKS: Record<string, LinkTypeDef> = {
-  located_at: { label: "is at", from: ["character", "item"], to: ["place"], holds: "one" },
-  lives_at: { label: "lives at", from: ["character"], to: ["place"], holds: "one" },
-  owns: { label: "owns", from: ["character"], to: ["item", "place"], holds: "many" },
-  parent_of: { label: "is a parent of", from: ["character"], to: ["character"], holds: "many" },
-  sibling_of: { label: "is a sibling of", from: ["character"], to: ["character"], holds: "many" },
-  married_to: { label: "is married to", from: ["character"], to: ["character"], holds: "one" },
-  engaged_to: { label: "is engaged to", from: ["character"], to: ["character"], holds: "one" },
-  member_of: { label: "is a member of", from: ["character"], to: ["faction"], holds: "many" },
-  employed_by: { label: "works for", from: ["character"], to: ["faction", "character"], holds: "many" },
-  knows: { label: "knows", from: ["character"], to: ["character"], holds: "many" },
-  part_of: { label: "is part of", from: ["place"], to: ["place"], holds: "one" },
-  connected_to: { label: "connects to", from: ["place"], to: ["place"], holds: "many" },
+  located_at: { label: "is at", from: ["character", "item"], to: ["place"], holds: "one", symmetric: false },
+  lives_at: { label: "lives at", from: ["character"], to: ["place"], holds: "one", symmetric: false },
+  owns: { label: "owns", from: ["character"], to: ["item", "place"], holds: "many", symmetric: false },
+  parent_of: { label: "is a parent of", from: ["character"], to: ["character"], holds: "many", symmetric: false },
+  sibling_of: { label: "is a brother or sister of", from: ["character"], to: ["character"], holds: "many", symmetric: true },
+  married_to: { label: "is married to", from: ["character"], to: ["character"], holds: "one", symmetric: true },
+  engaged_to: { label: "is engaged to", from: ["character"], to: ["character"], holds: "one", symmetric: true },
+  member_of: { label: "is a member of", from: ["character"], to: ["faction"], holds: "many", symmetric: false },
+  employed_by: { label: "works for", from: ["character"], to: ["faction", "character"], holds: "many", symmetric: false },
+  knows: { label: "knows", from: ["character"], to: ["character"], holds: "many", symmetric: true },
+  part_of: { label: "is part of", from: ["place"], to: ["place"], holds: "one", symmetric: false },
+  connected_to: { label: "connects to", from: ["place"], to: ["place"], holds: "many", symmetric: true },
 };
 export const LINK_NAME = /^[a-z][a-z_]{1,39}$/;
 export const KNOWLEDGE_ACTS = ["learns", "reveals", "conceals"] as const;
@@ -106,13 +108,20 @@ const summary = z.string().trim().min(1).max(DESCRIPTION_MAX);
 const quote = z.string().trim().max(QUOTE_MAX);
 const kinds = z.array(z.enum(ENTITY_KINDS)).min(1);
 
-export const LinkType = z.object({ name: z.string().regex(LINK_NAME), label: z.string().trim().min(1).max(60), from: kinds, to: kinds, holds: z.enum(["one", "many"]) });
+export const LinkType = z.object({
+  name: z.string().regex(LINK_NAME),
+  label: z.string().trim().min(1).max(60),
+  from: kinds,
+  to: kinds,
+  holds: z.enum(["one", "many"]),
+  symmetric: z.boolean(),
+});
 export type LinkType = z.infer<typeof LinkType>;
 
 /**
  * A link between two entities that the book states or implies. `says` is null for the narrator; a character's name there
  * makes it that character's claim, which is never taken as true. `at` is the part where it is first stated; `until`
- * the part where it stops holding.
+ * the part where it stops holding, which may be the same part: someone arrives and leaves within one chapter.
  */
 export const FactSnapshot = z.object({
   subjectId: id,

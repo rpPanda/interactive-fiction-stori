@@ -367,9 +367,9 @@ function fact(state: WorldState, f: FactSnapshot): FactSnapshot {
   const object = party(state, f.objectId, type.to);
   if (subject.id === object.id) throw new OperationRejected("a fact needs two different entities");
   if (f.says) party(state, f.says, ["character"]);
-  if (f.until === f.at) throw new OperationRejected("a fact cannot stop holding where it starts");
   checkText(f.note, f.quote);
-  return { ...f, passages: inPart(f.at, f.passages) };
+  // A fact found in several parts keeps evidence from each, so its passages may lie beyond the part where it starts.
+  return { ...f, passages: [...new Set(f.passages)] };
 }
 
 function event(state: WorldState, id: string, e: EventSnapshot): EventSnapshot {

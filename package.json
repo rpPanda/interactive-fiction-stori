@@ -25,6 +25,7 @@
     "plan-pool": "tsx scripts/plan-pool.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
+    "facts": "tsx scripts/facts.ts",
     "world:copy": "tsx scripts/copy-world.ts"
   },
   "dependencies": {

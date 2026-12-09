@@ -136,7 +136,7 @@ async function recordProjection(trx: Db, worldId: string, state: WorldState) {
     ];
   });
   const rules = Object.entries(state.rules).map(([id, rule]) => ({ world_id: worldId, id, text: rule.text, binding: rule.binding, passages: rule.passages }));
-  const links = Object.entries(state.links).map(([name, l]) => ({ world_id: worldId, name, label: l.label, from_kinds: [...l.from], to_kinds: [...l.to], holds: l.holds }));
+  const links = Object.entries(state.links).map(([name, l]) => ({ world_id: worldId, name, label: l.label, from_kinds: [...l.from], to_kinds: [...l.to], holds: l.holds, both_ways: l.symmetric }));
   return { interactions, facts, events, knowledge, rules, links };
 }
 

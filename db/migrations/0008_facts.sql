@@ -8,6 +8,7 @@ create table world_link (
   from_kinds text[] not null,
   to_kinds text[] not null,
   holds text not null check (holds in ('one', 'many')),
+  both_ways boolean not null,
   primary key (world_id, name)
 );
 

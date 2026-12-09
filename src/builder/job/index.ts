@@ -44,6 +44,7 @@ export interface StartRequest {
  * at once cannot each make one.
  */
 export async function startBuild(db: Db, request: StartRequest): Promise<BuildJobSummary> {
+  // TODO(BYOK): record the payer on the job (build_job.key_owner, null = the site's keys) here, so the runner never re-derives it.
   const capUsd = Math.round((request.capUsd ?? DEFAULT_CAP_USD) * 100) / 100;
   if (!Number.isFinite(capUsd) || capUsd <= 0 || capUsd > MAX_CAP_USD) throw new Error("The limit must be an amount of dollars above zero.");
   return db.transaction().execute(async (trx) => {

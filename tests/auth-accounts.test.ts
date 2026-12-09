@@ -1,17 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getAuth, type Auth } from "@/src/auth/server";
-import { createReservedUser, resetPassword } from "@/src/auth/users";
+import { getAuth, SIGNUP_CLOSED_MESSAGE, type Auth } from "@/src/auth/server";
+import { createUser, resetPassword } from "@/src/auth/users";
 import { createTestDb } from "./test-db";
 import { call, signIn, signUp } from "./auth-helpers";
 
 const PASSWORD = "a long enough password";
-const saved = { OWNER_EMAIL: process.env.OWNER_EMAIL, SITE_KEY_ALLOWLIST: process.env.SITE_KEY_ALLOWLIST, BETTER_AUTH_URL: process.env.BETTER_AUTH_URL };
+const saved = { BETTER_AUTH_URL: process.env.BETTER_AUTH_URL, SIGNUP: process.env.SIGNUP };
 
 let auth: Auth;
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 
+const rights = (email: string) => testDb.db.selectFrom("auth_user").select(["role", "site_keys"]).where("email", "=", email).executeTakeFirst();
+
 beforeAll(async () => {
   process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  delete process.env.SIGNUP;
   testDb = await createTestDb();
   auth = getAuth(testDb.db);
 });
@@ -34,7 +37,7 @@ describe("accounts", () => {
     expect(inn.status).toBe(200);
 
     const seen = await call(auth, "/get-session", { cookie: inn.cookie });
-    expect(seen.body.user).toMatchObject({ email: "reader@example.com", name: "Reader", role: "user" });
+    expect(seen.body.user).toMatchObject({ email: "reader@example.com", name: "Reader", role: "user", siteKeys: false });
 
     expect((await call(auth, "/sign-out", { body: {}, cookie: inn.cookie })).status).toBe(200);
     expect((await call(auth, "/get-session", { cookie: inn.cookie })).body).toBeNull();
@@ -48,37 +51,50 @@ describe("accounts", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("keeps role out of a visitor's hands", async () => {
-    const up = await signUp(auth, { email: "sneaky@example.com", password: PASSWORD, name: "Sneaky", role: "admin" });
-    const row = await testDb.db.selectFrom("auth_user").select("role").where("email", "=", "sneaky@example.com").executeTakeFirst();
-    expect(up.body.user.role).toBe("user");
-    expect(row?.role).toBe("user");
+  it("grants nothing at sign-up, whatever the address or the body says", async () => {
+    // The address of an owner, and a body that asks for rights: neither changes what the new account may do.
+    const owner = await signUp(auth, { email: "owner@example.com", password: PASSWORD, name: "Owner" });
+    expect(owner.status).toBe(200);
+    expect(await rights("owner@example.com")).toEqual({ role: "user", site_keys: false });
+
+    const sneaky = await signUp(auth, { email: "sneaky@example.com", password: PASSWORD, name: "Sneaky", role: "admin", siteKeys: true, site_keys: true });
+    expect(sneaky.body.user).toMatchObject({ role: "user", siteKeys: false });
+    expect(await rights("sneaky@example.com")).toEqual({ role: "user", site_keys: false });
   });
 
-  it("refuses sign-up for a reserved address, and lets a script make that account", async () => {
-    process.env.OWNER_EMAIL = "Owner@Example.com";
-    process.env.SITE_KEY_ALLOWLIST = "friend@example.com, other@example.com";
+  it("makes an account with rights by script, and refuses a second one for the address", async () => {
+    await createUser({ email: "Boss@Example.com", password: PASSWORD, role: "admin" }, auth);
+    await createUser({ email: "friend@example.com", password: PASSWORD, siteKeys: true }, auth);
+    expect(await rights("boss@example.com")).toEqual({ role: "admin", site_keys: false });
+    expect(await rights("friend@example.com")).toEqual({ role: "user", site_keys: true });
 
-    for (const email of ["owner@example.com", "OWNER@example.com", "friend@example.com"]) {
-      const up = await signUp(auth, { email, password: PASSWORD, name: "Taker" });
-      expect(up.status).toBeGreaterThanOrEqual(400);
-      expect(up.body.message).toBe("That address is reserved. Ask the owner to set it up.");
-    }
-    expect(await testDb.db.selectFrom("auth_user").select("id").where("email", "in", ["owner@example.com", "friend@example.com"]).execute()).toHaveLength(0);
-
-    await createReservedUser({ email: "Owner@Example.com", password: PASSWORD, role: "admin" }, auth);
-    const inn = await signIn(auth, "owner@example.com", PASSWORD);
+    const inn = await signIn(auth, "boss@example.com", PASSWORD);
     expect(inn.status).toBe(200);
     expect((await call(auth, "/get-session", { cookie: inn.cookie })).body.user.role).toBe("admin");
-    await expect(createReservedUser({ email: "owner@example.com", password: PASSWORD, role: "user" }, auth)).rejects.toThrow(/already/);
+    await expect(createUser({ email: "boss@example.com", password: PASSWORD }, auth)).rejects.toThrow(/already/);
+  });
+
+  it("closes web sign-up with SIGNUP=off while the script still makes accounts", async () => {
+    process.env.SIGNUP = "off";
+    try {
+      const up = await signUp(auth, { email: "late@example.com", password: PASSWORD, name: "Late" });
+      expect(up.status).toBe(403);
+      expect(up.body.message).toBe(SIGNUP_CLOSED_MESSAGE);
+      expect(await rights("late@example.com")).toBeUndefined();
+
+      await createUser({ email: "late@example.com", password: PASSWORD }, auth);
+      expect((await signIn(auth, "late@example.com", PASSWORD)).status).toBe(200);
+    } finally {
+      delete process.env.SIGNUP;
+    }
   });
 
   it("resets a password and signs the account out everywhere", async () => {
-    const inn = await signIn(auth, "owner@example.com", PASSWORD);
-    await resetPassword({ email: "owner@example.com", password: "a brand new password" }, auth);
+    const inn = await signIn(auth, "boss@example.com", PASSWORD);
+    await resetPassword({ email: "boss@example.com", password: "a brand new password" }, auth);
 
     expect((await call(auth, "/get-session", { cookie: inn.cookie })).body).toBeNull();
-    expect((await signIn(auth, "owner@example.com", PASSWORD)).status).toBe(401);
-    expect((await signIn(auth, "owner@example.com", "a brand new password")).status).toBe(200);
+    expect((await signIn(auth, "boss@example.com", PASSWORD)).status).toBe(401);
+    expect((await signIn(auth, "boss@example.com", "a brand new password")).status).toBe(200);
   });
 });

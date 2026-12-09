@@ -3,6 +3,8 @@
 // The reader's own edition of a title, kept in this browser until accounts exist.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { forgetLibraryKey } from "@/app/library/actions";
+import { isSyncedKey, OWNER_KEY } from "@/src/library/keys";
 import type { Canon, Length, Tone } from "./catalogue";
 
 export type Edition = {
@@ -119,8 +121,18 @@ export function saveEdition(slug: string, patch: Edition) {
 
 /** Removes an edition record, as when a title asked for turns into its own edition. */
 export function removeEdition(slug: string) {
+  removeLocal(PREFIX + slug);
+  // In a signed-in browser (the library marker is set) the account forgets it too, or another device would bring it back.
+  if (read(OWNER_KEY) && isSyncedKey(PREFIX + slug)) forgetLibraryKey(PREFIX + slug).catch(() => {});
+}
+
+/** For the library sync (components/LibrarySync.tsx): this browser's own keys, with the change event the pages listen to. */
+export const readLocal = read;
+export const writeLocal = write;
+export const CHANGE_EVENT = CHANGE;
+export function removeLocal(key: string) {
   try {
-    window.localStorage.removeItem(PREFIX + slug);
+    window.localStorage.removeItem(key);
   } catch {
     // Nothing kept, nothing to remove.
   }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
+import { LibrarySync } from "@/components/LibrarySync";
 import "./globals.css";
 
 const frame = Schibsted_Grotesk({
@@ -20,7 +21,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-GB" className={frame.variable}>
-      <body>{children}</body>
+      <body>
+        <LibrarySync />
+        {children}
+      </body>
     </html>
   );
 }

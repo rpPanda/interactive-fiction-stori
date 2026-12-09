@@ -3,8 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getWorldThumbnail, inkStep, KIND_PLURAL, KINDS } from "@/src/viewer/map";
-import { listBuilds } from "@/src/viewer/author";
-import { listWorlds, viewerDb } from "@/src/viewer/queries";
+import { visibleBuilds, visibleWorlds } from "@/src/auth/access";
+import { viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { Masthead } from "./room";
 import s from "./viewer.module.css";
@@ -49,8 +49,8 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sh
 async function WorldList() {
   await connection();
   const db = viewerDb();
-  // Unfinished uploads are the author's: listed only where editing is on.
-  const [worlds, builds] = await Promise.all([listWorlds(db), editingEnabled() ? listBuilds(db) : []]);
+  // Where editing is on, the list is the reader's own worlds and unfinished uploads (an admin's: all); off, the public worlds.
+  const [worlds, builds] = await Promise.all([visibleWorlds(db), visibleBuilds(db)]);
   const reading = builds.length ? (
     <section className={s.section} aria-labelledby="reading">
       <h2 id="reading" className={s.heading}>

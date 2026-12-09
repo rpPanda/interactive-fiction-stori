@@ -17,25 +17,26 @@ vi.mock("next/headers", () => ({
 }));
 
 const PASSWORD = "a long enough password";
-const saved = { BETTER_AUTH_URL: process.env.BETTER_AUTH_URL, SITE_KEY_ALLOWLIST: process.env.SITE_KEY_ALLOWLIST, DATABASE_URL: process.env.DATABASE_URL };
+const saved = { BETTER_AUTH_URL: process.env.BETTER_AUTH_URL, DATABASE_URL: process.env.DATABASE_URL };
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let currentReader: typeof import("@/src/identity/reader").currentReader;
 let anonymousReaderId: typeof import("@/src/identity/reader").anonymousReaderId;
-let signInAs: (email: string, role: "user" | "admin") => Promise<void>;
+let readerFlags: typeof import("@/src/identity/reader").readerFlags;
+let signInAs: (email: string, rights?: { role?: "user" | "admin"; siteKeys?: boolean }) => Promise<string>;
 
 beforeAll(async () => {
   testDb = await createTestDb();
   process.env.DATABASE_URL = testDb.url;
   process.env.BETTER_AUTH_URL = "http://localhost:3000";
-  process.env.SITE_KEY_ALLOWLIST = "Friend@Example.com";
   const { getAuth } = await import("@/src/auth/server");
-  const { createReservedUser } = await import("@/src/auth/users");
-  ({ currentReader, anonymousReaderId } = await import("@/src/identity/reader"));
-  signInAs = async (email, role) => {
-    await createReservedUser({ email, password: PASSWORD, role });
+  const { createUser } = await import("@/src/auth/users");
+  ({ currentReader, anonymousReaderId, readerFlags } = await import("@/src/identity/reader"));
+  signInAs = async (email, rights = {}) => {
+    const { id } = await createUser({ email, password: PASSWORD, ...rights });
     const inn = await signIn(getAuth(), email, PASSWORD);
     for (const pair of inn.cookie.split("; ")) request.jar.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
+    return id;
   };
 });
 
@@ -74,22 +75,40 @@ describe("the current reader", () => {
     expect(await currentReader({ create: true })).toBeNull();
   });
 
-  it("puts a signed-in user ahead of the anonymous cookie, and reads the owner and the allowlist from the account", async () => {
+  it("puts a signed-in user ahead of the anonymous cookie, and reads the owner and site-key rights from the account row", async () => {
     request.jar.set("eoo_reader", "anon_" + "a".repeat(32));
 
-    await signInAs("plain@example.com", "user");
+    await signInAs("plain@example.com");
     const plain = await currentReader({ create: true });
     expect(plain).toMatchObject({ kind: "user", isOwner: false, canBuildOnSiteKeys: false });
     expect(plain?.id).not.toMatch(/^anon_/);
     expect(await anonymousReaderId()).toBe("anon_" + "a".repeat(32));
 
     request.jar.clear();
-    await signInAs("friend@example.com", "user");
+    await signInAs("friend@example.com", { siteKeys: true });
     expect(await currentReader()).toMatchObject({ kind: "user", isOwner: false, canBuildOnSiteKeys: true });
 
     request.jar.clear();
-    await signInAs("boss@example.com", "admin");
+    await signInAs("boss@example.com", { role: "admin" });
     expect(await currentReader()).toMatchObject({ kind: "user", isOwner: true, canBuildOnSiteKeys: true });
+  });
+
+  it("reads the flags of a reader id from the account row", async () => {
+    const db = testDb.db;
+    const none = { isOwner: false, canBuildOnSiteKeys: false };
+    expect(await readerFlags(db, "anon_" + "a".repeat(32))).toEqual(none);
+    expect(await readerFlags(db, "no-such-user")).toEqual(none);
+
+    const plain = await signInAs("flags-plain@example.com");
+    const friend = await signInAs("flags-friend@example.com", { siteKeys: true });
+    const boss = await signInAs("flags-boss@example.com", { role: "admin" });
+    expect(await readerFlags(db, plain)).toEqual(none);
+    expect(await readerFlags(db, friend)).toEqual({ isOwner: false, canBuildOnSiteKeys: true });
+    expect(await readerFlags(db, boss)).toEqual({ isOwner: true, canBuildOnSiteKeys: true });
+
+    // A change by script is seen on the next call.
+    await db.updateTable("auth_user").set({ site_keys: false }).where("id", "=", friend).execute();
+    expect(await readerFlags(db, friend)).toEqual(none);
   });
 
   it("does not trust a forged session cookie", async () => {

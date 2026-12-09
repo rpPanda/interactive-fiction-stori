@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { loadEvents, storyOrder, worldAfter, type FactRow } from "@/src/viewer/facts";
 import { passageLabel, unitWord } from "@/src/viewer/map";
-import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
+import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { loadInteractions, pairKey, standingList, standingsOver } from "@/src/viewer/relationships";
 import { standingWords } from "@/src/world/describe";
 import { currentState, editingEnabled } from "@/src/world/edits";
@@ -43,8 +44,7 @@ async function Timeline({ params, searchParams }: Props) {
   const query = await searchParams;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
-  const world = await getWorld(db, worldId);
-  if (!world) notFound();
+  const world = await requireWorld(worldId, "view");
   const editing = editingEnabled();
   // Events and the tokens their forms carry come from one snapshot.
   const { columns, events, state, dependencies } = await db

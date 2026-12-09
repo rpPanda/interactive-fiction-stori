@@ -1,0 +1,112 @@
+.root {
+  position: relative;
+  flex: none;
+}
+
+/* Same footprint as "Sign in" while the session is read, so nothing shifts when it arrives. */
+.holder {
+  display: inline-block;
+  flex: none;
+  min-width: 4.25rem;
+  min-height: 2.75rem;
+}
+
+.signin {
+  flex: none;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  max-width: 10rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.trigger:hover {
+  text-decoration-thickness: 3px;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  min-width: 11rem;
+  padding: 0.25rem 0 0.5rem;
+  border-top: 2px solid var(--ink);
+  background: var(--greyboard-lift);
+  box-shadow:
+    0 1px 1px rgb(17 17 17 / 0.16),
+    0 18px 30px -16px rgb(17 17 17 / 0.5);
+}
+
+.menu a,
+.menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu a:hover,
+.menu button:hover {
+  background: var(--ink);
+  color: var(--greyboard-lift);
+}
+
+.menu button:disabled {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.menu li:last-child {
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.menu :focus-visible {
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu {
+    animation: unfold 180ms var(--ease-out);
+  }
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 -2rem 0);
+  }
+}
+
+@media (max-width: 640px) {
+  .trigger {
+    max-width: 6.5rem;
+  }
+}

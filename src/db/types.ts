@@ -69,6 +69,7 @@ export interface AuthUser {
   image: string | null;
   name: string;
   role: Generated<string>;
+  site_keys: Generated<boolean>;
   updated_at: Generated<Timestamp>;
 }
 
@@ -219,6 +220,14 @@ export interface Proposal {
   world_id: string;
 }
 
+export interface ReaderStore {
+  key: string;
+  read_at: Int8 | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+  value: string;
+}
+
 export interface RelationshipInteraction {
   block_id: string | null;
   book_order: Generated<number>;
@@ -307,6 +316,7 @@ export interface Work {
   file_sha256: string;
   id: string;
   ingest_version: Generated<number>;
+  owner_id: string | null;
   report: Json;
   rights_basis: string;
   slug: string;
@@ -319,6 +329,7 @@ export interface World {
   created_at: Generated<Timestamp>;
   id: string;
   name: string;
+  owner_id: string | null;
 }
 
 export interface WorldDerived {
@@ -430,6 +441,7 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  reader_store: ReaderStore;
   relationship_interaction: RelationshipInteraction;
   sample_check: SampleCheck;
   story: Story;

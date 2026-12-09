@@ -7,8 +7,10 @@ create table auth_user (
   email text not null unique,
   email_verified boolean not null default false,
   image text,
-  -- user: a reader; admin: the owner. Set by scripts, never by sign-up input.
+  -- Rights live on the row and are set only by scripts (npm run auth:grant), never by sign-up input or an email match.
+  -- user: a reader; admin: the owner. site_keys: may build and write on the site's own model keys.
   role text not null default 'user' check (role in ('user', 'admin')),
+  site_keys boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

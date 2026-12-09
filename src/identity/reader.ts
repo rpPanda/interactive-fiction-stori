@@ -1,7 +1,9 @@
 // Server code only. Who is reading: a signed-in user, or an anonymous visitor told apart by a cookie only this server sets.
 import { cookies } from "next/headers";
-import { onSiteKeyAllowlist } from "@/src/auth/emails";
 import { getSessionUser } from "@/src/auth/session";
+import { READER_COOKIE, validAnonymousId } from "./anonymous-id";
+import type { Db } from "@/src/db";
+import { viewerDb } from "@/src/viewer/queries";
 
 export type Reader = {
   id: string;
@@ -10,8 +12,7 @@ export type Reader = {
   canBuildOnSiteKeys: boolean;
 };
 
-export const READER_COOKIE = "eoo_reader";
-const ANONYMOUS_ID = /^anon_[0-9a-f]{32}$/;
+export { READER_COOKIE };
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 function newAnonymousId(): string {
@@ -21,13 +22,22 @@ function newAnonymousId(): string {
 
 /** The anonymous id in the cookie, or null when there is none or it is not one this server made. */
 export async function anonymousReaderId(): Promise<string | null> {
-  const value = (await cookies()).get(READER_COOKIE)?.value;
-  return value && ANONYMOUS_ID.test(value) ? value : null;
+  return validAnonymousId((await cookies()).get(READER_COOKIE)?.value);
 }
 
 /** For after a sign-in has taken over the anonymous reader's things. Only legal in a server action or route handler. */
 export async function clearAnonymousReader(): Promise<void> {
   (await cookies()).delete(READER_COOKIE);
+}
+
+/** The rights of a reader id, read from the account row on every call: admin is the owner, site_keys may use the site's keys. */
+export async function readerFlags(db: Db, readerId: string): Promise<{ isOwner: boolean; canBuildOnSiteKeys: boolean }> {
+  const none = { isOwner: false, canBuildOnSiteKeys: false };
+  if (readerId.startsWith("anon_")) return none;
+  const row = await db.selectFrom("auth_user").select(["role", "site_keys"]).where("id", "=", readerId).executeTakeFirst();
+  if (!row) return none;
+  const isOwner = row.role === "admin";
+  return { isOwner, canBuildOnSiteKeys: isOwner || row.site_keys };
 }
 
 /**
@@ -37,8 +47,7 @@ export async function clearAnonymousReader(): Promise<void> {
 export async function currentReader(options: { create?: boolean } = {}): Promise<Reader | null> {
   const user = await getSessionUser();
   if (user) {
-    const isOwner = user.role === "admin";
-    return { id: user.id, kind: "user", isOwner, canBuildOnSiteKeys: isOwner || onSiteKeyAllowlist(user.email) };
+    return { id: user.id, kind: "user", ...(await readerFlags(viewerDb(), user.id)) };
   }
 
   const anonymous = { kind: "anonymous", isOwner: false, canBuildOnSiteKeys: false } as const;

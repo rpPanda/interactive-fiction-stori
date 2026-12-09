@@ -31,7 +31,10 @@ export async function worldVisible(db: Db, worldId: string, editing = editingEna
   return Boolean(row);
 }
 
-export async function listWorlds(db: Db) {
+/** Whose rows a list shows: everyone's (an admin, or the read-only list), or one user's. Chosen only by src/auth/access.ts. */
+export type OwnerScope = "all" | { ownerId: string };
+
+export async function listWorlds(db: Db, scope: OwnerScope) {
   const editing = editingEnabled();
   return db
     .selectFrom("world")
@@ -56,6 +59,7 @@ export async function listWorlds(db: Db) {
     ])
     .where("world.archived_at", "is", null)
     .$if(!editing, (q) => q.where(onlyPublicBooks))
+    .$if(scope !== "all", (q) => q.where("world.owner_id", "=", (scope as { ownerId: string }).ownerId))
     .orderBy("world.created_at", "desc")
     .execute();
 }

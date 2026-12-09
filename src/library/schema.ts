@@ -1,0 +1,96 @@
+// Server code only. The one place a library entry from a browser is checked (docs/AUTH.md section 5): whatever the
+// browser sends is data to validate, never trusted. Unknown keys of an edition are stripped, not stored.
+import { z } from "zod";
+import type { Edition } from "@/lib/edition";
+import { byteLength, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
+
+const text = z.string().max(2048);
+const count = z.number().finite();
+
+// Built from the Edition type in lib/edition.ts: `satisfies` makes the compiler flag a field added there and not here.
+const EditionSchema = z.object({
+  name: text.optional(),
+  background: text.optional(),
+  want: text.optional(),
+  flaw: text.optional(),
+  tone: z.enum(["light", "wry", "tense", "dark"]).optional(),
+  length: z.enum(["short", "medium", "novel"]).optional(),
+  canon: z.enum(["keep", "depart", "after"]).optional(),
+  number: count.optional(),
+  set: z.boolean().optional(),
+  chapter: count.optional(),
+  made: z.array(text).max(200).optional(),
+  beat: count.optional(),
+  turnAt: count.optional(),
+  arrivedAt: count.optional(),
+  storyId: z.uuid().optional(),
+  beginKey: z.uuid().optional(),
+  ended: text.optional(),
+  endedOn: text.optional(),
+  title: text.optional(),
+  hook: text.optional(),
+  question: text.optional(),
+  world: text.optional(),
+  picture: z.object({ src: text, alt: text }).optional(),
+  viewpoint: text.optional(),
+  telling: text.optional(),
+  readAt: count.optional(),
+  begunAt: count.optional(),
+  ask: z.object({ key: text, world: text, at: count }).optional(),
+  choice: text.optional(),
+  beatAfter: count.optional(),
+}) satisfies z.ZodType<Edition>;
+
+export type Entry = { key: string; value: string };
+export type CheckedEntry = { key: string; kind: KeyKind; value: string; readAt: number | null };
+
+export const PushInput = z.array(z.object({ key: z.string().max(200), value: z.string().max(MAX_VALUE_BYTES * 4) })).max(MAX_ENTRIES_PER_CALL);
+export const ForgetInput = z.string().max(200);
+
+/** The entry as it will be stored, or the reason it is refused. `now` is ms since 1970. */
+export function checkEntry(entry: Entry, now: number): { ok: true; entry: CheckedEntry } | { ok: false; error: string } {
+  const { key, value } = entry;
+  const kind = keyKind(key);
+  if (!kind) return { ok: false, error: "That is not a library key." };
+  if (byteLength(value) > MAX_VALUE_BYTES) return { ok: false, error: `The value for ${key} is too large.` };
+
+  if (kind === "counter") {
+    const number = /^\d{1,7}$/.test(value) ? Number(value) : NaN;
+    if (!(number >= 0 && number <= MAX_COUNTER)) return { ok: false, error: "The edition counter is out of range." };
+    return { ok: true, entry: { key, kind, value: String(number), readAt: null } };
+  }
+  if (kind === "current") {
+    if (!SLUG.test(value)) return { ok: false, error: "The current title is not valid." };
+    return { ok: true, entry: { key, kind, value, readAt: null } };
+  }
+  if (kind === "wholeChapter") {
+    if (value !== "" && value !== "1") return { ok: false, error: "The whole-chapter setting is not valid." };
+    return { ok: true, entry: { key, kind, value, readAt: null } };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return { ok: false, error: `The edition ${key} is not valid.` };
+  }
+  const edition = EditionSchema.safeParse(parsed);
+  if (!edition.success) return { ok: false, error: `The edition ${key} is not valid.` };
+  const readAt = edition.data.readAt === undefined ? null : Math.min(Math.max(0, Math.floor(edition.data.readAt)), now + READ_AT_SLACK_MS);
+  const clamped = readAt === null ? edition.data : { ...edition.data, readAt };
+  return { ok: true, entry: { key, kind, value: JSON.stringify(clamped), readAt } };
+}
+
+/** Every entry of a push, checked, or the first reason it is refused: a bad entry refuses the whole push. */
+export function checkPush(entries: Entry[], now: number): { ok: true; entries: CheckedEntry[] } | { ok: false; error: string } {
+  const seen = new Set<string>();
+  const checked: CheckedEntry[] = [];
+  for (const entry of entries) {
+    if (seen.has(entry.key)) return { ok: false, error: "A key was sent twice." };
+    seen.add(entry.key);
+    const result = checkEntry(entry, now);
+    if (!result.ok) return result;
+    checked.push(result.entry);
+  }
+  return { ok: true, entries: checked };
+}

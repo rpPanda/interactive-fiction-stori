@@ -3,13 +3,15 @@
 // off the main thread, but on Workers it falls back to pure-JS scrypt (N=16384, r=16), about 100 ms of CPU a sign-in,
 // which needs the paid plan's CPU limit. Hashes are identical either way, so scripts on Node can set passwords.
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { createDb, type Db } from "@/src/db";
-import { isReservedEmail } from "./emails";
+import { READER_COOKIE, anonymousIdFromCookieHeader } from "@/src/identity/anonymous-id";
+import { claimAnonymous } from "@/src/identity/merge";
+import { signupOpen } from "./site";
 
 const DEV_SECRET = "dev-only-secret-never-use-this-in-production";
-export const RESERVED_MESSAGE = "That address is reserved. Ask the owner to set it up.";
+export const SIGNUP_CLOSED_MESSAGE = "Sign-up is closed. Ask the owner for an account.";
 
 const globalForAuth = globalThis as unknown as { authDb?: Db; auth?: Auth };
 const forDb = new WeakMap<Db, Auth>();
@@ -42,7 +44,10 @@ function buildAuth(db: Db) {
     user: {
       modelName: "auth_user",
       fields: { emailVerified: "email_verified", createdAt: "created_at", updatedAt: "updated_at" },
-      additionalFields: { role: { type: "string", required: false, defaultValue: "user", input: false, fieldName: "role" } },
+      additionalFields: {
+        role: { type: "string", required: false, defaultValue: "user", input: false, fieldName: "role" },
+        siteKeys: { type: "boolean", required: false, defaultValue: false, input: false, fieldName: "site_keys" },
+      },
     },
     session: {
       modelName: "auth_session",
@@ -88,12 +93,25 @@ function buildAuth(db: Db) {
     databaseHooks: {
       user: {
         create: {
-          // A request (sign-up, Google) has an endpoint context; createReservedUser, called from a script, has none.
-          before: async (user, context) => {
-            if (context && isReservedEmail(user.email)) throw new APIError("BAD_REQUEST", { message: RESERVED_MESSAGE });
+          // A request (sign-up, Google) has an endpoint context; createUser, called from a script, has none.
+          before: async (_user, context) => {
+            if (context && !signupOpen()) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED_MESSAGE });
           },
         },
       },
+    },
+    hooks: {
+      // docs/AUTH.md section 4A: a new session with a valid anonymous cookie takes the anonymous reader's server rows.
+      after: createAuthMiddleware(async (ctx) => {
+        const signedIn = ctx.path === "/sign-in/email" || ctx.path === "/sign-up/email" || ctx.path?.startsWith("/callback/");
+        const session = ctx.context.newSession;
+        if (!signedIn || !session) return;
+        const anonId = anonymousIdFromCookieHeader(ctx.headers?.get("cookie"));
+        if (!anonId) return;
+        if ((await claimAnonymous(db, anonId, session.user.id)) === "moved") {
+          ctx.setCookie(READER_COOKIE, "", { maxAge: 0, path: "/", httpOnly: true, sameSite: "lax", secure: baseURL?.startsWith("https://") ?? false });
+        }
+      }),
     },
     plugins: [nextCookies()],
   });

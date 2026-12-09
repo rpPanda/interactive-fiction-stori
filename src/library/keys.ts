@@ -1,0 +1,90 @@
+// Which browser keys are the library, and the rules for combining two copies of one. Plain functions, no DOM and no
+// database: the browser (components/LibrarySync.tsx) and the server (src/library/store.ts) share them.
+
+export const OWNER_KEY = "eoo:owner";
+export const CURRENT_KEY = "eoo:current";
+export const COUNTER_KEY = "eoo:next-number";
+export const WHOLE_CHAPTER_KEY = "eoo:whole-chapter";
+export const EDITION_PREFIX = "eoo:edition:";
+
+export const MAX_VALUE_BYTES = 16 * 1024;
+export const MAX_ENTRIES_PER_CALL = 500;
+export const MAX_KEYS_PER_USER = 2000;
+export const MAX_BYTES_PER_USER = 5 * 1024 * 1024;
+export const MAX_COUNTER = 1_000_000;
+/** A forged readAt further ahead than this is pulled back to it, so it cannot pin an edition above every later save. */
+export const READ_AT_SLACK_MS = 5 * 60 * 1000;
+
+const EDITION_KEY = /^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$/;
+export const SLUG = /^[A-Za-z0-9._#-]{1,160}$/;
+
+export type KeyKind = "edition" | "counter" | "current" | "wholeChapter";
+
+/** What a key is, or null when it is not one the library keeps. */
+export function keyKind(key: string): KeyKind | null {
+  if (key === CURRENT_KEY) return "current";
+  if (key === COUNTER_KEY) return "counter";
+  if (key === WHOLE_CHAPTER_KEY) return "wholeChapter";
+  return EDITION_KEY.test(key) ? "edition" : null;
+}
+
+export const isSyncedKey = (key: string) => keyKind(key) !== null;
+
+const utf8 = new TextEncoder();
+export const byteLength = (value: string) => utf8.encode(value).length;
+
+/** The edition's readAt as the browser wrote it, or 0 when the value is not an edition record with one. */
+export function readAtOf(value: string | null): number {
+  if (!value) return 0;
+  try {
+    const readAt = (JSON.parse(value) as { readAt?: unknown } | null)?.readAt;
+    return typeof readAt === "number" && Number.isFinite(readAt) ? readAt : 0;
+  } catch {
+    return 0;
+  }
+}
+
+const counterOf = (value: string | null) => (value && /^\d{1,7}$/.test(value) ? Number(value) : 0);
+
+/**
+ * Whether the browser should take the server's copy over its own, after the server has merged what was pushed.
+ * Editions: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current and whole-chapter: the
+ * last write wins, so the server's copy stands unless this browser changed the key since it last pushed it (`pushed`).
+ */
+export function shouldTakeServer(key: string, local: string | null, server: string, pushed: string | null): boolean {
+  if (local === server) return false;
+  if (local === null) return true;
+  switch (keyKind(key)) {
+    case "edition":
+      return readAtOf(server) >= readAtOf(local);
+    case "counter":
+      return counterOf(server) > counterOf(local);
+    case "current":
+    case "wholeChapter":
+      return local === pushed;
+    default:
+      return false;
+  }
+}
+
+export type MarkerCase = "same-account" | "other-account" | "anonymous-library";
+
+/** Which of the three sign-in cases (docs/AUTH.md section 4B) this browser is in. */
+export function markerCase(marker: string | null, userId: string): MarkerCase {
+  if (marker === null || marker === "") return "anonymous-library";
+  return marker === userId ? "same-account" : "other-account";
+}
+
+/** The synced entries of a key-to-value listing, in key order. */
+export function syncedEntries(all: Iterable<[string, string]>): { key: string; value: string }[] {
+  return [...all]
+    .filter(([key, value]) => isSyncedKey(key) && byteLength(value) <= MAX_VALUE_BYTES)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([key, value]) => ({ key, value }));
+}
+
+/** What to do on the browser for a sign-in, given the marker: the push, delete, pull and mark steps in order. */
+export function planSync(marker: string | null, userId: string): { deleteLocalFirst: boolean; push: boolean } {
+  const which = markerCase(marker, userId);
+  return { deleteLocalFirst: which === "other-account", push: which !== "other-account" };
+}

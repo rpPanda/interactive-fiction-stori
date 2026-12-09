@@ -6,9 +6,14 @@ is sent. Reading stays anonymous. Runs on Cloudflare Workers (Hyperdrive) and lo
 
 Settled decisions this document hardens, not reopens: nullable `owner_id` on `world` and `work`; admin (`auth_user.role =
 'admin'`) sees all; NULL-owner worlds are admin-only; a non-owner gets 404; `WORLD_EDITING` stays the global switch for the
-author side; `OWNER_EMAIL` and `SITE_KEY_ALLOWLIST` addresses are refused at web sign-up and made by script;
-`currentReader()` is the identity seam; library sync through `reader_store`; `moveReaderKeys` at sign-in; one DAL for
+author side; `currentReader()` is the identity seam; library sync through `reader_store`; `moveReaderKeys` at sign-in; one DAL for
 authorization, proved by a source-scan test.
+
+**Revised 9 December 2026 (standard flow).** Everyone signs up through the form; nobody is matched by email. Rights are
+two columns on the `auth_user` row, `role` (`user` or `admin`) and `site_keys` (boolean), set only by script
+(`npm run auth:grant -- <email> admin|site-keys`, or `--admin` / `--site-keys` on `npm run auth:user`), never by sign-up
+input and never by comparing an address to an environment variable. `OWNER_EMAIL` and `SITE_KEY_ALLOWLIST` no longer
+exist.
 
 ## 1. Assets, actors, threats
 
@@ -23,8 +28,8 @@ authorization, proved by a source-scan test.
 | Actor | Trust |
 |---|---|
 | Anonymous reader (`eoo_reader` cookie or none) | Untrusted. May read ready worlds and their own stories. Nothing on the author side. |
-| Signed-in user | Untrusted beyond their own rows. Author side only on worlds/works/jobs they own; model calls only on their own key unless allowlisted. |
-| Allowlisted user (`SITE_KEY_ALLOWLIST`) | As a user, plus may spend site keys on their own worlds. |
+| Signed-in user | Untrusted beyond their own rows. Author side only on worlds/works/jobs they own; model calls only on their own key unless `site_keys` or admin. |
+| User with `site_keys` | As a user, plus may spend site keys on their own worlds. |
 | Admin (the owner) | Everything, including NULL-owner worlds, `/looks`, `/bench`. |
 | Cross-site page, crawler, link unfurler | Can make the browser send GETs and top-level navigations with Lax cookies. |
 | Someone else at the same browser | Shared device: inherits whatever the browser holds. |
@@ -34,7 +39,7 @@ authorization, proved by a source-scan test.
 | T1 | User A reads or edits user B's world/work/job by id (IDOR) | One DAL, every entry point (3) |
 | T2 | Anyone triggers paid model work on site keys | `requireSpend` on every model-calling action; no paid work on GET (3) |
 | T3 | Uploaded manuscript text served to strangers | `/works` gate on work owner, dedupe scoped per owner (3) |
-| T4 | Squatting the owner's or allowlisted address | Refused at sign-up, change-email off, role not user-writable (2, 5) |
+| T4 | A user gives themselves rights | `role` and `site_keys` not writable from input, set only by script; rights read from the row per request (2) |
 | T5 | Password brute force, credential stuffing | DB-backed rate limits keyed on `cf-connecting-ip`, generic errors (2, 5) |
 | T6 | CSRF on actions, open redirect on `?next=` | Origin checks, Lax cookies, path-only `next` (5) |
 | T7 | Library sync abused as storage or to plant data | Key allowlist, schema, size and count caps (5) |
@@ -88,12 +93,22 @@ lower them to save CPU. Risk: each hash costs tens of ms or more of Worker CPU (
 `wrangler.jsonc` sets `limits.cpu_ms: 120000`, so it will not time out, but every sign-in/sign-up attempt is billable CPU
 and a cheap DoS amplifier. The control is the rate limit above. Measure p50 on Workers before launch; if it is too slow,
 a custom `password.hash/verify` on `node:crypto` scrypt (nodejs_compat, native) with the same parameters and output
-format is the fallback, never a weaker algorithm. Policy: `minPasswordLength: 12`, `maxPasswordLength: 128` (bounds hash
-input), no composition rules, no expiry. Script-made admin and allowlisted accounts get generated passwords of 24+ chars.
+format is the fallback, never a weaker algorithm. Policy: `minPasswordLength: 10`, `maxPasswordLength: 128` (bounds hash
+input), no composition rules, no expiry. Script-made admin and site-key accounts get generated passwords of 24+ chars.
+Passwords are hashed with salted scrypt (node:crypto on Node, pure JS on Workers) and never stored reversibly.
 
-**What users can write about themselves.** `role` is `input: false` (admin plugin default or `additionalFields`), so
-sign-up and `updateUser` cannot set it. `user.changeEmail.enabled: false` (otherwise a user could change to an
-allowlisted address after sign-up and gain `canBuildOnSiteKeys`). `deleteUser` off until the owner decides (section 8).
+**What users can write about themselves.** `role` and `siteKeys` (column `site_keys`) are `additionalFields` with
+`input: false`, so sign-up and `updateUser` cannot set them; only `npm run auth:user` and `npm run auth:grant` write them.
+Rights come from the `auth_user` row behind the session on every request, so a grant or revoke applies at once. A user may
+sign up with any address, including one that looks like the owner's: it grants nothing. `deleteUser` off until the owner
+decides (section 8).
+
+**Spend cap per user.** Everyone except admins has a daily cap on site-key spend, `SITE_USER_DAILY_USD` (default 0.50,
+per user per UTC day). The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
+
+**Site switches** (`src/auth/site.ts`, read per request): `SITE_SIGNIN_REQUIRED=on` makes every page except the sign-in
+pages and the auth API need a signed-in user (off by default); `SIGNUP=off` closes web sign-up (accounts are then made with
+`npm run auth:user`).
 
 ## 3. Authorization
 
@@ -112,8 +127,8 @@ need = "view" | "edit" | "spend"     "spend" adds: reader.canBuildOnSiteKeys || 
 - NULL `owner_id` matches nobody but admin (`=` against NULL is false; write the comparison in JS on the loaded row, not
   `where owner_id = $reader` with an admin bypass in SQL that could be dropped).
 - Refusal is the same 404 / "We can't find this world." whether the row is missing or someone else's.
-- `canBuildOnSiteKeys` = `role === 'admin'` or `auth_user.email` (lowercased) in `SITE_KEY_ALLOWLIST` (lowercased, trimmed,
-  read per request). The email comes from the DB row behind the session, never from a form or cookie.
+- `canBuildOnSiteKeys` = `role === 'admin'` or `auth_user.site_keys`, read from the DB row behind the session on every
+  request (`readerFlags` in `src/identity/reader.ts`), never from a form, cookie or email.
 - Second-level ids (proposalId, entityId, runId, itemId, a/b) stay scoped by `world_id` in their queries, as today
   (e.g. `src/builder/extract/answer.ts:41`, `:71`). Keep that; the DAL authorizes the world, the query binds the child.
 - A spend check passes the payer to the work: the job/run records `key_owner` (null = site key) from the reader at start;
@@ -129,7 +144,7 @@ Key: **A** = `requireAuthor`; **W/K/J(view|edit|spend)** = `requireWorld/Work/Jo
 | `app/worlds/page.tsx:53` list | none | `listWorlds` (all; with editing on `worldVisible` is true for all, `src/viewer/queries.ts:28-29`), `listBuilds` (all, `src/viewer/author.ts:140`) | A; both queries filtered `owner_id = reader.id` unless admin. **HOLE**: lists every author's worlds and books. |
 | `app/worlds/new/page.tsx:30` | none | editing | A (proxy also redirects to sign-in) |
 | `app/worlds/new/[workId]/page.tsx:46-53` | workId | editing + UUID | K(view). **HOLE**: shows any work's chapters, report, estimate. `jobForWork` redirect only after K. |
-| `app/worlds/reading/[jobId]/page.tsx:65-71` | jobId | editing + UUID; **calls `resumeIfIdle` on GET (:70)** | J(view) before anything; then resume only if J(spend) passes for the job's recorded payer (key still present, or payer allowlisted/admin). **HOLE**: any GET (prefetch, unfurler, cross-site link) restarts paid work on any job. |
+| `app/worlds/reading/[jobId]/page.tsx:65-71` | jobId | editing + UUID; **calls `resumeIfIdle` on GET (:70)** | J(view) before anything; then resume only if J(spend) passes for the job's recorded payer (key still present, or payer has `site_keys` or is admin). **HOLE**: any GET (prefetch, unfurler, cross-site link) restarts paid work on any job. |
 | `app/worlds/[worldId]/page.tsx:59` | worldId | `getWorld` | W(view) |
 | `.../workings/page.tsx:44` | worldId | `getWorld` only, no editing check | W(view) **HOLE** (admin-oriented page; owner decides whether authors see it, default W(view)) |
 | `.../quality/page.tsx:39` | worldId | `getWorld` only, no editing check; shows cost | W(view) **HOLE** |
@@ -224,9 +239,8 @@ page. Better Auth also validates `callbackURL` against `trustedOrigins`; keep th
 **Enumeration (no email sending).** Sign-in: one message, "That email and password don't match", for unknown email and
 wrong password (Better Auth default; verify it also hashes on unknown email so timing matches). Sign-up: Better Auth
 answers "user already exists" for a taken email; without email verification there is no inbox-based way to hide that,
-and it is acceptable here (beta, low-value accounts) given the sign-up rate limit. `OWNER_EMAIL`/allowlist refusals
-(a `databaseHooks.user.create.before` throwing on the lowercased, trimmed email) must return **the same** "already
-exists" response, so the list cannot be probed. The hook covers every creation path, Google included.
+and it is acceptable here (beta, low-value accounts) given the sign-up rate limit. No address is reserved, so there is no
+list to probe. `databaseHooks.user.create.before` covers every creation path, Google included, for the `SIGNUP=off` check.
 
 **Brute force.** `customRules`: `/sign-in/email` 5 per 60 s per IP; `/sign-up/email` 3 per 10 min per IP;
 `/sign-in/social` 10 per 60 s; default 100 per 60 s. No per-account lockout (it lets anyone lock the owner out); the
@@ -247,8 +261,8 @@ for the beta; add a per-email failure counter later if it shows up in `auth_rate
 
 - Never in the repo, prompts, chat, logs, errors or the client bundle. Production: `npx wrangler secret put NAME`.
   Local: `.env.local`. An agent that needs one uses the secret card, never asks in chat.
-- Names: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `OWNER_EMAIL`, `SITE_KEY_ALLOWLIST`, `GOOGLE_CLIENT_ID`,
-  `GOOGLE_CLIENT_SECRET`, `AUTH_GOOGLE` (`on` to enable). `KEY_ENCRYPTION_KEY` is BYOK's and separate.
+- Names: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `SITE_SIGNIN_REQUIRED`, `SIGNUP`, `SITE_USER_DAILY_USD`,
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_GOOGLE` (`on` to enable). `KEY_ENCRYPTION_KEY` is BYOK's and separate.
 - Rotating `BETTER_AUTH_SECRET` signs everyone out; do it on suspicion of a leak. DB read access equals session
   theft (session tokens are stored server-side): keep Hyperdrive/Neon credentials as secrets only.
 - Do not log request headers, cookies, `auth_*` rows or `reader_store` values. Workers observability is on
@@ -278,9 +292,9 @@ Adm is admin; "404" means `notFound()` for pages and the not-found error words f
 4. Setup A owns W, `WORLD_EDITING` unset. Action: A loads `/worlds/W`, calls `edit`. Expect 404 / "Editing is switched off".
 5. Setup A owns work K (job J queued, no world yet). Action: B loads `/worlds/reading/J`. Expect 404 and `resumeIfIdle`
    not called (spy) and no lease taken.
-6. Setup A owns J; A not allowlisted, no reader key. Action: A loads `/worlds/reading/J`. Expect page renders, job not
+6. Setup A owns J; A without `site_keys`, no reader key. Action: A loads `/worlds/reading/J`. Expect page renders, job not
    resumed, "add your key" shown.
-7. Setup A, not allowlisted, no key, owns K. Action: `startReading(K)`, `ask`, `notQuite`, `markWorldReady`,
+7. Setup A without `site_keys`, no key, owns K. Action: `startReading(K)`, `ask`, `notQuite`, `markWorldReady`,
    `answerBuild(carry-on|try-again)`. Expect each refused with the key message; no `build_job`/`builder_run` row, no
    `model_call`.
 8. Setup B owns K. Action: A `startReading(workId=K)`, `answerBuild(jobId=B's job, stop)`. Expect not found; B's job unchanged.
@@ -291,13 +305,12 @@ Adm is admin; "404" means `notFound()` for pages and the not-found error words f
 11. Setup B's non-public-domain work with slug S. Action: anonymous and A GET `/works/S/<division>`. Expect 404; B and Adm 200;
     a `public_domain_us` work 200 for anonymous.
 12. Setup B owns W. Action: A GET `/works/<public slug>/<div>?world=W&entity=E`. Expect page renders without W's name or links.
-13. Action: web sign-up with `OWNER_EMAIL`, with ` Owner@Example.COM ` variant, with an allowlisted address, with an
-    already-registered address. Expect the identical error body and status for all four; no `auth_user` row.
-14. Action: signed-in A calls `updateUser({ role: "admin" })` and `changeEmail` to an allowlisted address. Expect rejected;
-    `role` still `user`; `canBuildOnSiteKeys` false.
-15. Setup A in allowlist; then remove from env. Action: `startReading`. Expect refusal (read per request).
-16. Setup Google mocked; Google email = an allowlisted address with `email_verified: false`. Expect no account created and
-    no link to the script-made user.
+13. Action: web sign-up with any address, including one that looks like the owner's, with `role: "admin"` and
+    `siteKeys: true` in the body. Expect role `user`, `site_keys` false, `canBuildOnSiteKeys` false (`tests/auth-accounts.test.ts`).
+14. Action: signed-in A calls `updateUser({ role: "admin", siteKeys: true })`. Expect both ignored; rights unchanged.
+15. Setup A has `site_keys`; then a script clears it. Action: `startReading`. Expect refusal (read per request).
+16. Setup Google mocked; Google email = the address of an existing password account, with `email_verified: false`. Expect
+    no account created and no link to the existing user.
 17. Action: 6 sign-in attempts from one `cf-connecting-ip` in 60 s. Expect 6th is 429; a differing `x-forwarded-for` does
     not reset it; counter row in `auth_rate_limit` (proves DB storage).
 18. Action: sign-in with unknown email vs wrong password. Expect same status and body.
@@ -317,6 +330,14 @@ Adm is admin; "404" means `notFound()` for pages and the not-found error words f
 27. Action: anonymous `/looks/<world>`, A `draftLooksAction`, A `/bench`, A `revealRun`. Expect 404 / refusal; Adm allowed.
 28. Setup A's world W not ready, rating chosen, plate exists. Action: anonymous GET `/plates/W/<place>`. Expect 404.
 29. Source scan (section 3) fails when a new `page.tsx` under `app/worlds/[worldId]/` omits the DAL call.
+
+## Next step: email
+
+No email is sent yet, so there is no address verification and no "forgot password" link. Email comes next: verification
+(a link proves the address is the user's, so `email_verified` means something and Google accounts can link safely) and
+password reset by link (users reset their own password; it ends their other sessions). Until then, when a reader forgets
+their password the owner runs `AUTH_PASSWORD=... npm run auth:password -- --email a@b.com` (without `AUTH_PASSWORD` it asks
+at a hidden prompt, never argv), which sets the password and ends that account's sessions.
 
 ## 8. For the owner to decide
 

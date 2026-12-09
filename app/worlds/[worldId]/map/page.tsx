@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireWorld } from "@/src/auth/access";
 import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
 import { namesPattern } from "@/src/viewer/highlight";
 import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
@@ -52,6 +53,7 @@ async function World({ params, searchParams }: Props) {
   const selected = UUID.test(entityId ?? "") && UUID.test(columnId ?? "") ? { entityId, columnId } : undefined;
   const showOnce = query.once === "1";
 
+  await requireWorld(worldId, "view");
   const db = viewerDb();
   const [map, pairMap, pairCount] = await Promise.all([
     getWorldMap(db, worldId, kind),

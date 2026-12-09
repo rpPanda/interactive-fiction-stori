@@ -1,4 +1,4 @@
-// Sets a new password for an account and signs it out everywhere.
+// Sets a new password for an account and signs it out everywhere: the reset for a reader who forgot theirs, until email reset exists.
 // AUTH_PASSWORD=... npm run auth:password -- --email a@b.com   (without AUTH_PASSWORD, asks at a hidden prompt)
 import { parseArgs } from "node:util";
 import { getAuth } from "@/src/auth/server";

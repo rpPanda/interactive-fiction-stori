@@ -1,5 +1,5 @@
-// Server code only. For scripts and the owner's setup: users made here skip the web sign-up checks (the reserved addresses)
-// but are hashed and stored by Better Auth's own code, so they sign in the ordinary way.
+// Server code only. For scripts and the owner's setup: users made here skip the sign-up-closed check but are hashed and
+// stored by Better Auth's own code, so they sign in the ordinary way.
 import { getAuth, type Auth } from "./server";
 
 export type Role = "user" | "admin";
@@ -13,8 +13,8 @@ async function hashPassword(auth: Auth, password: string): Promise<string> {
   return context.password.hash(password);
 }
 
-export async function createReservedUser(
-  input: { email: string; password: string; role: Role; name?: string },
+export async function createUser(
+  input: { email: string; password: string; name?: string; role?: Role; siteKeys?: boolean },
   auth: Auth = getAuth(),
 ): Promise<{ id: string; email: string }> {
   const context = await auth.$context;
@@ -23,7 +23,7 @@ export async function createReservedUser(
   const password = await hashPassword(auth, input.password);
 
   const user = await context.internalAdapter.createUser(
-    { email, name: input.name?.trim() || email.split("@")[0], emailVerified: false, role: input.role },
+    { email, name: input.name?.trim() || email.split("@")[0], emailVerified: false, role: input.role ?? "user", siteKeys: input.siteKeys ?? false },
     { method: "admin" },
   );
   try {

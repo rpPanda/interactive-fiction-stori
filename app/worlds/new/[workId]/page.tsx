@@ -4,8 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { describeWork, DEFAULT_CAP_USD, estimateForWork, isRightsAnswer, jobForWork } from "@/src/builder/job";
-import { UUID, viewerDb } from "@/src/viewer/queries";
-import { editingEnabled } from "@/src/world/edits";
+import { requireWork } from "@/src/auth/access";
+import { viewerDb } from "@/src/viewer/queries";
 import { StartForm } from "../../book-forms";
 import { OpenOnWide } from "../../wide-details";
 import { Masthead } from "../../room";
@@ -42,10 +42,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${number.format(n)
 
 async function Check({ params, searchParams }: Props) {
   await connection();
-  // A book being brought in, and its build, are the author's: not found where editing is off, read per request, before anything is loaded.
-  if (!editingEnabled()) notFound();
+  // A book being brought in, and its build, are its owner's: not found for anyone else, or where editing is off, before anything is loaded.
   const { workId } = await params;
-  if (!UUID.test(workId)) notFound();
+  await requireWork(workId, "view");
   const db = viewerDb();
   const work = await describeWork(db, workId);
   if (!work) notFound();

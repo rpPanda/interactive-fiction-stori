@@ -2,12 +2,15 @@
 import { headers } from "next/headers";
 import { getAuth } from "./server";
 
-export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin" };
+export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; siteKeys: boolean };
 
-/** Never reads the cookie itself: Better Auth checks the signed token against a live session row. */
+/**
+ * Never reads the cookie itself: Better Auth checks the signed token against a live session row. The rights come from
+ * the user row it joins to that session on every request, so a change by script takes effect at once.
+ */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) return null;
-  const { id, email, name, role } = session.user;
-  return { id, email, name, role: role === "admin" ? "admin" : "user" };
+  const { id, email, name, role, siteKeys } = session.user;
+  return { id, email, name, role: role === "admin" ? "admin" : "user", siteKeys: siteKeys === true };
 }

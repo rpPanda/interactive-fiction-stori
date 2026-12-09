@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { AccountMenu } from "@/components/AccountMenu";
 import { openQuestions } from "@/src/viewer/author";
 import { viewerDb } from "@/src/viewer/queries";
 import s from "./viewer.module.css";
@@ -111,6 +112,9 @@ export function Masthead({ world, books, note, current, heading, book, yourWorld
           ) : null}
         </nav>
       ) : null}
+      <div style={world || yourWorlds ? { marginLeft: "1.5rem" } : { marginLeft: "auto" }}>
+        <AccountMenu />
+      </div>
     </header>
   );
 }

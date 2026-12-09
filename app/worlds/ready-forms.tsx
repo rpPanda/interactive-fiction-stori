@@ -65,6 +65,7 @@ export function SayItForm({ worldId }: { worldId: string }) {
   return (
     <form action={action} aria-busy={pending} className={a.sayIt}>
       <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="back" value="questions" />
       <label className={a.field}>
         <span>Say it in your own words</span>
         <input name="instruction" required maxLength={1000} autoComplete="off" className={a.input} placeholder="e.g. Rosa is Rosalind Marsh, the younger sister; list her as Rosa Marsh." />

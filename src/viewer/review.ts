@@ -24,7 +24,7 @@ export interface FlaggedItem {
 const WHAT: Record<string, string> = { "relationship.interact": "moment", "fact.state": "fact", "fact.revise": "ending", "event.add": "event", "knowledge.record": "what someone knows" };
 
 /** The entities an operation names, in order of importance. */
-function namedIn(op: OperationBody): string[] {
+export function namedIn(op: OperationBody): string[] {
   switch (op.kind) {
     case "relationship.interact":
       return [op.fromId, op.towardId];

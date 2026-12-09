@@ -111,7 +111,7 @@ async function Overview({ params }: Props) {
             </h2>
             <ol>
               <li>
-                <Link href={`${base}/review`}>
+                <Link href={`${base}/questions`}>
                   <i className={a.state} />
                   <b>Answer the questions that shape stories</b>
                   <span className={a.n}>{open || "None"}</span>
@@ -266,7 +266,7 @@ async function Overview({ params }: Props) {
               Something we got wrong?
             </h2>
             <SayItForm worldId={worldId} />
-            <p className={a.hint}>We turn it into changes and show them to you under Proposals. Nothing changes until you say yes.</p>
+            <p className={a.hint}>We turn it into changes and bring them to you under Questions. Nothing changes until you say yes.</p>
           </section>
         ) : null}
       </main>

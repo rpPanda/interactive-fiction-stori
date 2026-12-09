@@ -14,7 +14,7 @@ export function NotQuite({ worldId, entityId, line, text }: { worldId: string; e
     return (
       <p className={p.sent} aria-live="polite">
         Sent. What we propose waits for you to keep or skip.{" "}
-        <Link href={`/worlds/${worldId}/proposals`} className={p.link}>
+        <Link href={`/worlds/${worldId}/questions`} className={p.link}>
           See it
         </Link>
       </p>

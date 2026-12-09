@@ -11,11 +11,11 @@ import type { Db } from "@/src/db";
 import { drawPlates } from "@/src/plates/draw";
 import { openingPlace } from "@/src/plates";
 import { loadCastingMaterial } from "@/src/story/casting";
-import { PROTAGONIST } from "@/src/story/pool";
+import { freePlans, PROTAGONIST, retireStaleTitles, startFromTitle } from "@/src/story/pool";
 import { readyWorldsWithTitles, titlesInWorld, worldPage } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
-import { pinFor } from "@/src/world/snapshot";
+import { pinFor, publishedVersions } from "@/src/world/snapshot";
 import { createTestDb } from "./test-db";
 import { writeTemplate } from "./shelf-fixture";
 import { buildWorld, para, part } from "./world-fixture";
@@ -132,4 +132,109 @@ describe("a world as its pin has it", () => {
     expect(wanted.Quell).toContain("The port the Gull sails from.");
     expect(report.unmatched).toEqual([]);
   });
+});
+
+describe("a new edition begun from a title after a publish or a rollback", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let world: Awaited<ReturnType<typeof buildWorld>>;
+  const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => {
+    const result = await applyEdits(db, world.worldId, bodies, world.actor);
+    expect(result.rejected).toEqual([]);
+    return result.applied.at(-1)!.seq;
+  };
+  const describeHarrow = (description: string) => edit({ kind: "entity.describe", entityId: world.id.harrow, description });
+  /** A listed title planned against the world as of `seq` (none: a plan made before pins), with its first chapter written. */
+  const title = async (seq: number | null, name = "A Title") => {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: world.worldId, ...(seq === null ? {} : { world_seq: seq }), plan: JSON.stringify(opening(name, "The common room of the Blue Lantern")) }).execute();
+    await writeTemplate(db, id);
+    return id;
+  };
+  const begin = (planId: string, key = randomUUID()) => startFromTitle(db, planId, { tone: "tense" }, key);
+  const edition = async (started: Awaited<ReturnType<typeof begin>>) => {
+    expect(started).toMatchObject({ fresh: true });
+    const storyId = (started as { storyId: string }).storyId;
+    const story = await db.selectFrom("story").select("world_seq").where("id", "=", storyId).executeTakeFirstOrThrow();
+    const chapter = await db.selectFrom("story_chapter").select(["complete", "paragraphs"]).where("story_id", "=", storyId).where("number", "=", 1).executeTakeFirst();
+    return { storyId, pin: Number(story.world_seq), chapter };
+  };
+  const retired = async (planId: string) => (await db.selectFrom("story_plan_pool").select("taken_at").where("id", "=", planId).executeTakeFirstOrThrow()).taken_at?.getTime() === 0;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    world = await buildWorld(db);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await markReady(db, world.worldId, world.actor);
+  });
+  afterAll(async () => drop());
+
+  it("keeps the world a title was planned against while nothing is published, as before", async () => {
+    const planned = await pinFor(db, world.worldId);
+    const early = await title(planned);
+    await describeHarrow("Edited, not published.");
+    expect((await edition(await begin(early))).pin).toBe(planned);
+  });
+
+  it("opens an edition on the published version, with the written first chapter, when the title was planned against it or an equal state", async () => {
+    const planned = await pinFor(db, world.worldId);
+    const fitting = await title(planned);
+    const v1 = await edit({ kind: "version.publish", label: "v1" });
+    const key = randomUUID();
+    const first = await edition(await begin(fitting, key));
+    expect(first.pin).toBe(v1);
+    expect(first.chapter).toMatchObject({ complete: true, paragraphs: ["The lamps went out on Brook Street at nine."] });
+    // The same begin key is the same story, after anything that happens later.
+    await describeHarrow("Changed after v1.");
+    await edit({ kind: "version.publish", label: "v2" });
+    expect(await begin(fitting, key)).toEqual({ storyId: first.storyId, fresh: false });
+  });
+
+  it("refuses a title planned against an older version after a publish, takes it off the shelf, and leaves editions already begun on their pin", async () => {
+    const [v1, v2] = await publishedVersionSeqs();
+    const stale = await title(v1, "Planned on v1");
+    const legacy = await title(null, "Planned before pins");
+    // The two before it (one planned before anything was published, one against v1 and since passed by v2) are on the shelf too.
+    expect(await freePlans(db, world.worldId)).toBe(4);
+    expect(await begin(stale)).toEqual({ none: "gone" });
+    // One refused begin took every stale title off, as the refill does, so the shelf is empty and is refilled against v2.
+    expect(await retired(stale)).toBe(true);
+    expect(await retired(legacy)).toBe(true);
+    expect(await freePlans(db, world.worldId)).toBe(0);
+    expect(await begin(stale)).toEqual({ none: "gone" });
+    expect(await retireStaleTitles(db, world.worldId)).toBe(0);
+
+    // A title planned for one reader who asked is refused the same way, but left as it is.
+    const asked = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: asked, world_id: world.worldId, world_seq: v1, begin_key: `ask/${randomUUID()}`, taken_at: new Date(), plan: JSON.stringify(opening("Asked for", "The common room of the Blue Lantern")) }).execute();
+    await writeTemplate(db, asked);
+    expect(await begin(asked)).toEqual({ none: "gone" });
+    expect((await db.selectFrom("story_plan_pool").select("taken_at").where("id", "=", asked).executeTakeFirstOrThrow()).taken_at!.getTime()).toBeGreaterThan(0);
+
+    const current = await title(v2, "Planned on v2");
+    expect((await edition(await begin(current))).pin).toBe(v2);
+    const stories = await db.selectFrom("story").select("world_seq").where("world_id", "=", world.worldId).execute();
+    expect(stories.map((s) => Number(s.world_seq)).sort()).toEqual(expect.arrayContaining([v1, v2]));
+  });
+
+  it("follows a rollback: the version rolled back to is the one new editions open on, and titles planned against the one left stop", async () => {
+    const [v1, v2] = await publishedVersionSeqs();
+    const onV2 = await title(v2, "Planned on v2 too");
+    const onV1 = await title(v1, "Planned on v1 again");
+    expect(await edit({ kind: "version.publish", label: "Back to v1", of: v1 })).toBeGreaterThan(v2);
+    expect(await pinFor(db, world.worldId)).toBe(v1);
+    expect(await begin(onV2)).toEqual({ none: "gone" });
+    expect(await retired(onV2)).toBe(true);
+    expect((await edition(await begin(onV1))).pin).toBe(v1);
+    // A rollback is not a content change: a title planned just before it fits the version it names, and a later publish moves on again.
+    await describeHarrow("Rewritten after the rollback.");
+    const v3 = await edit({ kind: "version.publish", label: "v3" });
+    expect(await begin(await title(v1, "Planned on v1, now left"))).toEqual({ none: "gone" });
+    expect((await edition(await begin(await title(v3, "Planned on v3")))).pin).toBe(v3);
+  });
+
+  /** The seqs of the plain publications, oldest first. */
+  async function publishedVersionSeqs() {
+    return (await publishedVersions(db, world.worldId)).map((v) => v.seq).reverse();
+  }
 });

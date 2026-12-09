@@ -14,7 +14,7 @@ import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
-import { pinFor } from "@/src/world/snapshot";
+import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -57,6 +57,45 @@ export async function freePlans(db: Db, worldId: string): Promise<number> {
     .where(titled)
     .executeTakeFirstOrThrow();
   return Number(row.n);
+}
+
+/** Operations that change nothing a story reads of its world: the ready mark, and publishing itself. */
+const NOT_CONTENT = ["world.ready", "world.unready", "version.publish"];
+
+/**
+ * Whether a plan made against `seq` fits the version of its world that new stories read. A world with no published
+ * version holds nothing back: a plan keeps the world it was made against. Otherwise the plan fits when it was made against
+ * the published version, or against a state that differs from it by no operation a story reads (a plan made just before the
+ * version was published, with nothing edited since, is still that version's); a plan with no pin was made against an
+ * unknown state and does not fit.
+ */
+export async function planFitsPublication(db: Db, worldId: string, seq: number | string | null): Promise<boolean> {
+  const published = await publishedPin(db, worldId);
+  if (published === null) return true;
+  if (seq === null) return false;
+  const [from, to] = [Math.min(Number(seq), published), Math.max(Number(seq), published)];
+  if (from === to) return true;
+  const changed = await db.selectFrom("operation").select("seq").where("world_id", "=", worldId).where("seq", ">", String(from)).where("seq", "<=", String(to)).where("kind", "not in", NOT_CONTENT).limit(1).executeTakeFirst();
+  return !changed;
+}
+
+/**
+ * Takes titles planned against another version than the one new stories read off the shelf, and says how many went. A
+ * retired row is marked taken at the epoch: not free (so not listed, not counted, and the shelf is refilled), not openable,
+ * and not one of the last hour's begins. A story already begun from it keeps its own pin. Rolling back to an older version
+ * does not bring a retired title back; the refill plans new ones against it.
+ */
+export async function retireStaleTitles(db: Db, worldId: string): Promise<number> {
+  const rows = await db.selectFrom("story_plan_pool").select(["id", "world_seq"]).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).execute();
+  const fits = new Map<string, boolean>();
+  const stale: string[] = [];
+  for (const row of rows) {
+    const key = String(row.world_seq);
+    if (!fits.has(key)) fits.set(key, await planFitsPublication(db, worldId, row.world_seq));
+    if (!fits.get(key)) stale.push(row.id);
+  }
+  if (stale.length) await db.updateTable("story_plan_pool").set({ taken_at: sql<Date>`to_timestamp(0)` }).where("id", "in", stale).where("taken_at", "is", null).execute();
+  return stale.length;
 }
 
 /**
@@ -169,12 +208,19 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id"]).where("id", "=", planId).where(openable).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id", "begin_key"]).where("id", "=", planId).where(openable).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };
     // The world may have been taken off the shelf since the caller looked: no story is made for it.
     if (!(await lockReadyWorld(trx, row.world_id, viewer))) return { none: "not-ready" as const };
+    // Read under the world's lock, so a publish or rollback either lands before this and is seen, or waits for this to end.
+    // A title planned against another version than the one new stories read opens no new edition, nor does its written
+    // first chapter: it leaves the shelf (a title asked for by one reader is left as it is, and only refused).
+    if (!(await planFitsPublication(trx, row.world_id, row.world_seq))) {
+      if (!row.begin_key?.startsWith(ASK_PREFIX)) await retireStaleTitles(trx, row.world_id);
+      return { none: "gone" as const };
+    }
     const plan = personalise(row.plan, viewpoint.name);
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
     const canon = canonToBegin(parsed.data.canon, terms.canon);
@@ -192,7 +238,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
-    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", row.world_seq);
+    // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", (await publishedPin(trx, row.world_id)) ?? row.world_seq);
     // The reader who began it, and whose own key pays for it if they have one.
     if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the

@@ -58,7 +58,9 @@ describe("story plan", () => {
   it("rejects a cast sheet that copies a secret, and reads a stored plan that has no signature", () => {
     expect(castSheetProblems(PLAN)).toEqual([]);
     const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
-    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet repeats a fixed secret/);
+    expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet or an action.s label or risk repeats a fixed secret/);
+    const risky: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, risk: `${a.risk} ${PLAN.secrets.truth}` } : a)) };
+    expect(castSheetProblems(risky)[0]).toMatch(/^a cast sheet or an action's label or risk repeats/);
     const { signature, ...stored } = PLAN;
     expect(signature).not.toBeNull();
     expect(StoryPlan.parse(stored).signature).toBeNull();

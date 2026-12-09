@@ -215,7 +215,7 @@ export async function wordChoices(
     if (!offerProblem(state, worded) && !unmetNames(plan, hero, read, worded).length) return { choices: worded, callIds: result.attemptIds };
   }
   const wording = (a: Action, mark = "") => {
-    const label = clip(`${plain(a.label)}${mark}`, 200);
+    const label = `${clip(plain(a.label), 200 - mark.length)}${mark}`;
     return {
       action: a.key,
       label,

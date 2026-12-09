@@ -5,7 +5,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, generateImage } from "ai";
 import { sql } from "kysely";
 import { checkLook, type Look } from "@/lib/look";
-import { eraOf, PLATE_SIZE, plateInstruction, type Era } from "@/lib/plate-prompt";
+import { PLATE_SIZE, plateInstruction, type Era } from "@/lib/plate-prompt";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
 import { readerFlags } from "@/src/identity/reader";
@@ -20,9 +20,10 @@ import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
+import { plateWorld, subjectOf } from "./context";
 import { isDrawn, writePlate } from "./files";
 import { openingLines } from "./index";
-import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
+import { matchPlace, type WorldPlace } from "./resolve";
 
 export const PLATE_MODEL = "gpt-image-2.5-flare";
 export const PLATE_CAP_USD = 2;
@@ -83,8 +84,7 @@ export interface DrawOptions {
 
 /** The instruction for one picture of a place of the world, built by the builder the look editor's preview uses (lib/plate-prompt.ts). */
 export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot | undefined, rating: Rating, era?: Era): string {
-  const details = [place.description, sheet?.summary?.text, sheet?.feel?.text, sheet?.contents?.text];
-  return plateInstruction(look, { name: place.name, details }, rating, era);
+  return plateInstruction(look, subjectOf(place, sheet), rating, era);
 }
 
 /**
@@ -128,10 +128,7 @@ async function coverTitles(db: Db, worldId: string): Promise<Title[]> {
 async function worldContext(db: Db, worldId: string) {
   const look = await worldLook(db, worldId);
   if (!look) return null;
-  const places = await worldPlaces(db, worldId);
-  const sheets = ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst())?.sheets ?? {}) as Record<string, SheetSnapshot>;
-  const profile = ((await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile ?? {}) as Record<string, { text?: string } | undefined>;
-  return { look, places, sheets, era: eraOf(profile) };
+  return { look, ...(await plateWorld(db, worldId)) };
 }
 
 /** The places that open these titles' covers and have no picture yet, in order, with their prompts. */
@@ -244,7 +241,7 @@ async function reserve(db: Db, want: Wanted, pay: Payment): Promise<string> {
       stage: "plate",
       unit: `plate/${want.worldId}/${want.placeKey}`,
       prompt_id: "plate",
-      prompt_version: 3,
+      prompt_version: 4,
       provider: "openai",
       model: PLATE_MODEL,
       settings: JSON.stringify({ size: PLATE_SIZE, quality: QUALITY }),

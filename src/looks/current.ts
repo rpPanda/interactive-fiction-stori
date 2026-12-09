@@ -2,21 +2,19 @@
 // published file. Server code only.
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { checkLook, type Look } from "@/lib/look";
-import { eraOf, type Era } from "@/lib/plate-prompt";
 import { PUBLISHED } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
-import type { Rating } from "@/src/world/operations";
 import { builderWorldFor } from "./world";
 
 /** A request waits no longer than this for the whole read; the page then wears the published look. */
-const LIMIT_MS = 2000;
+export const LIMIT_MS = 2000;
 // The pool limits free what a stalled read holds on the server; the race above them is what bounds the wait when a
 // connection stops answering altogether.
 export const READ_LIMITS = { max: 2, connectionTimeoutMillis: LIMIT_MS, statement_timeout: LIMIT_MS, keepAlive: true };
 
 // Its own small pool, so a database that stalls cannot hold the connections the rest of the app uses.
 const globalForDb = globalThis as unknown as { lookDb?: Db };
-const lookDb = () => (globalForDb.lookDb ??= createDb(undefined, READ_LIMITS));
+export const lookDb = () => (globalForDb.lookDb ??= createDb(undefined, READ_LIMITS));
 
 /** The look the world's log has set, if the built world exists, has one, and it still passes the floor. */
 export async function loggedLook(db: Db, world: WorldId): Promise<Look | null> {
@@ -28,7 +26,7 @@ export async function loggedLook(db: Db, world: WorldId): Promise<Look | null> {
 }
 
 /** What the read gives, or null when it fails or has not answered within the limit. */
-async function within<T>(read: Promise<T | null>, limitMs: number): Promise<T | null> {
+export async function within<T>(read: Promise<T | null>, limitMs: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<null>((resolve) => (timer = setTimeout(resolve, limitMs, null)));
   try {
@@ -93,19 +91,4 @@ export async function currentLookForWorld(worldId: string, db: Db = lookDb(), li
       return look;
     });
   return (await within(read, limitMs)) ?? known.get(worldId) ?? NEUTRAL_LOOK;
-}
-
-/**
- * What the look editor's prompts are drawn under, as the world's real pictures are: the rating its built world's log last
- * set and its period and setting. "Teens" and no era when the world has none or the database does not answer in time.
- */
-export async function plateContext(world: WorldId, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<{ rating: Rating; era: Era }> {
-  const read = async () => {
-    const built = await builderWorldFor(db, world);
-    if (!built) return null;
-    const rated = await db.selectFrom("operation").select("payload").where("world_id", "=", built.id).where("kind", "=", "world.rating.set").orderBy("seq", "desc").executeTakeFirst();
-    const profile = (await db.selectFrom("world_profile").select("profile").where("world_id", "=", built.id).executeTakeFirst())?.profile;
-    return { rating: (rated?.payload as { rating?: Rating } | undefined)?.rating ?? "teens", era: eraOf((profile ?? {}) as Record<string, { text?: string } | undefined>) };
-  };
-  return (await within(read(), limitMs)) ?? { rating: "teens", era: { period: null, setting: null } };
 }

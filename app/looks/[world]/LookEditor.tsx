@@ -17,7 +17,7 @@ import {
   type Look,
 } from "@/lib/look";
 import { clearDraft, saveDraft, useDraft } from "@/lib/looks";
-import { plateInstruction, type Era } from "@/lib/plate-prompt";
+import { plateInstruction, type Era, type PlateSubject } from "@/lib/plate-prompt";
 import type { Rating } from "@/src/world/operations";
 import { Candidates, type DraftedLooks } from "./Candidates";
 import styles from "./looks.module.css";
@@ -62,9 +62,8 @@ type Props = {
   /** The look the world wears now: the one its log records, else the published file. */
   published: Look;
   sampleSlug: string;
-  places: { name: string; subject: string }[];
-  /** What the world's real pictures are drawn under, so the prompts below are the ones that would be sent. */
-  plateContext: { rating: Rating; era: Era };
+  /** What the world's real pictures are drawn from, so the prompts below are the ones that would be sent; with `sample`, written examples because the world has no built places. */
+  plateContext: { rating: Rating; era: Era; subjects: PlateSubject[]; sample: boolean };
   otherWorlds: { id: WorldId; name: string }[];
   drafts: DraftedLooks | null;
   canDraft: boolean;
@@ -137,7 +136,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Preview = { look: Look; own: { look: Look; isDraft: boolean } };
 
-export function LookEditor({ world, worldName, published, sampleSlug, places, plateContext, otherWorlds, drafts, canDraft }: Props) {
+export function LookEditor({ world, worldName, published, sampleSlug, plateContext, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
   const parsed = stored ? LookSchema.safeParse(stored) : null;
   const look: Look = parsed?.success ? parsed.data : published;
@@ -444,12 +443,17 @@ export function LookEditor({ world, worldName, published, sampleSlug, places, pl
             />
           </label>
           <details className={styles.prompts}>
-            <summary>The prompt for each place ({places.length})</summary>
+            <summary>The prompt for each place ({plateContext.subjects.length})</summary>
+            <p className={styles.note}>
+              {plateContext.sample
+                ? "Sample places: this world has no built places yet, so these are written examples, not what would be sent."
+                : "The world’s most-mentioned places, built exactly as a picture of each would be asked for."}
+            </p>
             <ul>
-              {places.map((p) => (
+              {plateContext.subjects.map((p) => (
                 <li key={p.name}>
                   <span className={styles.label}>{p.name}</span>
-                  <p>{plateInstruction(look, { name: p.name, details: [p.subject] }, plateContext.rating, plateContext.era)}</p>
+                  <p>{plateInstruction(look, p, plateContext.rating, plateContext.era)}</p>
                 </li>
               ))}
             </ul>

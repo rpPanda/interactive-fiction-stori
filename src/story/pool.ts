@@ -8,8 +8,8 @@ import { validatePlan } from "./headless";
 import { planStory } from "./planner";
 import { StoryPlan } from "./plan";
 import { recentPlans, repeatProblems } from "./recent";
-import type { Settings } from "./state";
-import { createStoryIn } from "./store";
+import type { Settings, StoryOperationBody } from "./state";
+import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
@@ -77,7 +77,28 @@ export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "bu
 
 /** What a reader chooses when they open a title (S2 adds length, canon and a printed-for name). */
 export interface Terms {
-  tone: string;
+  /** Left out, the title's own default. */
+  tone?: string;
+}
+
+/** A title's default tone when it has no template story yet. */
+export const DEFAULT_TONE = "tense";
+
+/**
+ * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
+ * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
+ */
+export async function templateOf(db: Db, templateId: string | null): Promise<{ tone: string; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
+  if (!templateId) return { tone: DEFAULT_TONE, first: null, offer: null };
+  const ops = await loadStoryOperations(db, templateId);
+  const start = ops.find((op) => op.body.kind === "story.start")?.body;
+  const offer = ops.find((op) => op.body.kind === "choice.offer" && op.body.after === 1)?.body ?? null;
+  const row = await db.selectFrom("story_chapter").select(["title", "brief", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
+  return {
+    tone: start?.kind === "story.start" ? start.settings.tone : DEFAULT_TONE,
+    first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[] } : null,
+    offer,
+  };
 }
 
 /**
@@ -98,14 +119,22 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !viewpoint) return { none: "gone" as const };
     const plan = personalise(row.plan, viewpoint.name);
-    const settings: Settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: terms.tone, person: plan?.telling?.person ?? "third" };
+    const template = await templateOf(trx, row.story_id);
+    const tone = terms.tone ?? template.tone;
+    const settings: Settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone, person: plan?.telling?.person ?? "third" };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader");
+    // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
+    // offer after it, in rows of its own. On any other terms it is written fresh.
+    if (template.first && template.offer && tone === template.tone) {
+      await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
+      await appendIn(trx, storyId, [template.offer], "director");
+    }
     await trx
       .insertInto("story_plan_pool")
       .values({ id: randomUUID(), world_id: row.world_id, plan: JSON.stringify({ copyOf: planId }), taken_at: sql`now()`, story_id: storyId, begin_key: beginKey })

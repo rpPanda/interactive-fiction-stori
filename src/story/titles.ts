@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 import type { Db } from "@/src/db";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
-import { personalise, protagonistOf, titled } from "./pool";
+import { DEFAULT_TONE, personalise, protagonistOf, titled } from "./pool";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
+import { firstSentence } from "./view";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
 export const NIGHT_ZONE = "Europe/London";
@@ -31,6 +32,10 @@ export interface Title {
   telling: Telling;
   /** How it is told, as readers see it ("Through Agnes Pell’s eyes"). */
   tellingLine: string;
+  /** The real first sentence of its first chapter, once that is written. */
+  firstSentence: string | null;
+  /** What opening the book without choosing anything gives: its first chapter is ready for this. */
+  defaults: { tone: string };
   genre: "mystery";
   rating: Rating;
   length: "short";
@@ -69,6 +74,24 @@ interface Row {
   world_id: string;
   plan: unknown;
   created_at: Date;
+  /** The title's template story (shelf.ts): its first chapter and default tone live there. Never shown. */
+  story_id: string | null;
+}
+
+/** What each title's template says: its default tone and the first sentence of its first chapter, if written. */
+async function openings(db: Db, rows: Row[]): Promise<Map<string, { tone: string; sentence: string | null }>> {
+  const ids = rows.flatMap((r) => (r.story_id ? [r.story_id] : []));
+  const out = new Map<string, { tone: string; sentence: string | null }>();
+  if (!ids.length) return out;
+  const starts = await db.selectFrom("story_operation").select(["story_id", "payload"]).where("story_id", "in", ids).where("seq", "=", "1").execute();
+  const firsts = await db.selectFrom("story_chapter").select(["story_id", "paragraphs"]).where("story_id", "in", ids).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).execute();
+  for (const r of rows) {
+    if (!r.story_id) continue;
+    const tone = (starts.find((s) => s.story_id === r.story_id)?.payload as { settings?: { tone?: string } } | undefined)?.settings?.tone;
+    const first = (firsts.find((c) => c.story_id === r.story_id)?.paragraphs as string[] | undefined)?.[0];
+    out.set(r.id, { tone: tone ?? DEFAULT_TONE, sentence: first ? firstSentence(first).trim() : null });
+  }
+  return out;
 }
 
 type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number];
@@ -89,7 +112,7 @@ async function sources(db: Db, worldIds: string[]): Promise<Map<string, { book: 
 }
 
 /** A shelf row as a title, or null if the plan is not whole. */
-function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined): Title | null {
+function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined, opening: { tone: string; sentence: string | null } | undefined): Title | null {
   const raw = StoryPlan.safeParse(row.plan);
   const viewpoint = raw.success ? protagonistOf(raw.data) : null;
   if (!raw.success || !viewpoint) return null;
@@ -109,6 +132,8 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     cast: plan.cast.map((c) => ({ name: c.name, part: c.part, inWorld: c.worldName !== null })),
     telling: plan.telling,
     tellingLine: tellingLine(plan.telling),
+    firstSentence: opening?.sentence ?? null,
+    defaults: { tone: opening?.tone ?? DEFAULT_TONE },
     genre: "mystery",
     rating: world.rating,
     length: "short",
@@ -122,7 +147,7 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
   if (!worlds.length) return [];
   const rows = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_id", "plan", "created_at"])
+    .select(["id", "world_id", "plan", "created_at", "story_id"])
     .where("world_id", "in", worlds.map((w) => w.id))
     .where("taken_at", "is", null)
     .where(titled)
@@ -131,7 +156,8 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
     .execute();
   const byId = new Map(worlds.map((w) => [w.id, w]));
   const from = await sources(db, worlds.map((w) => w.id));
-  return rows.flatMap((r) => toTitle(r, byId.get(r.world_id)!, from.get(r.world_id)) ?? []);
+  const opening = await openings(db, rows);
+  return rows.flatMap((r) => toTitle(r, byId.get(r.world_id)!, from.get(r.world_id), opening.get(r.id)) ?? []);
 }
 
 export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {
@@ -149,7 +175,7 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
   if (!id) return { ok: false, reason: "no-title" };
   const rows = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_id", "plan", "created_at"])
+    .select(["id", "world_id", "plan", "created_at", "story_id"])
     .where((eb) => eb(eb.cast<string>("id", "text"), "like", `${id}%`))
     .where("taken_at", "is", null)
     .where(titled)
@@ -160,7 +186,7 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
     if (!parsed.success || titleSlug(parsed.data.title, row.id) !== slug) continue;
     const world = worlds.find((w) => w.id === row.world_id);
     if (!world) return { ok: false, reason: "not-ready" };
-    const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id));
+    const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id));
     if (title) return { ok: true, title };
   }
   return { ok: false, reason: "no-title" };

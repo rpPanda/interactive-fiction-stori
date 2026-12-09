@@ -5,6 +5,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { PROTAGONIST } from "@/src/story/pool";
 import { shelveStory } from "@/src/story/shelf";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { titlesInWorld } from "@/src/story/titles";
@@ -25,7 +26,17 @@ vi.mock("@/src/llm/call", () => ({
     if (prompt.id === "story.plan.leaks") {
       return { ok: true, output: { briefs: [], sheets: { reasoning: "r", leaks: answers.leaks, quote: answers.leaks ? "the clerk did it" : "" } }, attemptIds: [] };
     }
-    throw new Error(`unexpected model call: ${prompt.id}`);
+    // Anything else (a chapter's title, the wording of choices) fails, and the engine falls back to its own.
+    return { ok: false, error: "stubbed", attemptIds: [] };
+  }),
+}));
+// The writer streams a chapter from a model; here it files a chapter of its own and counts the call.
+const written = vi.hoisted(() => ({ chapters: [] as string[], db: null as unknown }));
+vi.mock("@/src/story/telling/write", async (original) => ({
+  ...(await original<typeof import("@/src/story/telling/write")>()),
+  writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {
+    written.chapters.push(`${k.storyId}/${k.number}`);
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["On a wet Friday, Hester Dunn climbed the stair at Hurd’s.", "The door stood open."]), complete: true }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
   }),
 }));
 
@@ -64,6 +75,7 @@ describe("shelving a story already made", () => {
   afterAll(async () => drop());
   beforeEach(() => {
     answers.calls.length = 0;
+    written.chapters.length = 0;
     answers.leaks = false;
   });
 
@@ -114,5 +126,71 @@ describe("shelving a story already made", () => {
 
     const unwritten = await createStory(db, worldId, { kind: "story.start", plan: OLD_PLAN, settings: SETTINGS }, "reader");
     expect(await shelveStory(db, unwritten)).toMatchObject({ ok: false, reason: expect.stringMatching(/first chapter/) });
+  });
+
+  it("opens a shelved title with its first chapter and offer already in the reader's own story, and writes fresh on other terms", async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    const { begin } = await import("@/src/story/service");
+    const source = await madeStory();
+    const shelved = await shelveStory(db, source);
+    const [title] = (await titlesInWorld(db, worldId)).filter((t) => shelved.ok && t.planId === shelved.planId);
+    expect(title).toMatchObject({ defaults: { tone: "tense" }, firstSentence: "Hester came to Hurd's at nine." });
+    answers.calls.length = 0;
+
+    const [a, b] = [await begin(title.slug, {}, randomUUID()), await begin(title.slug, {}, randomUUID())];
+    expect(answers.calls).toEqual([]);
+    expect(written.chapters).toEqual([]);
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
+    const view = async (id: string) => db.selectFrom("story_chapter").select(["number", "branch", "paragraphs", "complete"]).where("story_id", "=", id).orderBy("number").orderBy("branch").execute();
+    const ra = await view(a.storyId);
+    expect(ra[0]).toMatchObject({ number: 1, branch: "", complete: true, paragraphs: ["Hester came to Hurd's at nine.", "The door was locked."] });
+    expect(ra.slice(1).map((c) => [c.number, c.branch, c.complete])).toEqual([[2, "follow-ned", false], [2, "search-room", false]]);
+    expect((await loadStory(db, a.storyId)).offered[1].map((c) => c.action)).toEqual(["search-room", "follow-ned"]);
+
+    // Two readers' stories share no rows they could write to, nor the template's.
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["Changed by one reader."]) }).where("story_id", "=", a.storyId).where("number", "=", 1).execute();
+    expect((await view(b.storyId))[0].paragraphs).toEqual(["Hester came to Hurd's at nine.", "The door was locked."]);
+    const template = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", title.planId).executeTakeFirstOrThrow();
+    expect((await view(template.story_id!))[0].paragraphs).toEqual(["Hester came to Hurd's at nine.", "The door was locked."]);
+    expect(new Set([a.storyId, b.storyId, template.story_id, source]).size).toBe(4);
+
+    // Another mood is written fresh: nothing is copied.
+    const wry = await begin(title.slug, { tone: "wry" }, randomUUID());
+    if (!wry.ok) throw new Error("begin failed");
+    const rows = await view(wry.storyId);
+    expect(rows[0]).toMatchObject({ number: 1, complete: false, paragraphs: [] });
+    expect((await loadStory(db, wry.storyId)).offered[1]).toBeUndefined();
+    delete (globalThis as { storyDb?: Db }).storyDb;
+  });
+
+  it("writes the first chapter of a planned title ahead, once, on its default tone", async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    const { writeAhead } = await import("@/src/story/service");
+    const wid = randomUUID();
+    await db.insertInto("world").values({ id: wid, name: "Ahead world" }).execute();
+    const { workId } = await db.selectFrom("world_source").select("work_id").where("world_id", "=", worldId).executeTakeFirstOrThrow().then((r) => ({ workId: r.work_id }));
+    await db.insertInto("world_source").values({ world_id: wid, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await applyEdits(db, wid, [{ kind: "look.set", look, source: "published" }], actor);
+    await setRating(db, wid, "teens", actor);
+    await markReady(db, wid, actor);
+    const ahead = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+    ahead.telling = { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl." }], person: "third" };
+    const planId = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: planId, world_id: wid, plan: JSON.stringify(ahead) }).execute();
+
+    await writeAhead(wid);
+    expect(written.chapters).toHaveLength(1);
+    const [title] = await titlesInWorld(db, wid);
+    expect(title).toMatchObject({ firstSentence: "On a wet Friday, Hester Dunn climbed the stair at Hurd’s.", defaults: { tone: "tense" } });
+    const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
+    const template = await loadStory(db, row.story_id!);
+    expect(template.settings?.protagonist.name).toBe("Agnes Pell");
+    expect(JSON.stringify(template.plan)).not.toContain(PROTAGONIST);
+    expect(template.offered[1].length).toBeGreaterThanOrEqual(2);
+    // Written once: a second pass finds nothing missing.
+    await writeAhead(wid);
+    expect(written.chapters).toHaveLength(1);
+    delete (globalThis as { storyDb?: Db }).storyDb;
   });
 });

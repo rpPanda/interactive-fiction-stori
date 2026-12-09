@@ -12,6 +12,7 @@ import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { freePlans, planAhead, startFromTitle, type Terms } from "./pool";
 import { findTitle } from "./titles";
+import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
@@ -54,6 +55,8 @@ const COST = {
   write: 5 * 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD + MEMORY_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
+  /** A title's first chapter and the offer after it: two attempts at both caps on Terra, and the preparation. */
+  first: 2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
@@ -124,8 +127,31 @@ async function paid(key: string, usd: number, work: () => Promise<unknown>, slot
 export const writeOn = (storyId: string) =>
   paid(`write/${storyId}`, COST.write, () => keepWriting(storyDb(), storyId), () => writingNow() < LIMITS.writing);
 
-/** Tops a world's pool up to its target, one reserved plan at a time. */
-export const refillPool = (worldId: string) =>
+/**
+ * Writes the first chapter of every title on a world's shelf that has none, one reserved chapter at a time, so a title
+ * opens at once on its own terms.
+ */
+export const writeAhead = (worldId: string) =>
+  paid(`ahead/${worldId}`, 0, async () => {
+    const db = storyDb();
+    for (const planId of await titlesAwaitingFirstChapter(db, worldId)) {
+      const release = await reserve(COST.first);
+      if (!release) return;
+      try {
+        await writeFirstChapter(db, planId);
+      } finally {
+        release();
+      }
+    }
+  });
+
+/** Tops a world's pool up to its target, one reserved plan at a time, then writes ahead the first chapters of what it made. */
+export const refillPool = async (worldId: string) => {
+  await fillShelf(worldId);
+  await writeAhead(worldId);
+};
+
+const fillShelf = (worldId: string) =>
   paid(`pool/${worldId}`, 0, async () => {
     const db = storyDb();
     for (let tries = 0; tries < POOL_TARGET * 2 && (await freePlans(db, worldId)) < POOL_TARGET; tries++) {
@@ -174,7 +200,7 @@ export async function begin(slug: string, terms: BeginTerms, beginKey: string): 
 
   let started;
   try {
-    started = await startFromTitle(db, title.planId, { tone: terms.tone ?? "tense" }, beginKey, LIMITS.beginsPerHour);
+    started = await startFromTitle(db, title.planId, terms, beginKey, LIMITS.beginsPerHour);
   } catch (e) {
     // Two requests with the same key at once: the other one's story stands.
     const raced = await key();

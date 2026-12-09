@@ -5,11 +5,15 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { writeCover } from "./cover";
+import { sql } from "kysely";
 import { validatePlan } from "./headless";
 import type { StoryPlan } from "./plan";
+import { DEFAULT_TONE, personalise, protagonistOf, titled } from "./pool";
 import { StoryClosed } from "./state";
+import { StoryPlan as PlanSchema } from "./plan";
 import { appendIn, createStoryIn, loadStory, loadStoryOperations } from "./store";
 import { prepare } from "./play";
+import { writeChapter } from "./telling/write";
 
 export type Shelved = { ok: true; planId: string; fresh: boolean } | { ok: false; reason: string };
 
@@ -72,4 +76,50 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
   // Plans the chapters behind the offer from the offer's own titles; no model is called.
   if (offer) await prepare(db, placed, { models: false });
   return { ok: true, planId, fresh: true };
+}
+
+/** Titles on a world's shelf whose first chapter is not written, and has not already failed (a failure waits for a person). */
+export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom("story_plan_pool as p")
+    .leftJoin("story_chapter as c", (join) => join.onRef("c.story_id", "=", "p.story_id").on("c.number", "=", 1).on("c.branch", "=", ""))
+    .select(["p.id", "c.complete", "c.error"])
+    .where("p.world_id", "=", worldId)
+    .where("p.taken_at", "is", null)
+    .where(titled)
+    .orderBy("p.created_at")
+    .orderBy("p.id")
+    .execute();
+  return rows.filter((r) => !r.complete && !r.error).map((r) => r.id);
+}
+
+/** The title's template story, made on first need (with the viewpoint's name in place of the placeholder), at the default tone. */
+async function templateStory(db: Db, planId: string): Promise<string | null> {
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:template:${planId}`}))`.execute(trx);
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "plan", "story_id"]).where("id", "=", planId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+    if (!row) return null;
+    if (row.story_id) return row.story_id;
+    const parsed = PlanSchema.safeParse(row.plan);
+    const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+    const plan = viewpoint && personalise(row.plan, viewpoint.name);
+    if (!plan || !viewpoint) return null;
+    const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const) };
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "shelf");
+    await trx.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
+    return storyId;
+  });
+}
+
+/**
+ * Writes a title's first chapter and the offer after it, once, on the title's default terms. Paid work: the caller
+ * holds a budget reservation (service.ts). A chapter that fails keeps its error and is left alone until a person looks.
+ */
+export async function writeFirstChapter(db: Db, planId: string): Promise<void> {
+  const storyId = await templateStory(db, planId);
+  if (!storyId) return;
+  await prepare(db, storyId);
+  await writeChapter(db, { storyId, number: 1, branch: "" });
+  // The choices are worded from the chapter's text, so they follow it; this also plans the chapters behind them.
+  await prepare(db, storyId);
 }

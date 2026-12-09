@@ -6,7 +6,7 @@ import { Suspense, type CSSProperties } from "react";
 import { INK_STEPS } from "@/src/viewer/map";
 import { getWorld, UUID, viewerDb } from "@/src/viewer/queries";
 import { getQuestions, pairStrip } from "@/src/viewer/questions";
-import { groupQuestions, type Question } from "@/src/viewer/question-words";
+import { groupQuestions, queueIsEmpty, type Question } from "@/src/viewer/question-words";
 import { editingEnabled } from "@/src/world/edits";
 import { RefreshWhileWorking } from "../../refresh-while";
 import { Masthead } from "../../room";
@@ -96,7 +96,7 @@ async function Questions({ params, searchParams }: Props) {
         {!editing ? <p className={a.hint}>Answering is switched off on this server, so these are shown to read.</p> : null}
         {working ? <RefreshWhileWorking /> : null}
 
-        {questions.length === 0 && !query.group ? (
+        {queueIsEmpty(questions.length, query) ? (
           <div className={q.empty}>
             <h2 className={a.heading}>Nothing is waiting for an answer</h2>
             <p className={a.lede}>Every reading we weren’t sure about has been settled, or there were none. Say anything we missed below, or go on to get the world ready.</p>

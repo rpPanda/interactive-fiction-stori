@@ -312,19 +312,22 @@ export async function rejectFlaggedInTransaction(trx: Db, worldId: string, propo
  * operation, so this is its undo. False when it was not rejected by the builder.
  */
 export async function reopenRejected(db: Db, worldId: string, proposalId: string): Promise<boolean> {
-  return db.transaction().execute(async (trx) => {
-    await lockWorld(trx, worldId);
-    const row = await trx
-      .selectFrom("proposal")
-      .select(["status", "reason", "payload"])
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "in", REVIEWED_STAGES)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!row || row.status !== "rejected" || !row.reason?.startsWith(REJECTED_BY_BUILDER)) return false;
-    const first = row.reason.slice(REJECTED_BY_BUILDER.length).replace(/^ \(flagged: ([\s\S]*)\)$/, "$1") || "reopened by the builder";
-    await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", proposalId).execute();
-    return true;
-  });
+  return db.transaction().execute((trx) => reopenRejectedInTransaction(trx, worldId, proposalId));
+}
+
+/** The same, inside a transaction the caller owns, so it can commit or fail with other decisions. */
+export async function reopenRejectedInTransaction(trx: Db, worldId: string, proposalId: string): Promise<boolean> {
+  await lockWorld(trx, worldId);
+  const row = await trx
+    .selectFrom("proposal")
+    .select(["status", "reason", "payload"])
+    .where("id", "=", proposalId)
+    .where("world_id", "=", worldId)
+    .where("stage", "in", REVIEWED_STAGES)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!row || row.status !== "rejected" || !row.reason?.startsWith(REJECTED_BY_BUILDER)) return false;
+  const first = row.reason.slice(REJECTED_BY_BUILDER.length).replace(/^ \(flagged: ([\s\S]*)\)$/, "$1") || "reopened by the builder";
+  await trx.updateTable("proposal").set({ status: "flagged", reason: first }).where("id", "=", proposalId).execute();
+  return true;
 }

@@ -23,9 +23,9 @@
 
 - **Told by Dr. Watson, in the first person.** The reader's character, Eliza Thorne, is the one who acts and chooses; Watson is in every scene (he is dressing a workwoman's finger when the story opens) and tells only what he sees, hears and is told. Holmes is sent for by telegram in chapter 2 and comes in chapter 3.
 - **Casting from the book.** Everyone is the world's own: Watson as narrator, Holmes as the ally, James Windibank as the culprit, James McCarthy as the false suspect, Neville St. Clair as a witness.
-- **Relationships honoured.** Watson trusts, is fond of and admires Holmes, and Holmes trusts and respects Watson; Windibank is afraid of Holmes and Holmes despises him; Holmes and Watson both trust McCarthy; St. Clair confides in Holmes. The narrator's asides, how Holmes treats Windibank on entering, and Watson vouching for McCarthy follow those, and no sentence rates anyone.
+- **Relationships honoured.** Watson trusts, is fond of and admires Holmes, and Holmes trusts and respects Watson; Windibank is afraid of Holmes and Holmes despises him; Holmes and Watson both trust McCarthy; St. Clair confides in Holmes. The narrator's asides, Windibank stopping short on seeing Holmes, and Watson speaking for McCarthy, follow those, and no sentence rates anyone.
 - **The choice.** Eliza accuses McCarthy, the false suspect. The ending is bittersweet: the wages are paid, the proprietor dismisses her for accusing a visitor without proof, and Windibank is shown to be the one behind it. The cost of her public accusation is felt in chapter 3, not announced.
-- **Weak spots.** The export marks one telling call as failed with no message: an unchosen branch cut off when the choice was made. Watson narrating from the workroom, a place the book never puts him, is plausible but not the book's.
+- **Weak spots.** The export marks one telling call as failed with no message: the unchosen chapter 3 (`visit-office`), cut off when the choice was made. Watson narrating from the workroom, a place the book never puts him, is plausible but not the book's.
 
 ## 1. A November Morning
 

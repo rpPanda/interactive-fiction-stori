@@ -1,0 +1,236 @@
+{
+  "kind": "genre",
+  "id": "mystery",
+  "version": 1,
+  "label": "Mystery",
+  "roles": [
+    {
+      "key": "culprit",
+      "label": "Culprit",
+      "required": true,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "darkTensions": 2, "hasSecret": 2, "wants": 1, "distrustedBy": 1, "dislikedBy": 1, "disdainedBy": 1 } }
+    },
+    {
+      "key": "false-suspect",
+      "label": "False suspect",
+      "required": true,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "distrustedBy": 1.5, "tensions": 1.5, "dislikedBy": 1, "wants": 1 } }
+    },
+    {
+      "key": "ally",
+      "label": "Ally",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": false,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "trustedBy": 2, "respectedBy": 1.5, "fondOf": 1, "prominence": 2 } }
+    },
+    {
+      "key": "pressure",
+      "label": "Pressure",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "fearedBy": 2, "dangerTensions": 2, "distrustsOthers": 1.5 } }
+    },
+    {
+      "key": "witness",
+      "label": "Accomplice or witness",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": false,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "bonds": 0.5, "midProminence": 2 } }
+    }
+  ],
+  "threadKinds": [
+    {
+      "key": "whodunit",
+      "question": "A \"who did it, and why?\" question about one wrong done in this world: a theft, a disappearance, a forgery, a death.",
+      "answerShape": "A cast member who did it, for a motive the world makes plausible, by a means the world allows.",
+      "revealKinds": [
+        { "key": "culprit", "proof": true },
+        { "key": "motive", "proof": true },
+        { "key": "means", "proof": true },
+        { "key": "false-suspect", "proof": false }
+      ]
+    }
+  ],
+  "shape": "branch-and-bottleneck",
+  "lengths": {
+    "short": {
+      "chapters": { "min": 3, "max": 3, "target": 3 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 1, "max": 1 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows one course, chosen by the reader, and comes upon things by it. The false suspect looks worse. A hook that draws the story tighter.",
+          "chapters": { "min": 1, "max": 1 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "The outcome of the reader's last choice; the truth comes out, by the protagonist's own reasoning if they found enough, or by events if not; and a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 1, "max": 1 }
+        }
+      ]
+    },
+    "medium": {
+      "chapters": { "min": 9, "max": 11, "target": 10 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 2, "max": 8 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.",
+          "chapters": { "min": 2, "max": 8 },
+          "count": { "min": 1, "max": 2, "target": 2 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "Its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 2, "max": 8 }
+        }
+      ]
+    },
+    "novel": {
+      "chapters": { "min": 18, "max": 22, "target": 20 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 2, "max": 8 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.",
+          "chapters": { "min": 2, "max": 8 },
+          "count": { "min": 3, "max": 4, "target": 4 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "Its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 2, "max": 8 }
+        }
+      ]
+    }
+  },
+  "toneRules": {
+    "tones": [{ "key": "hopeful", "upTo": 0 }, { "key": "bittersweet", "upTo": 2 }, { "key": "dark" }],
+    "darken": [
+      {
+        "key": "named-no-one",
+        "when": { "kind": "named", "thread": "whodunit", "as": "none" },
+        "shades": 1,
+        "why": "The protagonist named no one, so the wrong is not put right by them."
+      },
+      {
+        "key": "named-the-innocent",
+        "when": { "kind": "named", "thread": "whodunit", "as": "other" },
+        "shades": 2,
+        "why": "The protagonist named someone who did not do it, and the harm of the accusation is felt."
+      },
+      {
+        "key": "not-pieced-together",
+        "when": { "kind": "not", "rule": { "kind": "revealed", "thread": "whodunit", "atLeast": "proof" } },
+        "shades": 1,
+        "why": "The protagonist found too little to piece the truth together; it comes out by events."
+      },
+      {
+        "key": "heavy-costs-short",
+        "when": { "kind": "costs", "atLeast": 2 },
+        "shades": 1,
+        "lengths": ["short"],
+        "why": "The choices cost a good deal along the way: two or more in a short story."
+      },
+      {
+        "key": "heavy-costs-medium",
+        "when": { "kind": "costs", "atLeast": 4 },
+        "shades": 1,
+        "lengths": ["medium"],
+        "why": "The choices cost a good deal along the way: four or more in a medium story."
+      },
+      {
+        "key": "heavy-costs-novel",
+        "when": { "kind": "costs", "atLeast": 7 },
+        "shades": 1,
+        "lengths": ["novel"],
+        "why": "The choices cost a good deal along the way: seven or more in a novel."
+      }
+    ]
+  },
+  "offerRules": [
+    { "kind": "distinct", "message": "two offered choices come to the same thing" },
+    { "kind": "continues", "message": "\"{action}\" leads to a chapter with no real choice after it" },
+    { "kind": "keeps-endings", "message": "the offer takes away every way to a {tones} ending" },
+    { "kind": "mix", "of": ["deed", "course"], "message": "the offer has no {kind}" },
+    {
+      "kind": "includes",
+      "key": "name-the-culprit",
+      "rule": { "kind": "named", "thread": "whodunit", "as": "answer" },
+      "message": "the offer leaves no way to name the culprit"
+    },
+    {
+      "kind": "includes",
+      "key": "name-someone-else",
+      "rule": { "kind": "named", "thread": "whodunit", "as": "other" },
+      "message": "the offer leaves the culprit as the only one to accuse"
+    }
+  ],
+  "stageRules": [],
+  "spoilers": [
+    {
+      "thread": "whodunit",
+      "hides": ["answer", "reveal-meanings"],
+      "mustNot": [
+        "Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.",
+        "Do not resolve the central question."
+      ]
+    }
+  ],
+  "pacing": {
+    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [] },
+    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [] },
+    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [] }
+  },
+  "telling": {
+    "tellings": ["close", "alternating", "narrator", "time-jumps"],
+    "switches": [],
+    "maxSections": 1,
+    "minSectionWords": 1200
+  },
+  "wordRanges": { "chapter": [1200, 1600], "final": [1400, 1800] },
+  "cadence": { "dialogue": [30, 60], "sentenceMean": [9, 22], "noDialogueCap": 400 },
+  "writerNotes": [
+    "Mystery, told as a novel: dwell on observable detail and on what people feel, because the reader is invited to reason and to care. A clue is placed in plain sight among other details, given no more weight than they are, and never explained when it is planted. Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally."
+  ],
+  "borderline": [
+    "proofNeeded is 2 and the reader found a clue pointing at the false suspect and one pointing at the motive, then names the culprit: only one clue counts, so the protagonist has not pieced it together; the truth comes out by the reveal, and the ending is bittersweet.",
+    "A label like \"Search the desk, though you may be caught\" carries a warning: write \"Hester searches Mr. Hurd's desk by candlelight\" and let the cost show in the story.",
+    "A chapter 1 hook like \"the clerk is seen burning papers\" singles out a suspect before the reader has chosen anything: too strong. \"Someone has been burning papers in the grate\" keeps every suspect open."
+  ],
+  "choiceExamples": {
+    "deed": ["Agnes keeps the letter to herself", "Hester tells Mr. Farrant what she saw", "Hester searches Mr. Hurd's desk by candlelight"],
+    "course": ["Follow Tench to the docks", "Go to the chambers in the Temple at dawn", "Follow the junior clerk"],
+    "naming": ["Hester names Mr. Hurd to Mr. Farrant", "Hester confronts Mr. Hurd"]
+  },
+  "hope": { "routes": 3, "openings": 2 }
+}

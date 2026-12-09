@@ -15,6 +15,7 @@ import { storyView } from "@/src/story/view";
 import { findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import { shelvePlan, writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
 // begin() prepares the first chapter with models; nothing here may reach one.
@@ -43,11 +44,7 @@ describe("titles", () => {
     }
     return id;
   };
-  const shelve = async (worldId: string, plan: unknown, createdAt = new Date("2026-01-01")) => {
-    const id = randomUUID();
-    await db.insertInto("story_plan_pool").values({ id, world_id: worldId, plan: JSON.stringify(plan), created_at: createdAt }).execute();
-    return id;
-  };
+  const shelve = (worldId: string, plan: unknown, createdAt = new Date("2026-01-01")) => shelvePlan(db, worldId, plan, createdAt);
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
@@ -93,6 +90,39 @@ describe("titles", () => {
     expect(worlds.some((w) => w.id === notReady)).toBe(false);
   });
 
+  it("does not list a title whose public text gives away a clue, a later beat or the ending", async () => {
+    const worldId = await worldWith("Leaky world", true);
+    await shelve(worldId, shelved("Clean"));
+    await shelve(worldId, { ...shelved("Clue in blurb"), blurb: `${shelved("x").blurb} Then ${PLAN.clues[0].text}` });
+    await shelve(worldId, { ...shelved("Beat in hook"), hook: PLAN.acts[2].beats[0] });
+    await shelve(worldId, { ...shelved("Ending in stakes"), stakes: PLAN.endings.dark });
+    // The first chapter's own first sentence is public too.
+    const opening = await shelvePlan(db, worldId, shelved("Sentence is a later beat"), new Date("2026-01-01"), false);
+    await writeTemplate(db, opening, PLAN.acts[1].beats[0]);
+    expect((await titlesInWorld(db, worldId)).map((t) => t.title)).toEqual(["Clean"]);
+  });
+
+  it("finds a title whose raw title has the placeholder by the slug it is listed under", async () => {
+    const worldId = await worldWith("Placeholder world", true);
+    const id = await shelve(worldId, shelved(`${PROTAGONIST}’s Ledger`));
+    const [title] = await titlesInWorld(db, worldId);
+    expect(title.slug).toBe(`agnes-pells-ledger-${id.slice(0, 8)}`);
+    expect((await titleBySlug(db, title.slug))?.planId).toBe(id);
+  });
+
+  it("lists a title only once its first chapter and offer are written", async () => {
+    const worldId = await worldWith("Unwritten world", true);
+    const written = await shelve(worldId, shelved("Written"));
+    const unwritten = await shelvePlan(db, worldId, shelved("Unwritten"), new Date("2026-01-02"), false);
+    expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([written]);
+    expect((await readyWorldsWithTitles(db)).find((w) => w.id === worldId)?.titles).toBe(1);
+    expect((await nextTitle(db, worldId, titleSlug("Written", written)))).toBeNull();
+    expect((await tonightsTitles(db, new Date("2027-03-01T22:00:00Z"))).some((t) => t.planId === unwritten)).toBe(false);
+    expect((await findTitle(db, titleSlug("Unwritten", unwritten))).ok).toBe(false);
+    await writeTemplate(db, unwritten);
+    expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([written, unwritten]);
+  });
+
   it("finds a title by its slug, and not once renamed or not ready", async () => {
     const worldId = await worldWith("Slug world", true);
     const id = await shelve(worldId, shelved("Caf\u00e9 Noir, Nine O’Clock!"));
@@ -113,19 +143,21 @@ describe("titles", () => {
     const b = await worldWith("Night B", true);
     const old = new Date("2026-03-01T00:00:00Z");
     for (const [w, n] of [[a, 4], [b, 4]] as const) for (let i = 0; i < n; i++) await shelve(w, shelved(`Night ${w.slice(0, 4)} ${i}`), old);
-    const now = new Date("2026-12-09T22:30:00Z");
+    const now = new Date("2027-03-01T22:30:00Z");
     const first = await tonightsTitles(db, now);
-    const again = await tonightsTitles(db, new Date("2026-12-09T03:00:00Z"));
+    const again = await tonightsTitles(db, new Date("2027-03-01T03:00:00Z"));
     expect(first).toHaveLength(3);
     expect(again.map((t) => t.slug)).toEqual(first.map((t) => t.slug));
     expect(new Set(first.map((t) => t.world.id)).size).toBeGreaterThan(1);
     // Midnight in London is not midnight UTC in summer.
     expect(nightOf(new Date("2026-06-30T23:30:00Z")).date).toBe("2026-07-01");
     expect(nightOf(new Date("2026-06-30T23:30:00Z")).startsAt.toISOString()).toBe("2026-06-30T23:00:00.000Z");
+    // Before anything was listed there is nothing to show, not a set that changes as titles arrive.
+    expect(await tonightsTitles(db, new Date("2026-01-05T22:00:00Z"))).toEqual([]);
     // Titles added during the night join the shelf but not tonight's three.
-    for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2026-12-09T12:00:00Z"));
+    for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2027-03-01T12:00:00Z"));
     expect((await tonightsTitles(db, now)).map((t) => t.slug)).toEqual(first.map((t) => t.slug));
-    const tomorrow = await tonightsTitles(db, new Date("2026-12-10T12:00:00Z"));
+    const tomorrow = await tonightsTitles(db, new Date("2027-03-02T12:00:00Z"));
     expect(tomorrow).toHaveLength(3);
   });
 
@@ -161,7 +193,7 @@ describe("titles", () => {
 
     expect(await freePlans(db, worldId)).toBe(1);
     expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([id]);
-    const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("story_id", "is not", null).execute();
+    const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("begin_key", "is not", null).execute();
     expect(copies).toHaveLength(2);
     // A copy is not counted again as a recent plan.
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
@@ -188,11 +220,15 @@ describe("titles", () => {
     const { begin } = await import("@/src/story/service");
     const slug = titleSlug("Terms Title", id);
     expect(await begin(slug, { tone: "gloomy" as "dark" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+    // Only a short story, and "begins after they end" is not offered until S3.
+    expect(await begin(slug, { length: "novel" as "short" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+    expect(await begin(slug, { canon: "after" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms" });
+    expect((await begin(slug, { length: "short", canon: "keep" }, randomUUID())).ok).toBe(true);
 
-    const begun = await begin(slug, { canon: "after", printedFor: "  Ines Hart " }, randomUUID());
+    const begun = await begin(slug, { canon: "depart", printedFor: "  Ines Hart " }, randomUUID());
     if (!begun.ok) throw new Error("begin failed");
     const state = await loadStory(db, begun.storyId);
-    expect(state.settings).toMatchObject({ canon: "after", printedFor: "Ines Hart", tone: "tense" });
+    expect(state.settings).toMatchObject({ canon: "depart", printedFor: "Ines Hart", tone: "tense" });
     expect((await storyView(db, begun.storyId))?.printedFor).toBe("Ines Hart");
     // The page is told whose story it is with: from the plan's telling, else the protagonist's name.
     expect((await storyView(db, begun.storyId))?.viewpoint).toBe("Agnes Pell");
@@ -202,7 +238,7 @@ describe("titles", () => {
     const world = { id: worldId, name: "Terms world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const brief = { chapter: { number: 1, of: 3 }, setting: { place: "", time: "" }, present: [], must: [], should: [], may: [], mustNot: [], hook: "", targetWords: 100 };
     const context = chapterContext(state, brief, world, [], "", false);
-    expect(context.voice.profile).toContain(CANON_LINE.after);
+    expect(context.voice.profile).toContain(CANON_LINE.depart);
     expect(JSON.stringify(context)).not.toContain("Ines Hart");
     expect(JSON.stringify(plannerPrompt.render({ world, settings: state.settings! }))).not.toContain("Ines Hart");
 

@@ -79,19 +79,22 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
   return { ok: true, planId, fresh: true };
 }
 
-/** Titles on a world's shelf whose first chapter is not written, and has not already failed (a failure waits for a person). */
+/** Titles on a world's shelf whose first chapter or the offer after it is not written, and whose chapter has not already failed (a failure waits for a person). */
 export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promise<string[]> {
   const rows = await db
     .selectFrom("story_plan_pool as p")
     .leftJoin("story_chapter as c", (join) => join.onRef("c.story_id", "=", "p.story_id").on("c.number", "=", 1).on("c.branch", "=", ""))
-    .select(["p.id", "c.complete", "c.error"])
+    .select(["p.id", "p.story_id", "c.complete", "c.error"])
     .where("p.world_id", "=", worldId)
     .where("p.taken_at", "is", null)
     .where(titled)
     .orderBy("p.created_at")
     .orderBy("p.id")
     .execute();
-  return rows.filter((r) => !r.complete && !r.error).map((r) => r.id);
+  const ids = rows.flatMap((r) => (r.story_id ? [r.story_id] : []));
+  const ops = ids.length ? await db.selectFrom("story_operation").select(["story_id", "payload"]).where("kind", "=", "choice.offer").where("story_id", "in", ids).execute() : [];
+  const offered = new Set(ops.filter((o) => (o.payload as { after?: number }).after === 1).map((o) => o.story_id));
+  return rows.filter((r) => !r.error && !(r.complete && r.story_id && offered.has(r.story_id))).map((r) => r.id);
 }
 
 /** The title's template story, made on first need (with the viewpoint's name in place of the placeholder), at the default tone. */

@@ -9,6 +9,7 @@ import { readyWorlds } from "@/src/world/ready";
 import { openable, personalise, protagonistOf, titled } from "./pool";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
+import { publicTextProblems } from "./headless";
 import { firstSentence } from "./view";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
@@ -82,18 +83,37 @@ export interface Row {
   story_id: string | null;
 }
 
-/** What each title's template says: its default tone and the first sentence of its first chapter, if written. */
-async function openings(db: Db, rows: Row[]): Promise<Map<string, { tone: string; sentence: string | null }>> {
+/**
+ * What each title's template says: its default tone, and, once its first chapter and the offer after it are both
+ * written, the first sentence and the moment the offer was made (a title is listed from then, not before). `failed` is
+ * a first chapter that stopped with an error.
+ */
+interface Opening {
+  tone: string;
+  sentence: string | null;
+  listedAt: Date | null;
+  failed: boolean;
+}
+
+async function openings(db: Db, rows: Row[]): Promise<Map<string, Opening>> {
   const ids = rows.flatMap((r) => (r.story_id ? [r.story_id] : []));
-  const out = new Map<string, { tone: string; sentence: string | null }>();
+  const out = new Map<string, Opening>();
   if (!ids.length) return out;
   const starts = await db.selectFrom("story_operation").select(["story_id", "payload"]).where("story_id", "in", ids).where("seq", "=", "1").execute();
-  const firsts = await db.selectFrom("story_chapter").select(["story_id", "paragraphs"]).where("story_id", "in", ids).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).execute();
+  const firsts = await db.selectFrom("story_chapter").select(["story_id", "paragraphs", "complete", "error"]).where("story_id", "in", ids).where("number", "=", 1).where("branch", "=", "").execute();
+  const offers = await db.selectFrom("story_operation").select(["story_id", "created_at", "payload"]).where("story_id", "in", ids).where("kind", "=", "choice.offer").execute();
   for (const r of rows) {
     if (!r.story_id) continue;
     const tone = (starts.find((s) => s.story_id === r.story_id)?.payload as { settings?: { tone?: string } } | undefined)?.settings?.tone;
-    const first = (firsts.find((c) => c.story_id === r.story_id)?.paragraphs as string[] | undefined)?.[0];
-    out.set(r.id, { tone: tone ?? DEFAULT_TONE, sentence: first ? firstSentence(first).trim() : null });
+    const first = firsts.find((c) => c.story_id === r.story_id);
+    const offer = offers.find((o) => o.story_id === r.story_id && (o.payload as { after?: number }).after === 1);
+    const written = first?.complete ? (first.paragraphs as string[])[0] : undefined;
+    out.set(r.id, {
+      tone: tone ?? DEFAULT_TONE,
+      sentence: written ? firstSentence(written).trim() : null,
+      listedAt: written && offer ? offer.created_at : null,
+      failed: Boolean(first?.error) && !first?.complete,
+    });
   }
   return out;
 }
@@ -115,13 +135,19 @@ async function sources(db: Db, worldIds: string[]): Promise<Map<string, { book: 
   return first;
 }
 
-/** A shelf row as a title, or null if the plan is not whole. */
-function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined, opening: { tone: string; sentence: string | null } | undefined): Title | null {
+/**
+ * A pool row as a title, or null if it may not be listed: the plan is not whole, its first chapter and offer are not
+ * both written, or its public text repeats what the story keeps for later (headless.ts publicTextProblems). The slug
+ * comes from the same personalised title the page shows.
+ */
+function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined, opening: Opening | undefined): Title | null {
   const raw = StoryPlan.safeParse(row.plan);
   const viewpoint = raw.success ? protagonistOf(raw.data) : null;
   if (!raw.success || !viewpoint) return null;
   const plan = personalise(raw.data, viewpoint.name);
-  if (!plan?.telling || !plan.blurb || !plan.stakes) return null;
+  if (!plan?.telling || !plan.blurb || !plan.stakes || !opening?.listedAt || !opening.sentence) return null;
+  const line = tellingLine(plan.telling);
+  if (publicTextProblems(plan, [plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, line, opening.sentence]).length) return null;
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
@@ -135,18 +161,19 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     blurb: plan.blurb,
     cast: plan.cast.map((c) => ({ name: c.name, part: c.part, inWorld: c.worldName !== null })),
     telling: plan.telling,
-    tellingLine: tellingLine(plan.telling),
-    firstSentence: opening?.sentence ?? null,
-    defaults: { tone: opening?.tone ?? DEFAULT_TONE, canon: DEFAULT_CANON },
+    tellingLine: line,
+    firstSentence: opening.sentence,
+    defaults: { tone: opening.tone, canon: DEFAULT_CANON },
     genre: "mystery",
     rating: world.rating,
     length: "short",
     chapters: 3,
-    addedAt: row.created_at,
+    // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.
+    addedAt: new Date(Math.max(row.created_at.getTime(), world.readyAt.getTime(), opening.listedAt.getTime())),
   };
 }
 
-/** Free titles in the given ready worlds, oldest first. */
+/** Free, listed titles in the given ready worlds, oldest first. */
 async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
   if (!worlds.length) return [];
   const rows = await db
@@ -168,11 +195,18 @@ export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {
   return shelf(db, (await readyWorlds(db)).filter((w) => w.id === worldId));
 }
 
-/** A title built from a pool row, or null if the row is not a whole plan or its world is not ready. */
-export async function titleFromRow(db: Db, row: Row): Promise<Title | null> {
+/**
+ * Whether a pool row can be listed as a title: the title, or why not yet ("writing": its first chapter and offer are
+ * still being written) or never ("failed": its world is not ready, its first chapter failed, or its public text may not
+ * be shown).
+ */
+export async function listing(db: Db, row: Row): Promise<{ title: Title } | { not: "writing" | "failed" }> {
   const world = (await readyWorlds(db)).find((w) => w.id === row.world_id);
-  if (!world) return null;
-  return toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id));
+  if (!world) return { not: "failed" };
+  const opening = (await openings(db, [row])).get(row.id);
+  const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id), opening);
+  if (title) return { title };
+  return { not: !opening?.listedAt && !opening?.failed && StoryPlan.safeParse(row.plan).success ? "writing" : "failed" };
 }
 
 export type Found = { ok: true; title: Title } | { ok: false; reason: "no-title" | "not-ready" };
@@ -191,15 +225,15 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
     .where(openable)
     .execute();
   const worlds = await readyWorlds(db);
+  let notReady = false;
   for (const row of rows) {
-    const parsed = StoryPlan.safeParse(row.plan);
-    if (!parsed.success || titleSlug(parsed.data.title, row.id) !== slug) continue;
     const world = worlds.find((w) => w.id === row.world_id);
-    if (!world) return { ok: false, reason: "not-ready" };
-    const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id));
-    if (title) return { ok: true, title };
+    // The slug is compared with the title as listed (personalised), so a title with the placeholder in it still matches.
+    const title = world ? toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id)) : null;
+    if (title?.slug === slug) return { ok: true, title };
+    if (!world && StoryPlan.safeParse(row.plan).success) notReady = true;
   }
-  return { ok: false, reason: "no-title" };
+  return { ok: false, reason: notReady ? "not-ready" : "no-title" };
 }
 
 export async function titleBySlug(db: Db, slug: string): Promise<Title | null> {
@@ -247,16 +281,14 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
 }
 
 /**
- * Three titles for tonight, the same for every reader: a function of the London date and what is on the shelf. Worlds
- * take turns (in an order the date fixes), each offering its best-ranked title by the date's hash. To keep the three
- * from changing as the shelf grows during the night, titles added before the night began are used alone whenever
- * there are enough of them; a title added later joins only when there are not.
+ * Three titles for tonight, the same for every reader and for the whole night: a function of the London date and of
+ * the titles listed before the night began. Worlds take turns (in an order the date fixes), each offering its
+ * best-ranked title by the date's hash. A title listed later, or a world made ready later, waits for tomorrow; with
+ * fewer than three listed before the night began, tonight shows fewer rather than a set that changes as plans arrive.
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
-  const all = await shelf(db, await readyWorlds(db));
-  const before = all.filter((t) => t.addedAt < startsAt);
-  const pool = before.length >= TONIGHT ? before : all;
+  const pool = (await shelf(db, await readyWorlds(db))).filter((t) => t.addedAt < startsAt);
   const ranked = (ts: Title[]) => [...ts].sort((a, b) => (hash(date, a.planId) < hash(date, b.planId) ? -1 : 1));
   const byWorld = new Map<string, Title[]>();
   for (const t of ranked(pool)) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);

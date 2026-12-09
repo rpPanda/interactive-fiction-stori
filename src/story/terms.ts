@@ -18,6 +18,11 @@ export const CANONS = ["keep", "depart", "after"] as const;
 export type Canon = (typeof CANONS)[number];
 export const CANON_LABEL: Record<Canon, string> = { keep: "Close to the books", depart: "May depart from them", after: "Begins after they end" };
 export const DEFAULT_CANON: Canon = "keep";
+/**
+ * What a reader may choose today. "Begins after they end" is withdrawn until S3 plans for it: plans are made ahead for
+ * no particular reader and are set alongside the book, so begin refuses it (bad-terms) rather than ignore it.
+ */
+export const CHOOSABLE_CANONS: readonly Canon[] = ["keep", "depart"];
 /** The one line the writer is given, in the voice sheet. */
 export const CANON_LINE: Record<Canon, string> = {
   keep: "Keep close to the book: its people, places, manner and the events it records.",
@@ -30,8 +35,13 @@ export const PRINTED_FOR_MAX = 80;
 
 /** What begin takes. Left out, a term is the title's own default. */
 export const Terms = z.object({
+  /** Short only, until S3. */
+  length: z.enum(LENGTHS).optional(),
   tone: z.enum(TONES).optional(),
-  canon: z.enum(CANONS).optional(),
+  canon: z
+    .enum(CANONS)
+    .refine((canon) => CHOOSABLE_CANONS.includes(canon), "not offered yet")
+    .optional(),
   /** The name the edition is printed for, for the colophon only: never sent to a model. */
   printedFor: z
     .string()

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
 import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
 
@@ -52,10 +53,10 @@ ${TOPIC_GUIDE}`,
   schema: WindowOutput,
   render: (input) =>
     [
-      `Book: ${input.workTitle}`,
+      `Book: ${asData(input.workTitle)}`,
       `Window ${input.windowIndex + 1} of ${input.windowCount}`,
       "<book_text>",
-      ...input.paragraphs.map((p, i) => `[${i + 1}] ${p}`),
+      ...input.paragraphs.map((p, i) => `[${i + 1}] ${asData(p)}`),
       "</book_text>",
     ].join("\n"),
 };
@@ -100,5 +101,5 @@ Write plainly, in the present tense, as a reference for someone who will write n
 ${TOPIC_GUIDE}`,
   schemaName: "profile",
   schema: CombineOutput,
-  render: (input) => [`Books: ${input.workTitles}`, "<notes>", ...input.observations, "</notes>"].join("\n"),
+  render: (input) => [`Books: ${asData(input.workTitles)}`, "<notes>", ...input.observations.map(asData), "</notes>"].join("\n"),
 };

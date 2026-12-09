@@ -87,6 +87,8 @@ export interface SheetLineProps {
   worldId: string;
   entityId: string;
   name: string;
+  /** The entity's kind: which sheet its lines belong to. */
+  kind: string;
   unit: string;
   editing: boolean;
   lines: readonly SheetLine[];
@@ -114,7 +116,7 @@ function Cites({ passages, texts, unit }: { passages: string[]; texts: Map<strin
 }
 
 /** The sheet in reading order. Each line reads as a stranger would, rests on its passages, and can be put right in place. */
-export function SheetLines({ worldId, entityId, name, unit, editing, lines, sheet, texts, after = {} }: SheetLineProps) {
+export function SheetLines({ worldId, entityId, name, kind, unit, editing, lines, sheet, texts, after = {} }: SheetLineProps) {
   const shown = lines.filter(([field]) => sheet[field] || editing);
   const written = lines.some(([field]) => sheet[field]);
   if (!shown.length && !Object.keys(after).length) {
@@ -144,7 +146,7 @@ export function SheetLines({ worldId, entityId, name, unit, editing, lines, shee
                 {line ? <Cites passages={line.passages} texts={texts} unit={unit} /> : null}
                 {editing && line ? (
                   <div className={p.lineActions}>
-                    <NotQuite worldId={worldId} entityId={entityId} line={label} text={line.text} />
+                    <NotQuite worldId={worldId} entityId={entityId} kind={kind} field={field} label={label} />
                   </div>
                 ) : null}
               </div>

@@ -113,7 +113,7 @@ async function Person({ params, searchParams }: Props) {
 
             <div className={p.body}>
               <div className={p.main}>
-                <SheetLines worldId={worldId} entityId={entityId} name={entity.name} unit={unit} editing={editing} lines={sheetLines("character")} sheet={sheet} texts={texts} />
+                <SheetLines worldId={worldId} entityId={entityId} name={entity.name} kind="character" unit={unit} editing={editing} lines={sheetLines("character")} sheet={sheet} texts={texts} />
                 <p>
                   <Link href={`${base}/entities/${entityId}`} className={p.link}>
                     Every fact, moment and passage we hold about {entity.name}

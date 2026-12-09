@@ -132,6 +132,7 @@ async function Place({ params, searchParams }: Props) {
                   worldId={worldId}
                   entityId={entityId}
                   name={entity.name}
+                  kind="place"
                   unit={unit}
                   editing={editing}
                   lines={sheetLines("place")}

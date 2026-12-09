@@ -73,14 +73,14 @@ describe("a genre's stage rules and offer rules", () => {
   });
 });
 
+/** Every ending some route from here reaches, found by walking them all with no memo. */
+const walked = (state: StoryState): string[] => {
+  const found = new Set<string>();
+  const walk = (s: StoryState) => (s.ending ? found.add(s.ending) : legalActions(s).forEach((a) => walk(takeAction(s, a.key))));
+  walk(state);
+  return [...found].sort();
+};
 describe("a genre's rules that read more than the truth-pointing reveals", () => {
-  /** Every ending some route from here reaches, found by walking them all with no memo. */
-  const walked = (state: StoryState): string[] => {
-    const found = new Set<string>();
-    const walk = (s: StoryState) => (s.ending ? found.add(s.ending) : legalActions(s).forEach((a) => walk(takeAction(s, a.key))));
-    walk(state);
-    return [...found].sort();
-  };
   /** The settlement plan with one more first choice: it finds what following Ned finds, and one more reveal that points away from the truth. */
   const withRoute = (): StoryState => {
     const plan = structuredClone(PLAN);
@@ -142,6 +142,34 @@ describe("a genre's rules that read more than the truth-pointing reveals", () =>
       // Holding the first note already, waiting adds nothing: one thing found, whatever ending. Holding the second, it adds a second.
       expect(walked(takeAction(state, "note-one"))).toEqual(["bittersweet"]);
       expect(walked(takeAction(state, "note-two"))).toEqual(["bittersweet", "hopeful"]);
+    } finally {
+      extra.rules = null;
+    }
+  });
+
+  it("keeps apart two states that hold different truth-pointing reveals when a stage rule can add one of them", () => {
+    // After the last choice names the culprit, the genre's rule adds the debt letter to what Hester has found.
+    extra.rules = rules([{ key: "debt-found", stage: "after", when: { kind: "named", thread: "whodunit", as: "answer" }, does: { kind: "add", effects: { reveals: ["debt-letter"] } } }]);
+    try {
+      const plan = structuredClone(PLAN);
+      const ned = plan.actions.find((a) => a.key === "follow-ned")!;
+      plan.actions.push(
+        { ...ned, key: "find-door", label: "Hester tries the side door", effects: { reveals: ["unbolted-door"], flags: [], cost: null }, outcome: "Hester tries the side door." },
+        { ...ned, key: "find-debt", label: "Hester reads the burnt letter", effects: { reveals: ["debt-letter"], flags: [], cost: null }, outcome: "Hester reads the burnt letter." },
+      );
+      for (const order of [["find-door", "find-debt"], ["find-debt", "find-door"]]) {
+        const state: StoryState = { ...start(), plan: structuredClone(plan) };
+        const [a, b] = order.map((key) => takeAction(state, key));
+        // One thing that points at the truth each, and nothing later finds either: only the rule can add the second.
+        expect(a.reveals).toHaveLength(b.reveals.length);
+        expect(stateSignature(a)).not.toBe(stateSignature(b));
+        for (const s of [a, b]) expect([...endingsReachable(s)].sort()).toEqual(walked(s));
+        expect(reckoning(takeAction(a, "accuse-hurd")).threads.whodunit.outcome).toBe(order[0] === "find-door" ? "pieced-together" : "by-events");
+        expect(reckoning(takeAction(b, "accuse-hurd")).threads.whodunit.outcome).toBe(order[1] === "find-door" ? "pieced-together" : "by-events");
+      }
+      const state: StoryState = { ...start(), plan };
+      expect(walked(takeAction(state, "find-door"))).toContain("hopeful");
+      expect(walked(takeAction(state, "find-debt"))).not.toContain("hopeful");
     } finally {
       extra.rules = null;
     }

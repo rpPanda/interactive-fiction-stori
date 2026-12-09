@@ -1,0 +1,25 @@
+{
+  "commit": "1847ee5",
+  "check": "story.memory.check v5, two checks per chapter, either counts",
+  "scorings": 3,
+  "caught": 54,
+  "of": 60,
+  "rate": 0.9,
+  "floor": 0.8,
+  "bySet": {
+    "669842ce-run2-unambiguous.json": "19/21",
+    "669842ce-v2.json": "26/30",
+    "669842ce-guard.json": "9/9"
+  },
+  "byKind": {
+    "detail": "11/12",
+    "event": "37/39",
+    "status": "6/9"
+  },
+  "misses": {
+    "669842ce-run2-unambiguous.json f257 event": ".x.",
+    "669842ce-v2.json f162 detail": "x.x",
+    "669842ce-v2.json f96 status": "..."
+  },
+  "before": "single check, same plants, bfa9d7f: 47/60 (78.3%)"
+}

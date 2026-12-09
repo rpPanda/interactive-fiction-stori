@@ -133,6 +133,13 @@ describe("a reader's share of the site's keys", () => {
     expect(await readerSiteSpend24h(db, "nobody", now)).toBe(0);
   });
 
+  it("counts story work and covers only, not builds or key tests", async () => {
+    const now = new Date("2026-12-15T12:00:00Z");
+    for (const stage of ["story-plan", "story-chapter", "story-choices", "story-memory", "plate", "survey", "facts", "key-test"]) await call({ at: "2026-12-15T11:00:00Z", usd: 0.1, stage });
+    await db.updateTable("model_call").set({ reader_id: "r1" }).execute();
+    expect(await readerSiteSpend24h(db, "r1", now)).toBeCloseTo(0.5, 6);
+  });
+
   it("is $0.50 a day unless SITE_USER_DAILY_USD says otherwise, read at each call", () => {
     expect(siteUserDailyUsd()).toBe(0.5);
     vi.stubEnv("SITE_USER_DAILY_USD", "2");

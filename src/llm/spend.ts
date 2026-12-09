@@ -68,14 +68,16 @@ export async function siteSpend(db: Db, window: "day" | "month", now = new Date(
 export const siteUserDailyUsd = () => limitFromEnv("SITE_USER_DAILY_USD") ?? 0.5;
 
 /**
- * What the site's keys have spent in the 24 hours before `now` on work one reader caused (their own key's spend is not
- * the site's). A call with no cost recorded counts UNKNOWN_CALL_USD, as the site's daily window does.
+ * What the site's keys have spent in the 24 hours before `now` on story work and covers one reader caused (their own
+ * key's spend is not the site's; builds and key tests are not story work). A call with no cost recorded counts
+ * UNKNOWN_CALL_USD, as the site's daily window does.
  */
 export async function readerSiteSpend24h(db: Db, readerId: string, now = new Date()): Promise<number> {
   const row = await db
     .selectFrom("model_call")
     .select(sql<string>`coalesce(sum(coalesce(cost_usd, ${UNKNOWN_CALL_USD})), 0)`.as("usd"))
     .where("key_owner", "is", null)
+    .where("stage", "in", [...STORY_STAGES, "plate"])
     .where("reader_id", "=", readerId)
     .where("created_at", ">", new Date(now.getTime() - 24 * 60 * 60 * 1000))
     .where("created_at", "<=", now)

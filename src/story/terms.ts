@@ -2,10 +2,18 @@
 // engine owns the keys and neutral labels; the page words them as it likes ("Close to Doyle’s stories").
 import { z } from "zod";
 
-/** Only a short story until the engine plans longer ones (the next S3 landing): plans record the length they were planned for, and begin checks it. */
-export const LENGTHS = ["short"] as const;
+/** How long a story is: plans record the length they were planned for, and begin checks it. */
+export const LENGTHS = ["short", "medium", "novel"] as const;
 export type Length = (typeof LENGTHS)[number];
-export const LENGTH_LABEL: Record<Length, string> = { short: "Short story" };
+export const LENGTH_LABEL: Record<Length, string> = { short: "Short story", medium: "Medium", novel: "Novel" };
+/** The chapters a story of each length has, from the shortest to the longest the plan may make it (about 3, 10 and 20). */
+export const LENGTH_CHAPTERS: Record<Length, { min: number; max: number; target: number }> = {
+  short: { min: 3, max: 3, target: 3 },
+  medium: { min: 9, max: 11, target: 10 },
+  novel: { min: 18, max: 22, target: 20 },
+};
+/** The length a story of this many chapters was made for. */
+export const lengthOfChapters = (chapters: number): Length => LENGTHS.find((l) => chapters >= LENGTH_CHAPTERS[l].min && chapters <= LENGTH_CHAPTERS[l].max) ?? "short";
 
 export const TONES = ["light", "wry", "tense", "dark"] as const;
 export type Tone = (typeof TONES)[number];

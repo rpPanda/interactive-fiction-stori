@@ -5,7 +5,10 @@
 // required; "none" is null or [].
 import { z } from "zod";
 import { AXES } from "@/src/world/operations";
-import { CANONS, LENGTHS } from "./terms";
+import { CANONS, LENGTH_CHAPTERS, LENGTHS } from "./terms";
+
+/** The most chapters a plan has. */
+export const MAX_CHAPTERS = 24;
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
 const line = z.string().trim().min(1).max(600);
@@ -32,6 +35,17 @@ export const Clue = z.object({
   pointsTo: z.enum(["culprit", "motive", "means", "false-suspect"]),
 });
 
+/** A stretch of chapters with one purpose in the story, written by the planner and used by the director for pacing. */
+export const Part = z.object({
+  title: z.string().trim().min(1).max(80),
+  /** The chapter it begins at and the chapter it ends with. */
+  from: z.number().int().min(1).max(MAX_CHAPTERS),
+  to: z.number().int().min(1).max(MAX_CHAPTERS),
+  /** What the part is for, as story: what turns in it, so the director can tighten or rest. */
+  purpose: z.string().trim().min(1).max(300),
+});
+export type Part = z.infer<typeof Part>;
+
 export const Effects = z.object({
   /** Clues the protagonist comes upon in the next chapter because of this action. */
   clues: z.array(key),
@@ -50,8 +64,8 @@ export const ACTION_KINDS = ["deed", "course"] as const;
 
 export const Action = z.object({
   key,
-  /** Offered at the end of chapter 1 or 2. */
-  after: z.union([z.literal(1), z.literal(2)]),
+  /** Offered at the end of this chapter: any chapter but the last. The one after the second to last names someone and ends the story. */
+  after: z.number().int().min(1).max(MAX_CHAPTERS - 1),
   kind: z.enum(ACTION_KINDS),
   /** The choice as a moment of the story, plainly: "Hester keeps the letter to herself", "Follow the junior clerk". */
   label: line,
@@ -67,8 +81,12 @@ export const Action = z.object({
   present: z.array(key),
 });
 
+/**
+ * One chapter's plan. A plan has one per chapter (three for a short story, about ten for a medium one, about twenty for
+ * a novel), in order, grouped into `parts` for pacing. The name is the plan's old one: a short story's chapters were its acts.
+ */
 export const Act = z.object({
-  number: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  number: z.number().int().min(1).max(MAX_CHAPTERS),
   place: line,
   time: line,
   /** Cast keys on stage, besides the protagonist. */
@@ -145,6 +163,15 @@ export function tellingLine(telling: Telling): string {
     case "time-jumps":
       return `${telling.span ?? "Across the years"}, through ${first.name}’s eyes`;
   }
+}
+
+/** The chapter whose choice ends the story: the one after the second to last. Every plan's reckoning is here. */
+export const lastChoice = (plan: Pick<StoryPlan, "acts">) => plan.acts.length - 1;
+
+/** The part a chapter belongs to, with its place in the story, or null for a plan without parts. */
+export function partOf(plan: Pick<StoryPlan, "parts">, chapter: number): { part: Part; index: number } | null {
+  const index = plan.parts?.findIndex((p) => chapter >= p.from && chapter <= p.to) ?? -1;
+  return index < 0 ? null : { part: plan.parts![index], index };
 }
 
 /** What is at stake, in one line. */
@@ -229,10 +256,12 @@ export const StoryPlan = z.object({
   /** Everyone the reader may reasonably suspect, culprit included. */
   suspects: z.array(key).min(2),
   clues: z.array(Clue).min(3).max(8),
-  acts: z.array(Act).length(3),
+  acts: z.array(Act).min(3).max(MAX_CHAPTERS),
+  /** The parts a longer story is divided into, in order, covering every chapter: the novel's acts. Absent on a short story. */
+  parts: z.array(Part).min(2).max(8).optional(),
   actions: z.array(Action).min(6).max(16),
   /** How many clues pointing at the culprit, motive or means the protagonist needs to have pieced the truth together. */
-  proofNeeded: z.number().int().min(1).max(4),
+  proofNeeded: z.number().int().min(1).max(6),
   /** How the truth comes to light in the last chapter when the protagonist has not pieced it together. */
   reveal: line,
   /** For each tone of ending, where the story leaves the protagonist and the people around them. */
@@ -266,13 +295,31 @@ export type Action = z.infer<typeof Action>;
  */
 export const consequence = (plan: StoryPlan, a: Action, held: string[] = []) => {
   const set = (xs: string[]) => [...new Set(xs)].sort();
-  const flags = a.after === 2 ? [] : a.effects.flags.filter((f) => !held.includes(f));
+  const flags = a.after === lastChoice(plan) ? [] : a.effects.flags.filter((f) => !held.includes(f));
   return JSON.stringify([set(a.effects.clues), set(flags), a.effects.cost !== null, a.accuses, a.place ?? plan.acts[a.after]?.place ?? null]);
 };
 
 const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|costs?|costing|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
 /** Whether a choice's label states a risk or a cost: a choice is a moment of the story, and what it costs is felt later. */
 export const warns = (label: string) => WARNING.test(label);
+
+/** Problems with how a longer plan is divided into parts. */
+function partProblems(plan: StoryPlan): string[] {
+  const parts = plan.parts;
+  const chapters = plan.acts.length;
+  if (!parts) return chapters > 3 ? [`a story of ${chapters} chapters is divided into parts`] : [];
+  if (chapters <= 3) return ["a short story has no parts"];
+  const problems: string[] = [];
+  let next = 1;
+  parts.forEach((p, i) => {
+    if (p.from !== next) problems.push(`part ${i + 1} ("${p.title}") begins at chapter ${p.from}; it should begin at chapter ${next}`);
+    if (p.to < p.from) problems.push(`part ${i + 1} ("${p.title}") ends before it begins`);
+    if (chapters >= 9 && p.to - p.from + 1 < 2) problems.push(`part ${i + 1} ("${p.title}") has fewer than two chapters`);
+    next = p.to + 1;
+  });
+  if (next !== chapters + 1) problems.push(`the parts cover chapters 1 to ${next - 1}, not all ${chapters}`);
+  return problems;
+}
 
 /** Every rule code can check on a plan before a reader sees it. Returns the problems; empty means usable. */
 export function checkPlan(plan: StoryPlan): string[] {
@@ -297,12 +344,18 @@ export function checkPlan(plan: StoryPlan): string[] {
   for (const k of [plan.secrets.culprit, ...plan.suspects]) if (!cast.has(k)) problems.push(`unknown cast key "${k}"`);
   if (new Set(plan.suspects).size < 2) problems.push("a mystery needs at least two suspects");
 
+  const chapters = plan.acts.length;
+  const last = lastChoice(plan);
+  const length = plan.length ?? "short";
+  const range = LENGTH_CHAPTERS[length];
+  if (chapters < range.min || chapters > range.max) problems.push(`a ${length} story has ${range.min === range.max ? range.min : `${range.min} to ${range.max}`} chapters, not ${chapters}`);
   plan.acts.forEach((act, i) => {
     if (act.number !== i + 1) problems.push(`act ${i + 1} is numbered ${act.number}`);
     for (const k of act.present) if (!cast.has(k)) problems.push(`act ${act.number}: unknown cast key "${k}"`);
-    if (act.number < 3 && !act.hook) problems.push(`act ${act.number} needs a hook`);
-    if (act.number === 3 && act.hook) problems.push("the last chapter ends the story and has no hook");
+    if (act.number < chapters && !act.hook) problems.push(`chapter ${act.number} needs a hook`);
+    if (act.number === chapters && act.hook) problems.push("the last chapter ends the story and has no hook");
   });
+  problems.push(...partProblems(plan));
 
   for (const a of plan.actions) {
     const where = `action "${a.key}"`;
@@ -310,13 +363,14 @@ export function checkPlan(plan: StoryPlan): string[] {
     for (const k of a.present) if (!cast.has(k)) problems.push(`${where}: unknown cast key "${k}"`);
     if (warns(a.label)) problems.push(`${where}: its label states a risk or a cost; let the story show it`);
     if (a.accuses !== null) {
-      if (a.after !== 2) problems.push(`${where}: accusations come after chapter 2`);
+      if (a.after !== last) problems.push(`${where}: accusations come after chapter ${last}, the last choice`);
       if (!cast.has(a.accuses)) problems.push(`${where}: accuses unknown "${a.accuses}"`);
     }
+    if (a.after > last) problems.push(`${where}: offered after chapter ${a.after}, but the last choice is after chapter ${last}`);
     const flagSetter = plan.actions.some((b) => b.after < a.after && b.effects.flags.some((f) => a.requires.flags.includes(f)));
     if (a.requires.flags.length && !flagSetter) problems.push(`${where}: requires a flag nothing earlier sets`);
   }
-  for (const after of [1, 2] as const) {
+  for (let after = 1; after <= last; after++) {
     const offered = plan.actions.filter((a) => a.after === after);
     const open = offered.filter((a) => !a.requires.clues.length && !a.requires.flags.length);
     if (open.length < 2) problems.push(`after chapter ${after}: at least two actions must be open whatever happened before`);
@@ -335,10 +389,10 @@ export function checkPlan(plan: StoryPlan): string[] {
   const accusations = plan.actions.filter((a) => a.accuses !== null);
   if (!accusations.some((a) => a.accuses === plan.secrets.culprit)) problems.push("no action accuses the culprit");
   if (!accusations.some((a) => a.accuses !== plan.secrets.culprit)) problems.push("no action makes a wrong accusation");
-  if (!plan.actions.some((a) => a.after === 2 && a.accuses === null)) problems.push("after chapter 2 there must be a way not to accuse anyone");
+  if (!plan.actions.some((a) => a.after === last && a.accuses === null)) problems.push(`after chapter ${last} there must be a way not to accuse anyone`);
 
-  for (const a of plan.actions.filter((x) => x.after === 2 && x.effects.clues.length)) {
-    problems.push(`action "${a.key}": clues found after chapter 2 come too late to count`);
+  for (const a of plan.actions.filter((x) => x.after === last && x.effects.clues.length)) {
+    problems.push(`action "${a.key}": clues found after chapter ${last} come too late to count`);
   }
   const required = new Set(plan.actions.flatMap((a) => a.requires.flags));
   for (const f of new Set(plan.actions.flatMap((a) => a.effects.flags))) if (!required.has(f)) problems.push(`flag "${f}" is set but nothing requires it`);

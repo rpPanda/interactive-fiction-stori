@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
-import { beginNewEdition, splitKey, type Edition } from "@/lib/edition";
+import { beginNewEdition, openBook, splitKey, type Edition } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
@@ -98,11 +98,22 @@ describe("whenLine", () => {
 
 describe("beginning a new edition of a finished book", () => {
   const store = new Map<string, string>();
+  let refuse: (key: string) => boolean = () => false; // keys the browser will not keep
   vi.stubGlobal("window", {
-    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (refuse(k)) throw new Error("QuotaExceededError");
+        store.set(k, v);
+      },
+      removeItem: (k: string) => void store.delete(k),
+    },
     dispatchEvent: () => true,
   });
-  afterEach(() => store.clear());
+  afterEach(() => {
+    store.clear();
+    refuse = () => false;
+  });
 
   it("keeps the finished copy in Your books, readable at its own address, beside the new edition", () => {
     const finished = opened("Done", { ended: "hopeful", endedOn: "2026-12-06", number: 412, made: ["follow", "tell"], beat: 9, readAt: at(6) });
@@ -120,5 +131,28 @@ describe("beginning a new edition of a finished book", () => {
     expect(shelf.ready.map((b) => b.key)).toEqual(["done"]);
     expect(splitKey("done#412")).toEqual({ slug: "done", copy: 412 });
     expect(splitKey("ask:abc")).toEqual({ slug: "ask:abc", copy: null });
+  });
+
+  it("never loses the finished edition when its copy cannot be kept: nothing changes and the caller is told", () => {
+    const finished = opened("Done", { ended: "hopeful", endedOn: "2026-12-06", number: 412 });
+    store.set("eoo:edition:done", JSON.stringify(finished));
+    refuse = (key) => key.includes("#"); // the copy's write is refused; a plain replacement would be accepted
+
+    expect(beginNewEdition("done")).toBeNull();
+    expect(JSON.parse(store.get("eoo:edition:done")!)).toEqual(finished);
+    expect([...store.keys()].filter((k) => k.includes("#"))).toEqual([]);
+  });
+
+  it("holds a copy not yet begun to the closeness options on offer, and leaves a begun book's as it began", () => {
+    store.set("eoo:edition:done", JSON.stringify(opened("Done", { ended: "hopeful", number: 412, canon: "after" })));
+    beginNewEdition("done");
+    expect(JSON.parse(store.get("eoo:edition:done")!).canon).toBe("keep");
+    expect(JSON.parse(store.get("eoo:edition:done#412")!).canon).toBe("after");
+
+    const title = { slug: "fresh", title: "Fresh", hook: "h", question: "q", telling: "t", viewpoints: [], world: { name: "W" }, tone: "tense" as const, canon: "keep" as const, picture: null };
+    store.set("eoo:edition:fresh", JSON.stringify({ canon: "after", name: "Ines" }));
+    expect(openBook(title).canon).toBe("keep");
+    store.set("eoo:edition:fresh", JSON.stringify({ canon: "after", storyId: "s" }));
+    expect(openBook(title).canon).toBe("after");
   });
 });

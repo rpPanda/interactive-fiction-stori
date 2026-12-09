@@ -75,14 +75,23 @@ function read(key: string) {
   }
 }
 
+/** Whether the browser kept it: it may not (private mode, full storage), and then the edition lasts for this page only. */
 function write(key: string, value: string) {
+  let kept = true;
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Private mode or full storage: the edition lasts for this page only.
+    kept = false;
   }
   window.dispatchEvent(new Event(CHANGE));
+  return kept;
 }
+
+/**
+ * "Begins after they end" is not offered until the engine plans it (S3): a copy not yet begun, whatever it saved or
+ * carried from before, is close to the books. A book already begun keeps the terms it began with.
+ */
+export const unbegunCanon = (canon: Canon | undefined): Canon | undefined => (canon === "after" ? "keep" : canon);
 
 function parse(raw: string | null): Edition | null {
   if (!raw) return null;
@@ -141,16 +150,21 @@ export function splitKey(key: string): { slug: string; copy: number | null } {
  * A finished book cannot be rewound. A new edition of the same title keeps the reader and
  * their terms, takes the next number, and starts again from chapter one. The edition it
  * replaces is kept beside it, as it was, under its own key (copyKey), so it stays in Your
- * books and can still be read.
+ * books and can still be read. The record is replaced only once that copy is kept: if the browser will not keep it,
+ * nothing changes and this returns null, so the story id of the finished edition is never lost.
  */
-export function beginNewEdition(slug: string) {
+export function beginNewEdition(slug: string): number | null {
   const earlier = readEdition(slug);
-  if (earlier?.storyId) write(PREFIX + copyKey(slug, earlier.number ?? earlier.begunAt ?? Date.now()), JSON.stringify(earlier));
+  if (earlier?.storyId) {
+    const key = PREFIX + copyKey(slug, earlier.number ?? earlier.begunAt ?? Date.now());
+    const copy = JSON.stringify(earlier);
+    if (!write(key, copy) || read(key) !== copy) return null;
+  }
   const { name, background, want, flaw, tone, length, canon, number: old, title, hook, question, world, telling } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon, title, hook, question, world, telling };
+  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), title, hook, question, world, telling };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
@@ -194,7 +208,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
     tone: terms.tone ?? was?.tone ?? t.tone,
     length: "short",
-    canon: terms.canon ?? was?.canon ?? t.canon,
+    canon: terms.canon ?? unbegunCanon(was?.canon) ?? t.canon,
     set: true,
   });
   issueNumber(t.slug);

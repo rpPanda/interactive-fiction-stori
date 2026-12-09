@@ -73,6 +73,7 @@ export function Books() {
 
   // A title asked for turns into its own edition as soon as it is planned, whichever page the reader is on.
   const [failed, setFailed] = useState<string[]>([]);
+  const [notStarted, setNotStarted] = useState(false); // the browser would not keep the finished edition beside a new one
   const waiting = JSON.stringify(shelf?.asked.map((a) => [a.key, a.world]) ?? []);
   useEffect(() => {
     let live = true;
@@ -159,6 +160,11 @@ export function Books() {
           <h2 className={styles.shelfHeading} id="finished">
             Finished <span>{shelf.finished.length}</span>
           </h2>
+          {notStarted ? (
+            <p className={styles.where} role="status">
+              A new edition can’t be started on this device now. Your finished edition is as it was.
+            </p>
+          ) : null}
           <ul className={styles.books}>
             {shelf.finished.map((b) => (
               <FinishedRow
@@ -167,7 +173,7 @@ export function Books() {
                 story={stories[b.storyId ?? ""] ?? null}
                 now={now}
                 onNewEdition={() => {
-                  beginNewEdition(b.slug);
+                  if (beginNewEdition(b.slug) === null) return setNotStarted(true);
                   router.push(b.href);
                 }}
               />

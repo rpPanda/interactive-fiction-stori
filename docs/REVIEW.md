@@ -4,6 +4,19 @@ For the owner. What is built, which ideas from other games the plan borrows and 
 
 Written 9 December 2026 against `main` at `4f6d628`. Nothing is pushed. The engineering detail, with the diagrams, is in [ARCHITECTURE.md](ARCHITECTURE.md); this page points into it and does not repeat it.
 
+## Direction change, 9 Dec
+
+You set a new direction: a novel with choices, not a game. The plan documents now say so; the rest of this page was written before it and still describes the old plan where it differs.
+
+- **Every ending is a real ending.** No losing, no game over, no early end; endings are hopeful, bittersweet or dark. [PRODUCT.md principle 4; PLAN.md "Decisions made"; plan/story-creator.md "How a story ends"]
+- **Choices are felt, not shown.** No risk or cost on a choice; later chapters remember it. [PRODUCT.md principle 2; plan/story-creator.md "The reading experience"]
+- **Two kinds of choice, mixed:** what the protagonist does or says, and where the story goes. [plan/story-creator.md, step 7 of "One chapter"]
+- **Mystery first.** S3 is now "Mystery as a novel", with a new "done when": a medium-length mystery reads to you like a novel, two routes reach different kinds of ending, and no route ends early. Romance, other playbooks and blending move to a new step, S7, after the beta (S4). [PLAN.md "Build order"; plan/story-creator.md "Build steps"]
+- **Game mechanics out:** danger that ends a story and early failure are removed. Forcing timers, Left 4 Dead-style pacing, cascades and damping, story cycles as mechanics and storyteller temperaments move to PLAN.md "Later, maybe", each with one line why. The rows for them in section B below are now history.
+- **Kept:** branch and bottleneck, callbacks, endings read from state, casting from sheets, stories reading the world's relationships, invariants as consistency. Code still owns the truth and the plot.
+
+What on main still follows the old plan (the reading page and engine are another session's work): S1 lets a story end early when the protagonist is caught (row 4 below), and every offered choice carries a stated risk (`OfferedChoice.risk`, section B, "Choice of Games' rules").
+
 How to read the status words:
 
 | Word | Meaning |
@@ -17,7 +30,7 @@ A file path in brackets is where to look. Numbers marked "database" were read fr
 
 ## A. What is built, against the plan's build order
 
-PLAN.md lists eleven steps. Here is each one.
+PLAN.md listed eleven steps when this was written; since 9 December it lists twelve, with S7 (more genres) after S4. Here is each of the eleven, with S3's "done when" updated.
 
 | # | Step (PLAN.md) | Status | What exists | The plan's "done when", and where it stands |
 |---|---|---|---|---|
@@ -26,7 +39,7 @@ PLAN.md lists eleven steps. Here is each one.
 | 3 | **W3** Derive: sheets, places, voice, entry seats, tensions | **On main** | Character and place sheets with cited lines. Entry seats, tensions, and what each event depends on. Invariants, proposed for you to confirm. Disguises. A world's look as a logged choice. All undoable; sheets and disguises are edited on entity pages, seats, tensions and invariants on the Material tab, the look on Profile, and dependencies cleared on Timeline [`src/builder/derive/`, `app/worlds/entity-sheet.tsx`, `app/worlds/[worldId]/material/`] | "You would recognise each major character from their sheet alone." Pride and Prejudice passed (13 of 13). Holmes did not on 9 December: 7 of 26 major characters had no sheet and 7 stated ages read "Unknown" (the Opus review). The fixes are on main and applied: Holmes now has 56 sheets including all 7, and the 7 ages are right (the world builder's report). Of the 8 invariants originally proposed, 3 were confirmed with passages (2 for Pride and Prejudice, 1 reworded for Holmes) and 5 removed; confirming one now needs a cited passage (database) |
 | 4 | **S1** A first short story with an ending, and the reading page | **On main** | One mystery playbook, three chapters with a choice after each of the first two (two chapters if the protagonist is caught after the first), five possible endings decided by rules. Plans are written ahead and kept in a pool. A story is written paragraph by paragraph while you read, with the next chapters written ahead. A reading page with a look for each world [`src/story/`, `app/t/[slug]/read/`] | "You finish a short story and want to start another." That is yours to judge: five stories to read are in [`docs/stories-to-vet/`](stories-to-vet/). A story costs about $0.26 to $0.30 |
 | 5 | **S2** Memory and the test harness | **In flight** (held for your review) | Facts recorded after each chapter, recalled by relevance, importance and recency; two contradiction checks; reader bots; layered grading; a review loop; a 100-chapter stress run [branch `feat/story-memory` at `883d1b1`, `src/story/memory/`] | "A 100-chapter run with no contradiction the checker can find." **Not met.** Six runs, none passed. Run 5 left 4 real slips; a writer-prompt fix (`f82ec62`) took run 6 to 0 real slips but 1 ambiguous leftover (Agnes has a blue envelope that may be Bessie's, with no handover shown), which your bar counts as a slip [`eval/stress/runs/2026-12-09-5f6bcac2.json` on the branch] |
-| 6 | **S3** The full plot layer | **Not started** (held) | Only the single mystery playbook, with S1's small versions of some S3 parts: fixed secrets in the plan, early failure, endings read from state, and checks that play every route without prose [`src/story/plan.ts`, `state.ts`, `headless.ts`]. Its inputs (sheets, seats, tensions, standings) are built | "One world yields a mystery and a romance-led story that read as different genres, and headless runs all end in range." Not met |
+| 6 | **S3** Mystery as a novel (was "The full plot layer" until 9 Dec) | **Not started** (held) | Only the single mystery playbook, with S1's small versions of some S3 parts: fixed secrets in the plan, early failure (now removed from the plan), endings read from state, and checks that play every route without prose [`src/story/plan.ts`, `state.ts`, `headless.ts`]. Its inputs (sheets, seats, tensions, standings) are built | Since 9 Dec: a medium-length mystery reads to you like a novel with choices, two routes reach different kinds of ending, and every headless route reaches a planned ending in range, none early. Not met. (The old romance-versus-mystery test moved to S7) |
 | 7 | **S4** Beta readiness | **Not started** | Only groundwork: daily, hourly and concurrent limits on story spending [`src/story/service.ts`]. No accounts, no content-rating check on output | Beta opens with one or two curated worlds. Not started |
 | 8 | **W4** Other people's books | **Not started** (held) | Developer-only pieces: a command-line ingest with a rights flag [`scripts/ingest.ts`], the review queue for the world builder, and a refusal to extract the same part twice, because re-extracting is meant to become a diff a person reviews [`src/builder/facts/run.ts`]. No upload flow, no changed-chapters rebuild | A friend builds a world from their own book. Not started |
 | 9 | **S5** Atmosphere | **Partly on main**, ahead of its place | Each world's type and colour, a journal and cast panel on the reading page [`lib/look.ts`, `app/t/[slug]/read/Journal.tsx`]. The sample story has illustrated places; live stories have no generated illustrations, and there is no sound | A beta reader finishes a session without prompting. Not tested |
@@ -135,7 +148,7 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 |---|---|---|---|
 | Tensions and entry seats as the bridge between a world and its stories | A world records unresolved conflicts and places a newcomer could enter, which any genre can use | **Built, unread.** They exist in both worlds; no story reads them | `tension.set`, `seat.set` in `src/world/operations.ts` |
 | Evidence checking in four layers | The quote must exist, the people must be named, the types must fit, and a second model must agree the passage supports it | **Used.** A person or entity never named in the part flags an item for review rather than rejecting it | `src/builder/facts/run.ts`, `src/builder/relationships/run.ts` |
-| Blending two playbooks with knots | A romance with a mystery thread, tied together at one or two points | **Not used yet.** Needs S3 | |
+| Blending two playbooks with knots | A romance with a mystery thread, tied together at one or two points | **Not used yet.** Needs S7 (moved from S3 on 9 Dec) | |
 
 ### In the world plan, not in PLAN.md's lists
 
@@ -175,7 +188,7 @@ You asked for a review before more is built. These are the pauses, what each is,
 
 | Item | What it is | Why held | What it needs from you |
 |---|---|---|---|
-| **S3: the plot layer** | Three playbooks, blending, casting by score, premises, story plan with gates, three lengths, thread ledger, clocks and cooldowns, endings from state | You asked to review first. It reworks the same planner the story fixes touched. Its inputs exist | Which playbook comes second (the plan suggests romance); whether to fix the age rule in code first; whether stories pin to a published world version |
+| **S3: mystery as a novel** | Since 9 Dec: the mystery playbook made to read like a novel, casting by score, premises, story plan with gates, three lengths, callbacks, thread ledger, clocks and cooldowns, endings from state with no early end. Romance and blending moved to S7 | You asked to review first. It reworks the same planner the story fixes touched. Its inputs exist | Whether to fix the age rule in code first; whether stories pin to a published world version |
 | **Accepted suggestion 1: stories read the world's relationships** | The planner and the writer start from how characters stand to each other in the book (not read today: `src/story/world.ts` reads none) | It goes into S3, which already reads sheets, tensions and standings | Nothing; it waits for S3 |
 | **Accepted suggestion 2: banned-phrase check and polish pass** | After a chapter is written, find the stock phrases in code and rewrite them [`findStockPhrases`, `polishPrompt`] | They are written and tested but `writeChapter` does not call them. It touches `src/story/`, where S2 is still landing | Nothing; it starts once S2 is on main. A caution from the prose bench: the Luna-with-polish writer ranked last of five, though that tested a weaker writer, not a polish on Terra's prose |
 | **Accepted suggestion 3: the reader's length and canon, sent at story start** | The edition's note page asks for length and canon; neither reaches the engine [`app/t/[slug]/read/actions.ts`] | Same area as suggestion 2 | Whether medium and novel lengths wait for S3 (the engine plans one three-chapter length) |
@@ -189,9 +202,9 @@ You asked for a review before more is built. These are the pauses, what each is,
 From PLAN.md and the two part files:
 
 - **Prose quality over a whole story.** The bench chose Terra at high reasoning for chapters on blind judging of single chapters. How it holds over a whole story is still open.
-- **Blending two playbooks with knots** is untested; it may need hand-written rules for each pair of genres.
+- **Blending two playbooks with knots** (now S7) is untested; it may need hand-written rules for each pair of genres.
 - **Hand-written playbooks** set the quality of everything; how long a good one takes is unknown.
-- **Rewind after failure,** story length ranges, hosting, an accessibility standard and content moderation are undecided.
+- **Going back to an earlier choice** (no story fails now, so it would be for curiosity), story length ranges, hosting, an accessibility standard and content moderation are undecided.
 - **Whether the steps before the beta fit in a few months** is unknown.
 - **Copyrighted worlds** cannot launch publicly without a licence.
 

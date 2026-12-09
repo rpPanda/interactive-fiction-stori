@@ -26,6 +26,8 @@ The first readers are the owner and a few friends, then a private beta within a 
 
 A book that reacts to you. The reader picks a world and the kind of story they want, reads a chapter, picks one of a few choices, and the next chapter is written for them. Every story ends.
 
+It reads like a novel, not a game. Decided by the owner on 9 December 2026: "it's more of reading like a novel, but you have like some choices that you can make... it should feel more like a journey rather than I'm playing a game and making choices." So there is no losing, no score and no game over. The world is there to keep each story consistent.
+
 It exists because, in the owner's words, products like this usually fail on the experience, and because each interaction should hold meaning instead of the model agreeing to anything.
 
 Success, as the plan defines it: a reader finishes a short story and wants to start another.
@@ -36,12 +38,12 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 - **Worlds are built from books and checked against them.** Every fact in a world traces to a passage, the world can be viewed at any point in the book, and it changes only through logged operations.
 - **The setting and the plot are chosen separately.** A world built from detective stories can carry a romance.
-- **Code owns the truth and the pacing.** The model writes prose from a plan it cannot change, so the world can say no, a choice has a cost, and a story can be lost.
-- **Stories are planned to end,** at a length the reader chose.
+- **Code owns the truth and the plot.** The model writes prose from a plan it cannot change, so the world stays consistent and later chapters remember what the reader chose.
+- **Stories are planned to end,** at a length the reader chose, and every ending is a real ending.
 
 ## Operating Context
 
-- **Reading:** a chapter, then three or four choices. Lengths are short story (about 3 chapters), medium (about 10) and novel (about 20). Chapters are generated, so the reader sometimes waits for one.
+- **Reading:** a chapter, then three or four choices. Some are what the protagonist does or says ("Agnes keeps the letter to herself"), some are where the story goes ("Follow Tench to the docks"). No choice is labelled with a risk or a cost. Lengths are short story (about 3 chapters), medium (about 10) and novel (about 20). Chapters are generated, so the reader sometimes waits for one.
 - **Starting a story:** settings for world, plot genre, tone, length and protagonist, then a premise picked from three.
 - **Building a world:** feed in one or more books, work through a review queue, publish a version. The builder browses a world by cast, places and timeline, and opens the source passage behind any fact.
 - **Text only.** No voice. Sound, if added, is off until the reader turns it on.
@@ -64,7 +66,7 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 **Undecided:**
 
 - hosting
-- whether a reader can rewind after a failed story
+- whether a reader can go back to an earlier choice (no story fails, so this would be for curiosity, not a second try)
 - the range around each story length
 - an accessibility standard
 - the visual direction, which is chosen later and not recorded here
@@ -78,7 +80,7 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 - **Files:** `brand/` holds the mark, the logo in ink and white, `favicon.svg`, `favicon.ico` (16, 32, 48, drawn on the pixel grid) and `apple-touch-icon.png`.
 - No voice exists yet.
 - The owner's one stated commitment: it must not look or feel like a generic AI product.
-- The owner named Telltale's games, Suzerain, Roadwarden and Disco Elysium as text-heavy work that succeeds. These were given as examples to learn from, not as a look to copy.
+- The owner named Telltale's games, Suzerain, Roadwarden and Disco Elysium as text-heavy work that succeeds. These were given as examples to learn from, not as a look to copy. Since 9 December the model is a novel, not a game: these stay examples of writing and of choices that are remembered, not of game mechanics.
 
 ## Evidence on Hand
 
@@ -88,8 +90,8 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 ## Product Principles
 
-1. **Reading comes first.** It is a book that reacts, not a chat and not a game interface with text in it.
-2. **Every choice carries weight.** Consequences come from rules, and the reader can see what a choice risks before making it.
+1. **Reading comes first.** It is a book that reacts, not a chat and not a game interface with text in it. It should feel like a journey through a novel: no score, no stats, no game over.
+2. **Choices are felt, not shown.** Every choice matters and later chapters remember it, in the prose. Nothing labels what a choice risks or costs.
 3. **A good first page, quickly.** The primary reader arrives with no world in mind, so the way in has to be short.
-4. **Stories end.** A reader always knows roughly how far in they are, and the ending is planned.
+4. **Stories end, and every ending is a real ending.** A reader always knows roughly how far in they are, and the ending is planned. Endings differ (hopeful, bittersweet, dark), but each one closes the story properly. No story is lost, and none ends early.
 5. **The builder can see and correct everything.** Nothing about a world is hidden from the person responsible for it.

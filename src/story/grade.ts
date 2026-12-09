@@ -11,6 +11,7 @@ import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
 import { PROTAGONIST } from "./pool";
 import type { StoryPlan } from "./plan";
+import { loadStory } from "./store";
 import { asData } from "./untrusted";
 
 export interface CodeVerdict {
@@ -18,8 +19,11 @@ export interface CodeVerdict {
   problems: string[];
 }
 
-/** The rule checks: length, the epilogue mark only where it belongs, no placeholder, no fixed secret before the end. */
-export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan): CodeVerdict {
+/**
+ * The rule checks: length, the epilogue mark only where it belongs, no placeholder, and no fixed secret unless the
+ * chapter ends the story solved (a failed story's last chapter keeps the answer hidden too).
+ */
+export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, solved: boolean): CodeVerdict {
   const problems: string[] = [];
   const text = paragraphs.join("\n\n");
   const words = text.split(/\s+/).filter(Boolean).length;
@@ -29,7 +33,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan): 
   if (final && marks !== 1) problems.push(`the last chapter has ${marks} epilogue marks, not one`);
   if (!final && marks) problems.push("an epilogue mark before the last chapter");
   if (text.includes(PROTAGONIST)) problems.push("the protagonist placeholder is in the prose");
-  if (!final) {
+  if (!solved) {
     const asBrief = { ...brief, must: [text], should: [], may: [], mustNot: [] };
     problems.push(...copiedSecrets(plan, [asBrief]).map((p) => p.replace("the brief for", "the prose of")));
   }
@@ -94,7 +98,8 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
     .executeTakeFirstOrThrow();
   const brief = Brief.parse(row.brief);
   const paragraphs = row.paragraphs as string[];
-  const code = codeGrade(brief, paragraphs, plan);
+  const state = await loadStory(db, storyId);
+  const code = codeGrade(brief, paragraphs, plan, number === state.chapter && state.ending === "solved");
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(

@@ -10,6 +10,7 @@ import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { namedChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
+import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
@@ -38,6 +39,18 @@ export interface ChapterKey {
   number: number;
   /** The action that leads to this chapter, or "" for the first. */
   branch: string;
+}
+
+/** Whether the chapter being written ends the story solved: the current one, or the one behind an offered choice. */
+export function endsSolved(state: StoryState, k: ChapterKey): boolean {
+  if (k.number === state.chapter) return state.ending === "solved";
+  if (k.number !== state.chapter + 1) return false;
+  try {
+    return takeAction(state, k.branch).ending === "solved";
+  } catch {
+    // Not a legal next step: treat it as unsolved, which only hides more.
+    return false;
+  }
 }
 
 /** A brief's words, for recalling the facts most relevant to it. */
@@ -160,7 +173,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar), memory: inChapterOrder(recalled).map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsSolved(state, k)), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     for (let attempt = 1; attempt <= ATTEMPTS && held; attempt++) {
       const prefix = written;

@@ -26,6 +26,7 @@
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
     "facts": "tsx scripts/facts.ts",
+    "facts:remerge": "tsx scripts/facts-remerge.ts",
     "frame": "tsx scripts/frame.ts",
     "chronology": "tsx scripts/chronology.ts",
     "derive": "tsx scripts/derive.ts",

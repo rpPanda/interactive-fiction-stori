@@ -46,11 +46,20 @@ describe("answer keys", () => {
     const key = JSON.parse(readFileSync(`eval/fact-keys/${file}`, "utf8")) as FactKey;
     const entityKey = JSON.parse(readFileSync(`eval/keys/${file}`, "utf8")) as AnswerKey;
 
-    it(`${key.work}: every key fact names key entities with core links that fit them`, () => {
+    // A fact may name a place the entity key leaves out (Hunsford Parsonage) and a link the world declares (patron_of): the
+    // scorer finds both by name. Each name must be in the book, and a core link must fit the key entities it joins.
+    it(`${key.work}: every key fact names entities in the book, with core links that fit key entities`, () => {
       const kinds = new Map(entityKey.entries.map((e) => [e.name, e.kind]));
-      const bad = key.entries.filter(
-        (e) => !kinds.has(e.subject) || !kinds.has(e.object) || e.links.some((l) => !CORE_LINKS[l]?.from.includes(kinds.get(e.subject) as never) || !CORE_LINKS[l]?.to.includes(kinds.get(e.object) as never)),
-      );
+      const text = normalizeForMatch(
+        parseBook(readFileSync(BOOK_FILES[key.work], "utf8"))
+          .blocks.filter((b) => b.kind === "paragraph")
+          .map((b) => b.text)
+          .join("\n"),
+      ).toLowerCase();
+      const inBook = (name: string) => kinds.has(name) || text.includes(normalizeForMatch(name).toLowerCase());
+      const fits = (l: string, s: string, o: string) =>
+        !CORE_LINKS[l] || !kinds.has(s) || !kinds.has(o) || (CORE_LINKS[l].from.includes(kinds.get(s) as never) && CORE_LINKS[l].to.includes(kinds.get(o) as never));
+      const bad = key.entries.filter((e) => !inBook(e.subject) || !inBook(e.object) || e.links.some((l) => !fits(l, e.subject, e.object)));
       expect(bad).toEqual([]);
     });
   }

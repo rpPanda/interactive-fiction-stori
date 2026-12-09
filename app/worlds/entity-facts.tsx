@@ -51,7 +51,7 @@ export async function EntityFacts({ worldId, entityId, name, unit, editing }: { 
           )}
           <span className={s.meta}>
             {" \u00b7 "}
-            {[span(f), f.certainty === "implied" ? "implied" : "", f.says ? `${f.says.name} says so` : "", f.status === "disputed" ? `disputed: ${f.note}` : ""]
+            {[span(f), f.certainty === "implied" ? "implied" : "", f.says ? `${f.says.name} says so` : "", f.status === "disputed" ? `disputed: ${f.note}` : f.note]
               .filter(Boolean)
               .join(" \u00b7 ")}
           </span>

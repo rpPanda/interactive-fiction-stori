@@ -73,24 +73,28 @@ export async function loadUnits(db: Db, worldId: string, parts?: number[]): Prom
  * never pays twice for the same question.
  */
 export async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, input: I, reuseRunIds: string[]): Promise<CallResult<O> & { reused?: boolean }> {
-  if (reuseRunIds.length) {
-    const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
-    const rows = await ctx.db
-      .selectFrom("model_call")
-      .select(["id", "parsed"])
-      .where("run_id", "in", reuseRunIds)
-      .where("prompt_id", "=", prompt.id)
-      .where("prompt_version", "=", prompt.version)
-      .where("error", "is", null)
-      .where(sql<boolean>`request = ${JSON.stringify(request)}::jsonb`)
-      .orderBy("created_at", "desc")
-      .execute();
-    for (const row of rows) {
-      const parsed = prompt.schema.safeParse(row.parsed);
-      if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, attemptIds: [], reused: true };
-    }
+  return (await storedCall(ctx.db, prompt, input, reuseRunIds)) ?? callStructured(ctx, prompt, input);
+}
+
+/** The newest stored successful call from one of the given runs with exactly this request; null when there is none. */
+export async function storedCall<I, O>(db: Db, prompt: PromptModule<I, O>, input: I, runIds: string[]): Promise<(CallResult<O> & { reused: true }) | null> {
+  if (!runIds.length) return null;
+  const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+  const rows = await db
+    .selectFrom("model_call")
+    .select(["id", "parsed"])
+    .where("run_id", "in", runIds)
+    .where("prompt_id", "=", prompt.id)
+    .where("prompt_version", "=", prompt.version)
+    .where("error", "is", null)
+    .where(sql<boolean>`request = ${JSON.stringify(request)}::jsonb`)
+    .orderBy("created_at", "desc")
+    .execute();
+  for (const row of rows) {
+    const parsed = prompt.schema.safeParse(row.parsed);
+    if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, attemptIds: [], reused: true };
   }
-  return callStructured(ctx, prompt, input);
+  return null;
 }
 
 export async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {

@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { findQuote, foldForQuote, namedNear } from "@/src/builder/extract/check";
 import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
+import type { CallResult, PromptModule } from "@/src/llm/call";
+import type { Tier } from "@/src/llm/providers";
 import { linkLabel } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
 import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
@@ -44,8 +46,6 @@ export interface Candidate {
   found: number | null;
   /** The extracted fact's change, for the merge. */
   change?: "holds" | "ends";
-  /** Set once its operation is in the log, for coverage. */
-  appliedAs?: string;
 }
 
 export interface FactsRunReport {
@@ -94,6 +94,18 @@ async function positions(db: Db, worldId: string, addresses: string[]): Promise<
   return (at, passage) => [part.get(at) ?? Number.MAX_SAFE_INTEGER, passage ? (block.get(passage) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER];
 }
 
+/** What one part's extraction works from: the world as its calls saw it, who is named where, and how calls are made. */
+export interface UnitEnv {
+  state: WorldState;
+  /** Entities named in each paragraph, by block ID. */
+  mentions: Map<string, Set<string>>;
+  links: string[];
+  /** A new run calls the model or reuses a stored call; a re-merge only finds stored ones. */
+  call: <I, O>(unit: string, tier: Tier, prompt: PromptModule<I, O>, input: I) => Promise<CallResult<O> & { reused?: boolean }>;
+  count: (r: { ok: boolean; costUsd?: number | null; reused?: boolean }) => void;
+  failures: string[];
+}
+
 export async function extractFacts(db: Db, options: FactsOptions): Promise<FactsRunReport & { runId: string }> {
   const log = options.log ?? (() => {});
   const started = performance.now();
@@ -115,7 +127,6 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
   await refuseDone(db);
   const state = await currentState(db, worldId);
   const { byBlock: mentions, major } = await entityMentions(db, worldId, [...ENTITY_KINDS]);
-  const links = [...Object.entries(CORE_LINKS), ...Object.entries(state.links)].map(([name, l]) => linkLine(name, l));
   const runId = randomUUID();
   await db
     .insertInto("builder_run")
@@ -135,195 +146,20 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
   let cost = 0;
   let calls = 0;
   let reusedCalls = 0;
-  const failures: string[] = [];
-  const count = (r: { ok: boolean; costUsd?: number | null; reused?: boolean }) => {
-    if (r.reused) reusedCalls += 1;
-    else calls += 1;
-    if (r.ok) cost += r.costUsd ?? 0;
+  const env: UnitEnv = {
+    state,
+    mentions,
+    links: linksFor(state),
+    call: (unit, tier, prompt, input) => callOrReuse({ db, stage: STAGE, tier, runId, unit }, prompt, input, options.reuseRunIds ?? []),
+    count: (r) => {
+      if (r.reused) reusedCalls += 1;
+      else calls += 1;
+      if (r.ok) cost += r.costUsd ?? 0;
+    },
+    failures: [],
   };
-  const nameOf = (id: string) => state.entities[id]?.name ?? "someone";
-
   const perUnit = await pool(units, options.concurrency ?? 6, async (unit) => {
-    const cast = castFor(unit, state, mentions, major);
-    const refs = new Map(cast.map((id, i) => [`e${i + 1}`, id]));
-    const input = { workTitle: unit.workTitle, partLabel: unit.label, cast: [...refs].map(([ref, id]) => castLine(ref, state.entities[id], true)), paragraphs: unit.paragraphs.map((p) => p.text) };
-    const [factsCall, knowledgeCall] = await Promise.all([
-      callOrReuse({ db, stage: STAGE, tier: "strong", runId, unit: `facts:${unit.key}` }, factsPrompt, { ...input, links }, options.reuseRunIds ?? []),
-      callOrReuse({ db, stage: STAGE, tier: "strong", runId, unit: `knowledge:${unit.key}` }, knowledgePrompt, input, options.reuseRunIds ?? []),
-    ]);
-    count(factsCall);
-    count(knowledgeCall);
-    const candidates: Candidate[] = [];
-    const ref = (r: string) => refs.get(r.trim());
-    const named = (found: number, ids: string[]) => ids.filter((id) => !namedNear(found, id, mentions, unit.part, unit.part.length));
-    const make = (kind: Kind, raw: FactProposal["raw"], callId: string): Candidate => ({
-      id: randomUUID(),
-      unit,
-      callId,
-      proposal: { kind, op: null, claim: "", raw, unitLabel: unit.label, checks: { quote: "not checked", names: null, judge: null } },
-      status: "accepted",
-      reason: null,
-      found: null,
-    });
-    const reject = (c: Candidate, reason: string) => {
-      c.status = "rejected";
-      c.reason = reason;
-      candidates.push(c);
-    };
-    // Shared tail: the evidence check, then a flag when an entity it names is never named in the part.
-    const settle = (
-      c: Candidate,
-      item: { paragraphs: number[]; quote: string },
-      ids: string[],
-      build: (passages: string[]) => { op: OperationBody; claim: string },
-      /** For a fact: the parties, one of whom its quote must name, so every fact traces to words about it. */
-      parties: string[] = [],
-    ) => {
-      const ev = evidenceOf(item, unit);
-      if ("error" in ev) {
-        c.proposal.checks.quote = ev.error;
-        return reject(c, ev.error);
-      }
-      c.proposal.checks.quote = "found";
-      c.found = ev.found;
-      Object.assign(c.proposal, build(ev.passages));
-      const absent = named(ev.found, ids);
-      if (absent.length) {
-        c.proposal.checks.names = `${absent.map(nameOf).join(" and ")} not named in this part`;
-        c.status = "flagged";
-        c.reason = c.proposal.checks.names;
-      } else if (parties.length && !parties.some((id) => namesIn(item.quote, id))) {
-        c.proposal.checks.names = "the quote names neither party";
-        c.status = "flagged";
-        c.reason = c.proposal.checks.names;
-      }
-      candidates.push(c);
-    };
-    const quote = (q: string) => q.trim().slice(0, QUOTE_MAX);
-    const namesIn = (q: string, id: string) => {
-      const text = ` ${foldForQuote(q)} `;
-      return [state.entities[id].name, ...state.entities[id].aliases].some((n) => {
-        const folded = foldForQuote(n.replace(/^(the|a|an) /i, ""));
-        return folded && text.includes(` ${folded} `);
-      });
-    };
-
-    if (!factsCall.ok) failures.push(`${unit.key} facts: ${factsCall.error}`);
-    for (const e of factsCall.ok ? factsCall.output.events : []) {
-      const c = make("event", e, factsCall.callId);
-      const participants = [...new Set(e.participants.map(ref).filter((x): x is string => !!x))].slice(0, PARTICIPANTS_MAX);
-      if (!participants.length) {
-        reject(c, "names no one in the cast");
-        continue;
-      }
-      const place = ref(e.place);
-      const placeId = place && state.entities[place].kind === "place" ? place : null;
-      const summary = e.summary.trim().slice(0, DESCRIPTION_MAX);
-      if (!summary) {
-        reject(c, "says nothing happens");
-        continue;
-      }
-      settle(c, e, [...participants, ...(placeId ? [placeId] : [])], (passages) => ({
-        op: { kind: "event.add", eventId: randomUUID(), at: unit.at, summary, participants, placeId, told: e.told, after: null, placed: false, passages, quote: quote(e.quote) },
-        claim: e.told === "recalled" ? `Someone tells of an earlier event: ${summary}` : summary,
-      }));
-    }
-    for (const f of factsCall.ok ? factsCall.output.facts : []) {
-      const c = make("fact", f, factsCall.callId);
-      c.change = f.change;
-      const subject = ref(f.subject);
-      const object = ref(f.object);
-      const says = f.says.trim() ? ref(f.says) : null;
-      const type = linkType(state, f.link.trim());
-      if (!subject || !object) {
-        reject(c, "names an entity not in the cast");
-        continue;
-      }
-      if (subject === object) {
-        reject(c, "links an entity to itself");
-        continue;
-      }
-      if (!type) {
-        reject(c, `uses a link that is not declared (${f.link})`);
-        continue;
-      }
-      // The types fit: a place cannot be married.
-      const [sk, ok] = [state.entities[subject].kind, state.entities[object].kind];
-      if (!type.from.includes(sk as never) || !type.to.includes(ok as never)) {
-        reject(c, `the types do not fit: a ${sk} cannot ${type.label} a ${ok}`);
-        continue;
-      }
-      if (says === undefined || (says && state.entities[says].kind !== "character")) {
-        reject(c, "gives as speaker someone not a character in the cast");
-        continue;
-      }
-      const words = `${nameOf(subject)} ${linkLabel(f.link.trim(), state.links)} ${nameOf(object)}`;
-      settle(c, f, [subject, object, ...(says ? [says] : [])], (passages) => ({
-        op: {
-          kind: "fact.state",
-          factId: randomUUID(),
-          subjectId: subject,
-          link: f.link.trim(),
-          objectId: object,
-          at: unit.at,
-          until: null,
-          says,
-          certainty: f.certainty,
-          status: "accepted",
-          note: "",
-          passages,
-          quote: quote(f.quote),
-        },
-        claim: `${says ? `${nameOf(says)} says that ` : ""}${f.change === "ends" ? `it stops being true that ${words}` : words}.`,
-      }), [subject, object]);
-    }
-    if (!knowledgeCall.ok) failures.push(`${unit.key} knowledge: ${knowledgeCall.error}`);
-    for (const k of knowledgeCall.ok ? knowledgeCall.output.knowledge : []) {
-      const c = make("knowledge", k, knowledgeCall.callId);
-      const who = ref(k.who);
-      const other = k.other.trim() ? ref(k.other) : null;
-      if (!who || state.entities[who].kind !== "character") {
-        reject(c, "names no character in the cast");
-        continue;
-      }
-      if (other === undefined || (other && (other === who || state.entities[other].kind !== "character"))) {
-        reject(c, "names as the other someone not another character in the cast");
-        continue;
-      }
-      const what = k.what.trim().slice(0, DESCRIPTION_MAX);
-      if (!what) {
-        reject(c, "says nothing about what is known");
-        continue;
-      }
-      settle(c, k, [who, ...(other ? [other] : [])], (passages) => ({
-        op: { kind: "knowledge.record", knowledgeId: randomUUID(), whoId: who, act: k.act, what, otherId: other, at: unit.at, passages, quote: quote(k.quote), certainty: k.certainty },
-        claim: `${nameOf(who)} ${k.act}${other ? ` ${k.act === "reveals" ? "to" : "from"} ${nameOf(other)}` : ""}: ${what}`,
-      }));
-    }
-
-    // The judge sees each passage, with the paragraph before it, and the claim; never the extractor's notes.
-    const judged = candidates.filter((c) => c.proposal.op);
-    for (let b = 0; b * JUDGE_BATCH < judged.length; b++) {
-      const batch = judged.slice(b * JUDGE_BATCH, (b + 1) * JUDGE_BATCH);
-      const items = batch.map((c) => {
-        const op = c.proposal.op as { passages: string[] };
-        const cited = op.passages.map((a) => unit.part.find((p) => p.address === a)!.text);
-        const before = c.found! > 0 ? [`(context) ${unit.part[c.found! - 1].text}`] : [];
-        return { passages: [...before, ...cited], claim: c.proposal.claim };
-      });
-      const verdicts = await callOrReuse({ db, stage: STAGE, tier: "small", runId, unit: `judge:${unit.key}#${b + 1}` }, judgePrompt, { workTitle: unit.workTitle, items }, options.reuseRunIds ?? []);
-      count(verdicts);
-      if (!verdicts.ok) failures.push(`${unit.key} judge ${b + 1}: ${verdicts.error}`);
-      batch.forEach((c, i) => {
-        const mine = verdicts.ok ? verdicts.output.verdicts.filter((x) => x.item === i + 1) : [];
-        const v = mine.length === 1 ? mine[0] : undefined;
-        c.proposal.checks.judge = v ? { verdict: v.verdict, reason: v.reason } : null;
-        const doubt = !v ? "not judged" : v.verdict === "supports" ? null : `judged ${v.verdict}: ${v.reason}`;
-        if (!doubt) return;
-        c.status = "flagged";
-        c.reason = c.reason ? `${c.reason}; ${doubt}` : doubt;
-      });
-    }
+    const candidates = await proposeUnit(unit, castFor(unit, state, mentions, major), env);
     const tally = (s: Status) => candidates.filter((c) => c.status === s).length;
     log(`  ${unit.label}: ${candidates.length} proposed, ${tally("accepted")} accepted, ${tally("flagged")} flagged, ${tally("rejected")} rejected`);
     return candidates;
@@ -337,7 +173,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     await refuseDone(trx);
     const now = replay(await loadOperations(trx, worldId));
-    const { revisions } = mergeFacts(all, now, await positions(trx, worldId, [...all.flatMap((c) => (c.proposal.op && "passages" in c.proposal.op ? c.proposal.op.passages.slice(0, 1) : [])), ...Object.values(now.facts).map((f) => f.passages[0] ?? "")]));
+    const { revisions } = mergeFacts(all, now, await positionsFor(trx, worldId, all, now));
     for (let i = 0; i < all.length; i += 200) {
       await trx
         .insertInto("proposal")
@@ -356,7 +192,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
         )
         .execute();
     }
-    const applied = all.filter((c) => c.status === "accepted" && c.proposal.op && !c.proposal.mergedInto);
+    const applied = outcome(all);
     const ops: NewOperation[] = [
       ...applied.map((c): NewOperation => ({ body: c.proposal.op!, layer: "extracted", actor: STAGE, proposalId: c.id })),
       ...revisions.map((r): NewOperation => ({ body: r.op, layer: "extracted", actor: STAGE, proposalId: r.proposalId })),
@@ -364,10 +200,223 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
     const result = await appendInTransaction(trx, worldId, ops);
     // Every fact was checked against the world before the merge used it, so a refusal here is a bug: fail the run whole.
     if (result.rejected.length) throw new Error(`refused after the merge: ${result.rejected.map((r) => r.reason).join("; ")}`);
-    applied.forEach((c) => (c.appliedAs = c.proposal.op!.kind));
     return (await projectInTransaction(trx, worldId)).hash;
   });
 
+  const report = factsReport(all, units, {
+    calls,
+    reusedCalls,
+    failures: env.failures,
+    costUsd: Number(cost.toFixed(4)),
+    wallSeconds: Math.round((performance.now() - started) / 1000),
+    stateHash: hash,
+  });
+  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
+  return { runId, ...report };
+}
+
+/** The link types offered to the model: the core ones, then the world's own. */
+export const linksFor = (state: WorldState) => [...Object.entries(CORE_LINKS), ...Object.entries(state.links)].map(([name, l]) => linkLine(name, l));
+
+/** Positions for every record the merge orders: the candidates' first passages and the held facts'. */
+export const positionsFor = (db: Db, worldId: string, all: Candidate[], state: WorldState) =>
+  positions(db, worldId, [...all.flatMap((c) => (c.proposal.op && "passages" in c.proposal.op ? c.proposal.op.passages.slice(0, 1) : [])), ...Object.values(state.facts).map((f) => f.passages[0] ?? "")]);
+
+/** The candidates whose own operation the merge applies as a new record. */
+export const outcome = (all: Candidate[]) => all.filter((c) => c.status === "accepted" && c.proposal.op && !c.proposal.mergedInto);
+
+/** One part's candidates: two calls propose, code checks the evidence and the names, and the judge reads each passage. */
+export async function proposeUnit(unit: Unit, cast: string[], env: UnitEnv): Promise<Candidate[]> {
+  const { state, mentions } = env;
+  const nameOf = (id: string) => state.entities[id]?.name ?? "someone";
+  const refs = new Map(cast.map((id, i) => [`e${i + 1}`, id]));
+  const input = { workTitle: unit.workTitle, partLabel: unit.label, cast: [...refs].map(([ref, id]) => castLine(ref, state.entities[id], true)), paragraphs: unit.paragraphs.map((p) => p.text) };
+  const [factsCall, knowledgeCall] = await Promise.all([
+    env.call(`facts:${unit.key}`, "strong", factsPrompt, { ...input, links: env.links }),
+    env.call(`knowledge:${unit.key}`, "strong", knowledgePrompt, input),
+  ]);
+  env.count(factsCall);
+  env.count(knowledgeCall);
+  const candidates: Candidate[] = [];
+  const ref = (r: string) => refs.get(r.trim());
+  const named = (found: number, ids: string[]) => ids.filter((id) => !namedNear(found, id, mentions, unit.part, unit.part.length));
+  const make = (kind: Kind, raw: FactProposal["raw"], callId: string): Candidate => ({
+    id: randomUUID(),
+    unit,
+    callId,
+    proposal: { kind, op: null, claim: "", raw, unitLabel: unit.label, checks: { quote: "not checked", names: null, judge: null } },
+    status: "accepted",
+    reason: null,
+    found: null,
+  });
+  const reject = (c: Candidate, reason: string) => {
+    c.status = "rejected";
+    c.reason = reason;
+    candidates.push(c);
+  };
+  // A name followed by a possessive still names: "Lady Catherine's" folds to "lady catherines".
+  const namesIn = (q: string, id: string) => {
+    const text = ` ${foldForQuote(q)} `;
+    return [state.entities[id].name, ...state.entities[id].aliases].some((n) => {
+      const folded = foldForQuote(n.replace(/^(the|a|an) /i, ""));
+      return folded && (text.includes(` ${folded} `) || text.includes(` ${folded}s `));
+    });
+  };
+  // Shared tail: the evidence check, then a flag when an entity it names is never named in the part.
+  const settle = (
+    c: Candidate,
+    item: { paragraphs: number[]; quote: string },
+    ids: string[],
+    build: (passages: string[]) => { op: OperationBody; claim: string },
+    /** For a fact: its parties. A quote that names neither gets a note, not a flag: kin and first-person narrators are rarely named. */
+    parties: string[] = [],
+  ) => {
+    const ev = evidenceOf(item, unit);
+    if ("error" in ev) {
+      c.proposal.checks.quote = ev.error;
+      return reject(c, ev.error);
+    }
+    c.proposal.checks.quote = "found";
+    c.found = ev.found;
+    Object.assign(c.proposal, build(ev.passages));
+    const absent = named(ev.found, ids);
+    if (absent.length) {
+      c.proposal.checks.names = `${absent.map(nameOf).join(" and ")} not named in this part`;
+      c.status = "flagged";
+      c.reason = c.proposal.checks.names;
+    } else if (parties.length && !parties.some((id) => namesIn(item.quote, id))) {
+      c.proposal.checks.names = "the quote names neither party";
+    }
+    candidates.push(c);
+  };
+  const quote = (q: string) => q.trim().slice(0, QUOTE_MAX);
+
+  if (!factsCall.ok) env.failures.push(`${unit.key} facts: ${factsCall.error}`);
+  for (const e of factsCall.ok ? factsCall.output.events : []) {
+    const c = make("event", e, factsCall.callId);
+    const participants = [...new Set(e.participants.map(ref).filter((x): x is string => !!x))].slice(0, PARTICIPANTS_MAX);
+    if (!participants.length) {
+      reject(c, "names no one in the cast");
+      continue;
+    }
+    const place = ref(e.place);
+    const placeId = place && state.entities[place].kind === "place" ? place : null;
+    const summary = e.summary.trim().slice(0, DESCRIPTION_MAX);
+    if (!summary) {
+      reject(c, "says nothing happens");
+      continue;
+    }
+    settle(c, e, [...participants, ...(placeId ? [placeId] : [])], (passages) => ({
+      op: { kind: "event.add", eventId: randomUUID(), at: unit.at, summary, participants, placeId, told: e.told, after: null, placed: false, passages, quote: quote(e.quote) },
+      claim: e.told === "recalled" ? `Someone tells of an earlier event: ${summary}` : summary,
+    }));
+  }
+  for (const f of factsCall.ok ? factsCall.output.facts : []) {
+    const c = make("fact", f, factsCall.callId);
+    c.change = f.change;
+    const subject = ref(f.subject);
+    const object = ref(f.object);
+    const says = f.says.trim() ? ref(f.says) : null;
+    const type = linkType(state, f.link.trim());
+    if (!subject || !object) {
+      reject(c, "names an entity not in the cast");
+      continue;
+    }
+    if (subject === object) {
+      reject(c, "links an entity to itself");
+      continue;
+    }
+    if (!type) {
+      reject(c, `uses a link that is not declared (${f.link})`);
+      continue;
+    }
+    // The types fit: a place cannot be married.
+    const [sk, ok] = [state.entities[subject].kind, state.entities[object].kind];
+    if (!type.from.includes(sk as never) || !type.to.includes(ok as never)) {
+      reject(c, `the types do not fit: a ${sk} cannot ${type.label} a ${ok}`);
+      continue;
+    }
+    if (says === undefined || (says && state.entities[says].kind !== "character")) {
+      reject(c, "gives as speaker someone not a character in the cast");
+      continue;
+    }
+    const words = `${nameOf(subject)} ${linkLabel(f.link.trim(), state.links)} ${nameOf(object)}`;
+    settle(c, f, [subject, object, ...(says ? [says] : [])], (passages) => ({
+      op: {
+        kind: "fact.state",
+        factId: randomUUID(),
+        subjectId: subject,
+        link: f.link.trim(),
+        objectId: object,
+        at: unit.at,
+        until: null,
+        says,
+        certainty: f.certainty,
+        status: "accepted",
+        note: "",
+        passages,
+        quote: quote(f.quote),
+      },
+      claim: `${says ? `${nameOf(says)} says that ` : ""}${f.change === "ends" ? `it stops being true that ${words}` : words}.`,
+    }), [subject, object]);
+  }
+  if (!knowledgeCall.ok) env.failures.push(`${unit.key} knowledge: ${knowledgeCall.error}`);
+  for (const k of knowledgeCall.ok ? knowledgeCall.output.knowledge : []) {
+    const c = make("knowledge", k, knowledgeCall.callId);
+    const who = ref(k.who);
+    const other = k.other.trim() ? ref(k.other) : null;
+    if (!who || state.entities[who].kind !== "character") {
+      reject(c, "names no character in the cast");
+      continue;
+    }
+    if (other === undefined || (other && (other === who || state.entities[other].kind !== "character"))) {
+      reject(c, "names as the other someone not another character in the cast");
+      continue;
+    }
+    const what = k.what.trim().slice(0, DESCRIPTION_MAX);
+    if (!what) {
+      reject(c, "says nothing about what is known");
+      continue;
+    }
+    settle(c, k, [who, ...(other ? [other] : [])], (passages) => ({
+      op: { kind: "knowledge.record", knowledgeId: randomUUID(), whoId: who, act: k.act, what, otherId: other, at: unit.at, passages, quote: quote(k.quote), certainty: k.certainty },
+      claim: `${nameOf(who)} ${k.act}${other ? ` ${k.act === "reveals" ? "to" : "from"} ${nameOf(other)}` : ""}: ${what}`,
+    }));
+  }
+
+  // The judge sees each passage, with the paragraph before it, and the claim; never the extractor's notes.
+  const judged = candidates.filter((c) => c.proposal.op);
+  for (let b = 0; b * JUDGE_BATCH < judged.length; b++) {
+    const batch = judged.slice(b * JUDGE_BATCH, (b + 1) * JUDGE_BATCH);
+    const items = batch.map((c) => {
+      const op = c.proposal.op as { passages: string[] };
+      const cited = op.passages.map((a) => unit.part.find((p) => p.address === a)!.text);
+      const before = c.found! > 0 ? [`(context) ${unit.part[c.found! - 1].text}`] : [];
+      return { passages: [...before, ...cited], claim: c.proposal.claim };
+    });
+    const verdicts = await env.call(`judge:${unit.key}#${b + 1}`, "small", judgePrompt, { workTitle: unit.workTitle, items });
+    env.count(verdicts);
+    if (!verdicts.ok) env.failures.push(`${unit.key} judge ${b + 1}: ${verdicts.error}`);
+    batch.forEach((c, i) => {
+      const mine = verdicts.ok ? verdicts.output.verdicts.filter((x) => x.item === i + 1) : [];
+      const v = mine.length === 1 ? mine[0] : undefined;
+      c.proposal.checks.judge = v ? { verdict: v.verdict, reason: v.reason } : null;
+      const doubt = !v ? "not judged" : v.verdict === "supports" ? null : `judged ${v.verdict}: ${v.reason}`;
+      if (!doubt) return;
+      c.status = "flagged";
+      c.reason = c.reason ? `${c.reason}; ${doubt}` : doubt;
+    });
+  }
+  return candidates;
+}
+
+/** A run's report from its candidates as they finally stand, with the counts only the run itself knows. */
+export function factsReport(
+  all: Candidate[],
+  units: Unit[],
+  run: Pick<FactsRunReport, "calls" | "reusedCalls" | "failures" | "costUsd" | "wallSeconds" | "stateHash">,
+): FactsRunReport {
+  const applied = new Set(outcome(all));
   const reasons: Record<string, number> = {};
   for (const c of all) {
     if (!c.reason) continue;
@@ -383,11 +432,11 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
   ) as FactsRunReport["byKind"];
   const judge = { supports: 0, partly: 0, no: 0, unjudged: 0 };
   for (const c of all) if (c.proposal.op) judge[c.proposal.checks.judge?.verdict ?? "unjudged"] += 1;
-  const report: FactsRunReport = {
+  return {
     units: units.length,
-    calls,
-    reusedCalls,
-    failures,
+    calls: run.calls,
+    reusedCalls: run.reusedCalls,
+    failures: run.failures,
     byKind,
     passRate: all.length ? Number((all.filter((c) => c.status === "accepted").length / all.length).toFixed(3)) : 0,
     judge,
@@ -396,17 +445,15 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
     coverage: [...new Set(units.map((u) => u.at))].map((at) => {
       const pieces = units.filter((u) => u.at === at);
       const words = pieces.reduce((n, u) => n + u.paragraphs.reduce((m, p) => m + p.text.split(/\s+/).filter(Boolean).length, 0), 0);
-      const mine = all.filter((c) => c.unit.at === at);
-      const facts = mine.filter((c) => c.appliedAs === "fact.state").length;
+      const mine = all.filter((c) => c.unit.at === at && applied.has(c));
+      const facts = mine.filter((c) => c.proposal.op!.kind === "fact.state").length;
       const label = pieces[0].label.replace(/ \(piece \d+ of \d+\)$/, "");
-      return { unit: at, label, words, facts, events: mine.filter((c) => c.appliedAs === "event.add").length, perThousand: Number(((facts * 1000) / Math.max(words, 1)).toFixed(2)) };
+      return { unit: at, label, words, facts, events: mine.filter((c) => c.proposal.op!.kind === "event.add").length, perThousand: Number(((facts * 1000) / Math.max(words, 1)).toFixed(2)) };
     }),
-    costUsd: Number(cost.toFixed(4)),
-    wallSeconds: Math.round((performance.now() - started) / 1000),
-    stateHash: hash,
+    costUsd: run.costUsd,
+    wallSeconds: run.wallSeconds,
+    stateHash: run.stateHash,
   };
-  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
-  return { runId, ...report };
 }
 
 type FactOp = Extract<OperationBody, { kind: "fact.state" }>;
@@ -425,6 +472,7 @@ const snapshotOf = (f: FactSnapshot): FactSnapshot => ({
   note: f.note,
   passages: f.passages,
   quote: f.quote,
+  ...(f.toldBy ? { toldBy: f.toldBy } : {}),
 });
 
 /** Where a record sits in the book, for ordering: its part's place across the world's books, then its first paragraph's. */
@@ -442,6 +490,8 @@ const before = (a: [number, number], b: [number, number]) => a[0] - b[0] || a[1]
  *   ending carries, as its operation, the revision a person would accept.
  * - A claim stays a claim until narration states the same fact, or a second speaker does: then it becomes a fact (the plan's
  *   "narration that confirms a claim makes it a fact"). An unconfirmed claim never ends or contradicts anything.
+ * - A claim a party makes about themselves counts as a fact that keeps its speaker as its source (toldBy), when the judge
+ *   supports it, its link is not located_at, and no narrated fact contradicts it.
  * A candidate whose own fact the world would refuse is refused before it changes anything else.
  */
 export function mergeFacts(input: Candidate[], state: WorldState, position: Position): { revisions: { op: FactRevise; proposalId: string }[] } {
@@ -630,6 +680,38 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     const added: Open = { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) };
     if (f.says) claims.set(key, [...(claims.get(key) ?? []), added]);
     else intervals.push(added);
+  }
+  // A character's own account counts as told (the owner's decision of 9 December 2026): a claim whose speaker is one of
+  // its two parties, on any link but located_at (whereabouts in an account are often past), that the judge supports and
+  // no narrated fact contradicts, becomes a fact. Its speaker stays as its source. In book order, so one account settled
+  // as a fact can contradict a later one.
+  const accounts = [...claims.values()]
+    .flat()
+    .filter((o) => o.candidate?.status === "accepted")
+    .sort((a, b) => before(startOf(a), startOf(b)));
+  for (const o of accounts) {
+    const r = resolved(o.fact);
+    if (o.fact.link === "located_at" || (r.says !== r.subjectId && r.says !== r.objectId) || o.candidate!.proposal.checks.judge?.verdict !== "supports") continue;
+    const key = keyOf(r);
+    if (linkType(state, o.fact.link)?.holds === "one") {
+      // Contradicted: another value from the same side holds where it is told, or starts in the same part.
+      const mine = ends(r);
+      const start = startOf(o);
+      const contradicted = intervals.some(
+        (x) =>
+          x.fact.link === o.fact.link &&
+          keyOf(resolved(x.fact)) !== key &&
+          ends(resolved(x.fact)).some((e) => mine.includes(e)) &&
+          (startOf(x)[0] === start[0] || (before(startOf(x), start) <= 0 && (x.fact.until === null || part(x.fact.until) > start[0]))),
+      );
+      if (contradicted) continue;
+    }
+    const speaker = o.fact.says!;
+    Object.assign(o.fact, { says: null, toldBy: speaker, note: `Told by ${state.entities[r.says!]?.name ?? "a character"}: their own account, not contradicted.`.slice(0, DESCRIPTION_MAX) });
+    // Nothing holds where it starts, so only a later value can bound it.
+    settleRivals(o.fact, key, o.candidate!);
+    claims.set(key, (claims.get(key) ?? []).filter((x) => x !== o));
+    intervals.push(o);
   }
   const revisions = [...held.values()]
     .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))

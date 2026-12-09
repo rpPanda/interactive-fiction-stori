@@ -136,6 +136,8 @@ export const FactSnapshot = z.object({
   note: z.string().trim().max(DESCRIPTION_MAX),
   passages,
   quote,
+  /** For a fact a character told of their own life: the teller, kept as its source. Never set with `says`. */
+  toldBy: id.optional(),
 });
 export type FactSnapshot = z.infer<typeof FactSnapshot>;
 

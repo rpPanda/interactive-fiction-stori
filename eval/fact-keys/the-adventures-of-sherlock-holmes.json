@@ -74,9 +74,9 @@
       "links": [
         "lives_at"
       ],
-      "object": "Boscombe Valley",
+      "object": "Hatherley Farm",
       "when": "any",
-      "note": "he rents Hatherley Farm in Boscombe Valley; borderline, the farm is not in the entity key"
+      "note": "\"McCarthy left his house at Hatherley\" (4/p18); the farm is in Boscombe Valley"
     },
     {
       "subject": "Elias",
@@ -155,9 +155,9 @@
       "links": [
         "lives_at"
       ],
-      "object": "Streatham",
+      "object": "Fairbank",
       "when": "any",
-      "note": "His house is Fairbank, at Streatham ('Fairbank, the modest residence of the great financier'; 'my house at Streatham'). A world that says he lives at Fairbank is right; the key format cannot name two objects, so the scorer should follow part_of from Fairbank to Streatham once the world records it."
+      "note": "His house, Fairbank, at Streatham (11/p36)"
     },
     {
       "subject": "Violet Hunter",
@@ -194,7 +194,8 @@
     {
       "subject": "Lestrade",
       "links": [
-        "member_of"
+        "member_of",
+        "employed_by"
       ],
       "object": "Scotland Yard",
       "when": "any"
@@ -228,7 +229,8 @@
     {
       "subject": "Peter Jones",
       "links": [
-        "member_of"
+        "member_of",
+        "employed_by"
       ],
       "object": "Scotland Yard",
       "when": "any",

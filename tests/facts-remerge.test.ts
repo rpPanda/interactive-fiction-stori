@@ -1,0 +1,133 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ingestBook } from "@/src/corpus/store";
+import type { Db } from "@/src/db";
+import { rejectFlagged } from "@/src/builder/extract/review";
+import { remergeFacts, undoRemerge } from "@/src/builder/facts/remerge";
+import { extractFacts, type FactProposal } from "@/src/builder/facts/run";
+import { applyEdits, currentState } from "@/src/world/edits";
+import { appendOperations } from "@/src/world/log";
+import { writeProjections } from "@/src/world/projection";
+import { createTestDb } from "./test-db";
+
+// The model, canned: chapter 1 gives a narrated fact, a fact Agnes tells of herself, and a claim the judge doubts. Each
+// call is stored like a real one, so a re-merge can find it.
+vi.mock("@/src/llm/call", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/src/llm/call")>();
+  const canned = (promptId: string, input: { cast?: string[]; paragraphs?: string[]; items?: { claim: string }[] }) => {
+    const ref = (name: string) => input.cast?.find((l) => l.includes(`| ${name} |`))?.split(" | ")[0] ?? "";
+    if (promptId === "facts.judge") return { verdicts: input.items!.map((item, i) => ({ item: i + 1, verdict: item.claim.includes("works for") ? "partly" : "supports", reason: "canned" })) };
+    if (promptId === "knowledge.extract") return { notes: "", knowledge: [] };
+    if (!input.paragraphs?.[0]?.includes("harbour steps")) return { notes: "", events: [], facts: [] };
+    const fact = (subject: string, link: string, object: string, says: string, paragraph: number, quote: string) => ({
+      subject: ref(subject),
+      link,
+      object: ref(object),
+      change: "holds",
+      says: says ? ref(says) : "",
+      certainty: "stated",
+      paragraphs: [paragraph],
+      quote,
+    });
+    return {
+      notes: "",
+      events: [],
+      facts: [
+        fact("Agnes Pell", "lives_at", "the Blue Lantern", "", 1, "where Agnes Pell kept the ledgers and the lamps alike"),
+        fact("Agnes Pell", "knows", "Captain Harrow", "Agnes Pell", 2, "You are late, Harrow"),
+        fact("Captain Harrow", "employed_by", "Agnes Pell", "Agnes Pell", 2, "You are late, Harrow"),
+      ],
+    };
+  };
+  return {
+    ...actual,
+    callStructured: async (ctx: import("@/src/llm/call").CallContext, prompt: import("@/src/llm/call").PromptModule<unknown, unknown>, input: never) => {
+      const output = canned(prompt.id, input);
+      const { id } = await actual.recordCall(ctx.db, {
+        runId: ctx.runId,
+        stage: ctx.stage,
+        unit: ctx.unit,
+        promptId: prompt.id,
+        promptVersion: prompt.version,
+        choice: { provider: "test", model: "canned", reasoningEffort: null, languageModel: null as never },
+        request: { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName },
+        rawOutput: JSON.stringify(output),
+        parsed: output,
+        finishReason: "stop",
+        usage: undefined,
+        latencyMs: 1,
+        attempt: 1,
+        fallbackUsed: false,
+        error: null,
+      });
+      return { ok: true, output, callId: id, costUsd: 0, attemptIds: [id] };
+    },
+  };
+});
+
+describe("facts re-merge", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  const worldId = randomUUID();
+  const [harrow, pell, lantern] = [randomUUID(), randomUUID(), randomUUID()];
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
+    await db.insertInto("world").values({ id: worldId, name: "remerge" }).execute();
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    const add = (entityId: string, entityKind: "character" | "place", name: string, aliases: string[]) => ({
+      body: { kind: "entity.add" as const, entityId, entityKind, name, description: "", aliases, sourceDivisions: [] },
+      layer: "extracted" as const,
+      actor: "survey",
+    });
+    await appendOperations(db, worldId, [add(harrow, "character", "Captain Harrow", ["Harrow"]), add(pell, "character", "Agnes Pell", ["Mrs. Pell", "Agnes"]), add(lantern, "place", "the Blue Lantern", [])]);
+    await writeProjections(db, worldId);
+  });
+  afterAll(async () => drop());
+
+  it("decides a run again from its stored calls, keeps people's decisions and edits, and undoes whole", async () => {
+    const { runId } = await extractFacts(db, { worldId });
+    const proposals = async () => {
+      const rows = await db.selectFrom("proposal").select(["id", "status", "reason", "payload"]).where("run_id", "=", runId).execute();
+      const by = (claim: string) => rows.find((r) => (r.payload as unknown as FactProposal).claim.includes(claim))!;
+      return { lives: by("lives at"), knows: by("knows"), works: by("works for") };
+    };
+    const first = await proposals();
+    const factId = (r: { payload: unknown }) => ((r.payload as FactProposal).op as { factId: string }).factId;
+    // Agnes's own account counts as told, with her as its source; the doubted claim waits for a person.
+    expect((await currentState(db, worldId)).facts[factId(first.knows)]).toMatchObject({ says: null, toldBy: pell });
+    expect(first.works.status).toBe("flagged");
+
+    // A person rejects the doubted claim and edits the narrated fact. Then the world goes back to what older code did:
+    // Agnes's account held back for review, its record never made.
+    expect(await rejectFlagged(db, worldId, first.works.id)).toBe(true);
+    const lives = (await currentState(db, worldId)).facts[factId(first.lives)];
+    await applyEdits(db, worldId, [{ kind: "fact.revise", factId: factId(first.lives), ...lives, note: "Checked by hand." }], "builder:test");
+    await appendOperations(db, worldId, [{ body: { kind: "fact.remove", factId: factId(first.knows) }, layer: "extracted", actor: "facts", proposalId: first.knows.id }]);
+    const older = { ...(first.knows.payload as unknown as FactProposal), op: { ...((first.knows.payload as unknown as FactProposal).op as object), says: pell, note: "" } };
+    delete (older.op as { toldBy?: string }).toldBy;
+    await db.updateTable("proposal").set({ status: "flagged", reason: "the quote names neither party", payload: JSON.stringify(older) }).where("id", "=", first.knows.id).execute();
+    await writeProjections(db, worldId);
+
+    const dry = await remergeFacts(db, { worldId, runId, dryRun: true });
+    expect(dry).toMatchObject({ changes: { fact: { added: 1, removed: 0, revised: 0 } }, proposals: { "flagged -> accepted": 1 }, kept: 1, carried: 1 });
+    expect((await currentState(db, worldId)).facts[factId(first.knows)]).toBeUndefined();
+
+    const done = await remergeFacts(db, { worldId, runId });
+    const after = await currentState(db, worldId);
+    expect(after.facts[factId(first.knows)]).toMatchObject({ says: null, toldBy: pell });
+    expect(after.facts[factId(first.lives)].note).toBe("Checked by hand.");
+    const now = await proposals();
+    expect([now.knows.status, now.works.status, now.works.reason]).toEqual(["accepted", "rejected", first.works.reason && `Rejected by the builder (flagged: ${first.works.reason})`]);
+    expect((await remergeFacts(db, { worldId, runId, dryRun: true })).proposals).toEqual({});
+
+    const remerge = await db.selectFrom("builder_run").select("id").where("stage", "=", "facts:remerge").executeTakeFirstOrThrow();
+    expect(done.seqs).toHaveLength(1);
+    await undoRemerge(db, worldId, remerge.id);
+    expect((await currentState(db, worldId)).facts[factId(first.knows)]).toBeUndefined();
+    expect((await proposals()).knows).toMatchObject({ status: "flagged", reason: "the quote names neither party" });
+    await expect(undoRemerge(db, worldId, remerge.id)).rejects.toThrow(/already undone/);
+  });
+});

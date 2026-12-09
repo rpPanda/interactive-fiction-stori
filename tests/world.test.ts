@@ -309,6 +309,23 @@ describe("fact merge", () => {
     expect((claim.proposal.op as { says: string | null }).says).toBe(ben);
   });
 
+  it("counts a character's own account as told when the judge supports it, unless it is whereabouts, about others, or contradicted", () => {
+    const supported = (c: Candidate, verdict: "supports" | "partly" = "supports") => {
+      c.proposal.checks.judge = { verdict, reason: "" };
+      return c;
+    };
+    const own = supported(fact(ann, "married_to", ben, "w/2", { says: ann }));
+    const where = supported(fact(ann, "located_at", mill, "w/2", { says: ann }));
+    const others = supported(fact(ben, "parent_of", cal, "w/2", { says: ann }));
+    const doubted = supported(fact(cal, "sibling_of", ann, "w/2", { says: ann }), "partly");
+    const narrated = fact(cal, "lives_at", quay, "w/1");
+    const contradicted = supported(fact(cal, "lives_at", mill, "w/3", { says: cal }));
+    mergeFacts([own, where, others, doubted, narrated, contradicted], state, position);
+    expect(own.proposal.op).toMatchObject({ says: null, toldBy: ann, note: "Told by Ann: their own account, not contradicted." });
+    for (const claim of [where, others, doubted, contradicted]) expect((claim.proposal.op as { says: string | null }).says).not.toBeNull();
+    expect(op(narrated).until).toBeNull();
+  });
+
   it("closes the open fact an ending names, and flags an ending with nothing to end", () => {
     const engaged = fact(ann, "engaged_to", cal, "w/2");
     const broken = fact(cal, "engaged_to", ann, "w/5", { change: "ends" });

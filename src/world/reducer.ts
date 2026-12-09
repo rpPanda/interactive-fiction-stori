@@ -504,6 +504,10 @@ function fact(state: WorldState, f: FactSnapshot): FactSnapshot {
   const object = party(state, f.objectId, type.to);
   if (subject.id === object.id) throw new OperationRejected("a fact needs two different entities");
   if (f.says) party(state, f.says, ["character"]);
+  if (f.toldBy) {
+    if (f.says) throw new OperationRejected("a claim has a speaker; only a fact has a teller");
+    party(state, f.toldBy, ["character"]);
+  }
   checkText(f.note, f.quote);
   // A fact found in several parts keeps evidence from each, so its passages may lie beyond the part where it starts.
   return { ...f, passages: [...new Set(f.passages)] };

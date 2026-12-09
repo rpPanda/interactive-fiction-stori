@@ -351,6 +351,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
         if (body.kind === "fact.revise" && body.until !== null && !((order.get(body.until) ?? -1) >= (order.get(body.at) ?? Infinity))) {
           throw new OperationRejected("It cannot stop before it starts; choose a later part.");
         }
+        if (body.kind === "fact.revise" && intent !== "fact.confirm" && body.status === "accepted" && !body.says) {
+          // An edit that lengthens or restores a value must not overlap another value of a one-value link.
+          const settled = settleRivals(now, { ...now.facts[recordId], until: body.until, status: body.status, says: body.says }, order);
+          if (settled.ends.length || settled.until !== body.until) throw new OperationRejected("That would overlap another value it can hold only one of; end or dispute that one first.");
+        }
         return applyEditsInTransaction(trx, worldId, [body], "builder:form");
       });
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };

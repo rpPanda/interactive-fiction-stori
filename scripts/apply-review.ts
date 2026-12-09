@@ -7,10 +7,11 @@ import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createDb } from "@/src/db";
-import { acceptFlagged, rejectFlagged } from "@/src/builder/extract/review";
+import { acceptFlagged, rejectFlaggedInTransaction } from "@/src/builder/extract/review";
 import type { RelationshipProposal } from "@/src/builder/relationships/run";
-import { applyEdits } from "@/src/world/edits";
-import { Standing } from "@/src/world/operations";
+import { applyEditsInTransaction } from "@/src/world/edits";
+import { OperationRejected } from "@/src/world/reducer";
+import { Standing, type OperationBody } from "@/src/world/operations";
 
 const Decisions = z.object({
   worldId: z.uuid(),
@@ -31,24 +32,37 @@ async function main() {
         else tally.failed.push(`accept ${item.proposalId}: ${result.error}`);
         continue;
       }
-      if (!(await rejectFlagged(db, file.worldId, item.proposalId))) {
-        tally.failed.push(`reject ${item.proposalId}: not waiting for review`);
-        continue;
+      // A correction is checked first, then the rejection and the corrected moment commit together or not at all.
+      let correction: OperationBody | null = null;
+      if (item.betterWord) {
+        const row = await db.selectFrom("proposal").select("payload").where("id", "=", item.proposalId).executeTakeFirst();
+        const body = row ? (row.payload as unknown as RelationshipProposal).body : null;
+        const [axis, word] = item.betterWord.split(":");
+        const better = Standing.safeParse({ axis, word });
+        if (!body || !better.success) {
+          tally.failed.push(`reject ${item.proposalId}: ${body ? `"${item.betterWord}" is not a standing` : "no moment to correct"}; nothing done`);
+          continue;
+        }
+        correction = { kind: "relationship.interact", interactionId: randomUUID(), ...body, standings: [...body.standings.filter((s) => s.axis !== better.data.axis), better.data] };
       }
-      tally.rejected += 1;
-      if (!item.betterWord) continue;
-      const row = await db.selectFrom("proposal").select("payload").where("id", "=", item.proposalId).executeTakeFirstOrThrow();
-      const body = (row.payload as unknown as RelationshipProposal).body;
-      const [axis, word] = item.betterWord.split(":");
-      const better = Standing.safeParse({ axis, word });
-      if (!body || !better.success) {
-        tally.failed.push(`better word ${item.proposalId}: ${body ? `"${item.betterWord}" is not a standing` : "no moment to record"}`);
-        continue;
+      try {
+        const done = await db.transaction().execute(async (trx) => {
+          if (!(await rejectFlaggedInTransaction(trx, file.worldId, item.proposalId))) return false;
+          if (correction) {
+            const result = await applyEditsInTransaction(trx, file.worldId, [correction], "builder:review", item.proposalId);
+            if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
+          }
+          return true;
+        });
+        if (!done) tally.failed.push(`reject ${item.proposalId}: not waiting for review`);
+        else {
+          tally.rejected += 1;
+          if (correction) tally.recorded += 1;
+        }
+      } catch (e) {
+        if (!(e instanceof OperationRejected)) throw e;
+        tally.failed.push(`reject ${item.proposalId}: the correction was refused (${e.message}); nothing done`);
       }
-      const standings = [...body.standings.filter((s) => s.axis !== better.data.axis), better.data];
-      const result = await applyEdits(db, file.worldId, [{ kind: "relationship.interact", interactionId: randomUUID(), ...body, standings }], "builder:review", item.proposalId);
-      if (result.rejected.length) tally.failed.push(`better word ${item.proposalId}: ${result.rejected[0].reason}`);
-      else tally.recorded += 1;
     }
     console.log(JSON.stringify(tally, null, 2));
   } finally {

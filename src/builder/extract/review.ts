@@ -166,18 +166,21 @@ export async function syncReviewed(trx: Db, worldId: string, state: WorldState):
 
 /** Rejects a flagged item. False when it was already decided. */
 export async function rejectFlagged(db: Db, worldId: string, proposalId: string): Promise<boolean> {
-  return db.transaction().execute(async (trx) => {
-    await lockWorld(trx, worldId);
-    const result = await trx
-      .updateTable("proposal")
-      .set((eb) => ({ status: "rejected", reason: sql<string>`${REJECTED_BY_BUILDER} || ' (flagged: ' || coalesce(${eb.ref("reason")}, '') || ')'` }))
-      .where("id", "=", proposalId)
-      .where("world_id", "=", worldId)
-      .where("stage", "in", REVIEWED_STAGES)
-      .where("status", "=", "flagged")
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows) > 0;
-  });
+  return db.transaction().execute((trx) => rejectFlaggedInTransaction(trx, worldId, proposalId));
+}
+
+/** The same, inside a transaction the caller owns, so a correction can commit or fail with it. */
+export async function rejectFlaggedInTransaction(trx: Db, worldId: string, proposalId: string): Promise<boolean> {
+  await lockWorld(trx, worldId);
+  const result = await trx
+    .updateTable("proposal")
+    .set((eb) => ({ status: "rejected", reason: sql<string>`${REJECTED_BY_BUILDER} || ' (flagged: ' || coalesce(${eb.ref("reason")}, '') || ')'` }))
+    .where("id", "=", proposalId)
+    .where("world_id", "=", worldId)
+    .where("stage", "in", REVIEWED_STAGES)
+    .where("status", "=", "flagged")
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows) > 0;
 }
 
 /**

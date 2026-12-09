@@ -478,6 +478,11 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     if (!open.has(key) || (open.get(key)!.fact.says && !f.says)) open.set(key, o);
   }
   const part = (at: string) => position(at, undefined)[0];
+  const startOf = (o: Open) => position(o.fact.at, o.fact.passages[0]);
+  /** The narrated fact with this key that holds at a position, else an open claim of it; null when neither. */
+  const holding = (key: string, at: [number, number]): Open | null =>
+    intervals.find((o) => keyOf(resolved(o.fact)) === key && before(startOf(o), at) <= 0 && (o.fact.until === null || part(o.fact.until) > at[0])) ??
+    (open.get(key)?.fact.says ? open.get(key)! : null);
   const touch = (o: Open, by: Candidate) => {
     if (!o.candidate) o.touchedBy = by.id;
   };
@@ -505,6 +510,10 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     );
     const clash = rivals.find((o) => before(o.last, pos(c)) === 0);
     if (clash) return clash;
+    // The same fact told again from a later start bounds this one too: two separate stretches, not one stretched back.
+    for (const o of intervals) {
+      if (o.fact !== fact && !o.fact.says && keyOf(resolved(o.fact)) === key && before(startOf(o), start) > 0 && (fact.until === null || startOf(o)[0] < part(fact.until))) fact.until = o.fact.at;
+    }
     for (const o of rivals) {
       const theirs = position(o.fact.at, o.fact.passages[0]);
       if (before(theirs, start) < 0) {
@@ -525,7 +534,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   for (const c of candidates) {
     const f = c.proposal.op as FactOp;
     const key = keyOf(resolved(f));
-    const earlier = open.get(key);
+    const earlier = holding(key, pos(c));
     if (c.change === "ends") {
       if (f.says) {
         c.status = "rejected";
@@ -533,16 +542,10 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
         c.proposal.op = null;
         continue;
       }
+      // An ending applies only to a narrated fact that holds where the ending is told, so it can shorten one, never extend it.
       if (!earlier || earlier.fact.says) {
         c.status = "rejected";
-        c.reason = "ends a fact the book has not stated";
-        c.proposal.op = null;
-        continue;
-      }
-      // An ending applies only to a fact that holds where the ending is told.
-      if (before(position(earlier.fact.at, earlier.fact.passages[0]), pos(c)) > 0) {
-        c.status = "rejected";
-        c.reason = "ends a fact before the book states it";
+        c.reason = "ends a fact that does not hold there";
         c.proposal.op = null;
         continue;
       }
@@ -611,7 +614,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     }
     // The open fact is the candidate's own operation, so later endings, folds and confirmations change what it applies.
     const added: Open = { factId: f.factId, fact: f as unknown as FactSnapshot, candidate: c, touchedBy: null, last: pos(c) };
-    open.set(key, added);
+    if (!open.has(key) || f.says === null) open.set(key, added);
     if (!f.says) intervals.push(added);
   }
   const revisions = [...held.values()]

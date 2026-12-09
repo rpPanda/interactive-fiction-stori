@@ -325,6 +325,27 @@ describe("fact merge", () => {
     expect(op(atInn).until).toBe("w/5");
   });
 
+  it("never lets an ending extend a fact a later value bounded, and keeps an earlier telling of a held fact as its own stretch", () => {
+    const quayId = randomUUID();
+    const held = apply(state, {
+      id: randomUUID(),
+      seq: state.seq + 1,
+      layer: "extracted",
+      actor: "t",
+      proposalId: null,
+      body: { kind: "fact.state", factId: quayId, subjectId: ann, link: "lives_at", objectId: quay, at: "w/5", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["w/5/p1"], quote: "" },
+    });
+    const arrive = fact(ann, "lives_at", mill, "w/3");
+    const leave = fact(ann, "lives_at", mill, "w/7", { change: "ends" });
+    const sooner = fact(ann, "lives_at", quay, "w/2");
+    const { revisions } = mergeFacts([sooner, arrive, leave], held, position);
+    expect(op(arrive).until).toBe("w/5");
+    expect(leave.status).toBe("rejected");
+    // Quay told at 2 is its own stretch, ended by the arrival at the mill at 3; the held stretch from 5 is untouched.
+    expect(op(sooner).until).toBe("w/3");
+    expect(revisions).toEqual([]);
+  });
+
   it("refuses an ending told before the fact it ends starts", () => {
     const later = fact(ann, "engaged_to", cal, "w/5");
     const early = fact(ann, "engaged_to", cal, "w/2", { change: "ends" });

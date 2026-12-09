@@ -8,5 +8,5 @@ export const MARK_READY_FIRST = "Mark it ready first.";
 export const WHO_CAN_READ = [
   { value: "private", label: "Only you, to try it yourself", note: "Nobody else can find it or begin a story. You can begin a story in it straight away." },
   { value: "unlisted", label: "People you send a link to", note: "Anyone with the link can begin. It isn’t listed anywhere." },
-  { value: "public", label: "Everyone on Edition of One", note: "Listed on the front page for every reader." },
+  { value: "public", label: "Everyone on ifstori", note: "Listed on the front page for every reader." },
 ] as const;

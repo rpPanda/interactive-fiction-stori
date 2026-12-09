@@ -16,6 +16,9 @@ import { siteSigninRequired } from "@/src/auth/site";
  * passes this gate until its cookie expires. Every author page, server action and account page does the full database
  * session check itself, and authorization of any one world, book or build is src/auth/access.ts, in the page or action.
  *
+ * The one page that signed-out visitors may read is the front page, "/", itself: it shows a visitor with no real session what
+ * ifstori is, and signed-in readers the shelf (app/page.tsx checks the full session).
+ *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
  * "Promise.prototype.then called on incompatible receiver". tests/auth-gate.test.ts scans the imports to keep it so.
@@ -27,7 +30,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
 
-  if (siteSigninRequired() && !isOpen(pathname) && !(await hasSession(request))) {
+  if (siteSigninRequired() && !isOpen(pathname) && !isLanding(request) && !(await hasSession(request))) {
     // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
     if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
     const here = new URL(request.nextUrl);
@@ -47,6 +50,9 @@ const OPEN = ["/sign-in", "/sign-up", "/api/auth", "/internal"];
 
 /** The pages that sign a person in, the auth API, and the worker route that carries its own secret. */
 const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pathname.startsWith(`${open}/`));
+
+/** The front page itself, to read: the page shows a visitor with no real session what this is, and signed-in readers the shelf. */
+const isLanding = (request: NextRequest) => (request.method === "GET" || request.method === "HEAD") && request.nextUrl.pathname === "/";
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
 function hasSession(request: NextRequest): Promise<boolean> {

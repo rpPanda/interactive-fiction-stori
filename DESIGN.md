@@ -1,6 +1,6 @@
 ---
-name: Edition of One
-description: A publisher's numbered series on greyboard. Every story is one title in one imprint, set in a single typeface, with colour carried only by the cover bands.
+name: ifstori
+description: A publisher's numbered series on greyboard. Every story is one title in one imprint (Edition of One, the line on every cover), set in a single typeface, with colour carried only by the cover bands.
 colors:
   greyboard: "#c6c8c3"
   greyboard-deep: "#b3b5af"
@@ -114,13 +114,13 @@ components:
     rounded: "{rounded.none}"
 ---
 
-# Design System: Edition of One
+# Design System: ifstori
 
 ## Overview
 
 **Creative North Star: "The Numbered Imprint"**
 
-The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.
+The product is called ifstori (10 December 2026); "Edition of One" is the imprint every cover is printed under, and the only place that name and the stacked "1/1" mark appear. The way in looks like a small press's series, not a streaming shelf. A cool grey book board is the ground, ink is the only text colour, and every story is one title in the same fixed cover frame, so three different stories read as three books from one publisher. Colour never decorates a page. It appears only as the flat bands of a cover, and again when a cover's own colour floods the page as the book opens.
 
 One typeface, Schibsted Grotesk, does all the work. Hierarchy comes from size, weight and line breaks alone: Extra Bold for anything that names a thing, regular and semibold for everything that explains it. Surfaces are flat and hard-edged. Controls are ink-filled rectangles or ink text with a ruled underline; form fields are printed blanks, a ruled line to write on. The page asks to be handled like a printed object, with one live signal at a time and no spinners.
 
@@ -309,6 +309,22 @@ The wide measure (76rem plus the side pad). A hero of two columns: at the left t
 **The Told By Plan Rule.** Anything on the page that says whose story a title is, or how it is told, comes from the plan through the one function (`tellingLine`), and no copy assumes a single protagonist.
 
 **The Develops In Place Rule.** A title being planned is a cover that develops in its slot. No spinner, no progress bar, no countdown; a long wait is one plain sentence.
+
+## The signed-out front page
+
+This section belongs to the page `/` shows a visitor who is not signed in while the site needs an account to read (`components/Landing.tsx`, `Landing.module.css`; copy in `lib/landing.ts`). Signed-in readers keep the shelf. It says what ifstori does, early, and shows it, in the way in's own look: greyboard, ink, one face, square, covers the only colour. Values are evidenced in `components/Landing.module.css`; the first mockups are `docs/landing/options/c2-a-open-book.html`.
+
+### Layout
+A first viewport of one headline (Display size, three lines), one lede with a single bold sentence, one ink button ("Start reading") and one underlined text link ("Bring your book"), then the spread beginning below. After the spread, four ruled rows under 2px ink rules, each a left column (a small caps number, a Headline-small heading, one sentence) beside a real thing: the worlds' plates, three covers, a page and a choice, three last lines. An inked band closes with the author's invitation, then the colophon. Below 960px every row stacks; the covers become a horizontal scroll-snap row at 78 percent of the width.
+
+### Components
+**The open book (signature).** One device carries the argument: two facing pages, the book's own sentence at the left and the story written from it at the right, on the board with the book lift. The pages are the one new surface, **cream book paper** (`#f4eedf` left, `#eee6d4` right, hairline `#d1c6b2`, ink `#29231d`), set in Literata with Schibsted Grotesk for the small labels; it is an object like a cover, so it may carry its own paper and a serif. Only a few names are marked: a name the book has is inked in (ink fill, paper text, like a chosen option), a name the story added is outlined with a 2px ink rule. Short plain notes under the spread say what each mark means, and every mark carries visually hidden text for assistive technology, so meaning never rests on fill alone.
+
+**The page and the choice.** A chapter's last page and the next chapter's opening are set on the world page's cool laid paper (`#dde1d6`) with a mystery-yellow bar, between them the three choices as printed options with the one made inked in.
+
+### Named Rules
+**The Spread Is Real Text Rule.** The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it). Nothing on this page is a testimonial, a count or a price.
+**The Authors Join By Invitation Rule.** The author section never offers a request form or says that signing up makes someone an author; it says authors join by invitation and points invited people to their link and everyone else to sign in.
 
 ## The builder room
 

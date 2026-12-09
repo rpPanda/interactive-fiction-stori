@@ -34,7 +34,7 @@ type Props = {
 };
 
 type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "history";
-/** Pages for the people who run Edition of One; reached through Workings, not the author's nav. */
+/** Pages for the people who run ifstori; reached through Workings, not the author's nav. */
 type WorkingsTab = "material" | "profile" | "proposals" | "quality" | "report" | "workings";
 type Tab = AuthorTab | WorkingsTab;
 

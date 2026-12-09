@@ -1,0 +1,75 @@
+// The words of the signed-out front page that are not read from the database: one sentence of a book beside a story
+// written from it, a page and a choice, three last lines, and the author's steps. The passages are from a test run of the
+// story engine on 9 December 2026 (docs/stories-to-vet/novel-first), so the page says so beside them; the book's own words
+// are Austen's, in the public domain. Kept in lib/ with the other catalogue copy, not in a page, because it is sample copy
+// about particular test stories and the builder must not know which book it is reading.
+
+/** A run of a passage. `mark` is "book" for a name the book has, "new" for one the story added. */
+export type Run = { text: string; mark?: "book" | "new" };
+
+export const SPREAD = {
+  book: {
+    label: "In the book",
+    source: "Pride and Prejudice, Jane Austen, 1813",
+    paragraphs: [
+      [
+        { text: "Sir William Lucas had been formerly in trade in Meryton, where he had made a tolerable fortune… he had removed with his family to a house about a mile from Meryton, denominated from that period " },
+        { text: "Lucas Lodge", mark: "book" },
+        { text: ", where he could think with pleasure of his own importance, and, unshackled by business, occupy himself solely in being civil to all the world." },
+      ],
+    ] satisfies Run[][],
+  },
+  story: {
+    label: "Written for you",
+    source: "The Warning at Lucas Lodge, chapter one",
+    paragraphs: [
+      [
+        { text: "At nine o’clock on Monday morning, the breakfast-room at " },
+        { text: "Lucas Lodge", mark: "book" },
+        { text: " contained more company than was usual at that hour. Lady Lucas had invited " },
+        { text: "Mrs. Fenwick", mark: "new" },
+        { text: " and Miss Pritchard to take tea with her before they went on to Meryton. " },
+        { text: "Sir William", mark: "book" },
+        { text: ", who considered a morning devoted to public usefulness very handsomely begun, had given up his accustomed seat near the window to Mrs. Fenwick." },
+      ],
+      [{ text: "Lady Lucas drew a folded paper from beside her plate. It was freshly creased, and had a small crown worked into the corner. It contained only a few lines." }],
+    ] satisfies Run[][],
+    letter: "“Madam, I advise you to withdraw your subscription until the Meryton school is closed.”",
+  },
+  notes: [
+    { name: "Lucas Lodge", body: "is in the book: the house a mile from Meryton." },
+    { name: "Sir William", body: "is in the book: Sir William Lucas." },
+    { name: "Mrs. Fenwick", body: "is added by the story. The book does not have her." },
+  ],
+  caption: "Austen’s sentence is abridged. The story is from a test run on 9 December 2026.",
+} as const;
+
+export const CHOOSE = {
+  page: {
+    label: "Chapter one, the last page",
+    title: "A Matter of Routine",
+    text: "Her father picked up the sheet by its corners and carried it to the window. Agnes went to him. Beneath the destination, Grafton & Co., the surface of the paper appeared pale and rough, as though it had been disturbed. The signed sheet had passed through several hands.",
+  },
+  question: "What happens next?",
+  options: ["Go to Mr. Gresham’s office", "Agnes questions Mr. Rook", "Go out into the street"],
+  chosen: 0,
+  next: {
+    label: "Chapter two, written after that choice",
+    title: "Behind the Inner Door",
+    text: "At ten o’clock Agnes carried the order into Mr. Gresham’s private office. Her father had asked her to make a copy of it for the proprietor, and she had brought it to the better light of the window while she looked for the letter-paper.",
+  },
+  caption: "Real text from a test run on 9 December 2026. Another choice would open chapter two somewhere else.",
+} as const;
+
+export const ENDINGS = [
+  { tone: "Hopeful", line: "Agnes had her new post, though the five shillings were still missing from the household purse.", story: "The Altered Order" },
+  { tone: "Bittersweet", line: "He could put right what the paper had nearly printed; there was no sentence he could write that would put Mrs. Hales back at her table of collars.", story: "The Retraction" },
+  { tone: "Dark", line: "Miss Pritchard left Meryton to seek teaching elsewhere. The school did not reopen.", story: "The Warning at Lucas Lodge" },
+] as const;
+
+export const AUTHOR_STEPS = [
+  { name: "Bring it in", body: "Upload it and confirm you have the rights." },
+  { name: "Watch it read", body: "In our tests, reading a whole novel into a world took about half an hour." },
+  { name: "Check what it found", body: "The people, the places, the story. Say what is wrong in your own words." },
+  { name: "Publish it", body: "When you are ready, other readers can have a story set in your world." },
+] as const;

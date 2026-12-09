@@ -56,7 +56,6 @@ describe("with the sign-in gate on", () => {
   it("sends a page request without a session to sign in, and back to where it was going", async () => {
     expect(await outcome(request("/worlds"))).toEqual({ kind: "redirect", to: "/sign-in?next=%2Fworlds" });
     expect(await outcome(request("/t/some-title?x=1&_rsc=abc"))).toEqual({ kind: "redirect", to: "/sign-in?next=%2Ft%2Fsome-title%3Fx%3D1" });
-    expect(await outcome(request("/"))).toEqual({ kind: "redirect", to: "/sign-in?next=%2F" });
   });
 
   it("answers a server action, or any write, without a session with 401, not a page", async () => {

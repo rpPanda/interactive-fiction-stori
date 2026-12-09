@@ -1,0 +1,47 @@
+"use server";
+// The rating and the ready mark. Every action is a public POST endpoint: each checks the editing switch and validates its input.
+
+import { refresh } from "next/cache";
+import { after } from "next/server";
+import { z } from "zod";
+import { refillPool } from "@/src/story/service";
+import { viewerDb } from "@/src/viewer/queries";
+import { assertEditing, EditingOff } from "@/src/world/edits";
+import { RATINGS } from "@/src/world/operations";
+import { OperationRejected } from "@/src/world/reducer";
+import { markReady, readiness, setRating } from "@/src/world/ready";
+
+export type ReadyResult = { ok: true } | { ok: false; error: string } | null;
+
+const ACTOR = "builder:form";
+
+async function run(work: () => Promise<void>): Promise<ReadyResult> {
+  try {
+    assertEditing();
+    await work();
+  } catch (e) {
+    if (e instanceof OperationRejected || e instanceof EditingOff) return { ok: false, error: e.message };
+    if (e instanceof z.ZodError) return { ok: false, error: "That is not one of the choices." };
+    throw e;
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function chooseRating(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return run(async () => {
+    const worldId = z.uuid().parse(form.get("worldId"));
+    await setRating(viewerDb(), worldId, z.enum(RATINGS).parse(form.get("rating")), ACTOR);
+  });
+}
+
+/** Marks the world ready, then makes its first story plans after the response (paid work), only the first time. */
+export async function markWorldReady(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return run(async () => {
+    const worldId = z.uuid().parse(form.get("worldId"));
+    const db = viewerDb();
+    const already = (await readiness(db, worldId)).readyAt;
+    await markReady(db, worldId, ACTOR);
+    if (!already) after(() => refillPool(worldId));
+  });
+}

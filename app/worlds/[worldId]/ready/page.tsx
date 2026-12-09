@@ -1,0 +1,331 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import "@/lib/font-faces.css";
+import { lookStyle } from "@/lib/look";
+import { freePlans } from "@/src/story/pool";
+import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSentence, suggestRating, testOpening, type TestOpening } from "@/src/viewer/author";
+import { looksFor } from "@/src/viewer/look";
+import { passageLabel, unitWord } from "@/src/viewer/map";
+import { getProfile, getWorld, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
+import { editingEnabled } from "@/src/world/edits";
+import { RATING_LABEL, RATINGS } from "@/src/world/operations";
+import { readiness } from "@/src/world/ready";
+import { ActionForm } from "../../edit-form";
+import { LastEdit } from "../../last-edit";
+import { MarkReady, RatingForm } from "../../ready-forms";
+import { Masthead } from "../../room";
+import a from "../../author.module.css";
+import s from "../../viewer.module.css";
+
+export const metadata: Metadata = { title: "Ready for a story" };
+
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ edited?: string }> };
+
+export default function ReadyPage(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Masthead />
+          <main className={a.page} />
+        </>
+      }
+    >
+      <Ready {...props} />
+    </Suspense>
+  );
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+
+type Line = { key: string; state: string; note?: string; title: string; subtitle?: string; todo?: boolean; now: ReactNode; change?: ReactNode };
+
+async function Ready({ params, searchParams }: Props) {
+  await connection();
+  const { worldId } = await params;
+  if (!UUID.test(worldId)) notFound();
+  const db = viewerDb();
+  const world = await getWorld(db, worldId);
+  if (!world) notFound();
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans] = await Promise.all([
+    getFront(db, worldId),
+    openQuestions(db, worldId),
+    looksFor(db, worldId),
+    readiness(db, worldId),
+    getProfile(db, worldId),
+    getAlwaysTrue(db, worldId),
+    testOpening(db, worldId),
+    topLabels(db, worldId),
+    freePlans(db, worldId),
+  ]);
+  const editing = editingEnabled();
+  const base = `/worlds/${worldId}`;
+  const unit = unitWord(labels);
+  const missing = missingBeforeReady({ look: Boolean(looks.current), rating: ready.rating });
+  const note = profile.rating?.text;
+  const suggested = suggestRating(note);
+  const rights = front[0];
+  const ratingOptions = RATINGS.map((r) => ({ value: r, label: RATING_LABEL[r] }));
+
+  const lines: Line[] = [
+    {
+      key: "rights",
+      state: rights ? "Done" : "To do",
+      note: "Required",
+      title: "Rights",
+      todo: !rights,
+      now: <p>{rights ? <>{rightsSentence(rights.rightsBasis)} <span className={a.meta}>{dateFormat.format(rights.broughtIn)}</span></> : "No book has been brought in."}</p>,
+      change: rights ? <span className={a.meta}>Your answer when you brought it in</span> : null,
+    },
+    {
+      key: "questions",
+      state: open ? `${open} open` : "None open",
+      note: "Not required",
+      title: "Questions that shape stories",
+      now: <p>{open ? "Mark it ready now and stories leave those readings out; answer them later and stories from then on use your answers." : "Nothing is waiting for an answer."}</p>,
+      change: (
+        <Link href={`${base}/review`} className={a.link}>
+          Questions
+        </Link>
+      ),
+    },
+    {
+      key: "page",
+      state: looks.current ? "Done" : "To do",
+      note: "Required",
+      title: "The page stories are read on",
+      todo: !looks.current,
+      now: <p>{looks.current ? `${looks.current.look.name}. How every story in this world looks: its paper, inks and two typefaces.` : "Not chosen. How every story in this world looks: its paper, inks and two typefaces."}</p>,
+      change: (
+        <Link href="#the-page" className={a.link}>
+          {looks.current ? "Change below" : "Choose below"}
+        </Link>
+      ),
+    },
+    {
+      key: "rating",
+      state: ready.rating ? "Done" : "To do",
+      note: "Required",
+      title: "Rating",
+      todo: !ready.rating,
+      now: <p>{ready.rating ? `${RATING_LABEL[ready.rating]}. Every chapter is written to it.` : "Not chosen. Who stories set here are suitable for; every chapter is written to it."}</p>,
+      change: (
+        <Link href="#rating" className={a.link}>
+          {ready.rating ? "Change below" : "Choose below"}
+        </Link>
+      ),
+    },
+    {
+      key: "always",
+      state: "Done",
+      note: always.confirmed.length ? `${always.confirmed.length} ${always.confirmed.length === 1 ? "thing" : "things"}` : "None yet",
+      title: "Always true",
+      subtitle: "What every story keeps true",
+      now: always.confirmed.length ? (
+        <ul className={a.facts}>
+          {always.confirmed.map((inv) => (
+            <li key={inv.text}>
+              <span>{inv.text}</span>
+              <span className={a.whereIn}>
+                {inv.passages.slice(0, 2).map((p, i) => (
+                  <span key={p}>
+                    {i ? " · " : ""}
+                    <Link href={passageHref(p)} className={a.link}>
+                      {passageLabel(p, unit, false)}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Nothing has been confirmed as always true.{always.proposed ? ` ${always.proposed} proposed ${always.proposed === 1 ? "is" : "are"} waiting for you to confirm.` : ""}</p>
+      ),
+      change: (
+        <Link href={`${base}/material#invariants`} className={a.link}>
+          {always.proposed ? `${always.proposed} to confirm` : "See them"}
+        </Link>
+      ),
+    },
+    {
+      key: "romance",
+      state: "Done",
+      note: "Set by rule",
+      title: "Never cast in a romance",
+      subtitle: "Not yours to lift",
+      now: <p>No story puts anyone in a romance unless the book shows they’re grown.</p>,
+    },
+  ];
+  const todo = lines.filter((l) => l.todo).length;
+  const wait = open ? 1 : 0;
+  const done = lines.length - todo - wait;
+
+  return (
+    <>
+      <Masthead world={world} current="ready" note={ready.readyAt ? "Ready for a story" : "Not ready for a story yet"} />
+      <main className={a.page}>
+        {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
+        <div className={a.intro}>
+          <h1 className={a.title}>Ready for a story</h1>
+          <p className={a.lede}>
+            Everything that decides what a story set in {world.name} can draw on, on one sheet.{" "}
+            {ready.readyAt
+              ? "It is marked ready; you can keep correcting it."
+              : todo
+                ? `${todo === 1 ? "One line still needs" : `${todo} lines still need`} you; the rest are done or can wait. No story is told in it until you mark it ready.`
+                : "Nothing is left that has to be done. No story is told in it until you mark it ready."}
+          </p>
+          {!editing ? <p className={a.meta}>Editing is switched off on this server, so nothing here can be changed.</p> : null}
+        </div>
+
+        <section aria-labelledby="sheet-h">
+          <h2 id="sheet-h" className="visually-hidden">
+            Before a story can be told in it
+          </h2>
+          <div className={a.sheet}>
+            <div className={a.sheetCols} aria-hidden="true">
+              <span>State</span>
+              <span>What it is</span>
+              <span>Now</span>
+              <span>Where to change it</span>
+            </div>
+            {lines.map((l) => (
+              <div key={l.key} className={`${a.line} ${l.todo ? a.todo : ""}`}>
+                <span className={a.lineState}>
+                  {l.state}
+                  {l.note ? <small>{l.note}</small> : null}
+                </span>
+                <h3>
+                  {l.title}
+                  {l.subtitle ? <small>{l.subtitle}</small> : null}
+                </h3>
+                <div className={a.now}>{l.now}</div>
+                <div className={a.change}>{l.change}</div>
+              </div>
+            ))}
+          </div>
+          <p className={a.sheetFoot}>
+            <b>
+              {todo} required {todo === 1 ? "line" : "lines"} to do
+            </b>{" "}
+            · {wait} can wait · {done} done
+          </p>
+        </section>
+
+        <section className={a.section} id="the-page" aria-labelledby="page-h">
+          <div className={a.sectionHead}>
+            <h2 id="page-h" className={s.heading}>
+              The page stories are read on
+            </h2>
+            <span className={a.meta}>Shown smaller than readers see it</span>
+          </div>
+          {looks.choices.length ? (
+            <>
+              <p className={a.lede}>
+                {looks.choices.length === 1 ? "The look" : `${looks.choices.length} looks`} for this world, each set with {opening?.from === "story" ? "the opening of a test story written here" : "a passage from your book"}, so you see your world’s kind of prose in {looks.choices.length === 1 ? "it" : "them"}.
+              </p>
+              {opening ? <p className={a.sample}>{openingCaption(opening)}</p> : null}
+              <div className={a.looks}>
+                {looks.choices.map((c) => {
+                  const inUse = looks.current?.source === c.source;
+                  return (
+                    <div key={c.choice} className={a.look}>
+                      <div className={a.lookName}>
+                        <b>{c.look.name}</b>
+                        <span>{c.source === "published" ? "The page already made for this book" : "Drafted from your book"}</span>
+                      </div>
+                      <div className={a.proof} style={lookStyle(c.look)} role="img" aria-label={`${c.look.name}, a sample page`}>
+                        <span className={a.proofNo}>Chapter one</span>
+                        <p className={a.proofTitle}>{opening?.from === "story" ? opening.title : opening?.title ?? "A sample page"}</p>
+                        {(opening?.paragraphs ?? []).map((p) => (
+                          <p key={p}>{p}</p>
+                        ))}
+                      </div>
+                      {editing ? (
+                        <ActionForm fields={{ worldId, choice: c.choice, back: `${base}/ready` }}>
+                          <button type="submit" name="intent" value="look.set" className={a.lookUse} aria-pressed={inUse} disabled={inUse}>
+                            <b>{inUse ? `${c.look.name} is in use` : `Use ${c.look.name}`}</b>
+                            {c.source === "published" ? null : <small>{c.rationale}</small>}
+                          </button>
+                        </ActionForm>
+                      ) : (
+                        <p className={a.hint}>{inUse ? "In use." : c.source === "published" ? null : c.rationale}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className={a.hint}>Every look is checked for readability before readers see it: the size of the type, the length of a line, and how dark the ink is against the paper.</p>
+            </>
+          ) : (
+            <p className={a.lede}>No look has been drafted for this world yet, so there is no page to choose.</p>
+          )}
+        </section>
+
+        <section className={a.section} id="rating" aria-labelledby="rating-h">
+          <h2 id="rating-h" className={s.heading}>
+            Rating
+          </h2>
+          {note ? (
+            <div className={a.oursRead}>
+              <span className={a.label}>Our reading of your book</span>
+              <blockquote>“{note}”</blockquote>
+            </div>
+          ) : null}
+          {editing ? (
+            <RatingForm worldId={worldId} options={ratingOptions} current={ready.rating} suggested={suggested} />
+          ) : (
+            <p className={a.lede}>{ready.rating ? RATING_LABEL[ready.rating] : "Not chosen."}</p>
+          )}
+        </section>
+
+        {ready.readyAt ? (
+          <section className={a.after} aria-labelledby="h-ready">
+            <h2 id="h-ready" className={s.heading}>
+              {world.name} is ready for a story.
+            </h2>
+            <p>
+              {plans
+                ? "Its first story plans are made, so a story can begin at once."
+                : "Its first story plans are being made; the first is ready in about 3 minutes, at about $0.05 a plan. You can begin now and we’ll start the moment one is ready."}
+            </p>
+            <div className={a.actions}>
+              <Link href="/" className={a.button}>
+                Begin a story in it
+              </Link>
+              <Link href={base} className={a.link}>
+                Back to your world
+              </Link>
+            </div>
+            <p className={a.hint}>Only you can begin stories in it for now. Corrections you make reach new stories, and the chapters not yet written of a story already begun.</p>
+          </section>
+        ) : (
+          <section className={a.press} aria-labelledby="press-h">
+            <div>
+              <h2 id="press-h" className={s.heading} style={{ marginBottom: "0.75rem" }}>
+                When you mark it ready
+              </h2>
+              <ul>
+                <li>{world.name} appears among the worlds you can begin a story in.</li>
+                <li>We plan its first stories ahead, so the first one can start without a wait: about 3 minutes and about $0.05 a plan.</li>
+                <li>You can keep correcting it. A correction reaches new stories, and the chapters not yet written of a story already begun.</li>
+              </ul>
+            </div>
+            {editing ? <MarkReady worldId={worldId} name={world.name} missing={missing} /> : null}
+          </section>
+        )}
+      </main>
+    </>
+  );
+}
+
+function openingCaption(opening: TestOpening) {
+  if (opening.from === "story") {
+    return `From the opening of a test story written in this world${opening.at ? ` on ${dateFormat.format(opening.at)}` : ""}.`;
+  }
+  return `From ${opening.title}. No test story has been written in this world yet.`;
+}

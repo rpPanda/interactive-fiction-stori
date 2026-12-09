@@ -87,7 +87,7 @@ async function Pair({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={world} />
+      <Masthead world={world} current="people" />
       {editingEnabled() ? <AskBar worldId={worldId} entity={{ id: first.id, name: first.name }} /> : null}
       <main className={`${s.page} ${s.measure}`}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={query.edited} /> : null}

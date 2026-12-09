@@ -280,6 +280,18 @@ describe("the invitation page and its accept button", () => {
   });
 });
 
+describe("the admin page", () => {
+  it("sends nothing of itself to anyone but the superadmin, not even its masthead", async () => {
+    const layout = () => import("@/app/admin/layout");
+    for (const who of ["writer", "reader", null] as const) {
+      await as(who);
+      await expect(show(layout, { children: "ADMIN CHROME" })).rejects.toThrow("NEXT_NOT_FOUND");
+    }
+    await as("boss");
+    await expect(show(layout, { children: "ADMIN CHROME" })).resolves.toContain("ADMIN CHROME");
+  });
+});
+
 describe("promoting and demoting", () => {
   it("promotes a reader who has an account, and tells the superadmin when there is none", async () => {
     const { promote } = await import("@/app/admin/actions");

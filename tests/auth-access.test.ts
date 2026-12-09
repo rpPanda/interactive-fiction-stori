@@ -286,6 +286,16 @@ describe("3b. a reader, who is not an author", () => {
     expect(mocked.resumed).toEqual([]);
   });
 
+  it("is sent none of the builder's masthead, headings or links: the layout stops them before any page is read", async () => {
+    const layout = () => import("@/app/worlds/layout");
+    reader();
+    await expect(show(layout, { children: "BUILDER CHROME" })).rejects.toThrow(NOT_FOUND);
+    as(noReader);
+    await expect(show(layout, { children: "BUILDER CHROME" })).rejects.toThrow(NOT_FOUND);
+    A();
+    await expect(show(layout, { children: "BUILDER CHROME" })).resolves.toContain("BUILDER CHROME");
+  });
+
   it("cannot read the manuscript of their own uploaded book on the author's source page", async () => {
     reader();
     const { authorizeWork } = await import("@/src/auth/access");

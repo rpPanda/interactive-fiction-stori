@@ -8,7 +8,7 @@ import { invite, promote } from "./actions";
 export function InviteForm() {
   const [state, action, pending] = useActionState(invite, null);
   const [copied, setCopied] = useState(false);
-  const link = useRef<HTMLInputElement>(null);
+  const link = useRef<HTMLElement>(null);
 
   return (
     <div className={s.stack}>
@@ -32,7 +32,9 @@ export function InviteForm() {
             <b>Send this link to {state.email}.</b> It is shown once, works once, and only for that address, for seven days. Making another for the same address replaces it.
           </p>
           <div className={s.row}>
-            <input ref={link} readOnly value={state.link} aria-label={`Invitation link for ${state.email}`} className={a.input} onFocus={(e) => e.currentTarget.select()} />
+            <code ref={link} className={s.link} aria-label={`Invitation link for ${state.email}`}>
+              {state.link}
+            </code>
             <button
               type="button"
               className={a.button}
@@ -41,7 +43,7 @@ export function InviteForm() {
                   await navigator.clipboard.writeText(state.link);
                   setCopied(true);
                 } catch {
-                  link.current?.select();
+                  window.getSelection()?.selectAllChildren(link.current!);
                 }
               }}
             >

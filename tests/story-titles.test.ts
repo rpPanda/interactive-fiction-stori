@@ -13,7 +13,7 @@ import { CANON_LINE } from "@/src/story/terms";
 import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
-import { eligibleTitles, findTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { shelvePlan, writeTemplate } from "./shelf-fixture";
@@ -125,6 +125,23 @@ describe("titles", () => {
     await shelve(worldId, { ...shelved("Hidden"), stakes: PLAN.endings.dark });
     expect(await eligibleTitles(db, worldId)).toBe(2);
     expect(await freePlans(db, worldId)).toBe(4);
+  });
+
+  it("gives two ready worlds of one name different slugs, keeps the first's, and resolves both", async () => {
+    const first = await worldWith("Twin Name", true);
+    const second = await worldWith("Twin  name!", true);
+    const slugFirst = await worldSlug(db, first);
+    const slugSecond = await worldSlug(db, second);
+    expect(slugFirst).toBe("twin-name");
+    expect(slugSecond).toBe(`twin-name-${second.replace(/-/g, "").slice(0, 8)}`);
+    expect(await worldBySlug(db, slugFirst!)).toMatchObject({ id: first });
+    expect(await worldBySlug(db, slugSecond!)).toMatchObject({ id: second });
+    expect((await worldPage(db, second))?.slug).toBe(slugSecond);
+    expect((await readyWorldsWithTitles(db)).filter((w) => w.name.toLowerCase().startsWith("twin")).map((w) => w.slug)).toEqual([slugFirst, slugSecond]);
+    // A title carries the slug of its own world.
+    await shelve(second, shelved("In the second"));
+    expect((await titlesInWorld(db, second))[0].world.slug).toBe(slugSecond);
+    expect(await worldSlug(db, randomUUID())).toBeNull();
   });
 
   it("finds a title whose raw title has the placeholder by the slug it is listed under", async () => {

@@ -7,7 +7,7 @@ import type { Title } from "@/src/story/titles";
 const title = {
   slug: "the-watch-in-the-drawer-e240da83",
   planId: "e240da83-0000-0000-0000-000000000000",
-  world: { id: "w1", name: "Sherlock Holmes’s London" },
+  world: { id: "w1", name: "Sherlock Holmes’s London", slug: "sherlock-holmess-london" },
   book: "The Adventures of Sherlock Holmes",
   author: "Arthur Conan Doyle",
   title: "The Watch in the Drawer",

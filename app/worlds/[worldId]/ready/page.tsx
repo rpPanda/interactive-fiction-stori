@@ -52,7 +52,7 @@ async function Ready({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await getWorld(db, worldId);
   if (!world) notFound();
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -63,6 +63,7 @@ async function Ready({ params, searchParams }: Props) {
     topLabels(db, worldId),
     freePlans(db, worldId),
     peopleChecked(db, worldId),
+    worldSlug(db, worldId),
   ]);
   const editing = editingEnabled();
   const base = `/worlds/${worldId}`;
@@ -318,7 +319,7 @@ async function Ready({ params, searchParams }: Props) {
                 : "Its first stories are being planned and their first chapters written; the first is ready in about 3 minutes, at about $0.08 each. You can begin now and we’ll start the moment one is ready."}
             </p>
             <div className={a.actions}>
-              <Link href={`/w/${worldSlug(world.name)}`} className={a.button}>
+              <Link href={`/w/${slug}`} className={a.button}>
                 Begin a story in it
               </Link>
               <Link href={base} className={a.link}>

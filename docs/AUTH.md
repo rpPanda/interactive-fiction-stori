@@ -164,7 +164,7 @@ Key: **A** = `requireAuthor`; **W/K/J(view|edit|spend)** = `requireWorld/Work/Jo
 | `app/looks/[world]/page.tsx:34`, `actions.ts:20` `draftLooksAction` | curated world key (`WORLDS`) | editing (action only); writes server files (`src/looks/store.ts:58`) | Adm on both. **HOLE**: page ungated; action paid for any signed-in user once editing is on. |
 | `app/works/[slug]/[division]/page.tsx:47` | slug, `?world=`, `?entity=` | `sourceServable(rights, editingEnabled())` (`src/viewer/author.ts:151`) | Pub if `public_domain_us`; else K(view) on the division's work. `?world=` goes through a non-throwing `canViewWorld` (null when not permitted) instead of `getWorld` (:53). **HOLE**: with editing on, any manuscript is served to anyone who guesses the slug (slug = slugified title). |
 | `app/bench/page.tsx:36`, `actions.ts:9` `revealRun` | runId | none | Adm (reads `eval/prose-bench/runs`). **HOLE** today, low value. |
-| `app/plates/[world]/[place]/route.ts:14` | world id, place | file exists + rating set | Pub only when the world is ready; else W(view). **HOLE** (minor): a not-yet-ready private world's plates are served once a rating is chosen. Needs the world UUID. |
+| `app/plates/[world]/[place]/route.ts:14` | world id, place | file exists + rating set | Pub, with no owner check: the Next image optimizer fetches plates with no cookies. A picture is served only if it exists and a rating is set, so a not-yet-ready world's pictures are public to anyone holding the world UUID (accepted residual). |
 | `app/w/actions.ts:22` `askForAnother`, `:34` `askedStatus` | world slug/id, askKey | ready worlds only (`worldBySlug` → `readySlugged`) | Pub (reading side). Unchanged. |
 | `app/t/[slug]/read/actions.ts:25-76` | storyId (bearer) | UUID check | Pub, unchanged. Never log storyIds; `reader_store` holds them only under the owning user. |
 | `app/api/auth/[...all]/route.ts` (new) | — | — | Better Auth handler: rate limited, Origin-checked. |
@@ -233,8 +233,7 @@ move to your account"). See 8.4.
 
 **`?next=` and `callbackURL`.** One `safeNext(raw)`: string ≤ 512 chars; starts with `/`; not `//` or `/\`; no control
 characters or backslash; `new URL(raw, BETTER_AUTH_URL).origin === new URL(BETTER_AUTH_URL).origin`; return
-`pathname + search + hash`, else `/`. Use it for sign-in, sign-up, Google `callbackURL`, and the `build/deploy` `/enter`
-page. Better Auth also validates `callbackURL` against `trustedOrigins`; keep that list exact.
+`pathname + search + hash`, else `/`. Use it for sign-in, sign-up and Google `callbackURL`. Better Auth also validates `callbackURL` against `trustedOrigins`; keep that list exact.
 
 **Enumeration (no email sending).** Sign-in: one message, "That email and password don't match", for unknown email and
 wrong password (Better Auth default; verify it also hashes on unknown email so timing matches). Sign-up: Better Auth

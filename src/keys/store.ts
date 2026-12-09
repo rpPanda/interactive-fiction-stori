@@ -2,8 +2,11 @@ import type { Kysely, Transaction } from "kysely";
 import type { DB } from "@/src/db/types";
 
 // STUB until the BYOK branch lands: its src/keys/store.ts replaces this file at merge (same signatures).
-export async function hasReaderKey(_db: Kysely<DB>, _readerId: string): Promise<boolean> {
+export async function hasReaderKey(db: Kysely<DB>, readerId: string): Promise<boolean> {
+  void [db, readerId];
   return false;
 }
 
-export async function moveReaderKeys(_trx: Transaction<DB>, _fromReaderId: string, _toReaderId: string): Promise<void> {}
+export async function moveReaderKeys(trx: Transaction<DB>, fromReaderId: string, toReaderId: string): Promise<void> {
+  void [trx, fromReaderId, toReaderId];
+}

@@ -9,7 +9,9 @@ export type SessionUser = { id: string; email: string; name: string; role: "user
  * the user row it joins to that session on every request, so a change by script takes effect at once.
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // Headers first: it ends a build-time prerender (a dynamic API) before getAuth() reads the secret, which the build does not have.
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name, role, siteKeys } = session.user;
   return { id, email, name, role: role === "admin" ? "admin" : "user", siteKeys: siteKeys === true };

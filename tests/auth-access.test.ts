@@ -483,24 +483,24 @@ describe("27. the owner's own pages", () => {
 describe("28. a drawn place picture", () => {
   const place = randomUUID();
 
-  it("is public once its world is ready, and before that only its owner's or an admin's", async () => {
+  it("is served to anyone (the image optimizer sends no cookies) when its exact id has a rating, else 404", async () => {
     const { GET } = await import("@/app/plates/[world]/[place]/route");
     mkdirSync(path.join(platesDir, worlds.A), { recursive: true });
     writeFileSync(path.join(platesDir, worlds.A, `${place}.webp`), Buffer.from("RIFFpicture"));
     writeFileSync(path.join(platesDir, worlds.A, `${place}.json`), JSON.stringify({ rating: "everyone" }));
-    const get = async () => (await GET(new Request("http://localhost/plates/x"), { params: Promise.resolve({ world: worlds.A, place: `${place}.webp` }) } as never)).status;
+    const get = async (file = `${place}.webp`, world = worlds.A) =>
+      (await GET(new Request("http://localhost/plates/x"), { params: Promise.resolve({ world, place: file }) } as never)).status;
 
-    mocked.ready.set(worlds.A, { rating: "everyone", readyAt: null });
-    expect(await get()).toBe(404);
-    B();
-    expect(await get()).toBe(404);
-    A();
-    expect(await get()).toBe(200);
-    ADM();
-    expect(await get()).toBe(200);
-
-    mocked.ready.set(worlds.A, { rating: "everyone", readyAt: new Date() });
     as(noReader);
+    mocked.ready.set(worlds.A, { rating: "everyone", readyAt: null });
     expect(await get()).toBe(200);
+    mocked.ready.set(worlds.A, { rating: "everyone", readyAt: new Date() });
+    expect(await get()).toBe(200);
+
+    mocked.ready.delete(worlds.A);
+    expect(await get()).toBe(404);
+    mocked.ready.set(worlds.A, { rating: "everyone", readyAt: new Date() });
+    expect(await get(`${randomUUID()}.webp`)).toBe(404);
+    expect(await get(`${place}.webp`, worlds.B)).toBe(404);
   });
 });

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { signOutClearing } from "@/lib/library-sync";
 import { authClient } from "@/src/auth/client";
 import { safeNext } from "@/src/auth/safe-next";
@@ -10,6 +10,14 @@ import styles from "./AccountMenu.module.css";
 
 /** Sign in, or the signed-in reader's name with a small menu. Nothing shows until the session is known. */
 export function AccountMenu() {
+  return (
+    <Suspense fallback={<span className={styles.holder} aria-hidden="true" />}>
+      <Menu />
+    </Suspense>
+  );
+}
+
+function Menu() {
   const { data, isPending } = authClient.useSession();
   const pathname = usePathname();
   const router = useRouter();

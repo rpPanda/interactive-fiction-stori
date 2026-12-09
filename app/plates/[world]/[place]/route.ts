@@ -8,8 +8,7 @@ const NAME = /^(.+)\.webp$/;
 /**
  * A drawn place picture (src/plates). Only the exact `<world id>/<place id>.webp` of a picture that exists is served,
  * and only while the world's rating is no stricter than the one it was drawn under. Always revalidated (no-cache, with an
- * ETag), so a tightened rating takes effect at once. A world marked ready is public; one not yet (or taken off the shelf)
- * is its owner's, so its pictures are the owner's too.
+ * ETag), so a tightened rating takes effect at once.
  */
 export async function GET(request: Request, { params }: RouteContext<"/plates/[world]/[place]">) {
   const { world, place } = await params;

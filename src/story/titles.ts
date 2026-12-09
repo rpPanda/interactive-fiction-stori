@@ -8,7 +8,7 @@ import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { openable, personalise, protagonistOf, titled } from "./pool";
-import { DEFAULT_CANON, DEFAULT_TONE, type Canon } from "./terms";
+import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
 import { titlesAwaitingFirstChapter } from "./shelf";
@@ -43,8 +43,9 @@ export interface Title {
   defaults: { tone: string; canon: Canon };
   genre: "mystery";
   rating: Rating;
-  length: "short";
-  chapters: 3;
+  /** The length the plan was made for, and its chapters. */
+  length: Length;
+  chapters: number;
   addedAt: Date;
 }
 
@@ -198,8 +199,8 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     defaults: { tone: opening.tone, canon: plan.canon === "after" ? "after" : DEFAULT_CANON },
     genre: "mystery",
     rating: world.rating,
-    length: "short",
-    chapters: 3,
+    length: plan.length ?? "short",
+    chapters: plan.acts.length,
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.
     addedAt: new Date(Math.max(row.created_at.getTime(), world.readyAt.getTime(), opening.listedAt.getTime())),
   };

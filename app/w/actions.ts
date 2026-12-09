@@ -15,15 +15,17 @@ import { publicTitle, worldBySlug, type PublicTitle } from "@/src/story/titles";
 import { later } from "@/src/work";
 
 const AskKey = z.uuid();
+const AskTerms = z.object({ canon: z.literal("after").optional(), length: z.enum(["medium", "novel"]).optional() }).strict();
 
 export type AskResult = { status: AskStatus; title?: PublicTitle; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
 
 /**
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
- * with it is the same request. A request may ask for a story that begins after the book ends. Planning runs after the response and takes a few minutes.
+ * with it is the same request. A request may ask for a story that begins after the book ends, or for a medium story or a novel (not both). Planning runs after the response and takes a few minutes.
  */
-export async function askForAnother(worldSlugOrId: string, askKey: string, canon?: "after"): Promise<AskResult> {
-  if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120 || (canon !== undefined && canon !== "after")) return { error: "That request is not valid." };
+export async function askForAnother(worldSlugOrId: string, askKey: string, terms?: { canon?: "after"; length?: "medium" | "novel" }): Promise<AskResult> {
+  const wanted = AskTerms.safeParse(terms ?? {});
+  if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120 || !wanted.success) return { error: "That request is not valid." };
   const db = storyDb();
   const viewer = await currentViewer();
   // A slug is checked here; an id goes straight to the engine, which checks it again under the world's lock.
@@ -31,7 +33,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, canon
   const found = isId ? null : await worldBySlug(db, worldSlugOrId);
   const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
   if (!worldId) return { error: NOT_READY_FOR_STORY };
-  const asked = await ask(worldId, askKey, await whoNow(db, { create: true }), viewer, canon ? { canon } : {});
+  const asked = await ask(worldId, askKey, await whoNow(db, { create: true }), viewer, wanted.data);
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: NOT_READY_FOR_STORY };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };

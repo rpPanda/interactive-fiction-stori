@@ -5,7 +5,8 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { askedTitle, askForTitle } from "@/src/story/ask";
+import { askedTitle, askForTitle, waitingRequest } from "@/src/story/ask";
+import { planStory } from "@/src/story/planner";
 import { PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
 import { loadStory } from "@/src/story/store";
@@ -125,6 +126,24 @@ describe("asking for another title", () => {
     expect((await loadStory(db, a.storyId)).offered[1].length).toBeGreaterThanOrEqual(2);
     const chapter = await db.selectFrom("story_chapter").select(["paragraphs", "complete"]).where("story_id", "=", a.storyId).where("number", "=", 1).executeTakeFirstOrThrow();
     expect(chapter).toMatchObject({ complete: true, paragraphs: ["The lamps went out on Brook Street at nine."] });
+  });
+
+  it("keeps the length asked on the request and gives it to the planner, reserving more for a longer plan", async () => {
+    const { askForAnother, planAsked, planReserve } = await import("@/src/story/service");
+    const worldId = await world("Long world");
+    const key = randomUUID();
+    await askForAnother(worldId, key, undefined, undefined, { length: "medium" });
+    expect(await waitingRequest(db, key)).toMatchObject({ stage: "plan", length: "medium", canon: undefined });
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await planAsked(key);
+    expect(vi.mocked(planStory).mock.calls.at(-1)?.[1]).toMatchObject({ length: "medium" });
+
+    // A short ask records no length, and plans as before.
+    const plain = randomUUID();
+    await askForAnother(worldId, plain, undefined, undefined, { length: "short" as "medium" });
+    expect(await waitingRequest(db, plain)).toMatchObject({ stage: "plan", length: undefined });
+    expect(planReserve("short")).toBeLessThan(planReserve("medium"));
+    expect(planReserve("medium")).toBeLessThan(planReserve("novel"));
   });
 
   it("says when a request could not be planned, and does not plan it again", async () => {

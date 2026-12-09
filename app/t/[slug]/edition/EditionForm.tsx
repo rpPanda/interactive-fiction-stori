@@ -8,16 +8,20 @@ import { Options } from "@/components/Options";
 import { ARRIVE_KEY, openBook as keepEdition, unbegunCanon, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
-import { LENGTH_LABEL, TONES, type Canon, type Tone } from "@/src/story/terms";
+import { LENGTH_LABEL, LENGTHS, TONES, type Canon, type Length, type Tone } from "@/src/story/terms";
 import styles from "./edition.module.css";
 import {
+  askHref,
+  askLabel,
   canonHint,
   canonLabel,
   OFFERED_CANONS,
   DEFAULT_PRINTED_FOR,
   isCanon,
+  isLength,
   isTone,
-  SHORT_DETAIL,
+  LENGTH_DETAIL,
+  planNote,
   termsLine,
   toneLabel,
 } from "./terms";
@@ -38,6 +42,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
   const termsRef = useRef<HTMLDivElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const begun0 = Boolean(edition?.storyId);
+  const [length, setLength] = useState<Length>(t.length);
   const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
   const [canon, setCanon] = useState<Canon>(t.canon === "after" ? "after" : ((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon));
   const [name, setName] = useState(edition?.name && edition.name !== DEFAULT_PRINTED_FOR ? edition.name : "");
@@ -65,6 +70,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
 
   function pick(event: ChangeEvent<HTMLDivElement>) {
     const { name: field, value } = event.target as HTMLInputElement;
+    if (field === "length" && isLength(value)) setLength(value);
     if (field === "tone" && isTone(value)) setTone(value);
     if (field === "canon" && isCanon(value)) setCanon(value);
   }
@@ -101,7 +107,7 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
       <form className={styles.sheet} onSubmit={open}>
         <h1 className={styles.title}>{t.title}</h1>
         <div className={styles.terms}>
-          <p aria-live="polite">{termsLine({ canon, tone, author: t.author })}</p>
+          <p aria-live="polite">{termsLine({ length, canon, tone, author: t.author })}</p>
           {!locked && !changing ? (
             <button type="button" className="textlink" onClick={() => setChanging(true)}>
               Change
@@ -116,14 +122,8 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
               name="length"
               legend="Length"
               columns={3}
-              options={[
-                {
-                  value: "short",
-                  label: LENGTH_LABEL.short,
-                  detail: SHORT_DETAIL,
-                },
-              ]}
-              defaultValue="short"
+              options={LENGTHS.map((l) => ({ value: l, label: LENGTH_LABEL[l], detail: LENGTH_DETAIL[l] }))}
+              defaultValue={length}
             />
             {t.canon === "after" ? null : (
               <Options
@@ -189,6 +189,15 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
             <Link href={`/t/${t.slug}/read`} className="button">
               Go on reading
             </Link>
+          ) : length !== t.length ? (
+            <>
+              <p className={styles.askNote} aria-live="polite">
+                {planNote(length)}
+              </p>
+              <Link href={askHref(t.world.slug, length)} className="button">
+                {askLabel(length)}
+              </Link>
+            </>
           ) : (
             <button type="submit" className="button" disabled={opening}>
               Open the book

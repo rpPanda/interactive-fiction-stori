@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { ReadTitle } from "@/lib/read-title";
 import { fill, numberWord } from "@/lib/reading";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
+import { lengthOfChapters, type Length } from "@/src/story/terms";
 import styles from "./read.module.css";
 
 type Props = {
@@ -25,7 +26,7 @@ type Props = {
 // page on a phone, where there is no room beside it.
 const WIDE = "(min-width: 1100px)";
 
-const LENGTH_WORDS: Record<number, string> = { 3: "a short story", 10: "a story of medium length", 20: "a novel" };
+const LENGTH_WORDS: Record<Length, string> = { short: "a short story", medium: "a story of medium length", novel: "a novel" };
 
 export function Journal({
   open,
@@ -131,7 +132,7 @@ export function Journal({
           <p className={styles.journalQuiet}>
             {chapter?.last || ended
               ? `${numberWord(number).replace(/^./, (c) => c.toUpperCase())} chapters in all.`
-              : `${(LENGTH_WORDS[target] ?? "a story").replace(/^./, (c) => c.toUpperCase())}, about ${numberWord(target)} chapters.`}
+              : `${LENGTH_WORDS[lengthOfChapters(target)].replace(/^./, (c) => c.toUpperCase())}, about ${numberWord(target)} chapters.`}
           </p>
           <ol
             className={styles.marks}

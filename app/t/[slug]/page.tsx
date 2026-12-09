@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { AGES, coverOf, defaultsLine } from "@/lib/titles";
+import { AGES, coverOf, defaultsLine, lengthFact } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
@@ -90,7 +90,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
               </div>
               <div>
                 <dt>Length</dt>
-                <dd>A short story, about 20 minutes</dd>
+                <dd>{lengthFact(t.length)}</dd>
               </div>
               <div>
                 <dt>For</dt>

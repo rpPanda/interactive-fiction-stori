@@ -3,7 +3,7 @@
 import type { CoverTitle } from "@/components/Cover";
 import type { Genre, Title, Tone, WorldId } from "./catalogue";
 import type { Edition } from "./edition";
-import { firstSentence, coverOf, type TitleCard } from "./titles";
+import { firstSentence, coverOf, lengthKind, type TitleCard } from "./titles";
 
 export type ReadTitle = {
   slug: string;
@@ -90,7 +90,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
 export function afterOf(next: TitleCard | null): After {
   return {
     next: next
-      ? { slug: next.slug, world: next.world.name, cover: coverOf(next), lead: `${firstSentence(next.blurb)} A short story, ready now.` }
+      ? { slug: next.slug, world: next.world.name, cover: coverOf(next), lead: `${firstSentence(next.blurb)} ${lengthKind(next.length)}, ready now.` }
       : null,
   };
 }

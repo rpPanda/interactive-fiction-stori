@@ -26,7 +26,7 @@ export type Book = {
   href: string;
 };
 
-export type Asked = { key: string; world: string; at: number };
+export type Asked = NonNullable<Edition["ask"]>;
 
 export type Shelf = { reading: Book[]; finished: Book[]; ready: Book[]; asked: Asked[] };
 

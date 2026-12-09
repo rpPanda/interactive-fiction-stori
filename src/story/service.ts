@@ -21,7 +21,7 @@ import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { ASK_PREFIX, planAhead, startFromTitle } from "./pool";
-import { Terms, type Canon } from "./terms";
+import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
 import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
@@ -76,6 +76,9 @@ const COST = {
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
+
+/** What planning a story of a length reserves: a short plan is COST.plan, a medium one five times that, a novel seven (a placeholder until the planner states its own cost). */
+export const planReserve = (length: Length = "short") => COST.plan * { short: 1, medium: 5, novel: 7 }[length];
 
 /**
  * True when the reader has spent their share of the site's keys for the day: spent, not reserved, so a chapter whose
@@ -237,9 +240,9 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
  * Starts a request for a title for this reader alone. Planning is separate (planAsked): it is paid work the caller schedules.
  * `who` is the asking reader, and the same reader as keyOwner when they have a key of their own, which then pays for the plan
  * and the first chapter. `viewer` is checked against the world's visibility under its lock. `terms` are what the reader
- * wants that changes what is planned ("begins after they end").
+ * wants that changes what is planned ("begins after they end", a medium or novel length).
  */
-export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon } = {}) =>
+export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } = {}) =>
   askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer, terms);
 
 /**
@@ -258,10 +261,10 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      const planning = await pay(payer, COST.plan, async () => {
+      const planning = await pay(payer, planReserve(waiting.length), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon);
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length);
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";

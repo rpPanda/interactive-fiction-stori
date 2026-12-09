@@ -10,30 +10,43 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
-import { askPhase, POLL_MS, type AskPhase } from "./rules";
+import { planningTime } from "@/lib/titles";
+import type { Length } from "@/src/story/terms";
+import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
-type Props = { world: string; worldName: string };
+/** What an ask may want that changes what is planned; a request is one or the other. */
+type Terms = { canon?: "after"; length?: "medium" | "novel" };
+type Kept = { key: string; at: number } & Terms;
+
+/** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending. */
+type Props = { world: string; worldName: string; startWith?: StartAsk | null };
+
+/** A planned title, as the page is told of it. */
+type ReadyTitle = CoverTitle & { tellingLine: string; length?: Length };
 
 const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: "", genre: "mystery" };
 const ASKED = "ask:";
-const newAsk = (world: string, canon?: "after") => ({ key: crypto.randomUUID(), world, at: Date.now(), ...(canon ? { canon } : {}) });
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+const newAsk = (world: string, terms: Terms) => ({ key: crypto.randomUUID(), world, at: Date.now(), ...terms });
+const termsOf = (start: StartAsk): Terms => (start === "after" ? { canon: "after" } : start === "short" ? {} : { length: start });
+const keptTerms = ({ canon, length }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}) });
 
-export function Another({ world, worldName }: Props) {
+export function Another({ world, worldName, startWith }: Props) {
   const editions = useEditions();
   const stored = (editions ?? [])
     .filter(([slug, e]) => slug.startsWith(ASKED) && e.ask?.world === worldName)
     .map(([, e]) => e.ask!)
     .sort((a, b) => b.at - a.at)[0];
   // Storage can be unavailable (private mode); the ask is then kept for as long as the page is open.
-  const [kept, setKept] = useState<{ key: string; at: number; canon?: "after" } | null>(null);
+  const [kept, setKept] = useState<Kept | null>(null);
   const [ready, setReady] = useState<CoverTitle | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [, start] = useTransition();
   const ask = stored ?? kept;
 
-  function again(canon?: "after") {
-    const next = newAsk(worldName, canon);
+  function again(terms: Terms = {}) {
+    const next = newAsk(worldName, keptTerms(terms));
     const { key } = next;
     if (ask) removeEdition(askSlug(ask.key));
     setProblem(null);
@@ -41,7 +54,7 @@ export function Another({ world, worldName }: Props) {
     setKept(next);
     saveEdition(askSlug(key), { ask: next });
     start(async () => {
-      const result = await askForAnother(world, key, canon).catch(() => ({ error: "It could not be asked for just now." }));
+      const result = await askForAnother(world, key, keptTerms(terms)).catch(() => ({ error: "It could not be asked for just now." }));
       if ("busy" in result) fail(key, "Too many titles have been asked for just now. Try again in a little while.");
       else if ("error" in result) fail(key, result.error);
     });
@@ -53,18 +66,26 @@ export function Another({ world, worldName }: Props) {
     setProblem(message);
   }
 
-  function done(key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) {
+  function done(key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) {
     keepAskedTitle(key, worldName, title);
     setKept(null);
     setReady(picture ? { ...title, cover: picture } : title);
   }
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startWith || started.current || editions === undefined) return;
+    started.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (!ask) queueMicrotask(() => again(termsOf(startWith)));
+  });
+
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
-  if (ask) return <Developing ask={ask} onAsk={() => again(ask.canon)} onReady={done} />;
+  if (ask) return <Developing ask={ask} onAsk={() => again(ask)} onReady={done} />;
 
   return (
     <div className={styles.slot}>
-      <p>None of these? A new title is planned for you alone, in about three minutes.</p>
+      <p>None of these? A new title is planned for you alone, in about three minutes. A medium story or a novel takes longer.</p>
       {problem ? (
         <p className={styles.slotNote} role="status">
           {problem}
@@ -73,15 +94,21 @@ export function Another({ world, worldName }: Props) {
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
         Ask for another
       </button>
-      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again("after")}>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ canon: "after" })}>
         Ask for one that begins after the book ends
+      </button>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ length: "medium" })}>
+        Ask for a medium story
+      </button>
+      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ length: "novel" })}>
+        Ask for a novel
       </button>
     </div>
   );
 }
 
-function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number; canon?: "after" }; onAsk: () => void; onReady: (key: string, title: CoverTitle & { tellingLine: string }, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
-  const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now()));
+function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
+  const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now(), ask.length));
   const ready = useRef(onReady);
   useEffect(() => {
     ready.current = onReady;
@@ -97,7 +124,7 @@ function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number; c
         // Unknown to the engine: nothing will come of it.
         if (next === null) return setPhase("failed");
         if (!("error" in next)) {
-          setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now()));
+          setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now(), ask.length));
           if (next.status === "ready" && next.title) return ready.current(ask.key, next.title, next.picture ?? null);
           if (next.status === "failed") return;
         }
@@ -111,7 +138,7 @@ function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number; c
       live = false;
       clearTimeout(timer);
     };
-  }, [ask.key]);
+  }, [ask.key, ask.length]);
 
   if (phase === "failed") {
     return (
@@ -142,7 +169,7 @@ function Developing({ ask, onAsk, onReady }: { ask: { key: string; at: number; c
           <>
             <strong className={styles.statusLead}>Being planned for you.</strong>
             <span className={styles.statusNote}>
-              About three minutes. If you go, it waits in <Link href="/books">Your books</Link>.
+              {capital(planningTime(ask.length ?? "short"))}. If you go, it waits in <Link href="/books">Your books</Link>.
             </span>
           </>
         )}

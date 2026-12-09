@@ -36,7 +36,7 @@ const EditionSchema = z.object({
   telling: text.optional(),
   readAt: count.optional(),
   begunAt: count.optional(),
-  ask: z.object({ key: text, world: text, at: count, canon: z.literal("after").optional() }).optional(),
+  ask: z.object({ key: text, world: text, at: count, canon: z.literal("after").optional(), length: z.enum(["medium", "novel"]).optional() }).optional(),
   choice: text.optional(),
   beatAfter: count.optional(),
 }) satisfies z.ZodType<Edition>;

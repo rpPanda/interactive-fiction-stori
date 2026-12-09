@@ -12,14 +12,23 @@
 //   cutoff, with only those passages;
 // - an entity is shown once some part it was found in has begun (one with no recorded part is always shown); its
 //   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if its
-//   passages support it up to the cutoff. Names, aliases and kinds are not cut;
-// - the end of a stay is shown only when the part where it ends has ended; lookups and suggestions see only these entities.
+//   passages support it up to the cutoff. Names and kinds are not cut;
+// - an alias is shown, and found by a lookup, only once a paragraph at or before the cutoff names it; one the book
+//   never names is withheld;
+// - identity is as the log first recorded it: the log holds no evidence of where the book reveals a merge or a
+//   disguise, so a cut view follows neither. An entity the log later merged away stays its own entity, with only its
+//   own names, and the one that absorbed it shows none of the names it took; a persona stays its own character;
+// - a rule or fixed fact that cites no passage has nothing to show it by, and is withheld;
+// - the end of a stay is shown only when the part where it ends has ended, and a stay is marked uncertain from what the
+//   view shows alone (it has no end in sight), so that a stay that ends later reads like one that never does;
+// - lookups and suggestions see only the entities and names the view shows.
 //
 // knower, an entity ID. Facts, events, moments and knowledge are cut to what that character could know: knowledge they
 // hold is each record of theirs (learns, reveals, conceals) and each reveal made to them; a fact, event or moment is
 // known to them when they are party to it (subject, object, teller, participant, one side), or when a record they hold
-// shares a passage with it. Entities, rules and tensions are not cut. A knower's view holds no book text (paragraphs,
-// quotes, world_passages) unless it sets allowBookText: what the narrator saw is not what a character knows.
+// shares a passage with it. A disguise is seen through only by its wearer. Entities, rules and tensions are not cut, but
+// a fixed fact that cites no passage is withheld. A knower's view holds no book text (paragraphs, quotes,
+// world_passages) unless it sets allowBookText: what the narrator saw is not what a character knows.
 //
 // Output is capped in characters; every string that came from the book or the world is wrapped with asData.
 import { tool } from "ai";
@@ -27,9 +36,10 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { asData as d } from "@/src/story/untrusted";
+import { attributeMentions } from "@/src/world/mentions";
 import { CORE_LINKS } from "@/src/world/operations";
-import { locator } from "@/src/world/projection";
-import { linkType, resolveEntity, resolveForFacts, storyOrderOf, type WorldState } from "@/src/world/reducer";
+import { loadMentionBlocks, locator } from "@/src/world/projection";
+import { linkType, resolveEntity, resolveForFacts, storyOrderOf, type EntityState, type WorldState } from "@/src/world/reducer";
 import { snapshotAt, type WorldSnapshot } from "@/src/world/snapshot";
 
 export interface WorldView {
@@ -63,6 +73,10 @@ interface Book {
   /** Every paragraph of the world's books in book order: its address's place is its index. */
   paragraphs: { work: number; position: number }[];
   order: Map<string, number>;
+  /** The place of each paragraph block, by block ID. */
+  blocks: Map<string, number>;
+  /** Where each of an entity's own names first appears, kept once a cut view needs it. */
+  forms?: Map<string, number>;
   /** Each division's paragraphs, by address, containing divisions included. */
   spans: Map<string, Span>;
   /** Records in book order, 1, 2, 3… as the projection places them. */
@@ -88,7 +102,7 @@ async function openBook(db: Db, worldId: string, seq: number): Promise<Book> {
   const rows = await db
     .selectFrom("block")
     .innerJoin("world_source", "world_source.work_id", "block.work_id")
-    .select(["block.address", "block.position", "block.division_id", "world_source.in_world_order"])
+    .select(["block.id", "block.address", "block.position", "block.division_id", "world_source.in_world_order"])
     .where("world_source.world_id", "=", worldId)
     .where("block.kind", "=", "paragraph")
     .where("block.address", "is not", null)
@@ -97,19 +111,58 @@ async function openBook(db: Db, worldId: string, seq: number): Promise<Book> {
     .execute();
   const byId = new Map(divisions.map((x) => [x.id, x]));
   const order = new Map<string, number>();
+  const blocks = new Map<string, number>();
   const spans = new Map<string, Span>();
   rows.forEach((r, i) => {
     order.set(r.address!, i);
+    blocks.set(r.id, i);
     for (let at = r.division_id ? byId.get(r.division_id) : undefined; at; at = at.parent_id ? byId.get(at.parent_id) : undefined) {
       spans.set(at.address, { start: spans.get(at.address)?.start ?? i, end: i });
     }
   });
   const records = [state.interactions, state.facts, state.events, state.knowledge].flatMap((group) => Object.entries(group).map(([id, r]) => ({ id, at: r.at, passages: r.passages, quote: r.quote })));
   const place = await locator(db, worldId, records.flatMap((r) => r.passages.slice(0, 1)), new Map());
-  const book = { snapshot, paragraphs: rows.map((r) => ({ work: r.in_world_order, position: r.position })), order, spans, rank: place.rank(records) };
+  const book: Book = { snapshot, paragraphs: rows.map((r) => ({ work: r.in_world_order, position: r.position })), order, blocks, spans, rank: place.rank(records) };
   books.set(key, book);
   while (books.size > BOOKS_MAX) books.delete(books.keys().next().value!);
   return book;
+}
+
+/** What each entity took in when others were merged into it: their names and the parts they were found in. */
+function absorbed(state: WorldState) {
+  const out = new Map<string, { forms: Set<string>; divisions: Set<string> }>();
+  for (const x of Object.values(state.entities)) {
+    if (x.status !== "merged" || !x.mergedInto) continue;
+    const taken = out.get(x.mergedInto) ?? { forms: new Set<string>(), divisions: new Set<string>() };
+    for (const form of [x.name, ...x.aliases]) taken.forms.add(form);
+    for (const part of x.sourceDivisions) taken.divisions.add(part);
+    out.set(x.mergedInto, taken);
+  }
+  return out;
+}
+
+const formKey = (id: string, form: string) => `${id}\u0000${form}`;
+
+/**
+ * Where in the book each name an entity has of its own (not one it took in a merge) first appears: the paragraph's place,
+ * by entity and name. A name the book never names, or names only where another entity's name is the same, has none.
+ */
+async function formsOf(db: Db, worldId: string, book: Book): Promise<Map<string, number>> {
+  if (book.forms) return book.forms;
+  const { state } = book.snapshot;
+  const taken = absorbed(state);
+  const own = Object.values(state.entities)
+    .filter((e) => e.status !== "retired")
+    .flatMap((e) => [e.name, ...e.aliases.filter((a) => !taken.get(e.id)?.forms.has(a))].map((form) => ({ id: formKey(e.id, form), names: [form], sourceDivisions: e.sourceDivisions })));
+  const found = attributeMentions(await loadMentionBlocks(db, worldId), own);
+  const forms = new Map<string, number>();
+  for (const { id } of own) {
+    const first = found.byEntity.get(id)?.firstBlockId;
+    const place = first ? book.blocks.get(first) : undefined;
+    if (place !== undefined) forms.set(id, place);
+  }
+  book.forms = forms;
+  return forms;
 }
 
 /** A record as the view shows it. */
@@ -144,6 +197,14 @@ interface Lens {
   evidence: (passages: string[]) => string[] | null;
   /** Whether an entity is already met as of the view. */
   met: (id: string) => boolean;
+  /** The entity an ID stands for in the view, or null: a view that is cut follows no merge. */
+  identity: (id: string) => string | null;
+  /** The character a fact about an ID is about: through merges, and through a disguise only where the view may know it. */
+  forFacts: (id: string) => string | null;
+  /** The entities a lookup may find. */
+  known: () => EntityState[];
+  /** The aliases of an entity the view shows. */
+  aliases: (entity: EntityState) => string[];
   /** Where a record lies in the book, for a range. */
   position: (record: Placed) => number;
   /** The last paragraph shown, for a search of the book's text. */
@@ -190,18 +251,41 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     if (!kept.length) return null;
     return { passages: kept, quote: kept[0] === r.passages[0] ? r.quote : "" };
   };
-  const met = (id: string) => {
-    const parts = state.entities[id]?.sourceDivisions ?? [];
-    return cutoff === Infinity || !parts.length || parts.some(started);
+  const scoped = cutoff !== Infinity;
+  const forms = scoped ? await formsOf(db, view.worldId, book) : null;
+  const taken = absorbed(state);
+  const identity = (id: string) => {
+    if (!scoped) return resolveEntity(state, id);
+    const e = state.entities[id];
+    return e && e.status !== "retired" ? id : null;
   };
-  const resolved = view.knower ? resolveEntity(state, view.knower) : null;
+  const resolved = view.knower ? identity(view.knower) : null;
   if (view.knower && !resolved) throw new Error(`knower is not an active entity: ${view.knower}`);
-  const name = (id: string | null) => d((id && state.entities[resolveEntity(state, id) ?? id]?.name) || "someone");
+  const forFacts = (id: string) => {
+    const r = identity(id);
+    if (!r || scoped) return r;
+    const wearer = resolveForFacts(state, r);
+    return !wearer || wearer === r || !resolved || resolved === r || resolved === wearer ? wearer : r;
+  };
+  const met = (id: string) => {
+    if (!scoped) return true;
+    const e = state.entities[id];
+    if (!e) return false;
+    // What an entity took in a merge says nothing of where it was first met.
+    const own = e.sourceDivisions.filter((part) => !taken.get(id)?.divisions.has(part));
+    if (own.length) return own.some(started);
+    if (!e.sourceDivisions.length) return true;
+    return (forms!.get(formKey(id, e.name)) ?? Infinity) <= cutoff;
+  };
+  const aliases = (e: EntityState) =>
+    scoped ? e.aliases.filter((a) => !taken.get(e.id)?.forms.has(a) && (forms!.get(formKey(e.id, a)) ?? Infinity) <= cutoff) : e.aliases;
+  const known = () => Object.values(state.entities).filter((e) => (scoped ? e.status !== "retired" : e.status === "active") && met(e.id));
+  const name = (id: string | null) => d((id && state.entities[identity(id) ?? id]?.name) || "someone");
 
   let knows: Lens["knows"] = null;
   if (resolved) {
-    const me = (id: string | null) => !!id && resolveEntity(state, id) === resolved;
-    const meF = (id: string | null) => !!id && resolveForFacts(state, id) === resolved;
+    const me = (id: string | null) => !!id && identity(id) === resolved;
+    const meF = (id: string | null) => !!id && (identity(id) === resolved || forFacts(id) === resolved);
     const holds = (k: WorldState["knowledge"][string]) => me(k.whoId) || (k.act === "reveals" && me(k.otherId));
     const heard = new Set(Object.values(state.knowledge).flatMap((k) => (holds(k) ? (see(k)?.passages ?? []) : [])));
     const shares = (passages: string[]) => passages.some((p) => heard.has(p));
@@ -215,7 +299,7 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
   return {
     state,
     mentions: book.snapshot.mentions,
-    scoped: cutoff !== Infinity,
+    scoped,
     bookText: !view.knower || view.allowBookText === true,
     rank: (id) => book.rank.get(id) ?? Number.MAX_SAFE_INTEGER,
     span: (address) => book.spans.get(address),
@@ -224,6 +308,10 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     ended,
     evidence,
     met,
+    identity,
+    forFacts,
+    known,
+    aliases,
     position: (r) => book.order.get(r.passages[0]) ?? book.spans.get(r.at)?.start ?? Infinity,
     limit: cutoff === Infinity ? null : book.paragraphs[cutoff],
     paragraph: lies,
@@ -249,21 +337,21 @@ const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0,
 type Found = { id: string } | { error: string };
 
 /**
- * An active entity of the view by ID or by exact name or alias, as the model gave it. Entities the view has not yet met
- * are not found, and are never offered in a suggestion.
+ * An entity of the view by ID or by exact name or alias, as the model gave it. Entities the view has not yet met, and
+ * aliases it does not yet show, are not found and are never offered in a suggestion: the answer is the one for a name
+ * that does not exist.
  */
 function find(l: Lens, ref: string): Found {
   const text = ref.trim();
-  const direct = l.state.entities[text] ? resolveEntity(l.state, text) : null;
+  const direct = l.state.entities[text] ? l.identity(text) : null;
   if (direct && l.met(direct)) return { id: direct };
   const lower = text.toLowerCase();
-  const visible = Object.values(l.state.entities)
-    .filter((e) => e.status === "active" && l.met(e.id))
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
-  const hits = visible.filter((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase() === lower));
+  const visible = l.known().sort((a, b) => (a.id < b.id ? -1 : 1));
+  const names = (e: EntityState) => [e.name, ...l.aliases(e)];
+  const hits = visible.filter((e) => names(e).some((n) => n.toLowerCase() === lower));
   if (hits.length === 1) return { id: hits[0].id };
   if (!hits.length) {
-    const near = visible.filter((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase().includes(lower) || (lower.includes(n.toLowerCase()) && n.length > 2))).slice(0, 5);
+    const near = visible.filter((e) => names(e).some((n) => n.toLowerCase().includes(lower) || (lower.includes(n.toLowerCase()) && n.length > 2))).slice(0, 5);
     const maybe = near.length ? `; did you mean ${near.map((e) => `${d(e.name)} (${e.id})`).join(", ")}?` : "; try world_search";
     return { error: `no entity called "${d(text)}"${maybe}` };
   }
@@ -291,7 +379,7 @@ export async function worldEntity(db: Db, view: WorldView, ref: string) {
     id: entity.id,
     kind: entity.kind,
     name: d(entity.name),
-    aliases: entity.aliases.map(d),
+    aliases: l.aliases(entity).map(d),
     description: l.scoped ? null : d(entity.description),
     age: age ?? null,
     status: status ?? null,
@@ -309,23 +397,23 @@ export async function worldFacts(db: Db, view: WorldView, args: { about?: string
     if (!ref) continue;
     const found = find(l, ref);
     if (isError(found)) return found;
-    const id = resolveForFacts(l.state, found.id);
+    const id = l.forFacts(found.id);
     if (!id) return { error: `"${d(ref)}" is not an active entity` };
     ids.push(id);
   }
   const about = args.about ? ids[0] : undefined;
   const pair = args.between ? ids.slice(-2) : [];
   const rows = Object.entries(l.state.facts).flatMap(([id, f]) => {
-    const subject = resolveForFacts(l.state, f.subjectId);
-    const object = resolveForFacts(l.state, f.objectId);
-    const says = f.says ? resolveEntity(l.state, f.says) : null;
+    const subject = l.forFacts(f.subjectId);
+    const object = l.forFacts(f.objectId);
+    const says = f.says ? l.identity(f.says) : null;
     const seen = l.see(f);
     if (!subject || !object || subject === object || (f.says && !says) || !seen) return [];
     if (l.knows && !l.knows.fact(f, seen.passages)) return [];
     if (about && subject !== about && object !== about) return [];
     if (pair.length && !(pair.includes(subject) && pair.includes(object))) return [];
-    // A stay's end is told only once the part where it ends is behind the view.
-    const until = f.until && l.ended(f.until) ? f.until : null;
+    // A stay's end is told only once the part where it ends is behind the view; its warning follows what is shown.
+    const until = f.until && (!l.scoped || l.ended(f.until)) ? f.until : null;
     return [
       {
         rank: l.rank(id),
@@ -341,7 +429,7 @@ export async function worldFacts(db: Db, view: WorldView, args: { about?: string
           certainty: f.certainty,
           status: f.status,
           ...(says ? { claimedBy: l.name(says) } : {}),
-          ...(STAYS.has(f.link) && f.until === null && !says ? { uncertain: STAY_WARNING } : {}),
+          ...(STAYS.has(f.link) && until === null && !says ? { uncertain: STAY_WARNING } : {}),
           note: d(f.note),
           quote: quoted(l, seen),
           passages: seen.passages,
@@ -360,7 +448,7 @@ export async function worldStanding(db: Db, view: WorldView, aRef: string, bRef:
   const direction = (x: string, y: string) => {
     const moments = Object.entries(l.state.interactions).flatMap(([id, i]) => {
       const seen = l.see(i);
-      if (!seen || resolveEntity(l.state, i.fromId) !== x || resolveEntity(l.state, i.towardId) !== y) return [];
+      if (!seen || l.identity(i.fromId) !== x || l.identity(i.towardId) !== y) return [];
       return !l.knows || l.knows.interaction(i, seen.passages) ? [{ id, i, seen }] : [];
     });
     moments.sort((p, q) => l.rank(p.id) - l.rank(q.id));
@@ -415,7 +503,7 @@ export async function worldKnowledge(db: Db, view: WorldView, whoRef: string) {
   const rows = Object.entries(l.state.knowledge)
     .flatMap(([id, k]) => {
       const seen = l.see(k);
-      return seen && resolveEntity(l.state, k.whoId) === found.id && (!l.knows || l.knows.knowledge(k)) ? [{ id, k, seen }] : [];
+      return seen && l.identity(k.whoId) === found.id && (!l.knows || l.knows.knowledge(k)) ? [{ id, k, seen }] : [];
     })
     .sort((p, q) => l.rank(p.id) - l.rank(q.id))
     .map(({ id, k, seen }) => ({
@@ -460,7 +548,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p, a], [q, b]) => (a.binding === b.binding ? (p < q ? -1 : 1) : a.binding === "hard" ? -1 : 1))
         .flatMap(([id, r]) => {
           const passages = l.evidence(r.passages);
-          return passages ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
+          return passages && (passages.length || !l.scoped) ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
         }),
       share,
     ),
@@ -470,7 +558,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p], [q]) => (p < q ? -1 : 1))
         .flatMap(([id, i]) => {
           const passages = l.evidence(i.passages);
-          return passages ? [{ id, text: d(i.text), passages }] : [];
+          return passages && (passages.length || !(l.scoped || l.knows)) ? [{ id, text: d(i.text), passages }] : [];
         }),
       share,
     ),
@@ -534,13 +622,12 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
     if (score) hits.push({ kind, ref, score, text: d(cut(text, 300)), ...(at ? { at } : {}) });
   };
 
-  for (const e of Object.values(l.state.entities)) {
-    if (e.status !== "active" || !l.met(e.id)) continue;
-    const named = `${e.name} ${e.aliases.join(" ")}`;
+  for (const e of l.known()) {
+    const named = `${e.name} ${l.aliases(e).join(" ")}`;
     add("entity", e.id, scoreOf(l.scoped ? named : `${named} ${e.description}`, tokens, phrase), l.scoped ? `${e.name} (${e.kind})` : `${e.name} (${e.kind}): ${e.description}`);
   }
   for (const [id, f] of Object.entries(l.state.facts)) {
-    const [subject, object] = [resolveForFacts(l.state, f.subjectId), resolveForFacts(l.state, f.objectId)];
+    const [subject, object] = [l.forFacts(f.subjectId), l.forFacts(f.objectId)];
     const seen = l.see(f);
     if (!subject || !object || !seen || (l.knows && !l.knows.fact(f, seen.passages))) continue;
     const line = `${l.state.entities[subject].name} ${linkLabel(l.state, f.link)} ${l.state.entities[object].name}`;
@@ -557,7 +644,7 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
     const seen = l.see(k);
     if (!seen || (l.knows && !l.knows.knowledge(k))) continue;
     const quote = l.bookText ? seen.quote : "";
-    add("knowledge", id, scoreOf(`${k.what} ${quote}`, tokens, phrase), `${l.state.entities[resolveEntity(l.state, k.whoId) ?? k.whoId]?.name ?? "someone"} ${k.act}: ${k.what}`, k.at);
+    add("knowledge", id, scoreOf(`${k.what} ${quote}`, tokens, phrase), `${l.name(k.whoId)} ${k.act}: ${k.what}`, k.at);
   }
   if (l.bookText) {
     const matches = sql<number>`(${sql.join(tokens.map((t) => sql`(case when block.text ilike ${`%${escapeLike(t)}%`} then 1 else 0 end)`), sql` + `)})`;

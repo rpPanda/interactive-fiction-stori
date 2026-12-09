@@ -8,9 +8,9 @@ import { nextCookies } from "better-auth/next-js";
 import { createDb, type Db } from "@/src/db";
 import { READER_COOKIE, anonymousIdFromCookieHeader } from "@/src/identity/anonymous-id";
 import { claimAnonymous } from "@/src/identity/merge";
+import { DEV_SECRET } from "./dev-secret";
 import { signupOpen } from "./site";
 
-const DEV_SECRET = "dev-only-secret-never-use-this-in-production";
 export const SIGNUP_CLOSED_MESSAGE = "Sign-up is closed. Ask the owner for an account.";
 
 const globalForAuth = globalThis as unknown as { authDb?: Db; auth?: Auth };

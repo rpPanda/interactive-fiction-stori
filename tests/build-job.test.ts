@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { APICallError } from "ai";
 import { z } from "zod";
 import { PUBLISHED } from "@/lib/published-looks";
-import { carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, startBuild, stopHere, tryAgain } from "@/src/builder/job";
+import { carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
 import type { Db } from "@/src/db";
+import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
@@ -16,7 +18,8 @@ import { createTestDb } from "./test-db";
 vi.mock("ai", async (importOriginal) => ({ ...(await importOriginal<typeof import("ai")>()), generateText: vi.fn() }));
 const { generateText } = await import("ai");
 
-const CALL_USD = 0.3;
+/** What a call costs when it uses the whole output ceiling a build call is held to (40,000 tokens) and 100 in. */
+const CALL_USD = 0.02001;
 const answer = () => ({
   text: '{"ok":true}',
   finishReason: "stop",
@@ -24,7 +27,7 @@ const answer = () => ({
   usage: {
     inputTokens: 100,
     inputTokenDetails: { noCacheTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 },
-    outputTokens: 599_980,
+    outputTokens: 40_000,
     outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
     totalTokens: undefined,
   },
@@ -107,6 +110,100 @@ describe("startBuild", () => {
     await expect(startBuild(db, { workId, rights: "public_domain_us" })).rejects.toThrow(/rights answer/);
     await expect(startBuild(db, { workId, capUsd: 0, rights: "wrote_it" })).rejects.toThrow(/limit/);
     expect((await estimateForWork(db, workId)).words).toBeGreaterThan(0);
+  });
+});
+
+describe("starting twice", () => {
+  it("makes one job when two starts arrive at once", async () => {
+    const { job, workId } = await newJob();
+    const starts = await Promise.all(Array.from({ length: 8 }, () => startBuild(db, { workId, rights: "wrote_it" })));
+    expect(new Set(starts.map((j) => j.id))).toEqual(new Set([job.id]));
+    const second = await ingestUpload(db, { file: { name: "c.md", content: `# Other\n\n## One\n\n${para(1)}\n\n## Two\n\n${para(2)}\n` }, title: "Other", author: null, rights: "wrote_it" });
+    if (!second.ok) throw new Error(second.message);
+    const raced = await Promise.all(Array.from({ length: 8 }, () => startBuild(db, { workId: second.work.id, rights: "wrote_it" })));
+    expect(new Set(raced.map((j) => j.id)).size).toBe(1);
+    expect(await db.selectFrom("build_job").select("id").where("work_id", "=", second.work.id).execute()).toHaveLength(1);
+  });
+
+  it("starting a stopped or failed build goes on with it, keeping what it read", async () => {
+    const { job, workId } = await newJob(1);
+    await stopHere(db, job.id);
+    expect(await startBuild(db, { workId, capUsd: 3, rights: "wrote_it" })).toMatchObject({ id: job.id, status: "queued", capUsd: 3 });
+
+    const log: string[] = [];
+    await runJob(db, job.id, {
+      stages: stubs(log, {
+        frame: async () => {
+          throw new Error("boom");
+        },
+      }),
+    });
+    expect(await row(job.id)).toMatchObject({ status: "failed" });
+    expect(await startBuild(db, { workId, rights: "wrote_it" })).toMatchObject({ id: job.id, status: "queued" });
+    const progress = (await row(job.id)).progress as Record<string, { state: string; attempts: number }>;
+    expect(progress.frame).toMatchObject({ state: "to_come", attempts: 0 });
+    expect(progress.survey.state).toBe("done");
+  });
+});
+
+describe("one runner at a time", () => {
+  it("stops a runner whose lease was taken over, without a write of its own after", async () => {
+    const { job } = await newJob();
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let started: () => void = () => {};
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const first: string[] = [];
+    const second: string[] = [];
+    const slow = runJob(db, job.id, {
+      stages: stubs(first, {
+        survey: async () => {
+          started();
+          await gate;
+        },
+      }),
+    });
+    await running;
+    await db.updateTable("build_job").set({ lease_until: sql<Date>`now() - interval '1 minute'` }).where("id", "=", job.id).execute();
+    await runJob(db, job.id, { stages: stubs(second) });
+    expect(second).toHaveLength(8);
+    const after = await row(job.id);
+    expect(after.status).toBe("done");
+
+    open();
+    await slow;
+    expect(first).toEqual(["survey"]);
+    expect(await row(job.id)).toMatchObject({ status: "done", progress: after.progress, stage: after.stage });
+  });
+
+  it("refuses a model call from a runner that lost the job", async () => {
+    const { job } = await newJob(5);
+    let stolen: () => Promise<unknown> = async () => {};
+    await runJob(db, job.id, {
+      stages: stubs([], {
+        survey: async (ctx) => {
+          await db.updateTable("build_job").set({ report: sql`report || '{"leaseToken": "someone-else"}'::jsonb` }).where("id", "=", job.id).execute();
+          stolen = () => ask(ctx.db, 1);
+          await stolen();
+        },
+      }),
+    });
+    expect(vi.mocked(generateText)).not.toHaveBeenCalled();
+  });
+});
+
+describe("carrying on", () => {
+  it("applies only the offer that was made for the cap the build is paused at, once", async () => {
+    const { job } = await newJob(1);
+    await db.updateTable("build_job").set({ status: "paused", error: "We've reached the $1.00 you set for this book." }).where("id", "=", job.id).execute();
+    expect(await carryOn(db, job.id, { fromCapUsd: 0.5, toCapUsd: 3 })).toBeNull();
+    expect((await row(job.id)).cap_usd).toBe("1.00");
+    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toMatchObject({ status: "queued", capUsd: 2.5 });
+    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
+    await db.updateTable("build_job").set({ status: "paused" }).where("id", "=", job.id).execute();
+    expect(await carryOn(db, job.id, { fromCapUsd: 1, toCapUsd: 2.5 })).toBeNull();
+    expect((await row(job.id)).cap_usd).toBe("2.50");
+    await expect(carryOn(db, job.id, { fromCapUsd: 2.5, toCapUsd: 1 })).rejects.toThrow(/new limit/);
   });
 });
 
@@ -203,8 +300,8 @@ describe("runJob", () => {
 });
 
 describe("the cap", () => {
-  it("refuses a call that would pass it, pauses the job, and goes on when it is raised", async () => {
-    const { job } = await newJob(1);
+  it("never starts a call it cannot afford, pauses the job, and goes on when it is raised", async () => {
+    const { job } = await newJob(0.09);
     let made = 0;
     const log: string[] = [];
     const stages = stubs(log, {
@@ -216,19 +313,65 @@ describe("the cap", () => {
     expect(made).toBe(4);
     expect(vi.mocked(generateText)).toHaveBeenCalledTimes(4);
     const paused = await row(job.id);
-    expect(paused).toMatchObject({ status: "paused", lease_until: null, cap_usd: "1.00" });
-    expect(paused.error).toMatch(/^We've reached the \$1\.00 you set for this book with 8 of 8 steps left\./);
+    expect(paused).toMatchObject({ status: "paused", lease_until: null, cap_usd: "0.09" });
+    expect(paused.error).toMatch(/^We've reached the \$0\.09 you set for this book with 8 of 8 steps left\./);
     expect(log).toEqual(["survey"]);
 
     const view = await jobProgress(db, job.id);
     expect(view?.spentUsd).toBeCloseTo(4 * CALL_USD, 4);
+    expect(view?.spentUsd).toBeLessThanOrEqual(0.09);
     expect(view?.stages[0]).toMatchObject({ view: "now", state: "to_come" });
 
-    expect(await carryOn(db, job.id, 2)).toMatchObject({ status: "queued", capUsd: 3, error: null });
+    expect(await carryOn(db, job.id, { fromCapUsd: 0.09, toCapUsd: 0.5 })).toMatchObject({ status: "queued", capUsd: 0.5, error: null });
     await runJob(db, job.id, { stages });
     expect(await row(job.id)).toMatchObject({ status: "done" });
     expect(made).toBe(6);
     expect((await jobProgress(db, job.id))?.spentUsd).toBeCloseTo(6 * CALL_USD, 4);
+  });
+
+  it("holds every call to an output ceiling, so its cost has a ceiling to reserve against", async () => {
+    const { job } = await newJob(5);
+    await runJob(db, job.id, { stages: stubs([], { survey: (ctx) => ask(ctx.db, 1).then(() => undefined) }) });
+    const options = vi.mocked(generateText).mock.calls[0][0] as unknown as { providerOptions: { openai: { max_completion_tokens: number } } };
+    expect(options.providerOptions.openai.max_completion_tokens).toBe(BUILD_MAX_OUTPUT_TOKENS);
+  });
+
+  it("refuses a model whose price is not known rather than guess what it costs", async () => {
+    const { job } = await newJob(5);
+    let error = "";
+    await runJob(db, job.id, {
+      stages: stubs([], {
+        survey: async (ctx) => {
+          await callStructured({ db: ctx.db, stage: "survey", tier: "strong", choice: { ...choice, model: "a-model-with-no-price" }, noRetry: true }, prompt, { n: 1 }).catch((e: Error) => {
+            error = e.message;
+          });
+        },
+      }),
+    });
+    expect(error).toMatch(/no price is known for a-model-with-no-price/i);
+    expect(vi.mocked(generateText)).not.toHaveBeenCalled();
+  });
+
+  it("charges an attempt that may have been billed but reported no usage, and not one the provider turned away", async () => {
+    const { job } = await newJob(5);
+    vi.mocked(generateText).mockImplementation((async (options: { prompt: string }) => {
+      if (options.prompt.includes("Question 1")) throw new Error("socket hang up");
+      throw new APICallError({ message: "rate limited", url: "https://provider.test", requestBodyValues: {}, statusCode: 429 });
+    }) as unknown as typeof generateText);
+    await runJob(db, job.id, {
+      stages: stubs([], {
+        survey: async (ctx) => {
+          await ask(ctx.db, 1);
+          await ask(ctx.db, 2);
+        },
+      }),
+    });
+    const { world_id } = await row(job.id);
+    const calls = await db.selectFrom("model_call").innerJoin("builder_run", "builder_run.id", "model_call.run_id").select(["model_call.request", "model_call.cost_usd"]).where("builder_run.world_id", "=", world_id!).execute();
+    const cost = (n: number) => calls.find((c) => (c.request as { prompt: string }).prompt === `Question ${n}`)?.cost_usd;
+    expect(Number(cost(1))).toBeGreaterThan(0.019);
+    expect(cost(2)).toBeNull();
+    expect(await spentOnWorld(db, world_id!)).toBeCloseTo(Number(cost(1)), 6);
   });
 
   it("attributes every call of the build to the world, even one a stage made with no run", async () => {
@@ -256,7 +399,7 @@ describe("the cap", () => {
     expect(log).toEqual(["survey"]);
     expect(vi.mocked(generateText)).toHaveBeenCalledTimes(1);
     expect(await row(job.id)).toMatchObject({ status: "stopped", lease_until: null });
-    expect(await carryOn(db, job.id, 0)).toMatchObject({ status: "queued" });
+    expect(await carryOn(db, job.id, { fromCapUsd: 5, toCapUsd: 5 })).toMatchObject({ status: "queued" });
   });
 });
 
@@ -307,15 +450,128 @@ describe("a real stage, resumed", () => {
         return { ...answer(), text: '{"interactions":[]}', output: { notes: "", interactions: [] } };
       }) as unknown as typeof generateText);
 
-      expect(await relationships.run(ctx)).toEqual({ unread: ['"Two"'] });
+      expect(await relationships.run(ctx)).toMatchObject({ unread: ['"Two"'] });
       const paid = vi.mocked(generateText).mock.calls.length;
       expect(paid).toBe(4);
 
       providerDown = false;
-      expect(await relationships.run(ctx)).toEqual({ unread: [] });
+      expect(await relationships.run(ctx)).toMatchObject({ unread: [] });
       expect(vi.mocked(generateText).mock.calls.length).toBe(paid + 1);
-      expect(await relationships.run(ctx)).toEqual({ unread: [] });
+      expect(await relationships.run(ctx)).toMatchObject({ unread: [] });
       expect(vi.mocked(generateText).mock.calls.length).toBe(paid + 1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("the budget's own bookkeeping", () => {
+  it("counts a call that finishes between another's snapshot and its use on one side or the other", async () => {
+    let spent = 0;
+    let snapshots = 0;
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const budget = new BuildBudget({
+      check: async () => {
+        const spentUsd = spent;
+        if (++snapshots === 2) await gate;
+        return { spentUsd, capUsd: 2, stopped: false };
+      },
+    });
+    const releaseFirst = await budget.admit(1.2);
+    const second = budget.admit(1.2);
+    await vi.waitFor(() => expect(snapshots).toBe(2));
+    // The first call ends: its row is recorded, then it lets go of its reservation, while the second's snapshot is in hand.
+    spent = 1.2;
+    releaseFirst();
+    open();
+    await expect(second).rejects.toBeInstanceOf(BuildHalt);
+  });
+});
+
+describe("what a stage has done is what it recorded, not what rows exist", () => {
+  const ENV = () => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  };
+  const stageCtx = async (capUsd = 5) => {
+    const { job, workId } = await newJob(capUsd);
+    const worldId = await createWorldFor(db, workId);
+    await db.updateTable("build_job").set({ world_id: worldId }).where("id", "=", job.id).execute();
+    return { job, worldId, ctx: { db, worldId, jobId: job.id, log: () => {}, keep: async () => {} } satisfies StageContext };
+  };
+  const stage = (name: StageName) => STAGE_DEFS.find((d) => d.name === name)!;
+
+  it("reads the book again for a survey that never finished, even when an entity is already there", async () => {
+    ENV();
+    try {
+      const { job, worldId } = await stageCtx();
+      await db.insertInto("entity").values({ id: randomUUID(), world_id: worldId, kind: "character", name: "Left behind", description: "", mention_count: 0, status: "active" }).execute();
+      vi.mocked(generateText).mockImplementation((async () => ({ ...answer(), text: "{}", output: { notes: "", entities: [] } })) as unknown as typeof generateText);
+      await runJob(db, job.id, { stages: [stage("survey"), ...stubs([]).slice(1)] });
+      expect(vi.mocked(generateText)).toHaveBeenCalled();
+      expect(await row(job.id)).toMatchObject({ status: "done" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("goes on counting a part unread when one of its calls failed, though it has proposals, after a retry", async () => {
+    ENV();
+    try {
+      const { ctx } = await stageCtx();
+      vi.mocked(generateText).mockImplementation((async (options: { system: string; prompt: string }) => {
+        const knowledge = options.system.includes("who learns, reveals or conceals");
+        if (knowledge && options.prompt.includes("Paragraph 3 of")) throw new Error("provider down");
+        const event = { summary: "Something happens.", participants: ["nobody"], place: "", told: "now", paragraphs: [1], quote: "Paragraph" };
+        return { ...answer(), text: "{}", output: knowledge ? { notes: "", knowledge: [] } : { notes: "", events: [event], facts: [] } };
+      }) as unknown as typeof generateText);
+      expect(await stage("facts").run(ctx)).toMatchObject({ unread: ['"Two"'], changed: true });
+      const proposed = await db.selectFrom("proposal").select("unit").where("world_id", "=", ctx.worldId).execute();
+      expect(proposed.some((p) => p.unit.startsWith("Two") || p.unit.includes("/2#"))).toBe(true);
+      // The retry has nothing to extract (every part has proposals), and still says what was not read.
+      expect(await stage("facts").run(ctx)).toMatchObject({ unread: ['"Two"'], changed: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("counts a part read when its calls succeeded and found nothing", async () => {
+    ENV();
+    try {
+      const { ctx } = await stageCtx();
+      vi.mocked(generateText).mockImplementation((async () => ({ ...answer(), text: "{}", output: { interactions: [] } })) as unknown as typeof generateText);
+      expect(await stage("relationships").run(ctx)).toEqual({ unread: [], changed: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reads again the stages after one that gained records on a retry", async () => {
+    const { job } = await newJob();
+    const log: string[] = [];
+    let tries = 0;
+    await runJob(db, job.id, {
+      stages: stubs(log, {
+        relationships: async () => (++tries === 1 ? { unread: ["chapter 2"] } : { unread: [], changed: true }),
+      }),
+    });
+    expect(log).toEqual(["survey", "profile", "relationships", "frame", "facts", "chronology", "derive", "looks", "relationships", "derive"]);
+    expect(await row(job.id)).toMatchObject({ status: "done", error: null });
+  });
+
+  it("fails the looks stage when none of the drafted looks passes the checks", async () => {
+    ENV();
+    try {
+      const { ctx, worldId } = await stageCtx();
+      await db.insertInto("world_profile").values({ world_id: worldId, profile: JSON.stringify({ setting: { text: "A harbour town.", passages: [] } }), voice: "{}", devices: "{}" }).execute();
+      const heavy = { name: "Heavy", rationale: "No.", ground: "#f2eadb", leaf: "#e9ddc8", ink: "#28231e", ink2: "#514334", hair: "#c7b89e", headingFamily: "Zilla Slab", headingWeight: 900, headingTracking: 0, bodyFamily: "Literata", bodySize: 1.125, bodyLeading: 1.6, bodyMeasure: 30, choiceMark: "rule", close: "rule", plateFrame: "bare", plateDirection: "A wood engraving in one ink. Wide landscape format.", plateBlend: "multiply" };
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({
+        ...answer(),
+        text: "{}",
+        output: options.system.includes("Draft exactly three") ? { candidates: [heavy, heavy, heavy] } : heavy,
+      })) as unknown as typeof generateText);
+      await expect(stage("looks").run(ctx)).rejects.toThrow(/none of the drafted looks passed/);
     } finally {
       vi.unstubAllEnvs();
     }

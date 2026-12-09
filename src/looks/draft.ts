@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { checkLook } from "@/lib/look";
 import type { Db } from "@/src/db";
-import { callStructured } from "@/src/llm/call";
+import { callOrReuse } from "@/src/builder/extract/common";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { builderWorldFor } from "./world";
@@ -91,7 +91,7 @@ export async function draftLooks(db: Db, options: DraftOptions): Promise<{ draft
 }
 
 /** Drafts for any builder world, such as one built from an author's book. The drafts belong to the caller to keep. */
-export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; log?: (message: string) => void } = {}) {
+export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; reuseRunIds?: string[]; log?: (message: string) => void } = {}) {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
   if (!world) throw new Error(`No world ${worldId}.`);
   return draftLooksFrom(db, world, { label: world.id, ...options });
@@ -100,7 +100,7 @@ export async function draftWorldLooks(db: Db, worldId: string, options: { steer?
 async function draftLooksFrom(
   db: Db,
   source: { id: string; name: string },
-  options: { label: string; steer?: string | null; log?: (message: string) => void },
+  options: { label: string; steer?: string | null; reuseRunIds?: string[]; log?: (message: string) => void },
 ): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const log = options.log ?? (() => {});
   const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
@@ -121,7 +121,8 @@ async function draftLooksFrom(
     .execute();
   log(`run ${runId}: drafting for ${source.name} (${source.id})`);
 
-  const drafted = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: "draft" }, draftPrompt, { ...brief, steer });
+  const reuse = options.reuseRunIds ?? [];
+  const drafted = await callOrReuse({ db, stage: STAGE, tier: "strong", runId, unit: "draft" }, draftPrompt, { ...brief, steer }, reuse);
   if (!drafted.ok) throw new Error(`The draft call failed: ${drafted.error}`);
   const raw = drafted.output.candidates.slice(0, CANDIDATES);
   if (!raw.length) throw new Error("The model drafted no looks.");
@@ -129,10 +130,12 @@ async function draftLooksFrom(
 
   const { kept, dropped } = await settleCandidates(raw, async (candidate, problems) => {
     log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
-    const fixed = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: `repair:${candidate.name.slice(0, 40)}` }, repairPrompt, {
-      candidate,
-      problems,
-    });
+    const fixed = await callOrReuse(
+      { db, stage: STAGE, tier: "strong", runId, unit: `repair:${candidate.name.slice(0, 40)}` },
+      repairPrompt,
+      { candidate, problems },
+      reuse,
+    );
     return fixed.ok ? fixed.output : null;
   });
 

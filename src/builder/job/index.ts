@@ -41,29 +41,43 @@ export interface StartRequest {
 }
 
 /**
- * Makes the job for a book; nothing runs until runJob or resumeIfIdle. Asking again for a book that has a job under way
- * or done gives that job back, so a double click makes one build.
+ * Makes the job for a book, or finds the one it has: a book has one job. A job under way, paused or done is given back,
+ * so a double click makes one build; a stopped or failed one is queued to go on (a cap raised in the request is kept).
+ * Nothing runs until runJob or resumeIfIdle. The book's row is locked while the job is looked up and made, so two starts
+ * at once cannot each make one.
  */
 export async function startBuild(db: Db, request: StartRequest): Promise<BuildJobSummary> {
   const capUsd = Math.round((request.capUsd ?? DEFAULT_CAP_USD) * 100) / 100;
   if (!Number.isFinite(capUsd) || capUsd <= 0 || capUsd > MAX_CAP_USD) throw new Error("The limit must be an amount of dollars above zero.");
-  const work = await db.selectFrom("work").select(["id", "rights_basis"]).where("id", "=", request.workId).executeTakeFirst();
-  if (!work) throw new Error("This book isn't brought in.");
-  if (rightsBasisOf(request.rights) !== work.rights_basis) throw new Error("The rights answer does not match the one the book was brought in with.");
-  const existing = await db
-    .selectFrom("build_job")
-    .selectAll()
-    .where("work_id", "=", request.workId)
-    .where("status", "in", ["queued", "running", "paused", "done"])
-    .orderBy("created_at", "desc")
-    .executeTakeFirst();
-  if (existing) return toSummary(existing);
-  const row = await db
-    .insertInto("build_job")
-    .values({ id: randomUUID(), work_id: request.workId, status: "queued", cap_usd: capUsd, rights_answer: request.rights })
-    .returningAll()
-    .executeTakeFirstOrThrow();
-  return toSummary(row);
+  return db.transaction().execute(async (trx) => {
+    const work = await trx.selectFrom("work").select(["id", "rights_basis"]).where("id", "=", request.workId).forUpdate().executeTakeFirst();
+    if (!work) throw new Error("This book isn't brought in.");
+    if (rightsBasisOf(request.rights) !== work.rights_basis) throw new Error("The rights answer does not match the one the book was brought in with.");
+    const existing = await trx.selectFrom("build_job").selectAll().where("work_id", "=", request.workId).orderBy("created_at", "desc").executeTakeFirst();
+    if (existing?.status === "stopped" || existing?.status === "failed") {
+      const progress = existing.status === "failed" ? giveUpsAnotherGo(existing.progress as JobRecord) : (existing.progress as JobRecord);
+      const resumed = await trx
+        .updateTable("build_job")
+        .set((eb) => ({
+          progress: JSON.stringify(progress),
+          cap_usd: eb.fn<string>("greatest", ["cap_usd", eb.val(capUsd.toFixed(2))]),
+          status: "queued",
+          error: null,
+          finished_at: null,
+        }))
+        .where("id", "=", existing.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toSummary(resumed);
+    }
+    if (existing) return toSummary(existing);
+    const row = await trx
+      .insertInto("build_job")
+      .values({ id: randomUUID(), work_id: request.workId, status: "queued", cap_usd: capUsd, rights_answer: request.rights })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return toSummary(row);
+  });
 }
 
 export async function jobForWork(db: Db, workId: string): Promise<BuildJobSummary | null> {
@@ -99,14 +113,28 @@ export async function resumeIfIdle(db: Db, jobId: string): Promise<boolean> {
   return true;
 }
 
-/** Raises the cap by `extraUsd` and queues a paused or stopped build to go on; then call resumeIfIdle or runJob. Null when it is neither. */
-export async function carryOn(db: Db, jobId: string, extraUsd: number): Promise<BuildJobSummary | null> {
-  if (!Number.isFinite(extraUsd) || extraUsd < 0 || extraUsd > MAX_CAP_USD) throw new Error("The extra amount must be dollars, zero or more.");
+/** What the author was shown on the cap prompt: the cap the build stopped at and the one offered in its place. */
+export interface CapOffer {
+  fromCapUsd: number;
+  toCapUsd: number;
+}
+
+/**
+ * Sets the cap to exactly the offered one and queues the build to go on, but only if it is paused (or stopped) at the cap
+ * the offer was made for: an answer to an old prompt, or a second submit, does nothing. Then call resumeIfIdle or
+ * runJob. Null when the offer no longer holds.
+ */
+export async function carryOn(db: Db, jobId: string, offer: CapOffer): Promise<BuildJobSummary | null> {
+  const cents = (usd: number) => Math.round(usd * 100) / 100;
+  const from = cents(offer.fromCapUsd);
+  const to = cents(offer.toCapUsd);
+  if (![from, to].every(Number.isFinite) || to < from || to > MAX_CAP_USD) throw new Error("The new limit must be dollars, no less than the old one.");
   const row = await db
     .updateTable("build_job")
-    .set((eb) => ({ cap_usd: eb("cap_usd", "+", extraUsd.toFixed(2)), status: "queued", error: null, finished_at: null }))
+    .set({ cap_usd: to.toFixed(2), status: "queued", error: null, finished_at: null })
     .where("id", "=", jobId)
     .where("status", "in", ["paused", "stopped"])
+    .where("cap_usd", "=", from.toFixed(2))
     .returningAll()
     .executeTakeFirst();
   return row ? toSummary(row) : null;
@@ -124,17 +152,21 @@ export async function stopHere(db: Db, jobId: string): Promise<BuildJobSummary |
   return row ? toSummary(row) : null;
 }
 
-/** Queues a failed build for another go: each stage that gave up gets its two tries again. Null when it had not failed. */
-export async function tryAgain(db: Db, jobId: string): Promise<BuildJobSummary | null> {
-  const job = await db.selectFrom("build_job").select("progress").where("id", "=", jobId).where("status", "=", "failed").executeTakeFirst();
-  if (!job) return null;
-  const progress = job.progress as JobRecord;
+/** Each stage that gave up gets its two tries again. */
+function giveUpsAnotherGo(progress: JobRecord): JobRecord {
   for (const record of Object.values(progress)) {
     if (record && record.state !== "done") Object.assign(record, { state: "to_come", attempts: 0 });
   }
+  return progress;
+}
+
+/** Queues a failed build for another go. Null when it had not failed. */
+export async function tryAgain(db: Db, jobId: string): Promise<BuildJobSummary | null> {
+  const job = await db.selectFrom("build_job").select("progress").where("id", "=", jobId).where("status", "=", "failed").executeTakeFirst();
+  if (!job) return null;
   const row = await db
     .updateTable("build_job")
-    .set({ progress: JSON.stringify(progress), status: "queued", error: null, finished_at: null })
+    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null })
     .where("id", "=", jobId)
     .where("status", "=", "failed")
     .returningAll()

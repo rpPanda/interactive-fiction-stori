@@ -12,8 +12,10 @@ import { extractRelationships } from "@/src/builder/relationships/run";
 import { runSurvey } from "@/src/builder/survey/run";
 import { draftWorldLooks } from "@/src/looks/draft";
 import { currentState } from "@/src/world/edits";
+import { loadUnits } from "@/src/builder/extract/common";
+import { parseLookDrafts } from "@/src/looks/store";
 import { loadColumns } from "@/src/viewer/map";
-import type { StageName } from "./names";
+import { CALL_STAGE, type StageName } from "./names";
 
 export interface StageContext {
   db: Db;
@@ -25,6 +27,8 @@ export interface StageContext {
 }
 
 export interface StageResult {
+  /** True when the stage added records the stages after it read: they read again. */
+  changed?: boolean;
   /** What could not be read, in plain words ("chapter XIV"), after the stage did what it could. */
   unread: string[];
 }
@@ -35,8 +39,6 @@ export interface StageDef {
   needs: StageName[];
   /** Whether a run that left things unread is worth running again at the end. */
   retryUnread: boolean;
-  /** True when the world already holds this stage's work, so a resumed job does not make it twice. */
-  finished?: (ctx: StageContext) => Promise<boolean>;
   run: (ctx: StageContext) => Promise<StageResult>;
 }
 
@@ -54,19 +56,72 @@ export function chapterPhrase(label: string): string {
   return SECTION_WORD.test(clean) ? clean.replace(SECTION_WORD, (w) => w.toLowerCase()) : `"${clean}"`;
 }
 
-/** The parts a stage's failure messages name ("<part address>#<n>: ...") as phrases, once each, in book order. */
-async function unreadPhrases(ctx: StageContext, failures: string[]): Promise<string[]> {
-  const { columns } = await loadColumns(ctx.db, ctx.worldId);
-  const named = new Set(failures.map((f) => /^(.+?)#\d+/.exec(f)?.[1]).filter((a): a is string => !!a));
-  return columns.filter((c) => named.has(c.address)).map((c) => chapterPhrase(c.label));
+/** The calls a part's units need before the part counts as read, by the unit names the stage records them under. */
+const REQUIRED_CALLS: Partial<Record<StageName, (unitKey: string) => string[]>> = {
+  relationships: (key) => [`extract:${key}`],
+  facts: (key) => [`facts:${key}`, `knowledge:${key}`],
+};
+
+/**
+ * The parts the stage has not read, as phrases in book order: a part is read when every call each of its units needs
+ * has succeeded (in this world, from any run), whether or not those calls produced proposals, and not before. A part
+ * with proposals but a failed call is unread; a part whose calls all succeeded but found nothing is read.
+ */
+export async function unreadParts(ctx: StageContext, stage: StageName): Promise<string[]> {
+  const required = REQUIRED_CALLS[stage];
+  if (!required) return [];
+  const [units, { columns }, calls] = await Promise.all([
+    loadUnits(ctx.db, ctx.worldId),
+    loadColumns(ctx.db, ctx.worldId),
+    ctx.db
+      .selectFrom("model_call")
+      .innerJoin("builder_run", "builder_run.id", "model_call.run_id")
+      .select("model_call.unit")
+      .distinct()
+      .where("builder_run.world_id", "=", ctx.worldId)
+      .where("model_call.stage", "=", CALL_STAGE[stage])
+      .where("model_call.error", "is", null)
+      .execute(),
+  ]);
+  const succeeded = new Set(calls.map((c) => c.unit));
+  const unread = new Set(units.filter((u) => !required(u.key).every((name) => succeeded.has(name))).map((u) => u.at));
+  return columns.filter((c) => unread.has(c.address)).map((c) => chapterPhrase(c.label));
 }
 
-/** Parts that have no proposals from this stage: the ones a resumed or retried run still has to read. */
+/** Parts that have no proposals from this stage: the ones a resumed or retried run still has to make. */
 async function partsWithoutProposals(ctx: StageContext, stage: string): Promise<number[]> {
   const { columns } = await loadColumns(ctx.db, ctx.worldId);
   const done = await ctx.db.selectFrom("proposal").select("unit").distinct().where("world_id", "=", ctx.worldId).where("stage", "=", stage).execute();
   const read = new Set(done.map((d) => /^(?:[a-z]+:)?(.+?)#\d+/.exec(d.unit)?.[1]).filter((a): a is string => !!a));
   return columns.filter((c) => !read.has(c.address)).map((c) => c.index);
+}
+
+const proposalCount = async (ctx: StageContext, stage: string) =>
+  Number((await ctx.db.selectFrom("proposal").select((eb) => eb.fn.countAll<string>().as("n")).where("world_id", "=", ctx.worldId).where("stage", "=", stage).executeTakeFirstOrThrow()).n);
+
+/** An extraction stage's run: the parts it has not made proposals for, reusing what earlier runs paid for. */
+async function extractionRun(
+  ctx: StageContext,
+  stage: "relationships" | "facts",
+  extract: (parts: number[], reuseRunIds: string[]) => Promise<unknown>,
+): Promise<StageResult> {
+  const parts = await partsWithoutProposals(ctx, stage);
+  const before = await proposalCount(ctx, stage);
+  if (parts.length) await extract(parts, await earlierRuns(ctx, stage));
+  return { unread: await unreadParts(ctx, stage), changed: (await proposalCount(ctx, stage)) > before };
+}
+
+/** What a stage's own run recorded when it finished: the report written to its builder_run once its work was in. */
+async function finishedReport<T>(ctx: StageContext, stage: string): Promise<T | null> {
+  const run = await ctx.db
+    .selectFrom("builder_run")
+    .select("report")
+    .where("world_id", "=", ctx.worldId)
+    .where("stage", "=", stage)
+    .where("report", "is not", null)
+    .orderBy("created_at", "desc")
+    .executeTakeFirst();
+  return (run?.report ?? null) as T | null;
 }
 
 const windowPhrases = (failures: string[]) =>
@@ -77,9 +132,9 @@ export const STAGE_DEFS: StageDef[] = [
     name: "survey",
     needs: [],
     retryUnread: false,
-    finished: async ({ db, worldId }) => Boolean(await db.selectFrom("entity").select("id").where("world_id", "=", worldId).executeTakeFirst()),
     run: async (ctx) => {
-      const report = await runSurvey(ctx.db, { worldId: ctx.worldId, log: ctx.log });
+      // A survey that finished (its report is written after its work is in) is not made twice.
+      const report = (await finishedReport<{ calls: { windowsWithoutOutput: { window: number }[] } }>(ctx, "survey")) ?? (await runSurvey(ctx.db, { worldId: ctx.worldId, log: ctx.log }));
       return { unread: report.calls.windowsWithoutOutput.map((w) => `part ${w.window + 1} of the book`) };
     },
   },
@@ -87,33 +142,23 @@ export const STAGE_DEFS: StageDef[] = [
     name: "profile",
     needs: ["survey"],
     retryUnread: false,
-    finished: async ({ db, worldId }) => {
-      const row = await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst();
-      return Boolean(row && Object.keys(row.profile as object).length);
+    run: async (ctx) => {
+      const report = (await finishedReport<{ failures: string[] }>(ctx, "profile")) ?? (await draftProfile(ctx.db, { worldId: ctx.worldId, log: ctx.log }));
+      return { unread: windowPhrases(report.failures) };
     },
-    run: async (ctx) => ({ unread: windowPhrases((await draftProfile(ctx.db, { worldId: ctx.worldId, log: ctx.log })).failures) }),
   },
   {
     name: "relationships",
     needs: ["survey"],
     retryUnread: true,
-    run: async (ctx) => {
-      const parts = await partsWithoutProposals(ctx, "relationships");
-      if (!parts.length) return { unread: [] };
-      const report = await extractRelationships(ctx.db, { worldId: ctx.worldId, parts, reuseRunIds: await earlierRuns(ctx, "relationships"), log: ctx.log });
-      return { unread: await unreadPhrases(ctx, report.failures) };
-    },
+    run: (ctx) => extractionRun(ctx, "relationships", (parts, reuseRunIds) => extractRelationships(ctx.db, { worldId: ctx.worldId, parts, reuseRunIds, log: ctx.log })),
   },
   {
     name: "frame",
     needs: ["survey"],
     retryUnread: false,
-    finished: async ({ db, worldId }) => {
-      const state = await currentState(db, worldId);
-      return Object.keys(state.rules).length > 0 || Object.keys(state.links).length > 0;
-    },
     run: async (ctx) => {
-      const report = await draftFrame(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "frame"), log: ctx.log });
+      const report = (await finishedReport<{ failures: string[] }>(ctx, "frame")) ?? (await draftFrame(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "frame"), log: ctx.log }));
       return { unread: windowPhrases(report.failures) };
     },
   },
@@ -121,26 +166,23 @@ export const STAGE_DEFS: StageDef[] = [
     name: "facts",
     needs: ["survey", "frame"],
     retryUnread: true,
-    run: async (ctx) => {
-      const parts = await partsWithoutProposals(ctx, "facts");
-      if (!parts.length) return { unread: [] };
-      const report = await extractFacts(ctx.db, { worldId: ctx.worldId, parts, reuseRunIds: await earlierRuns(ctx, "facts"), log: ctx.log });
-      return { unread: await unreadPhrases(ctx, report.failures) };
-    },
+    run: (ctx) => extractionRun(ctx, "facts", (parts, reuseRunIds) => extractFacts(ctx.db, { worldId: ctx.worldId, parts, reuseRunIds, log: ctx.log })),
   },
   {
     name: "chronology",
     needs: ["facts"],
     retryUnread: false,
-    finished: async ({ db, worldId }) => !Object.values((await currentState(db, worldId)).events).some((e) => e.told === "recalled" && !e.placed),
     run: async (ctx) => {
+      // Placing is for events the book tells after the fact that are not yet placed; with none there is nothing to do.
+      const state = await currentState(ctx.db, ctx.worldId);
+      if (!Object.values(state.events).some((e) => e.told === "recalled" && !e.placed)) return { unread: [] };
       await placeRecalled(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "order"), log: ctx.log });
       return { unread: [] };
     },
   },
   {
     name: "derive",
-    needs: ["facts"],
+    needs: ["facts", "relationships"],
     retryUnread: true,
     run: async (ctx) => {
       const report = await derive(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "derive"), log: ctx.log });
@@ -151,12 +193,13 @@ export const STAGE_DEFS: StageDef[] = [
     name: "looks",
     needs: ["profile"],
     retryUnread: false,
-    finished: async ({ db, jobId }) => {
-      const row = await db.selectFrom("build_job").select(sql<boolean>`report -> 'looks' is not null`.as("kept")).where("id", "=", jobId).executeTakeFirst();
-      return Boolean(row?.kept);
-    },
     run: async (ctx) => {
-      const { drafts } = await draftWorldLooks(ctx.db, ctx.worldId, { log: ctx.log });
+      const kept = await ctx.db.selectFrom("build_job").select(sql<unknown>`report -> 'looks'`.as("looks")).where("id", "=", ctx.jobId).executeTakeFirst();
+      if (kept?.looks && parseLookDrafts(kept.looks).candidates.length) return { unread: [] };
+      const { drafts } = await draftWorldLooks(ctx.db, ctx.worldId, { reuseRunIds: await earlierRuns(ctx, "look.draft"), log: ctx.log });
+      if (!drafts.candidates.length) {
+        throw new Error(`none of the drafted looks passed the checks: ${drafts.dropped.map((d) => `${d.name}: ${d.problems.join(" ")}`).join("; ") || "none were drafted"}`);
+      }
       await ctx.keep("looks", drafts);
       return { unread: [] };
     },

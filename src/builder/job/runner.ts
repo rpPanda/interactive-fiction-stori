@@ -2,8 +2,9 @@
 // resumable. One runner works a job at a time (the lease); a lost process only delays the build, and the next
 // poll or run starts it again from what the stages already hold.
 import { randomUUID } from "node:crypto";
-import { sql } from "kysely";
+import { sql, type UpdateQueryBuilder, type UpdateResult, type Updateable } from "kysely";
 import type { Db } from "@/src/db";
+import type { BuildJob, DB } from "@/src/db/types";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
@@ -42,10 +43,18 @@ export function unreadSentence(unread: string[], twoTries = true): string {
   return `We couldn't read ${shown}${unread.length > 3 ? ` and ${unread.length - 3} more` : ""}${twoTries ? " after two tries" : ""}.`;
 }
 
-async function claim(db: Db, jobId: string, leaseSeconds: number) {
+/**
+ * Takes the job if nothing holds it. The claim writes a new token into the job, and every later write of the runner
+ * names it: a runner that was replaced (its lease ran out and another took the job) finds its writes refused and stops.
+ */
+async function claim(db: Db, jobId: string, leaseSeconds: number, token: string) {
   return db
     .updateTable("build_job")
-    .set({ status: "running", lease_until: sql<Date>`clock_timestamp() + ${leaseSeconds} * interval '1 second'` })
+    .set({
+      status: "running",
+      lease_until: sql<Date>`clock_timestamp() + ${leaseSeconds} * interval '1 second'`,
+      report: sql`report || jsonb_build_object('leaseToken', ${token}::text)`,
+    })
     .where("id", "=", jobId)
     .where("status", "in", ["queued", "running"])
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
@@ -53,22 +62,31 @@ async function claim(db: Db, jobId: string, leaseSeconds: number) {
     .executeTakeFirst();
 }
 
+/** The runner's lease was taken over: nothing more of this runner may be written. */
+class LeaseLost extends Error {}
+
 /**
  * Works the job until it is done, paused at the cap, failed, or stopped. Returns at once when another runner holds it.
  * Safe to call from anywhere, any number of times.
  */
 export async function runJob(db: Db, jobId: string, options: RunnerOptions = {}): Promise<void> {
   const leaseSeconds = options.leaseSeconds ?? LEASE_SECONDS;
-  const claimed = await claim(db, jobId, leaseSeconds);
+  const token = randomUUID();
+  const claimed = await claim(db, jobId, leaseSeconds, token);
   if (!claimed) return;
   const log = options.log ?? (() => {});
   const defs = options.stages ?? STAGE_DEFS;
   const progress: JobRecord = claimed.progress as JobRecord;
+  const mine = sql<boolean>`report ->> 'leaseToken' = ${token}`;
+  const owned = () => db.updateTable("build_job").where("id", "=", jobId).where(mine);
+  /** A write of this runner's: refused, and the runner stopped, once another holds the lease. */
+  const write = async (values: Updateable<BuildJob>) => {
+    const done = await owned().set(values).executeTakeFirst();
+    if (!done.numUpdatedRows) throw new LeaseLost();
+  };
   const beat = setInterval(() => {
-    void db
-      .updateTable("build_job")
+    void owned()
       .set({ lease_until: sql<Date>`clock_timestamp() + ${leaseSeconds} * interval '1 second'` })
-      .where("id", "=", jobId)
       .where("status", "=", "running")
       .execute()
       .catch(() => undefined);
@@ -76,25 +94,26 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
   beat.unref();
 
   try {
-    const worldId = claimed.world_id ?? (await createWorld(db, jobId, claimed.work_id));
+    const worldId = claimed.world_id ?? (await createWorld(write, db, claimed.work_id));
     const buildRunId = await buildRun(db, jobId, worldId);
     const budget = new BuildBudget({
       fallbackRunId: buildRunId,
       check: async () => {
-        const job = await db.selectFrom("build_job").select(["cap_usd", "status"]).where("id", "=", jobId).executeTakeFirstOrThrow();
-        return { spentUsd: await spentOnWorld(db, worldId), capUsd: Number(job.cap_usd), stopped: job.status === "stopped" };
+        const job = await db
+          .selectFrom("build_job")
+          .select(["cap_usd", "status", sql<string | null>`report ->> 'leaseToken'`.as("token")])
+          .where("id", "=", jobId)
+          .executeTakeFirstOrThrow();
+        // A runner that lost the job is told to stop the way one the author stopped is.
+        return { spentUsd: await spentOnWorld(db, worldId), capUsd: Number(job.cap_usd), stopped: job.status === "stopped" || job.token !== token };
       },
     });
     const keep = async (key: string, value: unknown) => {
-      await db
-        .updateTable("build_job")
-        .set({ report: sql`report || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)` })
-        .where("id", "=", jobId)
-        .execute();
+      const done = await owned().set({ report: sql`report || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)` }).executeTakeFirst();
+      if (!done.numUpdatedRows) throw new LeaseLost();
     };
     const ctx: StageContext = { db, worldId, jobId, log, keep };
-    const save = (stage: StageName | null) =>
-      db.updateTable("build_job").set({ progress: JSON.stringify(progress), stage }).where("id", "=", jobId).execute();
+    const save = (stage: StageName | null) => write({ progress: JSON.stringify(progress), stage });
     const record = (name: StageName) => (progress[name] ??= fresh());
     const usable = (name: StageName) => record(name).state === "done" || record(name).state === "partial";
 
@@ -112,11 +131,14 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
           const started = performance.now();
           let halt: BuildHalt | null = null;
           try {
-            const result = (await def.finished?.(ctx)) ? { unread: [] } : await def.run(ctx);
+            const result = await def.run(ctx);
             r.unread = result.unread;
             r.state = result.unread.length ? "partial" : "done";
             delete r.error;
+            // Records added to a stage the stages after it already read: they read again.
+            if (result.changed) for (const later of dependents(defs, def.name)) if (progress[later]) Object.assign(progress[later], { state: "to_come", attempts: 0, unread: [] });
           } catch (e) {
+            if (e instanceof LeaseLost) throw e;
             if (e instanceof BuildHalt) halt = e;
             else {
               r.state = "failed";
@@ -138,26 +160,43 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       }
     });
 
-    await settle(db, jobId, progress, halted, defs, await budget.source.check());
+    await settle(owned, progress, halted, defs, await budget.source.check());
   } catch (e) {
+    if (e instanceof LeaseLost) {
+      log(`build ${jobId}: another runner took the job over; this one stopped`);
+      return;
+    }
     const message = e instanceof Error ? e.message : String(e);
     log(`build ${jobId} stopped on an error: ${message}`);
-    await db
-      .updateTable("build_job")
+    await owned()
       .set({ status: "failed", finished_at: sql<Date>`now()`, error: "Reading stopped because of a problem on our side. Everything read so far is kept." })
-      .where("id", "=", jobId)
       .where("status", "=", "running")
       .execute()
       .catch(() => undefined);
   } finally {
     clearInterval(beat);
-    await db.updateTable("build_job").set({ lease_until: null }).where("id", "=", jobId).execute();
+    await owned().set({ lease_until: null }).execute().catch(() => undefined);
   }
 }
 
-async function createWorld(db: Db, jobId: string, workId: string): Promise<string> {
+/** The stages that read what `name` makes, directly or through others. */
+function dependents(defs: StageDef[], name: StageName): StageName[] {
+  const out = new Set<StageName>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const d of defs) {
+      if (!out.has(d.name) && d.needs.some((n) => n === name || out.has(n))) {
+        out.add(d.name);
+        grew = true;
+      }
+    }
+  }
+  return [...out];
+}
+
+async function createWorld(write: (values: Updateable<BuildJob>) => Promise<void>, db: Db, workId: string): Promise<string> {
   const worldId = await createWorldFor(db, workId);
-  await db.updateTable("build_job").set({ world_id: worldId }).where("id", "=", jobId).execute();
+  await write({ world_id: worldId });
   return worldId;
 }
 
@@ -170,10 +209,12 @@ async function buildRun(db: Db, jobId: string, worldId: string): Promise<string>
   return id;
 }
 
-/** Writes how the job ended. A job the author stopped stays stopped. */
-async function settle(db: Db, jobId: string, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number }) {
+type Owned = () => UpdateQueryBuilder<DB, "build_job", "build_job", UpdateResult>;
+
+/** Writes how the job ended. A job the author stopped stays stopped, and a runner that lost the job writes nothing. */
+async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number }) {
   if (halted?.reason === "stopped") return;
-  const ending = () => db.updateTable("build_job").where("id", "=", jobId).where("status", "=", "running");
+  const ending = () => owned().where("status", "=", "running");
   const finished = (name: StageName) => ["done", "partial"].includes(progress[name]?.state ?? "");
   if (halted) {
     const left = defs.filter((d) => !finished(d.name)).length;

@@ -319,8 +319,7 @@ function markdownBookPieces(body: string): Piece[] {
 }
 
 function markdownBookLevels(pieces: Piece[]): Map<string, number | null> {
-  const depths = pieces.flatMap((p) => (p.heading ? [p.heading.signature.length] : []));
-  const levels = markdownLevels(depths);
+  const levels = markdownLevels(pieces.map((p) => ({ kind: p.heading ? "heading" : "paragraph", text: p.text, depth: p.heading?.signature.length ?? 0 })));
   return new Map([...levels].map(([depth, level]) => ["#".repeat(depth), level]));
 }
 
@@ -415,20 +414,14 @@ export function parseBook(raw: string, format: "text" | "markdown" = "text"): Pa
     }
   }
 
-  // Division hashes over their paragraphs, children included.
-  const descendants = (index: number): Set<number> => {
-    const set = new Set([index]);
-    for (const d of divisions) if (d.parentIndex !== null && set.has(d.parentIndex)) set.add(d.index);
-    return set;
-  };
-  for (const division of divisions) {
-    const members = descendants(division.index);
-    const text = blocks
-      .filter((b) => b.kind === "paragraph" && b.divisionIndex !== null && members.has(b.divisionIndex))
-      .map((b) => b.text)
-      .join("\n");
-    division.sha256 = sha256(text);
+  // Division hashes over their paragraphs, children included: each paragraph goes to its division and the ones above it,
+  // so the work grows with the text and the depth, not with the square of the number of divisions.
+  const texts = divisions.map((): string[] => []);
+  for (const b of blocks) {
+    if (b.kind !== "paragraph") continue;
+    for (let d = b.divisionIndex; d !== null; d = divisions[d].parentIndex) texts[d].push(b.text);
   }
+  for (const division of divisions) division.sha256 = sha256(texts[division.index].join("\n"));
 
   return { meta, divisions, blocks, report: buildReport() };
 

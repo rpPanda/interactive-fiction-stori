@@ -106,7 +106,7 @@ export async function answerBuild(_: Answer, form: FormData): Promise<Answer> {
       // The amount comes from what is left on the server, never from the form.
       const view = await jobProgress(db, jobId);
       if (!view) return { error: "We can't find this reading." };
-      if (!(await carryOn(db, jobId, roomFor(view.moreUsd)))) return { error: "This reading isn't waiting for an answer." };
+      if (!(await carryOn(db, jobId, { fromCapUsd: view.capUsd, toCapUsd: view.capUsd + roomFor(view.moreUsd) }))) return { error: "This reading isn't waiting for an answer." };
       after(() => resumeIfIdle(db, jobId));
     }
   } catch (e) {

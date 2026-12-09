@@ -107,17 +107,40 @@ export function markdownPieces(body: string): MarkdownPiece[] {
   return pieces;
 }
 
+const wordsIn = (text: string) => (text.match(/\S+/g) ?? []).length;
+/** What may stand between a book's title and its first heading below it and still be front matter, not a chapter's prose. */
+const TITLE_MATTER_PARAGRAPHS = 2;
+const TITLE_MATTER_WORDS = 40;
+
 /**
- * Which depth is which level (0 a part or book, 1 a chapter, 2 a section within it) from the depths the file uses. A
- * shallowest depth used once above deeper ones is the book's title, not a division. Depths beyond the third stay text.
+ * Which depth is which level (0 a part or book, 1 a chapter, 2 a section within it), from the order of the headings and
+ * the text between them, not from counts alone.
+ *  - The first heading is the book's title when it is the only one at the shallowest depth and is followed, with at most
+ *    a byline's worth of text between, by a deeper heading. A chapter heading with prose under it is a chapter.
+ *  - A depth is a part (level 0) when every heading at it is directly followed by a heading of the next depth; otherwise
+ *    the shallowest depth is the chapter and the next is a section within it.
+ * Depths beyond the levels left stay text.
  */
-export function markdownLevels(depths: number[]): Map<number, number | null> {
-  const counts = new Map<number, number>();
-  for (const d of depths) counts.set(d, (counts.get(d) ?? 0) + 1);
-  const used = [...counts.keys()].sort((a, b) => a - b);
-  const levels = new Map<number, number | null>(used.map((d) => [d, null]));
-  const divisions = used.length > 1 && counts.get(used[0]) === 1 ? used.slice(1) : used;
-  const first = divisions.length === 1 ? 1 : 0;
-  divisions.slice(0, 3).forEach((d, i) => levels.set(d, first + i));
+export function markdownLevels(pieces: MarkdownPiece[]): Map<number, number | null> {
+  const at = pieces.flatMap((p, i) => (p.kind === "heading" ? [i] : []));
+  const depths = [...new Set(at.map((i) => pieces[i].depth))].sort((a, b) => a - b);
+  const levels = new Map<number, number | null>(depths.map((d) => [d, null]));
+  if (!at.length) return levels;
+
+  const first = at[0];
+  const matter = pieces.slice(first + 1, at[1] ?? pieces.length);
+  const isTitle =
+    at.length > 1 &&
+    pieces[first].depth === depths[0] &&
+    at.filter((i) => pieces[i].depth === depths[0]).length === 1 &&
+    matter.length <= TITLE_MATTER_PARAGRAPHS &&
+    matter.reduce((n, p) => n + wordsIn(p.text), 0) <= TITLE_MATTER_WORDS;
+  const divisions = isTitle ? depths.slice(1) : depths;
+  if (!divisions.length) return levels;
+
+  const followedBy = (depth: number, next: number) =>
+    at.every((i) => pieces[i].depth !== depth || (pieces[i + 1]?.kind === "heading" && pieces[i + 1].depth === next));
+  const start = divisions.length > 1 && followedBy(divisions[0], divisions[1]) ? 0 : 1;
+  divisions.forEach((d, i) => levels.set(d, start + i <= 2 ? start + i : null));
   return levels;
 }

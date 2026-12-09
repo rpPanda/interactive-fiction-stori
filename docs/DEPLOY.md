@@ -42,21 +42,19 @@ Place pictures live in the R2 bucket `ifstori-plates`; long story work goes thro
 - **What could cost more**: R2 storage over 10 GB, Queues operations over the included amount, Worker requests/CPU over the plan's included usage, Neon over 0.5 GB or its free compute hours. Pictures are small, so R2 is unlikely to be the first.
 - The daily-spend counter sums `model_call` rows, which `cloud:copy` brings from local. Copying right after heavy local use leaves the cloud budget used up for up to 24 h.
 
-## The domain (not done yet)
+## The domain
 
-`ifstori.website` is registered at Namecheap.
+`ifstori.website` is registered at Namecheap; its nameservers are Cloudflare's (`megan.ns.cloudflare.com`, `nick.ns.cloudflare.com`) and the zone is active on this account. The Worker answers it through two **routes** in `wrangler.jsonc` (`ifstori.website/*` and `www.ifstori.website/*`), not custom domains: the zone already had proxied DNS records for the apex and `www` from the registrar, a custom domain refuses to replace them (and the CLI's login cannot edit DNS), and a route answers ahead of them. `cloudflare/worker.ts` sends `www` to the apex and plain http to https (the passphrase cookie is Secure). Certificates are Cloudflare's, issued by itself. To use a custom domain instead, delete the two A records in the dashboard (DNS → Records), replace the routes with `{ "pattern": "ifstori.website", "custom_domain": true }` and deploy.
 
-1. Cloudflare dashboard → Add a domain → `ifstori.website` → Free plan.
-2. Namecheap → Domain List → Manage → Nameservers → Custom DNS → enter the two nameservers Cloudflare shows: **TODO (lead): `________` and `________`**.
-3. Once Cloudflare shows the zone active, add the route and run `npm run deploy`.
+First-time domain steps for a new domain: Cloudflare dashboard → Add a domain → Free plan; then at Namecheap → Domain List → Manage → Nameservers → Custom DNS → the two nameservers Cloudflare shows; then add the routes and `npm run deploy`.
 
-Intended `wrangler.jsonc` addition — **not yet applied**:
+## Known limits (from review, not fixed)
 
-```jsonc
-"routes": [{ "pattern": "ifstori.website", "custom_domain": true }],
-```
-
-**TODO (lead):** confirm the final routes block (e.g. whether `www.ifstori.website` also gets one).
+- Paid story work is capped per day by reading recorded spend, and reservations are held in each Worker instance. Two queue consumers (`max_concurrency` 2) can both pass the check, so a day can overrun `STORY_DAILY_USD` by about one job's reserve (well under a dollar). Set `max_concurrency` to 1 in `wrangler.jsonc` to rule it out, at the cost of writing one reader's chapter at a time.
+- A held database lock uses one pooled connection and its work another; many simultaneous memory jobs on one instance could wait on the pool.
+- A cover draw that waits more than a minute for another draw's lock is dropped, and the cover is not drawn until the next ask.
+- Replacing a drawn picture writes its rating record before its image in R2 (as on disk); a re-draw under a different rating briefly pairs the old image with the new rating.
+- `cloud:copy` truncates every table in the target's `public` schema; the target is meant to be only this app's database.
 
 ## What differs from local
 

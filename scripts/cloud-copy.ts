@@ -33,14 +33,15 @@ function describe(url: string) {
 // The URL reaches psql through the environment, not its command line.
 function psqlEnv(url: string): NodeJS.ProcessEnv {
   const u = new URL(url);
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
+  // Nothing inherited may route psql elsewhere than the URL checked above: no PG* variable, no service file.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("PG"))) as NodeJS.ProcessEnv;
+  Object.assign(env, {
     PGHOST: u.hostname.replace(/^\[|\]$/g, ""),
     PGPORT: u.port || "5432",
     PGUSER: decodeURIComponent(u.username),
     PGPASSWORD: decodeURIComponent(u.password),
     PGDATABASE: decodeURIComponent(u.pathname.slice(1)),
-  };
+  });
   const sslmode = u.searchParams.get("sslmode");
   if (sslmode) env.PGSSLMODE = sslmode;
   const channelBinding = u.searchParams.get("channel_binding");

@@ -10,6 +10,12 @@
     "binding": "ASSETS",
   },
   "workers_dev": true,
+  // Routes, not custom domains: the zone already has proxied DNS records for the apex and www (from the registrar), and a
+  // route answers ahead of them without touching DNS. www redirects to the apex in cloudflare/worker.ts.
+  "routes": [
+    { "pattern": "ifstori.website/*", "zone_name": "ifstori.website" },
+    { "pattern": "www.ifstori.website/*", "zone_name": "ifstori.website" },
+  ],
   "preview_urls": false,
   "observability": { "enabled": true },
   "limits": { "cpu_ms": 120000 },

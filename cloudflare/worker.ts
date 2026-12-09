@@ -63,6 +63,13 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     pointAtHyperdrive(env);
     const url = new URL(request.url);
+    // The passphrase cookie is Secure, so the site is only used over https.
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if ((url.protocol === "http:" && !local) || url.hostname.startsWith("www.")) {
+      url.protocol = "https:";
+      if (url.hostname.startsWith("www.")) url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname === "/_next/image") {
       const sources = url.searchParams.getAll("url");
       if (sources.length === 1 && DRAWN_PLATE.test(sources[0])) return optimizePlate(request, env, ctx);

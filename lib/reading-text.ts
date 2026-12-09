@@ -120,8 +120,10 @@ export function fill(text: string, name: string) {
   return text.replaceAll("{name}", name).replaceAll("{first}", name.split(/\s+/)[0] || name);
 }
 
-/** Whether a text names a person, by their full name or their surname, as whole words. */
-export function namedIn(text: string, name: string) {
-  const word = (w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
-  return word(name).test(text) || word(name.split(" ").at(-1)!).test(text);
+/** Whether a text contains a name as whole words. */
+export function nameIn(text: string, name: string) {
+  return new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u").test(text);
 }
+
+/** Whether a text names a person, by their full name or their surname, as whole words. */
+export const namedIn = (text: string, name: string) => nameIn(text, name) || nameIn(text, name.split(" ").at(-1)!);

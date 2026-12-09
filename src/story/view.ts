@@ -3,7 +3,7 @@
 // written. Nothing the protagonist could not know: no plan, no secrets, no unchosen branches, no costs.
 import type { Db } from "@/src/db";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
-import { namedIn } from "@/lib/reading-text";
+import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
 import { repeatsSecret } from "./headless";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
@@ -31,25 +31,25 @@ interface Shape {
   chosen: { after: number; action: string }[];
   offered: Record<number, { action: string; label: string; told?: string }[]>;
   ending: { tone: EndingTone; line: string } | null;
-  cast: { name: string; part: string }[];
-  /** What the protagonist knows from the chapters they have finished, as the story recorded it, in story order. */
-  known: { subject: string; text: string }[];
+  cast: { name: string; part: string; worldName?: string | null }[];
+  /** What the protagonist knows from the chapters they have finished, as the story recorded it, in story order, each with the chapter's own words that establish it. */
+  known: { chapter: number; subject: string; text: string; quote: string }[];
   target: number;
   printedFor: string | null;
   viewpoint: string | null;
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** Text that repeats what the plan keeps from the reader: a fixed secret or a clue's meaning (as the plan's own check judges it), or what an action costs. */
+/** Text that repeats what the plan keeps from the reader: a secret, a reveal's meaning or an outcome's line (as the plan's own check judges it), or what an action costs. */
 const repeatsHidden = (plan: StoryPlan, text: string) =>
   repeatsSecret(plan, text) || plan.actions.some((a) => a.effects.cost && flat(text).includes(flat(a.effects.cost)));
 
 function current(ops: StoredOperation[]): Shape {
   const state = replayStory(ops);
   const plan = state.plan!;
-  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it). Never a belief: that is a character's conclusion, not something the story established.
+  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it), and backed by the chapter's own words (checked in storyView against the chapter as read). Never a belief: that is a character's conclusion, not something the story established.
   const known = Object.values(state.facts)
-    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter) && !repeatsHidden(plan, f.text))
+    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.quote && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter) && !repeatsHidden(plan, f.text))
     .sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   return {
     chapter: state.chapter,
@@ -57,7 +57,7 @@ function current(ops: StoredOperation[]): Shape {
     offered: state.offered,
     ending: state.ending ? { tone: state.ending, line: plan.endings[state.ending] } : null,
     cast: plan.cast,
-    known: known.map((f) => ({ subject: f.subject, text: f.text })),
+    known: known.map((f) => ({ chapter: f.chapter, subject: f.subject, text: f.text, quote: f.quote })),
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
@@ -163,32 +163,61 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
     }
   }
 
-  // Only people the reader has met: those the prose on the page has named, by their surname or full name.
+  // Only people the reader has met: those the prose on the page has named, by their full name or by a surname no one else in the cast shares.
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
-  const people = Object.fromEntries(state.cast.filter((c) => namedIn(shown, c.name)).map((c) => [c.name, c.part]));
-  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state.cast.map((c) => c.name), people, state.known), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
+  const people = Object.fromEntries(state.cast.filter((c) => metIn(shown, c, state.cast)).map((c) => [c.name, c.part]));
+  const finished = chapters.filter((c) => c.complete && c.number < state.chapter);
+  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
+}
+
+type Cast = Shape["cast"][number];
+const lastWord = (name: string) => name.split(" ").at(-1)!;
+
+/** Whether a prose names this person: by their full name, or by a surname no one else in the cast shares (a shared one names no one in particular). */
+function metIn(prose: string, who: Cast, cast: Cast[]) {
+  if (nameIn(prose, who.name)) return true;
+  const shared = cast.some((o) => o !== who && [o.name, o.worldName].some((n) => n && lastWord(n) === lastWord(who.name)));
+  return !shared && nameIn(prose, lastWord(who.name));
 }
 
 /** The most lines a person's entry holds: the latest, which a status that changed has put last. */
 export const WHO_LINES = 8;
 const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "sir", "lady", "lord", "inspector", "captain", "mme", "st", "rev", "col"]);
 const tokens = (text: string): string[] => text.toLowerCase().match(/\p{L}+/gu) ?? [];
+const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The one person a fact's subject names: by full name, or by words of it ("Tench", "Mrs Tench"); none when it names no one or could be several. */
 function personOf(subject: string, names: string[]): string | null {
-  const exact = names.find((n) => n === subject);
-  if (exact) return exact;
+  const exact = names.filter((n) => n === subject);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
   const words = tokens(subject).filter((w) => !TITLES.has(w));
   const hits = words.length ? names.filter((n) => words.every((w) => tokens(n).includes(w))) : [];
   return hits.length === 1 ? hits[0] : null;
 }
 
-/** What the protagonist knows of each person met: only people already on the page, and only those with something to say. A subject is read against the whole cast, so one who is not met is never taken for one who is. */
-function knownOf(cast: string[], met: Record<string, string>, known: Shape["known"]): Record<string, string[]> {
+/**
+ * What the protagonist knows of each person met, as short lines: only facts whose own words are in a chapter the reader
+ * has finished, on the route they took (a model's summary of the story is not evidence of it); only people those
+ * chapters have named; and no line that names anyone they have not. A subject is read against the whole cast, so one who
+ * is not met is never taken for one who is, and one who could be two people is withheld.
+ */
+function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]> {
+  const prose = new Map(finished.map((c) => [c.number, squash(c.paragraphs.map((p) => p.text).join("\n"))]));
+  const all = [...prose.values()].join("\n");
+  const met = new Set(state.cast.filter((c) => metIn(all, c, state.cast)).map((c) => c.name));
+  const namesOf = (c: Cast) => [c.name, c.worldName ?? ""].filter(Boolean);
+  const unmet = state.cast.filter((c) => !met.has(c.name)).flatMap(namesOf);
+  // A line names the met by their full names freely; what is left of it must name none of the unmet, not even by a surname they share.
+  const metNames = state.cast.filter((c) => met.has(c.name)).flatMap(namesOf).sort((a, b) => b.length - a.length);
+  const remainder = (text: string) => metNames.reduce((rest, n) => rest.replaceAll(n, " "), text);
   const by = new Map<string, string[]>();
-  for (const f of known) {
-    const who = personOf(f.subject, cast);
-    if (!who || !Object.hasOwn(met, who)) continue;
+  for (const f of state.known) {
+    const quote = squash(f.quote);
+    if (quote.length < 8 || !prose.get(f.chapter)?.includes(quote)) continue;
+    const rest = remainder(f.text);
+    if (unmet.some((n) => nameIn(rest, n) || nameIn(rest, lastWord(n)))) continue;
+    const who = personOf(f.subject, state.cast.map((c) => c.name));
+    if (!who || !met.has(who)) continue;
     const lines = by.get(who) ?? [];
     if (!lines.includes(f.text)) by.set(who, [...lines, f.text]);
   }

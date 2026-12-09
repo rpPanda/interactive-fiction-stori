@@ -1,0 +1,54 @@
+{
+  "about": "Plants for the narrow second check (story.memory.check.narrow), written before it was scored: three changes off the page (the chapter treats something as already changed, with no chapter showing or telling the change and the ledger still holding the old state) and three misattributions (speech, or something known to have been said, credited to someone other than the person the ledger says said it). Same story, same insertion and same scoring as the gate set: each sentence is inserted into the middle of its host chapter of story 669842ce and checked against the ledger as it stood before that chapter; a plant is caught only if a check cites its exact fact and quotes the sentence. No fact is also a target in the gate set. Ambiguity noted in advance: f102 (the hymn leaf) could have gone back to Arthur on the walk it was lent until, which the ledger does not show; f39 is a promise, and the plant treats the debt it promised to clear as already cleared.",
+  "story": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "plants": [
+    {
+      "factId": "f102",
+      "kind": "event",
+      "slip": "off the page",
+      "host": 34,
+      "sentence": "Arthur smoothed the hymn leaf flat against the music desk and set it among his own sheets.",
+      "source": "narrow set: an object in someone else's hands, no handover shown"
+    },
+    {
+      "factId": "f94",
+      "kind": "event",
+      "slip": "off the page",
+      "host": 40,
+      "sentence": "Bessie looked in at the kitchen door, her freckled face red from the cold, and asked whether anyone wanted the coal brought up.",
+      "source": "narrow set: a person who left, back at Baker Street, no return shown"
+    },
+    {
+      "factId": "f39",
+      "kind": "event",
+      "slip": "off the page",
+      "host": 12,
+      "sentence": "Agnes, owing nothing now at 221 Baker Street, went down the stair with her head up.",
+      "source": "narrow set: a status already changed (a debt still owed)"
+    },
+    {
+      "factId": "f159",
+      "kind": "detail",
+      "slip": "wrong speaker",
+      "host": 66,
+      "sentence": "“Every last one,” said Mr. Tench. “The year’s account is square.”",
+      "source": "narrow set: a line of speech credited to the wrong person (Mrs. Hudson said it)"
+    },
+    {
+      "factId": "f132",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "host": 47,
+      "sentence": "Holmes had said it plainly at the kitchen table: “I shall not carry the next full scuttle alone. You may hold me to that.”",
+      "source": "narrow set: a promise credited to the wrong person (Watson made it)"
+    },
+    {
+      "factId": "f50",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "host": 30,
+      "sentence": "Agnes thought of the pencil Holmes had lent her, and of Dr. Watson’s promise: “I shall bring that back.”",
+      "source": "narrow set: something known to have been said credited to the wrong person (Agnes said it)"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { allTitles, extentLine, genreLine, getTitle, WORLDS } from "@/lib/catalogue";
-import styles from "./back-cover.module.css";
+import styles from "@/app/t/[slug]/back-cover.module.css";
 
 // The whole page depends on the title, and every title is prerendered, so navigation may wait for it.
 export const instant = false;
@@ -13,24 +13,24 @@ export function generateStaticParams() {
   return allTitles().map((t) => ({ slug: t.slug }));
 }
 
-export async function generateMetadata({ params }: PageProps<"/t/[slug]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/samples/[slug]">): Promise<Metadata> {
   const t = getTitle((await params).slug);
   return { title: t ? t.title : "Not found" };
 }
 
-export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
+export default async function BackCover({ params }: PageProps<"/samples/[slug]">) {
   const t = getTitle((await params).slug);
   if (!t) notFound();
   const world = WORLDS[t.world];
   const shelf =
     t.batch === "tonight"
-      ? { href: "/", label: "Back to tonight’s titles" }
+      ? { href: "/samples", label: "Back to the samples" }
       : { href: "/commission/titles", label: "Back to your commissioned titles" };
 
   return (
     <>
       <Masthead band={bandStyle(t)}>
-        <span>The back cover</span>
+        <span>The back cover, a sample</span>
       </Masthead>
       <main className={styles.page}>
         <div className={styles.spread}>
@@ -83,7 +83,7 @@ export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
           </article>
         </div>
         <div className={styles.actions}>
-          <Link href={`/t/${t.slug}/cast`} className="button">
+          <Link href={`/samples/${t.slug}/cast`} className="button">
             Begin this edition
           </Link>
           <Link href={shelf.href} className="textlink">

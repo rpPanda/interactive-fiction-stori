@@ -21,6 +21,7 @@ type Props = {
   emerge?: boolean; // covers arrive one at a time instead of all at once
   inProgress?: InProgress | "browser" | null; // "browser": whatever this browser has open
   label: string;
+  samples?: boolean; // synthetic titles, which live under /samples
 };
 
 const TITLE_STEP = 450;
@@ -70,7 +71,8 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, samples = false }: Props) {
+  const root = samples ? "/samples" : "/t";
   const { stages, live } = useEmergence(titles.length, emerge);
 
   return (
@@ -82,15 +84,15 @@ export function Shelf({ titles, emerge = false, inProgress = null, label }: Prop
       ) : null}
       <div className={styles.stage}>
       {inProgress === "browser" ? (
-        <BrowserInProgress />
+        <BrowserInProgress root={root} />
       ) : inProgress ? (
-        <Continue {...inProgress} />
+        <Continue {...inProgress} root={root} />
       ) : null}
       <ol className={styles.row}>
         {titles.map((t, i) => (
           <li key={t.slug} className={styles.item}>
             <Link
-              href={`/t/${t.slug}`}
+              href={`${root}/${t.slug}`}
               className={styles.link}
               aria-label={`${t.title}. ${t.hook} Read the back cover.`}
               data-pending={stages[i] === "blank" || undefined}
@@ -106,7 +108,9 @@ export function Shelf({ titles, emerge = false, inProgress = null, label }: Prop
             </Link>
             <p className={styles.caption}>
               <span className={styles.genre}>{genreLine(t)}</span>
-              <span className={styles.sample}>{t.live ? "Written for you as you read" : "Sample title, synthetic"}</span>
+              {samples ? (
+                <span className={styles.sample}>{t.live ? "Written for you as you read" : "Sample title, synthetic"}</span>
+              ) : null}
             </p>
           </li>
         ))}
@@ -116,12 +120,13 @@ export function Shelf({ titles, emerge = false, inProgress = null, label }: Prop
   );
 }
 
-function BrowserInProgress() {
+function BrowserInProgress({ root }: { root: string }) {
   const slug = useCurrentSlug();
   const edition = useEdition(slug ?? "");
   if (!slug || !edition?.chapter || !edition.number) return null;
   return (
     <Continue
+      root={root}
       slug={slug}
       number={edition.number}
       chapter={edition.chapter}
@@ -140,7 +145,8 @@ function Continue({
   sample,
   length,
   finished,
-}: InProgress & { length?: Length; finished?: boolean }) {
+  root,
+}: InProgress & { length?: Length; finished?: boolean; root: string }) {
   const t = getTitle(slug);
   if (!t) return null;
   const of = LENGTHS[length ?? t.length].chapters;
@@ -151,7 +157,7 @@ function Continue({
   return (
     <div className={styles.continueItem}>
       <Link
-        href={sample ? `/t/${slug}/read?state=${elsewhere ? "elsewhere" : "resume"}` : `/t/${slug}/read`}
+        href={sample ? `${root}/${slug}/read?state=${elsewhere ? "elsewhere" : "resume"}` : `${root}/${slug}/read`}
         className={styles.spine}
         style={bandStyle(t)}
         aria-label={label}

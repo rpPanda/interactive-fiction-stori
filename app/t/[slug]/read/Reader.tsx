@@ -132,7 +132,8 @@ function useArriving(slug: string) {
   );
 }
 
-type Props = { title: Title; story: SampleStory | null; look: Look };
+/** `samples`: a synthetic title under /samples, the only place the demonstration states and sample labels appear. */
+type Props = { title: Title; story: SampleStory | null; look: Look; samples?: boolean };
 
 /** The page's still ground, shown only while a first load works out its address. */
 export function ReaderShell({ look }: { look: Look }) {
@@ -141,7 +142,7 @@ export function ReaderShell({ look }: { look: Look }) {
 
 export function Reader(props: Props) {
   const params = useSearchParams();
-  const sample = STATES.find((s) => s === params.get("state"));
+  const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
   const preview = params.get("preview") === "draft";
   return <Book key={`${sample ?? "reading"}-${preview}`} {...props} sample={sample} preview={preview} />;
 }
@@ -150,10 +151,12 @@ function Book({
   title: t,
   story,
   look: published,
+  samples = false,
   sample,
   preview,
 }: Props & { sample?: SampleState; preview: boolean }) {
   const router = useRouter();
+  const root = samples ? "/samples" : "/t";
   const draft = useCheckedDraft(t.world);
   const look = preview && draft ? draft : published;
   const edition = useEdition(t.slug);
@@ -539,7 +542,7 @@ function Book({
 
   function newEdition() {
     beginNewEdition(t.slug);
-    router.push(`/t/${t.slug}/title-page`);
+    router.push(`${root}/${t.slug}/title-page`);
   }
 
   const openJournal = useCallback(() => {
@@ -649,7 +652,7 @@ function Book({
             </p>
           ) : null}
         </div>
-        {i === 0 && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
+        {i === 0 && samples && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
         <div className={styles.beats}>
           {paragraphs.map((b, j) => (
@@ -722,7 +725,7 @@ function Book({
                 </button>
               </>
             ) : (
-              <Link href={`/t/${t.slug}/read?state=turn`} className={styles.textControl}>
+              <Link href={`${root}/${t.slug}/read?state=turn`} className={styles.textControl}>
                 Try again
               </Link>
             )}
@@ -842,7 +845,7 @@ function Book({
                       : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
                 </p>
                 {ready && !edition?.set ? (
-                  <Link href={`/t/${t.slug}`} className={styles.textControl}>
+                  <Link href={`${root}/${t.slug}`} className={styles.textControl}>
                     The back cover
                   </Link>
                 ) : null}
@@ -863,6 +866,7 @@ function Book({
         {finished && ending && view ? (
           <BoundEdition
             title={t}
+            samples={samples}
             view={view}
             ending={ending}
             name={name}
@@ -874,14 +878,14 @@ function Book({
           />
         ) : null}
 
-        {view && (sample || preview) ? (
+        {samples && view && (sample || preview) ? (
           <nav className={styles.samples} aria-labelledby="sample-states">
             <p id="sample-states">Other states of this page, as samples:</p>
             <ul>
               {SAMPLE_LINKS.filter((s) => !ENDINGS.includes(s.state as EndingTone) || SAMPLE_PATHS[t.slug]?.[s.state as EndingTone]).map((s) => (
                 <li key={s.label}>
                   <Link
-                    href={s.state ? `/t/${t.slug}/read?state=${s.state}` : `/t/${t.slug}/read`}
+                    href={s.state ? `${root}/${t.slug}/read?state=${s.state}` : `${root}/${t.slug}/read`}
                     aria-current={(s.state ?? undefined) === sample && !preview ? "page" : undefined}
                   >
                     {s.label}
@@ -943,6 +947,7 @@ const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", y
 /** Passed for press: the finished book, as one copy of one edition. */
 function BoundEdition({
   title: t,
+  samples,
   view,
   ending,
   name,
@@ -953,6 +958,7 @@ function BoundEdition({
   headingRef,
 }: {
   title: Title;
+  samples: boolean;
   view: StoryView;
   ending: EndingView;
   name: string;
@@ -962,6 +968,7 @@ function BoundEdition({
   onNewEdition?: () => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
+  const root = samples ? "/samples" : "/t";
   const chapters = view.chapters.length;
   const others = allTitles().filter((x) => x.batch === "tonight" && x.slug !== t.slug);
   const faces =
@@ -1017,7 +1024,7 @@ function BoundEdition({
         <ul className={styles.afterCovers}>
           {others.map((x) => (
             <li key={x.slug}>
-              <Link href={`/t/${x.slug}`} className={styles.afterLink} aria-label={`${x.title}. ${x.hook} Read the back cover.`}>
+              <Link href={`${root}/${x.slug}`} className={styles.afterLink} aria-label={`${x.title}. ${x.hook} Read the back cover.`}>
                 <Cover title={x} heading="p" sizes="(max-width: 700px) 42vw, 12rem" />
               </Link>
               <p className={styles.afterCaption}>
@@ -1031,7 +1038,7 @@ function BoundEdition({
             Begin a new edition of {t.title}
           </button>
         ) : (
-          <Link href={`/t/${t.slug}`} className={styles.textControl}>
+          <Link href={`${root}/${t.slug}`} className={styles.textControl}>
             Begin a new edition of {t.title}
           </Link>
         )}

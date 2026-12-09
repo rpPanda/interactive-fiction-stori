@@ -25,7 +25,7 @@ export function NoteForm({ slug, title, length, defaults }: Props) {
       canon: data.get("canon") as Canon,
     });
     issueNumber(slug);
-    router.push(`/t/${slug}/title-page`);
+    router.push(`/samples/${slug}/title-page`);
   }
 
   return (
@@ -68,7 +68,7 @@ export function NoteForm({ slug, title, length, defaults }: Props) {
         <button type="submit" className="button">
           Set this edition
         </button>
-        <Link href={`/t/${slug}/cast`} className="textlink">
+        <Link href={`/samples/${slug}/cast`} className="textlink">
           Back to the cast
         </Link>
       </div>

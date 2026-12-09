@@ -62,7 +62,7 @@ export default function CommissionedTitles({ searchParams }: PageProps<"/commiss
             Synthetic samples. Until real worlds are built, every commission returns these three.
           </p>
         </div>
-        <Shelf titles={titles} label="Commissioned for you" emerge />
+        <Shelf titles={titles} label="Commissioned for you" emerge samples />
         <div className={styles.again}>
           <Link href="/commission" className="textlink">
             Change the terms

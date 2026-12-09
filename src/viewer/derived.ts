@@ -15,7 +15,7 @@ export async function getDerived(db: Db, worldId: string) {
   );
   const parts = [...new Set([...Object.values(seats).map((s) => s.at), ...Object.values(tensions).map((t) => t.from)])];
   const labels = new Map(parts.length ? (await db.selectFrom("division").select(["address", "label"]).where("address", "in", parts).execute()).map((d) => [d.address, d.label]) : []);
-  const addresses = [...new Set([...Object.values(seats), ...Object.values(tensions), ...Object.values(sheets).flatMap((s) => Object.values(s))].flatMap((r) => r.passages))];
+  const addresses = [...new Set([...Object.values(seats), ...Object.values(tensions), ...Object.values(invariants), ...Object.values(sheets).flatMap((s) => Object.values(s))].flatMap((r) => r.passages))];
   const blocks = addresses.length ? await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute() : [];
   return { sheets, seats, tensions, dependencies, invariants, names, labels, texts: new Map(blocks.map((b) => [b.address!, b.text])) };
 }

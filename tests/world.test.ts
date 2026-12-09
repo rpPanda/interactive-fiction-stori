@@ -46,6 +46,14 @@ describe("reducer", () => {
       }),
     ).toThrow(/flagged/);
   });
+
+  it("confirms an invariant only once it cites the book", () => {
+    const set = (confirmed: boolean, passages: string[]) =>
+      apply(emptyWorld(), { id: randomUUID(), seq: 1, layer: "curator", actor: "t", proposalId: null, body: { kind: "world.invariant.set", invariantId: harrow, text: "Longbourn is entailed.", confirmed, passages } });
+    expect(() => set(true, [])).toThrow(/needs a passage/);
+    expect(set(false, []).invariants[harrow].confirmed).toBe(false);
+    expect(set(true, ["pride-and-prejudice/7/p1"]).invariants[harrow].confirmed).toBe(true);
+  });
 });
 
 describe("edits", () => {

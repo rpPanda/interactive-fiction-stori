@@ -22,7 +22,7 @@ import {
   undoBody,
   type Effect,
 } from "@/src/world/edits";
-import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
+import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PASSAGES_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
@@ -229,7 +229,7 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
 const DERIVED_EDITS = new Set(["sheet.set", "seat.set", "seat.remove", "tension.set", "tension.remove", "invariant.set", "invariant.confirm", "invariant.remove"]);
 
 /** A derived record's edit, and the record as it is now, whose fingerprint the form must carry. */
-function derivedBody(intent: string, form: FormData, state: WorldState): { body: OperationBody; record: unknown } {
+function derivedBody(intent: string, form: FormData, state: WorldState, cited: string | null): { body: OperationBody; record: unknown } {
   const get = (key: string) => form.get(key);
   const text = (key: string, what: string) => field(what).parse(get(key)).trim();
   switch (intent) {
@@ -265,13 +265,16 @@ function derivedBody(intent: string, form: FormData, state: WorldState): { body:
     case "invariant.set": {
       const invariantId = get("invariantId") ? id.parse(get("invariantId")) : randomUUID();
       const was = state.invariants[invariantId];
-      return { body: { kind: "world.invariant.set", invariantId, text: text("text", "Invariant"), confirmed: true, passages: was?.passages ?? [] }, record: was };
+      // Written by a person it counts as theirs, once it cites the book.
+      const passages = [...new Set([...(cited ? [cited] : []), ...(was?.passages ?? [])])].slice(0, PASSAGES_MAX);
+      return { body: { kind: "world.invariant.set", invariantId, text: text("text", "Invariant"), confirmed: passages.length > 0, passages }, record: was };
     }
     case "invariant.confirm": {
       const invariantId = id.parse(get("invariantId"));
       const was = state.invariants[invariantId];
       if (!was) throw new OperationRejected("No such invariant.");
-      return { body: { kind: "world.invariant.set", invariantId, ...was, confirmed: !was.confirmed }, record: was };
+      const passages = [...new Set([...(cited ? [cited] : []), ...was.passages])].slice(0, PASSAGES_MAX);
+      return { body: { kind: "world.invariant.set", invariantId, ...was, confirmed: !was.confirmed, passages }, record: was };
     }
     default: {
       const invariantId = id.parse(get("invariantId"));
@@ -378,11 +381,15 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       return { goTo: `/worlds/${worldId}/profile?edited=${result.applied[0].seq}` };
     }
     if (DERIVED_EDITS.has(intent)) {
+      // An invariant cites the paragraph that holds the quote given with it.
+      const quote = String(form.get("quote") ?? "").trim();
+      const found = quote && intent.startsWith("invariant.") ? await passageForQuote(db, worldId, null, quote) : null;
+      if (found && "error" in found) return { ok: false, error: `${found.error.charAt(0).toUpperCase()}${found.error.slice(1)}.` };
       // Sheets, seats, tensions and invariants: each edit made to the record as the form showed it, under the world lock.
       const result = await db.transaction().execute(async (trx) => {
         await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
         const now = replay(await loadOperations(trx, worldId));
-        const { body, record } = derivedBody(intent, form, now);
+        const { body, record } = derivedBody(intent, form, now, found?.address ?? null);
         if (snapshotToken(record ?? null) !== form.get("token")) throw new OperationRejected("This changed since the page was opened; reload and try again.");
         return applyEditsInTransaction(trx, worldId, [body], "builder:form");
       });

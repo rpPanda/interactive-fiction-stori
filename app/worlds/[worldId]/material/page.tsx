@@ -188,16 +188,23 @@ async function Material({ params, searchParams }: Props) {
           <h2 id="invariants" className={s.heading}>
             Invariants
           </h2>
-          <p className={s.meta}>What must stay true in every story. Proposed ones count only once the author confirms them.</p>
+          <p className={s.meta}>What must stay true in every story. Proposed ones count only once the author confirms them, citing the book.</p>
           <ol className={s.lines}>
             {invariants.map(([id, inv]) => (
               <li key={id} className={s.line}>
                 <p className={s.lineText}>
                   {inv.text} <span className={s.meta}>· {inv.confirmed ? "Confirmed" : "Proposed"}</span>
                 </p>
+                {passages(inv.passages)}
                 {editing ? (
                   <div className={s.actions}>
                     <ActionForm fields={{ worldId, invariantId: id, token: token(inv) }}>
+                      {!inv.confirmed && !inv.passages.length ? (
+                        <label className={s.field}>
+                          <span>A quote from the book that shows it, needed to confirm</span>
+                          <input name="quote" required maxLength={300} className={s.input} autoComplete="off" />
+                        </label>
+                      ) : null}
                       <button type="submit" name="intent" value="invariant.confirm" className={s.textButton}>
                         {inv.confirmed ? "Back to proposed" : "Confirm"}
                       </button>
@@ -217,6 +224,10 @@ async function Material({ params, searchParams }: Props) {
               <label className={s.field}>
                 <span>Invariant</span>
                 <input name="text" required maxLength={800} className={s.input} autoComplete="off" />
+              </label>
+              <label className={s.field}>
+                <span>A quote from the book that shows it (without one it stays proposed)</span>
+                <input name="quote" maxLength={300} className={s.input} autoComplete="off" />
               </label>
             </Editable>
           ) : null}

@@ -208,8 +208,9 @@ export async function wordChoices(
       title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
     };
   };
-  // Code's own offer: the first accepted one whose choices still read differently once unmet names are out; numbered
-  // only if no accepted offer reads apart.
+  // Code's own offer: the first accepted one whose choices still read differently once unmet names are out. The plan's
+  // labels are distinct and state no risk (checkPlan), so only taking out unmet names can make two read alike; then
+  // they are numbered, which keeps them apart.
   for (const offer of acceptedOffers(state)) {
     const choices = offer.map((a) => wording(a));
     if (readable(choices)) return { choices, callIds: result?.attemptIds ?? [] };

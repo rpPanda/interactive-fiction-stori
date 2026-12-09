@@ -80,6 +80,12 @@ describe("story plan", () => {
     const room = PLAN.actions.find((a) => a.key === "search-room")!;
     const echo: StoryPlan = { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", kind: "course", label: "Search the room again", effects: { ...room.effects, clues: [...room.effects.clues, "debt-letter"] } }] };
     expect(checkPlan(echo)).toContain('actions "search-room" and "search-again" lead to the same thing: a choice between them would not matter');
+    // A flag set by the last choice can be read by nothing, so it changes nothing either.
+    const hurd = PLAN.actions.find((a) => a.key === "accuse-hurd")!;
+    const flagged: StoryPlan = { ...PLAN, actions: [...PLAN.actions, { ...hurd, key: "accuse-hurd-again", label: "Hester names Mr. Hurd to his face", effects: { ...hurd.effects, flags: ["told"] } }] };
+    expect(checkPlan(flagged)).toContain('actions "accuse-hurd" and "accuse-hurd-again" lead to the same thing: a choice between them would not matter');
+    const echoed = withActions((a) => (a.key === "ask-lisle" ? { ...a, label: "Follow Ned Kettle, the junior clerk, when he goes out tonight." } : a));
+    expect(checkPlan(echoed)).toContain('after chapter 1: two actions have the label "Follow Ned Kettle, the junior clerk, when he goes out tonight."; each must read differently');
   });
 
   it("rejects a plan that cannot be solved fairly or whose clues cannot be found", () => {

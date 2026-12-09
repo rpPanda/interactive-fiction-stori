@@ -128,13 +128,15 @@ export const PlannedStory = StoryPlan.extend({ signature: Signature });
 export type Action = z.infer<typeof Action>;
 
 /**
- * What taking an action changes in the story, as code sees it: the clues found and flags set (as sets), whether it
- * costs something, whom it names, and where the next chapter opens. Two actions with the same consequence are one
- * choice worded twice, whatever their wording or kind.
+ * What taking an action changes in the story, as code sees it: the clues found and flags newly set (as sets; flags
+ * already held, or set by the last choice where nothing can read them, change nothing), whether it costs something,
+ * whom it names, and where the next chapter opens. Two actions with the same consequence are one choice worded twice,
+ * whatever their wording or kind.
  */
-export const consequence = (plan: StoryPlan, a: Action) => {
+export const consequence = (plan: StoryPlan, a: Action, held: string[] = []) => {
   const set = (xs: string[]) => [...new Set(xs)].sort();
-  return JSON.stringify([set(a.effects.clues), set(a.effects.flags), a.effects.cost !== null, a.accuses, a.place ?? plan.acts[a.after]?.place ?? null]);
+  const flags = a.after === 2 ? [] : a.effects.flags.filter((f) => !held.includes(f));
+  return JSON.stringify([set(a.effects.clues), set(flags), a.effects.cost !== null, a.accuses, a.place ?? plan.acts[a.after]?.place ?? null]);
 };
 
 const WARNING = /\b(?:risk(?:s|ing|y)?|danger(?:ous)?|costs?|costing|(?:may|might|could) lose|if (?:you|s?he|they|I) (?:are|is|am|were|was) wrong)\b/i;
@@ -187,6 +189,10 @@ export function checkPlan(plan: StoryPlan): string[] {
     for (const kind of ACTION_KINDS) {
       if (!open.some((a) => a.kind === kind)) problems.push(`after chapter ${after}: at least one ${kind} must be open whatever happened before`);
     }
+    const labels = offered.map((a) => a.label.trim().toLowerCase().replace(/[.!]+$/, ""));
+    labels.forEach((l, i) => {
+      if (labels.indexOf(l) < i) problems.push(`after chapter ${after}: two actions have the label "${offered[i].label}"; each must read differently`);
+    });
     offered.forEach((a, i) => {
       const twin = offered.slice(0, i).find((b) => consequence(plan, b) === consequence(plan, a));
       if (twin) problems.push(`actions "${twin.key}" and "${a.key}" lead to the same thing: a choice between them would not matter`);

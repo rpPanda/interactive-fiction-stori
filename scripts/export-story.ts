@@ -15,8 +15,9 @@ async function main() {
   try {
     const storyId = values.story;
     const state = await loadStory(db, storyId);
-    if (!state.ending) throw new Error("only a finished story can be exported");
     const view = (await storyView(db, storyId))!;
+    // The ending is in the view only once the last chapter is wholly written.
+    if (!view.ending) throw new Error("only a finished story, its last chapter written, can be exported");
     const plan = state.plan!;
     const settings = state.settings!;
     const world = await db.selectFrom("story").innerJoin("world", "world.id", "story.world_id").select("world.name").where("story.id", "=", storyId).executeTakeFirstOrThrow();

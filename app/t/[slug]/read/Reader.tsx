@@ -522,6 +522,21 @@ function Book({
     });
   }
 
+  /** An edition begun under the earlier rules: read as far as it was written, never carried on. */
+  function closedNotice() {
+    return (
+      <div className={styles.unavailable} ref={follow} tabIndex={-1}>
+        <p className={styles.waiting}>
+          This edition was begun before the press changed how its stories are made, and it can’t be carried on.
+          Everything written for it stays here to read.
+        </p>
+        <button type="button" className={styles.textControl} onClick={newEdition}>
+          Begin a new edition of {t.title}
+        </button>
+      </div>
+    );
+  }
+
   function newEdition() {
     beginNewEdition(t.slug);
     router.push(`/t/${t.slug}/title-page`);
@@ -685,15 +700,7 @@ function Book({
         ) : null}
 
         {isCurrent && closed && !ending && shown >= set ? (
-          <div className={styles.unavailable} ref={follow} tabIndex={-1}>
-            <p className={styles.waiting}>
-              This edition was begun before the press changed how its stories are made, and it can’t be carried on.
-              Everything written for it stays here to read.
-            </p>
-            <button type="button" className={styles.textControl} onClick={newEdition}>
-              Begin a new edition of {t.title}
-            </button>
-          </div>
+          closedNotice()
         ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
             <p className={styles.waiting}>
@@ -813,7 +820,11 @@ function Book({
         ) : null}
 
         {view ? (
-          view.chapters.map(renderChapter)
+          view.chapters.length || !closed ? (
+            view.chapters.map(renderChapter)
+          ) : (
+            closedNotice()
+          )
         ) : (
           <section className={styles.chapter} aria-labelledby="chapter-1">
             <div className={styles.band} aria-hidden="true" />

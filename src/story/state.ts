@@ -215,7 +215,7 @@ export function checkOffer(state: StoryState, offered: string[]) {
   const plan = state.plan!;
   const legal = legalActions(state);
   const picked = legal.filter((a) => offered.includes(a.key));
-  if (new Set(picked.map((a) => consequence(plan, a))).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
+  if (new Set(picked.map((a) => consequence(plan, a, state.flags))).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
   for (const a of picked) {
     const next = takeAction(state, a.key);
     if (!next.ending && legalActions(next).length < 2) throw new StoryOperationRejected(`"${a.key}" leads to a chapter with no real choice after it`);

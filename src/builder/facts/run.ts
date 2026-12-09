@@ -584,7 +584,12 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     `contradicts another fact in the same paragraph: ${state.entities[o.fact.subjectId]?.name ?? "?"} ${linkLabel(o.fact.link, state.links)} ${state.entities[o.fact.objectId]?.name ?? "?"}`;
   const candidates = input.filter((c) => c.proposal.kind === "fact" && c.proposal.op && c.status !== "rejected").sort((a, b) => before(pos(a), pos(b)));
   /** Narrated endings of a fact that did not hold where they were told. */
-  const unheld: { c: Candidate; key: string; at: string; passage: string | undefined; pos: [number, number] }[] = [];
+  const unheld: { c: Candidate; key: string; at: string; passages: string[]; pos: [number, number]; doubt: string | null }[] = [];
+  /** Whether a narrated ending of this fact is told between two positions: then two tellings are two stretches. */
+  const endedBetween = (key: string, a: [number, number], b: [number, number]) => {
+    const [lo, hi] = before(a, b) < 0 ? [a, b] : [b, a];
+    return unheld.some((u) => u.key === key && before(u.pos, lo) > 0 && before(u.pos, hi) < 0);
+  };
 
   for (const c of candidates) {
     const f = c.proposal.op as FactOp;
@@ -599,8 +604,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       }
       // An ending applies only to a narrated fact that holds where the ending is told, so it can shorten one, never extend it.
       if (!earlier || earlier.fact.says) {
-        // A party's own account may yet count as told; then this ends it.
-        if (c.status === "accepted") unheld.push({ c, key, at: f.at, passage: f.passages[0], pos: pos(c) });
+        // A party's own account may yet count as told; then this ends it, or, when doubted, goes to a person.
+        unheld.push({ c, key, at: f.at, passages: f.passages, pos: pos(c), doubt: c.status === "flagged" ? c.reason : null });
         c.status = "rejected";
         c.reason = "ends a fact that does not hold there";
         c.proposal.op = null;
@@ -628,7 +633,8 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
       c.reason = `refused by the world: ${e.message}`;
       continue;
     }
-    if (earlier) {
+    // A claim told again after the narration ended it is a new stretch, not more evidence for the first.
+    if (earlier && !(earlier.fact.says && endedBetween(key, startOf(earlier), pos(c)))) {
       const speaker = resolved(f).says;
       const claimed = resolved(earlier.fact).says;
       // Narration, or a second speaker, confirms a claim: it becomes a fact, and then ends its rivals like one.
@@ -689,6 +695,7 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
   // its two parties, on any link but located_at (whereabouts in an account are often past), that the judge supports and
   // no narrated fact contradicts, becomes a fact. Its speaker stays as its source. In book order, so one account settled
   // as a fact can contradict a later one.
+  const toReview: { u: (typeof unheld)[number]; o: Open }[] = [];
   const accounts = [...claims.values()]
     .flat()
     .filter((o) => o.candidate?.status === "accepted")
@@ -719,17 +726,30 @@ export function mergeFacts(input: Candidate[], state: WorldState, position: Posi
     Object.assign(o.fact, { says: null, toldBy: speaker, note: `Told by ${state.entities[r.says!]?.name ?? "a character"}: their own account, not contradicted.`.slice(0, DESCRIPTION_MAX) });
     // Nothing holds where it starts, so only a later value, or a narrated ending, can bound it.
     settleRivals(o.fact, key, o.candidate!);
-    const ending = unheld
+    const endings = unheld
       .filter((u) => u.key === key && before(u.pos, startOf(o)) > 0 && (o.fact.until === null || u.pos[0] < part(o.fact.until)))
-      .sort((a, b) => before(a.pos, b.pos))[0];
+      .sort((a, b) => before(a.pos, b.pos));
+    const ending = endings.find((u) => !u.doubt);
     if (ending) {
-      close(o, ending.at, ending.c, ending.passage);
+      close(o, ending.at, ending.c, ending.passages[0]);
       Object.assign(ending.c, { status: "accepted", reason: null });
       ending.c.proposal.mergedInto = o.factId;
       unheld.splice(unheld.indexOf(ending), 1);
     }
+    // A doubted ending before it goes to a person, as the revision accepting it would make.
+    const doubted = endings.find((u) => u.doubt && (!ending || before(u.pos, ending.pos) < 0));
+    if (doubted) {
+      unheld.splice(unheld.indexOf(doubted), 1);
+      toReview.push({ u: doubted, o });
+    }
     claims.set(key, (claims.get(key) ?? []).filter((x) => x !== o));
     intervals.push(o);
+  }
+  for (const { u, o } of toReview) {
+    const was = snapshotOf(o.fact);
+    u.c.proposal.op = { kind: "fact.revise", factId: o.factId, ...was, until: u.at, passages: [...new Set([...was.passages, ...u.passages])].slice(0, PASSAGES_MAX) };
+    u.c.proposal.before = was;
+    Object.assign(u.c, { status: "flagged", reason: u.doubt });
   }
   const revisions = [...held.values()]
     .filter((o) => o.touchedBy && snapshotToken(o.fact) !== snapshotToken(state.facts[o.factId]))

@@ -70,23 +70,50 @@ vi.mock("@/src/llm/call", async (importOriginal) => {
 describe("facts re-merge", () => {
   let db: Db;
   let drop: () => Promise<void>;
+  let workId: string;
   const worldId = randomUUID();
-  const [harrow, pell, lantern] = [randomUUID(), randomUUID(), randomUUID()];
+  const [harrow, pell, lantern, harbour] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const add = (entityId: string, entityKind: "character" | "place", name: string, aliases: string[]) => ({
+    body: { kind: "entity.add" as const, entityId, entityKind, name, description: "", aliases, sourceDivisions: [] },
+    layer: "extracted" as const,
+    actor: "survey",
+  });
+  const cast = [add(harrow, "character", "Captain Harrow", ["Harrow"]), add(pell, "character", "Agnes Pell", ["Mrs. Pell", "Agnes"]), add(lantern, "place", "the Blue Lantern", [])];
+  const newWorld = async (id: string) => {
+    await db.insertInto("world").values({ id, name: "remerge" }).execute();
+    await db.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  };
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
-    const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
-    await db.insertInto("world").values({ id: worldId, name: "remerge" }).execute();
-    await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
-    const add = (entityId: string, entityKind: "character" | "place", name: string, aliases: string[]) => ({
-      body: { kind: "entity.add" as const, entityId, entityKind, name, description: "", aliases, sourceDivisions: [] },
-      layer: "extracted" as const,
-      actor: "survey",
-    });
-    await appendOperations(db, worldId, [add(harrow, "character", "Captain Harrow", ["Harrow"]), add(pell, "character", "Agnes Pell", ["Mrs. Pell", "Agnes"]), add(lantern, "place", "the Blue Lantern", [])]);
+    ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
+    await newWorld(worldId);
+    await appendOperations(db, worldId, cast);
     await writeProjections(db, worldId);
   });
   afterAll(async () => drop());
+
+  it("keeps every effect of a candidate it keeps: a fact a kept candidate made stays when the fact it ended was edited", async () => {
+    const world = randomUUID();
+    const atHarbour = randomUUID();
+    await newWorld(world);
+    // Agnes is first said to live at the harbour; the run's later finding moves her to the Blue Lantern, ending that.
+    await appendOperations(db, world, [
+      ...cast,
+      add(harbour, "place", "the harbour", []),
+      { body: { kind: "fact.state", factId: atHarbour, subjectId: pell, link: "lives_at", objectId: harbour, at: "the-lantern-keepers/1", until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: ["the-lantern-keepers/1/p1"], quote: "" }, layer: "extracted", actor: "test" },
+    ]);
+    await writeProjections(db, world);
+    const { runId } = await extractFacts(db, { worldId: world });
+    const moved = Object.entries((await currentState(db, world)).facts).find(([, f]) => f.objectId === lantern)!;
+    expect((await currentState(db, world)).facts[atHarbour].until).toBe("the-lantern-keepers/1");
+    const ended = (await currentState(db, world)).facts[atHarbour];
+    await applyEdits(db, world, [{ kind: "fact.revise", factId: atHarbour, ...ended, note: "Checked by hand." }], "builder:test");
+    const dry = await remergeFacts(db, { worldId: world, runId, dryRun: true });
+    expect(dry.changes.fact).toEqual({ added: 0, removed: 0, revised: 0 });
+    await remergeFacts(db, { worldId: world, runId });
+    expect((await currentState(db, world)).facts[moved[0]]).toEqual(moved[1]);
+  });
 
   it("decides a run again from its stored calls, keeps people's decisions and edits, and undoes whole", async () => {
     const { runId } = await extractFacts(db, { worldId });

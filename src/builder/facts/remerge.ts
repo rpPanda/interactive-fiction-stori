@@ -48,6 +48,8 @@ export interface RemergeReport {
   passRate: { before: number; after: number };
   /** This re-merge's ID, for --undo; empty for a dry run. */
   id: string;
+  /** Its place among the run's re-merges, given under the world lock: undo goes newest first. */
+  order: number;
   /** The operations written, and what the undo restores. */
   seqs: number[];
   previous: { report: FactsRunReport; proposals: { id: string; status: string; reason: string | null; payload: FactProposal }[] };
@@ -109,8 +111,8 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
     const parts = (run.params as { parts?: number[] | null }).parts ?? undefined;
     const units = await loadUnits(trx, worldId, parts);
     const rows = (await trx.selectFrom("proposal").select(["id", "unit", "model_call_id", "status", "reason", "payload"]).where("run_id", "=", runId).execute()) as unknown as ProposalRow[];
-    // The run's calls, and those it reused from earlier runs.
-    const callRuns = [runId, ...((run.params as { reuseRunIds?: string[] }).reuseRunIds ?? [])];
+    // Calls are found as the run found them: the newest exact match in the runs it reused, else the call it made itself.
+    const reuseRuns = (run.params as { reuseRunIds?: string[] }).reuseRunIds ?? [];
     const ops = await loadOperations(trx, worldId);
 
     // The world as the run's calls saw it: every operation made before the run started.
@@ -125,7 +127,9 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
       state: then,
       mentions,
       links: linksFor(then),
-      call: async (unit, _tier, prompt, input) => (await storedCall(trx, prompt, input, callRuns, unit)) ?? { ok: false, error: `no stored call answers ${unit} as asked now`, callId: "", attemptIds: [] },
+      call: async (unit, _tier, prompt, input) =>
+        (await storedCall(trx, prompt, input, reuseRuns)) ??
+        (await storedCall(trx, prompt, input, [runId], unit)) ?? { ok: false, error: `no stored call answers ${unit} as asked now`, callId: "", attemptIds: [] },
       count: () => {},
       failures: [],
     };
@@ -207,7 +211,37 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
       }
       state = next;
     }
-    const owned = new Set([...firstBefore.keys()].filter((k) => !kept.has(k)));
+    // A builder's decision stands, and a candidate tied to a kept record stays as it was, with every record it is tied
+    // to: the record it made, the fact it folded into or would end, and anything its operations changed. Those records
+    // then keep other candidates tied to them, until nothing more is kept. So a fact a person removed is not made again,
+    // and a kept candidate's other effects are not undone.
+    const tiedTo = new Map(
+      all.map((c) => {
+        const r = old.get(c)!;
+        const op = r.payload.op;
+        const made = createdBy(op);
+        return [c, [...(made ? [`${made.part}:${made.id}`] : []), ...(r.payload.mergedInto ? [`fact:${r.payload.mergedInto}`] : []), ...(op?.kind === "fact.revise" ? [`fact:${op.factId}`] : []), ...(touchedBy.get(r.id) ?? [])]];
+      }),
+    );
+    const decided = new Set(all.filter((c) => BUILDER_DECISION.test(old.get(c)!.reason ?? "")));
+    const fixed = new Set(decided);
+    const protectedKeys = new Set([...kept, ...[...decided].flatMap((c) => tiedTo.get(c)!)]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const c of all) {
+        if (fixed.has(c) || !tiedTo.get(c)!.some((k) => protectedKeys.has(k))) continue;
+        fixed.add(c);
+        tiedTo.get(c)!.forEach((k) => protectedKeys.add(k));
+        grew = true;
+      }
+    }
+    const carried = decided.size;
+    const keptCandidates = fixed.size - decided.size;
+    for (const c of fixed) {
+      const r = old.get(c)!;
+      Object.assign(c, { status: r.status as Candidate["status"], reason: r.reason, proposal: r.payload });
+    }
+    const owned = new Set([...firstBefore.keys()].filter((k) => !protectedKeys.has(k)));
 
     // The merge starts from the world without the run's own records, its held facts as they were before it.
     const base: WorldState = { ...now, facts: { ...now.facts }, events: { ...now.events }, knowledge: { ...now.knowledge } };
@@ -217,28 +251,6 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
       const map = base[PARTS[part]] as Record<string, unknown>;
       if (was) map[id] = was;
       else delete map[id];
-    }
-    // A builder's decision stands, and a candidate tied to a kept record stays as it was: the record it made, the fact it
-    // folded into or would end, or anything its operations changed. So a fact a person removed is not made again.
-    let carried = 0;
-    let keptCandidates = 0;
-    const fixed = new Set<Candidate>();
-    for (const c of all) {
-      const r = old.get(c)!;
-      const op = r.payload.op;
-      const tied = [
-        ...(createdBy(op) ? [`${createdBy(op)!.part}:${createdBy(op)!.id}`] : []),
-        ...(r.payload.mergedInto ? [`fact:${r.payload.mergedInto}`] : []),
-        ...(op?.kind === "fact.revise" ? [`fact:${op.factId}`] : []),
-        ...(touchedBy.get(r.id) ?? []),
-      ];
-      const decided = BUILDER_DECISION.test(r.reason ?? "");
-      const isKept = tied.some((k) => kept.has(k));
-      if (!decided && !isKept) continue;
-      if (decided) carried += 1;
-      else keptCandidates += 1;
-      fixed.add(c);
-      Object.assign(c, { status: r.status as Candidate["status"], reason: r.reason, proposal: r.payload });
     }
     const merging = all.filter((c) => !fixed.has(c));
     const { revisions } = mergeFacts(merging, base, await positionsFor(trx, worldId, merging, base));
@@ -318,6 +330,7 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
     }
     const report: RemergeReport = {
       id: options.dryRun ? "" : randomUUID(),
+      order: 1 + Math.max(0, ...earlier.map((e) => (e.report as unknown as RemergeReport).order ?? 0)),
       run: runId,
       dryRun: !!options.dryRun,
       changes,
@@ -377,8 +390,11 @@ export async function undoRemerge(db: Db, worldId: string, remergeId: string): P
     if (!row) throw new Error(`no re-merge ${remergeId} in this world`);
     const report = row.report as unknown as RemergeReport;
     if (report.undone) throw new Error("this re-merge is already undone");
-    const later = await trx.selectFrom("builder_run").select(["id", "report"]).where("world_id", "=", worldId).where("stage", "=", REMERGE).where("params", "@>", JSON.stringify({ run: report.run })).where("id", "!=", remergeId).where("created_at", ">=", (eb) => eb.selectFrom("builder_run").select("created_at").where("id", "=", remergeId)).execute();
-    const standing = later.find((l) => !(l.report as unknown as RemergeReport).undone);
+    const others = await trx.selectFrom("builder_run").select(["id", "report"]).where("world_id", "=", worldId).where("stage", "=", REMERGE).where("params", "@>", JSON.stringify({ run: report.run })).where("id", "!=", remergeId).execute();
+    const standing = others.find((l) => {
+      const r = l.report as unknown as RemergeReport;
+      return !r.undone && (r.order ?? 0) > (report.order ?? 0);
+    });
     if (standing) throw new Error(`a later re-merge of this run stands (${standing.id}); undo it first`);
     const run = await trx.selectFrom("builder_run").select("report").where("id", "=", report.run).executeTakeFirstOrThrow();
     if (snapshotToken(run.report) !== report.left.report) throw new Error("the run's report changed since this re-merge; refused");

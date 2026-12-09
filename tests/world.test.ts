@@ -329,6 +329,16 @@ describe("fact merge", () => {
     expect(contradicted.reason).toMatch(/their own account, but the narration says Cal lives at the quay/);
   });
 
+  it("keeps a party's account told again after the narration ended it as a second stretch", () => {
+    const supported = (c: Candidate) => ((c.proposal.checks.judge = { verdict: "supports", reason: "" }), c);
+    const first = supported(fact(ann, "engaged_to", ben, "w/1", { says: ann }));
+    const broken = fact(ann, "engaged_to", ben, "w/2", { change: "ends" });
+    const again = supported(fact(ann, "engaged_to", ben, "w/3", { says: ann }));
+    mergeFacts([first, broken, again], state, position);
+    expect(again.proposal.mergedInto).toBeUndefined();
+    expect([op(first).until, op(again).until]).toEqual(["w/2", null]);
+  });
+
   it("ends a party's own account where the narration later ends it", () => {
     const told = fact(ann, "engaged_to", ben, "w/2", { says: ann });
     told.proposal.checks.judge = { verdict: "supports", reason: "" };

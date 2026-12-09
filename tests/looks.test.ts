@@ -1,7 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { BANDS, checkLook, lookFontFiles } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import type { Candidate } from "@/src/looks/prompt";
@@ -59,5 +60,21 @@ describe("drafted looks", () => {
     expect((await readLookDrafts("austen"))?.candidates).toEqual([]);
     expect(await readLookDrafts("holmes")).toBeNull();
     vi.restoreAllMocks();
+  });
+});
+
+describe("the readability floor", () => {
+  it("holds band ink on each genre band, and the bands are the ones globals.css prints", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    for (const [genre, { band, ink }] of Object.entries(BANDS)) {
+      expect(css).toContain(`--${genre}: ${band};`);
+      expect(css).toContain(`--${genre}-ink: ${ink};`);
+    }
+    for (const look of Object.values(PUBLISHED)) expect(checkLook(look).problems).toEqual([]);
+  });
+
+  it("preloads the body face in roman and italic 400, with the heading's file", () => {
+    const files = lookFontFiles(PUBLISHED.holmes);
+    expect(files).toEqual(expect.arrayContaining(["/fonts/zilla-slab/700.woff2", "/fonts/literata/400.woff2", "/fonts/literata/400i.woff2"]));
   });
 });

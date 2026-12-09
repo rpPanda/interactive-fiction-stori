@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
-import { allRoutes, castSheetProblems, validatePlan } from "@/src/story/headless";
+import { allRoutes, castSheetProblems, hopeProblems, validatePlan } from "@/src/story/headless";
+import { planningProblems } from "@/src/story/planner";
 import { checkPlan, PlannedStory, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
 import { emptyStory, replayStory, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
@@ -67,6 +68,27 @@ describe("story plan", () => {
     expect(validatePlan(weak, SETTINGS)).toContain("no route reaches a hopeful ending");
     const kind = withActions((a) => (a.accuses !== null && a.accuses !== "hurd" ? null : a));
     expect(checkPlan(kind)).toContain("no action makes a wrong accusation");
+  });
+
+  it("asks every new plan for hope by several routes from more than one first choice, and for plain naming; replay does not", () => {
+    expect(planningProblems(PLAN, SETTINGS)).toEqual([]);
+    const hopeful = allRoutes(PLAN, SETTINGS).routes.filter((r) => r.ending === "hopeful").map((r) => r.actions.join(" > "));
+    expect(hopeful).toEqual(["search-room > accuse-hurd", "follow-ned > accuse-hurd", "follow-ned > green-ink-to-holmes"]);
+    // One way fewer to name the culprit: two hopeful routes are not a few.
+    const fewer = withActions((a) => (a.key === "green-ink-to-holmes" ? null : a));
+    expect(hopeProblems(fewer, SETTINGS)).toEqual(["only 2 route(s) reach a hopeful ending; at least 3 must"]);
+    // Following Ned no longer finds enough: hope is open only to a reader who searched the room first.
+    const one = withActions((a) => (a.key === "follow-ned" ? { ...a, effects: { ...a.effects, clues: ["green-ink"] } } : a));
+    expect(hopeProblems(one, SETTINGS)).toEqual([
+      "only 1 route(s) reach a hopeful ending; at least 3 must",
+      'every route to a hopeful ending starts with "search-room"; at least 2 different choices after chapter 1 must keep one open',
+    ]);
+    // A story already begun on such a plan still replays.
+    expect(validatePlan(one, SETTINGS)).toEqual([]);
+    expect(replayStory(ops({ kind: "story.start", plan: one, settings: SETTINGS })).plan).toEqual(one);
+    // A choice that names someone says so plainly.
+    const soft = withActions((a) => (a.key === "accuse-hurd" ? { ...a, label: "Hester asks Mr. Hurd about what she has found" } : a));
+    expect(planningProblems(soft, SETTINGS)).toEqual([expect.stringMatching(/^action "accuse-hurd": it names Mr\. Josiah Hurd as the one behind it/)]);
   });
 
   it("rejects a plan whose choices are not story moments, not a mix, or come to the same thing", () => {
@@ -249,6 +271,15 @@ describe("director", () => {
     expect(pieced).not.toContain(PLAN.reveal);
     const wronged = briefFor(takeAction(takeAction(started(), "ask-lisle"), "accuse-lisle")).must.join(" ");
     expect(wronged).toContain("Mr. Edmund Lisle, whom Hester Dunn named, is shown not to be the one behind it");
+  });
+
+  it("closes only on the people this route brought into the story", () => {
+    const closing = (...actions: string[]) => briefFor(actions.reduce(takeAction, started())).must.find((m) => m.startsWith("Close with"))!;
+    // Asking Lisle meets neither Ned Kettle nor Dr. Roylott.
+    expect(closing("ask-lisle", "accuse-lisle")).toMatch(/Lisle/);
+    expect(closing("ask-lisle", "accuse-lisle")).not.toMatch(/Kettle|Roylott/);
+    expect(closing("search-room", "wait-holmes")).toMatch(/Roylott/);
+    expect(closing("follow-ned", "accuse-hurd")).toMatch(/Kettle/);
   });
 });
 

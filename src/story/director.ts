@@ -50,8 +50,11 @@ export function briefFor(state: StoryState): Brief {
     }
     if (end.costs.length) must.push(`What the story cost along the way is part of where it leaves ${hero}: ${end.costs.join(" ")}`);
     must.push(`As the story closes: ${plan.endings[end.tone]}`);
+    // Only the people this route brought into the story: someone the reader never met gets no closing line.
+    const met = new Set([...plan.acts.flatMap((a) => a.present), ...taken.flatMap((a) => a.present), ...(end.named ? [end.named] : []), plan.secrets.culprit]);
+    const closing = names(plan, plan.cast.filter((c) => met.has(c.key)).map((c) => c.key));
     must.push(
-      `Close with a short passage, a sentence or two each for ${hero} and for ${names(plan, plan.cast.map((c) => c.key)).join(", ")}, where the story has left them. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
+      `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
     );
   } else {
     must.push(...act.beats);

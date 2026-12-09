@@ -218,7 +218,7 @@ export const PLAN: StoryPlan = {
       key: "green-ink-to-holmes",
       after: 2,
       kind: "course",
-      label: "Take the green-inked paper to Mr. Holmes at once",
+      label: "Take the green-inked paper to Mr. Holmes, and name Mr. Hurd to him",
       accuses: "hurd",
       requires: { clues: ["green-ink"], flags: [] },
       effects: { clues: [], flags: [], cost: null },

@@ -7,6 +7,7 @@ import type { Db } from "@/src/db";
 import { writeCover } from "./cover";
 import { sql } from "kysely";
 import { validatePlan } from "./headless";
+import { planningProblems } from "./planner";
 import type { StoryPlan } from "./plan";
 import { openable, personalise, protagonistOf, titled } from "./pool";
 import { DEFAULT_TONE } from "./terms";
@@ -48,7 +49,7 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
     ...state.plan,
     telling: state.plan.telling ?? { mode: "close", viewpoints: [{ name: hero.name, about: hero.about || "the one the story follows" }], person: settings.person },
   };
-  const problems = validatePlan(told, settings);
+  const problems = [...validatePlan(told, settings), ...planningProblems(told, settings)];
   if (problems.length) return { ok: false, reason: `its plan no longer passes the checks: ${problems[0]}` };
 
   let plan = told;

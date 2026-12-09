@@ -54,6 +54,27 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   return problems;
 }
 
+/** The fewest routes that reach a hopeful ending in a new plan: hope is found more than one way (owner, 9 December 2026: "at least a few routes"). */
+export const HOPEFUL_ROUTES = 3;
+/** The fewest first choices those routes start from, so no one choice after chapter 1 decides whether hope is still open. */
+export const HOPEFUL_OPENINGS = 2;
+
+/**
+ * A plan rule for new plans and titles, not for replay: a story begun on a plan made before it still reads. Counted over
+ * every route the legal actions allow, as validatePlan counts them; checkOffer keeps every reachable tone open in what
+ * the reader is offered, so a hopeful ending open after a first choice stays open to the reader.
+ */
+export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
+  const hopeful = allRoutes(plan, settings).routes.filter((r) => r.ending === "hopeful");
+  // No hopeful route at all is validatePlan's problem to report.
+  if (!hopeful.length) return [];
+  const problems: string[] = [];
+  if (hopeful.length < HOPEFUL_ROUTES) problems.push(`only ${hopeful.length} route(s) reach a hopeful ending; at least ${HOPEFUL_ROUTES} must`);
+  const openings = new Set(hopeful.map((r) => r.actions[0]));
+  if (openings.size < HOPEFUL_OPENINGS) problems.push(`every route to a hopeful ending starts with "${[...openings][0]}"; at least ${HOPEFUL_OPENINGS} different choices after chapter 1 must keep one open`);
+  return problems;
+}
+
 /** The writer is sent each character's public sheet beside the brief, and the reader sees each action's label and the cover, so none may copy a fixed secret either. Plan time only. */
 export function castSheetProblems(plan: StoryPlan): string[] {
   const sheets: Brief = {

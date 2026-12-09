@@ -99,7 +99,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).sli
 /**
  * Runs every case `runs` times, run by run so that a stop leaves every case with about the same number of runs. A halt
  * by the cap stops new runs; those in flight finish and count. A run whose target fails or whose output is unusable is a
- * failed run (errored); a run the cap kept from starting is not a run at all.
+ * failed run (errored); a run the cap kept from starting is not a run at all, and a run whose rubric no judge graded is
+ * ungraded, not a pass.
  */
 export async function runGolden(input: RunInput): Promise<RunOutput> {
   const { set, cases, runs } = input;
@@ -132,7 +133,11 @@ export async function runGolden(input: RunInput): Promise<RunOutput> {
     let cost = result.costUsd;
     let note = failed.map((f) => `${f.id}${f.found ? `: ${f.found}` : ""}`).join("; ") || undefined;
     let errored = false;
-    // The judge is paid for only where the checks leave a question open.
+    // The judge is paid for only where the checks leave a question open. Without one the question stays open: the run is
+    // ungraded, neither a pass nor a fail, and the report says so.
+    if (!failed.length && c.rubric && !input.judge) {
+      return done({ pass: false, errored: false, ungraded: true, failed: [], note: "checks passed; the rubric was not graded (no judge given)", costUsd: cost });
+    }
     if (!failed.length && c.rubric && input.judge) {
       try {
         const verdict = await input.judge(c.rubric, { input: c.input, output: result.output }, `${unit}/judge`);

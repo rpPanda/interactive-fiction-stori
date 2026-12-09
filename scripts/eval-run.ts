@@ -19,7 +19,6 @@ import { GoldenResult, renderComparison, renderReport } from "@/eval/runner/repo
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type ModelSpec } from "@/eval/runner/run";
 import { makeTargets, prefixCost } from "@/eval/runner/targets";
 import { withBudget } from "@/src/llm/budget";
-import { roleChoice } from "@/src/llm/providers";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
 import { startTelemetry } from "@/src/telemetry";
 
@@ -90,7 +89,7 @@ async function main() {
     const missing = used.filter((t) => !targets[t]);
     if (missing.length) throw new Error(`no target for ${missing.join(", ")}`);
     console.log(`${set.id} v${set.version}: ${cases.length} cases (${cases.filter((c) => c.heldOut).length} held out, ${cases.filter((c) => c.adversarial).length} adversarial) x ${runs} runs = ${cases.length * runs} target runs`);
-    console.log(`model ${model.provider}/${model.model}${judgeSpec ? `, judge ${judgeSpec.provider}/${judgeSpec.model} for ${rubrics} cases with a rubric` : rubrics ? `, no judge: ${rubrics} cases with a rubric are graded by their checks alone` : ""}`);
+    console.log(`model ${model.provider}/${model.model}${judgeSpec ? `, judge ${judgeSpec.provider}/${judgeSpec.model} for ${rubrics} cases with a rubric` : rubrics ? `, no judge: the ${rubrics} cases with a rubric will be reported ungraded, not as passes` : ""}`);
     console.log(`prompts: ${used.flatMap((t) => targets[t].prompts().map((p) => `${p.id} v${p.version}`)).join(", ")}`);
     console.log("dry run: no calls made. A real run needs --max-usd.");
     return;
@@ -108,9 +107,8 @@ async function main() {
   try {
     const startedAt = new Date().toISOString();
     const budget = capBudget(capUsd, () => prefixCost(db, `${unitPrefix}/`));
-    // The judge's model is chosen inside its own key scope, so it carries its own key, owner and provider.
-    const judgeChoice = judgeScope ? await withKeyScope(judgeScope, async () => roleChoice("small", judgeSpec!.effort ?? "low")) : null;
-    const judge = judgeChoice ? makeJudge(db, judgeChoice) : undefined;
+    // Every judge call runs inside the judge's own key scope (makeJudge), so its model, key owner and error redaction are its own.
+    const judge = judgeScope ? makeJudge(db, judgeScope, judgeSpec!.effort ?? "low") : undefined;
     const output = await withKeyScope(scope, () =>
       withBudget(budget, () =>
         runGolden({

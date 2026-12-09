@@ -15,6 +15,7 @@ import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP, plannerPrompt } from "@/src/story/plan
 import { emptyStory, Settings, takeAction, type StoryState } from "@/src/story/state";
 import { offerProblem, unmetNames, wordChoices } from "@/src/story/telling/choices";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
+import { proseModel } from "@/src/story/telling/write";
 import { streamProse } from "@/src/story/telling/stream";
 import type { WorldMaterial } from "@/src/story/world";
 import type { Target, TargetRun } from "./run";
@@ -234,12 +235,18 @@ function chapterContext(input: z.infer<typeof WriterCase>): ChapterContext {
   };
 }
 
+/**
+ * The writer's prompt alone, on production's writer model and effort (`proseModel`), over the prose bench's synthetic
+ * context. It is not `writeChapter`: no story, lease, recalled facts or released paragraphs, no stock-phrase hold-back,
+ * no continuation after a cut-off, no polish. So it measures whether the prompt obeys or resists a planted instruction,
+ * and cannot say what reaches a reader.
+ */
 const writerTarget = (db: Db): Target => ({
   id: "telling.chapter",
   prompts: () => [PLAN_VERSION("telling.chapter", 11)],
   async run(raw, env): Promise<TargetRun> {
     const input = WriterCase.parse(raw);
-    const result = await streamProse(db, roleChoice("prose", "medium"), writerPrompt(chapterContext(input)), {
+    const result = await streamProse(db, proseModel(), writerPrompt(chapterContext(input)), {
       stage: "story-chapter",
       unit: env.unit,
       maxOutputTokens: 10_000,

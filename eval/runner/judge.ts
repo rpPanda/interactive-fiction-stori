@@ -4,7 +4,8 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import type { ModelChoice } from "@/src/llm/providers";
+import { roleChoice } from "@/src/llm/providers";
+import { withKeyScope, type KeyScope } from "@/src/llm/scope";
 import { asData } from "@/src/story/untrusted";
 import type { Judge } from "./run";
 
@@ -40,15 +41,20 @@ ${asData(output)}
 Grade the output.`,
 };
 
-/** The judge over a model chosen by the caller; one attempt, with a cap on what it reads and writes. */
-export function makeJudge(db: Db, choice: ModelChoice): Judge {
-  return async (rubric, subject, unit) => {
-    const result = await callStructured(
-      { db, stage: "eval-judge", tier: "small", unit, choice, noRetry: true, maxOutputTokens: 3_000, maxInputTokens: 60_000 },
-      goldenJudgePrompt,
-      { rubric, input: JSON.stringify(subject.input, null, 1), output: typeof subject.output === "string" ? subject.output : JSON.stringify(subject.output, null, 1) },
-    );
-    if (!result.ok) throw new Error(result.error);
-    return { pass: result.output.pass, evidence: result.output.evidence, costUsd: result.costUsd ?? 0 };
-  };
+/**
+ * The judge over the model in `scope`; one attempt, with a cap on what it reads and writes. Each call is made inside the
+ * judge's own key scope, not the run's: the model is chosen there, the call is recorded under its key owner, and an error
+ * is redacted with the judge's own key, which the key scope of the model under test would not know.
+ */
+export function makeJudge(db: Db, scope: KeyScope, effort: string | null): Judge {
+  return (rubric, subject, unit) =>
+    withKeyScope(scope, async () => {
+      const result = await callStructured(
+        { db, stage: "eval-judge", tier: "small", unit, choice: roleChoice("small", effort), noRetry: true, maxOutputTokens: 3_000, maxInputTokens: 60_000 },
+        goldenJudgePrompt,
+        { rubric, input: JSON.stringify(subject.input, null, 1), output: typeof subject.output === "string" ? subject.output : JSON.stringify(subject.output, null, 1) },
+      );
+      if (!result.ok) throw new Error(result.error);
+      return { pass: result.output.pass, evidence: result.output.evidence, costUsd: result.costUsd ?? 0 };
+    });
 }

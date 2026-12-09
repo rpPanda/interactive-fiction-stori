@@ -9,6 +9,8 @@ export interface RunRecord {
   errored: boolean;
   /** The ids of the checks that failed, then "judge" when the judge failed it. */
   failed: string[];
+  /** The checks passed and the case has a rubric that no judge graded: not a pass, and not counted in a pass rate. */
+  ungraded?: boolean;
   note?: string;
   costUsd: number;
   ms: number;
@@ -19,8 +21,10 @@ export interface CaseSummary {
   kind: string;
   heldOut: boolean;
   adversarial: boolean;
-  /** Runs finished (a run stopped by the cap is not counted). */
+  /** Runs graded to the end (a run stopped by the cap is not counted, nor one left ungraded). */
   runs: number;
+  /** Runs whose checks passed but whose rubric no judge graded; absent in results saved before it was counted. */
+  ungraded?: number;
   passes: number;
   errors: number;
   passRate: number;
@@ -35,11 +39,14 @@ export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0)
 export const bernoulliVariance = (passes: number, runs: number): number | null => (runs < 2 ? null : ((passes / runs) * (1 - passes / runs) * runs) / (runs - 1));
 
 export function summarizeCase(meta: Pick<CaseSummary, "id" | "kind" | "heldOut" | "adversarial">, records: RunRecord[]): CaseSummary {
-  const mine = records.filter((r) => r.caseId === meta.id);
+  const all = records.filter((r) => r.caseId === meta.id);
+  // A run left ungraded is not evidence either way: it is counted on its own and kept out of the pass rate.
+  const mine = all.filter((r) => !r.ungraded);
   const passes = mine.filter((r) => r.pass).length;
   return {
     ...meta,
     runs: mine.length,
+    ungraded: all.length - mine.length,
     passes,
     errors: mine.filter((r) => r.errored).length,
     passRate: mine.length ? passes / mine.length : 0,
@@ -55,11 +62,13 @@ export interface Totals {
   /** Cases that neither always pass nor always fail: where the model's own variation shows. */
   flaky: number;
   runs: number;
+  /** Runs left ungraded, over all the cases. */
+  ungraded: number;
 }
 
 export function totals(cases: CaseSummary[]): Totals {
   const ran = cases.filter((c) => c.runs > 0);
-  return { cases: ran.length, passRate: mean(ran.map((c) => c.passRate)), flaky: ran.filter((c) => c.passes > 0 && c.passes < c.runs).length, runs: ran.reduce((a, c) => a + c.runs, 0) };
+  return { cases: ran.length, passRate: mean(ran.map((c) => c.passRate)), flaky: ran.filter((c) => c.passes > 0 && c.passes < c.runs).length, runs: ran.reduce((a, c) => a + c.runs, 0), ungraded: cases.reduce((a, c) => a + (c.ungraded ?? 0), 0) };
 }
 
 export interface Comparison {
@@ -67,6 +76,8 @@ export interface Comparison {
   paired: { id: string; heldOut: boolean; before: number; after: number; delta: number }[];
   /** Cases only one run covered: not compared. */
   unpaired: string[];
+  /** Cases both runs covered with different numbers of graded runs (a stop by the cap, a judge on one side): not compared. */
+  incomplete: string[];
   improved: number;
   regressed: number;
   unchanged: number;
@@ -97,8 +108,10 @@ export function signTestP(improved: number, regressed: number): number | null {
 export function compare(before: CaseSummary[], after: CaseSummary[], bigDrop = 0.34): Comparison {
   const ranBefore = new Map(before.filter((c) => c.runs > 0).map((c) => [c.id, c]));
   const ranAfter = new Map(after.filter((c) => c.runs > 0).map((c) => [c.id, c]));
-  const paired = [...ranBefore.values()]
-    .filter((b) => ranAfter.has(b.id))
+  const both = [...ranBefore.values()].filter((b) => ranAfter.has(b.id));
+  // Two pass rates over different numbers of runs are not a pair: the one with fewer runs says less.
+  const paired = both
+    .filter((b) => b.runs === ranAfter.get(b.id)!.runs)
     .map((b) => {
       const a = ranAfter.get(b.id)!;
       return { id: b.id, heldOut: b.heldOut, before: b.passRate, after: a.passRate, delta: a.passRate - b.passRate };
@@ -109,6 +122,7 @@ export function compare(before: CaseSummary[], after: CaseSummary[], bigDrop = 0
   return {
     paired,
     unpaired: [...new Set([...ranBefore.keys(), ...ranAfter.keys()])].filter((id) => !(ranBefore.has(id) && ranAfter.has(id))),
+    incomplete: both.filter((b) => b.runs !== ranAfter.get(b.id)!.runs).map((b) => b.id),
     improved,
     regressed,
     unchanged: paired.length - improved - regressed,

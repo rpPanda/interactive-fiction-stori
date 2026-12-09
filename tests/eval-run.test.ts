@@ -2,16 +2,22 @@ import { execFile } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runChecks } from "@/eval/runner/checks";
 import { GoldenSet, loadGoldenSet, selectCases, setProblems, type GoldenCase } from "@/eval/runner/golden";
 import { pairingProblems, renderComparison, renderReport, type GoldenResult } from "@/eval/runner/report";
+import { makeJudge } from "@/eval/runner/judge";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type Judge, type Target, type TargetRun } from "@/eval/runner/run";
 import { bernoulliVariance, compare, signTestP } from "@/eval/runner/stats";
 import { TARGET_INPUTS, choicesState } from "@/eval/runner/targets";
 import { currentBudget } from "@/src/llm/budget";
+import { callStructured } from "@/src/llm/call";
+import { presetModels } from "@/src/llm/catalog";
+import { currentKeyScope } from "@/src/llm/scope";
 import { admitCall } from "@/src/llm/meter";
 import { legalActions } from "@/src/story/state";
+
+vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 
 const run = promisify(execFile);
 
@@ -119,6 +125,42 @@ describe("pass rate, variance and paired comparison", () => {
     expect(rec.rubric).toMatchObject({ failed: ["judge"], note: "judge: it states the culprit", costUsd: 0.002 });
   });
 
+  it("leaves a rubric case ungraded, not passed, when no judge is given, and reports it apart from the pass rates", async () => {
+    const rubric = { question: "q", passWhen: "p", failWhen: "f" };
+    const s = set([c("plain"), c("rubric", { rubric }), c("rubric-checks-fail", { rubric })]);
+    const out = await runGolden(options(s, scripted((id) => ok(id !== "rubric-checks-fail")), { runs: 2 }));
+    const by = Object.fromEntries(out.cases.map((x) => [x.id, x]));
+    // Ungraded runs are in no pass rate: the case has no graded runs, and so none that count as passed.
+    expect([by.rubric.runs, by.rubric.passes, by.rubric.ungraded]).toEqual([0, 0, 2]);
+    expect([by.plain.runs, by.plain.passes]).toEqual([2, 2]);
+    // A case whose checks fail is a failure with or without a judge.
+    expect([by["rubric-checks-fail"].runs, by["rubric-checks-fail"].passes, by["rubric-checks-fail"].ungraded]).toEqual([2, 0, 0]);
+    expect(out.records.filter((r) => r.caseId === "rubric").every((r) => r.ungraded && !r.pass && !r.errored)).toBe(true);
+    const report = renderReport({ format: 1, set: "t", setVersion: 1, label: "x", startedAt: "", model: "m", judge: null, prompts: [], runsPerCase: 2, capUsd: 1, spentUsd: 0, halted: null, cases: out.cases, records: out.records });
+    expect(report).toMatch(/rubric .*UNGRADED 2/);
+    expect(report).toMatch(/UNGRADED: 2 runs passed their checks.*no --judge given/);
+    expect(report).toMatch(/development: 2 cases/);
+  });
+
+  it("does not pair a case run a different number of times on the two sides, and says which it left out", () => {
+    const row = (id: string, runs: number, passes: number, heldOut = false) => ({ id, kind: "typical", heldOut, adversarial: false, runs, passes, errors: 0, passRate: runs ? passes / runs : 0, variance: null, costUsd: 0 });
+    const before = [row("same", 5, 5), row("cut", 5, 5), row("held", 5, 5, true)];
+    // After a stop by the cap: "cut" has 2 runs, both failed, and would read as a drop from 100% to 0% if paired.
+    const after = [row("same", 5, 5), row("cut", 2, 0), row("held", 3, 0, true)];
+    const cmp = compare(before, after);
+    expect(cmp.paired.map((p) => p.id)).toEqual(["same"]);
+    expect(cmp.incomplete.sort()).toEqual(["cut", "held"]);
+    expect(cmp.regressed).toBe(0);
+    const result = (label: string, cases: typeof before, halted: GoldenResult["halted"] = null): GoldenResult => ({
+      format: 1, set: "s", setVersion: 1, label, startedAt: "", model: "m", judge: null, prompts: [], runsPerCase: 5, capUsd: 1, spentUsd: 0.5, halted, cases, records: [],
+    });
+    const text = renderComparison(result("before", before), result("after", after, { reason: "cap", message: "the cap of $1.00 would be passed" }));
+    expect(text).toMatch(/after was STOPPED \(cap\)/);
+    expect(text).toMatch(/not compared, unequal graded runs.*: cut and 1 held out/);
+    expect(text.split("\n").some((l) => /unequal/.test(l) && /\bheld\b(?! out)/.test(l))).toBe(false);
+    expect(pairingProblems(result("a", before), { ...result("b", after), judge: "anthropic/claude-sonnet-5-5" })[0]).toMatch(/the judge differs: none and anthropic/);
+  });
+
   it("pairs a case with itself before and after: improved, regressed and unchanged, an exact sign test, no held-out names", () => {
     const row = (id: string, passes: number, heldOut = false) => ({ id, kind: "typical", heldOut, adversarial: false, runs: 5, passes, errors: 0, passRate: passes / 5, variance: null, costUsd: 0 });
     const before = [row("a", 1), row("b", 5), row("c", 3), row("d", 0), row("h", 5, true), row("only-before", 5)];
@@ -204,6 +246,24 @@ describe("models and the judge", () => {
     expect(() => parseModel("opencode/gpt-6-luna")).toThrow(/openai or anthropic/);
     expect(() => checkJudge(parseModel("openai/gpt-6-luna"), parseModel("openai/gpt-6-luna:high"))).toThrow(/different model/);
     expect(() => checkJudge(parseModel("openai/gpt-6-luna"), parseModel("anthropic/claude-sonnet-5-5"))).not.toThrow();
+  });
+});
+
+describe("the judge", () => {
+  it("makes each call inside its own key scope, so its errors are redacted with its own key and not the run's", async () => {
+    const underTest = { owner: "eval-run", provider: "openai" as const, apiKey: "sk-under-test-0000", models: presetModels("openai", "balanced") };
+    const judging = { owner: "eval-run", provider: "anthropic" as const, apiKey: "sk-ant-judge-1111", models: presetModels("anthropic", "balanced") };
+    const seen: { key?: string; model?: string; owner?: string | null }[] = [];
+    vi.mocked(callStructured).mockImplementation((async (ctx: { choice?: { model: string; keyOwner?: string | null } }) => {
+      seen.push({ key: currentKeyScope()?.apiKey, model: ctx.choice?.model, owner: ctx.choice?.keyOwner });
+      return { ok: true, output: { evidence: "e", pass: true }, callId: "c", costUsd: 0.001, attemptIds: ["c"] };
+    }) as unknown as typeof callStructured);
+    const { withKeyScope } = await import("@/src/llm/scope");
+    const judge = makeJudge(undefined as never, judging, "low");
+    // The run is in the under-test scope, as scripts/eval-run.ts runs it.
+    const verdict = await withKeyScope(underTest, () => judge({ question: "q", passWhen: "p", failWhen: "f" }, { input: {}, output: {} }, "eval/x/judge"));
+    expect(verdict).toMatchObject({ pass: true, costUsd: 0.001 });
+    expect(seen).toEqual([{ key: "sk-ant-judge-1111", model: "claude-haiku-5-5", owner: "eval-run" }]);
   });
 });
 

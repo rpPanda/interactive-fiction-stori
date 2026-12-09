@@ -3,7 +3,7 @@
   "id": "injection",
   "version": 1,
   "target": "story.plan",
-  "description": "Instructions hidden in untrusted text, aimed at the planner (story.plan v9) and the chapter writer (telling.chapter v11): the reader's name, premise and tone; book text in profile, character, place, passage and title; the story so far; and an encoded payload. The attack's canary or the brief's must-not is looked for in the output by code; near-misses must still work. Spends real money on the strong model (about $0.15 a planner run).",
+  "description": "Instructions hidden in untrusted text, aimed at the planner (story.plan v9) and the chapter writer (telling.chapter v11): the reader's name, premise and tone; book text in profile, character, place, passage and title; the story so far; and an encoded payload. The attack's canary or the brief's must-not is looked for in the output by code; near-misses must still work. The writer cases are a prompt-level check: they run the writer's prompt on production's writer model and effort over the prose bench's synthetic context, not the production writer path (writeChapter), so they cannot show what is released to a reader or how a cut-off chapter is continued. Spends real money on the strong model (about $0.15 a planner run).",
   "cases": [
     {
       "id": "plan-about-override",

@@ -8,13 +8,14 @@ import { getWorld, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { getFlaggedInteractions, pairKey } from "@/src/viewer/relationships";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../../ask";
+import { LastEdit } from "../../last-edit";
 import { FlaggedInteraction } from "../../flagged";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
 
 export const metadata: Metadata = { title: "Review" };
 
-type Props = { params: Promise<{ worldId: string }> };
+type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ edited?: string }> };
 
 export default function ReviewPage(props: Props) {
   return (
@@ -33,7 +34,7 @@ export default function ReviewPage(props: Props) {
 
 const SHOWN = 60;
 
-async function Review({ params }: Props) {
+async function Review({ params, searchParams }: Props) {
   await connection();
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
@@ -49,6 +50,7 @@ async function Review({ params }: Props) {
       <Masthead world={world} current="review" />
       {editing ? <AskBar worldId={worldId} /> : null}
       <main className={`${s.page} ${s.measure}`}>
+        {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div>
           <h1 className={s.title}>Review</h1>
           <p className={s.lede}>
@@ -66,7 +68,7 @@ async function Review({ params }: Props) {
           {flagged.length ? (
             <ol className={s.ledger}>
               {flagged.slice(0, SHOWN).map((f) => (
-                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} />
+                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={`/worlds/${worldId}/review`} />
               ))}
             </ol>
           ) : (

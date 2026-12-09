@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { getCellPassages, getWorldMap, isKind, KINDS, passageLabel, unitWord, type Kind, type Status, type WorldMap } from "@/src/viewer/map";
 import { namesPattern } from "@/src/viewer/highlight";
 import { passageHref, UUID, viewerDb } from "@/src/viewer/queries";
-import { getPairsMap } from "@/src/viewer/relationships";
+import { countPairs, getPairsMap } from "@/src/viewer/relationships";
 import { editingEnabled } from "@/src/world/edits";
 import { AskBar } from "../ask";
 import { ChartSkeleton, PresenceChart } from "../chart";
@@ -53,7 +53,11 @@ async function World({ params, searchParams }: Props) {
   const showOnce = query.once === "1";
 
   const db = viewerDb();
-  const [map, pairMap] = await Promise.all([getWorldMap(db, worldId, kind), getPairsMap(db, worldId)]);
+  const [map, pairMap, pairCount] = await Promise.all([
+    getWorldMap(db, worldId, kind),
+    pairs ? getPairsMap(db, worldId) : null,
+    countPairs(db, worldId),
+  ]);
   if (!map) notFound();
   const books = map.works.map((w) => w.title).join(", ");
   const href = (next: { kind?: Kind | "pairs"; cell?: string | null; once?: boolean }) => {
@@ -96,7 +100,7 @@ async function World({ params, searchParams }: Props) {
                 ))}
                 <Link href={href({ kind: "pairs", cell: null, once: false })} aria-current={pairs ? "page" : undefined}>
                   Pairs
-                  <span>{pairMap.rows.length}</span>
+                  <span>{pairCount}</span>
                 </Link>
               </nav>
               <Legend statuses={pairs ? [] : statuses} unit={unit} counting={pairs ? "Interactions" : undefined} />
@@ -110,7 +114,7 @@ async function World({ params, searchParams }: Props) {
                 {map.columns.length} {unit}s, numbered across the top.
               </p>
             )}
-            {pairs ? (
+            {pairMap ? (
               pairMap.rows.length ? (
                 <PresenceChart
                   worldId={worldId}

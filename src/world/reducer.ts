@@ -211,10 +211,30 @@ export function apply(state: WorldState, op: Operation): WorldState {
   }
 }
 
-/** An interaction as stored: between two active characters, each axis once and in a fixed order, passages inside its part. */
+/** The entity an ID now stands for, following merges; null when it is unknown or retired. */
+export function resolveEntity(state: WorldState, id: string): string | null {
+  const seen = new Set<string>();
+  let entity = state.entities[id];
+  while (entity?.status === "merged" && entity.mergedInto && !seen.has(entity.id)) {
+    seen.add(entity.id);
+    entity = state.entities[entity.mergedInto];
+  }
+  return entity?.status === "active" ? entity.id : null;
+}
+
+/**
+ * An interaction as stored: between two characters, each axis once and in a fixed order, passages inside its part.
+ * Its parties keep the IDs they were recorded with; they are checked as the active characters those IDs now stand for,
+ * so a moment revised after a merge still follows an undo of that merge.
+ */
 function interaction(state: WorldState, body: InteractionSnapshot): Interaction {
-  const from = activeEntity(state, body.fromId);
-  const toward = activeEntity(state, body.towardId);
+  const party = (id: string) => {
+    const resolved = resolveEntity(state, id);
+    if (!resolved) throw new OperationRejected(`entity ${id} is not an active entity`);
+    return state.entities[resolved];
+  };
+  const from = party(body.fromId);
+  const toward = party(body.towardId);
   if (from.kind !== "character" || toward.kind !== "character") throw new OperationRejected("a relationship is between two characters");
   if (from.id === toward.id) throw new OperationRejected("a relationship needs two different characters");
   const axes = body.standings.map((s) => s.axis);
@@ -311,6 +331,11 @@ function canonical(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/** A short fingerprint of one piece of state, for a form to prove it was made from what is still there. */
+export function snapshotToken(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonical(value ?? null))).digest("hex").slice(0, 16);
 }
 
 export function stateHash(state: WorldState): string {

@@ -1,4 +1,5 @@
 // The code checks on an extracted interaction, cheapest first. Pure.
+import { QUOTE_MAX } from "@/src/world/operations";
 
 export interface UnitParagraph {
   blockId: string;
@@ -6,37 +7,49 @@ export interface UnitParagraph {
   text: string;
 }
 
-/** Text with case, spacing and punctuation folded away, so a quote matches however it was typed. */
+/** Text as words: case folded, punctuation and spacing collapsed to single spaces, so a quote matches however it was typed. */
 export const foldForQuote = (text: string) =>
   text
     .normalize("NFKC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+    .replace(/[\u2019']/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
-/** Folded letters a quote needs, so a word or two cannot pass as evidence. */
+/** Letters a quote needs, so a word or two cannot pass as evidence. */
 export const QUOTE_MIN = 12;
 
+/** Where the quote's pieces appear in order, at word boundaries, in one paragraph's text; -1 when they do not. */
+function matchAt(pieces: string[], text: string): number {
+  const padded = ` ${foldForQuote(text)} `;
+  let from = 0;
+  let first = -1;
+  for (const piece of pieces) {
+    const at = padded.indexOf(` ${piece} `, from);
+    if (at < 0) return -1;
+    if (first < 0) first = at;
+    from = at + piece.length + 1;
+  }
+  return first;
+}
+
 /**
- * Where a quote is found: the index of the paragraph that holds it, searching the cited paragraphs and the one either side
- * of each. A quote may leave words out with an ellipsis; its pieces must then appear in order in one paragraph.
+ * Where a quote is found: the index of the paragraph that holds it, searching the cited paragraphs first and then the one
+ * either side of each, and where in that paragraph it starts. A quote may leave words out with an ellipsis; its pieces must
+ * then appear in order in one paragraph.
  */
-export function findQuote(quote: string, cited: number[], paragraphs: UnitParagraph[]): { found: number } | { error: string } {
+export function findQuote(quote: string, cited: number[], paragraphs: UnitParagraph[]): { found: number; offset: number } | { error: string } {
+  if (quote.trim().length > QUOTE_MAX) return { error: `the quote is longer than ${QUOTE_MAX} characters` };
   const pieces = quote
     .split(/\.{3}|\u2026/)
     .map(foldForQuote)
     .filter(Boolean);
-  if (pieces.join("").length < QUOTE_MIN) return { error: "the quote is too short to check" };
-  const order = [...new Set(cited.flatMap((i) => [i, i - 1, i + 1]))].filter((i) => i >= 0 && i < paragraphs.length);
+  if (pieces.join("").replace(/ /g, "").length < QUOTE_MIN) return { error: "the quote is too short to check" };
+  const inRange = (i: number) => i >= 0 && i < paragraphs.length;
+  const order = [...new Set([...cited, ...cited.flatMap((i) => [i - 1, i + 1])])].filter(inRange);
   for (const i of order) {
-    const text = foldForQuote(paragraphs[i].text);
-    let from = 0;
-    const all = pieces.every((p) => {
-      const at = text.indexOf(p, from);
-      if (at < 0) return false;
-      from = at + p.length;
-      return true;
-    });
-    if (all) return { found: i };
+    const offset = matchAt(pieces, paragraphs[i].text);
+    if (offset >= 0) return { found: i, offset };
   }
   return { error: "the quote is not in the cited paragraphs or next to them" };
 }
@@ -55,7 +68,10 @@ export function namedNear(index: number, entityId: string, mentions: Map<string,
   return false;
 }
 
-/** Paragraphs cut into units of at most `maxWords`, at paragraph boundaries and in roughly equal parts. */
+/**
+ * Paragraphs cut into units of at most `maxWords`, at paragraph boundaries and in roughly equal parts. A paragraph longer
+ * than `maxWords` on its own becomes a unit by itself.
+ */
 export function splitByWords<T extends { text: string }>(paragraphs: T[], maxWords: number): T[][] {
   const words = (p: T) => p.text.split(/\s+/).filter(Boolean).length;
   const total = paragraphs.reduce((n, p) => n + words(p), 0);
@@ -65,13 +81,15 @@ export function splitByWords<T extends { text: string }>(paragraphs: T[], maxWor
   let current: T[] = [];
   let count = 0;
   for (const p of paragraphs) {
-    if (current.length && out.length < parts - 1 && count + words(p) / 2 > target) {
+    const w = words(p);
+    const even = out.length < parts - 1 && count + w / 2 > target;
+    if (current.length && (count + w > maxWords || even)) {
       out.push(current);
       current = [];
       count = 0;
     }
     current.push(p);
-    count += words(p);
+    count += w;
   }
   if (current.length) out.push(current);
   return out;

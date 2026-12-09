@@ -21,7 +21,7 @@ import {
   type Effect,
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PROFILE_FIELDS, QUOTE_MAX, Standing, VOICE_ASPECTS } from "@/src/world/operations";
-import { OperationRejected, type WorldState } from "@/src/world/reducer";
+import { OperationRejected, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { viewerDb } from "@/src/viewer/queries";
 
 export type EditResult =
@@ -119,7 +119,15 @@ async function relationshipBody(intent: string, form: FormData, state: WorldStat
   if (intent === "relationship.remove") return { kind: "relationship.remove", interactionId: id.parse(get("interactionId")) };
   const was = intent === "relationship.revise" ? state.interactions[id.parse(get("interactionId"))] : undefined;
   if (intent === "relationship.revise" && !was) throw new OperationRejected("No such interaction.");
-  const [fromId, towardId] = z.tuple([id, id]).parse(String(get("direction") ?? "").split(":"));
+  let [fromId, towardId] = z.tuple([id, id]).parse(String(get("direction") ?? "").split(":"));
+  // A revision keeps the IDs the moment was recorded with (reversed if the direction flips), so undoing a merge since
+  // still takes the moment back to the character it was about.
+  if (was) {
+    const same = resolveEntity(state, was.fromId) === fromId && resolveEntity(state, was.towardId) === towardId;
+    const flipped = resolveEntity(state, was.fromId) === towardId && resolveEntity(state, was.towardId) === fromId;
+    if (same) [fromId, towardId] = [was.fromId, was.towardId];
+    else if (flipped) [fromId, towardId] = [was.towardId, was.fromId];
+  }
   const standings = AXES.flatMap((axis) => {
     const word = String(get(axis) ?? "");
     return word ? [Standing.parse({ axis, word })] : [];
@@ -196,6 +204,12 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const intent = bar < 0 ? raw : raw.slice(0, bar);
     if (bar >= 0 && intent === "alias.remove") form.set("alias", raw.slice(bar + 1));
     const db = viewerDb();
+    // Edits that remove the form that made them return to the page they came from, which shows the edit with its Undo.
+    const back = (seq: number) => {
+      const path = String(form.get("back") ?? "");
+      const base = path.startsWith(`/worlds/${worldId}/`) && !/[?#\\]|\/\//.test(path) ? path : `/worlds/${worldId}/review`;
+      return { goTo: `${base}?edited=${seq}` };
+    };
     if (intent === "review.accept" || intent === "review.reject") {
       const proposalId = id.parse(form.get("proposalId"));
       if (intent === "review.reject") {
@@ -204,8 +218,8 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
         return rejected ? { ok: true, message: "Rejected", undoSeq: null } : { ok: false, error: "This interaction was already decided." };
       }
       const accepted = await acceptFlagged(db, worldId, proposalId);
-      refresh();
-      return accepted.ok ? { ok: true, message: "Accepted", undoSeq: accepted.seq } : { ok: false, error: accepted.error };
+      if (!accepted.ok) return { ok: false, error: accepted.error };
+      return back(accepted.seq);
     }
     if (intent === "accept" || intent === "reject") {
       const proposalId = id.parse(form.get("proposalId"));
@@ -227,8 +241,19 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
     if (intent.startsWith("relationship.")) {
       const body = await relationshipBody(intent, form, state, db, worldId);
-      const result = await applyEdits(db, worldId, [body], "builder:form");
+      // A revision or removal applies only to the moment as the form showed it.
+      const shown = form.get("token");
+      const guard = shown
+        ? (now: WorldState) => {
+            const target = now.interactions[String(form.get("interactionId"))];
+            return snapshotToken(target) === shown ? null : "This moment changed since the page was opened; reload and try again.";
+          }
+        : intent === "relationship.interact"
+          ? undefined
+          : () => "This form is out of date; reload the page.";
+      const result = await applyEdits(db, worldId, [body], "builder:form", null, guard);
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
+      if (body.kind === "relationship.remove") return back(result.applied[0].seq);
       refresh();
       return { ok: true, message: describeOperation(body, names, devices, interactions), undoSeq: result.applied[0].seq };
     }

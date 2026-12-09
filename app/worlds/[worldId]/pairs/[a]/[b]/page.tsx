@@ -7,7 +7,8 @@ import { passageLabel, unitWord } from "@/src/viewer/map";
 import { getWorld, passageHref, UUID, viewerDb } from "@/src/viewer/queries";
 import { getFlaggedInteractions, getPair, pairKey, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { AXIS_LABEL, STANDING_LABEL, standingWords } from "@/src/world/describe";
-import { editingEnabled } from "@/src/world/edits";
+import { currentState, editingEnabled } from "@/src/world/edits";
+import { snapshotToken } from "@/src/world/reducer";
 import { AXES } from "@/src/world/operations";
 import { AskBar } from "../../../../ask";
 import { ActionForm, Editable } from "../../../../edit-form";
@@ -49,12 +50,16 @@ async function Pair({ params, searchParams }: Props) {
   const unit = unitWord(columns.map((c) => c.label));
   const editing = editingEnabled() && first.status === "active" && second.status === "active";
   const flagged = (await getFlaggedInteractions(db, worldId)).filter((f) => pairKey(f.from.id, f.toward.id) === pairKey(a, b));
+  // Forms carry a fingerprint of the moment they show, so a stale tab cannot overwrite a newer edit.
+  const state = editing ? await currentState(db, worldId) : null;
+  const token = (id: string) => (state ? snapshotToken(state.interactions[id]) : "");
+  const here = `/worlds/${worldId}/pairs/${a}/${b}`;
 
-  // The time slider: standings as of the end of a chosen part.
-  const index = new Map(columns.map((c) => [c.id, c.index]));
+  // The time slider: standings as of the end of a chosen part, by its place across all the world's books.
+  const order = new Map(columns.map((c, i) => [c.id, i]));
   const inked = [...new Set(interactions.map((i) => i.columnId))].map((id) => columns.find((c) => c.id === id)!);
-  const asOf = Number(query.at) || null;
-  const upTo = asOf ? interactions.filter((i) => (index.get(i.columnId) ?? 0) <= asOf) : interactions;
+  const asOf = columns.find((c) => c.id === query.at) ?? null;
+  const upTo = asOf ? interactions.filter((i) => (order.get(i.columnId) ?? 0) <= order.get(asOf.id)!) : interactions;
   const directions = [
     { from: first, toward: second },
     { from: second, toward: first },
@@ -66,7 +71,7 @@ async function Pair({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world} />
-      {editingEnabled() ? <AskBar worldId={worldId} /> : null}
+      {editingEnabled() ? <AskBar worldId={worldId} entity={{ id: first.id, name: first.name }} /> : null}
       <main className={`${s.page} ${s.measure}`}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
@@ -83,16 +88,16 @@ async function Pair({ params, searchParams }: Props) {
         <section className={s.section} aria-labelledby="standing">
           <div className={s.panelHead}>
             <h2 id="standing" className={s.heading}>
-              Where they stand{asOf ? ` after ${unit} ${asOf}` : " at the end"}
+              Where they stand{asOf ? ` after ${asOf.label}` : " at the end"}
             </h2>
             {inked.length > 1 ? (
               <form method="get" className={s.addRow}>
                 <label className={s.field}>
                   <span>As of</span>
-                  <select name="at" defaultValue={asOf ?? ""} className={s.input}>
+                  <select name="at" defaultValue={asOf?.id ?? ""} className={s.input}>
                     <option value="">The end of the book</option>
                     {inked.map((c) => (
-                      <option key={c.id} value={c.index}>
+                      <option key={c.id} value={c.id}>
                         After {c.label}
                       </option>
                     ))}
@@ -104,8 +109,8 @@ async function Pair({ params, searchParams }: Props) {
               </form>
             ) : null}
           </div>
-          <div className={s.tableScroll}>
-            <table className={s.standings}>
+          <div className={s.tableScroll} role="region" aria-labelledby="standing" tabIndex={0}>
+            <table className={s.standings} aria-labelledby="standing">
               <thead>
                 <tr>
                   <th scope="col">
@@ -147,7 +152,7 @@ async function Pair({ params, searchParams }: Props) {
             <p className={s.meta}>Found in the book but not applied: a check doubted them. Accept to add one to the relationship.</p>
             <ol className={s.ledger}>
               {flagged.map((f) => (
-                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} />
+                <FlaggedInteraction key={f.id} worldId={worldId} item={f} unit={unit} editing={editing} back={here} />
               ))}
             </ol>
           </section>
@@ -177,7 +182,7 @@ async function Pair({ params, searchParams }: Props) {
                   return (
                     <li key={i.id} className={s.line}>
                       {editing ? (
-                        <Editable fields={{ worldId, interactionId: i.id }} intent="relationship.revise" view={view}>
+                        <Editable fields={{ worldId, interactionId: i.id, token: token(i.id) }} intent="relationship.revise" view={view}>
                           <InteractionFields a={first} b={second} value={i} />
                         </Editable>
                       ) : (
@@ -194,7 +199,7 @@ async function Pair({ params, searchParams }: Props) {
                         ))}
                       </ol>
                       {editing ? (
-                        <ActionForm fields={{ worldId, interactionId: i.id }}>
+                        <ActionForm fields={{ worldId, interactionId: i.id, token: token(i.id), back: here }}>
                           <button type="submit" name="intent" value="relationship.remove" className={s.textButton}>
                             Remove this moment
                           </button>

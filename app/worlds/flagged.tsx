@@ -9,7 +9,8 @@ import s from "./viewer.module.css";
 type Item = Awaited<ReturnType<typeof getFlaggedInteractions>>[number];
 
 /** A flagged interaction: what was found, why a check doubted it, and Accept or Reject. */
-export function FlaggedInteraction({ worldId, item, unit, editing }: { worldId: string; item: Item; unit: string; editing: boolean }) {
+/** `back` is the page to return to after Accept, which shows the new moment with its Undo. */
+export function FlaggedInteraction({ worldId, item, unit, editing, back }: { worldId: string; item: Item; unit: string; editing: boolean; back: string }) {
   const body = item.proposal.body!;
   return (
     <li className={s.proposal} data-status="pending">
@@ -37,7 +38,7 @@ export function FlaggedInteraction({ worldId, item, unit, editing }: { worldId: 
       </div>
       <div className={s.decision}>
         {editing ? (
-          <ActionForm fields={{ worldId, proposalId: item.id }} className={s.actions}>
+          <ActionForm fields={{ worldId, proposalId: item.id, back }} className={s.actions}>
             <button type="submit" name="intent" value="review.accept" className={s.button}>
               Accept
             </button>

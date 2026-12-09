@@ -120,6 +120,20 @@ describe("relationships", () => {
     expect(restored.interactions).toEqual(added.interactions);
   });
 
+  it("keeps a moment's recorded parties through a merge, so a revision survives undoing the merge", () => {
+    const agnes = randomUUID();
+    const added = apply(apply(base, { ...at(4), body: interact }), {
+      ...at(5),
+      body: { kind: "entity.add", entityId: agnes, entityKind: "character", name: "Agnes", description: "", aliases: [], sourceDivisions: [] },
+    });
+    const merged = apply(added, { ...at(6), body: { kind: "entity.merge", fromId: pell, intoId: agnes } });
+    const revised = apply(merged, { ...at(7), body: { ...interact, kind: "relationship.revise", summary: "Agnes lets him in." } });
+    expect(revised.interactions[moment].fromId).toBe(pell);
+    const unmerged = apply(revised, { ...at(8), body: { kind: "undo", seq: 6, changes: diffStates(added, merged) } });
+    expect(unmerged.entities[pell].status).toBe("active");
+    expect(unmerged.interactions[moment]).toMatchObject({ fromId: pell, summary: "Agnes lets him in." });
+  });
+
   it("will not undo a character's addition while an interaction names them", () => {
     const added = apply(base, { ...at(4), body: interact });
     const undoAdd = { kind: "undo" as const, seq: 1, changes: diffStates(replay([]), replay([{ ...at(1), body: { kind: "entity.add", entityId: harrow, entityKind: "character", name: "Harrow", description: "", aliases: [], sourceDivisions: [] } }])) };
@@ -128,8 +142,11 @@ describe("relationships", () => {
 
   it("finds a quote in the cited paragraph or next to it, with spacing, case and elided words ignored", () => {
     const paragraphs = ["The rain came on.", "\u201cYou are late, Harrow,\u201d she said, and let him in.", "Nothing more."].map((text, i) => ({ blockId: `b${i}`, address: `w/1/p${i + 1}`, text }));
-    expect(findQuote("you are LATE harrow ... let him in", [0], paragraphs)).toEqual({ found: 1 });
-    expect(findQuote("you are late, Harrow", [2], paragraphs)).toEqual({ found: 1 });
+    expect(findQuote("you are LATE harrow ... let him in", [0], paragraphs)).toMatchObject({ found: 1 });
+    expect(findQuote("you are late, Harrow", [2], paragraphs)).toMatchObject({ found: 1 });
+    const twice = [...paragraphs.slice(0, 2), { blockId: "x", address: "w/1/p3", text: "You are late, Harrow, he said too." }];
+    expect(findQuote("you are late, Harrow", [0, 2], twice)).toMatchObject({ found: 2 });
+    expect(findQuote("you are late Harr ow", [1], paragraphs)).toHaveProperty("error");
     expect(findQuote("let him in ... you are late", [1], paragraphs)).toHaveProperty("error");
     expect(findQuote("late", [1], paragraphs)).toEqual({ error: "the quote is too short to check" });
   });

@@ -1,6 +1,7 @@
 // Relationships from the book: one call per part proposes interactions, code checks the evidence, a second model judges
 // whether each passage supports its claim, and what passes becomes operations. The rest waits for a person.
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { callStructured, type CallContext, type CallResult, type PromptModule } from "@/src/llm/call";
 import { loadColumns } from "@/src/viewer/map";
@@ -8,8 +9,8 @@ import { STANDING_LABEL } from "@/src/world/describe";
 import { applyEditsInTransaction, currentState } from "@/src/world/edits";
 import { appendInTransaction, loadOperations, type NewOperation } from "@/src/world/log";
 import { AXES, DESCRIPTION_MAX, PASSAGES_MAX, QUOTE_MAX, Standing, type InteractionSnapshot } from "@/src/world/operations";
-import { resolveEntity, writeProjections } from "@/src/world/projection";
-import { OperationRejected, replay, type WorldState } from "@/src/world/reducer";
+import { projectInTransaction } from "@/src/world/projection";
+import { OperationRejected, replay, resolveEntity, type WorldState } from "@/src/world/reducer";
 import { findQuote, NAME_REACH, namedNear, splitByWords, type UnitParagraph } from "./check";
 import { extractPrompt, judgePrompt, type ExtractedInteraction, type JudgeItem } from "./prompt";
 
@@ -25,7 +26,11 @@ export interface Unit {
   at: string;
   label: string;
   workTitle: string;
+  /** The paragraphs sent to the model. */
   paragraphs: UnitParagraph[];
+  /** The whole part, and where this unit starts in it: evidence is checked against the whole part. */
+  part: UnitParagraph[];
+  offset: number;
 }
 
 export interface Judgement {
@@ -87,32 +92,42 @@ export async function loadUnits(db: Db, worldId: string, parts?: number[]): Prom
   return columns
     .filter((c) => !parts || parts.includes(c.index))
     .flatMap((c) => {
-      const pieces = splitByWords(byColumn.get(c.id) ?? [], UNIT_MAX_WORDS);
+      const part = byColumn.get(c.id) ?? [];
+      const pieces = splitByWords(part, UNIT_MAX_WORDS);
+      const starts = pieces.map((_, i) => pieces.slice(0, i).reduce((n, p) => n + p.length, 0));
       return pieces.map((paragraphs, i) => ({
         key: `${c.address}#${i + 1}`,
         at: c.address,
         label: [c.label, c.title && !c.label.includes(c.title) ? c.title : "", pieces.length > 1 ? `(piece ${i + 1} of ${pieces.length})` : ""].filter(Boolean).join(" "),
         workTitle: title.get(c.workSlug) ?? c.workTitle,
         paragraphs,
+        part,
+        offset: starts[i],
       }));
     });
 }
 
-/** A stored call with the same prompt and input from an earlier run, or a new call. */
+/**
+ * A stored successful call from one of the given runs with exactly the same request (system text, rendered input and
+ * schema name), or a new call. Reuse ignores which model answered: it exists so a rerun after a crash or a code change
+ * never pays twice for the same question.
+ */
 async function callOrReuse<I, O>(ctx: CallContext, prompt: PromptModule<I, O>, input: I, reuseRunIds: string[]): Promise<CallResult<O> & { reused?: boolean }> {
   if (reuseRunIds.length) {
-    const row = await ctx.db
+    const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+    const rows = await ctx.db
       .selectFrom("model_call")
-      .select(["id", "parsed", "request"])
+      .select(["id", "parsed"])
       .where("run_id", "in", reuseRunIds)
-      .where("unit", "=", ctx.unit ?? "")
       .where("prompt_id", "=", prompt.id)
       .where("prompt_version", "=", prompt.version)
       .where("error", "is", null)
+      .where(sql<boolean>`request = ${JSON.stringify(request)}::jsonb`)
       .orderBy("created_at", "desc")
-      .executeTakeFirst();
-    if (row && (row.request as { prompt?: string }).prompt === prompt.render(input)) {
-      return { ok: true, output: prompt.schema.parse(row.parsed), callId: row.id, costUsd: 0, reused: true };
+      .execute();
+    for (const row of rows) {
+      const parsed = prompt.schema.safeParse(row.parsed);
+      if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, reused: true };
     }
   }
   return callStructured(ctx, prompt, input);
@@ -166,7 +181,7 @@ interface Candidate {
   proposal: RelationshipProposal;
   status: Status;
   reason: string | null;
-  /** Index of the paragraph holding the quote, for the judge. */
+  /** Index in the part of the paragraph holding the quote, for the judge. */
   found: number | null;
 }
 
@@ -191,21 +206,22 @@ function checkItem(item: ExtractedInteraction, unit: Unit, refs: Map<string, str
     return parsed.success ? [parsed.data] : [];
   });
   if (!standings.length) return reject("shows no standing");
-  const cited = [...new Set(item.paragraphs.filter((n) => n >= 1 && n <= unit.paragraphs.length).map((n) => n - 1))];
+  // Paragraph numbers are the unit's; evidence is checked against the whole part, so a cut never hides a neighbour.
+  const cited = [...new Set(item.paragraphs.filter((n) => n >= 1 && n <= unit.paragraphs.length).map((n) => unit.offset + n - 1))];
   if (!cited.length) return reject("cites no paragraph of this part");
-  const quote = findQuote(item.quote, cited, unit.paragraphs);
+  const quote = findQuote(item.quote, cited, unit.part);
   if ("error" in quote) {
     proposal.checks.quote = quote.error;
     return reject(quote.error);
   }
   proposal.checks.quote = "found";
-  const passages = [quote.found, ...cited.filter((i) => i !== quote.found)].slice(0, PASSAGES_MAX).map((i) => unit.paragraphs[i].address);
+  const passages = [quote.found, ...cited.filter((i) => i !== quote.found)].slice(0, PASSAGES_MAX).map((i) => unit.part[i].address);
   const summary = item.summary.trim().slice(0, DESCRIPTION_MAX) || `${proposal.names.from} and ${proposal.names.toward}`;
   proposal.body = { fromId, towardId, at: unit.at, summary, standings, passages, quote: item.quote.trim().slice(0, QUOTE_MAX), certainty: item.certainty };
   // A party named elsewhere in the part is left to the judge, who reads the passage: first-person narrators and long
   // exchanges of "you" are rarely named near their own words. A party never named in the part is flagged.
-  const far = [fromId, towardId].filter((id) => !namedNear(quote.found, id, mentions, unit.paragraphs));
-  const absent = far.filter((id) => !namedNear(quote.found, id, mentions, unit.paragraphs, unit.paragraphs.length));
+  const far = [fromId, towardId].filter((id) => !namedNear(quote.found, id, mentions, unit.part));
+  const absent = far.filter((id) => !namedNear(quote.found, id, mentions, unit.part, unit.part.length));
   const names = (ids: string[]) => ids.map((id) => state.entities[id].name).join(" and ");
   if (absent.length) {
     proposal.checks.names = `${names(absent)} not named in this part`;
@@ -239,8 +255,9 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   const { worldId } = options;
   const units = await loadUnits(db, worldId, options.parts);
   if (!units.length) throw new Error("no parts to extract");
-  if (!options.force) {
-    const done = await db
+  const refuseDone = async (q: Db) => {
+    if (options.force) return;
+    const done = await q
       .selectFrom("proposal")
       .select("unit")
       .distinct()
@@ -249,7 +266,8 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
       .where("unit", "in", units.map((u) => u.key))
       .execute();
     if (done.length) throw new Error(`already extracted: ${done.map((d) => d.unit).join(", ")}; pass --force to extract them again`);
-  }
+  };
+  await refuseDone(db);
   const state = await currentState(db, worldId);
   const { byBlock: mentions, major } = await characterMentions(db, worldId);
   const runId = randomUUID();
@@ -300,15 +318,17 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
     for (let b = 0; b * JUDGE_BATCH < judged.length; b++) {
       const batch = judged.slice(b * JUDGE_BATCH, (b + 1) * JUDGE_BATCH);
       const items: JudgeItem[] = batch.map((c) => {
-        const cited = c.proposal.body!.passages.map((a) => unit.paragraphs.find((p) => p.address === a)!.text);
-        const before = c.found! > 0 ? [`(context) ${unit.paragraphs[c.found! - 1].text}`] : [];
+        const cited = c.proposal.body!.passages.map((a) => unit.part.find((p) => p.address === a)!.text);
+        const before = c.found! > 0 ? [`(context) ${unit.part[c.found! - 1].text}`] : [];
         return { passages: [...before, ...cited], claim: claimOf(c.proposal) };
       });
       const verdicts = await callOrReuse({ db, stage: STAGE, tier: "small", runId, unit: `judge:${unit.key}#${b + 1}` }, judgePrompt, { workTitle: unit.workTitle, items }, options.reuseRunIds ?? []);
       count(verdicts);
       if (!verdicts.ok) failures.push(`${unit.key} judge ${b + 1}: ${verdicts.error}`);
       batch.forEach((c, i) => {
-        const v = verdicts.ok ? verdicts.output.verdicts.find((x) => x.item === i + 1) : undefined;
+        // Exactly one verdict per item; none or several leaves it unjudged, which flags it.
+        const mine = verdicts.ok ? verdicts.output.verdicts.filter((x) => x.item === i + 1) : [];
+        const v = mine.length === 1 ? mine[0] : undefined;
         c.proposal.checks.judge = v ? { verdict: v.verdict, reason: v.reason } : null;
         const doubt = !v ? "not judged" : v.verdict === "supports" ? null : `judged ${v.verdict}: ${v.reason}`;
         if (!doubt) return;
@@ -325,7 +345,10 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   const rows = perUnit.flatMap(({ unit, callId, candidates }) =>
     candidates.map((c) => ({ id: randomUUID(), unit, callId, ...c })),
   );
-  await db.transaction().execute(async (trx) => {
+  // One transaction under the world lock: another run that finished first is refused, and the projections never lag the log.
+  const hash = await db.transaction().execute(async (trx) => {
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+    await refuseDone(trx);
     for (let i = 0; i < rows.length; i += 200) {
       await trx
         .insertInto("proposal")
@@ -357,8 +380,8 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
       accepted[index].reason = `refused by the world: ${reason}`;
       await trx.updateTable("proposal").set({ status: "rejected", reason: accepted[index].reason }).where("id", "=", accepted[index].id).execute();
     }
+    return (await projectInTransaction(trx, worldId)).hash;
   });
-  const { hash } = await writeProjections(db, worldId);
 
   const tally = (s: Status, list = rows) => list.filter((r) => r.status === s).length;
   const reasons: Record<string, number> = {};
@@ -438,15 +461,15 @@ export async function acceptFlagged(db: Db, worldId: string, proposalId: string)
     if (!proposal.body) return { ok: false, error: "This interaction cannot be applied." };
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const state = replay(await loadOperations(trx, worldId));
-    const fromId = resolveEntity(state, proposal.body.fromId);
-    const towardId = resolveEntity(state, proposal.body.towardId);
-    if (!fromId || !towardId) return { ok: false, error: "One of its characters is retired; restore them first." };
+    if (!resolveEntity(state, proposal.body.fromId) || !resolveEntity(state, proposal.body.towardId)) {
+      return { ok: false, error: "One of its characters is retired; restore them first." };
+    }
     let result;
     try {
       result = await applyEditsInTransaction(
         trx,
         worldId,
-        [{ kind: "relationship.interact", interactionId: proposal.interactionId, ...proposal.body, fromId, towardId }],
+        [{ kind: "relationship.interact", interactionId: proposal.interactionId, ...proposal.body }],
         "builder:review",
         proposalId,
       );

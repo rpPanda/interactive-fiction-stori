@@ -7,7 +7,7 @@ import { applyEditsInTransaction, currentState, newDeviceId, newEntityId, previe
 import { loadOperations } from "@/src/world/log";
 import { AXES, DESCRIPTION_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, STANDINGS, VOICE_ASPECTS, type OperationBody } from "@/src/world/operations";
 import { passageForQuote } from "@/src/builder/relationships/run";
-import { diffStates, firstChanged, OperationRejected, replay, type Expected, type WorldState } from "@/src/world/reducer";
+import { diffStates, firstChanged, OperationRejected, replay, resolveEntity, type Expected, type WorldState } from "@/src/world/reducer";
 import { proposePrompt, type ProposedChange } from "./prompt";
 
 export const STAGE = "edit";
@@ -46,7 +46,8 @@ function refsFor(state: WorldState) {
 
 /** Short refs for the focus character's moments ("m3"), so remove_moment never copies a UUID. */
 function momentRefs(state: WorldState, focus: string | null) {
-  const ids = focus ? Object.keys(state.interactions).filter((id) => [state.interactions[id].fromId, state.interactions[id].towardId].includes(focus)).sort() : [];
+  const parties = (id: string) => [resolveEntity(state, state.interactions[id].fromId), resolveEntity(state, state.interactions[id].towardId)];
+  const ids = focus ? Object.keys(state.interactions).filter((id) => parties(id).includes(focus)).sort() : [];
   return new Map(ids.map((id, i) => [`m${i + 1}`, id]));
 }
 

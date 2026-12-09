@@ -1,5 +1,7 @@
 // Relationships as the viewer reads them: interactions in book order, and where each pair stands at any part. Server code only.
 import type { Db } from "@/src/db";
+import { sql } from "kysely";
+import { foldForQuote } from "@/src/builder/relationships/check";
 import { AXES, type Axis, type Standing } from "@/src/world/operations";
 import { loadColumns, type Column, type MapRow } from "./map";
 
@@ -16,8 +18,11 @@ export interface InteractionRow {
   certainty: "stated" | "implied";
 }
 
-/** A world's interactions in book order, each placed in its column. Optionally only those of one character. */
-export async function loadInteractions(db: Db, worldId: string, entityId?: string) {
+/**
+ * A world's interactions in book order, each placed in its column: by paragraph, then where the quote starts in it, then
+ * the order they were recorded in. Optionally only those of one character, or of one pair.
+ */
+export async function loadInteractions(db: Db, worldId: string, only?: { entityId: string; otherId?: string }) {
   const { columns, columnOf } = await loadColumns(db, worldId);
   let query = db
     .selectFrom("relationship_interaction as ri")
@@ -29,21 +34,40 @@ export async function loadInteractions(db: Db, worldId: string, entityId?: strin
       "ri.from_id",
       "ri.toward_id",
       "ri.division_id",
+      "ri.block_id",
       "division.address",
       "ri.summary",
       "ri.standings",
       "ri.passages",
       "ri.quote",
       "ri.certainty",
+      "block.text as block_text",
+      sql<string | null>`(select min(o.seq) from operation o where o.world_id = ri.world_id and o.kind = 'relationship.interact' and o.payload->>'interactionId' = ri.id::text)`.as("seq"),
     ])
     .where("ri.world_id", "=", worldId);
-  if (entityId) query = query.where((eb) => eb.or([eb("ri.from_id", "=", entityId), eb("ri.toward_id", "=", entityId)]));
-  const rows = await query
+  if (only?.otherId) {
+    const [a, b] = [only.entityId, only.otherId];
+    query = query.where((eb) => eb.or([eb.and([eb("ri.from_id", "=", a), eb("ri.toward_id", "=", b)]), eb.and([eb("ri.from_id", "=", b), eb("ri.toward_id", "=", a)])]));
+  } else if (only) {
+    query = query.where((eb) => eb.or([eb("ri.from_id", "=", only.entityId), eb("ri.toward_id", "=", only.entityId)]));
+  }
+  const fetched = await query
     .orderBy("world_source.in_world_order")
     .orderBy("division.position")
     .orderBy("block.position", (o) => o.nullsLast())
-    .orderBy("ri.id")
     .execute();
+  // Within one paragraph, the moment whose quote comes first comes first; ties go to the earlier operation.
+  const startOf = (r: (typeof fetched)[number]) => {
+    const piece = foldForQuote(r.quote.split(/\.{3}|\u2026/)[0] ?? "");
+    const at = r.block_text && piece ? ` ${foldForQuote(r.block_text)} `.indexOf(` ${piece} `) : -1;
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
+  const rank = new Map(fetched.map((r, i) => [r.id, i]));
+  const rows = [...fetched].sort((x, y) => {
+    const sameParagraph = rank.get(x.id)! - rank.get(y.id)!;
+    if (x.block_id !== y.block_id || x.division_id !== y.division_id) return sameParagraph;
+    return startOf(x) - startOf(y) || Number(x.seq ?? 0) - Number(y.seq ?? 0);
+  });
   const interactions: InteractionRow[] = rows.flatMap((r) => {
     const columnId = columnOf.get(r.division_id);
     if (!columnId) return [];
@@ -67,6 +91,16 @@ export async function loadInteractions(db: Db, worldId: string, entityId?: strin
 
 /** The two IDs of a pair in a fixed order, so A–B and B–A are one pair. */
 export const pairKey = (a: string, b: string) => (a < b ? `${a}.${b}` : `${b}.${a}`);
+
+/** How many pairs of characters have a recorded moment. */
+export async function countPairs(db: Db, worldId: string): Promise<number> {
+  const row = await db
+    .selectFrom("relationship_interaction")
+    .select(sql<number>`count(distinct (least(from_id, toward_id), greatest(from_id, toward_id)))::int`.as("n"))
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  return row?.n ?? 0;
+}
 
 /** One row per pair of characters, inked by how many interactions fall in each part. */
 export async function getPairsMap(db: Db, worldId: string): Promise<{ columns: Column[]; rows: MapRow[] }> {
@@ -129,8 +163,7 @@ export async function getPair(db: Db, worldId: string, a: string, b: string) {
   const first = people.find((p) => p.id === a);
   const second = people.find((p) => p.id === b);
   if (!first || !second) return null;
-  const { columns, interactions } = await loadInteractions(db, worldId, a);
-  const mine = interactions.filter((i) => pairKey(i.fromId, i.towardId) === pairKey(a, b));
+  const { columns, interactions: mine } = await loadInteractions(db, worldId, { entityId: a, otherId: b });
   const addresses = [...new Set(mine.flatMap((i) => i.passages))];
   const blocks = addresses.length ? await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute() : [];
   return { first, second, columns, interactions: mine, texts: new Map(blocks.map((x) => [x.address!, x.text])) };
@@ -138,7 +171,7 @@ export async function getPair(db: Db, worldId: string, a: string, b: string) {
 
 /** One character's pairs: the other character, how many interactions, and where each stands toward the other at the end. */
 export async function getCharacterRelationships(db: Db, worldId: string, entityId: string) {
-  const { interactions } = await loadInteractions(db, worldId, entityId);
+  const { interactions } = await loadInteractions(db, worldId, { entityId });
   const others = [...new Set(interactions.map((i) => (i.fromId === entityId ? i.towardId : i.fromId)))];
   if (!others.length) return [];
   const names = new Map(

@@ -1,7 +1,7 @@
 import type { Db } from "@/src/db";
 import { loadOperations } from "./log";
 import { attributeMentions, type MentionBlock, type MentionResult } from "./mentions";
-import { replay, stateHash, type WorldState } from "./reducer";
+import { replay, resolveEntity, stateHash, type WorldState } from "./reducer";
 
 /** Paragraphs of a world's works, each with the addresses of its division and the divisions above it. */
 export async function loadMentionBlocks(db: Db, worldId: string): Promise<MentionBlock[]> {
@@ -36,17 +36,6 @@ export async function mentionsFor(db: Db, worldId: string, state: WorldState): P
     await loadMentionBlocks(db, worldId),
     active.map((e) => ({ id: e.id, names: [e.name, ...e.aliases], sourceDivisions: e.sourceDivisions })),
   );
-}
-
-/** The entity an ID now stands for, following merges; null when it is gone or retired. */
-export function resolveEntity(state: WorldState, id: string): string | null {
-  const seen = new Set<string>();
-  let entity = state.entities[id];
-  while (entity?.status === "merged" && entity.mergedInto && !seen.has(entity.id)) {
-    seen.add(entity.id);
-    entity = state.entities[entity.mergedInto];
-  }
-  return entity?.status === "active" ? entity.id : null;
 }
 
 /** Interaction rows for a state: parties resolved through merges, placed at their part and first passage. */

@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { PromptModule } from "@/src/llm/call";
 import { STANDINGS } from "@/src/world/operations";
 
+/** Book text and names as data: anything shaped like one of this prompt's tags is defused, so it cannot close a section. */
+const asData = (text: string) => text.replace(/<(\/?\s*)(book_text|cast|passages|item)\b/gi, "\u2039$1$2");
+
 const STANDING_GUIDE = `Standings, lowest to highest. Each is where "from" stands toward "toward" once the moment is over:
 - trust: distrusts (expects deceit or harm from them) · doubts (has reservations) · unsure (openly undecided) · trusts (relies on their word or conduct) · confides (shares secrets with them, relies on them deeply)
 - affection: hates · dislikes · indifferent (feels nothing either way, shown as such) · fond (likes, is warm toward) · loves (deep attachment: romantic, family or friendship)
@@ -68,13 +71,13 @@ Example of one interaction:
   schema: ExtractOutput,
   render: (input) =>
     [
-      `Book: ${input.workTitle}`,
-      `Part: ${input.partLabel}`,
+      `Book: ${asData(input.workTitle)}`,
+      `Part: ${asData(input.partLabel)}`,
       "<cast>",
-      ...input.cast,
+      ...input.cast.map(asData),
       "</cast>",
       "<book_text>",
-      ...input.paragraphs.map((p, i) => `[${i + 1}] ${p}`),
+      ...input.paragraphs.map((p, i) => `[${i + 1}] ${asData(p)}`),
       "</book_text>",
     ].join("\n"),
 };
@@ -114,7 +117,7 @@ Judge only from the passages given; the first one is there for context. Answer e
   schema: JudgeOutput,
   render: (input) =>
     [
-      `Book: ${input.workTitle}`,
-      ...input.items.flatMap((item, i) => [`<item n="${i + 1}">`, "<passages>", ...item.passages, "</passages>", `Claim: ${item.claim}`, "</item>"]),
+      `Book: ${asData(input.workTitle)}`,
+      ...input.items.flatMap((item, i) => [`<item n="${i + 1}">`, "<passages>", ...item.passages.map(asData), "</passages>", `Claim: ${asData(item.claim)}`, "</item>"]),
     ].join("\n"),
 };

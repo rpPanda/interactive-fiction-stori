@@ -119,9 +119,13 @@ export async function applyEdits(
   bodies: OperationBody[],
   actor: string,
   proposalId: string | null = null,
+  guard?: Guard,
 ): Promise<AppendResult> {
-  return db.transaction().execute((trx) => applyEditsInTransaction(trx, worldId, bodies, actor, proposalId));
+  return db.transaction().execute((trx) => applyEditsInTransaction(trx, worldId, bodies, actor, proposalId, guard));
 }
+
+/** Checked against the world under its lock, before an edit applies: why the edit no longer fits, or null. */
+export type Guard = (state: WorldState) => string | null;
 
 export async function applyEditsInTransaction(
   trx: Db,
@@ -129,7 +133,13 @@ export async function applyEditsInTransaction(
   bodies: OperationBody[],
   actor: string,
   proposalId: string | null = null,
+  guard?: Guard,
 ): Promise<AppendResult> {
+  if (guard) {
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+    const stale = guard(replay(await loadOperations(trx, worldId)));
+    if (stale) throw new OperationRejected(stale);
+  }
   const outside = await outsideBooks(trx, worldId, bodies);
   if (outside) throw new OperationRejected(outside);
   const result = await appendInTransaction(

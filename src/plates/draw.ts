@@ -1,11 +1,18 @@
 // Drawing place pictures: the one paid step. A picture is drawn once per world and place, for places that open a cover;
 // image spend is counted from model_call (stage "plate") against its own cap. Server code only.
 import { createHash, randomUUID } from "node:crypto";
+import { createOpenAI } from "@ai-sdk/openai";
+import { APICallError, generateImage } from "ai";
 import { sql } from "kysely";
 import { checkLook, type Look } from "@/lib/look";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
+import { readerFlags } from "@/src/identity/reader";
+import { openReaderKey } from "@/src/keys/store";
 import { imageCostOf } from "@/src/llm/prices";
+import { redactSecrets } from "@/src/llm/redact";
+import { currentKeyScope, currentReaderId } from "@/src/llm/scope";
+import { limitFromEnv, readerMonthSpend, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { askedTitle } from "@/src/story/ask";
 import { ASK_PREFIX, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
@@ -20,7 +27,7 @@ export const PLATE_MODEL = "gpt-image-2.5-flare";
 export const PLATE_CAP_USD = 2;
 const SIZE = "1024x1024";
 const QUALITY = "medium";
-const ENDPOINT = "https://api.openai.com/v1/images/generations";
+const BASE_URL = "https://api.openai.com/v1";
 /**
  * The most one picture request can cost, reserved before it is sent. The request is fixed (one 1024x1024 image at
  * medium quality), so its bill is its prompt as input text plus the image tokens it returns. The prompt is refused
@@ -126,14 +133,15 @@ export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot 
 }
 
 /**
- * Spend on pictures so far, from model_call. A request is recorded before it is sent at its ceiling, so one in flight
- * or lost to a crash still counts; it is settled to the measured cost afterwards. A row from before reservations with
- * no cost counts at the ceiling unless the API refused it.
+ * What the site's keys have spent on pictures so far, from model_call (a picture drawn on a reader's own key is theirs,
+ * not counted). A request is recorded before it is sent at its ceiling, so one in flight or lost to a crash still
+ * counts; it is settled to the measured cost afterwards. A row from before reservations with no cost counts at the
+ * ceiling unless the API refused it.
  */
 async function spend(db: Db): Promise<number> {
   const { rows } = await sql<{ spent: string }>`
     select coalesce(sum(coalesce(cost_usd, case when error is null or error not like 'HTTP %' then ${PLATE_CEILING_USD}::numeric else 0 end)), 0)::text as spent
-    from model_call where stage = 'plate'`.execute(db);
+    from model_call where stage = 'plate' and key_owner is null`.execute(db);
   return Number(rows[0].spent);
 }
 
@@ -205,39 +213,71 @@ interface Generated {
 async function generate(prompt: string, key: string, doFetch: typeof fetch): Promise<Generated> {
   const started = performance.now();
   const took = () => Math.round(performance.now() - started);
+  const failed = (error: string, refused = false): Generated => ({ bytes: null, usage: null, error: redactSecrets(error, key).slice(0, 500), refused, latencyMs: took() });
   try {
-    const res = await doFetch(ENDPOINT, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: PLATE_MODEL, prompt, size: SIZE, quality: QUALITY, output_format: "webp", n: 1 }),
-      signal: AbortSignal.timeout(180_000),
+    const openai = createOpenAI({ apiKey: key, baseURL: BASE_URL, fetch: doFetch });
+    const result = await generateImage({
+      model: openai.image(PLATE_MODEL),
+      prompt,
+      size: SIZE,
+      n: 1,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(180_000),
+      providerOptions: { openai: { quality: QUALITY, outputFormat: "webp" } },
     });
-    const body = (await res.json().catch(() => null)) as {
-      data?: { b64_json?: string }[];
-      usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } };
-      error?: { message?: string };
-    } | null;
-    const u = body?.usage;
-    const usage = u && u.output_tokens !== undefined ? { text: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, image: u.input_tokens_details?.image_tokens ?? 0, output: u.output_tokens } : null;
-    if (!res.ok) {
-      const refused = res.status >= 400 && res.status < 500 && res.status !== 408 && Boolean(body?.error?.message) && !usage;
-      return { bytes: null, usage, error: `HTTP ${res.status}: ${body?.error?.message ?? "no message"}`.slice(0, 500), refused, latencyMs: took() };
-    }
-    const b64 = body?.data?.[0]?.b64_json;
-    const bytes = b64 ? Buffer.from(b64, "base64") : null;
-    if (!bytes || bytes.subarray(0, 4).toString("latin1") !== "RIFF" || bytes.subarray(8, 12).toString("latin1") !== "WEBP") {
+    const details = (result.providerMetadata.openai?.images?.[0] ?? {}) as { textTokens?: number; imageTokens?: number };
+    const { inputTokens, outputTokens } = result.usage;
+    const usage = outputTokens === undefined ? null : { text: details.textTokens ?? inputTokens ?? 0, image: details.imageTokens ?? 0, output: outputTokens };
+    const bytes = Buffer.from(result.image.uint8Array);
+    if (bytes.subarray(0, 4).toString("latin1") !== "RIFF" || bytes.subarray(8, 12).toString("latin1") !== "WEBP") {
       return { bytes: null, usage, error: "the response held no webp picture", refused: false, latencyMs: took() };
     }
     return { bytes, usage, error: null, refused: false, latencyMs: took() };
   } catch (e) {
-    return { bytes: null, usage: null, error: e instanceof Error ? e.message : String(e), refused: false, latencyMs: took() };
+    if (APICallError.isInstance(e) && e.statusCode !== undefined && e.statusCode >= 400) {
+      const message = (e.data as { error?: { message?: string } } | undefined)?.error?.message;
+      const refused = e.statusCode < 500 && e.statusCode !== 408 && Boolean(message);
+      return failed(`HTTP ${e.statusCode}: ${message ?? "no message"}`, refused);
+    }
+    return failed(e instanceof Error ? e.message : String(e));
   }
 }
 
 const requestOf = (want: Wanted) => ({ model: PLATE_MODEL, prompt: want.prompt, size: SIZE, quality: QUALITY, output_format: "webp" });
 
+/**
+ * Who pays for a draw, fixed when it is asked for: a reader's own OpenAI key when the work runs in one's scope (their
+ * monthly limit, if they set one, is the only limit), else the site's key, held to the site's limits.
+ */
+interface Payment {
+  key: string | undefined;
+  /** The reader whose key pays; null when the site's does. */
+  owner: string | null;
+  /** The reader whose action caused the draw, for the site's per-reader limit and for recording. */
+  readerId: string | null;
+  /** An own-key payer's monthly limit in dollars. */
+  monthlyCapUsd: number | null;
+}
+
+async function paymentFor(db: Db, apiKey: string | undefined): Promise<Payment> {
+  const scope = currentKeyScope();
+  const readerId = currentReaderId();
+  if (scope?.provider !== "openai") return { key: apiKey ?? process.env.OPENAI_API_KEY, owner: null, readerId, monthlyCapUsd: null };
+  return { key: scope.apiKey, owner: scope.owner, readerId, monthlyCapUsd: (await openReaderKey(db, scope.owner))?.capUsd ?? null };
+}
+
+/** True when the draw would pass a limit that applies to its payer. */
+async function overLimit(db: Db, pay: Payment, capUsd: number): Promise<boolean> {
+  if (pay.owner) return pay.monthlyCapUsd !== null && (await readerMonthSpend(db, pay.owner)) + PLATE_CEILING_USD > pay.monthlyCapUsd;
+  if ((await spend(db)) + PLATE_CEILING_USD > capUsd) return true;
+  const month = limitFromEnv("STORY_MONTHLY_USD");
+  if (month !== null && (await siteSpend(db, "month")) + PLATE_CEILING_USD > month) return true;
+  if (!pay.readerId || (await readerFlags(db, pay.readerId)).isOwner) return false;
+  return (await readerSiteSpend24h(db, pay.readerId)) >= siteUserDailyUsd();
+}
+
 /** Records the request at its ceiling before it is sent, committed on its own so a crash keeps the reservation. */
-async function reserve(db: Db, want: Wanted): Promise<string> {
+async function reserve(db: Db, want: Wanted, pay: Payment): Promise<string> {
   const id = randomUUID();
   const request = requestOf(want);
   await db
@@ -258,6 +298,9 @@ async function reserve(db: Db, want: Wanted): Promise<string> {
       attempt: 1,
       fallback_used: false,
       error: "in flight",
+      key_owner: pay.owner,
+      reader_id: pay.readerId,
+      site: process.env.SPEND_SITE || null,
     })
     .execute();
   return id;
@@ -292,14 +335,14 @@ let turn: Promise<unknown> = Promise.resolve();
  * this request's ceiling fits under the cap. The lock sits on a connection of its own (see withAdvisoryLock); the draw
  * itself runs on the ordinary db, so its records commit at once and a crash keeps the reservation.
  */
-function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; key: string; fetch: typeof fetch }) {
+function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: Payment & { key: string }; fetch: typeof fetch }) {
   const run = () =>
     withAdvisoryLock(db, "edition-of-one:plates", { wait: true }, async () => {
       if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir))) return { kind: "have" as const };
       if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
-      if ((await spend(db)) + PLATE_CEILING_USD > o.capUsd) return { kind: "cap" as const };
-      const reservation = await reserve(db, want);
-      const made = await generate(want.prompt, o.key, o.fetch);
+      if (await overLimit(db, o.pay, o.capUsd)) return { kind: "cap" as const };
+      const reservation = await reserve(db, want, o.pay);
+      const made = await generate(want.prompt, o.pay.key, o.fetch);
       const costUsd = made.usage ? imageCostOf(PLATE_MODEL, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
       let error = made.error;
       let file = "";
@@ -320,8 +363,8 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; key: s
 
 async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {
   const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir } = options;
-  const key = options.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!dryRun && !key) throw new Error("OPENAI_API_KEY is not set");
+  const pay = await paymentFor(db, options.apiKey);
+  if (!dryRun && !pay.key) throw new Error("OPENAI_API_KEY is not set");
   report.spentUsd = await spend(db);
   if (dryRun) {
     report.wouldDraw = wanted.slice(0, limit);
@@ -336,7 +379,7 @@ async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report
       report.stoppedBy = "limit";
       break;
     }
-    const step = await drawOne(db, want, { capUsd, dir, key: key!, fetch: options.fetch ?? fetch });
+    const step = await drawOne(db, want, { capUsd, dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch });
     if (step.kind === "have") continue;
     if (step.kind === "cap") {
       report.stoppedBy = "cap";

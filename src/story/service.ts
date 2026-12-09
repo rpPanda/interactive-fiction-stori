@@ -12,15 +12,16 @@
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
 import { readerFlags } from "@/src/identity/reader";
-import { isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
+import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
 import { limitFromEnv, readerSiteSpend24h, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { planAhead, startFromTitle } from "./pool";
+import { ASK_PREFIX, planAhead, startFromTitle } from "./pool";
 import { Terms } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
-import { askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
+import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
@@ -291,6 +292,19 @@ export async function planAsked(askKey: string) {
       if (await worldIsReady(db, waiting.worldId)) await writeFirstChapter(db, first);
     });
   });
+}
+
+/**
+ * Draws the cover of an asked title once it is ready, as the asking reader: on their own OpenAI key when they have one,
+ * else on the site's, held to the site's limits for that reader. Failures are logged; a title without a cover is still a title.
+ */
+export async function drawAskedCover(askKey: string) {
+  const db = storyDb();
+  const asked = await askedTitle(db, askKey);
+  if (asked?.status !== "ready" || !asked.title) return;
+  const { slug } = asked.title;
+  const row = await db.selectFrom("story_plan_pool").select(["key_owner", "reader_id"]).where("begin_key", "=", `${ASK_PREFIX}${askKey}`).executeTakeFirst();
+  await asOwner(db, row?.key_owner ?? null, () => drawPlatesForTitle(db, slug), row?.reader_id ?? null).catch((e: unknown) => console.error(`cover picture for ${slug} failed`, e));
 }
 
 const askWho = async (db: Db, askKey: string): Promise<Who> => {

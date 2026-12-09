@@ -24,7 +24,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string): Prom
   const db = storyDb();
   const worldId = z.uuid().safeParse(worldSlugOrId).success ? worldSlugOrId : (await worldBySlug(db, worldSlugOrId))?.id;
   if (!worldId) return { error: "This world is not ready for a story yet." };
-  const asked = await ask(worldId, askKey, await whoNow(db));
+  const asked = await ask(worldId, askKey, await whoNow(db, { create: true }));
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: "This world is not ready for a story yet." };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };

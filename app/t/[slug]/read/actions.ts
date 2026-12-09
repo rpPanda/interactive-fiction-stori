@@ -26,7 +26,7 @@ export type BeginResult = { storyId: string } | { busy: true } | { error: string
 export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb()));
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }));
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };

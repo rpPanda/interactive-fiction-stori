@@ -100,6 +100,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
     const buildRunId = await buildRun(db, jobId, worldId);
     // Who pays is read once, here: the job's own cap is the only limit a build on a reader's key has.
     const payer = await payerFor(db, claimed.key_owner, { cap: false, readerId: claimed.reader_id });
+    let heldByMonth = false;
     const budget = new BuildBudget({
       fallbackRunId: buildRunId,
       check: async () => {
@@ -114,6 +115,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
         // On the site's keys a build is also held to what is left of the month.
         const monthly = payer.readerPaid ? null : limitFromEnv("STORY_MONTHLY_USD");
         const capUsd = monthly === null ? Number(job.cap_usd) : Math.min(Number(job.cap_usd), spentUsd + (monthly - (await siteSpend(db, "month"))));
+        heldByMonth = capUsd < Number(job.cap_usd);
         return { spentUsd, capUsd, stopped };
       },
     });
@@ -169,7 +171,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       }
     }));
 
-    await settle(owned, progress, halted, defs, await budget.source.check());
+    await settle(owned, progress, halted, defs, { ...(await budget.source.check()), heldByMonth });
   } catch (e) {
     if (e instanceof LeaseLost) {
       log(`build ${jobId}: another runner took the job over; this one stopped`);
@@ -221,14 +223,13 @@ async function buildRun(db: Db, jobId: string, worldId: string): Promise<string>
 type Owned = () => UpdateQueryBuilder<DB, "build_job", "build_job", UpdateResult>;
 
 /** Writes how the job ended. A job the author stopped stays stopped, and a runner that lost the job writes nothing. */
-async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number }) {
+async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number; heldByMonth: boolean }) {
   if (halted?.reason === "stopped") return;
   const ending = () => owned().where("status", "=", "running");
   const finished = (name: StageName) => ["done", "partial"].includes(progress[name]?.state ?? "");
   if (halted) {
-    await ending()
-      .set({ status: "paused", error: `We've reached the $${limits.capUsd.toFixed(2)} you set for this book. Everything read so far is kept.` })
-      .execute();
+    const why = limits.heldByMonth ? "The site's monthly budget is spent." : `We've reached the $${limits.capUsd.toFixed(2)} you set for this book.`;
+    await ending().set({ status: "paused", error: `${why} Everything read so far is kept.` }).execute();
     return;
   }
   const stuck = defs.find((d) => !finished(d.name));

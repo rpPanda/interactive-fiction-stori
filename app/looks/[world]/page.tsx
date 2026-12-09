@@ -7,7 +7,7 @@ import { Masthead } from "@/components/Masthead";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading-text";
 import { requireSuperadmin } from "@/src/auth/access";
-import { currentLook } from "@/src/looks/current";
+import { currentLook, plateContext } from "@/src/looks/current";
 import { readLookDrafts } from "@/src/looks/store";
 import { editingEnabled } from "@/src/world/edits";
 import { LookEditor } from "./LookEditor";
@@ -47,7 +47,7 @@ async function Editor({ world }: { world: WorldId }) {
   await connection();
   // The look editor writes server files and drafts on the site's model keys: the owner's alone.
   await requireSuperadmin();
-  const [drafts, published] = await Promise.all([readLookDrafts(world), currentLook(world)]);
+  const [drafts, published, context] = await Promise.all([readLookDrafts(world), currentLook(world), plateContext(world)]);
   return (
     <>
       <Masthead
@@ -67,6 +67,7 @@ async function Editor({ world }: { world: WorldId }) {
         published={published}
         sampleSlug={SAMPLE_TITLE[world]}
         places={Object.values(PLACES[world]).map((p) => ({ name: p.name, subject: p.subject }))}
+        plateContext={context}
         otherWorlds={(Object.keys(WORLDS) as WorldId[])
           .filter((w) => w !== world)
           .map((w) => ({ id: w, name: WORLDS[w].name }))}

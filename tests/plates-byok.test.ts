@@ -105,7 +105,7 @@ describe("pictures on a reader's key, and the site's limits", () => {
     expect(report.drawn).toHaveLength(1);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ url: URL_OPENAI, authorization: `Bearer ${READER_KEY}` });
-    expect(seen[0].body).toMatchObject({ model: "gpt-image-2.5-flare", size: "1024x1024", quality: "medium", output_format: "webp", n: 1 });
+    expect(seen[0].body).toMatchObject({ model: "gpt-image-2.5-flare", size: "1536x1024", quality: "medium", output_format: "webp", n: 1 });
     expect(seen[0].body).not.toHaveProperty("response_format");
     const [row] = (await plateRows(db)).slice(-1);
     expect(row).toMatchObject({ key_owner: "reader-own", reader_id: "reader-own", site: "cloudflare", error: null, input_tokens: 120, output_tokens: 439 });

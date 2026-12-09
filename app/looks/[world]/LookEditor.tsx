@@ -14,10 +14,11 @@ import {
   LookSchema,
   MIN_CONTRAST,
   PLATE_FRAMES,
-  platePrompt,
   type Look,
 } from "@/lib/look";
 import { clearDraft, saveDraft, useDraft } from "@/lib/looks";
+import { plateInstruction, type Era } from "@/lib/plate-prompt";
+import type { Rating } from "@/src/world/operations";
 import { Candidates, type DraftedLooks } from "./Candidates";
 import styles from "./looks.module.css";
 
@@ -62,6 +63,8 @@ type Props = {
   published: Look;
   sampleSlug: string;
   places: { name: string; subject: string }[];
+  /** What the world's real pictures are drawn under, so the prompts below are the ones that would be sent. */
+  plateContext: { rating: Rating; era: Era };
   otherWorlds: { id: WorldId; name: string }[];
   drafts: DraftedLooks | null;
   canDraft: boolean;
@@ -134,7 +137,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Preview = { look: Look; own: { look: Look; isDraft: boolean } };
 
-export function LookEditor({ world, worldName, published, sampleSlug, places, otherWorlds, drafts, canDraft }: Props) {
+export function LookEditor({ world, worldName, published, sampleSlug, places, plateContext, otherWorlds, drafts, canDraft }: Props) {
   const stored = useDraft(world);
   const parsed = stored ? LookSchema.safeParse(stored) : null;
   const look: Look = parsed?.success ? parsed.data : published;
@@ -446,12 +449,11 @@ export function LookEditor({ world, worldName, published, sampleSlug, places, ot
               {places.map((p) => (
                 <li key={p.name}>
                   <span className={styles.label}>{p.name}</span>
-                  <p>{platePrompt(look, p.subject)}</p>
+                  <p>{plateInstruction(look, { name: p.name, details: [p.subject] }, plateContext.rating, plateContext.era)}</p>
                 </li>
               ))}
             </ul>
           </details>
-          <p className={styles.note}>Plates are drawn again from these prompts when a look is published.</p>
         </Section>
 
         <div className={styles.actions}>

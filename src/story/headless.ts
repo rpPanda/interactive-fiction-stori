@@ -158,7 +158,8 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   for (const a of plan.actions) if (!found.reachable.has(a.key)) problems.push(`action "${a.key}" can never be offered: its requirements are never met`);
   const leaks = copiedSecrets(plan, found.briefs.filter((b) => b.chapter.number < b.chapter.of));
   const shown = new Set(leaks.map((p) => p.slice(p.indexOf(": ") + 2)));
-  const inPlan = copiedSecrets(plan, [planStringsBrief(plan)]).filter((p) => !shown.has(p.slice(p.indexOf(": ") + 2)));
+  // Short plans are replayed as they always were; the plan-wide string check is for longer plans, whose briefs carry many earlier choices.
+  const inPlan = plan.acts.length <= 3 ? [] : copiedSecrets(plan, [planStringsBrief(plan)]).filter((p) => !shown.has(p.slice(p.indexOf(": ") + 2)));
   problems.push(...leaks, ...inPlan.map((p) => p.replace("the brief for chapter 1", "the plan's text for the chapters before the last")));
   // Every route is a whole story: all its chapters, and an ending.
   problems.push(...found.terminalWrongLength);

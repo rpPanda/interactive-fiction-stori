@@ -116,9 +116,11 @@ export function acceptedAs(state: WorldState, op: FactState, order: Map<string, 
     .map(([, f]) => f);
   const own = op.link !== "located_at" && (speaker === subject || speaker === object);
   // Another speaker's open claim of the same fact; confirmed, it holds from the later of the two, as the merge confirms.
-  const corroboration = own ? undefined : others.filter((f) => f.says && f.until === null && key(f) === mine && (resolveEntity(state, f.says) ?? f.says) !== speaker).sort((x, y) => at(x.at) - at(y.at))[0];
+  // Where a record is told: its part, then its first paragraph's number within the part.
+  const toldAt = (f: FactSnapshot) => at(f.at) * 1e6 + Number(/\/p(\d+)$/.exec(f.passages[0] ?? "")?.[1] ?? 999_999);
+  const corroboration = own ? undefined : others.filter((f) => f.says && f.until === null && key(f) === mine && (resolveEntity(state, f.says) ?? f.says) !== speaker).sort((x, y) => toldAt(x) - toldAt(y))[0];
   if (!own && !corroboration) return op;
-  const lead = corroboration && at(corroboration.at) > at(op.at) ? corroboration : op;
+  const lead = corroboration && toldAt(corroboration) > toldAt(op) ? corroboration : op;
   const second = lead === op ? corroboration : op;
   const start = at(lead.at);
   // Narration that contradicts it where it starts, or already states it there, keeps it a claim.

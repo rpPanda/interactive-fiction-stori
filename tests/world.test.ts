@@ -361,6 +361,9 @@ describe("fact merge", () => {
     // Cal's claim in part 1, Ann's in part 3 (not her own account: Cal speaks of Ann and Ben).
     const corroborated = withHeld(held(randomUUID(), { at: "w/3", passages: ["w/3/p2"], says: ben, quote: "later" }));
     expect(acceptedAs(corroborated, { ...claim, says: cal }, order)).toMatchObject({ says: null, at: "w/3", quote: "later", passages: ["w/3/p2", "w/1/p1"] });
+    // In the same part, the later paragraph leads.
+    const samePart = withHeld(held(randomUUID(), { at: "w/1", passages: ["w/1/p9"], says: ben, quote: "later" }));
+    expect(acceptedAs(samePart, { ...claim, says: cal, passages: ["w/1/p2"] }, order)).toMatchObject({ quote: "later", passages: ["w/1/p9", "w/1/p2"] });
     // Ann's own account from part 1, the same marriage narrated from part 5: two stretches, the first ending at 5.
     const narratedLater = withHeld(held(randomUUID(), { at: "w/5", passages: ["w/5/p1"] }));
     expect(acceptedAs(narratedLater, { ...claim, says: ann }, order)).toMatchObject({ says: null, toldBy: ann, until: "w/5" });

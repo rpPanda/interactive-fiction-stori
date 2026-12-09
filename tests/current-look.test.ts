@@ -42,7 +42,7 @@ describe("the look a world wears", () => {
   it("falls back to the published look when the stored look fails the checks", async () => {
     const unreadable = { ...chosen, colors: { ...chosen.colors, ink: chosen.colors.ground } };
     const updated = await db.updateTable("world_derived").set({ look: JSON.stringify({ look: unreadable, source: "builder" }) as never }).where("world_id", "=", worldId).executeTakeFirst();
-    expect(updated.numUpdatedRows).toBe(1n);
+    expect(Number(updated.numUpdatedRows)).toBe(1);
     expect(await currentLook("austen", db)).toEqual(PUBLISHED.austen);
   });
 

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
+import { pinFor } from "@/src/world/snapshot";
 import {
   applyStory,
   replayStory,
@@ -44,7 +45,7 @@ export async function createStory(db: Db, worldId: string, start: Extract<StoryO
 /** The same, inside a transaction the caller owns, so other writes can commit or fail with it. */
 export async function createStoryIn(trx: Db, worldId: string, start: Extract<StoryOperationBody, { kind: "story.start" }>, actor: string) {
   const id = randomUUID();
-  await trx.insertInto("story").values({ id, world_id: worldId }).execute();
+  await trx.insertInto("story").values({ id, world_id: worldId, world_seq: await pinFor(trx, worldId) }).execute();
   await appendInTransaction(trx, id, [start], actor);
   return id;
 }

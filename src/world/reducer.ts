@@ -383,8 +383,6 @@ export function apply(state: WorldState, op: Operation): WorldState {
       const { invariantId, text, confirmed, passages } = body;
       const inv = { text, confirmed, passages };
       checkText(inv.text);
-      // Every story must keep it, so it must trace to the book: confirming one needs a passage that shows it.
-      if (confirmed && !passages.length) throw new OperationRejected("an invariant needs a passage from the book before it can be confirmed");
       const value = { ...inv, passages: [...new Set(inv.passages)] };
       return next({ invariants: putRecord(state.invariants, invariantId, value, !!state.invariants[invariantId], "invariant") });
     }

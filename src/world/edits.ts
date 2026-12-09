@@ -183,14 +183,15 @@ async function tellingOrder(trx: Db, worldId: string, state: WorldState, firstSe
 
 /**
  * The checks no single operation can make on its own, run on what the edits would leave: nobody holds two values of a
- * one-value link at once, and no event comes before an event it depends on in the story. Only new breaks are refused,
- * so an old one never blocks an unrelated edit.
+ * one-value link at once, no event comes before an event it depends on in the story, and no invariant is confirmed
+ * without a passage. Only new breaks are refused, so an old one never blocks an unrelated edit or a replay.
  */
 export async function checkCanon(trx: Db, worldId: string, before: WorldState, bodies: OperationBody[], ops: Operation[]) {
   const kinds = new Set<string>(bodies.flatMap((b) => (b.kind === "batch" ? b.bodies.map((x) => x.kind) : [b.kind])));
   const facts = ["undo", "entity.merge", "entity.persona", "entity.split", "fact.revise", "fact.state"].some((k) => kinds.has(k));
   const story = ["undo", "event.revise", "event.depend", "event.add"].some((k) => kinds.has(k));
-  if (!facts && !story) return;
+  const invariants = ["undo", "world.invariant.set"].some((k) => kinds.has(k));
+  if (!facts && !story && !invariants) return;
   let after = before;
   try {
     for (const body of bodies) after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
@@ -198,6 +199,9 @@ export async function checkCanon(trx: Db, worldId: string, before: WorldState, b
     if (e instanceof OperationRejected) return; // the reducer refuses it on its own, with its own reason
     throw e;
   }
+  // Every story must keep an invariant, so it must trace to the book: one is confirmed only with a passage that shows it.
+  const uncited = (s: WorldState) => Object.values(s.invariants).filter((i) => i.confirmed && !i.passages.length).length;
+  if (invariants && uncited(after) > uncited(before)) throw new OperationRejected("an invariant needs a passage from the book before it can be confirmed");
   if (facts) {
     const order = new Map((await loadColumns(trx, worldId)).columns.map((c, i) => [c.address, i]));
     if (oneValueOverlaps(after, order) > oneValueOverlaps(before, order)) {

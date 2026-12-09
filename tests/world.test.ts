@@ -14,7 +14,7 @@ import { apply, diffStates, emptyWorld, oneValueOverlaps, OperationRejected, rep
 import { findQuote, quoteStart, splitByWords } from "@/src/builder/extract/check";
 import { mergeFacts, type Candidate } from "@/src/builder/facts/run";
 import { passageForQuote } from "@/src/builder/extract/common";
-import { acceptFlagged, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
+import { acceptFlagged, promoteAcceptedClaims, rejectFlagged, reopenRejected, syncReviewed } from "@/src/builder/extract/review";
 import { getPair, standingsOver } from "@/src/viewer/relationships";
 import { storyOrder, type EventRow } from "@/src/viewer/facts";
 import { PUBLISHED } from "@/lib/published-looks";
@@ -47,13 +47,6 @@ describe("reducer", () => {
     ).toThrow(/flagged/);
   });
 
-  it("confirms an invariant only once it cites the book", () => {
-    const set = (confirmed: boolean, passages: string[]) =>
-      apply(emptyWorld(), { id: randomUUID(), seq: 1, layer: "curator", actor: "t", proposalId: null, body: { kind: "world.invariant.set", invariantId: harrow, text: "Longbourn is entailed.", confirmed, passages } });
-    expect(() => set(true, [])).toThrow(/needs a passage/);
-    expect(set(false, []).invariants[harrow].confirmed).toBe(false);
-    expect(set(true, ["pride-and-prejudice/7/p1"]).invariants[harrow].confirmed).toBe(true);
-  });
 });
 
 describe("edits", () => {
@@ -850,6 +843,36 @@ describe("operation log", () => {
     // A rejection writes no operation; reopening is its undo, back to the first reason.
     expect(await reopenRejected(db, worldId, proposalId)).toBe(true);
     expect(await status()).toEqual({ status: "flagged", reason: "judged partly: maybe" });
+  });
+
+  it("confirms an invariant only once it cites the book, without refusing one confirmed before the rule", async () => {
+    const set = (invariantId: string, confirmed: boolean, passages: string[]) => ({ kind: "world.invariant.set" as const, invariantId, text: "The lantern is always lit.", confirmed, passages });
+    const [old, fresh] = [randomUUID(), randomUUID()];
+    await appendOperations(db, worldId, [extracted(set(old, true, []))]);
+    await expect(applyEdits(db, worldId, [set(fresh, true, [])], "builder:test")).rejects.toThrow(/needs a passage/);
+    await applyEdits(db, worldId, [set(fresh, true, ["the-lantern-keepers/1/p1"])], "builder:test");
+    expect(replay(await loadOperations(db, worldId)).invariants[old].confirmed).toBe(true);
+  });
+
+  it("counts a party's own account as told once a person accepts it, now and for claims accepted before", async () => {
+    const run = randomUUID();
+    await db.insertInto("builder_run").values({ id: run, world_id: worldId, stage: "facts", params: "{}" }).execute();
+    const claim = (factId: string, link: string) => ({ kind: "fact.state" as const, factId, subjectId: pell, link, objectId: harrow, at: "the-lantern-keepers/1", until: null, says: pell, certainty: "stated" as const, status: "accepted" as const, note: "", passages: ["the-lantern-keepers/1/p2"], quote: "You are late, Harrow" });
+    const propose = async (op: ReturnType<typeof claim>, status: "flagged" | "accepted") => {
+      const id = randomUUID();
+      const payload = { kind: "fact", op, claim: "Agnes Pell says so.", raw: {}, unitLabel: "", checks: { quote: "found", names: null, judge: { verdict: "partly", reason: "" } } };
+      await db.insertInto("proposal").values({ id, run_id: run, world_id: worldId, stage: "facts", unit: "u", payload: JSON.stringify(payload), status, reason: status === "flagged" ? "judged partly: maybe" : "Accepted by the builder (flagged: judged partly: maybe)" }).execute();
+      return id;
+    };
+    const [now, before] = [randomUUID(), randomUUID()];
+    expect((await acceptFlagged(db, worldId, await propose(claim(now, "knows"), "flagged"))).ok).toBe(true);
+    expect(replay(await loadOperations(db, worldId)).facts[now]).toMatchObject({ says: null, toldBy: pell });
+    // Accepted as a claim, as Review did before: promoted as its own builder edit.
+    const earlier = await propose(claim(before, "employed_by"), "accepted");
+    await applyEdits(db, worldId, [claim(before, "employed_by")], "builder:review", earlier);
+    expect(await promoteAcceptedClaims(db, worldId)).toHaveLength(1);
+    expect(replay(await loadOperations(db, worldId)).facts[before]).toMatchObject({ says: null, toldBy: pell });
+    expect(await promoteAcceptedClaims(db, worldId)).toEqual([]);
   });
 
   it("undoes the removal of an event something depends on, through the checked write path", async () => {

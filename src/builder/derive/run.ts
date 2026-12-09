@@ -28,6 +28,9 @@ const LEAD_MENTIONS = 3;
 export const STATES_AGE =
   /\b(?:[a-z]+-and-(?:twenty|thirty|forty|fifty|sixty)|(?:twenty|thirty|forty|fifty|sixty|seventy)-[a-z]+|of age|years? old|years of age|(?:lad|girl|boy|woman|man|maid|youth|child) of (?:about |some |near )?(?:[a-z]+teen|twenty|thirty|forty|fifty|sixty|\d{1,2})|(?:[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|\d{1,2}) years)\b/i;
 
+/** Sheet text without paragraph numbers a model left in it, such as "[1, 4, 17]". */
+const withoutNumbers = (text: string) => text.replace(/\s*\[\d+(?:,\s*\d+)*\]/g, "").trim();
+
 /** An age the sheet could not give. */
 const unknownAge = (text: string | undefined) => !!text && /^\W*unknown\b/i.test(text);
 
@@ -37,7 +40,7 @@ const unknownAge = (text: string | undefined) => !!text && /^\W*unknown\b/i.test
  * collection gets its client and its villain, which mention counts across the whole world leave out; a novel's
  * supporting cast, named across many chapters, is left to them.
  */
-export async function partLeads(db: Db, worldId: string, state: WorldState): Promise<string[]> {
+export async function partLeads(db: Db, worldId: string, state: WorldState): Promise<{ byPart: Map<string, string[]>; columnOf: Map<string, string> }> {
   const { columns, columnOf } = await loadColumns(db, worldId);
   const rows = await db
     .selectFrom("entity_mention")
@@ -60,17 +63,17 @@ export async function partLeads(db: Db, worldId: string, state: WorldState): Pro
   const everywhere = (id: string) => (parts.get(id) ?? 0) > columns.length / 2;
   const total = new Map<string, number>();
   for (const counts of byPart.values()) for (const [id, n] of counts) total.set(id, (total.get(id) ?? 0) + n);
-  return [
-    ...new Set(
-      [...byPart.values()].flatMap((counts) =>
-        [...counts]
-          .filter(([id, n]) => n >= LEAD_MENTIONS && n * 2 >= total.get(id)! && !everywhere(id))
-          .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-          .slice(0, LEADS_PER_PART)
-          .map(([id]) => id),
-      ),
-    ),
-  ];
+  const leads = new Map(
+    [...byPart].map(([part, counts]) => [
+      part,
+      [...counts]
+        .filter(([id, n]) => n >= LEAD_MENTIONS && n * 2 >= total.get(id)! && !everywhere(id))
+        .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+        .slice(0, LEADS_PER_PART)
+        .map(([id]) => id),
+    ]),
+  );
+  return { byPart: leads, columnOf };
 }
 
 export interface DeriveOptions {
@@ -168,54 +171,46 @@ export async function derive(db: Db, options: DeriveOptions) {
     return mentioned.get(id)!;
   };
   const blocksOf = async (id: string) => (await mentionsOf(id)).map((i) => paragraphs[i]);
-  // Which characters each paragraph names, how often each is named per part, and who is named in most parts.
+  const leads = await partLeads(db, worldId, state);
+  const columnAt = (i: number) => (paragraphs[i].division_id ? leads.columnOf.get(paragraphs[i].division_id!) : undefined);
+  const ledBy = new Map<string, Set<string>>();
+  for (const [part, ids] of leads.byPart) for (const id of ids) ledBy.set(id, (ledBy.get(id) ?? new Set()).add(part));
   const named = new Map<number, string[]>();
-  const perPart = new Map<string, number>();
   for (const r of await db.selectFrom("entity_mention").select(["entity_id", "block_id"]).where("world_id", "=", worldId).execute()) {
     const i = indexOf.get(r.block_id);
-    if (i === undefined || state.entities[r.entity_id]?.kind !== "character") continue;
-    named.set(i, [...(named.get(i) ?? []), r.entity_id]);
-    const key = `${r.entity_id}|${paragraphs[i].division_id}`;
-    perPart.set(key, (perPart.get(key) ?? 0) + 1);
+    if (i !== undefined) named.set(i, [...(named.get(i) ?? []), r.entity_id]);
   }
-  const partCount = new Set(paragraphs.map((b) => b.division_id)).size;
-  const partsOf = new Map<string, number>();
-  for (const key of perPart.keys()) partsOf.set(key.split("|")[0], (partsOf.get(key.split("|")[0]) ?? 0) + 1);
-  /**
-   * The first of a part's leads named at or after paragraph i: a story describes a newcomer, then names them, so an age
-   * given before any lead is named is theirs. Leads are named at least LEAD_MENTIONS times in the part, and not in most parts.
-   */
-  const nextLead = (i: number): string[] => {
-    const part = paragraphs[i].division_id;
-    for (let j = i; paragraphs[j]?.division_id === part; j++) {
-      const leads = (named.get(j) ?? []).filter((x) => (partsOf.get(x) ?? 0) <= partCount / 2 && (perPart.get(`${x}|${part}`) ?? 0) >= LEAD_MENTIONS);
-      if (leads.length) return leads;
+  /** The first of a part's leads named at or after paragraph i: a story describes a newcomer, then names them. */
+  const nextLead = (i: number): string | undefined => {
+    const part = columnAt(i);
+    const own = part ? (leads.byPart.get(part) ?? []) : [];
+    for (let j = i; j < paragraphs.length && columnAt(j) === part; j++) {
+      const lead = (named.get(j) ?? []).find((x) => own.includes(x));
+      if (lead) return lead;
     }
-    return [];
+    return undefined;
   };
   /**
    * Paragraphs that may give a character's age: those stating an age near where they are named, and, with `wide`, for a
-   * character whose mentions mostly lie in one part (a story's lead), every one in that part, since a story often gives
-   * a newcomer's age before it names them, when they are the next lead the part names. Wide is only for a
-   * sheet asked for its age alone: a whole sheet given them took a stranger's age for its own. Each comes with the
-   * nearest paragraph that names them, so the model can tell whose age it is.
+   * part's lead, every one in that part whose next named lead is them, since a story often gives a newcomer's age
+   * before it names them. Wide is only for a sheet asked for its age alone: a whole sheet given them took a stranger's
+   * age for its own. Each comes with the nearest paragraph that names them, so the model can tell whose age it is.
    */
   const agePassages = async (id: string, wide: boolean) => {
     if (state.entities[id].kind !== "character") return [];
     const own = await mentionsOf(id);
     const part = (i: number) => paragraphs[i].division_id;
-    const mine = new Map<string | null, number>();
-    for (const i of own) mine.set(part(i), (mine.get(part(i)) ?? 0) + 1);
-    const [home, most] = [...mine].sort((x, y) => y[1] - x[1])[0] ?? [null, 0];
+    // The parts this character leads: there an age may come before their name.
+    const home = ledBy.get(id);
     const nearest = (i: number) => own.filter((j) => part(j) === part(i)).sort((x, y) => Math.abs(x - i) - Math.abs(y - i))[0];
     const found = paragraphs
       .map((b, i) => ({ i, by: nearest(i) }))
-      .filter(({ i, by }) => by !== undefined && STATES_AGE.test(paragraphs[i].text) && (Math.abs(by - i) <= AGE_REACH || (wide && part(i) === home && most * 2 >= own.length && nextLead(i).includes(id))))
+      .filter(({ i, by }) => by !== undefined && STATES_AGE.test(paragraphs[i].text) && (Math.abs(by - i) <= AGE_REACH || (wide && !!home?.has(columnAt(i) ?? "") && nextLead(i) === id)))
       .sort((x, y) => Math.abs(x.by - x.i) - Math.abs(y.by - y.i) || x.i - y.i)
       .slice(0, AGE_PASSAGES);
     return [...new Set(found.flatMap(({ i, by }) => [i, by]))].sort((x, y) => x - y).map((i) => paragraphs[i]);
   };
-  const candidates = [...new Set([...top("character", options.characters ?? 16), ...(await partLeads(db, worldId, state)), ...top("place", options.places ?? 8)])];
+  const candidates = [...new Set([...top("character", options.characters ?? 16), ...[...leads.byPart.values()].flat(), ...top("place", options.places ?? 8)])];
   // A sheet is written whole while a required field is missing; a sheet that gives no age where the book states one is
   // asked for its age alone, with those paragraphs, and keeps the rest.
   const targets: { id: string; fields: string[] }[] = [];
@@ -256,13 +251,14 @@ export async function derive(db: Db, options: DeriveOptions) {
     return (
       result.output.fields
         // A field a person has edited is theirs: a rerun never writes over it.
-        .filter((f) => (fields as string[]).includes(f.field) && f.text.trim() && !seen.has(f.field) && seen.add(f.field) && !curated.has(`${id}:${f.field}`) && !(ageOnly && unknownAge(f.text)))
+        // Paragraph numbers belong in the citations, not the text: "[1, 4, 17]" is dropped before anything is checked.
+        .map((f) => ({ ...f, text: withoutNumbers(f.text) }))
+        .filter((f) => (fields as string[]).includes(f.field) && f.text && !seen.has(f.field) && seen.add(f.field) && !curated.has(`${id}:${f.field}`) && !(ageOnly && unknownAge(f.text)))
         .map((f) => ({
           kind: "sheet.set" as const,
           entityId: id,
           field: f.field,
-          // Paragraph numbers belong in the citations, not the text: "[1, 4, 17]" is dropped.
-          text: f.text.replace(/\s*\[\d+(?:,\s*\d+)*\]/g, "").trim().slice(0, TEXT_MAX),
+          text: f.text.slice(0, TEXT_MAX),
           passages: [...new Set(f.paragraphs.filter((n) => n >= 1 && n <= chosen.length).map((n) => chosen[n - 1].address!))].slice(0, PASSAGES_MAX),
         }))
     );
@@ -272,7 +268,7 @@ export async function derive(db: Db, options: DeriveOptions) {
     let written = await writeSheet(id, fields);
     // A new sheet that found no age asks again with the wider paragraphs, as a sheet asked for its age alone would.
     const age = written.find((w) => w.field === "age");
-    if (fields.length > 1 && fields.includes("age") && unknownAge(age?.text) && !curated.has(`${id}:age`) && (await agePassages(id, true)).length > (await agePassages(id, false)).length) {
+    if (fields.length > 1 && fields.includes("age") && unknownAge(age?.text) && !curated.has(`${id}:age`) && (await agePassages(id, true)).length) {
       const again = await writeSheet(id, ["age"]);
       if (again.length) written = [...written.filter((w) => w.field !== "age"), ...again];
     }
@@ -280,6 +276,14 @@ export async function derive(db: Db, options: DeriveOptions) {
     for (const f of required(id)) if (fields.includes(f) && !written.some((w) => w.field === f) && !state.sheets[id]?.[f]) missing.push(`${entity.name}: ${f}`);
     return written;
   });
+
+  // Paragraph numbers left in sheets written before are cleaned too, without a call; a person's field stays theirs.
+  const rewritten = new Set(sheetOps.flat().map((o) => (o.kind === "sheet.set" ? `${o.entityId}:${o.field}` : "")));
+  const cleaned: OperationBody[] = Object.entries(state.sheets).flatMap(([entityId, sheet]) =>
+    Object.entries(sheet)
+      .filter(([field, line]) => withoutNumbers(line.text) && withoutNumbers(line.text) !== line.text && !curated.has(`${entityId}:${field}`) && !rewritten.has(`${entityId}:${field}`))
+      .map(([field, line]) => ({ kind: "sheet.set" as const, entityId, field, text: withoutNumbers(line.text), passages: line.passages })),
+  );
 
   // Story material reads the whole world: its profile and rules, the major cast with their sheets, and every event.
   // Events in story order (W2's placements), so "earlier" means earlier in the story.
@@ -388,7 +392,7 @@ export async function derive(db: Db, options: DeriveOptions) {
       o.on = o.on.filter((d) => now.events[d] && (nowOrder.get(d) ?? Infinity) < (nowOrder.get(o.eventId) ?? -1));
       return o.on.length > 0;
     };
-    const bodies = [...sheetOps.flat().filter(unchanged), ...materialOps.filter(fits)];
+    const bodies = [...sheetOps.flat(), ...cleaned].filter(unchanged).concat(materialOps.filter(fits));
     const result = await appendInTransaction(trx, worldId, bodies.map((body) => ({ body, layer: "extracted" as const, actor: STAGE })));
     return { ...result, hash: (await projectInTransaction(trx, worldId)).hash, bodies };
   });

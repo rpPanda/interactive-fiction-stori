@@ -281,17 +281,17 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
 }
 
 /**
- * Three titles for tonight, the same for every reader and for the whole night: a function of the London date and of
- * the titles listed before the night began. Worlds take turns (in an order the date fixes), each offering its
- * best-ranked title by the date's hash. A title listed later, or a world made ready later, waits for tomorrow; with
- * fewer than three listed before the night began, tonight shows fewer rather than a set that changes as plans arrive.
+ * Three titles for tonight, the same for every reader, and never reshuffled within the night. First come the titles
+ * listed before the night began: worlds take turns (in an order the date fixes), each offering its best-ranked title by
+ * the date's hash. When fewer than three were listed by then, titles listed during the night fill the places in the
+ * order they were listed, oldest first, until there are three. Earlier picks never change; the set only grows.
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
-  const pool = (await shelf(db, await readyWorlds(db))).filter((t) => t.addedAt < startsAt);
+  const all = (await shelf(db, await readyWorlds(db))).filter((t) => t.addedAt <= now);
   const ranked = (ts: Title[]) => [...ts].sort((a, b) => (hash(date, a.planId) < hash(date, b.planId) ? -1 : 1));
   const byWorld = new Map<string, Title[]>();
-  for (const t of ranked(pool)) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);
+  for (const t of ranked(all.filter((t) => t.addedAt < startsAt))) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);
   const order = [...byWorld.keys()].sort((a, b) => (hash(date, a) < hash(date, b) ? -1 : 1));
   const picked: Title[] = [];
   for (let round = 0; picked.length < TONIGHT; round++) {
@@ -299,7 +299,8 @@ export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
     if (!turn.length) break;
     picked.push(...turn.slice(0, TONIGHT - picked.length));
   }
-  return picked;
+  const newcomers = all.filter((t) => t.addedAt >= startsAt).sort((a, b) => a.addedAt.getTime() - b.addedAt.getTime() || (a.planId < b.planId ? -1 : 1));
+  return [...picked, ...newcomers.slice(0, TONIGHT - picked.length)];
 }
 
 /** Another title in the same world: the one after this on the shelf, round again to the first. Null if it is the only one. */

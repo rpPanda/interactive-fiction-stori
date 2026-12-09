@@ -359,7 +359,7 @@ export function groupQuestions<Q extends Pick<Question, "people" | "shape">>(que
   const groups = new Map<string, Group<Q>>();
   for (const q of questions.filter((x) => x.shape)) {
     const people = q.people.slice(0, 2);
-    const key = people.length ? people.map((p) => p.id).sort().join("+") : "book";
+    const key = people.length ? people.map((p) => p.id).sort().join(".") : "book";
     const group = groups.get(key) ?? { key, label: people.length ? list(people.map((p) => p.name)) : "The book as a whole", people, questions: [], weight: people.length ? Math.min(...people.map((p) => p.mentions)) : Infinity };
     group.questions.push(q);
     groups.set(key, group);

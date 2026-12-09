@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type CSSProperties } from "react";
 import { INK_STEPS } from "@/src/viewer/map";
@@ -54,8 +54,11 @@ async function Questions({ params, searchParams }: Props) {
   const editing = editingEnabled();
   const { shape, wait } = groupQuestions(questions);
   const shapeCount = shape.reduce((n, g) => n + g.questions.length, 0);
-  const view = query.show === "wait" || (!shape.length && wait.length && query.show !== "shape") ? "wait" : "shape";
-  const group = view === "shape" ? (shape.find((g) => g.key === query.group) ?? shape[0]) : undefined;
+  const view = query.show === "wait" || (!shape.length && wait.length && !query.group && query.show !== "shape") ? "wait" : "shape";
+  // The group in view is named in the address, so answering its last question leaves its answers on the page rather than moving to another group.
+  if (view === "shape" && !query.group && shape.length) redirect(`/worlds/${worldId}/questions?group=${shape[0].key}`);
+  const group = view === "shape" ? shape.find((g) => g.key === query.group) : undefined;
+  const settledGroup = view === "shape" && !group;
   const all = query.all === "1";
   const base = `/worlds/${worldId}/questions`;
 
@@ -93,7 +96,7 @@ async function Questions({ params, searchParams }: Props) {
         {!editing ? <p className={a.hint}>Answering is switched off on this server, so these are shown to read.</p> : null}
         {working ? <RefreshWhileWorking /> : null}
 
-        {questions.length === 0 ? (
+        {questions.length === 0 && !query.group ? (
           <div className={q.empty}>
             <h2 className={a.heading}>Nothing is waiting for an answer</h2>
             <p className={a.lede}>Every reading we weren’t sure about has been settled, or there were none. Say anything we missed below, or go on to get the world ready.</p>
@@ -130,9 +133,11 @@ async function Questions({ params, searchParams }: Props) {
 
             <section className={q.group} aria-labelledby="group">
               <div className={q.groupHead}>
-                <h2 id="group">{group ? group.label : "Can wait"}</h2>
+                <h2 id="group">{group ? group.label : view === "wait" ? "Can wait" : "Answered here"}</h2>
                 <p className={a.meta}>
-                  {view === "wait"
+                  {settledGroup
+                    ? "Every question about them is answered. Their answers stay below until you leave this page, each with its Undo."
+                    : view === "wait"
                     ? "These are about people readers rarely meet. They hold nothing up: your world opens without them, and a story never leans on a reading you haven’t answered."
                     : hasFeelings
                       ? "How each feels about the other, part by part. Readers who meet them will meet them as they stand at that point in the book."
@@ -173,13 +178,19 @@ async function Questions({ params, searchParams }: Props) {
               </div>
 
               <QuestionList
-                key={`${view}:${group?.key ?? ""}`}
+                key={`${view}:${query.group ?? ""}`}
                 worldId={worldId}
                 questions={shown}
                 bulkIds={inView.filter((x) => x.strengthOnly).map((x) => x.id)}
                 bulkAbout={group ? group.label : "people readers rarely meet"}
                 editing={editing}
               />
+
+              {settledGroup && shape.length ? (
+                <Link href={`${base}?group=${shape[0].key}`} className={a.link}>
+                  On to {shape[0].label}
+                </Link>
+              ) : null}
 
               {inView.length > shown.length ? (
                 <p className={`${a.meta} ${q.later}`}>

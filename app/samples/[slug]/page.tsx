@@ -25,7 +25,7 @@ export default async function BackCover({ params }: PageProps<"/samples/[slug]">
   const shelf =
     t.batch === "tonight"
       ? { href: "/samples", label: "Back to the samples" }
-      : { href: "/commission/titles", label: "Back to your commissioned titles" };
+      : { href: "/samples/commission/titles", label: "Back to your commissioned titles" };
 
   return (
     <>

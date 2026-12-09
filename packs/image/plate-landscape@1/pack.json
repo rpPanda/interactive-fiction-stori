@@ -1,0 +1,16 @@
+{
+  "kind": "image",
+  "id": "plate-landscape",
+  "version": 1,
+  "label": "Place plates, wide landscape",
+  "provider": "openai",
+  "model": "gpt-image-2.5-flare",
+  "size": "1536x1024",
+  "quality": "medium",
+  "medium": "",
+  "avoid": [],
+  "references": [],
+  "kinds": [
+    "place"
+  ]
+}

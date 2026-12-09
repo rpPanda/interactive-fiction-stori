@@ -6,7 +6,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { WorldId } from "./catalogue";
 import { checkLook, type Look } from "./look";
-import { PUBLISHED } from "./published-looks";
 
 const DRAFT = "eoo:look-draft:";
 const CHANGE = "eoo:look-change";
@@ -67,5 +66,3 @@ export function useCheckedDraft(world: WorldId): Look | null {
     return look && !problems.length ? look : null;
   }, [draft]);
 }
-
-export { PUBLISHED };

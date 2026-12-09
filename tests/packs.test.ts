@@ -15,7 +15,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 

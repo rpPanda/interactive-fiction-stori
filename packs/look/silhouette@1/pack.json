@@ -1,0 +1,108 @@
+{
+  "kind": "look",
+  "id": "silhouette",
+  "version": 1,
+  "label": "Silhouette",
+  "kit": {
+    "kit": 1,
+    "name": "Silhouette",
+    "colors": {
+      "ground": "#e9d3cc",
+      "leaf": "#dfc2b9",
+      "ink": "#1c1316",
+      "ink2": "#5b4247",
+      "hair": "#cfaea6"
+    },
+    "heading": {
+      "family": "Gilda Display",
+      "weight": 400,
+      "tracking": 0
+    },
+    "body": {
+      "family": "EB Garamond",
+      "size": 1.25,
+      "leading": 1.62,
+      "measure": 26
+    },
+    "marks": {
+      "choice": "cameo",
+      "close": "oval",
+      "plateFrame": "bare"
+    },
+    "plate": {
+      "direction": "A layered cut-paper picture in the tradition of Regency silhouette cutting, used as a book illustration. Flat paper layers only: near-black paper (#1c1316) for silhouettes, a deeper dusty rose paper (#c99a92) and a mid rose (#dfc2b9), all laid on plain pale rose paper (#e9d3cc) which shows as the lightest tone. Crisp knife-cut edges, faint soft shadows between the paper layers. No other colours. Wide landscape format.",
+      "blend": "multiply"
+    },
+    "paper": {
+      "texture": "none",
+      "vignette": 0,
+      "margin": 1
+    },
+    "type": {
+      "justify": "ragged",
+      "paragraph": "spaced",
+      "firstLine": "plain",
+      "headingCase": "as-set",
+      "headingAlign": "left",
+      "figures": "oldstyle"
+    },
+    "openings": {
+      "number": "word",
+      "initial": "none",
+      "initialLines": 3,
+      "epigraph": "none",
+      "headpiece": "none"
+    },
+    "breaks": {
+      "scene": "blank",
+      "close": "base",
+      "sections": "heading"
+    },
+    "choices": {
+      "mark": "base",
+      "legend": "question",
+      "told": "italic"
+    },
+    "documents": {
+      "tint": "none",
+      "rule": "hair",
+      "letter": "plain",
+      "diary": "plain",
+      "telegram": "plain",
+      "testimony": "plain",
+      "cutting": "plain",
+      "caseFile": "plain"
+    },
+    "motion": {
+      "arrival": "flood",
+      "reveal": "rise",
+      "tempo": "measured"
+    },
+    "pictures": {
+      "style": "plate-landscape",
+      "frequency": "place",
+      "cover": "plate"
+    },
+    "words": {
+      "journal": "Journal",
+      "continue": "Continue",
+      "end": "The end.",
+      "runningHead": "title"
+    },
+    "marginalia": {
+      "footnotes": "off",
+      "whosWho": "journal"
+    },
+    "night": {
+      "colors": {
+        "ground": "#1c1316",
+        "leaf": "#271a1e",
+        "ink": "#ecd9d3",
+        "ink2": "#c4a49b",
+        "hair": "#45303a"
+      },
+      "blend": "normal"
+    },
+    "locks": {}
+  }
+}

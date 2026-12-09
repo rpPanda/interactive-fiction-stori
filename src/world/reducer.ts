@@ -1,6 +1,7 @@
 // The world as a pure function of its log. No clock, no randomness, no I/O.
 
 import { createHash } from "node:crypto";
+import { checkKit, isKit, kitTexts } from "@/lib/kit";
 import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
@@ -415,9 +416,9 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "world.invariant.remove":
       return next({ invariants: dropRecord(state.invariants, body.invariantId, "invariant") });
     case "look.set": {
-      const { problems } = checkLook(body.look);
+      const { problems } = isKit(body.look) ? checkKit(body.look) : checkLook(body.look);
       if (problems.length) throw new OperationRejected(`the look fails its checks: ${problems.map((p) => p.message).join("; ")}`);
-      checkText(body.look.name, body.look.plate.direction, body.source);
+      checkText(...(isKit(body.look) ? kitTexts(body.look) : [body.look.name, body.look.plate.direction]), body.source);
       const value = { look: body.look, source: body.source };
       if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
       return next({ look: { look: value } });

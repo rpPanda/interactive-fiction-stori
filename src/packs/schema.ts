@@ -5,9 +5,11 @@ import { z } from "zod";
 import { Key, Rule, threadsRead } from "@/src/story/rules";
 import { StageRule } from "@/src/story/stages";
 import { LENGTHS } from "@/src/story/terms";
+import { ImagePack } from "./image";
+import { LookPack } from "./look";
 
-/** The kinds of pack. Look and image packs arrive with Engine G. */
-export const PACK_KINDS = ["genre", "author"] as const;
+/** The kinds of pack. */
+export const PACK_KINDS = ["genre", "author", "look", "image"] as const;
 export type PackKind = (typeof PACK_KINDS)[number];
 
 const Id = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase id, such as mystery or world-voice");
@@ -231,8 +233,8 @@ export const AuthorPack = z.strictObject({
 });
 export type AuthorPack = z.infer<typeof AuthorPack>;
 
-export const PACK_SCHEMAS = { genre: GenrePack, author: AuthorPack } as const;
-export type PackOf<K extends PackKind> = { genre: GenrePack; author: AuthorPack }[K];
+export const PACK_SCHEMAS = { genre: GenrePack, author: AuthorPack, look: LookPack, image: ImagePack } as const;
+export type PackOf<K extends PackKind> = { genre: GenrePack; author: AuthorPack; look: LookPack; image: ImagePack }[K];
 
 /** A pack as the build step bundles it: the pack.json as read, and the SKILL.md split into its frontmatter and prose. */
 export interface GeneratedPack {

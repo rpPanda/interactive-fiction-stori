@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { pinFor } from "@/src/world/snapshot";
+import { StoryPlan } from "./plan";
 import {
   applyStory,
   replayStory,
+  OLDEST_OPEN_SCHEMA_VERSION,
   STORY_OPERATION_SCHEMA_VERSION,
   StoryClosed,
   StoryOperationRejected,
@@ -25,7 +27,7 @@ export async function loadStoryOperations(db: Db, storyId: string): Promise<Stor
 }
 
 /** Whether a stored log was begun under the old rules, and so is closed. */
-export const isClosed = (ops: StoredOperation[]) => ops.some((op) => op.schemaVersion < STORY_OPERATION_SCHEMA_VERSION);
+export const isClosed = (ops: StoredOperation[]) => ops.some((op) => op.schemaVersion < OLDEST_OPEN_SCHEMA_VERSION);
 
 function replayStored(ops: StoredOperation[]): StoryState {
   if (isClosed(ops)) throw new StoryClosed("this story was begun under the old rules and is closed");
@@ -96,7 +98,8 @@ async function appendInTransaction(
         id: op.id,
         kind: op.body.kind,
         schema_version: STORY_OPERATION_SCHEMA_VERSION,
-        payload: JSON.stringify(op.body),
+        // A plan stored under version 2 (a pool row, a caller's own) is stored as version 3 for a new story; logs already stored are never touched.
+        payload: JSON.stringify(op.body.kind === "story.start" ? { ...op.body, plan: StoryPlan.parse(op.body.plan) } : op.body),
         actor: op.actor,
       })
       .execute();

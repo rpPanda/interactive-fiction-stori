@@ -7,7 +7,7 @@ import { callStructured, tokenBound, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "./brief";
 import { allRoutes, exploreStates } from "./headless";
-import type { StoryPlan } from "./plan";
+import { genreOf, kindOf, type StoryPlan } from "./plan";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
 
@@ -28,7 +28,8 @@ const LeakOutput = z.object({
 });
 
 interface LeakInput {
-  secrets: { culprit: string; motive: string; means: string; truth: string };
+  /** What the plan keeps hidden, as labelled lines: whom the answer names, its parts (a motive, a means) and the whole truth, for every thread. */
+  solution: { label: string; text: string }[];
   briefs: Brief[];
   /** What the writer is sent of each character in every chapter, besides the brief. */
   sheets: { name: string; part: string; sheet: string }[];
@@ -66,11 +67,8 @@ const LONG_NOTE = `
 
 This story is longer than three chapters (each brief says how many). Chapter 1 still must not single anyone out. In the chapters between, clues that point at the culprit, the motive or the means may be found one at a time, and the false suspect still has something against them; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
 
-const render = ({ secrets, briefs, sheets, actions, cover }: LeakInput) => `<solution>
-Culprit: ${asData(secrets.culprit)}
-Motive: ${asData(secrets.motive)}
-Means: ${asData(secrets.means)}
-Truth: ${asData(secrets.truth)}
+const render = ({ solution, briefs, sheets, actions, cover }: LeakInput) => `<solution>
+${solution.map((s) => `${s.label}: ${asData(s.text)}`).join("\n")}
 </solution>
 
 <cast_sheets>
@@ -94,7 +92,7 @@ ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b))}\n</br
 
 Check every brief, the cast sheets, the actions and the cover.`;
 
-const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
+export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
   version: 7,
   system: SYSTEM,
@@ -104,7 +102,7 @@ const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
 };
 
 /** The same check for a story of many chapters. */
-const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
+export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;
@@ -165,10 +163,24 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
 /** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */
 export const coverLeaks = (db: Db, plan: StoryPlan, unit: string) => check(db, plan, [], unit);
 
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** The hidden answer of every thread as the check reads it: who it names, then each part of it, then the whole truth. */
+function solutionOf(plan: StoryPlan): LeakInput["solution"] {
+  const pack = genreOf(plan);
+  return plan.threads.flatMap((t) => {
+    const who = t.answer.target ? (plan.cast.find((c) => c.key === t.answer.target)?.name ?? t.answer.target) : null;
+    return [
+      ...(who ? [{ label: capital(kindOf(pack, t)?.terms.answer ?? "answer"), text: who }] : []),
+      ...t.answer.details.map((d) => ({ label: capital(d.key), text: d.text })),
+      { label: "Truth", text: t.answer.text },
+    ];
+  });
+}
+
 function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
-  const culprit = plan.cast.find((c) => c.key === plan.secrets.culprit)?.name ?? plan.secrets.culprit;
   return {
-    secrets: { ...plan.secrets, culprit },
+    solution: solutionOf(plan),
     briefs,
     sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
     actions: plan.actions.map(({ label }) => ({ label })),

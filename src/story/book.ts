@@ -1,5 +1,5 @@
 // What the book says of the world's people a plan casts: their bonds and sheets, copied in by code so the model cannot change them.
-import type { BookMaterial, StoryPlan } from "./plan";
+import type { BookMaterial } from "./plan";
 import { bondsAmong, type CastingCandidate, type CastingMaterial } from "./casting";
 
 const NOTE_MAX = 1200;
@@ -20,7 +20,10 @@ export function noteOf(c: CastingCandidate): string {
 }
 
 /** The bonds between the plan's world characters and each one's sheet. Everyone else (invented people) has none. */
-export function bookFor(plan: Pick<StoryPlan, "cast">, material: CastingMaterial): BookMaterial {
+/** What book.ts reads of a plan: its cast, whatever the shape of the plan. */
+type Casts = { cast: { key: string; name: string; worldName: string | null }[] };
+
+export function bookFor(plan: Casts, material: CastingMaterial): BookMaterial {
   const fromWorld = plan.cast.flatMap((c) => {
     const found = c.worldName ? material.candidates.find((x) => x.name === c.worldName) : undefined;
     return found ? [{ key: c.key, candidate: found }] : [];
@@ -41,7 +44,7 @@ export function bookFor(plan: Pick<StoryPlan, "cast">, material: CastingMaterial
 }
 
 /** Problems with who the plan casts from the world: someone the world does not have, or someone the book has dead. */
-export function castProblems(plan: Pick<StoryPlan, "cast">, material: CastingMaterial): string[] {
+export function castProblems(plan: Casts, material: CastingMaterial): string[] {
   const names = plan.cast.map((c) => c.name.trim().toLowerCase());
   const twice = names.flatMap((n, i) => (names.indexOf(n) < i ? [`two cast members are named "${n}"; each person has one name, so a viewpoint can name only one of them`] : []));
   return [...twice, ...plan.cast.flatMap((c) => {

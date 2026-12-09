@@ -4,10 +4,9 @@ import { getPack, listPacks, skillSource } from "@/src/packs";
 import { GENERATED_FILE, parseSkill, readPacks, renderGenerated, SKILL_MAX } from "@/src/packs/build";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { GenrePack } from "@/src/packs/schema";
-import { MYSTERY_ROLES } from "@/src/story/casting";
-import { HOPEFUL_OPENINGS, HOPEFUL_ROUTES } from "@/src/story/plan";
 import { PART_COUNT } from "@/src/story/planner-long";
-import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { MYSTERY_ROLES } from "@/tests/golden/old/roles";
+import { MYSTERY } from "@/tests/golden/old/playbooks/mystery";
 import { LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
 
 const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "mystery")!.data) as Record<string, unknown>;
@@ -100,12 +99,18 @@ describe("mystery@1 holds what the engine does today", () => {
     expect(pack.threadKinds[0].question).toBe(MYSTERY.question);
   });
 
+  it("holds the playbook text the planners are given, word for word", () => {
+    expect(pack.planner.roles).toBe(MYSTERY.roles);
+    expect(pack.planner.shapes.short).toBe(MYSTERY.acts);
+    expect(pack.planner.choices.short).toBe(MYSTERY.beats);
+  });
+
   it("has the chapters and parts each length is planned with, and the hope the planner asks for", () => {
     for (const length of LENGTHS) {
       expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
       const parts = pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
       expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
     }
-    expect(pack.hope).toEqual({ routes: HOPEFUL_ROUTES, openings: HOPEFUL_OPENINGS });
+    expect(pack.hope).toEqual({ routes: 3, openings: 2 });
   });
 });

@@ -21,6 +21,7 @@
     "curate": "tsx scripts/curate.ts",
     "bench": "tsx scripts/bench.ts",
     "packs": "tsx scripts/build-packs.ts",
+    "export-golden": "tsx scripts/export-golden.ts",
     "plan-story": "tsx scripts/plan-story.ts",
     "play": "tsx scripts/play.ts",
     "prose-stats": "tsx scripts/prose-stats.ts",

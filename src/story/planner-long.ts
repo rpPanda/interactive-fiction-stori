@@ -10,13 +10,15 @@ import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
 import { LEAK_INPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
-import { Act, Action, Clue, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, Part, PlannedStory, type StoryPlan } from "./plan";
+import { Act, Part, type StoryPlan } from "./plan";
+import { ActionV2 as Action, Clue, fromV2, PlannedStoryV2, type ActionV2 } from "./plan-v2";
 import {
   ACCUSES,
   ACT_FIELDS,
   ACT_MUST_NOT,
   audienceText,
   BORDERLINE,
+  PACK,
   castingSection,
   DATA_NOTE,
   hintText,
@@ -32,7 +34,6 @@ import {
   type PlannerInput,
   type PlanResult,
 } from "./planner";
-import { MYSTERY } from "./playbooks/mystery";
 import { repeatProblems } from "./recent";
 import type { Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
@@ -41,11 +42,12 @@ import type { WorldMaterial } from "./world";
 
 export type LongLength = Exclude<Length, "short">;
 
-/** How many parts a longer story is divided into: a target to ask for, and the range code accepts. */
-export const PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = {
-  medium: { min: 3, max: 4, target: 4 },
-  novel: { min: 5, max: 6, target: 6 },
-};
+/** How many parts a longer story is divided into: a target to ask for, and the range code accepts. From the genre's act shapes: the parts are its acts, each shape counted as often as it is repeated. */
+const partCount = (length: LongLength) =>
+  PACK.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+export const PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = { medium: partCount("medium"), novel: partCount("novel") };
+
+const HOPE = PACK.hope!;
 
 /** A part as the spine plans it: its place in the story, its chapters in coarse beats, and the clues the choices after its chapters find. */
 const SpinePart = Part.extend({
@@ -54,7 +56,7 @@ const SpinePart = Part.extend({
 });
 
 /** Everything a short plan has but the actions and the chapters' detail. */
-export const Spine = PlannedStory.omit({ acts: true, actions: true, parts: true }).extend({ parts: z.array(SpinePart).min(3).max(6) });
+export const Spine = PlannedStoryV2.omit({ acts: true, actions: true, parts: true }).extend({ parts: z.array(SpinePart).min(3).max(6) });
 export type Spine = z.infer<typeof Spine>;
 
 export const SpineOutput = z.object({
@@ -69,14 +71,6 @@ export const PartOutput = z.object({
 });
 export type PartOutput = z.infer<typeof PartOutput>;
 
-const LONG_ACTS = `1. Setup (the first part): the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.
-2. Inquiry (the parts between): the protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.
-3. Reckoning (the final part): its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from whom the protagonist named, whether they pieced it together, and what their choices cost along the way.`;
-
-const LONG_BEATS = `- After every chapter but the last, offer two or three story moments: deeds, what the protagonist does or says ("Agnes keeps the letter to herself"), and courses, where the story goes ("Follow Tench to the docks"). Each leads somewhere different. Some cost something (a trust broken, a name talked of, someone hurt), which later chapters remember; the reader is never told which.
-- Choices before the last are about inquiry: what to look into, whom to trust, where to go. None finds everything; every clue can be found by some route.
-- After the second to last chapter, offer the reckoning: naming the culprit, naming the false suspect, and a way to name no one (keeping silent, letting it be, going elsewhere with it).
-- Fair play: every part of the truth can be found by some route, and the protagonist can piece it together on some route. Every route ends in a whole ending.`;
 
 const LONG_ALTERNATING = `  - "alternating": by turns through two people. viewpoints holds the protagonist, then a second viewpoint who is a cast member (name exactly as in the cast, with their about line) and not a suspect. The odd chapters are seen through the protagonist, the even chapters through the second viewpoint; both are on stage throughout. A choice is what whoever acts in the next chapter does or says, so the actions after an odd chapter are the second viewpoint's (their name in each deed's label) and those after an even chapter are the protagonist's. span is null.`;
 
@@ -85,13 +79,13 @@ const SPINE_SYSTEM = `You plan the spine of one long mystery set in an existing 
 ${DATA_NOTE}
 
 The playbook:
-Central question: ${MYSTERY.question}
+Central question: ${PACK.threadKinds[0].question}
 Roles:
-${MYSTERY.roles}
+${PACK.planner.roles}
 Shape of a long story:
-${LONG_ACTS}
+${PACK.planner.shapes.long}
 Choices:
-${LONG_BEATS}
+${PACK.planner.choices.long}
 
 Rules the spine is checked against (a spine that breaks one is rejected):
 ${RULES.keys}
@@ -101,7 +95,7 @@ ${RULES.clues} Every clue is found by a choice in exactly one part (see findsClu
 - parts: the request gives the number of chapters and parts. A part is a run of chapters with one purpose: title; from and to (the first part begins at chapter 1, each next part begins the chapter after the one before it ends, the last ends at the last chapter; every part has at least two chapters); purpose, what turns in it, as story; chapters, one entry for each chapter of the part, numbered from from to to; findsClues.
 - chapters: ${ACT_FIELDS} Give each two to four beats. Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
 - findsClues: the clue keys that the choices after this part's chapters will let the protagonist find (a clue found by a choice after chapter k is on the page in chapter k + 1). Each clue is in exactly one part's findsClues. The reader's last choice (after the second to last chapter) finds nothing, and neither does the last chapter, so the final part holds only clues that choices before the last two chapters find, and its findsClues is empty if it has no other chapter. A part of one or two chapters may find no clue; a part of three or more chapters before the last choice finds at least one, and a novel has seven or eight clues so that every part has some. No part holds more than three.
-- Hope is found more than one way: the story needs at least ${HOPEFUL_ROUTES} routes to the hopeful ending, from at least ${HOPEFUL_OPENINGS} different first choices (after chapter 1). So the clues that point at the culprit, the motive or the means (the proof) are spread over at least two parts, and the first part's findsClues holds at least two of them, so that the first part can offer at least two first choices that each find proof, by different means. proofNeeded is less than the number of proof clues, so that more than one set of choices reaches it.
+- Hope is found more than one way: the story needs at least ${HOPE.routes} routes to the hopeful ending, from at least ${HOPE.openings} different first choices (after chapter 1). So the clues that point at the culprit, the motive or the means (the proof) are spread over at least two parts, and the first part's findsClues holds at least two of them, so that the first part can offer at least two first choices that each find proof, by different means. proofNeeded is less than the number of proof clues, so that more than one set of choices reaches it.
 - How the story ends is worked out by code, not by you. Every route reads every chapter and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if a heavy number of costs were paid along the way (the number rises with the story's length): no shade is hopeful, one or two bittersweet, three or more dark. Only clues found by choices before the last count: the last choice finds none.
 ${RULES.proofNeeded}
 ${RULES.reveal}
@@ -306,36 +300,39 @@ export function spineProblems(spine: Spine, length: LongLength): string[] {
     const finding = Math.min(p.to, last - 2) - p.from + 1;
     if (finding >= 3 && !p.findsClues.length) problems.push(`part ${i + 1} ("${p.title}") has ${finding} chapters of choices and finds no clue; give it at least one, so the reader is never three chapters without something new`);
   });
-  if ((proofIn[0] ?? 0) < HOPEFUL_OPENINGS) problems.push(`the first part finds ${proofIn[0] ?? 0} clue(s) that point at the truth; at least ${HOPEFUL_OPENINGS} are needed, so that ${HOPEFUL_OPENINGS} first choices can each find one`);
+  if ((proofIn[0] ?? 0) < HOPE.openings) problems.push(`the first part finds ${proofIn[0] ?? 0} clue(s) that point at the truth; at least ${HOPE.openings} are needed, so that ${HOPE.openings} first choices can each find one`);
   return problems;
 }
 
-/** The plan as far as the spine goes: no actions, so only what the spine alone decides can be checked on it. */
-function skeleton(spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan {
+/** The plan as far as the spine goes, as the planner writes it: no actions, so only what the spine alone decides can be checked on it. */
+function skeletonV2(spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength) {
   const { parts, ...rest } = spine;
   return {
     ...rest,
     acts: parts.flatMap((p) => p.chapters),
     parts: parts.map(({ title, from, to, purpose }) => ({ title, from, to, purpose })),
-    actions: [],
+    actions: [] as ActionV2[],
     book: bookFor(rest, casting),
     length,
     canon: settings.canon ?? "keep",
   };
 }
 
+const skeleton = (spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan => fromV2(skeletonV2(spine, casting, settings, length));
+
 /**
  * The plan from the spine and what each part returned (null where a part has not): the parts' chapters, numbered from
  * their part's first chapter, and their actions. A part that returned the wrong number of chapters keeps the spine's.
+ * The planner's whodunit form is read into the plan the engine checks (fromV2).
  */
 export function assembleLong(spine: Spine, outputs: (PartOutput | null)[], casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan {
-  const base = skeleton(spine, casting, settings, length);
+  const base = skeletonV2(spine, casting, settings, length);
   const acts = spine.parts.flatMap((p, i) => {
     const refined = outputs[i]?.chapters;
     return (refined?.length === p.chapters.length ? refined : p.chapters).map((c, j) => ({ ...c, number: p.from + j }));
   });
   const actions = outputs.flatMap((o, i) => (o?.actions ?? []).filter((a) => a.after >= spine.parts[i].from && a.after <= lastAfter(spine, i)));
-  return { ...base, acts, actions };
+  return fromV2({ ...base, acts, actions });
 }
 
 /** Problems with one part's output that the part alone decides: what it was asked for, before the plan is checked whole. */

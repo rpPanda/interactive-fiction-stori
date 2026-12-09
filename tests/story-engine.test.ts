@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { allRoutes, castSheetProblems, hopeProblems, validatePlan } from "@/src/story/headless";
 import { planningProblems } from "@/src/story/planner";
-import { checkPlan, PlannedStory, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
+import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
+import { PlannedStoryV2 } from "@/src/story/plan-v2";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
-import { emptyStory, replayStory, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
@@ -21,6 +22,11 @@ const offer = (after: number, actions: string[]): StoryOperationBody => ({
   after,
   choices: actions.map((action) => ({ action, label: action, told: action, title: "A title" })),
 });
+const thread = PLAN.threads[0];
+const TRUTH = thread.answer.text;
+const MOTIVE = thread.answer.details[0].text;
+const REVEAL = thread.outcomes[1].line;
+const withThread = (change: (t: typeof thread) => typeof thread): StoryPlan => ({ ...PLAN, threads: [change(thread)] });
 const withActions = (change: (a: Action) => Action | null): StoryPlan => ({ ...PLAN, actions: PLAN.actions.flatMap((a) => change(a) ?? []) });
 
 describe("story plan", () => {
@@ -57,16 +63,16 @@ describe("story plan", () => {
 
   it("rejects a plan where a route stops short of an ending, or some tone of ending is out of reach", () => {
     // Nothing after chapter 2 is open to a reader who only asked Lisle: that route would stop in chapter 2.
-    const stuck = withActions((a) => (a.after === 2 ? { ...a, requires: { clues: ["green-ink"], flags: [] } } : a));
+    const stuck = withActions((a) => (a.after === 2 ? { ...a, requires: { reveals: ["green-ink"], flags: [] } } : a));
     expect(allRoutes(stuck, SETTINGS).deadEnds).toContain("route [ask-lisle] stops in chapter 2 with no ending");
     // Two choices after chapter 2, but they come to the same thing, so no offer of them would pass.
     const same = withActions((a) =>
       a.after === 1 || a.key === "search-desk" ? a : a.key === "wait-holmes" ? { ...a, kind: "deed", effects: { ...a.effects, cost: "Hurd sees her wait." } } : null,
     );
     expect(allRoutes(same, SETTINGS).deadEnds).toContain("after chapter 2 via [ask-lisle]: no offer of the legal actions passes the offer checks");
-    const weak: StoryPlan = { ...PLAN, proofNeeded: 3 };
+    const weak = withThread((t) => ({ ...t, proofNeeded: 3 }));
     expect(validatePlan(weak, SETTINGS)).toContain("no route reaches a hopeful ending");
-    const kind = withActions((a) => (a.accuses !== null && a.accuses !== "hurd" ? null : a));
+    const kind = withActions((a) => (namedBy(a) !== null && namedBy(a) !== "hurd" ? null : a));
     expect(checkPlan(kind)).toContain("no action makes a wrong accusation");
   });
 
@@ -78,7 +84,7 @@ describe("story plan", () => {
     const fewer = withActions((a) => (a.key === "green-ink-to-holmes" ? null : a));
     expect(hopeProblems(fewer, SETTINGS)).toEqual(["only 2 route(s) reach a hopeful ending; at least 3 must"]);
     // Following Ned no longer finds enough: hope is open only to a reader who searched the room first.
-    const one = withActions((a) => (a.key === "follow-ned" ? { ...a, effects: { ...a.effects, clues: ["green-ink"] } } : a));
+    const one = withActions((a) => (a.key === "follow-ned" ? { ...a, effects: { ...a.effects, reveals: ["green-ink"] } } : a));
     expect(hopeProblems(one, SETTINGS)).toEqual([
       "only 1 route(s) reach a hopeful ending; at least 3 must",
       'every route to a hopeful ending starts with "search-room"; at least 2 different choices after chapter 1 must keep one open',
@@ -100,7 +106,7 @@ describe("story plan", () => {
     expect(checkPlan(twins)).toContain('actions "search-desk" and "wait-holmes" lead to the same thing: a choice between them would not matter');
     // Wording, kind and a clue listed twice do not make a different choice.
     const room = PLAN.actions.find((a) => a.key === "search-room")!;
-    const echo: StoryPlan = { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", kind: "course", label: "Search the room again", effects: { ...room.effects, clues: [...room.effects.clues, "debt-letter"] } }] };
+    const echo: StoryPlan = { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", kind: "course", label: "Search the room again", effects: { ...room.effects, reveals: [...room.effects.reveals, "debt-letter"] } }] };
     expect(checkPlan(echo)).toContain('actions "search-room" and "search-again" lead to the same thing: a choice between them would not matter');
     // A flag set by the last choice can be read by nothing, so it changes nothing either.
     const hurd = PLAN.actions.find((a) => a.key === "accuse-hurd")!;
@@ -111,16 +117,27 @@ describe("story plan", () => {
   });
 
   it("rejects a plan that cannot be solved fairly or whose clues cannot be found", () => {
-    const unfair: StoryPlan = { ...PLAN, actions: PLAN.actions.filter((a) => a.accuses !== "hurd") };
+    const unfair: StoryPlan = { ...PLAN, actions: PLAN.actions.filter((a) => namedBy(a) !== "hurd") };
     expect(checkPlan(unfair)).toContain("no action accuses the culprit");
-    const hidden: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a) => ({ ...a, effects: { ...a.effects, clues: a.effects.clues.filter((c) => c !== "debt-letter") } })) };
+    const hidden: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a) => ({ ...a, effects: { ...a.effects, reveals: a.effects.reveals.filter((c) => c !== "debt-letter") } })) };
     expect(checkPlan(hidden)).toContain('clue "debt-letter" can never be found');
   });
 
+  it("reads nothing nobody writes: a condition on a flag or a reveal that no earlier action sets is an error", () => {
+    const early = withActions((a) => (a.key === "search-room" ? { ...a, requires: { reveals: ["green-ink"], flags: [] } } : a));
+    expect(checkPlan(early)).toContain('action "search-room": requires a clue nothing earlier finds');
+    const flag = withActions((a) => (a.key === "follow-ned" ? { ...a, requires: { reveals: [], flags: ["met"] } } : a));
+    expect(checkPlan(flag)).toContain('action "follow-ned": requires a flag nothing earlier sets');
+    // A rule the plan itself writes reads the same way: here an outcome that waits on a flag nothing sets.
+    const outcome = withThread((t) => ({ ...t, outcomes: [{ ...t.outcomes[0], when: { kind: "flag", key: "never-set" } }, t.outcomes[1]] }));
+    expect(checkPlan(outcome)).toContain('a rule of the plan or its genre reads the flag "never-set", which no action sets');
+    expect(checkPlan(PLAN)).toEqual([]);
+  });
+
   it("rejects a plan whose early chapters would hand the writer a fixed secret", () => {
-    const leaky: StoryPlan = { ...PLAN, acts: [{ ...PLAN.acts[0], mustNot: [PLAN.secrets.truth] }, PLAN.acts[1], PLAN.acts[2]] };
+    const leaky: StoryPlan = { ...PLAN, acts: [{ ...PLAN.acts[0], mustNot: [TRUTH] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(leaky, SETTINGS).some((p) => p.startsWith("the brief for chapter 1 repeats a fixed secret"))).toBe(true);
-    const short: StoryPlan = { ...PLAN, secrets: { ...PLAN.secrets, motive: "Hurd did it to repay debts" }, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it to repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
+    const short: StoryPlan = { ...withThread((t) => ({ ...t, answer: { ...t.answer, details: [{ key: "motive", text: "Hurd did it to repay debts" }, t.answer.details[1]] } })), acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it to repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(short, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
     const broken: StoryPlan = { ...short, acts: [{ ...PLAN.acts[0], mustNot: ["Hurd did it\nto repay debts."] }, PLAN.acts[1], PLAN.acts[2]] };
     expect(validatePlan(broken, SETTINGS)).toContain('the brief for chapter 1 repeats a fixed secret: "hurd did it to repay debts"');
@@ -128,17 +145,17 @@ describe("story plan", () => {
   });
 
   it("rejects a cost the writer would be handed before the last chapter if it repeats a fixed secret", () => {
-    const told = withActions((a) => (a.key === "search-room" ? { ...a, effects: { ...a.effects, cost: PLAN.secrets.motive } } : a));
+    const told = withActions((a) => (a.key === "search-room" ? { ...a, effects: { ...a.effects, cost: MOTIVE } } : a));
     expect(validatePlan(told, SETTINGS).some((p) => p.startsWith("the brief for chapter 2 repeats a fixed secret"))).toBe(true);
   });
 
   it("rejects a cast sheet that copies a secret, and reads a stored plan that has no signature", () => {
     expect(castSheetProblems(PLAN)).toEqual([]);
-    const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${PLAN.secrets.truth}` } : c)) };
+    const sheet: StoryPlan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 2 ? { ...c, sheet: `${c.sheet} ${TRUTH}` } : c)) };
     expect(castSheetProblems(sheet)[0]).toMatch(/^a cast sheet, an action.s label or the cover repeats a fixed secret/);
-    const labelled: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, label: `${a.label}. ${PLAN.secrets.truth}` } : a)) };
+    const labelled: StoryPlan = { ...PLAN, actions: PLAN.actions.map((a, i) => (i === 0 ? { ...a, label: `${a.label}. ${TRUTH}` } : a)) };
     expect(castSheetProblems(labelled)[0]).toMatch(/^a cast sheet, an action's label or the cover repeats/);
-    const covered: StoryPlan = { ...PLAN, blurb: `${PLAN.blurb} ${PLAN.secrets.truth}` };
+    const covered: StoryPlan = { ...PLAN, blurb: `${PLAN.blurb} ${TRUTH}` };
     expect(castSheetProblems(covered)[0]).toMatch(/^a cast sheet, an action's label or the cover repeats/);
     const { signature, ...stored } = PLAN;
     expect(signature).not.toBeNull();
@@ -150,8 +167,8 @@ describe("story plan", () => {
     expect([blurb, stakes, telling].every((x) => x)).toBe(true);
     expect(StoryPlan.parse(stored)).toMatchObject({ blurb: null, stakes: null, telling: null });
     expect(tellingLine(PLAN.telling!)).toBe("Through Hester Dunn’s eyes");
-    expect(PlannedStory.safeParse({ ...PLAN, telling: null }).success).toBe(false);
-    expect(PlannedStory.safeParse(PLAN).success).toBe(true);
+    expect(PlannedStoryV2.safeParse({ ...PLAN_V2, telling: null }).success).toBe(false);
+    expect(PlannedStoryV2.safeParse(PLAN_V2).success).toBe(true);
     // One viewpoint for "close"; the viewpoint is not in the cast.
     const two = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [...PLAN.telling!.viewpoints, { name: "Ada Quill", about: "A typist." }] } };
     expect(checkPlan(two)).toContain('a story told "close" has exactly 1 viewpoint');
@@ -186,7 +203,7 @@ describe("story state", () => {
     const state = replayStory(log);
     expect(state).toEqual(replayStory(log));
     expect(state.chapter).toBe(2);
-    expect(state.clues.sort()).toEqual(["green-ink", "unbolted-door"]);
+    expect(state.reveals.sort()).toEqual(["green-ink", "unbolted-door"]);
     expect(() => replayStory(ops(...log.map((o) => o.body), offer(2, ["accuse-hurd", "search-room"])))).toThrow(StoryOperationRejected);
     expect(() => replayStory(ops(log[0].body, offer(1, ["search-room", "follow-ned"]), { kind: "choice.make", after: 1, action: "ask-lisle" }))).toThrow(/not offered/);
     expect(() => replayStory(ops(log[0].body, offer(1, ["search-room", "follow-ned"]), offer(1, ["search-room", "ask-lisle"])))).toThrow(/already offered/);
@@ -202,7 +219,7 @@ describe("story state", () => {
     // The reader may always name whom they suspect, and the culprit is never the only one to name.
     const viaLisle = [log[0].body, offer(1, ["search-room", "ask-lisle"]), { kind: "choice.make", after: 1, action: "ask-lisle" } as StoryOperationBody];
     expect(() => replayStory(ops(...viaLisle, offer(2, ["accuse-lisle", "wait-holmes", "search-desk"])))).toThrow(/no way to name the culprit/);
-    const noHarm = withActions((a) => (a.accuses && a.accuses !== "hurd" ? { ...a, effects: { ...a.effects, cost: null } } : a));
+    const noHarm = withActions((a) => (namedBy(a) && namedBy(a) !== "hurd" ? { ...a, effects: { ...a.effects, cost: null } } : a));
     expect(offerProblem(at(noHarm, ["follow-ned"]), ["accuse-hurd", "wait-holmes"])).toBe("the offer leaves the culprit as the only one to accuse");
     expect(replayStory(ops(...toTwo, offer(2, ["accuse-hurd", "green-ink-to-holmes", "accuse-ned", "wait-holmes"]))).offered[2]).toHaveLength(4);
     // Two choices that come to the same thing are one choice.
@@ -210,12 +227,12 @@ describe("story state", () => {
     expect(offerProblem(at(twins, ["follow-ned"]), ["accuse-hurd", "accuse-lisle", "search-desk", "wait-holmes"])).toBe("two offered choices come to the same thing");
     // An offer may not take away the last way to an ending the reader could still reach.
     const moved = withActions((a) =>
-      a.key === "search-room" ? { ...a, effects: { ...a.effects, clues: ["unbolted-door"] } } : a.key === "follow-ned" ? { ...a, effects: { ...a.effects, clues: [...a.effects.clues, "debt-letter"] } } : a,
+      a.key === "search-room" ? { ...a, effects: { ...a.effects, reveals: ["unbolted-door"] } } : a.key === "follow-ned" ? { ...a, effects: { ...a.effects, reveals: [...a.effects.reveals, "debt-letter"] } } : a,
     );
     expect(offerProblem(at(moved, []), ["search-room", "ask-lisle"])).toBe("the offer takes away every way to a hopeful ending");
     expect(offerProblem(at(moved, []), ["search-room", "follow-ned", "ask-lisle"])).toBeNull();
     // A choice that would leave the next chapter without a real choice is not offered.
-    const narrow = withActions((a) => (a.after === 2 && a.key !== "accuse-hurd" ? { ...a, requires: { clues: ["debt-letter"], flags: [] } } : a));
+    const narrow = withActions((a) => (a.after === 2 && a.key !== "accuse-hurd" ? { ...a, requires: { reveals: ["debt-letter"], flags: [] } } : a));
     expect(offerProblem(at(narrow, []), ["search-room", "follow-ned"])).toBe('"follow-ned" leads to a chapter with no real choice after it');
   });
 
@@ -231,7 +248,7 @@ describe("story state", () => {
 });
 
 describe("director", () => {
-  const secretTexts = [PLAN.secrets.truth, PLAN.secrets.motive, PLAN.secrets.means, ...PLAN.clues.map((c) => c.meaning)];
+  const secretTexts = hiddenTexts(PLAN);
 
   it("keeps the fixed secrets out of every brief before the last chapter", () => {
     const one = started();
@@ -260,21 +277,21 @@ describe("director", () => {
       const brief = briefFor(end);
       const must = brief.must.join(" ");
       expect(brief.chapter).toEqual({ number: 3, of: 3 });
-      expect(must, route.actions.join()).toContain(PLAN.secrets.truth);
+      expect(must, route.actions.join()).toContain(TRUTH);
       expect(must).toContain(PLAN.endings[end.ending!]);
       expect(must).toContain(EPILOGUE_MARK);
       expect(brief.hook).toMatch(/No hook/);
     }
     const unpieced = briefFor(takeAction(takeAction(started(), "ask-lisle"), "accuse-hurd")).must.join(" ");
-    expect(unpieced).toContain(PLAN.reveal);
+    expect(unpieced).toContain(REVEAL);
     const pieced = briefFor(takeAction(takeAction(started(), "follow-ned"), "accuse-hurd")).must.join(" ");
-    expect(pieced).not.toContain(PLAN.reveal);
+    expect(pieced).not.toContain(REVEAL);
     const wronged = briefFor(takeAction(takeAction(started(), "ask-lisle"), "accuse-lisle")).must.join(" ");
     expect(wronged).toContain("Mr. Edmund Lisle, whom Hester Dunn named, is shown not to be the one behind it");
   });
 
   it("closes only on the people this route brought into the story, and those its own brief names", () => {
-    const pike = { key: "pike", name: "Mr. Alfred Pike", part: "a stationer in Holborn", sheet: "A stout man who sells ink.", worldName: null, age: "adult" as const };
+    const pike = { key: "pike", name: "Mr. Alfred Pike", part: "a stationer in Holborn", sheet: "A stout man who sells ink.", worldName: null, age: "adult" as const, role: null };
     const plan: StoryPlan = { ...PLAN, cast: [...PLAN.cast, pike] };
     const closing = (...actions: string[]) => briefFor(actions.reduce(takeAction, { ...started(), plan })).must.find((m) => m.startsWith("Close with"))!;
     // Nobody in the story brings Mr. Pike onto the page, so he gets no closing line.
@@ -314,11 +331,42 @@ describe("story store", () => {
     await expect(sql`delete from story_operation where story_id = ${id}`.execute(db)).rejects.toThrow(/append-only/);
   });
 
+  it("reads a stored version-2 log through fromV2, continues it under version 3, and never rewrites what was stored", async () => {
+    const stored = [
+      { kind: "story.start", plan: PLAN_V2, settings: SETTINGS },
+      { kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map((action) => ({ action, label: action, told: action, title: "A title" })) },
+      { kind: "choice.make", after: 1, action: "follow-ned" },
+    ];
+    const id = randomUUID();
+    await db.insertInto("story").values({ id, world_id: worldId }).execute();
+    await db
+      .insertInto("story_operation")
+      .values(stored.map((body, i) => ({ story_id: id, seq: i + 1, id: randomUUID(), kind: body.kind, schema_version: 2, payload: JSON.stringify(body), actor: "test" })))
+      .execute();
+    const state = await loadStory(db, id);
+    expect(state.plan!.genre).toEqual({ id: "mystery", version: 1 });
+    expect(state.plan!.threads.map((t) => [t.key, t.answer.target])).toEqual([["whodunit", "hurd"]]);
+    expect([state.chapter, state.reveals.sort()]).toEqual([2, ["green-ink", "unbolted-door"]]);
+    const next = await appendStoryOperations(db, id, [offer(2, ["accuse-hurd", "wait-holmes", "accuse-lisle"])], "test");
+    expect(next.offered[2]).toHaveLength(3);
+    const rows = await db.selectFrom("story_operation").select(["seq", "schema_version", "payload"]).where("story_id", "=", id).orderBy("seq").execute();
+    expect(rows.map((r) => Number(r.schema_version))).toEqual([2, 2, 2, STORY_OPERATION_SCHEMA_VERSION]);
+    expect(STORY_OPERATION_SCHEMA_VERSION).toBe(3);
+    // The stored plan is still the version-2 plan, secrets and clues as it was written.
+    expect(rows[0].payload).toEqual(JSON.parse(JSON.stringify(stored[0])));
+    expect((await storyView(db, id))!.closed).toBe(false);
+    // A new story is stored as version 3, with threads and no culprit.
+    const fresh = await createStory(db, worldId, { kind: "story.start", plan: PLAN_V2 as unknown as StoryPlan, settings: SETTINGS }, "test");
+    const first = await db.selectFrom("story_operation").select(["schema_version", "payload"]).where("story_id", "=", fresh).executeTakeFirstOrThrow();
+    expect(Number(first.schema_version)).toBe(3);
+    expect(Object.keys((first.payload as { plan: object }).plan)).toContain("genre");
+  });
+
   it("reads a story begun under the old rules as far as it was written, and never continues it", async () => {
     // The old rules' plan, as it was stored: risks, a danger limit, five endings.
     const old = {
-      ...PLAN,
-      actions: PLAN.actions.map((a) => ({ ...a, kind: undefined, risk: "A risk.", effects: { clues: a.effects.clues, flags: a.effects.flags, danger: a.key === "search-room" ? 2 : 0 } })),
+      ...PLAN_V2,
+      actions: PLAN_V2.actions.map((a) => ({ ...a, kind: undefined, risk: "A risk.", effects: { clues: a.effects.clues, flags: a.effects.flags, danger: a.key === "search-room" ? 2 : 0 } })),
       dangerLimit: 2,
       endings: { solved: "Solved.", unproven: "Unproven.", wrong: "Wrong.", escaped: "Escaped.", caught: "Hester is caught. Holmes is too late." },
     };

@@ -1,10 +1,11 @@
 // The director: turns the plan and the state into the brief for a chapter. Pure code in S1.
-// Fixed secrets (culprit, motive, means, what clues mean) reach the brief only in the final chapter, which every route
-// reaches and which always tells the truth. What earlier choices cost reaches later briefs, to be felt in the prose.
+// Each thread's hidden answer and what its reveals mean reach the brief only in the chapter that resolves the thread
+// (every route's last chapter, which always tells the truth); until then the genre's spoiler rules keep it from the
+// writer. What earlier choices cost reaches later briefs, to be felt in the prose.
+import type { GenrePack } from "@/src/packs/schema";
 import type { Brief } from "./brief";
-import { MYSTERY } from "./playbooks/mystery";
 import { midWords, wordRange } from "./playbooks/words";
-import { actorOf, partOf, tellerOf, type Action, type Bond, type StoryPlan } from "./plan";
+import { actorOf, genreOf, kindOf, namedBy, partOf, revealsOf, tellerOf, threadOfReveal, type Action, type Bond, type StoryPlan, type Thread } from "./plan";
 import { actionsTaken, reckoning, type StoryState } from "./state";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
@@ -24,6 +25,19 @@ function callbacks(earlier: Action[]): Action[] {
   const felt = older.filter((a) => a.effects.cost).slice(-COST_CALLBACKS);
   return [...felt, ...recent];
 }
+
+/** A line of the pack's with the names in braces filled in: {hero}, {text} and the like. */
+const fill = (template: string, vars: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in vars)) throw new Error(`the brief line "${template}" has no ${name} to fill in`);
+    return vars[name];
+  });
+
+const kindOfThread = (pack: GenrePack, thread: Thread) => {
+  const kind = kindOf(pack, thread);
+  if (!kind) throw new Error(`thread "${thread.key}" is of kind "${thread.kind}", which the ${pack.label} genre does not have`);
+  return kind;
+};
 
 /** One book bond as a line for the brief: where the book leaves one person toward the other, to be shown and not stated. */
 function bondLine(plan: StoryPlan, b: Bond): string {
@@ -47,8 +61,11 @@ export function briefFor(state: StoryState): Brief {
   const hero = actorOf(plan.telling, protagonist, number);
   const teller = tellerOf(plan.telling);
 
-  const newClues = action ? plan.clues.filter((c) => action.effects.clues.includes(c.key)) : [];
-  const knownClues = plan.clues.filter((c) => state.clues.includes(c.key) && !newClues.includes(c));
+  const pack = genreOf(plan);
+  const reveals = revealsOf(plan);
+  const newReveals = action ? reveals.filter((r) => action.effects.reveals.includes(r.key)) : [];
+  const knownReveals = reveals.filter((r) => state.reveals.includes(r.key) && !newReveals.includes(r));
+  const kindOfReveal = (revealKey: string) => kindOfThread(pack, threadOfReveal(plan, revealKey)!);
   const stage = [...new Set([...act.present, ...(action?.present ?? [])])];
   const on = [hero, protagonist, ...(teller ? [teller] : []), ...names(plan, stage)];
   const present = [...new Set(on)];
@@ -57,7 +74,7 @@ export function briefFor(state: StoryState): Brief {
 
   const must = [
     ...(action ? [action.outcome] : []),
-    ...newClues.map((c) => `${hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: ${c.text}`),
+    ...newReveals.map((r) => fill(kindOfReveal(r.key).briefs.reveal, { hero, text: r.text })),
   ];
   // A cost is felt in the story, never announced: first in the chapter the choice leads to, then as a callback.
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
@@ -79,21 +96,28 @@ export function briefFor(state: StoryState): Brief {
   }
   const mustNot = [...act.mustNot];
   if (final) {
-    const end = reckoning(plan, taken, state.clues);
+    const end = reckoning(state);
     must.push(...act.beats);
-    must.push(
-      end.understood
-        ? `What ${hero} found holds the answer, and ${hero} sees it: the central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`
-        : `${hero} has not pieced it together, but the truth comes to light all the same: ${plan.reveal} The central question is answered on the page: ${plan.question} The truth: ${plan.secrets.truth}`,
-    );
-    if (end.named !== null && end.named !== plan.secrets.culprit) {
-      must.push(`${names(plan, [end.named])[0]}, whom ${hero} named, is shown not to be the one behind it, and the harm the accusation did them is felt.`);
+    // Each thread is resolved as the outcome it came to: what the hero found, or how the truth comes to light without it.
+    for (const t of plan.threads) {
+      const outcome = t.outcomes.find((o) => o.key === end.threads[t.key].outcome);
+      const template = outcome && kindOfThread(pack, t).briefs.outcomes[outcome.key];
+      if (outcome && template) must.push(fill(template, { hero, question: t.question, truth: t.answer.text, line: outcome.line }));
+    }
+    for (const t of plan.threads) {
+      const named = end.threads[t.key].named;
+      if (named && named !== t.answer.target) must.push(fill(kindOfThread(pack, t).briefs.namedOther, { name: names(plan, [named])[0], hero }));
     }
     if (end.costs.length) must.push(`What the story cost along the way is part of where it leaves ${hero}: ${end.costs.join(" ")}`);
     must.push(`As the story closes: ${plan.endings[end.tone]}`);
     // Only the people this route brought onto the page: on stage in an act or a choice taken, the one named, the culprit,
     // and whoever the last chapter's own brief names (the truth, the reveal, what the choices cost): not someone the reader never meets.
-    const met = new Set([...plan.acts.flatMap((a) => a.present), ...taken.flatMap((a) => a.present), ...(end.named ? [end.named] : []), plan.secrets.culprit]);
+    const met = new Set([
+      ...plan.acts.flatMap((a) => a.present),
+      ...taken.flatMap((a) => a.present),
+      ...taken.flatMap((a) => namedBy(a) ?? []),
+      ...plan.threads.flatMap((t) => t.answer.target ?? []),
+    ]);
     const told = ` ${must.join(" ")} `;
     const heroWords = new Set(hero.split(/\s+/));
     const word = (w: string) => new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u");
@@ -106,11 +130,12 @@ export function briefFor(state: StoryState): Brief {
     );
   } else {
     must.push(...act.beats);
-    mustNot.push("Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.");
-    mustNot.push("Do not resolve the central question.");
+    // Until a thread resolves, the genre keeps its answer and what its reveals mean from the writer.
+    for (const t of plan.threads) if (number < t.resolvesIn) mustNot.push(...pack.spoilers.filter((s) => s.thread === t.kind).flatMap((s) => s.mustNot));
   }
+  should.push(...state.notes);
 
-  const range = wordRange(MYSTERY, final);
+  const range = wordRange(pack, final);
   return {
     chapter: { number, of: plan.acts.length },
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
@@ -118,7 +143,7 @@ export function briefFor(state: StoryState): Brief {
     present,
     must,
     should,
-    may: knownClues.map((c) => `${hero} may recall: ${c.text}`),
+    may: knownReveals.map((r) => fill(kindOfReveal(r.key).briefs.recall, { hero, text: r.text })),
     mustNot,
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),

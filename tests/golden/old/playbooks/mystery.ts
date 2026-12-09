@@ -1,3 +1,6 @@
+// FROZEN COPY of the story engine as it was before the genre-neutral port (src/story at a08986a: plan v2, culprit, clues and
+// proofNeeded). The golden test (tests/golden/golden.test.ts) holds the ported engine to this one, byte for byte. Do not
+// edit it, and do not import it from src.
 // The mystery playbook, written by hand and independent of any world (plan/story-creator.md, "Playbooks").
 // S1 has one length: a short story of three chapters and two choices. It reads as a novel with choices, not a game:
 // every route is a whole story, the truth always comes out, and what the choices cost is felt, never stated.

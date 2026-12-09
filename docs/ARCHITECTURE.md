@@ -316,7 +316,11 @@ What each model call is then sent is narrower than what is loaded; see [How the 
 
 ### The plan
 
-The plan schema is `StoryPlan` in `src/story/plan.ts`. A plan holds:
+**Plan version 3 (10 December 2026).** The engine now reads a genre-neutral plan (`StoryPlan` in `src/story/plan.ts`; plan/book-engine/b-story-core-and-packs.md, B3 to B7): a `genre` pack reference (`packs/genre/mystery@1`), `threads` (each a question, a hidden `answer`, `reveals` that point toward or away from it, `proofNeeded`, the chapters it opens and resolves in, and `outcomes`, each a rule over the story's state and the line it carries), cast roles keyed by the pack's role keys, and actions whose `effects` are `{ reveals, flags, cost, names?, standings? }` (`names` is what the old `accuses` was). A story's ending tone is read by the pack's `toneRules` (`src/packs/tone.ts`), a choice resolves through the six stages (`src/story/stages.ts`), `checkOffer` evaluates the pack's `offerRules`, and the brief's lines and spoiler rules come from the pack too. Plans stored under version 2 (the shape described below: culprit, secrets, clues, `proofNeeded`) are read through `fromV2` (`src/story/plan-v2.ts`) as one `whodunit` thread and never rewritten; the planner still writes that form (its prompts and schemas are unchanged) and `fromV2` makes the plan the engine reads. New stories' operations are stored at schema version 3; version-2 logs stay playable, version 1 stays closed. `tests/golden/` holds a frozen copy of the engine before the port, and the golden test replays every route of every plan we have through both.
+
+The rest of this section describes the version-2 form, which is the form the mystery planner writes.
+
+The plan schema is `StoryPlanV2` in `src/story/plan-v2.ts`. A plan holds:
 
 - the title, back-cover hook and central question;
 - the cast (2 to 8), each with a public `part`, a public `sheet`, an `age` (`adult`, `minor`, `unknown`) and `worldName` when they are a character from the world, or null when invented for this story;
@@ -327,7 +331,7 @@ The plan schema is `StoryPlan` in `src/story/plan.ts`. A plan holds:
 - `proofNeeded` (how many truth-pointing clues the protagonist needs to piece it together), `reveal` (how the truth comes out when they have not), and where each of the three endings (hopeful, bittersweet, dark) leaves the protagonist. Every ending's brief tells the truth;
 - a `signature`: the kind of wrong (`crime`) and where the thing it turns on was kept (`hiding`), each from a short fixed list, which the planner is compared on. Plans made before it existed have `signature: null` (the schema defaults it), so stored stories still replay; the planner's own schema (`PlannedStory`) requires it.
 
-**The planner** (`planStory` in `src/story/planner.ts`) is one Terra call at high reasoning (`story.plan` v8), given the mystery playbook (`src/story/playbooks/mystery.ts`), the world material, the reader's settings and what the world's latest twelve plans used (`recentPlans` in `src/story/recent.ts`: each one's title, question, signature and invented characters, from the pool and from stories begun some other way). The prompt puts a short reasoning field before the plan, lists every rule the plan is checked against, and gives borderline examples. Book text and the reader's words are wrapped as data (`asData` in `src/story/untrusted.ts` stops them opening or closing a tag).
+**The planner** (`planStory` in `src/story/planner.ts`) is one Terra call at high reasoning (`story.plan` v8), given the mystery pack's playbook text (`packs/genre/mystery@1/pack.json`, `planner`), the world material, the reader's settings and what the world's latest twelve plans used (`recentPlans` in `src/story/recent.ts`: each one's title, question, signature and invented characters, from the pool and from stories begun some other way). The prompt puts a short reasoning field before the plan, lists every rule the plan is checked against, and gives borderline examples. Book text and the reader's words are wrapped as data (`asData` in `src/story/untrusted.ts` stops them opening or closing a tag).
 
 **The plan's checks**, all before any reader sees it:
 

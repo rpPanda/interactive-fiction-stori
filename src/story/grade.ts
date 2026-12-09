@@ -9,9 +9,8 @@ import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "./brief";
 import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
-import { actorOf, tellerOf, type StoryPlan } from "./plan";
+import { actorOf, genreOf, tellerOf, type StoryPlan } from "./plan";
 import { PROTAGONIST } from "./pool";
-import { MYSTERY } from "./playbooks/mystery";
 import { loadStory } from "./store";
 import { targetsFor, type Cadence } from "./telling/cadence";
 import { proseStats, proseWarnings, type ProseTargets } from "./telling/prose-stats";
@@ -26,7 +25,8 @@ export interface CodeVerdict {
   warnings: string[];
 }
 
-const playbookTargets: ProseTargets = { dialogue: MYSTERY.prose.dialogue, sentenceMean: MYSTERY.prose.sentenceMean, noDialogueCap: MYSTERY.prose.noDialogueCap };
+/** What the genre holds a chapter's prose to, from its pack. */
+const genreTargets = (plan: StoryPlan): ProseTargets => genreOf(plan).cadence;
 
 /** Briefs stored before the playbook gave a range have only a target, which the old check allowed 60% to 160% of. */
 const wordsRange = (brief: Brief) => ({ min: brief.wordRange?.min ?? brief.targetWords, max: brief.wordRange?.max ?? brief.targetWords });
@@ -59,7 +59,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
     const asBrief = { ...brief, must: [text], should: [], may: [], mustNot: [] };
     problems.push(...copiedSecrets(plan, [asBrief]).map((p) => p.replace("the brief for", "the prose of")));
   }
-  const warnings = proseWarnings(proseStats(paragraphs), targetsFor(playbookTargets, cadence), {
+  const warnings = proseWarnings(proseStats(paragraphs), targetsFor(genreTargets(plan), cadence), {
     chapter: brief.chapter.number,
     allowTimeSkips: plan.telling?.mode === "time-jumps",
   });

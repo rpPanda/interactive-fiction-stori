@@ -2,8 +2,7 @@
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
 import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
-import { MYSTERY } from "@/src/story/playbooks/mystery";
-import { actorOf, tellerOf } from "@/src/story/plan";
+import { actorOf, genreOf, tellerOf } from "@/src/story/plan";
 import { currentFacts, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
@@ -87,14 +86,15 @@ export function chapterContext(
     .filter((p) => where.includes(p.name.toLowerCase().replace(/^the /, "")))
     .map((p) => ({ name: p.name, description: p.description, passages: [] }));
   const cadence = cadenceOfWorld(world);
-  const cap = targetsFor(MYSTERY.prose, cadence).noDialogueCap;
+  const pack = genreOf(plan);
+  const cap = targetsFor(pack.cadence, cadence).noDialogueCap;
   return {
     voice: {
       profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       cadence: [
         `Where narration runs past about ${cap} words, break it with a line of speech or a short exchange.`,
       ],
-      genreNotes: [MYSTERY.telling],
+      genreNotes: pack.writerNotes,
       tone: settings.tone,
       narration: { person: teller ? "third" : settings.person, tense: "past", focus: hero, teller },
     },

@@ -54,7 +54,7 @@ export async function prepare(db: Db, storyId: string, { models = true }: { mode
     const title =
       state.chapter === 1
         ? models
-          ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`)).title
+          ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`, state.plan!)).title
           : "Chapter one"
         : (offeredTitle ?? `Chapter ${state.chapter}`);
     await planChapter(db, storyId, state.chapter, branch, state, title);

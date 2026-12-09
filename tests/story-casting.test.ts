@@ -1,3 +1,4 @@
+import { getPack } from "@/src/packs";
 import { describe, expect, it } from "vitest";
 import {
   ageOf,
@@ -6,7 +7,7 @@ import {
   castable,
   castingText,
   deadOf,
-  MYSTERY_ROLES,
+  rolesOf,
   shortlist,
   type CastingCandidate,
   type CastingMaterial,
@@ -31,6 +32,7 @@ const person = (name: string, over: Partial<CastingCandidate> = {}): CastingCand
 
 const bond = (from: string, toward: string, standings: WorldBond["standings"]): WorldBond => ({ from, toward, standings, moment: `${from} and ${toward} met` });
 
+const MYSTERY_ROLES = rolesOf(getPack("genre", "mystery", 1)!);
 const role = (name: string) => MYSTERY_ROLES.find((r) => r.role === name)!;
 
 describe("ageOf", () => {

@@ -13,6 +13,19 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "id": "mystery",
       "version": 1,
       "label": "Mystery",
+      "noun": "mystery",
+      "withheld": "culprit, motive or means",
+      "planner": {
+        "roles": "- culprit: did it, for a motive the world makes plausible, by a means the world allows.\n- false suspect: someone the reader will reasonably suspect, with a real reason to look guilty and an innocent explanation kept for the end.\n- accomplice or witness (optional): knows part of the truth.\n- ally (optional): someone from the world who can help, such as a detective, but does not take the story away from the protagonist.\n- pressure (optional): someone who wants the protagonist to leave it alone.",
+        "shapes": {
+          "short": "1. Setup: the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.\n2. Inquiry: the protagonist follows one course, chosen by the reader, and comes upon things by it. The false suspect looks worse. A hook that draws the story tighter.\n3. Reckoning: the outcome of the reader's last choice; the truth comes out, by the protagonist's own reasoning if they found enough, or by events if not; and a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from whom the protagonist named, whether they pieced it together, and what their choices cost along the way.",
+          "long": "1. Setup (the first part): the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.\n2. Inquiry (the parts between): the protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.\n3. Reckoning (the final part): its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from whom the protagonist named, whether they pieced it together, and what their choices cost along the way."
+        },
+        "choices": {
+          "short": "- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Agnes keeps the letter to herself\"), and courses, where the story goes (\"Follow Tench to the docks\"). Each leads somewhere different. Some cost something (a trust broken, a name talked of, someone hurt), which later chapters remember; the reader is never told which.\n- After chapter 1, offer three courses or deeds of inquiry, each coming upon different things. None finds everything.\n- After chapter 2, offer the reckoning: naming the culprit, naming the false suspect (and perhaps an accomplice), and a way to name no one (keeping silent, letting it be, going elsewhere with it).\n- Fair play: every part of the truth can be found by some route, and the protagonist can piece it together on some route. Every route ends in a whole ending.",
+          "long": "- After every chapter but the last, offer two or three story moments: deeds, what the protagonist does or says (\"Agnes keeps the letter to herself\"), and courses, where the story goes (\"Follow Tench to the docks\"). Each leads somewhere different. Some cost something (a trust broken, a name talked of, someone hurt), which later chapters remember; the reader is never told which.\n- Choices before the last are about inquiry: what to look into, whom to trust, where to go. None finds everything; every clue can be found by some route.\n- After the second to last chapter, offer the reckoning: naming the culprit, naming the false suspect, and a way to name no one (keeping silent, letting it be, going elsewhere with it).\n- Fair play: every part of the truth can be found by some route, and the protagonist can piece it together on some route. Every route ends in a whole ending."
+        }
+      },
       "roles": [
         {
           "key": "culprit",
@@ -121,7 +134,22 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
               "key": "false-suspect",
               "proof": false
             }
-          ]
+          ],
+          "terms": {
+            "reveal": "clue",
+            "answer": "culprit",
+            "naming": "accusation",
+            "names": "accuses"
+          },
+          "briefs": {
+            "reveal": "{hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: {text}",
+            "recall": "{hero} may recall: {text}",
+            "outcomes": {
+              "pieced-together": "What {hero} found holds the answer, and {hero} sees it: the central question is answered on the page: {question} The truth: {truth}",
+              "by-events": "{hero} has not pieced it together, but the truth comes to light all the same: {line} The central question is answered on the page: {question} The truth: {truth}"
+            },
+            "namedOther": "{name}, whom {hero} named, is shown not to be the one behind it, and the harm the accusation did them is felt."
+          }
         }
       ],
       "shape": "branch-and-bottleneck",

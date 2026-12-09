@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
@@ -106,7 +106,7 @@ describe("titles", () => {
     const text = JSON.stringify(t);
     expect(text).not.toContain(PROTAGONIST);
     expect(text).toContain("Agnes Pell");
-    for (const secret of [PLAN.secrets.truth, PLAN.secrets.motive, PLAN.secrets.means, ...PLAN.clues.flatMap((c) => [c.text, c.meaning]), ...PLAN.cast.map((c) => c.sheet)]) expect(text).not.toContain(secret);
+    for (const secret of [PLAN_V2.secrets.truth, PLAN_V2.secrets.motive, PLAN_V2.secrets.means, ...PLAN_V2.clues.flatMap((c) => [c.text, c.meaning]), ...PLAN.cast.map((c) => c.sheet)]) expect(text).not.toContain(secret);
     expect(t.cast.map((c) => c.name)).toContain("Mr. Josiah Hurd");
     expect(Object.keys(t.cast[0]).sort()).toEqual(["inWorld", "name", "part"]);
 
@@ -118,7 +118,7 @@ describe("titles", () => {
   it("does not list a title whose public text gives away a clue, a later beat or the ending", async () => {
     const worldId = await worldWith("Leaky world", true);
     await shelve(worldId, shelved("Clean"));
-    await shelve(worldId, { ...shelved("Clue in blurb"), blurb: `${shelved("x").blurb} Then ${PLAN.clues[0].text}` });
+    await shelve(worldId, { ...shelved("Clue in blurb"), blurb: `${shelved("x").blurb} Then ${PLAN_V2.clues[0].text}` });
     await shelve(worldId, { ...shelved("Beat in hook"), hook: PLAN.acts[2].beats[0] });
     await shelve(worldId, { ...shelved("Ending in stakes"), stakes: PLAN.endings.dark });
     // The first chapter's own first sentence is public too.
@@ -132,11 +132,11 @@ describe("titles", () => {
     const nine = (text: string) => text.split(" ").slice(0, 9).join(" ");
     const base = shelved("Fine");
     await shelve(worldId, base);
-    await shelve(worldId, { ...shelved("Part gives it away"), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN.clues[0].meaning) } : c)) });
+    await shelve(worldId, { ...shelved("Part gives it away"), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN_V2.clues[0].meaning) } : c)) });
     await shelve(worldId, { ...shelved("Line gives it away"), telling: { ...base.telling, viewpoints: [{ name: viewpoint.name, about: nine(PLAN.acts[2].beats[0]) }] } });
     expect((await titlesInWorld(db, worldId)).map((t) => t.title)).toEqual(["Fine"]);
     // The planner's own check refuses such a plan too.
-    expect(castSheetProblems({ ...(base as unknown as typeof PLAN), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN.clues[0].meaning) } : c)) }).length).toBeGreaterThan(0);
+    expect(castSheetProblems({ ...(base as unknown as typeof PLAN), cast: base.cast.map((c, i) => (i === 1 ? { ...c, part: nine(PLAN_V2.clues[0].meaning) } : c)) }).length).toBeGreaterThan(0);
   });
 
   it("counts only titles listed or being written toward a shelf's target, not failed or hidden ones", async () => {

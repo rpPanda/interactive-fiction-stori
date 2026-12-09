@@ -15,7 +15,7 @@ export async function writeTemplate(db: Db, planId: string, sentence = "The lamp
   const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: "tense", person: "third" as const };
   const storyId = await createStory(db, row.world_id, { kind: "story.start", plan, settings }, "shelf");
   await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "One", paragraphs: JSON.stringify([sentence]), complete: true }).execute();
-  const actions = plan.actions.filter((a) => a.after === 1 && !a.requires.clues.length && !a.requires.flags.length).slice(0, 2);
+  const actions = plan.actions.filter((a) => a.after === 1 && !a.requires.reveals.length && !a.requires.flags.length).slice(0, 2);
   await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: actions.map((a) => ({ action: a.key, label: a.label, told: a.label, title: `After ${a.key}` })) }], "director");
   await db.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
   return storyId;

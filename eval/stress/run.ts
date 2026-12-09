@@ -8,8 +8,8 @@ import type { Brief } from "@/src/story/brief";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
 import { checkChapter, findContradictions, remember } from "@/src/story/memory/record";
 import { repairChapter } from "@/src/story/memory/repair";
-import { MYSTERY } from "@/src/story/playbooks/mystery";
-import { replayStory, STORY_OPERATION_SCHEMA_VERSION, type Finding, type StoryState } from "@/src/story/state";
+import { getPack } from "@/src/packs";
+import { OLDEST_OPEN_SCHEMA_VERSION, replayStory, type Finding, type StoryState } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { voicePassageAddresses, voiceProfile } from "@/src/story/telling/context";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
@@ -74,7 +74,7 @@ export async function runStress(
     const unit = `story/${storyId}/stress/${n}`;
     const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit }).then(inChapterOrder)).map(evidenceLine);
     const ctx: ChapterContext = {
-      voice: { profile: voiceProfile(world), genreNotes: [MYSTERY.telling], tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
+      voice: { profile: voiceProfile(world), genreNotes: getPack("genre", "mystery", 1)!.writerNotes, tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
       characters: brief.present.map((name) => ({
         name,
         sheet: name === script.protagonist.name ? `${name} (the protagonist), ${script.protagonist.about}.` : (script.cast.find((c) => c.name === name)?.sheet ?? name),
@@ -133,7 +133,7 @@ export async function runStress(
  */
 export async function loadStressStory(db: Db, storyId: string): Promise<StoryState> {
   const [first, ...rest] = await loadStoryOperations(db, storyId);
-  if (first.schemaVersion >= STORY_OPERATION_SCHEMA_VERSION || first.body.kind !== "story.start") return loadStory(db, storyId);
+  if (first.schemaVersion >= OLDEST_OPEN_SCHEMA_VERSION || first.body.kind !== "story.start") return loadStory(db, storyId);
   return replayStory([{ ...first, body: { ...first.body, plan: PLAN } }, ...rest]);
 }
 

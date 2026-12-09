@@ -1,14 +1,22 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
+import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
+import type { OfferRule } from "@/src/packs/schema";
 import { validatePlan } from "./headless";
-import { consequence, HOPEFUL_OPENINGS, HOPEFUL_ROUTES, lastChoice, StoryPlan, type Action, type EndingKind } from "./plan";
+import { consequence, genreOf, isProof, lastChoice, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
+import { evaluate, readsOf, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
+import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
 /**
- * 2: stories under the novel rules (every route a whole story, no stated risks). A story whose log holds version 1
- * operations was begun under the old game-like rules and is closed: readable as far as it was written, never continued.
+ * 3: stories under the genre-neutral core (plan version 3: threads, generic effects, a genre pack). 2: stories under the
+ * novel rules (every route a whole story, no stated risks), whose plans are read through fromV2 (plan-v2.ts) and whose
+ * logs are never rewritten. A story whose log holds version 1 operations was begun under the old game-like rules and is
+ * closed: readable as far as it was written, never continued.
  */
-export const STORY_OPERATION_SCHEMA_VERSION = 2;
+export const STORY_OPERATION_SCHEMA_VERSION = 3;
+/** The oldest version a log may hold and be played: a story with any operation older than this is closed. */
+export const OLDEST_OPEN_SCHEMA_VERSION = 2;
 
 /** Room for the reader's background, want and flaw together, as the edition's cast page allows them. */
 export const ABOUT_MAX = 400;
@@ -106,8 +114,13 @@ export interface StoryState {
   chapter: number;
   offered: Record<number, z.infer<typeof OfferedChoice>[]>;
   chosen: { after: number; action: string }[];
-  clues: string[];
+  /** The reveals the protagonist has come upon, from every thread. */
+  reveals: string[];
   flags: string[];
+  /** How characters stand toward one another, as the actions and the genre's rules have moved them, in order. */
+  standings: StandingReading[];
+  /** What the genre's report rules added for the next chapter's brief. */
+  notes: string[];
   /** Set once the final chapter is decided, after the last choice; the final chapter is then `chapter`. */
   ending: EndingKind | null;
   /** The ledger: every fact recorded, by id, with the chapter it was recorded in and the chapter it was retired in. */
@@ -130,8 +143,10 @@ export const emptyStory = (): StoryState => ({
   chapter: 1,
   offered: {},
   chosen: [],
-  clues: [],
+  reveals: [],
   flags: [],
+  standings: [],
+  notes: [],
   ending: null,
   facts: {},
   recorded: [],
@@ -140,9 +155,37 @@ export const emptyStory = (): StoryState => ({
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 
-/** Clues found that point at the truth rather than at a false suspect. */
-export const proofFound = (plan: StoryPlan, clues: string[]) =>
-  plan.clues.filter((c) => clues.includes(c.key) && c.pointsTo !== "false-suspect").length;
+/** What a plan's genre says about how to keep track of it, worked out once per plan. */
+interface PlanInfo {
+  /** The reveals that point toward the truth of their thread. */
+  proof: Set<string>;
+  /** The flags any rule of the genre or the plan reads. */
+  ruleFlags: Set<string>;
+  /** The most costs any rule compares with: beyond it, more costs make no difference. */
+  costCap: number;
+  /** Whether any rule reads standings. */
+  readsStandings: boolean;
+}
+const infos = new WeakMap<StoryPlan, PlanInfo>();
+function infoOf(plan: StoryPlan): PlanInfo {
+  let info = infos.get(plan);
+  if (!info) {
+    const pack = genreOf(plan);
+    const rules: Rule[] = [...packRules(pack, plan.length ?? "short"), ...plan.threads.flatMap((t) => t.outcomes.map((o) => o.when))];
+    const reads = rules.map(readsOf);
+    info = {
+      proof: new Set(plan.threads.flatMap((t) => t.reveals.filter((r) => isProof(pack, t, r)).map((r) => r.key))),
+      ruleFlags: new Set(reads.flatMap((r) => r.flags)),
+      costCap: Math.max(0, ...reads.map((r) => r.costs)),
+      readsStandings: reads.some((r) => r.standings),
+    };
+    infos.set(plan, info);
+  }
+  return info;
+}
+
+/** The reveals of a thread that point toward its truth and have been found. */
+const proofFound = (plan: StoryPlan, thread: Thread, found: string[]) => thread.reveals.filter((r) => found.includes(r.key) && infoOf(plan).proof.has(r.key)).length;
 
 const offeredIndexes = new WeakMap<StoryPlan, Map<number, Action[]>>();
 /** The actions the plan offers after a chapter, in plan order. */
@@ -156,45 +199,76 @@ function offeredAfter(plan: StoryPlan, chapter: number): Action[] {
   return index.get(chapter) ?? [];
 }
 
-/** Actions open after the current chapter: offered after it in the plan, with their requirements met. */
-export function legalActions(state: StoryState): Action[] {
-  if (!state.plan || state.ending) return [];
-  return offeredAfter(state.plan, state.chapter).filter(
-    (a) =>
-      a.requires.clues.every((c) => state.clues.includes(c)) &&
-      a.requires.flags.every((f) => state.flags.includes(f)),
-  );
+/** The costs the actions taken have paid, in the order they were paid. */
+const costsPaid = (taken: Action[]) => taken.flatMap((a) => (a.effects.cost ? [a.effects.cost] : []));
+
+/** What the genre's rules read of a story: its threads (what was found, whom the protagonist named), flags, costs and standings. */
+function contextOf(plan: StoryPlan, taken: Action[], reveals: string[], flags: string[], standings: StandingReading[]): RuleContext {
+  const pack = genreOf(plan);
+  const threads: Record<string, ThreadReading> = {};
+  for (const t of plan.threads) {
+    const naming = taken.findLast((a) => a.effects.names?.thread === t.key);
+    threads[t.key] = {
+      reveals: t.reveals.map((r) => ({ key: r.key, proof: isProof(pack, t, r) })),
+      found: reveals.filter((k) => t.reveals.some((r) => r.key === k)),
+      proofNeeded: t.proofNeeded,
+      answer: t.answer.target,
+      ...(naming?.effects.names ? { named: naming.effects.names.target } : {}),
+    };
+  }
+  return { threads, flags, costs: costsPaid(taken).length, standings };
 }
 
-/** Costs paid along the way at which the ending of a short story darkens a shade. */
-export const HEAVY_COSTS = 2;
+const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
 
-/** Costs paid along the way at which a story's ending darkens a shade: more of them fall in a longer story (short 2, medium 4, novel 7). */
-export const heavyCosts = (plan: Pick<StoryPlan, "length">) => ({ short: HEAVY_COSTS, medium: 4, novel: 7 })[plan.length ?? "short"];
+/** The effects of an action once the genre's rules have had their say, or the reason they stopped it. */
+function resolved(state: StoryState, ctx: RuleContext, action: Action): ReturnType<typeof resolve> {
+  const rules = genreOf(state.plan!).stageRules;
+  return resolve({ action: { key: action.key, effects: action.effects }, ctx }, rules);
+}
+
+/** Actions open after the current chapter: offered after it in the plan, with their requirements met, and not stopped by a rule of the genre. */
+export function legalActions(state: StoryState): Action[] {
+  if (!state.plan || state.ending) return [];
+  const open = offeredAfter(state.plan, state.chapter).filter(
+    (a) =>
+      a.requires.reveals.every((r) => state.reveals.includes(r)) &&
+      a.requires.flags.every((f) => state.flags.includes(f)),
+  );
+  if (!genreOf(state.plan).stageRules.length || !open.length) return open;
+  const ctx = stateContext(state);
+  return open.filter((a) => !resolved(state, ctx, a).refused);
+}
+
+/** Costs paid along the way at which the ending of a story of this plan's length darkens a shade (short 2, medium 4, novel 7 in the mystery genre). */
+export const heavyCosts = (plan: Pick<StoryPlan, "genre" | "length">) => heavyCostsOf(genreOf(plan).toneRules, plan.length ?? "short") ?? 0;
 
 /** Why a story ends as it does: what the director tells the last chapter, and what the tone is read from. */
 export interface Reckoning {
   tone: EndingKind;
-  /** The protagonist found enough to piece the truth together themselves. */
-  understood: boolean;
-  /** The cast key the protagonist named at the end, or null for no one. */
-  named: string | null;
+  /** For each thread, the key of the outcome it came to, and whom the protagonist named for it (a cast key, null for no one, undefined if they did not decide). */
+  threads: Record<string, { outcome: string | null; named: string | null | undefined }>;
   /** The costs paid along the way, in the order they were paid. */
   costs: string[];
 }
 
 /**
- * How the story ends, by rule, once the last choice is made. The truth comes out in every ending; the tone darkens
- * one shade each for naming no one (two for naming an innocent person), for not having pieced it together, and for
- * having paid heavyCosts(plan) or more along the way. No shade is hopeful, one or two bittersweet, three or more dark.
+ * How the story ends, by rule, once the last choice is made: each thread comes to its first outcome whose rule holds, and the
+ * genre's tone rules read the whole story (whom was named, whether the truth was pieced together, what the choices cost) for
+ * the tone. The truth comes out in every ending.
  */
-export function reckoning(plan: StoryPlan, taken: Action[], clues: string[]): Reckoning {
-  const last = taken.at(-1)!;
-  const understood = proofFound(plan, clues) >= plan.proofNeeded;
-  const named = last.accuses;
-  const costs = taken.flatMap((a) => (a.effects.cost ? [a.effects.cost] : []));
-  const shade = (named === null ? 1 : named === plan.secrets.culprit ? 0 : 2) + (understood ? 0 : 1) + (costs.length >= heavyCosts(plan) ? 1 : 0);
-  return { tone: shade === 0 ? "hopeful" : shade <= 2 ? "bittersweet" : "dark", understood, named, costs };
+export function reckoning(state: Pick<StoryState, "plan" | "chosen" | "reveals" | "flags" | "standings">): Reckoning {
+  const plan = state.plan!;
+  const pack = genreOf(plan);
+  const taken = state.chosen.map((c) => actionByKey(plan, c.action));
+  const ctx = contextOf(plan, taken, state.reveals, state.flags, state.standings);
+  const outcomes = Object.fromEntries(plan.threads.map((t) => [t.key, t.outcomes.find((o) => evaluate(o.when, ctx))?.key ?? null]));
+  const withOutcomes: RuleContext = { ...ctx, threads: Object.fromEntries(Object.entries(ctx.threads).map(([k, t]) => [k, { ...t, ...(outcomes[k] ? { outcome: outcomes[k]! } : {}) }])) };
+  return {
+    tone: toneOf(pack.toneRules, withOutcomes, plan.length ?? "short") as EndingKind,
+    threads: Object.fromEntries(plan.threads.map((t) => [t.key, { outcome: outcomes[t.key], named: ctx.threads[t.key].named }])),
+    costs: costsPaid(taken),
+  };
 }
 
 const actionIndexes = new WeakMap<StoryPlan, Map<string, Action>>();
@@ -213,29 +287,34 @@ export function takeAction(state: StoryState, actionKey: string): StoryState {
   if (!plan) throw new StoryOperationRejected("the story has not started");
   const action = legalActions(state).find((a) => a.key === actionKey);
   if (!action) throw new StoryOperationRejected(`"${actionKey}" is not a legal action after chapter ${state.chapter}`);
-  const clues = union(state.clues, action.effects.clues);
+  // The six stages: the genre's rules may add to the action's effects, replace them or add a note for the brief (carry out is the action's own).
+  const stages = genreOf(plan).stageRules.length ? resolved(state, stateContext(state), action) : null;
+  const effects = stages?.effects ?? action.effects;
+  const reveals = union(state.reveals, effects.reveals);
   const next: StoryState = {
     ...state,
     chapter: state.chapter + 1,
     chosen: [...state.chosen, { after: state.chapter, action: actionKey }],
-    clues,
-    flags: union(state.flags, action.effects.flags),
+    reveals,
+    flags: union(state.flags, effects.flags),
+    standings: effects.standings?.length ? [...state.standings, ...effects.standings] : state.standings,
+    notes: stages?.notes ?? [],
   };
   // Only the reckoning, the last choice, ends the story, so every route is read to the end.
-  return { ...next, ending: action.after === lastChoice(plan) ? reckoning(plan, actionsTaken(next), clues).tone : null };
+  return { ...next, ending: action.after === lastChoice(plan) ? reckoning(next).tone : null };
 }
 
-/** For each chapter, the flags and clues that can still make a difference from it on: what later actions require or set, and the truth-pointing clues later actions can find. */
-const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; clues: Set<string> }[]>();
+/** For each chapter, the flags and reveals that can still make a difference from it on: what later actions require or set, what the genre's rules read, and the truth-pointing reveals later actions can find. */
+const needsByPlan = new WeakMap<StoryPlan, { flags: Set<string>; reveals: Set<string> }[]>();
 function needsFrom(plan: StoryPlan, chapter: number) {
   let needs = needsByPlan.get(plan);
   if (!needs) {
-    const proof = new Set(plan.clues.filter((c) => c.pointsTo !== "false-suspect").map((c) => c.key));
+    const { proof, ruleFlags } = infoOf(plan);
     needs = Array.from({ length: plan.acts.length + 1 }, (_, c) => {
       const later = plan.actions.filter((a) => a.after >= c);
       return {
-        flags: new Set(later.flatMap((a) => [...a.requires.flags, ...a.effects.flags])),
-        clues: new Set([...later.flatMap((a) => [...a.requires.clues, ...a.effects.clues.filter((k) => proof.has(k))])]),
+        flags: new Set([...later.flatMap((a) => [...a.requires.flags, ...a.effects.flags]), ...ruleFlags]),
+        reveals: new Set([...later.flatMap((a) => [...a.requires.reveals, ...a.effects.reveals.filter((k) => proof.has(k))])]),
       };
     });
     needsByPlan.set(plan, needs);
@@ -246,10 +325,10 @@ function needsFrom(plan: StoryPlan, chapter: number) {
 const signatures = new WeakMap<StoryState, string>();
 
 /**
- * What decides how a story goes on from a state: the chapter, the clues found and flags set that a later action can still
- * read or add to, how many other truth-pointing clues are held (up to what proof needs), and the costs paid up to the
- * point where more make no difference. Two states with the same signature have the same legal actions and the same
- * endings ahead, so walks over a long plan visit each signature once.
+ * What decides how a story goes on from a state: the chapter, the reveals found and flags set that a later action can still
+ * read or add to, how many other truth-pointing reveals are held (up to what proof needs, for each thread), and the costs paid
+ * up to the point where more make no difference (and, where a rule reads standings, the standings). Two states with the same
+ * signature have the same legal actions and the same endings ahead, so walks over a long plan visit each signature once.
  */
 export function stateSignature(state: StoryState): string {
   const plan = state.plan!;
@@ -257,13 +336,15 @@ export function stateSignature(state: StoryState): string {
   const known = signatures.get(state);
   if (known) return known;
   const needs = needsFrom(plan, state.chapter);
-  let costs = 0;
-  for (const c of state.chosen) if (actionByKey(plan, c.action).effects.cost) costs++;
-  costs = Math.min(heavyCosts(plan), costs);
-  const clues = state.clues.filter((k) => needs.clues.has(k)).sort();
-  const settled = Math.min(plan.proofNeeded, proofFound(plan, state.clues.filter((k) => !needs.clues.has(k))));
+  const info = infoOf(plan);
+  const taken = actionsTaken(state);
+  const costs = Math.min(info.costCap, costsPaid(taken).length);
+  const reveals = state.reveals.filter((k) => needs.reveals.has(k)).sort();
+  const rest = state.reveals.filter((k) => !needs.reveals.has(k));
+  const settled = plan.threads.map((t) => Math.min(t.proofNeeded, proofFound(plan, t, rest)));
   const flags = state.flags.filter((f) => needs.flags.has(f)).sort();
-  const signature = `${state.chapter}|${clues}|${settled}|${flags}|${costs}`;
+  const standings = info.readsStandings ? `|${JSON.stringify(state.standings.map((s) => [s.from, s.toward, s.axis, s.word]))}` : "";
+  const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${standings}`;
   signatures.set(state, signature);
   return signature;
 }
@@ -288,34 +369,59 @@ export function endingsReachable(state: StoryState): Set<EndingKind> {
   return new Set(found);
 }
 
+const fill = (message: string, vars: Record<string, string>) => message.replace(/\{(\w+)\}/g, (whole, name: string) => vars[name] ?? whole);
+
 /**
- * An offer is a set of story moments that each matter and each lead on. It is refused when two of its choices come to
- * the same thing; when a choice would leave the next chapter without a real choice of its own; when it takes away the
- * last way to an ending the legal actions could still reach (every ending stays open to the reader); when it drops the deeds or the courses while both are
- * legal (the reader gets a mix of what the protagonist does and where the story goes); or when, while naming them is
- * legal, it leaves out naming the culprit (the reader may always name whom they suspect) or naming someone else (the
- * culprit alone would give the answer away).
+ * An offer is a set of story moments that each matter and each lead on. The genre's offer rules say what it must hold
+ * (packs/genre/<id>/pack.json, offerRules), checked in the order the pack lists them:
+ * - distinct: no two choices come to the same thing;
+ * - continues: every choice leads to a chapter with a real choice of its own, unless it ends the story;
+ * - keeps-endings: it takes away no ending that the legal actions could still reach;
+ * - mix: while legal actions of each kind exist, it holds one of each (the reader gets what the protagonist does and where the story goes);
+ * - includes: while some legal action would make a rule hold, it holds one that does (the reader may always name whom they suspect, and the culprit alone would give the answer away).
+ * A refusal is a StoryOperationRejected with the rule's message.
  */
 export function checkOffer(state: StoryState, offered: string[]) {
   const plan = state.plan!;
+  const pack = genreOf(plan);
   const legal = legalActions(state);
   const picked = legal.filter((a) => offered.includes(a.key));
-  if (new Set(picked.map((a) => consequence(plan, a, state.flags))).size !== picked.length) throw new StoryOperationRejected("two offered choices come to the same thing");
-  for (const a of picked) {
-    const next = takeAction(state, a.key);
-    if (!next.ending && legalActions(next).length < 2) throw new StoryOperationRejected(`"${a.key}" leads to a chapter with no real choice after it`);
+  const refuse = (rule: OfferRule, vars: Record<string, string> = {}): never => {
+    throw new StoryOperationRejected(fill(rule.message, vars));
+  };
+  let here: RuleContext | null = null;
+  /** Whether a rule holds once the action has been taken. */
+  const holdsAfter = (rule: Rule, a: Action) => {
+    here ??= stateContext(state);
+    const effects: Effects = genreOf(plan).stageRules.length ? resolved(state, here, a).effects : a.effects;
+    return evaluate(rule, applyEffects(here, effects));
+  };
+  for (const rule of pack.offerRules) {
+    switch (rule.kind) {
+      case "distinct":
+        if (new Set(picked.map((a) => consequence(plan, a, state.flags))).size !== picked.length) refuse(rule);
+        break;
+      case "continues":
+        for (const a of picked) {
+          const next = takeAction(state, a.key);
+          if (!next.ending && legalActions(next).length < 2) refuse(rule, { action: a.key });
+        }
+        break;
+      case "keeps-endings": {
+        const open = new Set(legal.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+        const kept = new Set(picked.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
+        const lost = [...open].filter((tone) => !kept.has(tone));
+        if (lost.length) refuse(rule, { tones: lost.join(" or ") });
+        break;
+      }
+      case "mix":
+        for (const kind of rule.of) if (legal.some((a) => a.kind === kind) && !picked.some((a) => a.kind === kind)) refuse(rule, { kind });
+        break;
+      case "includes":
+        if (legal.some((a) => holdsAfter(rule.rule, a)) && !picked.some((a) => holdsAfter(rule.rule, a))) refuse(rule);
+        break;
+    }
   }
-  const open = new Set(legal.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
-  const kept = new Set(picked.flatMap((a) => [...endingsReachable(takeAction(state, a.key))]));
-  const lost = [...open].filter((tone) => !kept.has(tone));
-  if (lost.length) throw new StoryOperationRejected(`the offer takes away every way to a ${lost.join(" or ")} ending`);
-  for (const kind of ["deed", "course"] as const) {
-    if (legal.some((a) => a.kind === kind) && !picked.some((a) => a.kind === kind)) throw new StoryOperationRejected(`the offer has no ${kind}`);
-  }
-  const accusesCulprit = (a: Action) => a.accuses === plan.secrets.culprit;
-  const accusesOther = (a: Action) => a.accuses !== null && a.accuses !== plan.secrets.culprit;
-  if (legal.some(accusesCulprit) && !picked.some(accusesCulprit)) throw new StoryOperationRejected("the offer leaves no way to name the culprit");
-  if (legal.some(accusesOther) && !picked.some(accusesOther)) throw new StoryOperationRejected("the offer leaves the culprit as the only one to accuse");
 }
 
 /** The most choices shown after a chapter of a short story. */
@@ -361,17 +467,18 @@ export function hopefulRoutes(state: StoryState): number {
 
 /**
  * Why an offer shows the reader too little hope, or null: while a hopeful ending is open it must keep open at least
- * HOPEFUL_ROUTES routes to one (all there are, when fewer), through at least HOPEFUL_OPENINGS of its choices that lead
+ * the genre's hope.routes routes to one (all there are, when fewer), through at least hope.openings of its choices that lead
  * to one. This is for the offers a reader is shown (wording), not for replaying a log: stories begun earlier still read.
  */
 export function hopeLeft(state: StoryState, offered: string[]): string | null {
+  const hope = genreOf(state.plan!).hope;
   const open = hopefulRoutes(state);
-  if (!open) return null;
+  if (!open || !hope) return null;
   const legal = legalActions(state).map((a) => ({ key: a.key, n: hopefulRoutes(takeAction(state, a.key)) }));
   const shown = legal.filter((a) => offered.includes(a.key) && a.n > 0);
   const kept = shown.reduce((n, a) => n + a.n, 0);
-  if (kept < Math.min(HOPEFUL_ROUTES, open)) return `the offer keeps only ${kept} of ${open} routes to a hopeful ending open`;
-  if (shown.length < Math.min(HOPEFUL_OPENINGS, legal.filter((a) => a.n > 0).length)) return "the offer keeps hope open through a single choice";
+  if (kept < Math.min(hope.routes, open)) return `the offer keeps only ${kept} of ${open} routes to a hopeful ending open`;
+  if (shown.length < Math.min(hope.openings, legal.filter((a) => a.n > 0).length)) return "the offer keeps hope open through a single choice";
   return null;
 }
 

@@ -65,7 +65,7 @@ export interface StandingReading {
   word: string;
 }
 
-/** Everything a rule can read. Plan v3 does not exist yet; its state will build this. */
+/** Everything a rule can read; src/story/state.ts builds it from a story. */
 export interface RuleContext {
   threads: Readonly<Record<string, ThreadReading>>;
   flags: readonly string[];
@@ -100,6 +100,27 @@ export function threadsRead(rule: Rule): string[] {
       return [rule.thread];
     default:
       return [];
+  }
+}
+
+/** What a rule reads besides threads: the flags it asks for, the largest cost count it compares with (0 if it reads none), and whether it reads standings. */
+export function readsOf(rule: Rule): { flags: string[]; costs: number; standings: boolean } {
+  switch (rule.kind) {
+    case "all":
+    case "any": {
+      const each = rule.rules.map(readsOf);
+      return { flags: [...new Set(each.flatMap((r) => r.flags))], costs: Math.max(0, ...each.map((r) => r.costs)), standings: each.some((r) => r.standings) };
+    }
+    case "not":
+      return readsOf(rule.rule);
+    case "flag":
+      return { flags: [rule.key], costs: 0, standings: false };
+    case "costs":
+      return { flags: [], costs: rule.atLeast, standings: false };
+    case "standing":
+      return { flags: [], costs: 0, standings: true };
+    default:
+      return { flags: [], costs: 0, standings: false };
   }
 }
 

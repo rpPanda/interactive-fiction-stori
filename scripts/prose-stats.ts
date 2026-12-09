@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { MYSTERY } from "@/src/story/playbooks/mystery";
+import { getPack } from "@/src/packs";
 import { proseStats, proseWarnings, sentenceLengths, type ProseStats } from "@/src/story/telling/prose-stats";
 
 const round = (x: number, places = 1) => Math.round(x * 10 ** places) / 10 ** places;
@@ -54,7 +54,7 @@ export function reportFor(story: string, chapters: string[][]): StoryReport {
   const stats: ProseStats[] = chapters.map(proseStats);
   const words = stats.reduce((n, s) => n + s.words, 0);
   const sentences = sentenceLengths(chapters.flat());
-  const targets = { dialogue: MYSTERY.prose.dialogue, sentenceMean: MYSTERY.prose.sentenceMean, noDialogueCap: MYSTERY.prose.noDialogueCap };
+  const targets = getPack("genre", "mystery", 1)!.cadence;
   return {
     story,
     chapters: chapters.length,

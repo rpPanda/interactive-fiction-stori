@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c6c8c3">
+<title>Your edition · The Missing Delivery Receipt (mockup)</title>
+<style>
+{{CSS}}
+.page { --cover-w: min(calc(min(62svh, 44rem) / var(--cover-ratio)), 26vw); display: grid; grid-template-columns: var(--cover-w) minmax(0, 40rem); gap: clamp(2rem, 5vw, 4.5rem); justify-content: center; align-items: start; padding: clamp(1rem, 3vh, 2.5rem) var(--pad) 5rem; }
+.front { position: sticky; top: 1.5rem; }
+.tp-title { font-size: clamp(2.5rem, 5.4vw, 4rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.035em; }
+.terms { margin-top: 1.1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.25rem; }
+.terms p { font-size: 1.1875rem; line-height: 1.4; font-weight: 550; max-width: 30rem; }
+.terms .textlink { min-height: 2.5rem; }
+.world { margin-top: 0.25rem; color: var(--ink-2); }
+.choose { margin-top: 2rem; padding-top: 1.75rem; border-top: 1px solid var(--greyboard-deep); }
+.part { margin-top: 2rem; padding-top: 1.5rem; border-top: 2px solid var(--ink); }
+.part h2 { font-size: 1.0625rem; font-weight: 800; }
+.part .field { margin-top: 0.4rem; }
+.told { margin-top: 0.5rem; font-size: 1.1875rem; font-weight: 550; line-height: 1.4; max-width: 34rem; }
+.who { margin-top: 0.6rem; color: var(--ink-2); max-width: 34rem; }
+.more { margin-top: 0.25rem; }
+.own { display: grid; gap: 1.25rem; margin-top: 1rem; }
+.printed { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.printed .lbl { font-weight: 600; color: var(--ink-2); flex: none; }
+.printed .field { flex: 1; min-width: 14rem; }
+.number { margin-top: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.number .blank { display: inline-block; width: 3.2rem; border-bottom: 2px solid var(--ink); margin-left: 0.3rem; }
+.number small { font-weight: 500; color: var(--ink-2); margin-left: 0.5rem; letter-spacing: 0; }
+.opened .stamp { animation: stamp 700ms var(--ease-out) both; }
+@keyframes stamp { from { opacity: 0; filter: blur(2px); transform: translateY(0.2em); } }
+@media (max-width: 760px) {
+  .page { grid-template-columns: 1fr; gap: 1.5rem; }
+  .front { position: static; width: 46vw; }
+  .front .hook { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="masthead mystery" data-band>
+  <a class="logo" href="01-front.html" aria-label="Edition of One, tonight’s titles">{{LOGO}}</a>
+  <div class="middle"><strong>The Missing Delivery Receipt</strong><span>Your edition</span></div>
+  <div class="aside"><a class="textlink" href="06-library.html">Your books</a></div>
+</header>
+
+<main class="page">
+  <div class="front">
+    <div class="cover mystery">
+      <div class="top">{{MARK}}<span class="series">Edition of One</span><span class="no">No.<span class="blank" data-hide="opened"></span><span class="stamp" data-show="opened">0413</span></span></div>
+      <div class="picture"><img src="{{IMG:horseferry-road.jpg}}" alt="A lithograph of a London office street at dusk, gas lamps in fog."></div>
+      <div class="bottom"><p class="title">The Missing Delivery Receipt</p><p class="hook">A City shipping office has lost a receipt, and Agnes Pell must account for it before the night is out.</p></div>
+    </div>
+  </div>
+
+  <form class="tp" onsubmit="location.hash='opened'; return false;">
+    <h1 class="tp-title">The Missing Delivery Receipt</h1>
+    <div class="terms">
+      <p>A short story of about 20 minutes, close to Doyle’s stories, and tense.</p>
+      <a class="textlink" href="#terms" data-hide="terms opened" aria-expanded="false">Change</a>
+    </div>
+    <p class="world">Set in Sherlock Holmes’s London.</p>
+
+    <div class="choose" data-show="terms">
+      <fieldset class="group">
+        <legend class="legend">Length</legend>
+        <div class="options" style="--columns:3">
+          <label class="option"><input type="radio" name="length" checked><span class="label">Short story</span><span class="detail">three chapters, about 20 minutes</span></label>
+          <label class="option"><input type="radio" name="length"><span class="label">Medium</span><span class="detail">about 10 chapters, an hour</span></label>
+          <label class="option"><input type="radio" name="length"><span class="label">Novel</span><span class="detail">about 20 chapters, two hours</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="group">
+        <legend class="legend">How close to the books</legend>
+        <p class="hint">Holmes and his London as Doyle wrote them, or freer.</p>
+        <div class="options" style="--columns:3">
+          <label class="option"><input type="radio" name="canon" checked><span class="label">Close to Doyle’s stories</span></label>
+          <label class="option"><input type="radio" name="canon"><span class="label">May depart from them</span></label>
+          <label class="option"><input type="radio" name="canon"><span class="label">Begins after they end</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="group">
+        <legend class="legend">Mood</legend>
+        <div class="options">
+          <label class="option"><input type="radio" name="tone"><span class="label">Light</span></label>
+          <label class="option"><input type="radio" name="tone"><span class="label">Wry</span></label>
+          <label class="option"><input type="radio" name="tone" checked><span class="label">Tense</span></label>
+          <label class="option"><input type="radio" name="tone"><span class="label">Dark</span></label>
+        </div>
+      </fieldset>
+    </div>
+
+    <section class="part" aria-labelledby="told">
+      <h2 id="told">How it is told</h2>
+      <p class="told">Through Agnes Pell’s eyes, in the third person: a typewriter girl at a City shipping office, who reads every letter she copies.</p>
+      <p class="who">The way a story is told is part of the story, like its plot. Others may follow two people by turns, or keep a narrator, or jump across years.</p>
+    </section>
+
+    <section class="part" aria-label="Printed for">
+      <div class="printed">
+        <span class="lbl">Printed for</span>
+        <label class="field large"><span class="vh">Your name</span><input placeholder="your name" data-hide="opened"><input value="Ines Hart" data-show="opened" readonly></label>
+      </div>
+      <p class="number">Edition of One · No.<span class="blank" data-hide="opened"></span><span class="stamp" data-show="opened"> 0413</span><small data-hide="opened">issued when you open it</small></p>
+    </section>
+
+    <div class="actions">
+      <button class="button" type="submit">Open the book</button>
+      <a class="textlink" href="03-back-cover.html">Back to the back cover</a>
+    </div>
+  </form>
+</main>
+
+<aside class="mocknotes" aria-label="Mockup notes">
+  <div class="in">
+    <p><strong>Mockup, not the page.</strong> Step 4: your edition, <code>/t/[slug]/edition</code>. One page replaces today’s three (Cast, A note on this edition, Title page), reached by “Make it yours first” on the back cover. Most readers skip it: the back cover opens the book on the same defaults. Everything here has a default too, so Open the book works at once; the next thing on screen is the opening flood, then chapter one.</p>
+    <nav data-states aria-label="Mockup states"><a href="#ready">As it arrives</a><a href="#terms">Terms open</a><a href="#opened">Opened: the number printed</a></nav>
+    <p>Title, point of view and the description of Agnes Pell are real story-engine output (story b2b9c202). Today’s engine writes every story through one character’s eyes; stories told by turns, by a narrator or across years need engine work and are shown here only as words. Reading times are estimated from that story’s length (about 4,400 words in three chapters). The reader’s name and the number are synthetic.</p>
+  </div>
+</aside>
+{{STATES}}
+<script>document.body.classList.toggle('opened', location.hash === '#opened'); addEventListener('hashchange', function () { document.body.classList.toggle('opened', location.hash === '#opened'); });</script>
+</body>
+</html>

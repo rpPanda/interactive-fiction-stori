@@ -19,14 +19,15 @@ export type Canon = (typeof CANONS)[number];
 export const CANON_LABEL: Record<Canon, string> = { keep: "Close to the books", depart: "May depart from them", after: "Begins after they end" };
 export const DEFAULT_CANON: Canon = "keep";
 /**
- * Whether a story planned at one closeness to the book can be begun at another. Keeping close and departing are the same
- * plan told differently, so they switch freely. "Begins after they end" changes what happens, so only a plan made for it
- * (an Ask for another, planned for this reader) can be begun that way, and it can be begun no other way.
+ * The closeness to the book a story begins at, or null when the plan cannot be begun that way. Keeping close and
+ * departing are the same plan told differently, so they switch freely. "Begins after they end" changes what happens, so
+ * only a plan made for it (an Ask for another, planned for this reader) can be begun that way; such a plan always is,
+ * whatever the page sent, since its reader has no other closeness to choose.
  */
-export const canonFits = (planned: Canon | undefined, asked: Canon | undefined): boolean => {
-  const made = planned ?? DEFAULT_CANON;
-  return made === "after" ? asked === undefined || asked === "after" : asked !== "after";
-};
+export function canonToBegin(planned: Canon | undefined, asked: Canon | undefined): Canon | null {
+  if ((planned ?? DEFAULT_CANON) === "after") return "after";
+  return asked === "after" ? null : (asked ?? DEFAULT_CANON);
+}
 
 /** The one line the writer is given, in the voice sheet. */
 export const CANON_LINE: Record<Canon, string> = {

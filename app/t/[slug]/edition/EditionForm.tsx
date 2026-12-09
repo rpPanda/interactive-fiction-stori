@@ -125,14 +125,16 @@ function EditionPage({ title: t, edition }: { title: TitleCard; edition: Edition
               ]}
               defaultValue="short"
             />
-            <Options
-              name="canon"
-              legend="How close to the books"
-              hint={canonHint(t.world.name, t.author)}
-              columns={3}
-              options={OFFERED_CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
-              defaultValue={canon}
-            />
+            {t.canon === "after" ? null : (
+              <Options
+                name="canon"
+                legend="How close to the books"
+                hint={canonHint(t.world.name, t.author)}
+                columns={3}
+                options={OFFERED_CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
+                defaultValue={canon}
+              />
+            )}
             <Options
               name="tone"
               legend="Mood"

@@ -9,7 +9,7 @@ import { planStory } from "./planner";
 import { StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
-import { canonFits, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon } from "./terms";
+import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon } from "./terms";
 import { readyWorlds } from "@/src/world/ready";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
@@ -153,11 +153,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     if (!(await lockReadyWorld(trx, row.world_id))) return { none: "not-ready" as const };
     const plan = personalise(row.plan, viewpoint.name);
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
-    if (!canonFits(parsed.data.canon, terms.canon) || (terms.length && terms.length !== (parsed.data.length ?? "short"))) return { none: "terms" as const };
+    const canon = canonToBegin(parsed.data.canon, terms.canon);
+    if (!canon || (terms.length && terms.length !== (parsed.data.length ?? "short"))) return { none: "terms" as const };
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
-    const canon = terms.canon ?? planned;
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },
       tone,

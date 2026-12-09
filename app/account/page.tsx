@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import styles from "../sign-in/card.module.css";
+import { Stage } from "../sign-in/stage";
+import { getSessionUser } from "@/src/auth/session";
+import { ChangePassword, SignOutButton } from "./forms";
+
+export const metadata: Metadata = { title: "Account" };
+
+export default function AccountPage() {
+  return (
+    <Suspense fallback={null}>
+      <Account />
+    </Suspense>
+  );
+}
+
+async function Account() {
+  const user = await getSessionUser();
+  if (!user) redirect("/sign-in?next=%2Faccount");
+
+  return (
+    <Stage
+      running="Account"
+      heading="Your card."
+      menu
+      lede={
+        <p className={styles.lede}>
+          Your books and settings are kept under this account, on every browser you sign in from.
+        </p>
+      }
+    >
+      <dl className={styles.entries}>
+        <div>
+          <dt>Name</dt>
+          <dd>{user.name}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd>{user.email}</dd>
+        </div>
+      </dl>
+
+      <section className={styles.section} aria-labelledby="password-heading">
+        <h2 id="password-heading">Change password</h2>
+        <ChangePassword />
+      </section>
+
+      <section className={styles.section} aria-labelledby="out-heading">
+        <h2 id="out-heading">Sign out</h2>
+        <SignOutButton />
+      </section>
+    </Stage>
+  );
+}

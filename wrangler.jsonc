@@ -1,0 +1,47 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ifstori",
+  // The generated .open-next/worker.js, wrapped to add the Hyperdrive connection string, drawn-plate images and the queue consumer.
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  "workers_dev": true,
+  // Routes, not custom domains: the zone already has proxied DNS records for the apex and www (from the registrar), and a
+  // route answers ahead of them without touching DNS. www redirects to the apex in cloudflare/worker.ts.
+  "routes": [
+    { "pattern": "ifstori.website/*", "zone_name": "ifstori.website" },
+    { "pattern": "www.ifstori.website/*", "zone_name": "ifstori.website" },
+  ],
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "limits": { "cpu_ms": 120000 },
+  // Near the Neon database (Singapore), where every page reads Postgres.
+  "placement": { "mode": "targeted", "region": "aws:ap-southeast-1" },
+  "images": { "binding": "IMAGES" },
+  "r2_buckets": [{ "binding": "PLATES", "bucket_name": "ifstori-plates" }],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // scripts/cloud/setup.sh replaces this with the id of the "ifstori-db" Hyperdrive config.
+      "id": "09893018b34b417bb819354f199f4d83",
+      "localConnectionString": "postgres://eoo:eoo@localhost:54391/eoo",
+    },
+  ],
+  "queues": {
+    "producers": [{ "binding": "WORK", "queue": "ifstori-work" }],
+    "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 2, "max_retries": 1 }],
+  },
+  // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET) are set by scripts/cloud/secrets.sh.
+  "vars": {
+    "WORLD_EDITING": "off",
+    "STORY_DAILY_USD": "2",
+    "BETTER_AUTH_URL": "https://ifstori.website",
+    "BETTER_AUTH_IP_HEADER": "cf-connecting-ip",
+    "SITE_SIGNIN_REQUIRED": "on",
+    "SIGNUP": "on",
+  },
+}

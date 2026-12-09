@@ -3,7 +3,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
-import { fitsRating, plateRating, platesDir, plateSrc, plateVersion } from "./files";
+import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 
 export interface Plate {
@@ -22,7 +22,7 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
   return new Map(rows.flatMap((r) => (typeof r.line === "string" ? [[r.id, r.line] as const] : [])));
 }
 
-async function drawnPlate(worldId: string, rating: Title["rating"], place: WorldPlace | null, dir: string): Promise<Plate | null> {
+async function drawnPlate(worldId: string, rating: Title["rating"], place: WorldPlace | null, dir?: string): Promise<Plate | null> {
   if (!place) return null;
   const drawnUnder = await plateRating(worldId, place.id, dir);
   if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
@@ -38,12 +38,12 @@ export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world"
 }
 
 /** The picture already drawn for the place a title opens in, or null: type only. Reads files and the database, never a model. */
-export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir = platesDir()): Promise<Plate | null> {
+export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir?: string): Promise<Plate | null> {
   return drawnPlate(title.world.id, title.rating, await openingPlace(db, title), dir);
 }
 
 /** plateFor for several titles at once, by slug. */
-export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world" | "rating">[], dir = platesDir()): Promise<Record<string, Plate | null>> {
+export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world" | "rating">[], dir?: string): Promise<Record<string, Plate | null>> {
   const lines = await openingLines(db, titles.map((t) => t.planId));
   const places = new Map<string, WorldPlace[]>();
   const out: Record<string, Plate | null> = {};

@@ -3,11 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { sourceServable } from "@/src/viewer/author";
+import { authorizeWork, authorizeWorld } from "@/src/auth/access";
 import { namesPattern } from "@/src/viewer/highlight";
 import { entityForms } from "@/src/viewer/map";
-import { getDivision, getWorld, UUID, viewerDb } from "@/src/viewer/queries";
-import { editingEnabled } from "@/src/world/edits";
+import { getDivisionBody, getDivisionHead, UUID, viewerDb } from "@/src/viewer/queries";
 import { Prose } from "../../../worlds/prose";
 import { Masthead } from "../../../worlds/room";
 import s from "../../../worlds/viewer.module.css";
@@ -42,15 +41,19 @@ async function Division({ params, searchParams }: Props) {
   const { slug, division: path } = await params;
   const query = await searchParams;
   const db = viewerDb();
-  const found = await getDivision(db, slug, decodeURIComponent(path));
-  // An uploaded manuscript is the author's, shown only where editing is on.
-  if (!found || !sourceServable(found.division.rights_basis, editingEnabled())) notFound();
-  const { division, blocks, previous, next } = found;
+  const head = await getDivisionHead(db, slug, decodeURIComponent(path));
+  if (!head) notFound();
+  // A public-domain book is for anyone. An uploaded manuscript is its owner's (or an admin's), and only where editing is on.
+  // Nothing of the text is read until this has passed.
+  if (head.rights_basis !== "public_domain_us" && !(await authorizeWork(head.work_id, "view", db)).ok) notFound();
+  const { division, blocks, previous, next } = await getDivisionBody(db, head);
 
   // Arriving from a world, the reader marks that entity's names and links back to it.
   const worldId = query.world && UUID.test(query.world) ? query.world : null;
   const entityId = query.entity && UUID.test(query.entity) ? query.entity : null;
-  const world = worldId ? await getWorld(db, worldId) : null;
+  // Marking a world's names is for those who may open that world; for anyone else the page is just the text.
+  const viewed = worldId ? await authorizeWorld(worldId, "view", db) : null;
+  const world = viewed?.ok ? viewed.row : null;
   const known = world && entityId ? await entityForms(db, world.id, entityId) : null;
   const names = known ? namesPattern(known.forms) : null;
   const keep = world && known ? `?world=${world.id}&entity=${known.entity.id}` : "";

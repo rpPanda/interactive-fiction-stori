@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { plateFile, plateFitsRating } from "@/src/plates/files";
+import { isPlateId, plateFitsRating, readPlate } from "@/src/plates/files";
 import { storyDb } from "@/src/story/service";
 import { readiness } from "@/src/world/ready";
 
@@ -14,9 +13,9 @@ const NAME = /^(.+)\.webp$/;
 export async function GET(request: Request, { params }: RouteContext<"/plates/[world]/[place]">) {
   const { world, place } = await params;
   const key = NAME.exec(place)?.[1];
-  const file = key ? plateFile(world, key) : null;
-  const rating = file ? (await readiness(storyDb(), world).catch(() => null))?.rating : null;
-  const bytes = file && rating && (await plateFitsRating(world, key!, rating)) ? await readFile(file).catch(() => null) : null;
+  const exact = key !== undefined && isPlateId(world) && isPlateId(key);
+  const rating = exact ? (await readiness(storyDb(), world).catch(() => null))?.rating : null;
+  const bytes = exact && rating && (await plateFitsRating(world, key, rating)) ? await readPlate(world, key).catch(() => null) : null;
   if (!bytes?.length) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
   const etag = `"${createHash("sha1").update(bytes).digest("hex").slice(0, 20)}"`;
   const headers = { etag, "cache-control": "no-cache", "x-content-type-options": "nosniff" };

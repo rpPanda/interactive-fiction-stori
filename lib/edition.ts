@@ -3,6 +3,9 @@
 // The reader's own edition of a title, kept in this browser until accounts exist.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { forgetLibraryKey } from "@/app/library/actions";
+import { authClient } from "@/src/auth/client";
+import { DIRTY_KEY, editionsView, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
 import type { Canon, Length, Tone } from "./catalogue";
 
 export type Edition = {
@@ -75,14 +78,41 @@ function read(key: string) {
   }
 }
 
-/** Whether the browser kept it: it may not (private mode, full storage), and then the edition lasts for this page only. */
-function write(key: string, value: string) {
-  let kept = true;
+function store(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
-    kept = false;
+    return false;
   }
+}
+
+/** The library keys changed here since they were last pushed (components/LibrarySync.tsx pushes them); empty for an anonymous browser. */
+export const readDirty = () => parseDirty(read(DIRTY_KEY));
+
+/** Forgets that these keys are changed. Writes no change event: it is bookkeeping, not a change to the library. */
+export function dropDirty(keys: Iterable<string>) {
+  const gone = new Set(keys);
+  const left = readDirty().filter((key) => !gone.has(key));
+  try {
+    if (left.length) window.localStorage.setItem(DIRTY_KEY, JSON.stringify(left));
+    else window.localStorage.removeItem(DIRTY_KEY);
+  } catch {
+    // Nothing kept; the next sync pushes a little more than it had to.
+  }
+}
+
+/** A key changed in a browser that belongs to an account (the marker is set) is pushed at the next sync. */
+function markDirty(key: string) {
+  if (!isSyncedKey(key) || !read(OWNER_KEY)) return;
+  const dirty = readDirty();
+  if (!dirty.includes(key)) store(DIRTY_KEY, JSON.stringify([...dirty, key]));
+}
+
+/** Whether the browser kept it: it may not (private mode, full storage), and then the edition lasts for this page only. */
+function write(key: string, value: string) {
+  const kept = store(key, value);
+  markDirty(key);
   window.dispatchEvent(new Event(CHANGE));
   return kept;
 }
@@ -119,8 +149,26 @@ export function saveEdition(slug: string, patch: Edition) {
 
 /** Removes an edition record, as when a title asked for turns into its own edition. */
 export function removeEdition(slug: string) {
+  removeLocal(PREFIX + slug);
+  // In a signed-in browser (the library marker is set) the account forgets it too, or another device would bring it back.
+  const owner = read(OWNER_KEY);
+  if (owner && isSyncedKey(PREFIX + slug)) {
+    dropDirty([PREFIX + slug]);
+    forgetLibraryKey(owner, PREFIX + slug).catch(() => {});
+  }
+}
+
+/** For the library sync (components/LibrarySync.tsx): this browser's own keys, with the change event the pages listen to. */
+export const readLocal = read;
+/** Written by the sync itself (a pulled copy, the marker): not a change of the reader's to push back. */
+export function writeLocal(key: string, value: string) {
+  store(key, value);
+  window.dispatchEvent(new Event(CHANGE));
+}
+export const CHANGE_EVENT = CHANGE;
+export function removeLocal(key: string) {
   try {
-    window.localStorage.removeItem(PREFIX + slug);
+    window.localStorage.removeItem(key);
   } catch {
     // Nothing kept, nothing to remove.
   }
@@ -252,17 +300,26 @@ function allRaw() {
   }
 }
 
-/** Undefined until the browser has been read; then every edition record in it, as Your books lists them. */
+/**
+ * Undefined until the browser has been read; then every edition record in it, as Your books lists them. A browser that
+ * belongs to an account (the marker is set) lists nothing for anyone else, or for nobody signed in, however its sync is going.
+ */
 export function useEditions(): [string, Edition][] | undefined {
   const raw = useSyncExternalStore(subscribe, allRaw, () => undefined);
+  const marker = useSyncExternalStore(subscribe, () => read(OWNER_KEY) ?? "", () => undefined);
+  const { data, isPending } = authClient.useSession();
+  const userId = data?.user.id ?? null;
   return useMemo(() => {
-    if (raw === undefined) return undefined;
+    if (raw === undefined || marker === undefined) return undefined;
+    const view = editionsView(marker, { pending: isPending, userId });
+    if (view === "loading") return undefined;
+    if (view === "none") return [];
     return raw.split("\n").flatMap((line) => {
       const at = line.indexOf("\t");
       const edition = at < 0 ? null : parse(line.slice(at + 1));
       return edition ? [[line.slice(0, at), edition] as [string, Edition]] : [];
     });
-  }, [raw]);
+  }, [raw, marker, isPending, userId]);
 }
 
 const WHOLE_CHAPTER = "eoo:whole-chapter";

@@ -14,7 +14,9 @@
 // the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
 // nothing of it has been seen, and nothing is stored until the repair has had its one go. A held chapter is marked (story_chapter.gate)
 // before its first word is written, and stays held until the gate releases it: a draft that fails part way is discarded, not stored, a
-// chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked. A chapter written ahead in a story
+// chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked.
+// A chapter with paragraphs already stored is never moved to held, which would clear what a reader may have read: it is resumed live.
+// Only an explicit retry (service.ts retryFailed) clears a chapter's error, so a writer that finds one leaves the chapter alone. A chapter written ahead in a story
 // begun with the output check is held the same way, and goes through the one release gate: the contradiction check and its
 // repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
 // as ever and is left to the memory step; an attempt cut off stores what it wrote. A live
@@ -97,11 +99,15 @@ const newLease = () => sql<Date>`date_trunc('milliseconds', clock_timestamp() + 
 const row = (db: Db, k: ChapterKey) =>
   db.updateTable("story_chapter").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch);
 
-/** Takes the chapter if nobody holds it and it is not done. Returns the lease token, or null. */
+/**
+ * Takes the chapter if nobody holds it, it is not done and it has no error. Returns the lease token, or null. A chapter that failed or
+ * was held keeps its error until a reader asks for it again (service.ts retryFailed clears it, and counts the retry): no writer clears it by claiming.
+ */
 export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
   const taken = await row(db, k)
-    .set({ lease_until: newLease(), error: null })
+    .set({ lease_until: newLease() })
     .where("complete", "=", false)
+    .where("error", "is", null)
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
     .returning("lease_until")
     .executeTakeFirst();
@@ -185,8 +191,13 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   let held = true;
   // Fenced writes go one at a time: two at once would race on the token, and the loser would think the lease lost.
   let queue: Promise<unknown> = Promise.resolve();
-  const write = (changes: Parameters<typeof fenced>[3]) => {
-    const next = queue.then(async () => {
+  const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  const write = (changes: Parameters<typeof fenced>[3]) =>
+    exclusive(async () => {
       if (!held || !token) return false;
       const renewed = await fenced(db, k, token, changes);
       if (renewed) token = renewed;
@@ -196,9 +207,25 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       }
       return Boolean(renewed);
     });
-    queue = next.catch(() => undefined);
-    return next;
-  };
+  /**
+   * Marks the chapter held, under the lease and only while nothing is stored on it: the decision to hold is made against the row as it is
+   * now, not as it was when this writer looked. Text a reader may have read (a live writer's prefix, left when its run stopped) is never
+   * moved to held, nor cleared: "stored" says so and the chapter is resumed live.
+   */
+  const markHeld = () =>
+    exclusive(async (): Promise<"held" | "stored" | "lost"> => {
+      if (!held || !token) return "lost";
+      const marked = await row(db, k).set({ gate: "held", lease_until: newLease() }).where("lease_until", "=", token).where(sql<boolean>`jsonb_array_length(paragraphs) = 0`).returning("lease_until").executeTakeFirst();
+      if (marked) {
+        token = marked.lease_until ?? token;
+        return "held";
+      }
+      const now = await db.selectFrom("story_chapter").select("lease_until").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).executeTakeFirst();
+      if (now?.lease_until?.getTime() === token.getTime()) return "stored";
+      held = false;
+      abort.abort();
+      return "lost";
+    });
   const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
 
   try {
@@ -214,13 +241,23 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     const primary = chapterModel(state, k.number);
     // A chapter that was ever held stays held: its retries, even one the reader waits on, go through the gate again (the column `gate`, not `error`, says so).
     const wasHeld = current.gate === "held";
+    const stored = (current.paragraphs as string[]).length > 0;
     const repairing = repairsBeforeRelease(wasHeld ? { ...state, chapter: Math.min(state.chapter, k.number - 1) } : state, k.number, brief);
     // A chapter written ahead in a story begun with the output check is held too: the reader has not reached it, so it can still be repaired or kept back.
-    const holding = wasHeld || repairing || (Boolean(state.settings?.outputCheck) && k.number > state.chapter);
+    // A chapter with paragraphs stored and no hold on it is a live chapter, whatever this writer saw of the story: its prefix may have been read, and is resumed.
+    let holding = wasHeld || (!stored && (repairing || (Boolean(state.settings?.outputCheck) && k.number > state.chapter)));
     if (holding) {
-      // Nothing of a held chapter is stored before the gate has passed it: a draft an earlier writer left is discarded, and the chapter is marked held.
-      written = [];
-      if (!wasHeld || (current.paragraphs as string[]).length) await write({ gate: "held", paragraphs: [] });
+      if (wasHeld) {
+        // Held chapters store nothing; a draft that somehow remains is discarded.
+        written = [];
+        if (stored) await write({ paragraphs: [] });
+      } else {
+        // The decision is made again under the lease, against what the row holds now.
+        const marked = await markHeld();
+        if (marked === "lost") return;
+        holding = marked === "held";
+        if (holding) written = [];
+      }
       if (!held) return;
     }
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;

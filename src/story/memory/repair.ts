@@ -11,6 +11,9 @@ import { asData } from "@/src/story/untrusted";
 import { findContradictions } from "./record";
 import { evidenceLine } from "./recall";
 
+/** The caps of the repair call, for the reservation that covers it. */
+export const REPAIR_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 60_000 };
+
 const RepairOutput = z.object({
   reasoning: z.string().describe("Brief notes: what each flagged paragraph must say instead"),
   paragraphs: z.array(z.object({ index: z.number().int(), text: z.string().describe("The whole paragraph, rewritten") })),
@@ -66,7 +69,7 @@ export async function repairChapter(
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
   const result = await callStructured(
-    { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: 60_000, signal },
+    { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), ...REPAIR_CAPS, signal },
     repairPrompt,
     { paragraphs, flagged },
   );

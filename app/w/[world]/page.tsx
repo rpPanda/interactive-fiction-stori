@@ -8,7 +8,7 @@ import { preload } from "react-dom";
 import { Cover } from "@/components/Cover";
 import fm from "@/components/FrontMatter.module.css";
 import { Masthead } from "@/components/Masthead";
-import { GENRES } from "@/lib/catalogue";
+import { genresOffered, GENRES } from "@/lib/catalogue";
 import { currentViewer } from "@/src/auth/access";
 import { worldAccess, worldListed } from "@/src/publishing/visibility";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
@@ -139,7 +139,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
         <dl className={styles.facts}>
           <div>
             <dt>Stories here</dt>
-            <dd>Mysteries</dd>
+            <dd>{genresOffered()}</dd>
           </div>
           <div>
             <dt>For</dt>

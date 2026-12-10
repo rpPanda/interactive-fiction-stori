@@ -65,6 +65,9 @@ export interface StandingReading {
   word: string;
 }
 
+/** What a standing rule calls the protagonist, who is not in the cast and so has no cast key of their own. */
+export const PROTAGONIST = "protagonist";
+
 /** Everything a rule can read; src/story/state.ts builds it from a story. */
 export interface RuleContext {
   threads: Readonly<Record<string, ThreadReading>>;
@@ -73,6 +76,11 @@ export interface RuleContext {
   costs: number;
   /** In the order they were recorded. */
   standings: readonly StandingReading[];
+  /**
+   * The role each cast member has in the genre, by cast key. A standing rule names a cast key, or a role key, which stands
+   * for whoever has the role: a genre's rules cannot know the keys one plan gives its people ("love-interest", not "darcy").
+   */
+  roles?: Readonly<Record<string, string>>;
 }
 
 /** The reveals of a thread that have been found. */
@@ -101,6 +109,41 @@ export function threadsRead(rule: Rule): string[] {
     default:
       return [];
   }
+}
+
+/** The people a rule's standings name, as cast keys or role keys (the protagonist as PROTAGONIST), for checking that a pack's rules name roles it has. */
+export function standingsNamed(rule: Rule): string[] {
+  switch (rule.kind) {
+    case "all":
+    case "any":
+      return [...new Set(rule.rules.flatMap(standingsNamed))];
+    case "not":
+      return standingsNamed(rule.rule);
+    case "standing":
+      return [...new Set([rule.a, rule.b])];
+    default:
+      return [];
+  }
+}
+
+/** One standing a rule reads: how `a` stands toward `b` on an axis, each a cast key or a role key (or PROTAGONIST). */
+export interface StandingRef {
+  a: string;
+  b: string;
+  axis: Axis;
+}
+
+/** The standings a rule reads, each once. */
+export function standingRefs(rule: Rule): StandingRef[] {
+  const all = (rules: Rule[]) => rules.flatMap(standingRefs);
+  const refs = rule.kind === "all" || rule.kind === "any" ? all(rule.rules) : rule.kind === "not" ? standingRefs(rule.rule) : rule.kind === "standing" ? [{ a: rule.a, b: rule.b, axis: rule.axis }] : [];
+  return refs.filter((r, i) => refs.findIndex((x) => x.a === r.a && x.b === r.b && x.axis === r.axis) === i);
+}
+
+/** The latest word recorded of how `a` stands toward `b` on an axis, where `a` and `b` are cast keys or role keys (whoever has the role, by `roles`). */
+export function latestStanding(standings: readonly StandingReading[], roles: Readonly<Record<string, string>> | undefined, ref: StandingRef): string | undefined {
+  const is = (key: string, wanted: string) => key === wanted || roles?.[key] === wanted;
+  return standings.findLast((s) => is(s.from, ref.a) && is(s.toward, ref.b) && s.axis === ref.axis)?.word;
 }
 
 /** What a rule reads of a story, beyond which threads it names: everything its answer can depend on. */
@@ -183,10 +226,10 @@ export function evaluate(rule: Rule, ctx: RuleContext): boolean {
     case "costs":
       return ctx.costs >= rule.atLeast;
     case "standing": {
-      const latest = ctx.standings.findLast((s) => s.from === rule.a && s.toward === rule.b && s.axis === rule.axis);
+      const latest = latestStanding(ctx.standings, ctx.roles, rule);
       if (!latest) return false;
       const ladder: readonly string[] = STANDINGS[rule.axis];
-      const at = ladder.indexOf(latest.word);
+      const at = ladder.indexOf(latest);
       return at >= 0 && at >= ladder.indexOf(rule.atLeast);
     }
     case "outcome":

@@ -6,6 +6,7 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { bookFor, castProblems } from "./book";
 import { getPack } from "@/src/packs";
+import type { GenrePack } from "@/src/packs/schema";
 import { heavyCostsOf } from "@/src/packs/tone";
 import { bondsAmong, bondsText, castingText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial } from "./casting";
 import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
@@ -140,12 +141,14 @@ export interface PlannerInput {
   recent?: RecentPlan[];
   /** A longer story: planned by planner-long.ts in a spine and one call per part. Short (the default) is the single call here. */
   length?: Exclude<Length, "short">;
+  /** The id of the genre pack to plan in; the mystery when absent. A genre that is not the mystery is planned by planner-generic.ts. */
+  genre?: string;
 }
 
 /** What the casting step found, and how the book has those people stand toward each other. */
-export function castingSection(casting: CastingMaterial | undefined): string {
+export function castingSection(casting: CastingMaterial | undefined, pack: Pick<GenrePack, "roles"> = PACK): string {
   if (!casting) return "";
-  const list = shortlist(casting, { roles: rolesOf(PACK) });
+  const list = shortlist(casting, { roles: rolesOf(pack) });
   const named = [...new Set(list.roles.flatMap((r) => r.picks.map((p) => p.candidate.name)))];
   const bonds = bondsAmong(casting, named);
   return `\n<casting>\n${castingText(list)}\n</casting>${bonds.length ? `\n<bonds>\n${bondsText(bonds)}\n</bonds>` : ""}`;
@@ -242,8 +245,9 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  * A medium or novel story is planned in parts (planner-long.ts).
  */
 export async function planStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
-  // Imported when needed: planner-long.ts reads this module's rules as it loads.
+  // Imported when needed: planner-long.ts and planner-generic.ts read this module's rules as they load.
   if (given.length) return (await import("./planner-long")).planLongStory(db, given, unit);
+  if (given.genre && given.genre !== PACK.id) return (await import("./planner-generic")).planGenericStory(db, given, unit);
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };

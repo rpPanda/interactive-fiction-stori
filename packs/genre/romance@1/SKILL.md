@@ -1,0 +1,75 @@
+---
+name: romance
+description: Load when planning, directing, writing or checking a romance, a "will they end up together?" story with choices: how its roles, shape, choices and endings are meant to work, and how to tell it.
+---
+
+# Romance
+
+Guidance for a romance here. The rules (roles and their scoring, lengths and act shapes, tone, offers, spoilers, pacing, word ranges) live in `pack.json`; this page is the craft behind them.
+
+A romance here is a novel with choices, not a game. Every route is a whole story: there is no losing and no early end, what stood between the two always comes out in the last chapter, and what the choices cost is felt in the story, never stated. What differs from route to route is how the two stand toward each other at the end, what the protagonist understood, and what it cost.
+
+## The question
+
+"Will they end up together?" A question about the protagonist and one other person in this world: what draws them, and what stands between them. The answer is not a person to name. It is what stands between them and what the other truly feels, a situation the world makes plausible: a promise, a rank, a debt, a misreading, a duty that cannot be said aloud.
+
+## Roles
+
+- love-interest: the one the protagonist may come to love. An adult, in the world's period and manner, with a want of their own and a reason to hold back that the protagonist does not know at first.
+- rival (optional): someone else with a real claim on the love interest or on the protagonist's hopes. Not a villain: the reader should half understand them.
+- obstacle (optional): a person who stands in the way, knowingly or not: a guardian, a parent, a duty or a rank made flesh.
+- confidant (optional): someone the protagonist tells things to, who sees what the protagonist cannot.
+
+A romantic role (the love interest and the rival) is only ever an adult's. Code refuses anyone who is a minor, or whose age the book does not give, however the book has them stand toward the protagonist. Cast people from the book into the roles they fit, and invent a newcomer only where nobody fits.
+
+## Shape
+
+1. Meeting: the protagonist and the love interest meet, or meet again. What draws them and what holds them apart are felt, not explained.
+2. Complication (or, in a longer story, the courtship): the protagonist follows courses chosen by the reader, and has moments of understanding by them, or misses them. The rival and the obstacle press. In a longer story the story widens, a trust is made or broken, something turns; each part has its own purpose and ends on a turn.
+3. Reckoning: the outcome of the reader's last choice. What stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not, and a short closing passage follows. Every ending is a real ending.
+
+Only the last chapter answers the central question. The second to last chapter, and every part's purpose before the last part's end, builds toward the reckoning and stops short of it: no beat, hook or purpose of an earlier chapter says that what stood between them comes out, is settled or is revealed. The reckoning choice is made while the question is still open.
+
+## Choices
+
+- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says ("Elizabeth tells Charlotte what she overheard"), and courses, where the story goes ("Walk out to Oakham Mount at dawn"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.
+- Before the last choice the choices are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.
+- The reckoning offers what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. No action names anyone.
+- A label is the choice as a moment of the story, in a few plain words: a deed in the present tense with the name of whoever acts in the chapter it leads to, a course as a short imperative. Never put a risk, a warning, a cost or a hint of what will follow in a label.
+- Actions after the same chapter must each lead somewhere different: no two may be alike in all of these at once: the moments they find, the flags they set, whether they cost something, how they move the two of them, and where the next chapter opens.
+- Keep at least two actions after each chapter open whatever happened before, among them at least one deed and one course. The pack's offer rules say what an offer must still hold, among them that the protagonist always has a way to open their heart; write the choices so that they can.
+
+## Standings
+
+An action may move how one person stands toward another, in words and never numbers: trust (distrusts, doubts, unsure, trusts, confides), affection (hates, dislikes, indifferent, fond, loves), respect and fear. The ending's tone is read from the standings between the protagonist and the love interest, so the choices are where the story's warmth is made or lost. Move a standing a real step, only when the choice shows it, and never set one the story does not earn.
+
+## Costs
+
+A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("Charlotte is hurt that she was not told", "Meryton talks of her walk", "Mr. Bennet is cooler to her for a week"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.
+
+## How the story ends
+
+Code works out how the story ends, from the pack's tone rules; the plan does not. What stood between them comes out in every ending. The tone darkens a shade for each of these: the love interest is not fond of the protagonist at the end; does not trust them; the protagonist has held their own heart back; the protagonist has not understood what stood between them; and the choices have cost a good deal along the way. No shade is hopeful, one or two bittersweet, three or more dark.
+
+Hope is found more than one way, and no one choice decides it. So more than one first-chapter action should lead toward warmth or understanding, by different means (speaking, listening, going somewhere, confiding in someone), and there should be more than one way to open one's heart at the reckoning, each leaving the two of them somewhere different. Dark and bittersweet stay reachable. The beats of the last chapter happen in every ending, so they must fit all three tones.
+
+Write each ending as story in two or three sentences with no conditions or rules in it, a real ending that closes the story: hopeful is earned and not free; bittersweet keeps something and loses something; dark is a real loss, but still an ending, not a stop. The line for by-events says how what stood between them comes to light when the protagonist has not understood it for themselves.
+
+## Moments and secrets
+
+- The secret (what stands between them, what the other truly feels) says exactly what is the case. It is hidden from the writer until the last chapter. A moment of understanding's text is what the protagonist comes upon, written so it does not give the answer away; its meaning is what it shows. It points at the obstacle, at the other's heart, or at a misreading that seems to say they cannot be together and does not. Every moment is found by at least one action.
+- proofNeeded is how many moments pointing at the obstacle or the other's heart the protagonist needs for the understanding to be theirs. Some route must reach it; some must not, so that each tone is reached by some route.
+- The cover (title, hook, question, stakes and blurb) is seen before anyone reads: it must not say what stands between them, nor what the other truly feels, nor how it ends.
+
+## Borderline cases
+
+- proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.
+- A label like "Elizabeth tells Mr. Darcy she loves him, though he may turn away" carries a warning: write "Elizabeth tells Mr. Darcy what she feels" and let the cost show in the story.
+- A chapter 1 hook like "the colonel is secretly engaged to another" says what stands between them before the reader has chosen anything: too strong. "The colonel keeps turning his letters face down" keeps every obstacle open.
+- A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's.
+
+## Telling it
+
+For the writer:
+
+Romance, told as a novel: dwell on what is said and what is held back, on looks, gestures and the small business of manners, because the reader is invited to feel before anyone says so. Warmth and trust are shown in what people do, never as a tally. Let each of them want something of their own besides the other. A moment of understanding is placed in plain sight among other details and never explained when it is planted; the rival and the obstacle are people with reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak to each other and what has changed. Keep it tender: nothing explicit.

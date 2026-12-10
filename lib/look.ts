@@ -4,6 +4,7 @@
 
 import type { CSSProperties } from "react";
 import { z } from "zod";
+import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import fontCatalog from "./font-catalog.json";
 import type { Kit } from "./kit";
 import { kitStyle } from "./kit-style";
@@ -78,10 +79,12 @@ export const CONTRAST_PAIRS: { field: string; fg: keyof Look["colors"]; bg: keyo
 
 export const MIN_CONTRAST = 4.5;
 
-/** The genre bands and their inks, as app/globals.css sets them. The arrival flood sets band ink on the band, so the floor holds for it too. */
+/**
+ * The genre bands and their inks, as app/globals.css sets them: each genre pack declares its own, and adventure, which has
+ * no pack yet, keeps its colours here. The arrival flood sets band ink on the band, so the floor holds for it too.
+ */
 export const BANDS: Record<string, { band: string; ink: string }> = {
-  mystery: { band: "#f2b705", ink: "#111111" },
-  romance: { band: "#b3123a", ink: "#ffffff" },
+  ...Object.fromEntries(GENRE_BANDS.map(({ id, band, ink }) => [id, { band, ink }])),
   adventure: { band: "#2337c6", ink: "#ffffff" },
 };
 

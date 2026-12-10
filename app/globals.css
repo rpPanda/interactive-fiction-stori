@@ -5,11 +5,13 @@
   --ink: #111111;
   --ink-2: #363833;
 
-  /* Genre bands. Provisional mapping, see the surface brief. */
+  /* Genre bands. A genre pack declares its band and ink: `npm run packs` writes these between the markers. Adventure has no pack yet. */
+  /* genre-bands:start */
   --mystery: #f2b705;
   --mystery-ink: #111111;
   --romance: #b3123a;
   --romance-ink: #ffffff;
+  /* genre-bands:end */
   --adventure: #2337c6;
   --adventure-ink: #ffffff;
 

@@ -38,9 +38,9 @@
   // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET, KEY_ENCRYPTION_KEY) are set by scripts/cloud/secrets.sh.
   "vars": {
     "WORLD_EDITING": "on",
-    "STORY_MONTHLY_USD": "10",
+    "STORY_MONTHLY_USD": "20",
     "SPEND_SITE": "cloudflare",
-    "SITE_USER_DAILY_USD": "0.50",
+    "SITE_USER_DAILY_USD": "2",
     "BETTER_AUTH_URL": "https://ifstori.website",
     "BETTER_AUTH_IP_HEADER": "cf-connecting-ip",
     "SITE_SIGNIN_REQUIRED": "on",

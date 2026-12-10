@@ -16,7 +16,7 @@ const call = vi.mocked(callStructured);
 const answer = (output: unknown) => call.mockResolvedValueOnce({ ok: true, output, callId: "c", costUsd: 0, attemptIds: ["c"] } as never);
 const failure = () => call.mockResolvedValueOnce({ ok: false, error: "no key", callId: "c", attemptIds: ["c"] } as never);
 
-beforeEach(() => call.mockReset());
+beforeEach(() => void call.mockReset());
 
 describe("fixed facts and hard rules", () => {
   const facts: FixedFact[] = [

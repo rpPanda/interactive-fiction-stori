@@ -1,5 +1,6 @@
 // Reads what an author set for a world and decided of its titles from the log, without replaying the world. Server code only.
 import type { Db } from "@/src/db";
+import { tidyControls } from "./controls";
 import { TitleDesk, WorldControls } from "./operations";
 import { pinFor } from "./snapshot";
 
@@ -9,7 +10,8 @@ export async function controlsAt(db: Db, worldId: string, seq: number | string |
   if (seq !== null) query = query.where("seq", "<=", String(seq));
   const row = await query.executeTakeFirst();
   const parsed = WorldControls.safeParse((row?.payload as { controls?: unknown } | undefined)?.controls ?? {});
-  return parsed.success ? parsed.data : {};
+  // The log keeps what the form said; what is empty in it says nothing.
+  return parsed.success ? tidyControls(parsed.data) : {};
 }
 
 /** The controls new stories read: those in the version they pin (the latest published, else the world as it stands). */

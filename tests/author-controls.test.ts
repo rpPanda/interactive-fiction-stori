@@ -1,0 +1,339 @@
+// Engine H: what an author sets reaches the story. Defaults and limits (H4), fixed facts and lore rules (H2), the title desk (H5)
+// and the actions' authorization. Models are mocked; what is tested is where each control lands: the plan's settings, the
+// cast the planner may use, the shelf a reader sees, and who may do what.
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
+import { ingestBook } from "@/src/corpus/store";
+import type { Db } from "@/src/db";
+import { newShareKey } from "@/src/publishing/visibility";
+import { callStructured } from "@/src/llm/call";
+import { castProblems } from "@/src/story/book";
+import { DEFAULT_CAST } from "@/src/story/cast-policy";
+import { loadCastingMaterial } from "@/src/story/casting";
+import { allowedGenres } from "@/src/story/genres";
+import { limitProblems } from "@/src/story/limits";
+import { narrationFor, planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { planStory } from "@/src/story/planner";
+import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
+import { loadStory } from "@/src/story/store";
+import { loadWorldMaterial } from "@/src/story/world";
+import { voiceProfile } from "@/src/story/telling/context";
+import { controlsAt, controlsFor, deskOf } from "@/src/world/controls-read";
+import { applyEdits } from "@/src/world/edits";
+import type { OperationBody, WorldControls } from "@/src/world/operations";
+import { markReady, setRating } from "@/src/world/ready";
+import { shelvePlan } from "./shelf-fixture";
+import { createTestDb } from "./test-db";
+import { buildWorld } from "./world-fixture";
+
+type TestReader = { id: string; kind: "user" | "anonymous"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
+
+const mocked = vi.hoisted(() => ({ reader: null as unknown }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
+  },
+}));
+vi.mock("next/server", () => ({ after: () => {}, connection: async () => {} }));
+vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("next/headers", async (original) => ({
+  ...(await original<typeof import("next/headers")>()),
+  cookies: async () => ({ get: () => undefined, set: () => {} }),
+}));
+vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
+// No model is reached: the planner and every check read a scripted answer.
+vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn() }));
+const coverLeaks = vi.hoisted(() => vi.fn());
+vi.mock("@/src/story/leaks", async (original) => ({ ...(await original<typeof import("@/src/story/leaks")>()), coverLeaks }));
+
+const call = vi.mocked(callStructured);
+const planner = vi.mocked(planStory);
+const look = Object.values(PUBLISHED)[0];
+const actor = "author:test";
+const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: true, ...flags });
+const ids = { owner: "userOwner", reader: "userReader", other: "userOther", admin: "userAdmin" };
+const as = (who: keyof typeof ids | null) => void (mocked.reader = who ? user(ids[who], { isSuperadmin: who === "admin" }) : null);
+
+let testDb: Awaited<ReturnType<typeof createTestDb>>;
+let db: Db;
+const saved = { WORLD_EDITING: process.env.WORLD_EDITING, STORY_BEGINS_PER_HOUR: process.env.STORY_BEGINS_PER_HOUR };
+
+const personalised = (title: string, over: Record<string, unknown> = {}) => {
+  const copy = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+  return { ...copy, title, telling: { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl at a City shipping office." }], person: "third" }, ...over };
+};
+
+let bookId = "";
+/** A ready world whose owner is `ids.owner`, built from the one book, with a look. */
+async function readyWorld(name: string, visibility: "private" | "public" = "public") {
+  const id = randomUUID();
+  await db.insertInto("world").values({ id, name, owner_id: ids.owner, visibility, share_key: newShareKey() }).execute();
+  await db.insertInto("world_source").values({ world_id: id, work_id: bookId, publication_order: 1, in_world_order: 1 }).execute();
+  await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], actor);
+  await setRating(db, id, "teens", actor);
+  await markReady(db, id, actor);
+  return id;
+}
+
+const setControls = async (worldId: string, controls: WorldControls) => {
+  const { rejected } = await applyEdits(db, worldId, [{ kind: "world.controls.set", controls }], actor);
+  return rejected.map((r) => r.reason);
+};
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  db = testDb.db;
+  (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb = db;
+  (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb = db;
+  process.env.WORLD_EDITING = "on";
+  process.env.STORY_BEGINS_PER_HOUR = "1000";
+  for (const [key, id] of Object.entries(ids)) {
+    await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: true }).execute();
+  }
+  bookId = (await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" })).workId;
+});
+
+afterAll(async () => {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  delete (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb;
+  delete (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb;
+  await testDb.drop();
+});
+
+beforeEach(() => {
+  call.mockReset();
+  planner.mockReset();
+  coverLeaks.mockReset();
+  as(null);
+});
+
+describe("the world's defaults and limits are operations of its log", () => {
+  it("refuses what cannot be true of the world, and says nothing changed for what is already so", async () => {
+    const world = await buildWorld(db);
+    const { agnes, lantern } = world.id;
+    expect(await setControls(world.worldId, { limits: [{ entityId: randomUUID(), rule: "never-appears" }] })).toEqual([expect.stringMatching(/not an active entity/)]);
+    expect(await setControls(world.worldId, { limits: [{ entityId: lantern, rule: "never-appears" }] })).toEqual([expect.stringMatching(/./)]);
+    expect(await setControls(world.worldId, { firmness: "fixed", canon: "depart" })).toEqual([expect.stringMatching(/does not allow/)]);
+    expect(await setControls(world.worldId, { firmness: "derailed", canon: "depart", tone: "wry", limits: [{ entityId: agnes, rule: "never-culprit" }] })).toEqual([]);
+    expect(await setControls(world.worldId, { firmness: "derailed", canon: "depart", tone: "wry", limits: [{ entityId: agnes, rule: "never-culprit" }] })).toEqual(["nothing changed"]);
+    // Empty settings are left out, so taking everything back is one value.
+    expect(await setControls(world.worldId, { genres: [], approval: false })).toEqual([]);
+    expect(await controlsAt(db, world.worldId, null)).toEqual({});
+  });
+
+  it("reaches new stories with the version they pin, not before", async () => {
+    const id = await readyWorld("Pinned");
+    expect(await setControls(id, { tone: "dark" })).toEqual([]);
+    await applyEdits(db, id, [{ kind: "version.publish", label: "One" }], actor);
+    expect((await controlsFor(db, id)).tone).toBe("dark");
+    expect(await setControls(id, { tone: "light" })).toEqual([]);
+    expect((await controlsFor(db, id)).tone).toBe("dark");
+    expect((await controlsAt(db, id, null)).tone).toBe("light");
+    await applyEdits(db, id, [{ kind: "version.publish", label: "Two" }], actor);
+    expect((await controlsFor(db, id)).tone).toBe("light");
+  });
+
+  it("limits the genres a world offers, the default first", async () => {
+    const id = await readyWorld("Genres");
+    expect((await allowedGenres(db, id)).length).toBeGreaterThan(1);
+    await setControls(id, { genres: ["romance"] });
+    expect(await allowedGenres(db, id)).toEqual(["romance"]);
+    await setControls(id, { genres: ["romance", "mystery"] });
+    expect((await allowedGenres(db, id))[0]).toBe("mystery");
+  });
+});
+
+describe("defaults flow into planning and beginning", () => {
+  it("plans a shelf title under the author's tone, closeness and cast presence", async () => {
+    const id = await readyWorld("Planned");
+    await setControls(id, { tone: "wry", canon: "depart", firmness: "derailed", cast: { default: "leads-central", presence: {} } });
+    planner.mockResolvedValue({ ok: false, problems: ["stub"], callIds: [] });
+    expect(await planAhead(db, id)).toBe(false);
+    const input = planner.mock.calls.at(-1)![1];
+    expect(input.settings).toMatchObject({ tone: "wry", canon: "depart", cast: { default: "leads-central" } });
+  });
+
+  it("refuses a reader's ask for a closeness the world's firmness does not open", async () => {
+    const id = await readyWorld("Firm");
+    await setControls(id, { firmness: "fixed" });
+    const result = await planAsked(db, randomUUID(), id, "after");
+    expect(result).toEqual({ ok: false, problems: [expect.stringMatching(/has not opened stories at that closeness/)] });
+    expect(planner).not.toHaveBeenCalled();
+  });
+
+  it("begins a reader who chose nothing at the author's closeness and mood, and refuses one outside the firmness", async () => {
+    const id = await readyWorld("Begun");
+    const planId = await shelvePlan(db, id, personalised("The Open Door"));
+    const plain = await startFromTitle(db, planId, {}, randomUUID());
+    expect((await loadStory(db, (plain as { storyId: string }).storyId)).settings).toMatchObject({ canon: "keep", tone: "tense" });
+    await setControls(id, { tone: "light", canon: "depart", firmness: "derailed" });
+    const planTwo = await shelvePlan(db, id, personalised("The Shut Door"));
+    const begun = await startFromTitle(db, planTwo, {}, randomUUID());
+    expect((await loadStory(db, (begun as { storyId: string }).storyId)).settings).toMatchObject({ canon: "depart" });
+    await setControls(id, { firmness: "fixed", canon: undefined });
+    expect(await startFromTitle(db, planTwo, { canon: "depart" }, randomUUID())).toEqual({ none: "terms" });
+  });
+
+  it("drops a voice the author did not allow, as a voice no pack has", () => {
+    const plan = personalised("x") as never;
+    const asked = { author: "gothic", person: "third" } as const;
+    expect(narrationFor(plan, asked)?.author).toBe("gothic");
+    expect(narrationFor(plan, asked, ["comic"])?.author).toBeUndefined();
+  });
+});
+
+describe("a limit on a character", () => {
+  it("keeps one who never appears out of the planner's lists and every name the story may use", async () => {
+    const world = await buildWorld(db);
+    expect(await setControls(world.worldId, { limits: [{ entityId: world.id.agnes, rule: "never-appears" }, { entityId: world.id.harrow, rule: "never-culprit" }] })).toEqual([]);
+    const material = await loadCastingMaterial(db, world.worldId);
+    expect(material.candidates.map((c) => c.name)).not.toContain("Agnes Pell");
+    expect(material.candidates.map((c) => c.name)).toContain("Captain Harrow");
+    expect(material.later).toContain("Agnes Pell");
+    expect((await loadWorldMaterial(db, world.worldId)).characters.map((c) => c.name)).not.toContain("Agnes Pell");
+  });
+
+  it("refuses a plan that makes the one ruled out the answer, or casts the one who never appears", () => {
+    const limits = [
+      { name: "Captain Harrow", rule: "never-culprit" as const },
+      { name: "Agnes Pell", rule: "never-appears" as const },
+    ];
+    const plan = {
+      cast: [
+        { key: "harrow", name: "Captain Harrow", worldName: "Captain Harrow" },
+        { key: "agnes", name: "Mrs Pell", worldName: "Agnes Pell" },
+        { key: "cole", name: "Cole", worldName: null },
+      ],
+      threads: [{ answer: { target: "harrow" } }],
+    };
+    expect(limitProblems(plan, limits)).toEqual([expect.stringMatching(/"Captain Harrow" cannot be the one the story's answer names/), expect.stringMatching(/"Mrs Pell" is kept out of every story/)]);
+    expect(limitProblems({ ...plan, threads: [{ answer: { target: "cole" } }] }, limits)).toHaveLength(1);
+    expect(limitProblems(plan, undefined)).toEqual([]);
+    // castProblems holds a new plan to them; a replay (no rules) is not.
+    const material = { candidates: [], bonds: [], limits } as never;
+    expect(castProblems(plan as never, material, { roles: [], policy: DEFAULT_CAST }).some((p) => /cannot be the one the story's answer names/.test(p))).toBe(true);
+    expect(castProblems(plan as never, material).some((p) => /cannot be the one/.test(p))).toBe(false);
+  });
+});
+
+describe("fixed facts and lore rules", () => {
+  it("refuses a new plan that contradicts what the author fixed, and keeps one that does not", async () => {
+    const world = await buildWorld(db);
+    await applyEdits(db, world.worldId, [{ kind: "look.set", look, source: "published" }], actor);
+    const plan = personalised("The Lamps");
+    planner.mockResolvedValue({ ok: true, plan, callIds: [] });
+    const verdict = (contradicts: boolean) => ({ ok: true, output: { facts: [{ index: 0, reasoning: "Agnes Pell and the lamps.", contradicts, quote: contradicts ? "Agnes Pell" : "" }] }, callId: "c", costUsd: 0, attemptIds: ["c"] }) as never;
+    call.mockResolvedValueOnce(verdict(true));
+    expect(await planAhead(db, world.worldId)).toBe(false);
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", world.worldId).execute()).toEqual([]);
+    call.mockResolvedValueOnce(verdict(false));
+    expect(await planAhead(db, world.worldId)).toBe(true);
+    // The one fact the plan touches was asked about, as data.
+    expect((call.mock.calls[0][2] as { facts: { text: string }[] }).facts).toEqual([{ kind: "invariant", text: "Agnes Pell keeps the lamps" }]);
+  });
+
+  it("gives the writer's voice sheet the rules that only shape the telling", async () => {
+    const world = await buildWorld(db);
+    const material = await loadWorldMaterial(db, world.worldId);
+    expect(material.rules).toEqual(["Nobody answers a knock after dark"]);
+    expect(voiceProfile(material)).toContain("How this world works: Nobody answers a knock after dark");
+  });
+});
+
+describe("the title desk", () => {
+  let worldId = "";
+  let slug = "";
+  let planId = "";
+  beforeAll(async () => {
+    worldId = await readyWorld("Desk");
+    planId = await shelvePlan(db, worldId, personalised("Tale of the Desk"));
+    slug = (await titlesInWorld(db, worldId))[0].slug;
+  });
+
+  const form = (fields: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    return f;
+  };
+  const decide = async (status: string) => (await import("@/app/worlds/desk-actions")).decideTitle(null, form({ worldId, planId, status }));
+  const copy = async (fields: Record<string, string>) => (await import("@/app/worlds/desk-actions")).changeBackCover(null, form({ worldId, planId, ...fields }));
+
+  it("is for the world's owner and an admin: anyone else is told they cannot find it", async () => {
+    for (const who of [null, "other", "reader"] as const) {
+      as(who);
+      expect(await decide("unlisted")).toEqual({ ok: false, error: expect.stringMatching(/can't find this world|Sign in/) });
+    }
+    expect(await deskOf(db, worldId)).toEqual({});
+    as("owner");
+    expect(await decide("approved")).toEqual({ ok: true });
+    as("admin");
+    expect(await decide("")).toEqual({ ok: true });
+    expect(await deskOf(db, worldId)).toEqual({});
+  });
+
+  it("takes a title off the shelf at once, and puts it back", async () => {
+    as("owner");
+    expect(await decide("unlisted")).toEqual({ ok: true });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([]);
+    expect(await titleBySlug(db, slug)).toBeNull();
+    expect((await deskTitles(db, worldId))[0]).toMatchObject({ planId, state: "unlisted", why: "you took it off the shelf" });
+    expect(await decide("unlisted")).toEqual({ ok: false, error: "It is already so." });
+    expect(await decide("")).toEqual({ ok: true });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
+  });
+
+  it("holds new titles for approval when the author asked, and lists only the approved", async () => {
+    as("owner");
+    await setControls(worldId, { approval: true });
+    expect(await titlesInWorld(db, worldId)).toEqual([]);
+    expect((await deskTitles(db, worldId))[0]).toMatchObject({ state: "approval", why: "it waits for your approval" });
+    expect(await decide("approved")).toEqual({ ok: true });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
+    await setControls(worldId, { approval: false });
+    expect(await decide("")).toEqual({ ok: true });
+  });
+
+  it("changes the back cover only with words that pass the spoiler checks, and readers see the author's words", async () => {
+    as("owner");
+    const words = { blurb: "A copyist, a locked room and a Saturday deadline.", stakes: "Her place and her brother's school fees." };
+    coverLeaks.mockResolvedValueOnce({ problems: ["the cast sheets, action wording or cover give the solution away (\"x\"): it names him"], callIds: [] });
+    expect(await copy(words)).toEqual({ ok: false, error: expect.stringMatching(/give the story away/) });
+    expect(await deskOf(db, worldId)).toEqual({});
+    // Code's own check comes first: words that repeat what the story keeps are refused without a model call.
+    const secret = PLAN.threads[0].answer.text;
+    expect(await copy({ ...words, blurb: secret })).toEqual({ ok: false, error: expect.stringMatching(/give away what the story keeps/) });
+    expect(coverLeaks).toHaveBeenCalledTimes(1);
+    const original = (await deskTitles(db, worldId))[0].written!.blurb;
+    coverLeaks.mockResolvedValueOnce({ problems: [], callIds: [] });
+    expect(await copy(words)).toEqual({ ok: true });
+    expect((await titleBySlug(db, slug))?.blurb).toBe(words.blurb);
+    expect((await deskTitles(db, worldId))[0].written?.blurb).toBe(original);
+    expect(await copy({ restore: "1" })).toEqual({ ok: true });
+    expect((await titleBySlug(db, slug))?.blurb).toBe(original);
+  });
+
+  it("says why a title is not shown, instead of dropping it", async () => {
+    const world = await readyWorld("Failures");
+    await shelvePlan(db, world, personalised("Never Written"), new Date("2026-01-02"), false);
+    const broke = await shelvePlan(db, world, personalised("Broke Down"), new Date("2026-01-03"));
+    await db.updateTable("story_chapter").set({ complete: false, error: "boom" }).where("story_id", "=", (await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", broke).executeTakeFirstOrThrow()).story_id!).execute();
+    const leaky = await shelvePlan(db, world, personalised("Gives It Away", { hook: PLAN.threads[0].answer.text.split(" ").slice(0, 10).join(" ") }), new Date("2026-01-04"));
+    const rows = await deskTitles(db, world);
+    expect(rows.find((r) => r.name === "Never Written")).toMatchObject({ state: "writing", why: expect.stringMatching(/still being written/) });
+    expect(rows.find((r) => r.planId === broke)).toMatchObject({ state: "failed", why: "its first chapter failed to write" });
+    expect(rows.find((r) => r.planId === leaky)).toMatchObject({ state: "failed", why: expect.stringMatching(/^its public text repeats what the story keeps for later/) });
+    expect(await findTitle(db, `gives-it-away-${leaky.replace(/-/g, "").slice(0, 8)}`)).toEqual({ ok: false, reason: "no-title" });
+  });
+});

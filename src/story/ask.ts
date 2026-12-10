@@ -92,7 +92,7 @@ export async function askForTitle(
     const cast: CastTerms = { ...(isCustomCast(terms) ? terms : {}), ...(own ? { readerWorldId: own.id } : {}) };
     await trx
       .insertInto("story_plan_pool")
-      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, cast, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
+      .values({ id: randomUUID(), world_id: worldId, reader_world_id: own?.id ?? null, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, cast, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
       .execute();
     return { ok: true as const, fresh: true };
   });

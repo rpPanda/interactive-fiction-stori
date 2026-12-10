@@ -395,6 +395,7 @@ export interface StoryPlanPool {
   key_owner: string | null;
   plan: Json;
   reader_id: string | null;
+  reader_world_id: string | null;
   story_id: string | null;
   taken_at: Timestamp | null;
   world_id: string;

@@ -3,6 +3,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { z } from "zod";
+import { visibleTo } from "./title-access";
 import type { StoryPlan } from "./plan";
 import { StoryPlanV3 } from "./plan";
 
@@ -46,8 +47,12 @@ export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
   };
 }
 
-/** The latest plans for a world, newest first: those waiting in the pool and those already taken by a reader. */
-export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS): Promise<RecentPlan[]> {
+/**
+ * The latest plans for a world, newest first: those waiting in the pool and those already taken by a reader. A plan made from a
+ * reader's own world is that reader's alone: it is counted for `owner`, the reader whose world it is, and for no one else, so one
+ * reader's private turns and invented people never reach another's planning.
+ */
+export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS, owner?: string | null): Promise<RecentPlan[]> {
   // A reader's copy of a title (see pool.ts) holds a pointer, not the plan: the title itself is counted once.
   const pooled = await db
     .selectFrom("story_plan_pool")
@@ -55,6 +60,7 @@ export async function recentPlans(db: Db, worldId: string, limit = RECENT_PLANS)
     .where("world_id", "=", worldId)
     // Not a reader's copy of a title, and not a request still waiting or failed (ask.ts): neither holds a plan.
     .where(sql<boolean>`not (plan ? 'copyOf') and not (plan ? 'ask')`)
+    .where(visibleTo(owner))
     .orderBy("created_at", "desc")
     .limit(limit)
     .execute();

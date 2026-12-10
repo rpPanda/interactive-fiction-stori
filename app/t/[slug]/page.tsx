@@ -31,7 +31,7 @@ export default function BackCover({ params }: PageProps<"/t/[slug]">) {
 async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   await connection();
   const db = storyDb();
-  const found = await titleBySlug(db, (await params).slug);
+  const found = await titleBySlug(db, (await params).slug, { readerId: (await currentViewer()).readerId });
   if (!found || !worldAccess(await currentViewer(), found.world.gate)) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);

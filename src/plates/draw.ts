@@ -413,7 +413,8 @@ export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawRepo
  */
 export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {
   const report = emptyReport();
-  const found = await findTitle(db, slug);
+  // The engine, for the title an asked-for cover is drawn for (its own caller has the reader's key).
+  const found = await findTitle(db, slug, "engine");
   if (!found.ok) return report;
   const world = (await readyWorlds(db)).find((w) => w.id === found.title.world.id);
   const wanted = world ? await wantedIn(db, world, [found.title], report, options.dir) : [];

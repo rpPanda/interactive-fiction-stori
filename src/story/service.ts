@@ -20,6 +20,8 @@ import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
+import { isCustomCast } from "./cast-policy";
+import { CASTING_LIMITS } from "./casting-agent";
 import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
@@ -264,7 +266,8 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      const planning = await pay(payer, planReserve(waiting.length), async () => {
+      // A cast or seat of the reader's own adds the casting agent's most to what planning may cost.
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
         planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat });

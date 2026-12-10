@@ -18,11 +18,14 @@ import {
   type LinkTypeDef,
   type NameLists,
   type Operation,
+  type PairStanding,
   type Rating,
   type InvariantSnapshot,
   type RuleSnapshot,
   type SeatSnapshot,
+  type SeedSnapshot,
   type SheetSnapshot,
+  type SituationSnapshot,
   type TensionSnapshot,
   type TitleDesk,
   type VibeBrief,
@@ -30,6 +33,7 @@ import {
   type WorldLook,
   type StateChange,
   FIRMNESS_CANONS,
+  standingKey,
 } from "./operations";
 import { tidyControls } from "./controls";
 
@@ -94,6 +98,14 @@ export interface WorldState {
    * it keeps its hash; unlike the rating it is one of StateChange's parts, so an undo takes a check back.
    */
   checked?: Record<string, true>;
+  /**
+   * Material the builder proposes for the author to review (Engine I): native situations, story seeds and the judged standings
+   * of major pairs (by `standingKey`). Each is left out until the first is set, so a world that never had one keeps its hash, and
+   * each is one of StateChange's parts, so an undo takes it back.
+   */
+  situations?: Record<string, SituationSnapshot>;
+  seeds?: Record<string, SeedSnapshot>;
+  standings?: Record<string, PairStanding>;
   /**
    * The names the book's characters carry (`world.names.set`). Left out until mined, so a world that never had them keeps
    * its hash; outside StateChange's parts, so an undo does not put it back, and a re-mine replaces it whole.
@@ -405,6 +417,56 @@ export function apply(state: WorldState, op: Operation): WorldState {
     }
     case "tension.remove":
       return next({ tensions: dropRecord(state.tensions, body.tensionId, "tension") });
+    case "situation.add":
+    case "situation.revise": {
+      const { kind, situationId, ...snapshot } = body;
+      snapshot.present.forEach((p) => party(state, p, ["character"]));
+      if (!snapshot.passages.length) throw new OperationRejected("a situation cites at least one paragraph of the book");
+      checkText(snapshot.name, snapshot.setting, snapshot.shape, ...snapshot.roles);
+      const value = { ...snapshot, present: [...new Set(snapshot.present)], roles: [...new Set(snapshot.roles)], passages: [...new Set(snapshot.passages)] };
+      return next({ situations: putRecord(state.situations ?? {}, situationId, value, kind === "situation.revise", "situation") });
+    }
+    case "situation.remove":
+      return next({ situations: dropRecord(state.situations ?? {}, body.situationId, "situation") });
+    case "seed.add":
+    case "seed.revise": {
+      const { kind, seedId, ...snapshot } = body;
+      snapshot.entities.forEach((e) => party(state, e));
+      const held = (what: string, ids: string[], records: Record<string, unknown>) => {
+        for (const x of ids) if (!records[x]) throw new OperationRejected(`unknown ${what} ${x}`);
+        return [...new Set(ids)];
+      };
+      const facts = held("fact", snapshot.facts, state.facts);
+      const events = held("event", snapshot.events, state.events);
+      const knowledge = held("knowledge", snapshot.knowledge, state.knowledge);
+      const tensions = held("tension", snapshot.tensions, state.tensions);
+      if (facts.length + events.length + knowledge.length + tensions.length < 2) throw new OperationRejected("a seed rests on at least two records of the world");
+      checkText(snapshot.premise);
+      const value = { ...snapshot, entities: [...new Set(snapshot.entities)], facts, events, knowledge, tensions, passages: [...new Set(snapshot.passages)] };
+      return next({ seeds: putRecord(state.seeds ?? {}, seedId, value, kind === "seed.revise", "seed") });
+    }
+    case "seed.remove":
+      return next({ seeds: dropRecord(state.seeds ?? {}, body.seedId, "seed") });
+    case "standing.set": {
+      const snapshot = { fromId: body.fromId, towardId: body.towardId, standings: body.standings, arc: body.arc, moments: body.moments, status: body.status };
+      const [from, toward] = [party(state, snapshot.fromId, ["character"]), party(state, snapshot.towardId, ["character"])];
+      if (from.id === toward.id) throw new OperationRejected("a standing is between two different characters");
+      const axes = snapshot.standings.map((s) => s.axis);
+      if (new Set(axes).size !== axes.length) throw new OperationRejected("each axis may appear once");
+      for (const m of snapshot.moments) {
+        const moment = state.interactions[m];
+        if (!moment) throw new OperationRejected(`unknown moment ${m}`);
+        if (resolveEntity(state, moment.fromId) !== from.id || resolveEntity(state, moment.towardId) !== toward.id) throw new OperationRejected("a standing cites only moments between its own pair, in its own direction");
+      }
+      checkText(snapshot.arc);
+      const key = standingKey(snapshot.fromId, snapshot.towardId);
+      const value = { ...snapshot, standings: [...snapshot.standings].sort((a, b) => AXES.indexOf(a.axis) - AXES.indexOf(b.axis)), moments: [...new Set(snapshot.moments)] };
+      const was = state.standings?.[key];
+      if (was && same(was, value)) throw new OperationRejected("nothing changed");
+      return next({ standings: { ...(state.standings ?? {}), [key]: value } });
+    }
+    case "standing.remove":
+      return next({ standings: dropRecord(state.standings ?? {}, standingKey(body.fromId, body.towardId), "standing") });
     case "event.depend": {
       if (!state.events[body.eventId]) throw new OperationRejected(`unknown event ${body.eventId}`);
       const on = [...new Set(body.on)].sort();
@@ -541,6 +603,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "undo": {
       const after = next(undoChanges(state, body.seq, body.changes));
       if (after.checked && !Object.keys(after.checked).length) delete after.checked;
+      for (const name of ["situations", "seeds", "standings"] as const) if (after[name] && !Object.keys(after[name]!).length) delete after[name];
       if (after.brief && !Object.keys(after.brief).length) delete after.brief;
       if (after.ready && !after.look.look) throw new OperationRejected("the look cannot be taken away from a world that is ready for a story");
       checkPersonas(after);
@@ -574,7 +637,7 @@ export function publishRefusal(state: WorldState, body: { of?: number }): string
 }
 
 /** The entity an ID now stands for, following merges; null when it is unknown or retired. */
-export function resolveEntity(state: WorldState, id: string): string | null {
+export function resolveEntity(state: Pick<WorldState, "entities">, id: string): string | null {
   const seen = new Set<string>();
   let entity = state.entities[id];
   while (entity?.status === "merged" && entity.mergedInto && !seen.has(entity.id)) {
@@ -706,6 +769,9 @@ type RecordName =
   | "tensions"
   | "dependencies"
   | "invariants"
+  | "situations"
+  | "seeds"
+  | "standings"
   | "personas"
   | "checked"
   | "brief"
@@ -726,6 +792,9 @@ const PARTS: Record<Part, RecordName> = {
   tension: "tensions",
   dependency: "dependencies",
   invariant: "invariants",
+  situation: "situations",
+  seed: "seeds",
+  standing: "standings",
   persona: "personas",
   check: "checked",
   brief: "brief",
@@ -764,6 +833,9 @@ function undoChanges(state: WorldState, seq: number, changes: StateChange[]): Pa
     ...Object.keys(out.sheets ?? state.sheets),
     ...Object.values(out.seats ?? state.seats).flatMap((s) => s.meets),
     ...Object.values(out.tensions ?? state.tensions).flatMap((t) => t.parties),
+    ...Object.values(out.situations ?? state.situations ?? {}).flatMap((s) => s.present),
+    ...Object.values(out.seeds ?? state.seeds ?? {}).flatMap((s) => s.entities),
+    ...Object.values(out.standings ?? state.standings ?? {}).flatMap((s) => [s.fromId, s.towardId]),
     ...Object.entries(out.personas ?? state.personas).flat(),
     ...Object.keys(out.checked ?? state.checked ?? {}),
   ];

@@ -1,0 +1,386 @@
+// A chapter in scenes (src/story/scenes.ts, telling/write.ts): the brief is divided among three or four scenes by code and
+// deterministically, each scene is its own call that is given the scenes before it, a live chapter streams scene after scene,
+// a held one writes them all and goes through the gate once, and a story begun without the scene form is what it always was.
+// The model's stream and the checks' answers are scripted.
+import { randomUUID } from "node:crypto";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SceneBreak } from "@/app/t/[slug]/read/KitParts";
+import { SCENES as BENCH_SCENES } from "@/eval/prose-bench/fixtures";
+import { WRITERS } from "@/eval/prose-bench/run";
+import { longBrief, SCENE_BENCH_SCENES, SCENE_MARK, sceneChecks, scenesOfText } from "@/eval/prose-bench/scenes";
+import { briefOf, TELLING_SCENARIOS } from "@/eval/prose-bench/telling";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import type { Db } from "@/src/db";
+import { callStructured } from "@/src/llm/call";
+import type { ModelChoice } from "@/src/llm/providers";
+import { getPack } from "@/src/packs";
+import { Brief } from "@/src/story/brief";
+import { briefFor } from "@/src/story/director";
+import { codeGrade } from "@/src/story/grade";
+import { COST, RESERVE_PARTS } from "@/src/story/service";
+import { chapterWords, DEFAULT_PACING, openingLines, scenesWhole, splitScenes, storedScenes } from "@/src/story/scenes";
+import { emptyStory, takeAction, type Settings, type StoryState } from "@/src/story/state";
+import { createStory, loadStory } from "@/src/story/store";
+import { chapterContext } from "@/src/story/telling/context";
+import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
+import { CHAPTER_INPUT_CAP, SCENE_INPUT_CAP, writeChapter } from "@/src/story/telling/write";
+import { setParagraphs } from "@/src/story/view";
+import { createTestDb } from "./test-db";
+
+const models = vi.hoisted(() => {
+  process.env.STORY_OUTPUT_CHECK_MS = "150";
+  return { primary: null as unknown };
+});
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null }));
+vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
+vi.mock("@/src/story/memory/repair", async (original) => ({
+  ...(await original<typeof import("@/src/story/memory/repair")>()),
+  repairsBeforeRelease: vi.fn(() => false),
+  repairBeforeRelease: vi.fn(),
+}));
+vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+
+const mystery = getPack("genre", "mystery", 1)!;
+const romance = getPack("genre", "romance", 1)!;
+const SCENES: Settings = { ...SETTINGS, scenes: 1 };
+const at = (keys: string[] = [], settings: Settings = SCENES): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan: PLAN, settings });
+const world = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [], characters: [], places: [] } as never;
+
+describe("the pack's pacing", () => {
+  it("sets a chapter at the upper end of a novel's, and a number of scenes", () => {
+    expect(chapterWords(mystery, "short")).toEqual({ min: 3500, max: 4500 });
+    expect(chapterWords(romance, "novel")).toEqual({ min: 4000, max: 5000 });
+    expect(mystery.pacing.medium.scenes).toEqual({ min: 3, max: 4 });
+    // A pack that sets neither has the default, and the playbook's old ranges stay for the stories begun before.
+    expect(chapterWords({ pacing: { short: {}, medium: {}, novel: {} } }, "short")).toEqual(DEFAULT_PACING.chapterWords);
+    expect(mystery.wordRanges.chapter).toEqual([1200, 1600]);
+  });
+});
+
+describe("a chapter's brief divided among its scenes", () => {
+  const brief = briefFor(at(["follow-ned"]));
+  const scenes = brief.scenes!;
+
+  it("is a pure function of the state, and has the pack's length and three or four scenes", () => {
+    expect(JSON.stringify(briefFor(at(["follow-ned"])))).toBe(JSON.stringify(brief));
+    expect(() => Brief.parse(JSON.parse(JSON.stringify(brief)))).not.toThrow();
+    expect(brief.wordRange).toEqual({ min: 3500, max: 4500 });
+    expect(brief.targetWords).toBe(4000);
+    expect(scenes.length).toBeGreaterThanOrEqual(3);
+    expect(scenes.length).toBeLessThanOrEqual(4);
+    expect(scenes.map((s) => s.number)).toEqual(scenes.map((_, i) => i + 1));
+    // The scenes' words add up to the chapter's range.
+    expect(scenes.reduce((n, s) => n + s.wordRange.min, 0)).toBe(3500);
+    expect(scenes.reduce((n, s) => n + s.wordRange.max, 0)).toBe(4500);
+  });
+
+  it("gives every must, should and may item to one scene, in order, the opening outcome to the first and the closing to the last", () => {
+    const sorted = (key: "must" | "should" | "may") => scenes.flatMap((s) => s[key]);
+    expect(sorted("must")).toEqual(brief.must.map((_, i) => i));
+    expect(sorted("should")).toEqual(brief.should.map((_, i) => i));
+    expect(sorted("may")).toEqual(brief.may.map((_, i) => i));
+    expect(scenes[0].must).toContain(0);
+    expect(scenes.at(-1)!.must).toContain(brief.must.length - 1);
+    // A chapter with fewer items than scenes spreads them from the first scene to the last.
+    const thin = splitScenes({ ...brief, must: ["a", "b"], should: [], may: [] }, mystery, "short");
+    expect(thin.map((s) => s.must)).toEqual([[0], [], [1]]);
+  });
+
+  it("has the people on stage grow, the hero in every scene", () => {
+    expect(scenes.every((s) => s.present[0] === brief.present[0])).toBe(true);
+    scenes.slice(1).forEach((s, i) => expect(s.present).toEqual(expect.arrayContaining(scenes[i].present)));
+    expect(new Set(scenes.at(-1)!.present)).toEqual(new Set(brief.present));
+  });
+
+  it("tells a scene of the hook in the last scene alone", () => {
+    const state = at(["follow-ned"]);
+    const ctx = chapterContext(state, brief, world, [], "so far", false);
+    const prompts = scenes.map((_, i) => scenePrompt(ctx, i + 1, [], []).prompt);
+    prompts.slice(0, -1).forEach((p) => expect(p).toContain("does not land the hook"));
+    expect(prompts.at(-1)).toContain("its last paragraph lands the hook and stops");
+    expect(prompts.at(-1)).not.toContain("does not land the hook");
+    // The writer's own page for a story not in scenes still asks for the one piece.
+    expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(11);
+  });
+
+  it("makes a tighter chapter of fewer scenes, and a longer one of more", () => {
+    expect(splitScenes({ ...brief, pace: "tighten" }, mystery, "short")).toHaveLength(3);
+    const long = splitScenes({ ...brief, wordRange: { min: 4000, max: 5000 }, targetWords: 4500 }, romance, "short");
+    expect(long).toHaveLength(4);
+  });
+
+  it("makes a section a scene: one scene for each section, in its voice, and a single section is no scene", () => {
+    const base = { ...briefOf(TELLING_SCENARIOS[0]), wordRange: { min: 3500, max: 4500 }, targetWords: 4000 };
+    expect(base.sections).toHaveLength(3);
+    const three = splitScenes(base, mystery, "short");
+    expect(three.map((s) => [s.section, s.must])).toEqual([[1, [0, 1]], [2, [2, 3]], [3, [4]]]);
+    expect(three.reduce((n, s) => n + s.wordRange.min, 0)).toBe(3500);
+    // What opens each: the first scene nothing (its section opens with a form's own marks), a section with a heading its heading, a section with a scene break the break.
+    const sectioned = { ...base, scenes: three };
+    expect([1, 2, 3].map((n) => openingLines(sectioned, n))).toEqual([[], ["@heading Dr. Watson"], ["@break"]]);
+    expect([1, 2, 3].map((n) => openingLines({ ...brief, scenes }, n))).toEqual([[], ["@break"], ["@break"]]);
+    // Dr. Watson, who witnessed, is on stage from his section's scene, where no item brings him on before.
+    const quiet = splitScenes({ ...base, should: [], may: [], must: base.must.map((m) => m.replace(/Watson/g, "the doctor")) }, mystery, "short");
+    expect(quiet.map((s) => s.present.includes("Dr. Watson"))).toEqual([false, true, true]);
+    expect(splitScenes({ ...base, sections: base.sections!.slice(0, 1) }, mystery, "short")).toEqual([]);
+  });
+
+  it("reads where the stored paragraphs are in the scenes, and takes a scene cut off before most of its words as unwritten", () => {
+    const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+    const stored = [words(900), words(10), "@break", words(300)];
+    expect(storedScenes(stored)).toEqual([[words(900), words(10)], ["@break", words(300)]]);
+    const wide = { ...brief, scenes: scenes.slice(0, 3).map((s) => ({ ...s, wordRange: { min: 1000, max: 1250 } })) };
+    expect(scenesWhole(wide, stored)).toBe(1);
+    expect(scenesWhole(wide, [...stored, words(800)])).toBe(2);
+    expect(scenesWhole(wide, [...stored, words(800), "@break", words(100)])).toBe(2);
+    expect(scenesWhole(wide, [])).toBe(0);
+  });
+
+  it("grades a chapter against the pack's length, with the scene breaks not counted as words", () => {
+    const state = at(["follow-ned"]);
+    const prose = Array.from({ length: 40 }, () => Array.from({ length: 100 }, (_, i) => `w${i}`).join(" "));
+    expect(codeGrade(brief, [...prose.slice(0, 20), "@break", ...prose.slice(20)], state.plan!, false).problems).toEqual([]);
+    expect(codeGrade(brief, prose.slice(0, 14), state.plan!, false).problems).toContainEqual(expect.stringContaining("against a range of 3500 to 4500"));
+    // A scene far from its own range is a warning, however the chapter's total comes out.
+    const skewed = codeGrade(brief, [...prose.slice(0, 2), "@break", ...prose.slice(2, 24), "@break", ...prose.slice(24, 40)], state.plan!, false);
+    expect(skewed.problems).toEqual([]);
+    expect(skewed.warnings.some((w) => w.startsWith("scene 1 has 200 words"))).toBe(true);
+  });
+});
+
+describe("a story begun before scenes is what it always was", () => {
+  it("has no scenes in its brief and the playbook's range, and the writer's prompt of version 11", () => {
+    const brief = briefFor(at(["follow-ned"], SETTINGS));
+    expect(brief.scenes).toBeUndefined();
+    expect(Object.keys(brief)).toEqual(["chapter", "setting", "present", "must", "should", "may", "mustNot", "hook", "targetWords", "wordRange"]);
+    expect(brief.wordRange).toEqual({ min: 1200, max: 1600 });
+  });
+
+  it("is told apart from scenes in the prompts' versions: 13 for the plain sheet and 14 for the telling profile", () => {
+    const brief = briefFor(at(["follow-ned"]));
+    const plain = chapterContext(at(["follow-ned"]), brief, world, [], "so far", false);
+    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 13 });
+    const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
+    const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
+    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 14 });
+    expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
+  });
+});
+
+describe("what a chapter in scenes reserves", () => {
+  it("covers a call for every scene of the longest chapter and a retry, at the scene's own caps, and a polish for each", () => {
+    expect(RESERVE_PARTS.scenesAtMost).toBeGreaterThanOrEqual(4);
+    expect(SCENE_INPUT_CAP).toBeGreaterThan(CHAPTER_INPUT_CAP);
+    expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThanOrEqual((RESERVE_PARTS.scenesAtMost + RESERVE_PARTS.writerAttempts - 1) * RESERVE_PARTS.sceneWriter);
+    expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThan(RESERVE_PARTS.chapterWrite);
+    expect(COST.writeScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.reading);
+    // A story begun before scenes reserves what it did.
+    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.write).toBeLessThan(COST.writeScenes);
+  });
+});
+
+describe("the scene break on the page", () => {
+  it("is a mark between scenes that the page types, sets as a separator and counts as a new section", () => {
+    const { paragraphs } = setParagraphs(["One.", "Two.", "@break", "Three."], 1);
+    expect(paragraphs.map((p) => [p.kind, p.section])).toEqual([["prose", 0], ["prose", 0], ["break", 1], ["prose", 1]]);
+    const html = renderToStaticMarkup(createElement(SceneBreak, { kind: "asterism" }) as ReactElement);
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('data-mark="asterism"');
+  });
+});
+
+describe("the bench's comparison of one call and scene by scene", () => {
+  it("registers both writers to be run by name, on the same long brief, and builds each scene's prompt from bench scenes", () => {
+    const named = WRITERS.filter((w) => ["terra-long", "terra-scenes"].includes(w.id));
+    expect(named.map((w) => w.explicit)).toEqual([true, true]);
+    for (const id of SCENE_BENCH_SCENES) {
+      const scene = BENCH_SCENES.find((s) => s.id === id)!;
+      const brief = longBrief(scene.brief, true);
+      expect(() => Brief.parse(brief)).not.toThrow();
+      expect(brief.wordRange).toEqual({ min: 3500, max: 4500 });
+      expect(longBrief(scene.brief, false).scenes).toBeUndefined();
+      const ctx = { voice: { profile: "p", genreNotes: [], tone: "t", narration: scene.narration }, characters: [], places: [], voicePassages: [], storySoFar: scene.storySoFar, brief };
+      for (let n = 1; n <= brief.scenes!.length; n++) expect(scenePrompt(ctx, n, []).prompt).toContain(`Write scene ${n} of ${brief.scenes!.length}`);
+    }
+  });
+
+  it("measures the length of the chapter and of each scene, the runs that two scenes share, and openings that repeat", () => {
+    const brief = longBrief(BENCH_SCENES[0].brief, true);
+    const filler = (seed: string, n: number) => Array.from({ length: n }, (_, i) => `${seed}${i}`).join(" ");
+    const shared = "the lamp on the stair guttered twice and went out";
+    const text = [`Rain began slowly. ${filler("a", 1000)} ${shared}.`, `Rain ended. ${filler("b", 1000)}`, `Rain began slowly. ${filler("c", 1000)} ${shared}.`].join(`\n\n${SCENE_MARK}\n\n`);
+    expect(scenesOfText(text)).toHaveLength(3);
+    const checks = sceneChecks(text, brief);
+    expect(checks).toMatchObject({ scenes: 3, inRange: false, sameOpening: [3] });
+    expect(checks.repeats.length).toBeGreaterThan(0);
+    expect(checks.repeats.every((r) => r.scenes.join() === "1,3")).toBe(true);
+    expect(sceneChecks(scenesOfText(text).map((p, i) => (i === 1 ? p : p.replace(shared, ""))).join(`\n\n${SCENE_MARK}\n\n`), brief).repeats).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The writer. Each call of the model streams the next scripted scene, and records what the call was asked and what the chapter
+// row held when it was asked.
+
+const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
+const choice = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "high", transport: "openai-compatible", keyOwner: null, languageModel });
+
+const ONE = ["The cab stopped at the corner of Holt Lane.", "Hester paid the man and went in."];
+const TWO = ["Mr. Farrant was at his desk and did not look up.", "She waited until he had finished the line."];
+const THREE = ["The clerk had gone and the lamp was out.", "Hester went down the stair for the constable."];
+const SCRIPT = [ONE, TWO, THREE];
+const CHAPTER = [...ONE, "@break", ...TWO, "@break", ...THREE];
+
+const calls = vi.hoisted(() => ({ prompts: [] as string[], stored: [] as unknown[][], script: [] as { text: string; ends: "stop" | "error" }[], read: null as null | (() => Promise<unknown[]>) }));
+const scenesWriter = () =>
+  new MockLanguageModelV4({
+    doStream: async (options) => {
+      const i = calls.prompts.length;
+      calls.prompts.push(JSON.stringify(options.prompt));
+      calls.stored.push((await calls.read?.()) ?? []);
+      const { text, ends } = calls.script[Math.min(i, calls.script.length - 1)];
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start" as const, warnings: [] },
+            { type: "text-start" as const, id: "t" },
+            ...text.split(/(?<=\n\n)/).map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
+            { type: "text-end" as const, id: "t" },
+            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage }]),
+          ],
+          chunkDelayInMs: null,
+        }),
+      };
+    },
+  });
+const scripted = (scenes: string[][], ends: "stop" | "error" = "stop") => scenes.map((s) => ({ text: s.join("\n\n"), ends }));
+
+const none = { found: false, paragraph: 0, quote: "" };
+const verdict = { reasoning: "Read it.", rating: none, minorRomance: none, secret: none };
+const answers = vi.hoisted(() => ({ check: [] as unknown[] }));
+let db: Db;
+let drop: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, drop } = await createTestDb());
+  (globalThis as { storyDb?: Db }).storyDb = db;
+  void vi.mocked(callStructured).mockImplementation((async (_ctx: unknown, prompt: { id: string }) => {
+    const next = prompt.id === "story.output.check" ? answers.check.shift() : undefined;
+    return next ? { ok: true, output: next, callId: "c", costUsd: 0, attemptIds: ["c"] } : { ok: false, error: "no answer scripted", callId: "c", attemptIds: [] };
+  }) as never);
+});
+afterAll(async () => {
+  delete (globalThis as { storyDb?: Db }).storyDb;
+  await drop();
+});
+beforeEach(() => {
+  calls.prompts = [];
+  calls.stored = [];
+  calls.script = scripted(SCRIPT);
+  answers.check = [verdict];
+  models.primary = choice(scenesWriter());
+  vi.mocked(callStructured).mockClear();
+});
+
+const NEXT = "follow-ned";
+/** A story with chapter `number` planned in scenes and ready to be written: the first, or the second behind a choice (written ahead of a reader still on the first). */
+async function planned(settings: object, number: 1 | 2 = 1) {
+  const worldId = randomUUID();
+  await db.insertInto("world").values({ id: worldId, name: "Scenic world" }).execute();
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SCENES, ...settings } }, "test");
+  const start = await loadStory(db, storyId);
+  const first = number === 1 ? {} : { paragraphs: JSON.stringify(["Earlier."]), complete: true };
+  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(start)), title: "One", ...first }).execute();
+  if (number === 2) await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(briefFor(takeAction(start, NEXT))), title: "Two" }).execute();
+  calls.read = async () => (await chapter(storyId, number)).paragraphs as string[];
+  return storyId;
+}
+const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
+const write = (storyId: string, number: 1 | 2 = 1) => writeChapter(db, { storyId, number, branch: number === 1 ? "" : NEXT });
+const checks = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id === "story.output.check");
+
+describe("a live chapter, read as it is written", () => {
+  it("calls the writer once for each scene, with the scenes before it, and stores each scene before the next is asked for", async () => {
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(3);
+    expect(calls.prompts[0]).toContain("Write scene 1 of 3");
+    expect(calls.prompts[0]).not.toContain("chapter_so_far");
+    expect(calls.prompts[1]).toContain("Write scene 2 of 3");
+    expect(calls.prompts[1]).toContain(ONE[0]);
+    expect(calls.prompts[1]).not.toContain(TWO[0]);
+    expect(calls.prompts[2]).toContain("Write scene 3 of 3");
+    expect(calls.prompts[2]).toContain(ONE[1]);
+    expect(calls.prompts[2]).toContain(TWO[1]);
+    // Scene after scene: what is stored when the next scene is asked for is every scene before it, with the break between.
+    expect(calls.stored).toEqual([[], ONE, [...ONE, "@break", ...TWO]]);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: CHAPTER });
+    // Nothing of a live chapter waits on a gate.
+    expect(checks()).toHaveLength(0);
+  });
+
+  it("goes on from the scene that failed, and the scenes before it stand", async () => {
+    calls.script = [...scripted([ONE]), { text: "Half a scene, then", ends: "error" }, ...scripted([TWO, THREE])];
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(4);
+    expect(calls.prompts[1]).toContain("Write scene 2 of 3");
+    expect(calls.prompts[2]).toContain("Write scene 2 of 3");
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
+  });
+
+  it("gives up with the error after the chapter's attempts, keeping what it stored", async () => {
+    calls.script = [...scripted([ONE]), { text: "Half a scene, then", ends: "error" }];
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(3);
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("overloaded"), paragraphs: ONE });
+  });
+
+  it("resumes a chapter cut off after its first scene at the second", async () => {
+    const storyId = await planned({});
+    const brief = Brief.parse((await db.selectFrom("story_chapter").select("brief").where("story_id", "=", storyId).executeTakeFirstOrThrow()).brief);
+    const words = Array.from({ length: Math.ceil(brief.scenes![0].wordRange.min) }, () => "word").join(" ");
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify([words]) }).where("story_id", "=", storyId).execute();
+    calls.script = scripted([TWO, THREE]);
+    await write(storyId);
+    expect(calls.prompts[0]).toContain("Write scene 2 of 3");
+    expect((await chapter(storyId)).paragraphs).toEqual([words, "@break", ...TWO, "@break", ...THREE]);
+  });
+});
+
+describe("a chapter written ahead of its reader, held whole", () => {
+  it("writes every scene in memory, stores nothing meanwhile, runs the gate once over the whole chapter and then writes once", async () => {
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(calls.prompts).toHaveLength(3);
+    expect(calls.stored).toEqual([[], [], []]);
+    expect(calls.prompts[2]).toContain(ONE[0]);
+    expect(checks()).toHaveLength(1);
+    expect(JSON.stringify(checks()[0][2])).toContain(ONE[0]);
+    expect(JSON.stringify(checks()[0][2])).toContain(THREE[1]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+  });
+
+  it("keeps the scenes already written when a later one fails, writes the failed one again, and still stores nothing before the gate", async () => {
+    calls.script = [...scripted([ONE, TWO]), { text: "A draft that breaks off", ends: "error" }, ...scripted([THREE])];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(calls.stored.every((s) => s.length === 0)).toBe(true);
+    expect(calls.prompts).toHaveLength(4);
+    expect(calls.prompts[3]).toContain(TWO[0]);
+    expect(checks()).toHaveLength(1);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, gate: "released", paragraphs: CHAPTER });
+  });
+
+  it("is held with the reason and nothing stored when the gate refuses the whole chapter", async () => {
+    answers.check = [{ ...verdict, rating: { found: true, paragraph: 5, quote: THREE[0] } }, { ...verdict, rating: { found: true, paragraph: 5, quote: THREE[0] } }];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: expect.stringContaining("held back") });
+  });
+});

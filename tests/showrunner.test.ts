@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { asSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROMANCE_MEDIUM, ROMANCE_SETTINGS, romanceCasting } from "@/fixtures/stories/romance";
 import { PLAN as STORY_PLAN, PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { replayOrAuthor } from "@/src/agents/replay";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { getPack } from "@/src/packs";
@@ -173,9 +175,16 @@ describe("the showrunner", () => {
 
   it("plans every part in order through the agent, and the plan passes runLong's assembly and checks", async () => {
     const trace: ToolTrace[] = [];
-    const model = scripted((c) => (c.step === 0 && c.index === 0 ? [call("loadSkill", { name: "mystery" }), ...(direct(c) as Content[])] : direct(c)));
+    // The answers of the four parts come from a recorded fixture; with AUTHOR_FIXTURES=1 the scripted model writes it again (after a change to the prompt, a tool, the pack or this world).
+    const replay = replayOrAuthor(
+      path.join(process.cwd(), "tests", "fixtures", "agents", "showrunner-happy.json"),
+      () => scripted((c) => (c.step === 0 && c.index === 0 ? [call("loadSkill", { name: "mystery" }), ...(direct(c) as Content[])] : direct(c))),
+      { agent: "showrunner (mystery, medium)", note: "the happy path over the synthetic Lantern Keepers world: four parts, each read, proposed and submitted" },
+    );
     const u = unit();
-    const result = await planLongStory(db, input, u, deps(options(model, { trace })));
+    const result = await planLongStory(db, input, u, deps(options(replay.model as MockLanguageModelV4, { trace })));
+    // Every request was a recorded one, and every recorded call was made.
+    replay.assertDone();
     expect(result.ok).toBe(true);
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
     // No part call was paid for: the spine and the spoiler check only.

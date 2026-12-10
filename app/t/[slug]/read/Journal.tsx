@@ -7,6 +7,7 @@ import { TEXT_STEPS, type TextStep } from "@/lib/reading-kit";
 import { fill, numberWord } from "@/lib/reading-text";
 import { whereLine, type ChapterView, type EndingView, type Paragraph, type StoryView } from "@/lib/story";
 import { lengthOfChapters, type Length } from "@/src/story/terms";
+import type { WhoLine } from "@/src/story/whos-who";
 import { peopleMet } from "./kit-marks";
 import styles from "./read.module.css";
 
@@ -31,6 +32,10 @@ type Props = {
   onNight: (choice: NightChoice) => void;
   textStep: TextStep;
   onTextStep: (step: TextStep) => void;
+  /** What the world adds to each person met, as the server read it (the who's who); none until it has, and none for a sample. */
+  world?: Record<string, WhoLine[]>;
+  /** A person asked for by name (a name in the prose, or on the part-end page): their entry opens and takes focus. Each ask has its own `n`. */
+  ask?: { name: string; n: number } | null;
 };
 
 const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Standard", large: "Larger" };
@@ -40,6 +45,18 @@ const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Stan
 export const JOURNAL_LEAF = "(min-width: 1100px)";
 
 const present = (dialog: HTMLDialogElement) => (window.matchMedia(JOURNAL_LEAF).matches ? dialog.show() : dialog.showModal());
+
+/**
+ * What the reader knows of a person, in the order it is told: the story's own words first, each from its chapter, then what the
+ * world adds, each from the book or the reader's earlier stories. Lines only; no labels, no stats.
+ */
+export function whoIs(person: string, view: Pick<StoryView, "peopleKnown" | "peopleKnownIn"> | null, world?: Record<string, WhoLine[]>): { text: string; from: string }[] {
+  const chapters = view?.peopleKnownIn?.[person] ?? {};
+  return [
+    ...(view?.peopleKnown?.[person] ?? []).map((text) => ({ text, from: chapters[text] ? `chapter ${numberWord(chapters[text])}` : "the story" })),
+    ...(world?.[person] ?? []).map((l) => ({ text: l.text, from: l.from === "book" ? "the book" : "your earlier stories" })),
+  ];
+}
 
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
@@ -64,10 +81,17 @@ export function Journal({
   onNight,
   textStep,
   onTextStep,
+  world,
+  ask,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const switching = useRef(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()); // people whose entry is open
+  const [asked, setAsked] = useState<number | null>(null); // the last ask this journal has opened an entry for
+  if (ask && ask.n !== asked) {
+    setAsked(ask.n);
+    setOpened(new Set([...opened, ask.name]));
+  }
 
   useEffect(() => {
     const dialog = ref.current;
@@ -114,11 +138,17 @@ export function Journal({
     };
   }, [onClose, open]);
 
+  const people = peopleMet(read, view, t.cast);
+  const askedAt = ask ? people.findIndex((p) => p.name === ask.name) : -1;
+  useEffect(() => {
+    if (askedAt < 0) return;
+    const frame = requestAnimationFrame(() => document.getElementById(`j-who-${askedAt}`)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [askedAt, ask?.n]);
+
   const number = chapter?.number ?? 1;
   const target = view?.target ?? 3;
   const known = [...new Set(read.filter((b) => b.learns).map((b) => b.learns as string))];
-  // Met: named in a paragraph's `meets`, or in the prose the reader has been shown (a live story marks no one).
-  const people = peopleMet(read, view, t.cast);
   const sofar = view?.chapters ?? [];
   // Marks for each chapter so far, and the rest of the target left open; the length is a
   // target, so the open marks are only ever "about".
@@ -202,8 +232,8 @@ export function Journal({
           {people.length ? (
             <ul className={styles.journalList}>
               {people.map(({ name: n, part }, i) => {
-                const lines = view?.peopleKnown?.[n] ?? [];
-                if (!lines.length) {
+                const entry = whoIs(n, view, world);
+                if (!entry.length) {
                   return (
                     <li key={n}>
                       <strong>{n}</strong>, {part}
@@ -215,6 +245,7 @@ export function Journal({
                   <li key={n}>
                     <button
                       type="button"
+                      id={`j-who-${i}`}
                       className={styles.person}
                       aria-expanded={open}
                       aria-controls={`j-person-${i}`}
@@ -225,8 +256,10 @@ export function Journal({
                       </span>
                     </button>
                     <ul id={`j-person-${i}`} className={styles.personKnown} hidden={!open}>
-                      {lines.map((l) => (
-                        <li key={l}>{fill(l, name)}</li>
+                      {entry.map((l, k) => (
+                        <li key={k}>
+                          {fill(l.text, name)} <span className={styles.personFrom}>From {l.from}.</span>
+                        </li>
                       ))}
                     </ul>
                   </li>

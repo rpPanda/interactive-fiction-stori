@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "agent": "casting (mystery)",
+  "note": "the happy path over the synthetic Lantern Keepers world: one sheet, the genre skill, then a casting that is accepted",
+  "model": "authored",
+  "calls": [
+    {
+      "key": "87d866d5c96715cb48186729bea4fee26592b166db6ad7bfe4e273448aead08e",
+      "step": 1,
+      "request": "2 messages, the last from user (text); tools: world_entity, world_facts, world_standing, world_knowledge, world_material, world_search, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "e1",
+            "toolName": "world_entity",
+            "input": "{\"id\":\"Agnes Pell\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "l1",
+            "toolName": "loadSkill",
+            "input": "{\"name\":\"mystery\"}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "63cd679827c74acea52db938c5c25cb3f56909f7272023f0ba27128bfbdb9ce0",
+      "step": 2,
+      "request": "4 messages, the last from tool (result of world_entity, result of loadSkill); tools: world_entity, world_facts, world_standing, world_knowledge, world_material, world_search, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "s1",
+            "toolName": "submit",
+            "input": "{\"reasoning\":\"Checked the sheets.\",\"picks\":[{\"role\":\"culprit\",\"name\":null,\"reason\":\"Nobody in the book at this point fits.\"},{\"role\":\"false-suspect\",\"name\":null,\"reason\":\"Nobody in the book at this point fits.\"},{\"role\":\"ally\",\"name\":\"Captain Harrow\",\"reason\":\"Agnes Pell doubts him, yet he is the one who reads the ledger.\"},{\"role\":\"witness\",\"name\":\"Agnes Pell\",\"reason\":\"She kept the ledgers and knows who brought it.\"}]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    }
+  ]
+}

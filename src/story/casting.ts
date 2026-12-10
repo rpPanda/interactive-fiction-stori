@@ -4,7 +4,8 @@ import type { Db } from "@/src/db";
 import { NEWCOMER, worldLens } from "@/src/agents/tools/world";
 import type { Condition, GenrePack } from "@/src/packs/schema";
 import { SIGNALS } from "@/src/packs/schema";
-import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
+import { judgedStandings } from "@/src/world/material";
+import { AXES, type Axis, type PairStanding, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { readerSnapshot } from "@/src/world/reader-world";
 import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
@@ -40,6 +41,8 @@ export interface WorldBond {
   toward: string;
   standings: { axis: Axis; word: string }[];
   moment: string;
+  /** Set where the standings are the author-approved judgement of the whole run of moments (Engine I5), not the latest word on each axis. */
+  judged?: true;
 }
 
 export interface CastingMaterial {
@@ -132,6 +135,8 @@ interface CastingSource {
   everyone: string[];
   /** In a cut view, the names of the people the book has not yet met there. */
   later?: string[];
+  /** The standings the author approved for major pairs, by "from>toward" of the characters they stand for; not in a cut view, which would show the whole run of the book. */
+  judged?: Map<string, PairStanding>;
 }
 
 async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
@@ -230,6 +235,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     // A moment's summary and the standings it leaves are the world's words about it: with a citation after the cutoff, or none, neither reaches a bond.
     interactions: interactions.filter((i) => !lens || (lens.see(i) !== null && lens.wholly(i.passages))),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
+    ...(lens ? {} : { judged: judgedStandings(state) }),
     // The names the story may not use: those of people the book has not yet met, and the names the book has yet to use of people it has met under another.
     ...(lens ? { later: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character" && (!lens.met(e.id) || lens.nameHidden(e))).map((e) => e.name) } : {}),
   };
@@ -242,7 +248,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
 export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string; readerWorldId?: string | null; readerWorldOps?: number | null } = {}): Promise<CastingMaterial> {
   if (opts.asOf && seq == null) throw new Error("a cast cut at a part of the book needs the pinned version of the world");
   if (opts.readerWorldId && seq == null) throw new Error("a reader's world is read on a pinned version of the world");
-  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf, opts.readerWorldId ?? undefined, opts.readerWorldOps ?? undefined);
+  const { rows, tensions, nameOf, interactions, everyone, later, judged } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf, opts.readerWorldId ?? undefined, opts.readerWorldOps ?? undefined);
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();
@@ -275,11 +281,15 @@ export async function loadCastingMaterial(db: Db, worldId: string, seq?: number 
   const bonds = [...byPair.values()].map((pair): WorldBond => {
     const { fromId, towardId } = pair[0];
     const { now } = standingsOver(pair, fromId, towardId);
+    // Where the author approved a judgement of the whole run of moments, it is the pair's standing: the latest word can be a passing reaction.
+    const verdict = judged?.get(`${fromId}>${towardId}`);
     return {
       from: ids.get(fromId)!,
       toward: ids.get(towardId)!,
-      standings: AXES.flatMap((axis) => (now[axis] ? [{ axis, word: now[axis] }] : [])),
-      moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
+      standings: verdict ? verdict.standings.map((s) => ({ axis: s.axis, word: s.word })) : AXES.flatMap((axis) => (now[axis] ? [{ axis, word: now[axis] }] : [])),
+      // A judgement is shown with its own arc: the latest moment can be the passing reaction it does not stand on.
+      moment: (verdict ? verdict.arc : pair[pair.length - 1].summary).slice(0, MOMENT_MAX),
+      ...(verdict ? { judged: true as const } : {}),
     };
   });
   // The author's limits (Engine H4): who never appears is not a candidate and is a name the story may not use.
@@ -618,7 +628,7 @@ export function castingText(list: Shortlist): string {
   return render(REASON_CAPS[REASON_CAPS.length - 1]);
 }
 
-/** The bonds as a planner prompt reads them: who stands how toward whom, and the latest moment that showed it. */
+/** The bonds as a planner prompt reads them: who stands how toward whom, and the latest moment that showed it (for a judged standing, how it moved). */
 export function bondsText(bonds: WorldBond[]): string {
   return bonds
     .map((b) => {

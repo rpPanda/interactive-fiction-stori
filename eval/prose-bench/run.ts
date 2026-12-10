@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { namedChoice, type ModelChoice } from "@/src/llm/providers";
 import { findStockPhrases } from "@/src/story/telling/stock-phrases";
-import { plannerPrompt, polishPrompt, writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
+import { plannerPrompt, polishPrompt, scenePrompt, writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { streamProse, type StreamedCall } from "@/src/story/telling/stream";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME, type BenchScene } from "./fixtures";
+import { longBrief, SCENE_MARK } from "./scenes";
 import type { BenchCall, BenchOutput, BenchRun } from "@/src/story/bench";
 
 const STAGE = "prose-bench";
@@ -21,7 +22,22 @@ async function step(db: Db, unit: string, name: BenchCall["step"], choice: Model
   return { step: name, call, choice };
 }
 
-export const WRITERS: { id: string; label: string; description: string; write: Write }[] = [
+/** The scenes of a chapter written one call each, every call given the scenes before it. */
+const writeScenes: Write = async (ctx, unit, db) => {
+  const context = { ...ctx, brief: longBrief(ctx.brief, true) };
+  const steps: Step[] = [];
+  const before: string[][] = [];
+  for (let n = 1; n <= context.brief.scenes!.length; n++) {
+    const done = await step(db, `${unit}/${n}`, "scene", namedChoice("openai", "gpt-6.1-terra", "medium"), scenePrompt(context, n, before));
+    steps.push(done);
+    if (done.call.error) break;
+    before.push(done.call.text.split(/\n\s*\n/));
+  }
+  return steps;
+};
+
+/** `explicit`: run only when named by --writers, so that a run with no choice of writers costs what it did. */
+export const WRITERS: { id: string; label: string; description: string; write: Write; explicit?: boolean }[] = [
   {
     id: "luna-high",
     label: "Luna, high reasoning",
@@ -60,6 +76,20 @@ export const WRITERS: { id: string; label: string; description: string; write: W
     label: "Terra, high reasoning",
     description: "gpt-6.1-terra at high reasoning effort, one call",
     write: async (ctx, unit, db) => [await step(db, unit, "write", namedChoice("openai", "gpt-6.1-terra", "high"), writerPrompt(ctx))],
+  },
+  {
+    id: "terra-long",
+    label: "Terra, medium reasoning, a long chapter in one call",
+    description: "gpt-6.1-terra at medium reasoning effort, one call, for the chapter length of a chapter in scenes (the genre's pacing): the control of the scene writer",
+    explicit: true,
+    write: async (ctx, unit, db) => [await step(db, unit, "write", namedChoice("openai", "gpt-6.1-terra", "medium"), writerPrompt({ ...ctx, brief: longBrief(ctx.brief, false) }))],
+  },
+  {
+    id: "terra-scenes",
+    label: "Terra, medium reasoning, scene by scene",
+    description: "gpt-6.1-terra at medium reasoning effort, one call a scene, each given the chapter's brief and the scenes before it: the chapter writer of a story begun with the scene form",
+    explicit: true,
+    write: writeScenes,
   },
   {
     id: "sonnet",
@@ -142,8 +172,10 @@ function toOutput(sceneId: string, writerId: string, sample: number, steps: Step
   }));
   const last = steps[steps.length - 1].call;
   const failed = steps.find((s) => s.call.error);
-  const text = failed ? null : last.text;
-  const before = steps.slice(0, -1).reduce((ms, s) => ms + s.call.latencyMs, 0);
+  // A chapter written in scenes is its scenes' texts, each set apart by the mark the run's checks split it at; its first words are its first scene's.
+  const scenes = steps.filter((s) => s.step === "scene");
+  const text = failed ? null : scenes.length ? scenes.map((s) => s.call.text).join(`\n\n${SCENE_MARK}\n\n`) : last.text;
+  const before = scenes.length ? 0 : steps.slice(0, -1).reduce((ms, s) => ms + s.call.latencyMs, 0);
   return {
     sceneId,
     writerId,
@@ -153,7 +185,7 @@ function toOutput(sceneId: string, writerId: string, sample: number, steps: Step
     stockPhrases: text ? findStockPhrases(text).reduce((n, h) => n + h.count, 0) : 0,
     costUsd: calls.reduce((usd, c) => usd + c.costUsd, 0),
     latencyMs: steps.reduce((ms, s) => ms + s.call.latencyMs, 0),
-    firstWordsMs: last.firstTextMs === null ? null : before + last.firstTextMs,
+    firstWordsMs: (scenes.length ? scenes[0].call : last).firstTextMs === null ? null : before + (scenes.length ? scenes[0].call : last).firstTextMs!,
     calls,
     error: failed ? `${failed.step}: ${failed.call.error}` : null,
   };
@@ -187,7 +219,7 @@ export async function runBench(db: Db, options: BenchOptions): Promise<BenchRun>
       return saved ? { ...s, brief: saved.brief, tone: saved.tone, narration: saved.narration } : s;
     },
   );
-  const writers = WRITERS.filter((w) => !options.writerIds || options.writerIds.includes(w.id));
+  const writers = WRITERS.filter((w) => (options.writerIds ? options.writerIds.includes(w.id) : !w.explicit));
   if (!scenes.length || !writers.length) throw new Error("No scenes or writers selected");
   if (base && writers.some((w) => base.writers.some((b) => b.id === w.id))) throw new Error("A writer is already in the base run");
   for (const [name, value] of [["samples", options.samples], ["concurrency", options.concurrency]] as const) {

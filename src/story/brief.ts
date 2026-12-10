@@ -2,6 +2,24 @@ import { z } from "zod";
 import { BriefSection, ItemRef } from "./plan-telling";
 
 /**
+ * One scene of a chapter written in scenes (src/story/scenes.ts): what it lands, who is on stage and how long it runs. The must,
+ * should and may items are the chapter's own, named by their place in its lists (counted from 0); the chapter's hook belongs to the
+ * last scene alone, and the first scene is the one that opens the chapter.
+ */
+export const SceneBrief = z.object({
+  number: z.number().int().positive(),
+  /** With sections: the one it is in (counted from 1), whose voice sheet it is written in. A section never ends inside a scene. */
+  section: z.number().int().positive().optional(),
+  /** Who is on stage: the people the earlier scenes brought on, and those this one does. */
+  present: z.array(z.string()).min(1),
+  must: z.array(z.number().int().nonnegative()),
+  should: z.array(z.number().int().nonnegative()),
+  may: z.array(z.number().int().nonnegative()),
+  wordRange: z.object({ min: z.number().int().positive(), max: z.number().int().positive() }),
+});
+export type SceneBrief = z.infer<typeof SceneBrief>;
+
+/**
  * The brief is the plot's contract with the telling (plan/story-creator.md, "The brief is the contract"); the writer is also given
  * the plan's cast sheets, places, voice passages and the story so far (telling/context.ts).
  * must: has to land. should: a callback or character moment. may: colour. mustNot: never on the page, not even hinted.
@@ -33,6 +51,8 @@ export const Brief = z.object({
   sections: z.array(BriefSection).min(1).optional(),
   /** With sections: what each must item is (the action's outcome, a beat, a reveal, anything else), in the order of `must`, so each can be checked against its section's teller. */
   items: z.array(ItemRef).optional(),
+  /** The chapter as scenes, in order, for a story begun with the chapter form of SCENES_VERSION: written one scene at a time. Absent on every chapter written as one piece. */
+  scenes: z.array(SceneBrief).min(2).optional(),
 });
 export type Brief = z.infer<typeof Brief>;
 

@@ -237,6 +237,17 @@ export interface Proposal {
   world_id: string;
 }
 
+export interface QueueSpikeBeat {
+  attempt: string;
+  beat_at: Generated<Timestamp>;
+  done: Generated<boolean>;
+  id: Generated<Int8>;
+  requested_ms: number;
+  run_id: string;
+  step: number;
+  step_ms: number;
+}
+
 export interface ReaderKey {
   cap_usd: Numeric | null;
   created_at: Generated<Timestamp>;
@@ -577,6 +588,7 @@ export interface DB {
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
+  queue_spike_beat: QueueSpikeBeat;
   reader_key: ReaderKey;
   reader_store: ReaderStore;
   reader_world: ReaderWorld;

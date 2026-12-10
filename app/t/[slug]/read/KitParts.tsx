@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import type { DOCUMENT_FORMS, DOCUMENT_TEMPLATES, Groups } from "@/lib/kit-vocab";
 import { numberWord } from "@/lib/reading-text";
 import type { Paragraph, SectionForm, SectionView } from "@/lib/story";
-import { chapterNumber, documentFormOf, markOrnament, ORNAMENTS, SECTION_LABEL, type Epigraph as EpigraphText, type Footnote, type OrnamentName } from "./kit-marks";
+import { chapterNumber, documentFormOf, markOrnament, ORNAMENTS, partEndWords, SECTION_LABEL, type Epigraph as EpigraphText, type Footnote, type OrnamentName } from "./kit-marks";
 import styles from "./read.module.css";
 
 export function Ornament({ name, className }: { name: OrnamentName; className?: string }) {
@@ -77,6 +77,69 @@ export function PartPage({ number, title, headpiece, picture, children }: { numb
         <span className={styles.partNo}>Part {numberWord(number)}</span> <span>{title}</span>
       </h2>
       {children}
+    </div>
+  );
+}
+
+/**
+ * Between the acts: where a part has ended, the reader has chosen and the next part is not in the book yet. The told line of the
+ * turn stands above (it is the chapter's own); here are the story so far from the reader's own choices, the people met as names (a
+ * name with an entry opens it), the one picture if one is drawn, and under it one ruled line and the stage in plain words.
+ * No spinner, no count, no percent, no timer, no purpose of the part, nothing of what is to come. The next part's title page takes its place.
+ */
+export function PartEnd({
+  recap,
+  people,
+  picture,
+  stage,
+  onWho,
+  blankRef,
+}: {
+  recap: string[];
+  people: { name: string; entry: boolean }[];
+  picture?: string | null;
+  stage?: "planning" | "writing";
+  onWho: (name: string) => void;
+  blankRef: (el: HTMLElement | null) => void;
+}) {
+  return (
+    <div className={styles.partEnd}>
+      {recap.length ? (
+        <section aria-labelledby="part-end-sofar">
+          <h3 className={styles.partEndHead} id="part-end-sofar">
+            The story so far
+          </h3>
+          <ol className={styles.partEndRecap}>
+            {recap.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+      {people.length ? (
+        <ul className={styles.partEndPeople} aria-label="People met">
+          {people.map((p) => (
+            <li key={p.name}>
+              {p.entry ? (
+                <button type="button" className={styles.partEndName} aria-haspopup="dialog" onClick={() => onWho(p.name)}>
+                  {p.name}
+                </button>
+              ) : (
+                p.name
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {picture ? (
+        <figure className={styles.partEndArt} aria-hidden="true">
+          <Image src={picture} alt="" width={1536} height={1024} sizes="(max-width: 700px) 100vw, 38rem" unoptimized />
+        </figure>
+      ) : null}
+      <div className={styles.partEndWait} ref={blankRef} tabIndex={-1}>
+        <span className={styles.partEndRule} aria-hidden="true" />
+        <p className={styles.waiting}>{partEndWords(stage)}</p>
+      </div>
     </div>
   );
 }

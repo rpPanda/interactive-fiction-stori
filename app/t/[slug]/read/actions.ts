@@ -5,14 +5,15 @@
 import { z } from "zod";
 import { currentViewer } from "@/src/auth/access";
 import type { Kit } from "@/lib/kit";
-import { currentKitForWorld } from "@/src/looks/current";
+import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, read, retryFailed, storyDb } from "@/src/story/service";
-import type { ReaderStory } from "@/src/story/view";
+import { storyView, type ReaderStory } from "@/src/story/view";
+import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
 
 const StoryId = z.uuid();
@@ -64,8 +65,17 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
  */
 export async function readStoryKit(storyId: string): Promise<Kit | null> {
   if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return null;
-  const story = await storyDb().selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
-  return story ? currentKitForWorld(story.world_id, { seq: story.world_seq === null ? null : Number(story.world_seq) }) : null;
+  return storyKit(storyDb(), storyId);
+}
+
+/**
+ * What the world adds to each person the reader has met, for the journal's who's who (src/story/whos-who.ts): read through the
+ * world as of the story's place in the book and the reader's own world as it stood when the story began. Only when asked, since
+ * the poll has no need of it; none for no such story or a closed world.
+ */
+export async function readWhosWho(storyId: string): Promise<Record<string, WhoLine[]> | null> {
+  if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return null;
+  return (await storyView(storyDb(), storyId, { world: true }))?.peopleWorld ?? {};
 }
 
 /** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */

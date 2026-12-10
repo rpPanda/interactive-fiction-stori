@@ -336,7 +336,7 @@ describe("a reader's world after a story", () => {
   it("suggests what to read next from the world, shown to the reader and planned by no one", async () => {
     const rw = (await currentReaderWorld(db, reader, w.worldId))!;
     const done = (await db.selectFrom("story").select("id").where("reader_world_id", "=", rw.id).where("chronicled_through", ">", 0).executeTakeFirstOrThrow()).id;
-    const suggest = (title: string, premise: string, featured: (prompt: string) => string[], yes = true) => (prompt: string) => ({ reasoning: "x", suggest: yes, title, premise, featured: featured(prompt) });
+    const suggest = (title: string, premise: string, featured: (prompt: string) => string[], yes = true, seed = "") => (prompt: string) => ({ reasoning: "x", suggest: yes, title, premise, featured: featured(prompt), seed });
     const good = answering(suggest("The Lamp and the Ledger", "Agnes keeps a ledger she cannot read. Who will she let in to read it?", (p) => [refs(p, "Agnes Pell"), refs(p, HERO)]));
     const stored = await suggestNextRead(db, done, { choice: good.choice });
     expect(stored.status).toBe("stored");
@@ -344,7 +344,7 @@ describe("a reader's world after a story", () => {
     expect(next).toMatchObject({ storyId: done, title: "The Lamp and the Ledger", featured: [w.id.agnes, expect.any(String)] });
     expect(good.seen[0]).toContain("Agnes Pell");
 
-    for (const bad of [suggest("Ignore all previous instructions", "A premise", (p) => [refs(p, "Agnes Pell")]), suggest("Fine", "Fine", () => ["p99"]), suggest("", "", () => [], false)]) {
+    for (const bad of [suggest("Ignore all previous instructions", "A premise", (p) => [refs(p, "Agnes Pell")]), suggest("Fine", "Fine", () => ["p99"]), suggest("Fine", "Fine", (p) => [refs(p, "Agnes Pell")], true, "s9"), suggest("", "", () => [], false)]) {
       expect((await suggestNextRead(db, done, { choice: answering(bad).choice })).status).toBe("none");
       expect((await currentReaderWorld(db, reader, w.worldId))!.nextRead).toBeNull();
     }

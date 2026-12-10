@@ -1,0 +1,286 @@
+{
+  "format": 1,
+  "agent": "showrunner (mystery, medium)",
+  "note": "the happy path over the synthetic Lantern Keepers world: four parts, each read, proposed and submitted",
+  "model": "authored",
+  "calls": [
+    {
+      "key": "e1ace20f170348310e62749da714146566386e2d661852a0aac4b3fe6dc453d8",
+      "step": 1,
+      "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "loadSkill-0",
+            "toolName": "loadSkill",
+            "input": "{\"name\":\"mystery\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "story_state-1",
+            "toolName": "story_state",
+            "input": "{\"topic\":\"prior_parts\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "proposePart-2",
+            "toolName": "proposePart",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":1,\"place\":\"Place 1\",\"time\":\"Day 1\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 1.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 1 ends.\"},{\"number\":2,\"place\":\"Place 2\",\"time\":\"Day 2\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 2.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 2 ends.\"},{\"number\":3,\"place\":\"Place 3\",\"time\":\"Day 3\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 3.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 3 ends.\"}],\"actions\":[{\"key\":\"p1-c1-a\",\"after\":1,\"kind\":\"deed\",\"label\":\"Hester looks into matter 1a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"unbolted-door\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 2 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c1-b\",\"after\":1,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 1\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"debt-letter\"],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 2 opens differentlyb.\",\"place\":\"Elsewhere 1\",\"present\":[]},{\"key\":\"p1-c2-a\",\"after\":2,\"kind\":\"deed\",\"label\":\"Hester looks into matter 2a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 3 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c2-b\",\"after\":2,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 2\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 3 opens differentlyb.\",\"place\":\"Elsewhere 2\",\"present\":[]},{\"key\":\"p1-c3-a\",\"after\":3,\"kind\":\"deed\",\"label\":\"Hester looks into matter 3a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 4 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c3-b\",\"after\":3,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 3\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 4 opens differentlyb.\",\"place\":\"Elsewhere 3\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "33fd5c6e98bca936ae819cb492d10ceae04ca785e497407d0c568a0e2c4717b9",
+      "step": 2,
+      "request": "4 messages, the last from tool (result of loadSkill, result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "submit-3",
+            "toolName": "submit",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":1,\"place\":\"Place 1\",\"time\":\"Day 1\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 1.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 1 ends.\"},{\"number\":2,\"place\":\"Place 2\",\"time\":\"Day 2\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 2.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 2 ends.\"},{\"number\":3,\"place\":\"Place 3\",\"time\":\"Day 3\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 3.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 3 ends.\"}],\"actions\":[{\"key\":\"p1-c1-a\",\"after\":1,\"kind\":\"deed\",\"label\":\"Hester looks into matter 1a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"unbolted-door\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 2 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c1-b\",\"after\":1,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 1\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"debt-letter\"],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 2 opens differentlyb.\",\"place\":\"Elsewhere 1\",\"present\":[]},{\"key\":\"p1-c2-a\",\"after\":2,\"kind\":\"deed\",\"label\":\"Hester looks into matter 2a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 3 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c2-b\",\"after\":2,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 2\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 3 opens differentlyb.\",\"place\":\"Elsewhere 2\",\"present\":[]},{\"key\":\"p1-c3-a\",\"after\":3,\"kind\":\"deed\",\"label\":\"Hester looks into matter 3a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 4 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p1-c3-b\",\"after\":3,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 3\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 4 opens differentlyb.\",\"place\":\"Elsewhere 3\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "af258cf8877ad060498447b1421ae71a359e17f099a020b6faa39dcfcccc36b6",
+      "step": 3,
+      "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "story_state-4",
+            "toolName": "story_state",
+            "input": "{\"topic\":\"prior_parts\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "proposePart-5",
+            "toolName": "proposePart",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":4,\"place\":\"Place 4\",\"time\":\"Day 4\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 4.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 4 ends.\"},{\"number\":5,\"place\":\"Place 5\",\"time\":\"Day 5\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 5.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 5 ends.\"}],\"actions\":[{\"key\":\"p2-c4-a\",\"after\":4,\"kind\":\"deed\",\"label\":\"Hester looks into matter 4a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"green-ink\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 5 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p2-c4-b\",\"after\":4,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 4\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 5 opens differentlyb.\",\"place\":\"Elsewhere 4\",\"present\":[]},{\"key\":\"p2-c5-a\",\"after\":5,\"kind\":\"deed\",\"label\":\"Hester looks into matter 5a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 6 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p2-c5-b\",\"after\":5,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 5\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 6 opens differentlyb.\",\"place\":\"Elsewhere 5\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "c8f6b4e466054f0f684dacdcc21277b1e7a79479882acd221f5b4f0eb40f24c8",
+      "step": 4,
+      "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "submit-6",
+            "toolName": "submit",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":4,\"place\":\"Place 4\",\"time\":\"Day 4\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 4.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 4 ends.\"},{\"number\":5,\"place\":\"Place 5\",\"time\":\"Day 5\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 5.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 5 ends.\"}],\"actions\":[{\"key\":\"p2-c4-a\",\"after\":4,\"kind\":\"deed\",\"label\":\"Hester looks into matter 4a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"green-ink\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 5 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p2-c4-b\",\"after\":4,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 4\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 5 opens differentlyb.\",\"place\":\"Elsewhere 4\",\"present\":[]},{\"key\":\"p2-c5-a\",\"after\":5,\"kind\":\"deed\",\"label\":\"Hester looks into matter 5a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 6 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p2-c5-b\",\"after\":5,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 5\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 6 opens differentlyb.\",\"place\":\"Elsewhere 5\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "de5013bbb05c9a0724c0e69cf4e1e755deead177efa60143258a2c03ccb398f1",
+      "step": 5,
+      "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "story_state-7",
+            "toolName": "story_state",
+            "input": "{\"topic\":\"prior_parts\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "proposePart-8",
+            "toolName": "proposePart",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":6,\"place\":\"Place 6\",\"time\":\"Day 6\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 6.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 6 ends.\"},{\"number\":7,\"place\":\"Place 7\",\"time\":\"Day 7\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 7.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 7 ends.\"},{\"number\":8,\"place\":\"Place 8\",\"time\":\"Day 8\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 8.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 8 ends.\"}],\"actions\":[{\"key\":\"p3-c6-a\",\"after\":6,\"kind\":\"deed\",\"label\":\"Hester looks into matter 6a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"lisle-key\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 7 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c6-b\",\"after\":6,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 6\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 7 opens differentlyb.\",\"place\":\"Elsewhere 6\",\"present\":[]},{\"key\":\"p3-c7-a\",\"after\":7,\"kind\":\"deed\",\"label\":\"Hester looks into matter 7a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 8 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c7-b\",\"after\":7,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 7\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 8 opens differentlyb.\",\"place\":\"Elsewhere 7\",\"present\":[]},{\"key\":\"p3-c8-a\",\"after\":8,\"kind\":\"deed\",\"label\":\"Hester looks into matter 8a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 9 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c8-b\",\"after\":8,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 8\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 9 opens differentlyb.\",\"place\":\"Elsewhere 8\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "b859da98f2b10d7db83a1cecf0d8651ce103bc6b53eab1e98946bbb01d610574",
+      "step": 6,
+      "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "submit-9",
+            "toolName": "submit",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":6,\"place\":\"Place 6\",\"time\":\"Day 6\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 6.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 6 ends.\"},{\"number\":7,\"place\":\"Place 7\",\"time\":\"Day 7\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 7.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 7 ends.\"},{\"number\":8,\"place\":\"Place 8\",\"time\":\"Day 8\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 8.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 8 ends.\"}],\"actions\":[{\"key\":\"p3-c6-a\",\"after\":6,\"kind\":\"deed\",\"label\":\"Hester looks into matter 6a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[\"lisle-key\"],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 7 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c6-b\",\"after\":6,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 6\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 7 opens differentlyb.\",\"place\":\"Elsewhere 6\",\"present\":[]},{\"key\":\"p3-c7-a\",\"after\":7,\"kind\":\"deed\",\"label\":\"Hester looks into matter 7a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 8 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c7-b\",\"after\":7,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 7\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 8 opens differentlyb.\",\"place\":\"Elsewhere 7\",\"present\":[]},{\"key\":\"p3-c8-a\",\"after\":8,\"kind\":\"deed\",\"label\":\"Hester looks into matter 8a\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 9 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p3-c8-b\",\"after\":8,\"kind\":\"course\",\"label\":\"Go to the lane at chapter 8\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Something is lost.\"},\"outcome\":\"Chapter 9 opens differentlyb.\",\"place\":\"Elsewhere 8\",\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "f09095d89438562a6ea9f1fa39bddcf21e8f3b8670d0fcf521d49f87291b570c",
+      "step": 7,
+      "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "story_state-10",
+            "toolName": "story_state",
+            "input": "{\"topic\":\"prior_parts\"}"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "proposePart-11",
+            "toolName": "proposePart",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":9,\"place\":\"Place 9\",\"time\":\"Day 9\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 9.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 9 ends.\"},{\"number\":10,\"place\":\"Place 10\",\"time\":\"Day 10\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 10.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":null}],\"actions\":[{\"key\":\"p4-c9-a\",\"after\":9,\"kind\":\"deed\",\"label\":\"Hester names Mr. Hurd to Mr. Farrant\",\"accuses\":\"hurd\",\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 10 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p4-c9-b\",\"after\":9,\"kind\":\"deed\",\"label\":\"Hester names Mr. Lisle to Mr. Farrant\",\"accuses\":\"lisle\",\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Lisle is shamed.\"},\"outcome\":\"Chapter 10 opens differentlyb.\",\"place\":null,\"present\":[]},{\"key\":\"p4-c9-c\",\"after\":9,\"kind\":\"course\",\"label\":\"Go home and say nothing\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 10 opens differentlyc.\",\"place\":null,\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "key": "d8846ff737bcaab78cbc93caaa8a2fc16137f12f357410ccba5324ef4a3921b0",
+      "step": 8,
+      "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
+      "response": {
+        "content": [
+          {
+            "type": "tool-call",
+            "toolCallId": "submit-12",
+            "toolName": "submit",
+            "input": "{\"part\":{\"reasoning\":\"ok\",\"chapters\":[{\"number\":9,\"place\":\"Place 9\",\"time\":\"Day 9\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 9.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":\"Chapter 9 ends.\"},{\"number\":10,\"place\":\"Place 10\",\"time\":\"Day 10\",\"present\":[\"holmes\"],\"beats\":[\"Something happens in chapter 10.\",\"A little more.\"],\"mustNot\":[\"Say nothing of the truth.\"],\"hook\":null}],\"actions\":[{\"key\":\"p4-c9-a\",\"after\":9,\"kind\":\"deed\",\"label\":\"Hester names Mr. Hurd to Mr. Farrant\",\"accuses\":\"hurd\",\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 10 opens differentlya.\",\"place\":null,\"present\":[]},{\"key\":\"p4-c9-b\",\"after\":9,\"kind\":\"deed\",\"label\":\"Hester names Mr. Lisle to Mr. Farrant\",\"accuses\":\"lisle\",\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":\"Lisle is shamed.\"},\"outcome\":\"Chapter 10 opens differentlyb.\",\"place\":null,\"present\":[]},{\"key\":\"p4-c9-c\",\"after\":9,\"kind\":\"course\",\"label\":\"Go home and say nothing\",\"accuses\":null,\"requires\":{\"clues\":[],\"flags\":[]},\"effects\":{\"clues\":[],\"flags\":[],\"cost\":null},\"outcome\":\"Chapter 10 opens differentlyc.\",\"place\":null,\"present\":[]}]},\"beats\":[]}"
+          }
+        ],
+        "finishReason": {
+          "unified": "tool-calls"
+        },
+        "usage": {
+          "inputTokens": {
+            "total": 1000,
+            "noCache": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "outputTokens": {
+            "total": 100,
+            "text": 100,
+            "reasoning": 0
+          }
+        }
+      }
+    }
+  ]
+}

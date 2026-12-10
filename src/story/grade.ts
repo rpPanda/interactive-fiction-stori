@@ -5,12 +5,13 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
-import { roleChoice } from "@/src/llm/providers";
+import { graderChoice, runCascade, type Decision } from "@/src/quality/cascade";
 import { Brief } from "./brief";
 import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
 import { actorOf, genreOf, tellerOf, type StoryPlan } from "./plan";
 import { PROTAGONIST } from "./pool";
+import { storedScenes, wordsOf } from "./scenes";
 import { loadStory } from "./store";
 import { targetsFor, type Cadence } from "./telling/cadence";
 import { proseStats, proseWarnings, type ProseTargets } from "./telling/prose-stats";
@@ -67,6 +68,14 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
     allowTimeSkips: plan.telling?.mode === "time-jumps",
   });
   if (!legacy && problems.length === 0 && (words < range.min || words > range.max)) warnings.push(`${words} words, outside the range of ${range.min} to ${range.max}`);
+  // A chapter in scenes: each scene against its own range, which a scene that runs short or long does not take the chapter's total with it.
+  if (brief.scenes) {
+    storedScenes(paragraphs).forEach((scene, i) => {
+      const own = brief.scenes![i]?.wordRange;
+      const n = wordsOf(scene);
+      if (own && (n < own.min * (1 - LENGTH_SLACK.under) || n > own.max * (1 + LENGTH_SLACK.over))) warnings.push(`scene ${i + 1} has ${n} words, against a range of ${own.min} to ${own.max}`);
+    });
+  }
   if (!final && findClosingSummary(prose.at(-1) ?? "").length) warnings.push("the last paragraph sums up or points a moral instead of landing the hook and stopping");
   return { pass: problems.length === 0, problems, warnings };
 }
@@ -135,11 +144,17 @@ export interface Grades {
   code: CodeVerdict;
   strict: ModelVerdict | null;
   lenient: ModelVerdict | null;
-  /** The two graders disagree on pass, or the code passes what both graders fail: a person should look. */
+  /** Which stage of the cascade decided, and what it decided (src/quality/cascade.ts). */
+  decision: Decision;
+  /** The decision is a dispute: the graders disagree, or none could grade it, and a person should look. */
   forPerson: boolean;
 }
 
-/** Grades a chapter in its three layers and stores each verdict. */
+/**
+ * Grades a chapter in the cascade's layers and stores each verdict that was reached, each with the decision. Code decides
+ * first; the model graders run on another family than the writer (QUALITY_GRADER, src/quality/cascade.ts) and only as far
+ * as the decision needs: lenient is not called when strict passes, neither is called when code fails the chapter.
+ */
 export async function gradeChapter(db: Db, storyId: string, number: number, branch: string, plan: StoryPlan): Promise<Grades> {
   const row = await db
     .selectFrom("story_chapter")
@@ -158,22 +173,26 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const unit = `story/${storyId}/grade/${number}`;
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(
-      { db, stage: "story-grade", tier: "small", unit, choice: roleChoice("small", mode === "strict" ? "high" : "low"), maxOutputTokens: 8_000, maxInputTokens: 120_000 },
+      { db, stage: "story-grade", tier: "small", unit, choice: graderChoice(mode === "strict" ? "high" : "low"), maxOutputTokens: 8_000, maxInputTokens: 120_000 },
       brief.sections ? gradeSectionsPrompt(mode) : gradePrompt(mode),
       { brief, text: paragraphs.join("\n\n"), focus },
     );
     return r.ok ? r.output : null;
   };
-  const [strict, lenient] = await Promise.all([grade("strict"), grade("lenient")]);
-  const forPerson = Boolean(strict && lenient && (strict.pass !== lenient.pass || (code.pass && !strict.pass && !lenient.pass)));
-  const rows = [
-    { grader: "code", verdict: code },
-    ...(strict ? [{ grader: "strict", verdict: strict }] : []),
-    ...(lenient ? [{ grader: "lenient", verdict: lenient }] : []),
-  ];
+  const { strict, lenient, decision } = await runCascade(code, { strict: () => grade("strict"), lenient: () => grade("lenient") });
+  const forPerson = decision.outcome === "dispute";
   await db
     .insertInto("story_grade")
-    .values(rows.map((r) => ({ id: randomUUID(), story_id: storyId, number, branch, grader: r.grader, verdict: JSON.stringify({ ...r.verdict, forPerson }) })))
+    .values(gradeRows({ code, strict, lenient, decision }).map((r) => ({ id: randomUUID(), story_id: storyId, number, branch, grader: r.grader, verdict: JSON.stringify(r.verdict) })))
     .execute();
-  return { code, strict, lenient, forPerson };
+  return { code, strict, lenient, decision, forPerson };
+}
+
+/** The rows a cascade stores: one for each stage that ran, each carrying the decision and whether it is for a person. */
+export function gradeRows(g: Pick<Grades, "code" | "strict" | "lenient" | "decision">): { grader: string; verdict: object }[] {
+  const forPerson = g.decision.outcome === "dispute";
+  const rows: { grader: string; verdict: object }[] = [{ grader: "code", verdict: g.code }];
+  if (g.strict) rows.push({ grader: "strict", verdict: g.strict });
+  if (g.lenient) rows.push({ grader: "lenient", verdict: g.lenient });
+  return rows.map((r) => ({ grader: r.grader, verdict: { ...r.verdict, forPerson, decision: g.decision } }));
 }

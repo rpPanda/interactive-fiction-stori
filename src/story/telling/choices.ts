@@ -16,6 +16,10 @@ import { asData } from "@/src/story/untrusted";
 
 /** In bytes, as tokenBound measures, for choice wording and titles. */
 export const SMALL_INPUT_CAP = 20_000;
+/** The most of the chapter just read that the choices are worded from: its end. A chapter in scenes runs to 5,000 words, which would pass the cap above; one of the earlier length is under this, whole. */
+const CHAPTER_TAIL_CHARS = 13_000;
+/** The end of a chapter's text, from a paragraph's start, when it is longer than `max`. */
+const endOf = (text: string, max: number) => (text.length <= max ? text : `…\n\n${text.slice(text.length - max).replace(/^[\s\S]*?\n\n/, "")}`);
 const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 /** Shortens text to a limit at a word boundary. */
@@ -353,7 +357,7 @@ export async function wordChoices(
         tone: state.settings!.tone,
         count,
         actions: legal.map((a) => ({ ...a, label: plain(a), place: a.place && withoutUnmet(a.place, plan, hero, read, a.place), naming: namedBy(a) && calls(namedBy(a)!).as })),
-        chapter: read.at(-1) ?? "",
+        chapter: endOf(read.at(-1) ?? "", CHAPTER_TAIL_CHARS),
       })
     : null;
   if (result?.ok) {

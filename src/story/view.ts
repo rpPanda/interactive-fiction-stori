@@ -15,6 +15,9 @@ import { actorOf, readerHiddenTexts } from "./plan";
 import { awaitsAct, breakOf } from "./plan-acts";
 import { actRow, gaveUp, markOpened } from "./showrunner/work";
 import { replayStory } from "./state";
+import { interludeArt } from "./interlude";
+import { worldWho, type WhoLine } from "./whos-who";
+import { readerWorldAtPin } from "@/src/world/reader-world";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
 export const firstSentence = (text: string) => text.match(/^[\s\S]*?(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mme|Messrs|Capt|Col|Rev))[.!?](?=\s+[A-Z“"‘']|\s*$)/)?.[0] ?? text;
@@ -37,6 +40,8 @@ export interface ReaderStory extends StoryView {
   frontispiecePending?: boolean;
   /** A part page's headpiece picture is on its way: the page keeps reading the story as it does, and sets it when it comes. */
   headpiecePending?: boolean;
+  /** What the world adds to each person met, by name: only where the view was asked for it (storyView's `world`, the who's who's own read). */
+  peopleWorld?: Record<string, WhoLine[]>;
 }
 
 /** What the view needs of a story, from its log under either set of rules. */
@@ -45,7 +50,9 @@ interface Shape {
   chosen: { after: number; action: string }[];
   offered: Record<number, { action: string; label: string; told?: string }[]>;
   ending: { tone: EndingTone; line: string } | null;
-  cast: { name: string; part: string; worldName?: string | null }[];
+  cast: { key?: string; name: string; part: string; worldName?: string | null }[];
+  /** Where each act is set and who is on stage in it (cast keys), as the plan has them: for the part-end page's picture, never sent. */
+  acts: { place: string; present: string[] }[];
   /** What the protagonist knows from the chapters they have finished, in story order: for each fact the story recorded, the chapter's own words that establish it, trimmed to a sentence boundary. Never the recorder's summary. */
   known: { chapter: number; subject: string; line: string }[];
   target: number;
@@ -57,7 +64,9 @@ interface Shape {
   /** Where each part the reader has come to opens, for its headpiece picture. */
   openers: PartOpener[];
   /** For a story planned act by act (from 2, the acts' numbers): the act the story waits on to offer its choices, the act whose plan has landed and whose break the reader is at, and the act whose first chapter this is. All null elsewhere. */
-  acts: { waiting: number | null; atBreak: number | null; opening: number | null };
+  breaks: { waiting: number | null; atBreak: number | null; opening: number | null };
+  /** What the world's part of the who's who is read from: the plan's seat, what it keeps from the reader, and whom the story is with. Never sent to the page. */
+  world: { asOf?: string; hidden: string[] };
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -108,6 +117,7 @@ function current(ops: StoredOperation[]): Shape {
     offered: state.offered,
     ending: state.ending ? { tone: state.ending, line: plan.endings[state.ending] } : null,
     cast: plan.cast,
+    acts: plan.acts,
     known,
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
@@ -115,12 +125,13 @@ function current(ops: StoredOperation[]): Shape {
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
     parts: (plan.parts ?? []).map(({ title, from, to }) => ({ title, from, to })),
     openers: partOpeners(state),
-    acts: actsOf(state.plan!, state.chapter, state.ending !== null),
+    breaks: breaksOf(state.plan!, state.chapter, state.ending !== null),
+    world: { ...(plan.asOf ? { asOf: plan.asOf } : {}), hidden },
   };
 }
 
 /** Where a story planned act by act stands at its chapter: waiting on an act's plan, at a break whose act is planned, or in the first chapter of an act; nowhere for a story with no spine. */
-function actsOf(plan: Parameters<typeof awaitsAct>[0], chapter: number, ended: boolean): Shape["acts"] {
+function breaksOf(plan: Parameters<typeof awaitsAct>[0], chapter: number, ended: boolean): Shape["breaks"] {
   const none = { waiting: null, atBreak: null, opening: null };
   const spine = plan.spine;
   if (!spine || ended) return none;
@@ -173,6 +184,7 @@ function legacy(ops: StoredOperation[]): Shape {
     offered,
     ending: kind ? { tone: LEGACY_TONE[kind], line: plan.endings[kind] } : null,
     cast: plan.cast,
+    acts: [],
     known: [],
     target: plan.acts.length,
     printedFor: null,
@@ -180,7 +192,8 @@ function legacy(ops: StoredOperation[]): Shape {
     mood: null,
     parts: [],
     openers: [],
-    acts: { waiting: null, atBreak: null, opening: null },
+    breaks: { waiting: null, atBreak: null, opening: null },
+    world: { hidden: [] },
   };
 }
 
@@ -195,9 +208,12 @@ export function setParagraphs(stored: string[], number: number, forms: SectionVi
   return typeParagraphs(stored.map((text, i): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text })), forms);
 }
 
-/** The story as its reader may see it, or null if there is no such story. */
-export async function storyView(db: Db, storyId: string): Promise<ReaderStory | null> {
-  const story = await db.selectFrom("story").select("id").where("id", "=", storyId).executeTakeFirst();
+/**
+ * The story as its reader may see it, or null if there is no such story. With `world`, the people met also carry what the
+ * world adds to them (peopleWorld, src/story/whos-who.ts): asked for by the who's who alone, since the poll does not need it.
+ */
+export async function storyView(db: Db, storyId: string, { world = false }: { world?: boolean } = {}): Promise<ReaderStory | null> {
+  const story = await db.selectFrom("story").select(["id", "world_id", "world_seq", "read_world_id", "read_world_ops"]).where("id", "=", storyId).executeTakeFirst();
   if (!story) return null;
   const ops = await loadStoryOperations(db, storyId);
   const closed = isClosed(ops);
@@ -258,13 +274,13 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
 
   // A longer story planned act by act: the wait at an act break, in two honest stages, and the times the gates script reads.
   const here = chapters.at(-1);
-  const { waiting, atBreak, opening } = state.acts;
+  const { waiting, atBreak: landed, opening } = state.breaks;
   if (here && !closed) {
-    const awaited = waiting ?? atBreak;
+    const awaited = waiting ?? landed;
     const row = awaited !== null ? await actRow(db, storyId, awaited) : null;
     if (gaveUp(row)) failed = true;
     else if (waiting !== null && here.complete) actBreak = { stage: "planning", since: since(row?.started_at, row?.queued_at) };
-    else if (atBreak !== null && here.complete && here.choices.length === 0) actBreak = { stage: "writing", since: since(row?.planned_at, row?.started_at) };
+    else if (landed !== null && here.complete && here.choices.length === 0) actBreak = { stage: "writing", since: since(row?.planned_at, row?.started_at) };
     else if (opening !== null) {
       const opened = await actRow(db, storyId, opening);
       if (here.paragraphs.length === 0) actBreak = { stage: "writing", since: since(opened?.chosen_at, opened?.planned_at) };
@@ -277,7 +293,22 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const people = Object.fromEntries(state.cast.filter((c) => metIn(shown, c, state.cast)).map((c) => [c.name, c.part]));
   const finished = chapters.filter((c) => c.complete && c.number < state.chapter);
   const bound = ending ? await frontispieceFor(db, storyId) : null;
-  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: bound?.shown ?? null, ...(bound?.pending ? { frontispiecePending: true } : {}), ...(art.pending ? { headpiecePending: true } : {}), ...(actBreak ? { actBreak } : {}) };
+  const known = knownOf(state, finished);
+  // Where a part has ended, the reader has chosen and the next chapter is not in the book yet: the part-end page's one picture.
+  const last = chapters.at(-1);
+  const act = state.acts[(last?.number ?? 0) - 1];
+  const atBreak = !closed && last && last.endsPart && last.chosen && !last.last;
+  const interlude = atBreak && act
+    ? await interludeArt(db, storyId, {
+        headpiece: art.shown[state.chapter],
+        place: act.place,
+        present: act.present.flatMap((key) => state.cast.filter((c) => c.key === key).map((c) => ({ name: c.name, part: c.part }))),
+        met: known.met,
+      })
+    : null;
+  // The world's words are for a story that pinned a version of its world, and are read without failing the page.
+  const reads = world && !closed && story.world_seq !== null ? await worldOf(db, story, state, known.met) : undefined;
+  return { target: state.target, chapters, ending, people, peopleKnown: known.lines, peopleKnownIn: known.chapters, ...(interlude ? { interludeArt: interlude } : {}), ...(reads ? { peopleWorld: reads } : {}), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: bound?.shown ?? null, ...(bound?.pending ? { frontispiecePending: true } : {}), ...(art.pending ? { headpiecePending: true } : {}), ...(actBreak ? { actBreak } : {}) };
 }
 
 type Cast = Shape["cast"][number];
@@ -311,7 +342,7 @@ function personOf(subject: string, names: string[]): string | null {
  * A subject is read against the whole cast, so one who is not met is never taken for one who is, and one who could be
  * two people is withheld.
  */
-function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]> {
+function knownOf(state: Shape, finished: ChapterView[]): { lines: Record<string, string[]>; chapters: Record<string, Record<string, number>>; met: string[] } {
   const prose = new Map(finished.map((c) => [c.number, squash(c.paragraphs.map((p) => p.text).join("\n"))]));
   const all = [...prose.values()].join("\n");
   const met = new Set(state.cast.filter((c) => metIn(all, c, state.cast)).map((c) => c.name));
@@ -320,7 +351,7 @@ function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]
   // A line names the met by their full names freely; what is left of it must name none of the unmet, not even by a surname they share.
   const metNames = state.cast.filter((c) => met.has(c.name)).flatMap(namesOf).sort((a, b) => b.length - a.length);
   const remainder = (text: string) => metNames.reduce((rest, n) => rest.replaceAll(n, " "), text);
-  const by = new Map<string, string[]>();
+  const by = new Map<string, { line: string; chapter: number }[]>();
   for (const f of state.known) {
     if (!prose.get(f.chapter)?.includes(f.line)) continue;
     const rest = remainder(f.line);
@@ -328,7 +359,33 @@ function knownOf(state: Shape, finished: ChapterView[]): Record<string, string[]
     const who = personOf(f.subject, state.cast.map((c) => c.name));
     if (!who || !met.has(who)) continue;
     const lines = by.get(who) ?? [];
-    if (!lines.includes(f.line)) by.set(who, [...lines, f.line]);
+    if (!lines.some((l) => l.line === f.line)) by.set(who, [...lines, { line: f.line, chapter: f.chapter }]);
   }
-  return Object.fromEntries([...by].map(([who, lines]) => [who, lines.slice(-WHO_LINES)]));
+  const kept = [...by].map(([who, lines]) => [who, lines.slice(-WHO_LINES)] as const);
+  return {
+    lines: Object.fromEntries(kept.map(([who, lines]) => [who, lines.map((l) => l.line)])),
+    chapters: Object.fromEntries(kept.map(([who, lines]) => [who, Object.fromEntries(lines.map((l) => [l.line, l.chapter]))])),
+    met: [...met],
+  };
+}
+
+/** What the world adds to the people met, from the version of the world the story pinned and the reader's world as it stood when it began; none if the world cannot be read. */
+async function worldOf(db: Db, story: { world_id: string; world_seq: string | number | null; read_world_id: string | null; read_world_ops: string | number | null }, state: Shape, met: string[]) {
+  try {
+    const seq = Number(story.world_seq);
+    // A reader's world is read only where it was pinned with the story, and as it stood then: what the story's own chronicle adds later is not there.
+    const own = story.read_world_ops === null ? null : await readerWorldAtPin(db, story.read_world_id, story.world_id, seq);
+    return await worldWho(db, {
+      worldId: story.world_id,
+      seq,
+      asOf: state.world.asOf,
+      readerWorld: own ? { id: own, ops: Number(story.read_world_ops) } : null,
+      viewpoint: state.viewpoint,
+      cast: state.cast.map((c) => ({ name: c.name, worldName: c.worldName ?? null })),
+      met,
+      blocked: (text) => repeatsHidden(state.world.hidden, text),
+    });
+  } catch {
+    return undefined;
+  }
 }

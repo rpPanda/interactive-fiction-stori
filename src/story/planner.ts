@@ -19,6 +19,7 @@ import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
 import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
+import { seedsText, type PlannerSeed } from "./seeds";
 import { DIRECTOR_VERSION, type Settings } from "./state";
 import { CANON_LINE, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
@@ -158,6 +159,8 @@ export interface PlannerInput {
   tellings?: boolean;
   /** The id of the genre pack to plan in; the mystery when absent. A genre that is not the mystery is planned by planner-generic.ts. */
   genre?: string;
+  /** Story seeds the world's author approved (Engine I3), as optional premises: a few the casting can cast, with the people each is about. */
+  seeds?: PlannerSeed[];
 }
 
 /** What a planner's casting section reads beyond the world's people: the reader's cast choices, the seat, and a casting already decided. */
@@ -259,9 +262,9 @@ export function audienceText(w: Pick<WorldMaterial, "rating">): string {
   return w.rating ? `\n<audience>\n${AUDIENCE[w.rating].models}\n</audience>` : "";
 }
 
-export function hintText(input: Pick<PlannerInput, "mode" | "settings">): string {
+export function hintText(input: Pick<PlannerInput, "mode" | "settings" | "seeds">): string {
   const canon = input.settings.canon ? `\n<canon_line>\n${CANON_LINE[input.settings.canon]}\n</canon_line>` : "";
-  return `${input.mode ? `\n<telling_hint>${input.mode}</telling_hint>` : ""}${canon}`;
+  return `${input.mode ? `\n<telling_hint>${input.mode}</telling_hint>` : ""}${canon}${seedsText(input.seeds)}`;
 }
 
 export function protagonistText(s: Settings): string {

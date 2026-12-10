@@ -47,6 +47,7 @@ import { beatsText } from "./beats";
 import { actAnswerOf, answerOf, checkPart, planWith, type PartCheckInput, type ShowrunnerAnswer } from "./checks";
 import { castText, investedText, priorPartsText, readerWorldText, threadsText } from "./context";
 import { breaksText, ledgerText, readerPathText, recallText } from "./story";
+import { worldBeatsText, worldSituationBeats, type WorldBeat } from "./situations";
 import { continuityAgent, dossierText, researchAgent, verdictText, type SubAgentDeps } from "./subagents";
 import { toolsText, traced, type ToolTrace } from "./tools";
 
@@ -109,6 +110,8 @@ export interface PartAgentInput<S extends Spine, O extends PartOut> {
   unit: string;
   options: ShowrunnerOptions;
   routeProblems: PartCheckInput<S, O>["routeProblems"];
+  /** The world's own recurring scenes, as beats a part may place; read from the run's view when not given (planPartWithShowrunner). */
+  worldBeats?: WorldBeat[];
   /** Set for an act planned at an act break (acts.ts): what the run reads of the story as the reader has played it, and how its answer is checked. */
   act?: ActRunInput<O>;
 }
@@ -182,7 +185,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   const { db, form, spine, index, given, casting, length, options } = p;
   const settings = given.settings;
   const act = p.act;
-  const check: PartCheckInput<S, O> = { form, spine, index, prior: p.outputs.slice(0, index), casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: p.routeProblems, ...(act ? { planOf: act.planOf as PartCheckInput<S, O>["planOf"], more: act.more as PartCheckInput<S, O>["more"] } : {}) };
+  const check: PartCheckInput<S, O> = { form, spine, index, prior: p.outputs.slice(0, index), casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: p.routeProblems, worldBeats: p.worldBeats, ...(act ? { planOf: act.planOf as PartCheckInput<S, O>["planOf"], more: act.more as PartCheckInput<S, O>["more"] } : {}) };
   const unit = `${p.unit}/showrunner/${index + 1}`;
   const subCalls: string[] = [];
   const view = showrunnerView(given.world.id, options.seq, given.entry, options.readerWorldId, options.readerWorldOps);
@@ -306,6 +309,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
     form.partPrompt.render({ spine, index, settings, world: given.world }),
     `You are planning part ${index + 1} of ${spans.length}. ${index ? `Parts 1 to ${index} are planned: read them with story_state.` : "No part is planned before this one."} ${given.entry ? `The story begins at the seat "${asData(given.entry.role)}": the world is read as the book had it there, and nothing later is visible.` : "The story begins at the world's own opening, in its published version."}`,
     ...(act ? [breaksText(act.state.plan!, index + 1), intentionsText(act.intentions)].filter(Boolean) : []),
+    ...(p.worldBeats?.length ? [worldBeatsText(p.worldBeats)] : []),
     TASK_TAIL,
   ].join("\n\n");
   const version = derivedVersion(`${instructions}\n${toolsText(tools)}`, undefined, `${TASK_TAIL}\0${form.partPrompt.version}`);
@@ -336,7 +340,9 @@ export async function planPartWithShowrunner<S extends Spine, O extends PartOut>
   const { db, options } = p;
   let subCalls: string[] = [];
   try {
-    const made = prepare(p);
+    // The author's approved recurring scenes of the world as this run's view shows it; a read that fails leaves the part with the genre's beats alone.
+    const worldBeats = p.worldBeats ?? (await worldSituationBeats(db, showrunnerView(p.given.world.id, options.seq, p.given.entry, options.readerWorldId, options.readerWorldOps)).catch(() => []));
+    const made = prepare({ ...p, worldBeats });
     subCalls = made.subCalls;
     const { answer, tools, skills, instructions, task, version, unit } = made;
     const act = p.act;

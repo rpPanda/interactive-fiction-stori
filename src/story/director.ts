@@ -9,6 +9,7 @@ import { midWords, wordRange } from "./playbooks/words";
 import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
 import { paceOfAct, type ReadIntentions } from "./intentions";
 import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
+import { chapterWords, inScenes, splitScenes } from "./scenes";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
 export const EPILOGUE_MARK = "* * *";
@@ -267,7 +268,8 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     if (wrong && m.correctedIn === number) should.push(`${m.teller}'s earlier account of this (${wrong.text.replace(/[.!]+$/, "")}) was mistaken: ${m.teller} took it to mean ${m.how.replace(/[.!]+$/, "")}. Let the story show it was mistaken.`);
   }
 
-  const range = wordRange(pack, final);
+  // A story begun with the scene form has the chapter length of the pack's pacing; one begun before it, the playbook's.
+  const range = inScenes(settings) ? chapterWords(pack, plan.length) : wordRange(pack, final);
   where.musts = must.length;
   const items: ItemRef[] = must.map((_, i) => {
     if (i === where.outcome) return { kind: "outcome", action: action!.key };
@@ -278,7 +280,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     return reveal ? { kind: "reveal", key: reveal } : { kind: "other" };
   });
   const sections = sectionsFor(plan, pack, number, where, items, must, [...newReveals, ...knownReveals], protagonist);
-  return {
+  const brief: Brief = {
     chapter: { number, of: plan.acts.length },
     ...(pace ? { pace } : {}),
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
@@ -293,4 +295,6 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     wordRange: range,
     ...(sections ? { sections, items } : {}),
   };
+  const scenes = inScenes(settings) ? splitScenes(brief, pack, plan.length) : [];
+  return scenes.length ? { ...brief, scenes } : brief;
 }

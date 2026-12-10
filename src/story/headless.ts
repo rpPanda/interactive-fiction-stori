@@ -2,7 +2,7 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { checkPlan, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
+import { briefSectionProblems, checkPlan, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
 import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
@@ -161,6 +161,9 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   // Short plans are replayed as they always were; the plan-wide string check is for longer plans, whose briefs carry many earlier choices.
   const inPlan = plan.acts.length <= 3 ? [] : copiedSecrets(plan, [planStringsBrief(plan)]).filter((p) => !shown.has(p.slice(p.indexOf(": ") + 2)));
   problems.push(...leaks, ...inPlan.map((p) => p.replace("the brief for chapter 1", "the plan's text for the chapters before the last")));
+  // A brief that holds sections lands every one of them on something the brief has, within the genre's limits.
+  const told = new Set(found.briefs.filter((b) => b.sections).flatMap((b) => briefSectionProblems(b, genreOf(plan)).map((p) => `the brief for chapter ${b.chapter.number}: ${p}`)));
+  problems.push(...told);
   // Every route is a whole story: all its chapters, and an ending.
   problems.push(...found.terminalWrongLength);
   for (const kind of ENDING_KINDS) if (!found.tones.has(kind)) problems.push(`no route reaches a ${kind} ending`);

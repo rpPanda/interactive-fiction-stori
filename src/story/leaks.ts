@@ -104,6 +104,15 @@ export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
 /** The same check for a story of many chapters. */
 export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
 
+/** What a plan told in sections or with misreadings adds to the check (C4, C5): a misreading is not a leak, the answer in a teller's mouth is. */
+const TELLING_NOTE = `
+
+A brief may hold sections: a chapter told in turns by different tellers (a diary, a witness, an editor), each section with its own "may" and its own "foreshadow" lines. Check them like any other item of the brief. A section's "may" can carry a misreading: what that teller wrongly takes a clue to mean. A misreading is not a leak, however firmly the teller believes it; it leaks only if it states the true culprit, motive or means, or comes so close that a careful reader would take the account as true. An account that is plainly one teller's view, and wrong, hides the solution rather than giving it. A foreshadowing line ("had I known...") leaks if it says who did it, why or how, or that someone will be found guilty; it may say only that something was to come. Two tellers who tell one event differently are not a leak.`;
+
+/** The same checks for a plan told in sections or with misreadings; a plan with neither is checked by the prompts above, as it always was. */
+export const leakTellingPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, version: 8, system: SYSTEM + TELLING_NOTE };
+export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakLongPrompt, version: 2, system: SYSTEM + LONG_NOTE + TELLING_NOTE };
+
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;
 
@@ -134,7 +143,10 @@ export function batchBriefs(briefs: Brief[], maxBytes: number): Brief[][] {
   return batches;
 }
 
-const promptFor = (plan: StoryPlan) => (plan.acts.length > 3 ? leakLongPrompt : leakPrompt);
+const promptFor = (plan: StoryPlan) => {
+  const told = Boolean(plan.tellings?.length || plan.misreadings?.length);
+  return plan.acts.length > 3 ? (told ? leakTellingLongPrompt : leakLongPrompt) : told ? leakTellingPrompt : leakPrompt;
+};
 const SHEETS_PROBLEM = "the cast sheets, action wording or cover give the solution away";
 
 /**

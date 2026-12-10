@@ -3,6 +3,7 @@ import { z } from "zod";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { validatePlan } from "./headless";
+import { NarrationSettings, sameName } from "./plan-telling";
 import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
 import { evaluate, readsOfAll, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
@@ -32,6 +33,8 @@ export const Settings = z.object({
   length: z.enum(LENGTHS).optional(),
   /** The name the edition is printed for. For the colophon only: never put in a prompt. */
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
+  /** How the reader asked to have it told: tense, kind of teller and author (the edition page, C9). Absent on stories begun before it, which are told as they always were. */
+  narration: NarrationSettings.optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -67,6 +70,12 @@ export const Fact = z.object({
    * recorded before quotes were kept.
    */
   quote: z.string().trim().max(400).default(""),
+  /**
+   * A claim: the teller who states it, when the chapter's section was an account told by someone in the story (a
+   * witness, a chronicler, a diarist), never by the narration. Absent for a fact. A claim is not taken as true until
+   * narration or a second teller confirms it (`fact.confirm`), as the world's claims are (src/world/operations.ts, `says`).
+   */
+  says: z.string().trim().min(1).max(80).nullable().optional(),
 });
 export type Fact = z.infer<typeof Fact>;
 
@@ -94,6 +103,8 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fact.record"), chapter: z.number().int().positive(), facts: z.array(Fact).max(40) }),
   /** A fact no longer true from this chapter on, replaced by another (a status changes, a belief is given up). */
   z.object({ kind: z.literal("fact.retire"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
+  /** A claim confirmed: narration (by null) or a second teller (by their name) states it too, so it is a fact from this chapter on. */
+  z.object({ kind: z.literal("fact.confirm"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
   /** What the checks found in a chapter. Recorded once per chapter, even when empty, so a checked chapter is known. */
   z.object({ kind: z.literal("finding.record"), chapter: z.number().int().positive(), findings: z.array(Finding).max(40) }),
 ]);
@@ -578,6 +589,13 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`fact ${body.id} cannot be retired in chapter ${body.chapter}`);
       if (body.by !== null && !state.facts[body.by]) throw new StoryOperationRejected(`fact ${body.by} does not exist`);
       return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter } } });
+    }
+    case "fact.confirm": {
+      const fact = state.facts[body.id];
+      if (!fact || fact.retiredIn !== null || !fact.says) throw new StoryOperationRejected(`fact ${body.id} is not a claim`);
+      if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`claim ${body.id} cannot be confirmed in chapter ${body.chapter}`);
+      if (body.by !== null && sameName(body.by, fact.says)) throw new StoryOperationRejected(`${fact.says} cannot confirm their own account`);
+      return next({ facts: { ...state.facts, [body.id]: { ...fact, says: null } } });
     }
     case "finding.record": {
       if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);

@@ -22,7 +22,7 @@ import { chapterContext, voicePassageAddresses } from "./context";
 import { polishChapter, releasable } from "./polish";
 import { writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
-import { typeset } from "./typeset";
+import { plainChapter, separateMarks, typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
 /** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). */
@@ -68,7 +68,7 @@ const briefText = (b: Brief) => [b.setting.place, b.setting.time, ...b.present, 
 
 /** Whole paragraphs in text so far: all but the last, unless the text is finished. */
 export function wholeParagraphs(text: string, finished: boolean): string[] {
-  const parts = text.split(/\n\s*\n/).map((p) => p.trim());
+  const parts = separateMarks(text, finished).split(/\n\s*\n/).map((p) => p.trim());
   return (finished ? parts : parts.slice(0, -1)).filter(Boolean).map(typeset);
 }
 
@@ -125,7 +125,7 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
   for (let i = Math.max(0, upTo - 1 - VERBATIM); i < upTo - 1; i++) {
     const r = rows.find((x) => x.number === i + 1 && x.branch === branches[i]);
     if (!r?.complete) return null;
-    chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${(r.paragraphs as string[]).join("\n\n")}`);
+    chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${plainChapter(r.paragraphs as string[]).text}`);
   }
   return chapters.join("\n\n");
 }

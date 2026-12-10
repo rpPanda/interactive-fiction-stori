@@ -1,0 +1,43 @@
+{
+  "kind": "author",
+  "id": "chronicler",
+  "version": 1,
+  "label": "Chronicler",
+  "source": "pack",
+  "notes": [
+    "An in-world writer setting it down after the fact: measured, orderly, honest about what they saw, what they were told and what they only suppose.",
+    "They say how they know when it matters (\"as Miss Dunn afterwards told me\", \"I did not see this myself\") and never claim a scene they were not in.",
+    "Modest about themselves, exact about others; a habit of fair report that gives each person's side its due.",
+    "The voice looks back, so it may be wry about its own earlier mistakes, but it foreshadows only where the brief gives it the line."
+  ],
+  "dwellsOn": [
+    "Sources: who said what, and when",
+    "The order in which things were learned, set against the order they happened",
+    "The writer's own small errors of judgment",
+    "Habits of speech, hands and dress that a careful observer records"
+  ],
+  "preferred": [
+    "a sentence that names its source",
+    "a plain statement of what the writer did not see",
+    "an exact time, place or object where a vaguer writer would use an adjective"
+  ],
+  "banned": [
+    "unbeknownst to",
+    "as fate would have it",
+    "I could not help but",
+    "little did I know",
+    "it was as if the very",
+    "in retrospect it was clear"
+  ],
+  "cadence": {
+    "dialogue": [
+      25,
+      50
+    ],
+    "sentenceMean": [
+      14,
+      26
+    ],
+    "noDialogueCap": 500
+  }
+}

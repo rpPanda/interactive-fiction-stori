@@ -24,6 +24,7 @@ import {
   type Telling as TellingType,
 } from "./plan-parts";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
+import { ChapterTelling, Misreading, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS } from "./terms";
 
 export {
@@ -49,6 +50,7 @@ export {
   warns,
 } from "./plan-parts";
 export type { EndingKind, TellingMode } from "./plan-parts";
+export * from "./plan-telling";
 
 /** The pack a plan was made in, so the story replays under the same rules. */
 export const PackRef = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), version: z.number().int().min(1) });
@@ -152,6 +154,10 @@ export const StoryPlanV3 = z.object({
   blurb: Blurb.nullable().default(null),
   /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
   telling: Telling.nullable().default(null),
+  /** How chapters are told where it is not the story's default: a chapter's own telling, or its sections (plan/book-engine/c-author-and-narrator.md, C2). Absent on plans made before it. */
+  tellings: z.array(ChapterTelling).max(24).optional(),
+  /** What a teller gets wrong about a reveal, and the chapter that corrects it (C4). Absent on plans made before it. */
+  misreadings: z.array(Misreading).max(12).optional(),
   cast: z.array(CastMember).min(2).max(8),
   threads: z.array(Thread).min(1).max(4),
   acts: z.array(Act).min(3).max(24),
@@ -371,6 +377,7 @@ export function checkPlan(plan: StoryPlan): string[] {
   for (const c of plan.cast) if (c.role !== null && !roles.has(c.role)) problems.push(`cast member "${c.key}" has role "${c.role}", which the ${pack.label.toLowerCase()} genre does not have`);
 
   problems.push(...tellingProblems(plan));
+  problems.push(...tellingProfileProblems(plan, pack));
   for (const k of [...(plan.book?.bonds ?? []).flatMap((b) => [b.from, b.toward]), ...(plan.book?.notes ?? []).map((n) => n.key)]) if (!cast.has(k)) problems.push(`the book's material names unknown cast key "${k}"`);
 
   problems.push(...threadProblems(plan, pack));

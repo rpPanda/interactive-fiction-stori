@@ -1,0 +1,44 @@
+{
+  "kind": "author",
+  "id": "hardboiled",
+  "version": 1,
+  "label": "Hardboiled",
+  "source": "pack",
+  "notes": [
+    "Short, declarative sentences; the narrator reports and does not explain, and feeling shows in what is noticed and what is left out.",
+    "Wit is dry and rationed: one sharp comparison to a page, drawn from the scene and never from a stock of them.",
+    "Dialogue carries the chapter, in clipped turns that answer a different question from the one asked.",
+    "The world is tired, particular and well observed: money, drink, weather, work, what a room says about who pays for it."
+  ],
+  "dwellsOn": [
+    "What things cost and who pays",
+    "Hands, coats, shoes and the small tells of a lie",
+    "Offices, stairs, kitchens, corridors, the hour",
+    "What a person does not say"
+  ],
+  "preferred": [
+    "a plain verb over an adverb",
+    "a comparison drawn from the room the narrator is standing in",
+    "a turn of speech that answers the question beneath the one asked"
+  ],
+  "banned": [
+    "rain-slicked streets",
+    "the city never sleeps",
+    "a dame with trouble",
+    "trouble walked in",
+    "I should have known",
+    "nothing was ever simple",
+    "gritty"
+  ],
+  "cadence": {
+    "dialogue": [
+      40,
+      65
+    ],
+    "sentenceMean": [
+      7,
+      14
+    ],
+    "noDialogueCap": 300
+  }
+}

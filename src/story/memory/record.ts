@@ -9,6 +9,8 @@ import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
+import { accountOf, type ChapterTold } from "@/src/story/telling/accounts";
+import { sameName } from "@/src/story/plan-telling";
 import { narrowPrompt, type NarrowFinding } from "./narrow";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
 
@@ -94,6 +96,45 @@ ${asData(chapter)}
 Record what the chapter establishes.`,
 };
 
+const RecordClaimsOutput = RecordOutput.extend({
+  confirms: z
+    .array(z.object({ id: z.string(), quote: z.string().describe("The chapter's words that state it again as true, copied exactly") }))
+    .describe("Claims in the ledger that this chapter states again as true, in its own narration or in the account of a second teller"),
+});
+
+interface ClaimsInput extends StepInput {
+  /** The chapter with each section's teller marked, for reading; facts are quoted from `chapter`, never from this. */
+  marked: string;
+}
+
+/**
+ * The recorder for a story that keeps claims (C4): the same ledger, with accounts told by someone in the story kept as
+ * their claims, and a claim confirmed when narration or a second teller states it again. Used only when the chapter
+ * holds an account or the ledger holds a claim; every other chapter is recorded by recordPrompt, as before.
+ */
+const recordClaimsPrompt: PromptModule<ClaimsInput, z.infer<typeof RecordClaimsOutput>> = {
+  id: "story.memory.record",
+  version: 5,
+  system: `${recordPrompt.system}
+
+Some of the ledger's entries are claims, written "X says: ...": what someone in the story states in an account of their own, not yet taken as true. The chapter may be told in sections, each marked in square brackets with who tells it. Record what a section establishes in the usual way; code notes whose account it is, so a witness's account is kept as their claim and never as fact, and two accounts that differ are both kept. The marks are not part of the chapter: never quote them.
+
+Also list under "confirms" each claim in the ledger that this chapter states again as true: in narration, or in the account of a second teller who is not the one who made the claim, with the chapter's exact words. A claim the chapter only repeats in its own teller's account is not confirmed, and neither is one the chapter doubts or contradicts.`,
+  schemaName: "chapter_record",
+  schema: RecordClaimsOutput,
+  render: ({ hero, names, facts, marked }) => `Protagonist: ${asData(hero)}. People in the story: ${asData(names.join(", "))}.
+
+<ledger>
+${factsBlock(facts)}
+</ledger>
+
+<chapter>
+${asData(marked)}
+</chapter>
+
+Record what the chapter establishes.`,
+};
+
 const checkPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
   id: "story.memory.check",
   version: 5,
@@ -117,6 +158,15 @@ ${asData(chapter)}
 </chapter>
 
 Check the chapter.`,
+};
+
+/** The contradiction check for a ledger that holds claims: what one teller says and another tells differently is data, not a contradiction. */
+const checkClaimsPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
+  ...checkPrompt,
+  version: 6,
+  system: `${checkPrompt.system}
+
+Ledger entries written "X says: ..." are claims, an account given by someone in the story, not facts. A chapter that tells the same event differently from a claim, or two claims that differ from each other, is not a contradiction: two witnesses telling one event differently is the story. Report a contradiction with a claim only where the chapter's own narration states as fact what the claim's teller could not have said.`,
 };
 
 function people(state: StoryState): string[] {
@@ -231,6 +281,8 @@ export function acceptFact(
   names: string[],
   chapter: string,
   secret: (text: string) => boolean = () => false,
+  /** The teller whose account the fact is, where the chapter is told in sections: it is kept as their claim. */
+  says: string | null = null,
 ): Fact | null {
   const quote = cleanQuote(proposed.quote);
   const subject = proposed.subject.trim();
@@ -264,6 +316,7 @@ export function acceptFact(
     knownToProtagonist: proposed.knownToProtagonist,
     importance: Math.min(3, Math.max(1, Math.round(proposed.importance))) as 1 | 2 | 3,
     quote: excerpt.slice(0, 400),
+    ...(says ? { says: says.slice(0, 80) } : {}),
   };
   return parsed;
 }
@@ -348,7 +401,7 @@ export async function checkChapter(
   const general = { hero, names: people(state), facts: recalled.slice(0, CONTEXT_FACTS), chapter };
   // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
   const [generalRuns, narrowRuns] = await Promise.all([
-    Promise.allSettled(Array.from({ length: only ? 0 : CHECKS }, () => callStructured(call, checkPrompt, general))),
+    Promise.allSettled(Array.from({ length: only ? 0 : CHECKS }, () => callStructured(call, general.facts.some((f) => f.says) ? checkClaimsPrompt : checkPrompt, general))),
     Promise.allSettled(Array.from({ length: NARROW_CHECKS }, () => callStructured(call, narrowPrompt, { ...general, facts: recalled }))),
   ]);
   const generalOutputs = outputsOf(generalRuns);
@@ -442,19 +495,22 @@ export async function remember(
   storyId: string,
   number: number,
   chapter: string,
-  { checked }: { checked?: Finding[] } = {},
+  { checked, told }: { checked?: Finding[]; told?: ChapterTold | null } = {},
 ): Promise<Remembered> {
   const result = await claimed(db, storyId, number, async () => {
     if (await givenUp(db, storyId, number)) return { done: false, givenUp: true, findings: [], facts: [] };
-    return rememberHeld(db, storyId, number, chapter, AbortSignal.timeout(MEMORY_MS), checked);
+    return rememberHeld(db, storyId, number, chapter, AbortSignal.timeout(MEMORY_MS), checked, told);
   });
   if (result) return result;
   const state = await loadStory(db, storyId);
   return { done: Boolean(state.findings[number]) && state.recorded.includes(number), findings: state.findings[number] ?? [], facts: [] };
 }
 
-/** `checked`: the findings of a check the caller has just run on exactly this text, recorded instead of checking again. */
-async function rememberHeld(db: Db, storyId: string, number: number, chapter: string, signal: AbortSignal, checked?: Finding[]): Promise<Remembered> {
+/**
+ * `checked`: the findings of a check the caller has just run on exactly this text, recorded instead of checking again.
+ * `told`: who tells each part of a chapter told in sections, so what an account states is kept as that teller's claim.
+ */
+async function rememberHeld(db: Db, storyId: string, number: number, chapter: string, signal: AbortSignal, checked?: Finding[], told?: ChapterTold | null): Promise<Remembered> {
   const unit = `story/${storyId}/memory/${number}`;
   let state = await loadStory(db, storyId);
   const names = people(state);
@@ -471,31 +527,43 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
 
   // The recorder sees only what the protagonist knows, so a hidden fact cannot come back as a known one.
   const context = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: true, unit, signal });
-  const result = await callStructured({ db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal }, recordPrompt, {
-    hero,
-    names,
-    facts: context,
-    chapter,
-  });
+  // A story keeps claims once a chapter holds an account or the ledger holds a claim; every other chapter is recorded as it always was.
+  const claims = Boolean(told) || context.some((f) => f.says);
+  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal } as const;
+  const input = { hero, names, facts: context, chapter };
+  const result = claims
+    ? await callStructured(call, recordClaimsPrompt, { ...input, marked: told?.marked ?? chapter })
+    : await callStructured(call, recordPrompt, input);
   if (!result.ok) return { done: false, findings, facts: [] };
+  const output: z.infer<typeof RecordOutput> & { confirms?: z.infer<typeof RecordClaimsOutput>["confirms"] } = result.output;
   const known = new Set(Object.keys(state.facts));
   // Before the last chapter, a fact that repeats a fixed secret is refused: the writer would be handed it.
   const plan = state.plan!;
   const final = state.ending !== null && number === state.chapter;
   const secret = (text: string) => !final && repeatsSecret(plan, text);
   const facts: Fact[] = [];
-  for (const p of result.output.facts.slice(0, MAX_NEW_FACTS)) {
-    const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret);
+  for (const p of output.facts.slice(0, MAX_NEW_FACTS)) {
+    const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret, accountOf(chapter, cleanQuote(p.quote), told));
     if (f) facts.push(f);
   }
   // Only a fact the recorder was shown, and only on the chapter's own words for the change.
   const shown = new Set(context.map((f) => f.id));
   const retireIds = [
-    ...new Set(result.output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
+    ...new Set(output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
   ].filter((id) => state.facts[id]?.retiredIn === null);
+  // A claim is confirmed only by narration, or by a second teller than the one who made it, in the chapter's own words.
+  const confirms = (output.confirms ?? []).flatMap((c) => {
+    const claim = state.facts[c.id];
+    const quote = cleanQuote(c.quote);
+    if (!shown.has(c.id) || !claim?.says || claim.retiredIn !== null || quote.length < 8 || !chapter.includes(quote)) return [];
+    const by = accountOf(chapter, quote, told);
+    return by !== null && sameName(by, claim.says) ? [] : [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by }];
+  });
+  const confirmed = [...new Map(confirms.map((c) => [c.id, c])).values()];
   await append(db, storyId, [
     { kind: "fact.record", chapter: number, facts },
     ...retireIds.map((id) => ({ kind: "fact.retire" as const, chapter: number, id, by: null })),
+    ...confirmed.filter((c) => !retireIds.includes(c.id)),
   ]);
   const after = await loadStory(db, storyId);
   const committed = Object.values(after.facts).filter((f) => f.chapter === number);

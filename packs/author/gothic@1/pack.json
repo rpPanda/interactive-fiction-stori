@@ -1,0 +1,44 @@
+{
+  "kind": "author",
+  "id": "gothic",
+  "version": 1,
+  "label": "Gothic",
+  "source": "pack",
+  "notes": [
+    "Dread is made of rooms, weather and the long wait before a door opens; it is suggested and never announced.",
+    "Sentences are long and periodic, building through subordinate clauses to the thing they hold back; a short sentence lands the blow.",
+    "Diction is formal and period-true. Description does the work of feeling: what the house does to the person standing in it.",
+    "Nothing supernatural is confirmed on the page unless the brief says it is; the reader is left to the person's own uncertainty."
+  ],
+  "dwellsOn": [
+    "Houses, thresholds, stairs and locked rooms",
+    "Weather, damp, candle and lamp light, the draught that moves a flame",
+    "Portraits, heirlooms and the dead's belongings",
+    "The body's small, exact reactions to a place"
+  ],
+  "preferred": [
+    "a draught that moved the flame sideways",
+    "a door that gave on its hinge before it was touched",
+    "a smell of cold stone and old linen"
+  ],
+  "banned": [
+    "an ancient evil",
+    "shrouded in darkness",
+    "the air was thick with",
+    "a chill ran down",
+    "little did she know",
+    "sent shivers",
+    "unspeakable horror"
+  ],
+  "cadence": {
+    "dialogue": [
+      20,
+      45
+    ],
+    "sentenceMean": [
+      16,
+      30
+    ],
+    "noDialogueCap": 550
+  }
+}

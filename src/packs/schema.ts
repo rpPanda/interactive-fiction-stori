@@ -182,8 +182,12 @@ export const Pacing = z.strictObject({
 export const TellingRules = z.strictObject({
   /** The ways of telling the genre takes (the plan's telling modes). */
   tellings: z.array(Key).min(1),
-  /** Switches of teller or author inside a chapter the genre favours (several witnesses on one event). */
-  switches: z.array(Key),
+  /**
+   * The switches of teller, form or author inside a chapter the genre favours (several witnesses on one event), and the
+   * only ones it allows: "teller:<kind>", "form:<form>", "author:any", "person:<1|2|3>", "tense:<past|present>". Empty
+   * where the genre has no switch inside a chapter.
+   */
+  switches: z.array(z.string().regex(/^(?:teller:(?:protagonist|cast|third-party|chronicler|frame)|form:(?:prose|letter|diary|case-notes|testimony|document)|author:any|person:[123]|tense:(?:past|present))$/, "a switch such as teller:third-party or form:diary")),
   /** The most sections a chapter has; one means no switch inside a chapter. */
   maxSections: z.number().int().min(1).max(8),
   /** The fewest words a section has. */

@@ -137,7 +137,7 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
     const held = ch.error !== null && /held back/.test(ch.error);
     holds += ch.retries + (ch.error !== null ? 1 : 0);
     if (ch.error !== null || ch.retries > 0) {
-      add({ kind: held ? "hold" : ch.error !== null ? "story-failed" : "retry", chapter: ch.number, detail: ch.error ?? `chapter ${ch.number} was retried ${ch.retries} time(s)`, callIds: idsOf((u) => u === unit || u.startsWith(`${unit}/`)) });
+      add({ kind: held ? "hold" : ch.error !== null ? "failed" : "retry", chapter: ch.number, detail: ch.error ?? `chapter ${ch.number} was retried ${ch.retries} time(s)`, callIds: idsOf((u) => u === unit || u.startsWith(`${unit}/`)) });
     }
   }
 

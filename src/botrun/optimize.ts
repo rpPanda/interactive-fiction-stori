@@ -20,7 +20,7 @@ const FAILURES_MAX = 30;
 const CALLS_PER_FAILURE = 4;
 const EXCERPT = 1_200;
 const SYSTEM_EXCERPT = 3_500;
-const PRIORITY: FailureKind[] = ["hold", "repair", "interlude", "check", "grader", "call-failed", "story-failed", "retry"];
+const PRIORITY: FailureKind[] = ["hold", "repair", "interlude", "check", "grader", "call-failed", "failed", "retry"];
 
 const Target = z.object({
   kind: z.enum(["prompt", "pack", "director", "check", "other"]),

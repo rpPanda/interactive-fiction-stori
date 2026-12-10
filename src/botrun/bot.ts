@@ -162,7 +162,7 @@ export async function runBot(spec: BeginSpec, deps: BotDeps): Promise<StoryRepor
     if (e instanceof Stopped) [report.status, report.error] = [e.status, e.message];
     else if (e instanceof BuildHalt) [report.status, report.error] = ["halted", e.message];
     else [report.status, report.error] = [deps.halted() ? "halted" : "failed", safeMessage(e)];
-    if (report.status === "failed") note({ kind: "story-failed", detail: report.error ?? "failed", callIds: [] });
+    if (report.status === "failed") note({ kind: "failed", detail: report.error ?? "failed", callIds: [] });
   }
 
   report.totalMs = clock.now() - started;

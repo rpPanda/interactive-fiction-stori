@@ -4,7 +4,7 @@ import { asData } from "../as-data";
 
 export const SituationOutput = z.object({
   recurs: z.boolean().describe("False when these events are not one kind of scene the book keeps returning to"),
-  name: z.string().describe("A few words, as a reader would name the scene: 'The consultation in Baker Street'; empty when it does not recur"),
+  name: z.string().describe("A few words, as a reader would name the scene: 'The consultation in the lodgings'; empty when it does not recur"),
   setting: z.string().describe("Where and when the scene usually happens, in one or two sentences; empty when it does not recur"),
   present: z.array(z.string()).describe("Names, exactly as listed under people, of those usually there; empty if none of them is"),
   roles: z.array(z.string()).describe("Others who are usually there, by kind and not by name: 'a client', 'a servant'; empty if none"),

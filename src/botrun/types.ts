@@ -44,7 +44,7 @@ export interface Begun {
   beganAt: number;
 }
 
-export type FailureKind = "story-failed" | "hold" | "interlude" | "repair" | "retry" | "call-failed" | "grader" | "check";
+export type FailureKind = "failed" | "hold" | "interlude" | "repair" | "retry" | "call-failed" | "grader" | "check";
 
 /** What went wrong or slow in a story, with the model calls behind it, for the optimizer (J7). */
 export interface Failure {

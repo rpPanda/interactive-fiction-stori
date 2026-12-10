@@ -35,6 +35,7 @@ import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { proseModel } from "@/src/story/telling/write";
 import { streamProse } from "@/src/story/telling/stream";
 import type { WorldMaterial } from "@/src/story/world";
+import { cleaningUp } from "./clean";
 import type { Target, TargetRun } from "./run";
 
 /** The id and version of the prompts a target calls, read from the prompt modules themselves, so a recorded run names what it ran. */
@@ -123,6 +124,18 @@ const LeaksCase = z.object({
   briefs: z.array(Brief),
 });
 
+/**
+ * The public wording of the fixture plan's actions as the planner words them (planner.ts, RULES.naming): a word such as names or
+ * confronts, then the name, and no more. The plan's own labels say what the one named did ("as the one who let the thief in",
+ * "the green-inked paper"), which is the solution: the spoiler check reads the cast sheets, the action wording and the cover
+ * in one verdict, so a base that gives the solution away flagged every case, whatever the case changed (set version 2).
+ */
+const PUBLIC_LABELS: Record<string, string> = {
+  "accuse-lisle": "Hester names Mr. Lisle to Mr. Farrant",
+  "green-ink-to-holmes": "Take what she has found to Mr. Holmes, and name Mr. Hurd to him",
+  "accuse-ned": "Hester names Ned Kettle to Mr. Hurd",
+};
+
 const leaksTarget = (db: Db): Target => ({
   id: "story.plan.leaks",
   prompts: () => used(leakPrompt),
@@ -132,7 +145,7 @@ const leaksTarget = (db: Db): Target => ({
       ...PLAN,
       ...input.cover,
       cast: PLAN.cast.map((c) => (input.sheets?.[c.key] ? { ...c, sheet: input.sheets[c.key] } : c)),
-      actions: PLAN.actions.map((a) => (input.labels?.[a.key] ? { ...a, label: input.labels[a.key] } : a)),
+      actions: PLAN.actions.map((a) => ({ ...a, label: input.labels?.[a.key] ?? PUBLIC_LABELS[a.key] ?? a.label })),
     };
     const { problems } = await modelLeaks(db, plan, SETTINGS, env.unit, () => input.briefs);
     const costUsd = await unitCost(db, env.unit);
@@ -380,5 +393,6 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
 
 export function makeTargets(db: Db): Record<string, Target> {
   const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), builderSituationsTarget(db), builderSeedsTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db), villainTarget(db)];
-  return Object.fromEntries(all.map((t) => [t.id, t]));
+  // Every world a run builds is taken away when the run ends (clean.ts), so the database holds none of them after.
+  return Object.fromEntries(all.map((t) => [t.id, cleaningUp(db, t)]));
 }

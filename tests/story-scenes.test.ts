@@ -26,7 +26,8 @@ import { emptyStory, takeAction, type Settings, type StoryState } from "@/src/st
 import { createStory, loadStory } from "@/src/story/store";
 import { chapterContext } from "@/src/story/telling/context";
 import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
-import { CHAPTER_INPUT_CAP, SCENE_INPUT_CAP, writeChapter } from "@/src/story/telling/write";
+import { raisedOutputCap } from "@/src/llm/raise";
+import { CHAPTER_INPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
 import { setParagraphs } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
@@ -236,12 +237,13 @@ const THREE = ["The clerk had gone and the lamp was out.", "Hester went down the
 const SCRIPT = [ONE, TWO, THREE];
 const CHAPTER = [...ONE, "@break", ...TWO, "@break", ...THREE];
 
-const calls = vi.hoisted(() => ({ prompts: [] as string[], stored: [] as unknown[][], script: [] as { text: string; ends: "stop" | "error" }[], read: null as null | (() => Promise<unknown[]>) }));
+const calls = vi.hoisted(() => ({ prompts: [] as string[], caps: [] as number[], stored: [] as unknown[][], script: [] as { text: string; ends: "stop" | "error" | "length" }[], read: null as null | (() => Promise<unknown[]>) }));
 const scenesWriter = () =>
   new MockLanguageModelV4({
     doStream: async (options) => {
       const i = calls.prompts.length;
       calls.prompts.push(JSON.stringify(options.prompt));
+      calls.caps.push((options.providerOptions as { openai?: { max_completion_tokens?: number } } | undefined)?.openai?.max_completion_tokens ?? 0);
       calls.stored.push((await calls.read?.()) ?? []);
       const { text, ends } = calls.script[Math.min(i, calls.script.length - 1)];
       return {
@@ -251,14 +253,14 @@ const scenesWriter = () =>
             { type: "text-start" as const, id: "t" },
             ...text.split(/(?<=\n\n)/).map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
             { type: "text-end" as const, id: "t" },
-            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage }]),
+            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: ends === "length" ? ("length" as const) : ("stop" as const), raw: undefined }, usage }]),
           ],
           chunkDelayInMs: null,
         }),
       };
     },
   });
-const scripted = (scenes: string[][], ends: "stop" | "error" = "stop") => scenes.map((s) => ({ text: s.join("\n\n"), ends }));
+const scripted = (scenes: string[][], ends: "stop" | "error" | "length" = "stop") => scenes.map((s) => ({ text: s.join("\n\n"), ends }));
 
 const none = { found: false, paragraph: 0, quote: "" };
 const verdict = { reasoning: "Read it.", rating: none, minorRomance: none, secret: none };
@@ -279,6 +281,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   calls.prompts = [];
+  calls.caps = [];
   calls.stored = [];
   calls.script = scripted(SCRIPT);
   answers.check = [verdict];
@@ -321,6 +324,18 @@ describe("a live chapter, read as it is written", () => {
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: CHAPTER });
     // Nothing of a live chapter waits on a gate.
     expect(checks()).toHaveLength(0);
+  });
+
+  it("asks a scene the reasoning cut off once more at the raised cap, and the next scene at the scene cap again", async () => {
+    // The first scene's first call spends its cap before it is done (finish reason length); the call again writes the rest, and no scene is asked twice but that.
+    calls.script = [{ text: `${ONE[0]}\n\n${ONE[1].slice(0, 12)}`, ends: "length" }, ...scripted([[ONE[1]], TWO, THREE])];
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.caps).toEqual([SCENE_OUTPUT_CAP, raisedOutputCap(SCENE_OUTPUT_CAP), SCENE_OUTPUT_CAP, SCENE_OUTPUT_CAP]);
+    expect(raisedOutputCap(SCENE_OUTPUT_CAP)).toBeGreaterThan(SCENE_OUTPUT_CAP);
+    // A ~1,400-word scene (about 2,000 tokens) and the reasoning of luna at xhigh fit the cap: twice the most it spent at high on a chapter.
+    expect(SCENE_OUTPUT_CAP).toBeGreaterThanOrEqual(2_000 + 2 * 9_200);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
   });
 
   it("goes on from the scene that failed, and the scenes before it stand", async () => {

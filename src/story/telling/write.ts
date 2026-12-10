@@ -31,12 +31,12 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
+import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
-import { isKeyChapter } from "@/src/story/director";
 import { inScenes, openingLines, scenesWhole, storedScenes } from "@/src/story/scenes";
-import { directorOf, takeAction, type StoryState } from "@/src/story/state";
+import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
@@ -60,19 +60,24 @@ export const OUTPUT_CHECK_MS = Number(process.env.STORY_OUTPUT_CHECK_MS ?? 120_0
 const ATTEMPT_MS = 4 * 60_000;
 /** Attempts on the writer's own model; on the site's key one more follows on the fallback provider, when one is set. */
 export const ATTEMPTS = 2;
-/** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
-export const CHAPTER_OUTPUT_CAP = 10_000;
+/**
+ * A chapter of one piece, the reasoning included. Terra at high reasoning used 3k to 7k; luna at high used 5.7k on average and 11k at the
+ * most (telling.chapter in model_call), and the site runs it at xhigh now, so 16k, and a call cut off by it is asked again at the raised cap.
+ */
+export const CHAPTER_OUTPUT_CAP = 16_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
-/** A scene of about 1,000 to 1,400 words, the reasoning included. */
-export const SCENE_OUTPUT_CAP = 8_000;
+/**
+ * A scene of about 1,000 to 1,400 words (about 2,000 tokens of prose), the reasoning included. Luna at high spent 4.3k tokens of reasoning on
+ * average and 9.2k at the most on a chapter of 1,500 words (telling.chapter in model_call); the site runs it at xhigh now, so allow twice the
+ * most and the prose, 20.4k, to 24k. A scene cut off by it is asked again once at the raised cap (36k): the reasoning had taken what the
+ * prose needed, and the same cap again would cut it off again. At luna's $0.50 a million, 24k is $0.012.
+ */
+export const SCENE_OUTPUT_CAP = 24_000;
 /** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
 export const SCENE_INPUT_CAP = 100_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
-/** The writer of a chapter: the strong model for a key chapter of a story the version 2 director briefs (the pack's pacing names them), else the prose model. */
-export const chapterModel = (state: StoryState, number: number) =>
-  directorOf(state.settings) >= 2 && state.plan && isKeyChapter(state.plan, number) ? roleChoice("strong", "high") : proseModel();
 
 export interface ChapterKey {
   storyId: string;
@@ -254,7 +259,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     if (!held) return;
     const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
-    const primary = chapterModel(state, k.number);
+    // Every chapter is the prose role's, a key chapter too: the strong role is the director's (the planners and the showrunner), and the prose is not its job.
+    const primary = proseModel();
     // A chapter that was ever held stays held: its retries, even one the reader waits on, go through the gate again (the column `gate`, not `error`, says so).
     const wasHeld = current.gate === "held";
     const stored = (current.paragraphs as string[]).length > 0;
@@ -314,6 +320,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     if (brief.scenes) {
       const scenes = brief.scenes;
       let failures = 0;
+      // The cap of the scene being written: the scene cap, and once raised the one retry a cut-off scene is given (a scene after it starts again at the scene cap).
+      let sceneCap = SCENE_OUTPUT_CAP;
       // The scenes whole: for a live chapter those its stored paragraphs hold, for a held one those written so far in this run.
       let whole = scenesWhole(brief, written);
       while (whole < scenes.length && held) {
@@ -331,7 +339,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial), {
           stage: "story-chapter",
           unit: `${unit}/scene-${whole + 1}`,
-          maxOutputTokens: SCENE_OUTPUT_CAP,
+          maxOutputTokens: sceneCap,
           maxInputTokens: SCENE_INPUT_CAP,
           noRetry: true,
           attempt,
@@ -350,6 +358,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         if (result.error) {
           error = result.error;
           failures++;
+          if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
           // A held chapter stores nothing: the scene that failed is discarded and written again, and the scenes before it stand. A live one keeps whatever it stored.
           written = holding ? before.flat() : [...head, ...(seen.length ? lead : []), ...seen];
           if (!holding && !(await write({ paragraphs: written }))) return;
@@ -365,6 +374,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
           if (!last && !(await write({ paragraphs: written }))) return;
         }
         whole++;
+        sceneCap = SCENE_OUTPUT_CAP;
       }
       if (!held) return;
       if (whole < scenes.length) {
@@ -378,6 +388,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       await release();
       return;
     }
+    // The cap of the next attempt: the chapter cap, and after one cut off by it the raised cap, for the attempts that follow.
+    let cap = CHAPTER_OUTPUT_CAP;
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
       const onFallback = attempt > ATTEMPTS;
       const prefix = written;
@@ -388,7 +400,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const result = await streamProse(db, onFallback ? fallback! : primary, writerPrompt(ctx, undefined, prefix), {
         stage: "story-chapter",
         unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
-        maxOutputTokens: CHAPTER_OUTPUT_CAP,
+        maxOutputTokens: cap,
         maxInputTokens: CHAPTER_INPUT_CAP,
         noRetry: true,
         attempt,
@@ -406,6 +418,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       if (!held) return;
       if (result.error) {
         error = result.error;
+        if (wasCutOff(result.error)) cap = raisedOutputCap(CHAPTER_OUTPUT_CAP);
         // A held chapter's unfinished draft was never stored and never will be: it is discarded, and the next attempt writes the chapter again from its start.
         if (holding) {
           written = [];

@@ -10,8 +10,8 @@ import { parseMark, sectionIndexes, typeset } from "./typeset";
 
 /** In bytes, as tokenBound measures: the voice sheet, the brief, and each flagged paragraph with its two neighbours. */
 export const POLISH_INPUT_CAP = 40_000;
-/** Reasoning at low effort and a few rewritten paragraphs. */
-export const POLISH_OUTPUT_CAP = 3_000;
+/** A few rewritten paragraphs, and the reasoning before them: 3k when the pass ran at low effort (1.8k used on average), 10k now the prose role's site model runs at xhigh, where a cap the reasoning fills leaves a polish that changes nothing. */
+export const POLISH_OUTPUT_CAP = 10_000;
 /** A rewrite may be this much shorter or longer than the paragraph it replaces. */
 const LENGTH_SLACK = 0.3;
 /** A closing paragraph that drops its summing-up sentence may be this much shorter. */

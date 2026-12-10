@@ -80,10 +80,11 @@ afterEach(() => {
 const lastRow = () => db.selectFrom("model_call").selectAll().orderBy("created_at", "desc").limit(1).executeTakeFirstOrThrow();
 
 describe("with no reader key in scope", () => {
-  it("each role is today's site model on OpenAI chat completions", async () => {
-    for (const [role, model, effort] of [["strong", "gpt-6.1-terra", "high"], ["prose", "gpt-6.1-terra", "high"], ["small", "gpt-6-luna", "low"]] as const) {
-      const c = roleChoice(role, effort);
-      expect(c).toMatchObject({ provider: "openai", model, reasoningEffort: effort, transport: "openai-compatible", keyOwner: null });
+  it("each role is the site's model on OpenAI chat completions: luna at xhigh for all but the director, terra at high, whatever effort a call site asks", async () => {
+    for (const [role, model, effort] of [["strong", "gpt-6.1-terra", "high"], ["prose", "gpt-6-luna", "xhigh"], ["small", "gpt-6-luna", "xhigh"]] as const) {
+      for (const asked of ["low", "high", null]) {
+        expect(roleChoice(role, asked)).toMatchObject({ provider: "openai", model, reasoningEffort: effort, transport: "openai-compatible", keyOwner: null });
+      }
     }
     const seen = stubNetwork();
     const result = await callStructured({ db, stage: "t", tier: "strong", choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: 500 }, prompt, { n: 1 });

@@ -181,10 +181,10 @@ describe("what the checks add to a reservation", () => {
     expect(planReserve("short")).toBeGreaterThanOrEqual(COST.plan + RESERVE_PARTS.fixedFacts);
     expect(planReserve("medium")).toBeGreaterThan(planReserve("short"));
     expect(RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(CHAPTER_READINGS * 2 * usd(luna, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * 2 * usd(luna, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
-    // A key chapter is written by the strong model: no chapter is priced under it.
+    // Every chapter, a key one too, is written by the prose role's model, and priced by it: not by the director's, which is dearer.
     const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
-    expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
-    expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
+    expect(RESERVE_PARTS.writer).toBeCloseTo(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), 9);
+    expect(RESERVE_PARTS.writer).toBeLessThan(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) / 5);
     expect(RESERVE_PARTS.writerFallback).toBe(0);
     // The current chapter and one behind each choice offered, each written (every attempt) and checked.
     expect(RESERVE_PARTS.chaptersAtOnce).toBe(1 + OFFER_MAX);

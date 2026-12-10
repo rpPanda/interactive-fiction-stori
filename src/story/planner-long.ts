@@ -4,7 +4,8 @@
 // have problems one repair round. The short planner's rules are shared with it (planner.ts RULES), so they cannot drift.
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { callStructured, type PromptModule } from "@/src/llm/call";
+import { callStructured, type CallContext, type CallResult, type PromptModule } from "@/src/llm/call";
+import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice } from "@/src/llm/providers";
 import type { GenrePack } from "@/src/packs/schema";
 import { getPack } from "@/src/packs";
@@ -244,8 +245,27 @@ ${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
 The previous version of this part was rejected for the problems listed. Return the whole part again with every problem fixed and as little else changed as possible.`,
 };
 
-/** The most calls a plan makes: the spine and every part in the first round, and the same again in the repair round. */
-const planCalls = (length: LongLength) => 2 * (1 + PART_COUNT[length].max);
+/**
+ * What a planning call of a longer story may write, reasoning included. PLAN_OUTPUT_CAP was set for a short plan (three chapters
+ * and their actions, 9k to 15k used); the spine of a longer story has a chapter's beats for every chapter, and a part its chapters
+ * and their actions, so each call has that and room for each chapter it is asked to plan beyond a short plan's three.
+ */
+export const TOKENS_PER_EXTRA_CHAPTER = 2_000;
+const extraChapters = (chapters: number) => Math.max(0, chapters - LENGTH_CHAPTERS.short.target);
+export const spineOutputCap = (length: LongLength) => PLAN_OUTPUT_CAP + TOKENS_PER_EXTRA_CHAPTER * extraChapters(LENGTH_CHAPTERS[length].target);
+export const partOutputCap = (chapters: number) => PLAN_OUTPUT_CAP + TOKENS_PER_EXTRA_CHAPTER * extraChapters(chapters);
+export { raisedOutputCap };
+
+/**
+ * One planning call, and one more at a higher cap when the first was cut off (finish reason length): what it was asked for,
+ * with the reasoning before it, took more than the cap let it write, and asking again at the same cap would only be cut off again.
+ */
+async function callPlanning<I, O>(ctx: CallContext & { maxOutputTokens: number }, prompt: PromptModule<I, O>, input: I): Promise<CallResult<O>> {
+  const first = await callStructured(ctx, prompt, input);
+  if (first.ok || !wasCutOff(first.error)) return first;
+  const again = await callStructured({ ...ctx, maxOutputTokens: raisedOutputCap(ctx.maxOutputTokens) }, prompt, input);
+  return { ...again, attemptIds: [...first.attemptIds, ...again.attemptIds] };
+}
 
 /** Prices per million tokens, as service.ts reserves them: Terra for planning, Luna for the spoiler check. */
 const TERRA = { input: 1, output: 5 };
@@ -257,14 +277,20 @@ const LEAK_FIXED_BYTES = 30_000;
 
 /** The most a plan can cost in dollars at its caps, for the reservation made before it starts: a short plan's two requests, or a longer plan's spine, parts and repair round, and the spoiler batches. */
 export function planCost(length: Length): number {
-  const planning = (PLAN_INPUT_CAP * TERRA.input + PLAN_OUTPUT_CAP * TERRA.output) / 1e6;
+  const request = (outputCap: number) => (PLAN_INPUT_CAP * TERRA.input + outputCap * TERRA.output) / 1e6;
   const leak = (LEAK_INPUT_CAP * LUNA.input + LEAK_OUTPUT_CAP * LUNA.output) / 1e6;
-  if (length === "short") return 2 * planning + 2 * 2 * leak;
+  if (length === "short") return 2 * request(PLAN_OUTPUT_CAP) + 2 * 2 * leak;
   // Briefs before the last chapter: the first, and three offers after each chapter from the second to the one before last.
   const briefs = 1 + 3 * (LENGTH_CHAPTERS[length].max - 2);
   const batches = Math.ceil((briefs * BRIEF_BYTES) / (LEAK_INPUT_CAP - LEAK_FIXED_BYTES));
+  // The spine and every part in the first round, and the same again in the repair round, each at the cap its length gives it (a part
+  // of the length the most chapters make with the fewest parts); and in each round one call cut off and asked again at the raised cap.
+  const spine = spineOutputCap(length);
+  const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
+  const calls = 2 * request(spine) + 2 * PART_COUNT[length].max * request(part);
+  const asksAgain = 2 * request(raisedOutputCap(Math.max(spine, part)));
   // Each check is a round, each batch two attempts.
-  return planCalls(length) * planning + 2 * 2 * batches * leak;
+  return calls + asksAgain + 2 * 2 * batches * leak;
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
@@ -639,11 +665,11 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input: SpineInput = { ...given, casting, length };
   const { settings, recent = [] } = given;
-  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
+  const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   const fail = (problems: string[]): PlanResult => ({ ok: false, problems: [...new Set(problems)], callIds });
 
-  const first = await callStructured(ctx, forCastChoices(form.spinePrompt, input), input);
+  const first = await callPlanning({ ...ctx, maxOutputTokens: spineOutputCap(length) }, forCastChoices(form.spinePrompt, input), input);
   callIds.push(...first.attemptIds);
   if (!first.ok) return fail([first.error]);
   const spine = first.output.spine;
@@ -669,7 +695,8 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       // A run that was stopped is not asked again; any other that did not finish leaves the part to the part planner's one call.
       if (agentRun.outcome === "aborted") return agentRun.error ?? "aborted";
     }
-    const result = previous ? await callStructured(ctx, form.partRepairPrompt, { ...request, previous, problems }) : await callStructured(ctx, form.partPrompt, request);
+    const cap = partOutputCap(spans[index].to - spans[index].from + 1);
+    const result = previous ? await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partRepairPrompt, { ...request, previous, problems }) : await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partPrompt, request);
     callIds.push(...result.attemptIds);
     return result.ok ? result.output : result.error;
   };

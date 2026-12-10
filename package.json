@@ -41,6 +41,7 @@
     "botrun": "tsx scripts/botrun.ts",
     "optimize": "tsx scripts/optimize.ts",
     "eval": "tsx scripts/eval-run.ts",
+    "eval:clean": "tsx scripts/eval-clean.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
     "facts": "tsx scripts/facts.ts",

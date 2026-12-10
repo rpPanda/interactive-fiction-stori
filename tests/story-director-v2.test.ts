@@ -29,7 +29,6 @@ import { findContradictions } from "@/src/story/memory/record";
 import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import type { Action, StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, replayStory, takeAction, type StoryState } from "@/src/story/state";
-import { chapterModel } from "@/src/story/telling/write";
 
 const medium = syntheticPlan("medium");
 const V2: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
@@ -148,16 +147,6 @@ describe("the brief under the version 2 director", () => {
     const old = applyStory(emptyStory(), { id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: SETTINGS } });
     expect(old.settings?.director).toBeUndefined();
     expect(briefFor(takeAction(takeAction(old, "c1-deed"), "c2-deed"))).not.toHaveProperty("pace");
-  });
-});
-
-describe("the strong model for key chapters", () => {
-  const stateAt = (n: number, settings = V2) => ({ ...route(medium, settings)[n - 1] });
-  it("writes a key chapter of a version 2 story on the strong model and the rest on the prose model", () => {
-    expect(chapterModel(stateAt(1), 1)).toMatchObject({ role: "strong" });
-    expect(chapterModel(stateAt(2), 2)).toMatchObject({ role: "prose" });
-    expect(chapterModel(stateAt(9), 9)).toMatchObject({ role: "strong" });
-    expect(chapterModel(stateAt(1, SETTINGS), 1)).toMatchObject({ role: "prose" });
   });
 });
 

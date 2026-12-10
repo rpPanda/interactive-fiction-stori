@@ -287,7 +287,7 @@ describe("the kit drafter's candidate", () => {
     expect(render).toContain("Light to dark: light");
     expect(draftPrompt.system).not.toContain(hostile);
     expect(draftPrompt.render({ worldName: "W", profile: [], voice: [], devices: [], passages: [], steer: null })).not.toContain("<brief>");
-    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@3 looks.repair@3");
+    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@4 looks.repair@3");
   });
 });
 

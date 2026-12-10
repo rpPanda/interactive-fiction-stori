@@ -3,6 +3,7 @@
 // it; the target adds the records its stage reads.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { builtWork, builtWorld } from "@/eval/runner/clean";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { applyEdits } from "@/src/world/edits";
@@ -38,6 +39,9 @@ export async function buildCaseWorld(db: Db, spec: BookSpec): Promise<CaseWorld 
   const { workId } = await ingestBook(db, { raw, format: "markdown", rightsBasis: "public_domain_us", title: spec.title, slug });
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: `${spec.title} (eval)` }).execute();
+  // The world and the book are this run's own: removed when it ends (clean.ts).
+  builtWorld(worldId);
+  builtWork(workId);
   await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
   const rows = await db.selectFrom("block").select(["address", "text"]).where("work_id", "=", workId).where("kind", "=", "paragraph").orderBy("position").execute();
   const paragraphs = rows.flatMap((r) => (r.address ? [{ address: r.address, text: r.text }] : []));

@@ -32,7 +32,7 @@ interface PartInput {
   before: z.infer<typeof ScriptBeat>[];
 }
 
-const partPrompt: PromptModule<PartInput, z.infer<typeof PartOutput>> = {
+export const partPrompt: PromptModule<PartInput, z.infer<typeof PartOutput>> = {
   id: "stress.script",
   version: 1,
   system: `You outline a long episodic chronicle set in Sherlock Holmes's London, one short beat per chapter, for a test of a story engine's memory. The protagonist lodges in Baker Street and helps with small matters over a year.

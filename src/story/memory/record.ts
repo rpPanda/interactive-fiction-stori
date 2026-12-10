@@ -7,6 +7,7 @@ import { callStructured, type CallResult, type PromptModule } from "@/src/llm/ca
 import { roleChoice } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
 import { claimantOf, spanOf, type ChapterTold } from "@/src/story/telling/accounts";
@@ -17,7 +18,9 @@ import { evidenceLine, recall, type RecalledFact } from "./recall";
 const SMALL = () => roleChoice("small", "medium");
 /** The model a remember step calls: the small one at medium effort. */
 export const memoryChoice = SMALL;
+/** The recorder's and checker's caps for a chapter of the reference length (chapter-size.ts); `memoryCaps` is what a chapter's own calls have. */
 export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
+export const memoryCaps = (words: number) => ({ maxOutputTokens: outputCapFor(MEMORY_CAPS.maxOutputTokens, words), maxInputTokens: inputCapFor(MEMORY_CAPS.maxInputTokens, words) });
 /** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
 export const CHECKS = 2;
 /** Narrow checks per chapter (a change off the page, words credited to the wrong person); what it flags counts too. */
@@ -69,7 +72,7 @@ interface StepInput {
 
 const factsBlock = (facts: RecalledFact[]) => (facts.length ? facts.map((f) => `${f.id} (${f.kind}): ${asData(evidenceLine(f))}`).join("\n") : "(none yet)");
 
-const recordPrompt: PromptModule<StepInput, z.infer<typeof RecordOutput>> = {
+export const recordPrompt: PromptModule<StepInput, z.infer<typeof RecordOutput>> = {
   id: "story.memory.record",
   version: 4,
   system: `You keep the ledger of an interactive novel: the facts its chapters have established, so later chapters stay consistent. You read one new chapter and list what it establishes that is not already in the ledger.
@@ -163,7 +166,7 @@ ${asData(marked)}
 Record what the chapter establishes, and give a verdict on each claim it bears on.`,
 };
 
-const checkPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
+export const checkPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
   id: "story.memory.check",
   version: 5,
   system: `You check a new chapter of an interactive novel against its ledger: the facts earlier chapters established. Report every place where the chapter contradicts a fact still true: a changed appearance, name, place, time, possession, relationship or status; someone acting who cannot; an event told differently.
@@ -189,7 +192,7 @@ Check the chapter.`,
 };
 
 /** The contradiction check for a ledger that holds claims: what one teller says and another tells differently is data, not a contradiction. */
-const checkClaimsPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
+export const checkClaimsPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
   ...checkPrompt,
   version: 6,
   system: `${checkPrompt.system}
@@ -507,7 +510,7 @@ export async function checkChapter(
   const recalled = await recall(db, storyId, state, chapter, { limit: NARROW_FACTS, known: false, unit, signal });
   if (!recalled.length) return { general: Array.from({ length: CHECKS }, () => []), narrow: [] };
   const hero = state.settings!.protagonist.name;
-  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal } as const;
+  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...memoryCaps(wordsIn(chapter)), signal } as const;
   const general = { hero, names: people(state), facts: recalled.slice(0, CONTEXT_FACTS), chapter };
   // Every check settles before this returns, so no paid call outlives the caller's lock or reservation.
   const [generalRuns, narrowRuns] = await Promise.all([
@@ -639,7 +642,7 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const context = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: true, unit, signal });
   // A story keeps claims once a chapter holds an account or the ledger holds a claim; every other chapter is recorded as it always was.
   const claims = Boolean(told) || context.some((f) => f.says);
-  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...MEMORY_CAPS, signal } as const;
+  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...memoryCaps(wordsIn(chapter)), signal } as const;
   const input = { hero, names, facts: context, chapter };
   const result = claims
     ? await callStructured(call, recordClaimsPrompt, { ...input, marked: told?.marked ?? chapter })

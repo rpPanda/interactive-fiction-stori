@@ -5,14 +5,16 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
+import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { wholeTeller } from "@/src/story/plan";
 import { directorOf, type Finding, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { findContradictions } from "./record";
 import { evidenceLine } from "./recall";
 
-/** The caps of the repair call, for the reservation that covers it. */
+/** The caps of the repair call for a chapter of the reference length (chapter-size.ts); `repairCaps` is what a chapter's own call has, and the reservation covers the longest. */
 export const REPAIR_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 60_000 };
+export const repairCaps = (words: number) => ({ maxOutputTokens: outputCapFor(REPAIR_CAPS.maxOutputTokens, words), maxInputTokens: inputCapFor(REPAIR_CAPS.maxInputTokens, words) });
 
 const RepairOutput = z.object({
   reasoning: z.string().describe("Brief notes: what each flagged paragraph must say instead"),
@@ -24,7 +26,7 @@ interface RepairInput {
   flagged: { index: number; findings: { fact: string; quote: string; explanation: string }[] }[];
 }
 
-const repairPrompt: PromptModule<RepairInput, z.infer<typeof RepairOutput>> = {
+export const repairPrompt: PromptModule<RepairInput, z.infer<typeof RepairOutput>> = {
   id: "story.memory.repair",
   version: 4,
   system: `You correct continuity slips in a chapter of a novel. Some paragraphs contradict what earlier chapters established, given as the earlier chapter's own words with a short note; those words are right and the paragraph is wrong. Where a note and its words differ, follow the words. Rewrite each flagged paragraph so it agrees with what was established, changing as few words as you can and keeping the voice, length and everything else it says. When the clash runs across paragraphs (something put in one place and then found in another, a remark credited to the wrong speaker before or after), you may also rewrite the paragraph just before or just after a flagged one. Prefer adding the missing step (a handover, a move, a word of explanation) to deleting what the paragraph shows, and keep every action the paragraph already has unless it is the slip itself. A paragraph returned unchanged does not count as a repair.
@@ -69,7 +71,7 @@ export async function repairChapter(
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
   const result = await callStructured(
-    { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), ...REPAIR_CAPS, signal },
+    { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), ...repairCaps(wordsIn(paragraphs)), signal },
     repairPrompt,
     { paragraphs, flagged },
   );

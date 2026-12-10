@@ -18,7 +18,7 @@ export const factLine = (f: Fact) => (f.says ? `${f.says} says: ${f.text}` : f.k
 
 /**
  * How a recalled fact reads in a prompt: the chapter's own words, which are the record, and the fact as noted from
- * them, which only indexes it. A claim not yet confirmed is what someone says, not what the chapter said ("Dr. Watson
+ * them, which only indexes it. A claim not yet confirmed is what someone says, not what the chapter said ("Dr. Corder
  * says: ..."); one that has been confirmed stands on the words that confirm it, not on the account it began in.
  */
 export const evidenceLine = (f: Entry) => {

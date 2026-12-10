@@ -251,6 +251,30 @@ export interface ReaderKey {
   updated_at: Generated<Timestamp>;
 }
 
+export interface ReaderWorld {
+  base_seq: Int8;
+  created_at: Generated<Timestamp>;
+  dropped: Generated<Json>;
+  ended_at: Timestamp | null;
+  id: string;
+  next_read: Json | null;
+  parent_id: string | null;
+  reader_id: string;
+  world_id: string;
+}
+
+export interface ReaderWorldOperation {
+  actor: string;
+  chapter: number;
+  cites: Generated<Json>;
+  created_at: Generated<Timestamp>;
+  kind: string;
+  payload: Json;
+  reader_world_id: string;
+  seq: Int8;
+  story_id: string;
+}
+
 export interface ReaderStore {
   key: string;
   read_at: Int8 | null;
@@ -307,10 +331,13 @@ export interface SpendReservation {
 }
 
 export interface Story {
+  chronicled_through: Generated<number>;
   created_at: Generated<Timestamp>;
   id: string;
   key_owner: string | null;
   reader_id: string | null;
+  reader_world_id: string | null;
+  reflected_at: Timestamp | null;
   public_id: string | null;
   published_at: Timestamp | null;
   removed_at: Timestamp | null;
@@ -520,6 +547,8 @@ export interface DB {
   proposal: Proposal;
   reader_key: ReaderKey;
   reader_store: ReaderStore;
+  reader_world: ReaderWorld;
+  reader_world_operation: ReaderWorldOperation;
   relationship_interaction: RelationshipInteraction;
   report: Report;
   sample_check: SampleCheck;

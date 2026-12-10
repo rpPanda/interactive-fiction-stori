@@ -3,6 +3,7 @@ import type { Transaction } from "kysely";
 import type { Db } from "@/src/db";
 import type { DB } from "@/src/db/types";
 import { moveReaderKeys } from "@/src/keys/store";
+import { moveReaderWorlds } from "@/src/world/reader-world";
 
 /**
  * The one list of everything an anonymous reader owns that moves to the account. Every session that gives anonymous
@@ -11,6 +12,7 @@ import { moveReaderKeys } from "@/src/keys/store";
  */
 export async function mergeAnonymousInto(trx: Transaction<DB>, anonId: string, userId: string): Promise<void> {
   await moveReaderKeys(trx, anonId, userId);
+  await moveReaderWorlds(trx, anonId, userId);
 }
 
 export type ClaimOutcome = "moved" | "failed";

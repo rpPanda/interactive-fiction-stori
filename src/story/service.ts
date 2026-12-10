@@ -17,6 +17,7 @@ import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/sr
 import { safeMessage } from "@/src/llm/redact";
 import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { drawPlatesForTitle } from "@/src/plates/draw";
+import { CHRONICLER_CAPS, NEXT_CAPS, REFLECT_CAPS, tendWorld, worldWorkDue } from "./chronicler";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
@@ -70,6 +71,8 @@ const MEMORY_USD =
 /** A chapter's one polish call at both caps, one attempt, on Terra. */
 const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
+/** The reader's world after a story: a reflection, a chronicle and a look for what to read next, each a call or two on the small model at its caps. */
+const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + 3 * ((c.maxInputTokens * 0.1 + c.maxOutputTokens * 0.5) / 1e6), 0);
 const COST = {
   /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million) and a polish call each, and any preparation keepWriting has to redo. */
   write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD,
@@ -171,7 +174,11 @@ export async function writeOn(storyId: string) {
     `write/${storyId}`,
     null,
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
-    async () => void (await pay(payer, COST.write, () => keepWriting(db, storyId))),
+    async () => {
+      await pay(payer, COST.write, () => keepWriting(db, storyId));
+      // What the story did to its reader's world: once its chapters are written and remembered.
+      if (await worldWorkDue(db, storyId)) await pay(payer, WORLD_USD, () => tendWorld(db, storyId));
+    },
     () => writingNow() < LIMITS.writing,
   );
 }
@@ -273,10 +280,10 @@ export async function planAsked(askKey: string) {
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
       // A cast or seat of the reader's own adds the casting agent's most to what planning may cost.
-      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat }, { genre: waiting.genre, narration: waiting.narration });
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, readerWorldId: waiting.readerWorldId }, { genre: waiting.genre, narration: waiting.narration });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";
@@ -375,7 +382,7 @@ export async function needsWriting(storyId: string): Promise<boolean> {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
   });
-  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId));
+  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId)) || (await worldWorkDue(db, storyId));
 }
 
 /**

@@ -22,7 +22,7 @@ import { firstSentence } from "./view";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
 export const NIGHT_ZONE = "Europe/London";
-export const TONIGHT = 3;
+export const TONIGHT = 6;
 
 export interface Title {
   /** `the-lamplighters-ledger-1a2b3c4d`: the slugified title and the first eight characters of the plan's id. */
@@ -479,10 +479,10 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
 }
 
 /**
- * Three titles for tonight, the same for every reader, and never reshuffled within the night. First come the titles
+ * Six titles for tonight, the same for every reader, and never reshuffled within the night. First come the titles
  * listed before the night began: worlds take turns (in an order the date fixes), each offering its best-ranked title by
- * the date's hash. When fewer than three were listed by then, titles listed during the night fill the places in the
- * order they were listed, oldest first, until there are three. Earlier picks never change; the set only grows.
+ * the date's hash. When fewer than six were listed by then, titles listed during the night fill the places in the
+ * order they were listed, oldest first, until there are six. Earlier picks never change; the set only grows.
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);

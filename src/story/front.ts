@@ -1,4 +1,4 @@
-// What the signed-out front page reads: the same three titles as the shelf, with their pictures, and up to three of the
+// What the signed-out front page reads: the same titles as the shelf, with their pictures, and up to three of the
 // listed worlds, each with a picture from one of its own titles when it has one. Server only; no model is called.
 import type { Db } from "@/src/db";
 import { GENRES } from "@/lib/catalogue";

@@ -79,8 +79,8 @@ function useEmergence(count: number, enabled: boolean) {
 function statusLine(stages: CoverStage[]) {
   const titled = stages.filter((s) => s !== "blank").length;
   const ready = stages.filter((s) => s === "ready").length;
-  if (titled === 0) return "Printing three titles.";
-  if (ready === stages.length) return "All three covers are ready.";
+  if (titled === 0) return "Printing titles.";
+  if (ready === stages.length) return "All covers are ready.";
   if (titled < stages.length) return `${titled} of ${stages.length} titles printed.`;
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }

@@ -28,7 +28,8 @@
 }
 
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, var(--cover-w));
   gap: var(--gap);
 }
 
@@ -149,6 +150,7 @@
   }
 
   .row {
+    display: flex;
     margin-inline: calc(-1 * var(--pad));
     padding: 0.75rem var(--pad) 0.5rem;
     overflow-x: auto;

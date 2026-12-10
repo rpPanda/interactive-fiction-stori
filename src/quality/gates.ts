@@ -25,11 +25,23 @@ export interface Dist {
   max: number;
 }
 
+/** One act planned at an act break, as story_act_plan commits it (src/story/showrunner/work.ts): when it was queued, planned, chosen into and opened. */
+export interface ActTiming {
+  storyId: string;
+  act: number;
+  queuedAt: Date;
+  plannedAt: Date | null;
+  chosenAt: Date | null;
+  openedAt: Date | null;
+}
+
 export interface Measures {
   chapterCostUsd: Dist;
   actBreakCostUsd: Dist;
   firstParagraphMs: Dist;
   actPlanMs: Dist;
+  /** From the reader's choice at an act break to the first paragraph of the act's opening, as the page could show it (story_act_plan). */
+  actOpenMs: Dist;
   /** By stage, the share of its calls that were a retry (attempt above one). */
   retryRate: Record<string, { calls: number; retries: number; rate: number }>;
 }
@@ -45,6 +57,8 @@ export const Thresholds = z.strictObject({
   actBreakCostUsd: Limit,
   firstParagraphMs: Limit,
   actPlanMs: Limit,
+  /** The wait at an act break, from the choice to the opening's first paragraph; optional, so an older limits file still reads. */
+  actOpenMs: Limit.optional(),
   /** The most retries as a share of a stage's calls: one for each stage named, `default` for the others. */
   retryRate: z.strictObject({ default: z.number().min(0).max(1) }).catchall(z.number().min(0).max(1)),
 });
@@ -61,17 +75,28 @@ const dist = (values: number[]): Dist => ({ n: values.length, mean: values.lengt
 
 /** A chapter's own calls, by unit: the write and its polish (story/<id>/<n>/<branch>[/polish]), and what is made around it. */
 const CHAPTER_UNIT = /^(story\/[^/]+)\/(?:(\d+)\/|(?:memory|choices|recall|grade)\/(\d+)(?:\/|$))/;
-/** A chapter's write: not its polish, recall or anything else. */
-const WRITE_UNIT = /^story\/[^/]+\/\d+\/[^/]*$/;
+/**
+ * What a reader waits on for a chapter's first paragraph: its write, not its polish, recall or anything else; and, for a chapter told in
+ * scenes (each scene a call of its own, story/<id>/<n>/<branch>/scene-<k>), its first scene, whose first text is the chapter's.
+ */
+const WRITE_UNIT = /^story\/[^/]+\/\d+\/[^/]*(?:\/scene-1)?$/;
 /** One act's plan: the showrunner's unit and everything under it (its sub-agents). */
 const ACT_UNIT = /^(.*\/showrunner\/\d+)(?:\/|$)/;
+/** A run of the showrunner at an act break (acts.ts): the story's own, planned while it is read, and timed by its work item. */
+const BREAK_UNIT = /^story\/([^/]+)\/act\//;
 
 const costOf = (r: GateRow) => r.costUsd ?? 0;
 
-/** The measures from the rows of a window. Pure: the same rows always give the same numbers. */
-export function measure(rows: GateRow[]): Measures {
+const between = (from: Date | null, to: Date | null) => (from && to ? to.getTime() - from.getTime() : null);
+
+/**
+ * The measures from the rows of a window, and the act timings the work items committed. Pure: the same rows always give the same numbers.
+ * A story's acts planned at its breaks are timed by their work items (trigger to plan; choice to first paragraph), not from their calls.
+ */
+export function measure(rows: GateRow[], acts: ActTiming[] = []): Measures {
+  const committed = new Set(acts.map((a) => a.storyId));
   const chapters = new Map<string, number>();
-  const acts = new Map<string, GateRow[]>();
+  const actRuns = new Map<string, GateRow[]>();
   const writes = new Map<string, GateRow>();
   const stages = new Map<string, { calls: number; retries: number }>();
   for (const r of rows) {
@@ -86,7 +111,7 @@ export function measure(rows: GateRow[]): Measures {
       chapters.set(key, (chapters.get(key) ?? 0) + costOf(r));
     }
     const act = STORY_AGENT_STAGES.includes(r.stage) ? ACT_UNIT.exec(unit) : null;
-    if (act) acts.set(act[1], [...(acts.get(act[1]) ?? []), r]);
+    if (act) actRuns.set(act[1], [...(actRuns.get(act[1]) ?? []), r]);
     // The write that was kept is the last one that came out whole and told when its text began.
     if (r.stage === "story-chapter" && WRITE_UNIT.test(unit) && !r.error && r.firstTextMs !== null) {
       const kept = writes.get(unit);
@@ -94,12 +119,16 @@ export function measure(rows: GateRow[]): Measures {
     }
   }
   // An act plan starts when its first call was sent (a row is written when its call ends, so its start is its end less its latency) and ends with its last.
-  const planMs = [...acts.values()].map((a) => Math.max(...a.map((r) => r.createdAt.getTime())) - Math.min(...a.map((r) => r.createdAt.getTime() - r.latencyMs)));
+  const planMs = [...actRuns]
+    .filter(([unit]) => !committed.has(BREAK_UNIT.exec(unit)?.[1] ?? ""))
+    .map(([, a]) => Math.max(...a.map((r) => r.createdAt.getTime())) - Math.min(...a.map((r) => r.createdAt.getTime() - r.latencyMs)));
+  planMs.push(...acts.flatMap((a) => between(a.queuedAt, a.plannedAt) ?? []));
   return {
     chapterCostUsd: dist([...chapters.values()]),
-    actBreakCostUsd: dist([...acts.values()].map((a) => a.reduce((n, r) => n + costOf(r), 0))),
+    actBreakCostUsd: dist([...actRuns.values()].map((a) => a.reduce((n, r) => n + costOf(r), 0))),
     firstParagraphMs: dist([...writes.values()].map((r) => r.firstTextMs!)),
     actPlanMs: dist(planMs),
+    actOpenMs: dist(acts.flatMap((a) => between(a.chosenAt, a.openedAt) ?? [])),
     retryRate: Object.fromEntries([...stages].map(([stage, s]) => [stage, { ...s, rate: s.retries / s.calls }])),
   };
 }
@@ -130,6 +159,7 @@ export function checkGates(m: Measures, t: Thresholds): GateResult[] {
     tail("actBreakCostUsd", "cost per act break, p95 (USD)", m.actBreakCostUsd, t.actBreakCostUsd.p95),
     tail("firstParagraphMs", "time to first paragraph, p95 (ms)", m.firstParagraphMs, t.firstParagraphMs.p95),
     tail("actPlanMs", "time to act plan, p95 (ms)", m.actPlanMs, t.actPlanMs.p95),
+    ...(t.actOpenMs ? [tail("actOpenMs", "act break, choice to first paragraph, p95 (ms)", m.actOpenMs, t.actOpenMs.p95)] : []),
   ];
   for (const [stage, r] of Object.entries(m.retryRate)) {
     const limit = t.retryRate[stage] ?? t.retryRate.default;
@@ -157,4 +187,11 @@ export async function loadGateRows(db: Db, since: Date, storyId?: string): Promi
     error: r.error,
     firstTextMs: r.first_text_ms === null ? null : Number(r.first_text_ms),
   }));
+}
+
+/** The acts planned at a break in a window, as the work items committed their times; one story's when `storyId` is given. */
+export async function loadActTimings(db: Db, since: Date, storyId?: string): Promise<ActTiming[]> {
+  let query = db.selectFrom("story_act_plan").select(["story_id", "act", "queued_at", "planned_at", "chosen_at", "opened_at"]).where("queued_at", ">=", since);
+  if (storyId) query = query.where("story_id", "=", storyId);
+  return (await query.execute()).map((r) => ({ storyId: r.story_id, act: r.act, queuedAt: r.queued_at, plannedAt: r.planned_at, chosenAt: r.chosen_at, openedAt: r.opened_at }));
 }

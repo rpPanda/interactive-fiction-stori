@@ -7,9 +7,10 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { safeMessage } from "@/src/llm/redact";
 import { StoryOperationRejected } from "@/src/story/state";
+import { actBreakTimings } from "@/src/story/showrunner/work";
 import { loadStory } from "@/src/story/store";
 import { BOT_OWNER } from "./spend";
-import type { BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
+import type { ActPath, ActPlanned, ActPlanRun, BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
 
 type Service = typeof import("@/src/story/service");
 
@@ -61,7 +62,10 @@ export async function createServiceEngine({ db, world, clock }: { db: Db; world:
         return beginFrom(title.slug, spec, title.title, null);
       }
       const askKey = randomUUID();
-      const asked = await svc.askForAnother(world.id, askKey, { readerId: spec.readerId, keyOwner: null }, undefined, { genre: spec.genre, ...(spec.length === "short" ? {} : { length: spec.length }) });
+      // A longer story is planned act by act only for a reader's own settings (wantsShowrunner): a bot asks as a reader does who has chosen
+      // how present the world's leading people are on the edition page, and where the story begins; the default asks for neither.
+      const terms = { genre: spec.genre, ...(spec.length === "short" ? {} : { length: spec.length }), cast: { default: spec.cast, presence: {} }, ...(spec.seat ? { seat: spec.seat } : {}) };
+      const asked = await svc.askForAnother(world.id, askKey, { readerId: spec.readerId, keyOwner: null }, undefined, terms);
       if (!asked.ok) throw new Error(`the ask was refused: ${asked.reason}`);
       const askedAt = clock.now();
       await svc.planAsked(askKey);
@@ -146,13 +150,34 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
   for (const unit of repairUnits(true)) add({ kind: "repair", chapter: Number(unit.split("/")[2]) || undefined, detail: "a chapter written ahead was repaired for a contradiction before release", callIds: idsOf((u) => u.startsWith(unit.replace(/\/repair$/, "/"))) });
   for (const unit of repairUnits(false)) add({ kind: "repair", chapter: Number(unit.split("/")[2]) || undefined, detail: "a chapter's flagged paragraphs were rewritten by the output check", callIds: idsOf((u) => u.startsWith(unit.replace(/\/repair$/, "/"))) });
 
-  const actUnits = new Map<string, { costUsd: number; ms: number; callIds: string[] }>();
-  for (const c of calls) {
-    if (c.stage !== "agent-showrunner" || !c.unit) continue;
-    const run = c.unit.replace(/(\/showrunner\/\d+).*$/, "$1");
-    const entry = actUnits.get(run) ?? { costUsd: 0, ms: 0, callIds: [] };
-    actUnits.set(run, { costUsd: entry.costUsd + costOf(c), ms: entry.ms + c.latency_ms, callIds: [...entry.callIds, c.id] });
-  }
+  // The acts of a story planned act by act, from its plan's spine (who planned each) and the work item's rows (when, and what it cost).
+  const spine = state?.plan?.spine?.acts ?? null;
+  const timings = spine ? await actBreakTimings(db, storyId) : [];
+  const planned: ActPlanned[] = (spine ?? []).flatMap((a, i): ActPlanned[] => {
+    if (!a.detail) return [];
+    const row = timings.find((t) => t.act === i + 1);
+    return [{ act: i + 1, by: a.detail.by, outcome: row?.outcome ?? null, costUsd: row?.cost_usd === null || row?.cost_usd === undefined ? null : Number(row.cost_usd), secondsToPlan: row?.seconds_to_plan ?? null, secondsToOpen: row?.seconds_to_first_paragraph ?? null }];
+  });
+  const actPath: ActPath | null = state ? { byAct: spine !== null, acts: planned, agent: planned.filter((a) => a.by === "showrunner").length, fallback: planned.filter((a) => a.by === "planner").length } : null;
+
+  // What an act plan cost and how long it took. At a break, the work item's own record (queued to planned); where it has none yet, and for
+  // the showrunner's runs at the ask (a plan made whole, or the first act), the agent's calls by their units.
+  const atBreak = (unit: string | null) => unit !== null && unit.startsWith(`story/${storyId}/act`);
+  const runsOf = (rows: typeof calls): ActPlanRun[] => {
+    const runs = new Map<string, ActPlanRun>();
+    for (const c of rows) {
+      if (c.stage !== "agent-showrunner" || !c.unit) continue;
+      const run = c.unit.replace(/(\/showrunner\/\d+).*$/, "$1");
+      const had = runs.get(run) ?? { costUsd: 0, ms: 0, callIds: [] };
+      runs.set(run, { costUsd: had.costUsd + costOf(c), ms: had.ms + c.latency_ms, callIds: [...had.callIds, c.id] });
+    }
+    return [...runs.values()];
+  };
+  const breakCalls = calls.filter((c) => atBreak(c.unit));
+  const committed: ActPlanRun[] = timings
+    .filter((t) => t.seconds_to_plan !== null)
+    .map((t) => ({ costUsd: t.cost_usd === null ? 0 : Number(t.cost_usd), ms: Math.round(t.seconds_to_plan! * 1000), callIds: breakCalls.slice(0, 4).map((c) => c.id) }));
+  const actPlans = [...(committed.length ? committed : runsOf(breakCalls)), ...runsOf(calls.filter((c) => !atBreak(c.unit)))];
 
   for (const c of calls.filter((x) => x.error !== null)) add({ kind: "call-failed", detail: `${c.stage}${c.unit ? ` (${c.unit})` : ""}: ${c.error!.slice(0, 200)}`, callIds: [c.id] });
 
@@ -175,7 +200,8 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
     outputRepairs: repairUnits(false).length,
     contradictionRepairs: repairUnits(true).length,
     contradictionsLeft,
-    actPlans: [...actUnits.values()],
+    actPlans,
+    actPath,
     failures,
   };
 }

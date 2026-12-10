@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { checkGates, loadGateRows, measure, Thresholds } from "@/src/quality/gates";
+import { checkGates, loadActTimings, loadGateRows, measure, Thresholds } from "@/src/quality/gates";
 
 async function main() {
   const { values } = parseArgs({
@@ -17,7 +17,7 @@ async function main() {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const db = createDb();
   try {
-    const measures = measure(await loadGateRows(db, since, values.story));
+    const measures = measure(await loadGateRows(db, since, values.story), await loadActTimings(db, since, values.story));
     const results = checkGates(measures, thresholds);
     if (values.json) console.log(JSON.stringify({ since, measures, results }, null, 2));
     else {

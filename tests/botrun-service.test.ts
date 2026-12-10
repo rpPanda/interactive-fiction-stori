@@ -9,8 +9,10 @@ import { auditStory, createServiceEngine } from "@/src/botrun/service-engine";
 import type { BeginSpec } from "@/src/botrun/types";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { planStory } from "@/src/story/planner";
 import { PROTAGONIST } from "@/src/story/pool";
-import { loadStory } from "@/src/story/store";
+import { createStory, loadStory } from "@/src/story/store";
+import { SETTINGS, startPlan } from "./story-acts-fixture";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
@@ -68,7 +70,7 @@ afterAll(async () => {
   await drop();
 });
 
-const spec: BeginSpec = { index: 0, seed: 1, readerId: "botrun:test:0", length: "short", genre: "mystery", start: "ask" };
+const spec: BeginSpec = { index: 0, seed: 1, readerId: "botrun:test:0", length: "short", genre: "mystery", start: "ask", cast: "leads-present", seat: null };
 
 describe("a bot reading through the real service", () => {
   it("asks for a title, begins it, reads each chapter as the page shows it, chooses, and reaches the ending", async () => {
@@ -105,6 +107,38 @@ describe("a bot reading through the real service", () => {
     await service.refillPool(shelfWorld, 1, [{ genre: "mystery", length: "short" }]);
     const report = await runBot({ ...spec, start: "shelf" }, deps);
     expect(report).toMatchObject({ status: "ended", start: "shelf", planMs: null, title: "Asked For" });
+  });
+
+  it("asks for a medium story as a reader with settings of their own does, so it is planned act by act; the plain ask is planned whole", async () => {
+    const service = await import("@/src/story/service");
+    Object.assign(service.LIMITS, { dailyUsd: 1_000_000, beginsPerHour: 1_000_000, writing: 8 });
+    const longWorld = await world("Long world");
+    const engine = await createServiceEngine({ db, world: { id: longWorld, slug: "long-world" }, clock: realClock });
+    const medium: BeginSpec = { ...spec, length: "medium" };
+    planner.result = { ok: true, plan: ahead(), callIds: [] };
+    await engine.begin({ ...medium, index: 1, cast: "leads-central" });
+    // The planner is told to plan act by act, with the showrunner for the first act.
+    expect(vi.mocked(planStory).mock.calls.at(-1)?.[3]).toMatchObject({ acts: true, showrunner: expect.objectContaining({ seq: expect.any(Number) }) });
+    const settings = await db.selectFrom("story_plan_pool").select("plan").where("begin_key", "like", "ask/%").where("world_id", "=", longWorld).execute();
+    expect(JSON.stringify(settings)).toContain("leads-central");
+    const plain = await createServiceEngine({ db, world: { id: await world("Plain world"), slug: "plain-world" }, clock: realClock });
+    await plain.begin({ ...medium, index: 2, cast: "leads-present" });
+    expect(vi.mocked(planStory).mock.calls.at(-1)?.[3]).toBeUndefined();
+  });
+
+  it("reads from the story whether it was planned act by act, and by whom each act was planned and how long it took", async () => {
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: startPlan(), settings: SETTINGS }, "reader");
+    await db.updateTable("story").set({ reader_id: "botrun:acts:0" }).where("id", "=", storyId).execute();
+    // Act 2 was planned at the break by the part planner, 140 s after the trigger; the reader chose 150 s after it and saw the opening 6 s later.
+    await db
+      .insertInto("story_act_plan")
+      .values({ story_id: storyId, act: 2, status: "done", by: "planner", outcome: "planner (agent: timeout)", cost_usd: "0.040000", queued_at: new Date("2026-12-10T10:00:00Z"), planned_at: new Date("2026-12-10T10:02:20Z"), chosen_at: new Date("2026-12-10T10:02:30Z"), opened_at: new Date("2026-12-10T10:02:36Z") })
+      .execute();
+    const audit = await auditStory(db, storyId, "botrun:acts:0");
+    expect(audit.actPath).toMatchObject({ byAct: true, agent: 0, fallback: 1 });
+    expect(audit.actPath!.acts).toEqual([{ act: 1, by: "planner", outcome: null, costUsd: null, secondsToPlan: null, secondsToOpen: null }]);
+    // The act the work item planned is in the plan only once its operation is logged; its row is the record of the time and the cost.
+    expect(audit.actPlans).toEqual([{ costUsd: 0.04, ms: 140_000, callIds: [] }]);
   });
 
   it("audits what a story cost and what its checks did from the calls recorded under the bot's reader id", async () => {

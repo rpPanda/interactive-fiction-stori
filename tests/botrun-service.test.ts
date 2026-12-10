@@ -146,6 +146,9 @@ describe("a bot reading through the real service", () => {
     // Not the act's: the memory step and choices of that chapter, another story's act, and an act the story has no calls for.
     await call(`story/${storyId}/memory/${opening}`, "story-memory", 0.04);
     await call(`story/other/act/2`, "story-plan", 0.9, { reader_id: "botrun:acts:1" });
+    // The plan the story started with, made at its ask: its own cost, not an act break's.
+    await call("ask/6f1f1b1e-0000-4000-8000-000000000001", "story-plan", 0.1);
+    await call("ask/6f1f1b1e-0000-4000-8000-000000000001/showrunner/1", "agent-showrunner", 0.3);
     const audit = await auditStory(db, storyId, "botrun:acts:0");
     expect(audit.actPath).toMatchObject({ byAct: true, agent: 0, fallback: 1 });
     expect(audit.actPath!.acts).toEqual([{ act: 1, by: "planner", outcome: null, costUsd: null, secondsToPlan: null, secondsToOpen: null }]);
@@ -171,8 +174,8 @@ describe("a bot reading through the real service", () => {
     await call("11111111-1111-4111-8111-111111111111", "story-review", `${u}/check`);
     await call("22222222-2222-4222-8222-222222222222", "story-review", `${u}/repair`, { attempt: 2, error: "truncated" });
     await call("33333333-3333-4333-8333-333333333333", "story-memory", `${u}/live/repair`);
-    await call(randomUUID(), "agent-showrunner", `${storyId}/showrunner/1/step`, { latency_ms: 4000 });
-    await call(randomUUID(), "agent-showrunner", `${storyId}/showrunner/1/step`, { latency_ms: 6000 });
+    await call(randomUUID(), "agent-showrunner", `story/${storyId}/act/2/showrunner/2/step`, { latency_ms: 4000 });
+    await call(randomUUID(), "agent-showrunner", `story/${storyId}/act/2/showrunner/2/step`, { latency_ms: 6000 });
     // Another bot's calls, and a site call with no owner, are not this story's.
     await call(randomUUID(), "story-chapter", `story/other/1/start`, { reader_id: "botrun:audit:1" });
     await call(randomUUID(), "story-chapter", `story/${storyId}/1/start`, { key_owner: null });

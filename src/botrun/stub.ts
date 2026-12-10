@@ -227,6 +227,7 @@ export class StubEngine implements ReaderEngine {
       contradictionRepairs: 0,
       contradictionsLeft: 0,
       actPlans,
+      initialPlanUsd: story.calls.some((c) => c.stage === "story-plan") ? story.calls.filter((c) => c.stage === "story-plan").reduce((n, c) => n + c.usd, 0) : null,
       actPath: { byAct: story.byAct, acts: story.planned, agent: story.planned.filter((a) => a.by === "showrunner").length, fallback: story.planned.filter((a) => a.by === "planner").length },
       newPeople: null,
       failures,

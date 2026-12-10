@@ -70,21 +70,22 @@ describe("the acts planned at a break, as their work items committed them", () =
 
   it("times a plan from its trigger to its landing, and a break from the reader's choice to the opening's first paragraph, where the story has them", () => {
     const m = measure(calls, [act(), act({ act: 3, queuedAt: new Date(T0 + 1_000_000), plannedAt: new Date(T0 + 1_150_000), chosenAt: new Date(T0 + 1_200_000), openedAt: new Date(T0 + 1_260_000) })]);
-    // The story's two acts by their rows (90 s, 150 s) in place of its calls' 200 s; the ask-time plan of another story by its calls (60 s).
-    expect(m.actPlanMs).toMatchObject({ n: 3, max: 150_000 });
-    expect(m.actPlanMs.mean).toBeCloseTo((90_000 + 150_000 + 60_000) / 3, 6);
+    // The story's two acts by their rows (90 s, 150 s) in place of its calls' 200 s; the plan another story started with is not an act break's.
+    expect(m.actPlanMs).toMatchObject({ n: 2, max: 150_000 });
+    expect(m.actPlanMs.mean).toBeCloseTo((90_000 + 150_000) / 2, 6);
+    expect(m.askPlanMs).toMatchObject({ n: 1, max: 60_000 });
     expect(m.actOpenMs).toMatchObject({ n: 2, max: 60_000 });
     expect(m.actOpenMs.mean).toBeCloseTo((8_000 + 60_000) / 2, 6);
     // What the calls under the act cost is still the break's cost.
-    expect(m.actBreakCostUsd.n).toBe(2);
+    expect(m.actBreakCostUsd.n).toBe(1);
     expect(m.actBreakCostUsd.max).toBeCloseTo(0.25, 6);
   });
 
   it("leaves an act that has not landed or opened out of those times, and falls back to the calls where no row is committed", () => {
     const m = measure(calls, [act({ plannedAt: null, chosenAt: null, openedAt: null })]);
-    expect(m.actPlanMs.n).toBe(1);
+    expect(m.actPlanMs.n).toBe(0);
     expect(m.actOpenMs.n).toBe(0);
-    expect(measure(calls).actPlanMs).toMatchObject({ n: 2, max: 200_000 });
+    expect(measure(calls).actPlanMs).toMatchObject({ n: 1, max: 200_000 });
   });
 
   it("is a gate only where the limits ask for it, and an older limits file still reads", () => {

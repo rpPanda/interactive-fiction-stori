@@ -6,7 +6,7 @@ import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
-import { checkGates, loadActTimings, loadChapterWaits, loadGateRows, measure, Thresholds } from "@/src/quality/gates";
+import { checkGates, describeMeasures, loadActTimings, loadChapterWaits, loadGateRows, measure, Thresholds } from "@/src/quality/gates";
 
 async function main() {
   // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
@@ -20,12 +20,13 @@ async function main() {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const db = createDb();
   try {
-    const measures = measure(await loadGateRows(db, since, values.story), await loadActTimings(db, since, values.story), await loadChapterWaits(db, since, values.story));
+    const measures = measure(await loadGateRows(db, since, values.story), await loadActTimings(db, since, values.story), await loadChapterWaits(db, since, values.story), new Date());
     const results = checkGates(measures, thresholds);
     if (values.json) console.log(JSON.stringify({ since, measures, results }, null, 2));
     else {
       console.log(`gates over the last ${days} days${values.story ? ` of story ${values.story}` : ""}`);
-      for (const r of results) console.log(`${r.status.toUpperCase().padEnd(7)} ${r.label.padEnd(44)} ${r.status === "no-data" ? `n=${r.n} (needs ${thresholds.minSamples})` : `${r.value < 10 ? r.value.toFixed(3) : Math.round(r.value)} against ${r.limit}, n=${r.n}`}`);
+      for (const r of results) console.log(`${r.status.toUpperCase().padEnd(7)} ${r.label.padEnd(44)} ${r.status === "no-data" ? `n=${r.n} (needs ${thresholds.minSamples})` : `${r.value < 10 ? r.value.toFixed(3) : Math.round(r.value)} against ${r.limit}, n=${r.n}`}${r.note ? `; ${r.note}` : ""}`);
+      for (const line of describeMeasures(measures)) console.log(`        ${line}`);
     }
     const failed = results.filter((r) => r.status === "fail");
     const missing = values["require-data"] ? results.filter((r) => r.status === "no-data" && !r.id.startsWith("retryRate.")) : [];

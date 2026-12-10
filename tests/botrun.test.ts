@@ -84,6 +84,8 @@ describe("a bot run on the stub engine", () => {
     expect(t.costPerStoryUsd).toBeCloseTo(perStory, 4);
     expect(t.costPerChapterUsd).toBeCloseTo((2 * perStory) / 20, 4);
     expect(t.costPerActBreakUsd).toBeCloseTo(0.06, 6);
+    // The plan the story started with is its own cost, not an act break's.
+    expect(t.costPerInitialPlanUsd).toBeCloseTo(0.05, 6);
     expect(t.costPerActUsd).toBeCloseTo(perStory / 3, 4);
     // At the end of chapters 3 and 6, the last of an act, the choices wait for the act's plan.
     expect(t.interludes.count).toBe(4);

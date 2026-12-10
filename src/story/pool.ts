@@ -27,6 +27,7 @@ import { currentReaderWorld, getReaderWorld, lockReaderWorld, readerOpsNow, read
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
+import { loadPlannerSeeds } from "./seeds";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
@@ -186,6 +187,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
   const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
   const recent = await recentPlans(db, worldId, undefined, owner);
+  // The seeds the author approved are optional premises, offered where the story begins at the book's own opening: a seat reads the book cut, which a seed that rests on the whole of it would not respect.
+  const seeds = entry ? [] : await loadPlannerSeeds(db, worldId, pin, casting, recent.length);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
     tone: controls.tone ?? AHEAD.tone,
@@ -201,7 +204,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}), ...(seeds.length ? { seeds } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
     terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId, readerWorldOps } : {}) } } : undefined,

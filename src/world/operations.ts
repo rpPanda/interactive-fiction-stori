@@ -227,6 +227,84 @@ export type TensionSnapshot = z.infer<typeof TensionSnapshot>;
 export const InvariantSnapshot = z.object({ text: z.string().trim().min(1).max(TEXT_MAX), confirmed: z.boolean(), passages });
 export type InvariantSnapshot = z.infer<typeof InvariantSnapshot>;
 
+/**
+ * Where builder-proposed material stands with the author (Engine I): written as "proposed", approved to be read by stories
+ * and agents, or hidden from them. Nothing reads a proposal; hiding keeps the record for the author to bring back.
+ */
+export const MATERIAL_STATUS = ["proposed", "approved", "hidden"] as const;
+export type MaterialStatus = (typeof MATERIAL_STATUS)[number];
+const materialStatus = z.enum(MATERIAL_STATUS);
+
+/** The most paragraphs a native situation cites: one for each time the scene recurs, enough to show it recurs. */
+export const SITUATION_PASSAGES_MAX = 6;
+/**
+ * A native situation (I2): a scene the book keeps returning to, as a template a story can play. `present` are the people
+ * usually there, `roles` the others by kind ("a client"); `shape` is how the scene goes. Cited passages are paragraphs of the book.
+ */
+export const SituationSnapshot = z.object({
+  name,
+  setting: z.string().trim().min(1).max(TEXT_MAX),
+  present: z.array(id).max(PARTICIPANTS_MAX),
+  roles: z.array(name).max(6),
+  shape: z.string().trim().min(1).max(TEXT_MAX),
+  passages: z.array(address).max(SITUATION_PASSAGES_MAX),
+  status: materialStatus,
+});
+export type SituationSnapshot = z.infer<typeof SituationSnapshot>;
+
+/**
+ * The dramatic patterns story sifting looks for (I3), a closed list: a seed is one of these, never a kind of the model's
+ * own. Each names what the material it rests on has to show.
+ */
+export const SEED_PATTERNS = {
+  "debt-secret-rival": "a debt, a secret and a rival around the same person",
+  "secret-and-seeker": "someone keeps something hidden and another has reason to find it out",
+  rivalry: "two people or sides who want the same thing, with something to win or lose",
+  "unreturned-feeling": "a feeling one person has that the other does not return, with something in the way",
+  "claim-in-doubt": "a claim someone made that nobody has settled and that matters to others",
+  "grievance-due": "a wrong that was never put right, and a chance to put it right or take revenge",
+  "danger-closing": "a danger that is near, with someone who does not see it or cannot act",
+  "trust-broken": "a standing that fell between two people, and what it would take to mend or to finish it",
+} as const;
+export type SeedPattern = keyof typeof SEED_PATTERNS;
+export const SEED_PATTERN_KEYS = Object.keys(SEED_PATTERNS) as [SeedPattern, ...SeedPattern[]];
+export const SEED_PREMISE_MAX = 400;
+export const SEED_REFS_MAX = 8;
+/**
+ * A story seed (I3): a premise a story could ask, resting on records the world holds. The records are ids of the world's own
+ * entities, facts (claims included), events, knowledge and tensions; a seed rests on at least two of those records.
+ */
+export const SeedSnapshot = z.object({
+  pattern: z.enum(SEED_PATTERN_KEYS),
+  premise: z.string().trim().min(1).max(SEED_PREMISE_MAX),
+  entities: z.array(id).min(1).max(PARTICIPANTS_MAX),
+  facts: z.array(id).max(SEED_REFS_MAX),
+  events: z.array(id).max(SEED_REFS_MAX),
+  knowledge: z.array(id).max(SEED_REFS_MAX),
+  tensions: z.array(id).max(SEED_REFS_MAX),
+  passages,
+  status: materialStatus,
+});
+export type SeedSnapshot = z.infer<typeof SeedSnapshot>;
+
+export const STANDING_MOMENTS_MAX = 8;
+/**
+ * The standing of one major pair, judged from the whole run of the moments between them (I5): where `fromId` stands toward
+ * `towardId` on each axis it judges, how it moved (`arc`), and the moments it rests on. Kept by directed pair.
+ */
+export const PairStanding = z.object({
+  fromId: id,
+  towardId: id,
+  standings: z.array(Standing).min(1).max(AXES.length),
+  arc: z.string().trim().min(1).max(TEXT_MAX),
+  moments: z.array(id).min(1).max(STANDING_MOMENTS_MAX),
+  status: materialStatus,
+});
+export type PairStanding = z.infer<typeof PairStanding>;
+/** The key a pair's standing is kept under: the two characters as written, from then toward. */
+export const standingKey = (fromId: string, towardId: string) => `${fromId}>${towardId}`;
+const standingKeyPattern = z.string().regex(/^[0-9a-f-]{36}>[0-9a-f-]{36}$/);
+
 export const NAMES_MAX = 500;
 /**
  * The names the book's own characters carry, for people a story invents: given names by what the book shows of the bearer
@@ -301,6 +379,9 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("tension"), key: id, before: TensionSnapshot.nullable(), after: TensionSnapshot.nullable() }),
   z.object({ part: z.literal("dependency"), key: id, before: z.array(id).nullable(), after: z.array(id).nullable() }),
   z.object({ part: z.literal("invariant"), key: id, before: InvariantSnapshot.nullable(), after: InvariantSnapshot.nullable() }),
+  z.object({ part: z.literal("situation"), key: id, before: SituationSnapshot.nullable(), after: SituationSnapshot.nullable() }),
+  z.object({ part: z.literal("seed"), key: id, before: SeedSnapshot.nullable(), after: SeedSnapshot.nullable() }),
+  z.object({ part: z.literal("standing"), key: standingKeyPattern, before: PairStanding.nullable(), after: PairStanding.nullable() }),
   z.object({ part: z.literal("persona"), key: id, before: id.nullable(), after: id.nullable() }),
   z.object({ part: z.literal("check"), key: id, before: z.literal(true).nullable(), after: z.literal(true).nullable() }),
   z.object({ part: z.literal("look"), key: z.literal("look"), before: WorldLook.nullable(), after: WorldLook.nullable() }),
@@ -371,6 +452,17 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("event.depend"), eventId: id, on: z.array(id).max(PARTICIPANTS_MAX) }),
   z.object({ kind: z.literal("world.invariant.set"), invariantId: id, ...InvariantSnapshot.shape }),
   z.object({ kind: z.literal("world.invariant.remove"), invariantId: id }),
+  /** Native situations (I2): written "proposed" by the builder, then revised whole (to approve, hide or edit one) or removed. */
+  z.object({ kind: z.literal("situation.add"), situationId: id, ...SituationSnapshot.shape }),
+  z.object({ kind: z.literal("situation.revise"), situationId: id, ...SituationSnapshot.shape }),
+  z.object({ kind: z.literal("situation.remove"), situationId: id }),
+  /** Story seeds (I3), the same way. */
+  z.object({ kind: z.literal("seed.add"), seedId: id, ...SeedSnapshot.shape }),
+  z.object({ kind: z.literal("seed.revise"), seedId: id, ...SeedSnapshot.shape }),
+  z.object({ kind: z.literal("seed.remove"), seedId: id }),
+  /** The judged standing of a directed pair (I5): sets or replaces it whole; remove takes it back to the latest word of the moments. */
+  z.object({ kind: z.literal("standing.set"), ...PairStanding.shape }),
+  z.object({ kind: z.literal("standing.remove"), fromId: id, towardId: id }),
   /**
    * A disguise: `personaId` is a character another (`wearerId`) plays. Facts about the persona are facts about the wearer;
    * feelings stay with the persona, so whoever loved the disguise is not said to love the one wearing it. Null ends it.

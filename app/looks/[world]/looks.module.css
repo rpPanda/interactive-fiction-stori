@@ -602,8 +602,3 @@ select.blank {
   margin-top: 0.5rem;
   max-width: 44rem;
 }
-
-.segmented button:disabled {
-  color: var(--ink-2);
-  cursor: not-allowed;
-}

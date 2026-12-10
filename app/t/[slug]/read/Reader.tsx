@@ -172,6 +172,11 @@ type Props = {
   samples?: boolean;
   /** The sample world's place plates and each sample's state paths: sent only by the samples route, so a real reading page carries none. */
   sampleData?: { places: Record<string, Place>; paths: SamplePaths };
+  /**
+   * The reader's comfort, fixed by whoever frames the page (the kit editor's preview), so neither the device's light nor a
+   * choice kept in this browser can change what is shown. Only samples take it; a real reading page never does.
+   */
+  comfort?: { night: NightChoice; step: TextStep };
   after?: After;
 };
 
@@ -223,6 +228,7 @@ function Book({
   preview,
   again,
   after,
+  comfort,
   editionKey: ek,
 }: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
@@ -285,8 +291,8 @@ function Book({
   const storedNight = useNightChoice();
   const storedStep = useTextStep();
   const deviceDark = useDeviceDark();
-  const nightChoice: NightChoice = (persist ? storedNight : (localNight ?? storedNight)) ?? "auto";
-  const textStep: TextStep = (persist ? storedStep : (localStep ?? storedStep)) ?? "standard";
+  const nightChoice: NightChoice = (samples ? comfort?.night : undefined) ?? (persist ? storedNight : (localNight ?? storedNight)) ?? "auto";
+  const textStep: TextStep = (samples ? comfort?.step : undefined) ?? (persist ? storedStep : (localStep ?? storedStep)) ?? "standard";
   const night = nightChoice === "night" || (nightChoice === "auto" && deviceDark);
   const g = groupsOf(look);
   const words = lookWords(look);

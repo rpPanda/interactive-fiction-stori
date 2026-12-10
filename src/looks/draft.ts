@@ -8,21 +8,47 @@ import { checkKit } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
 import { callOrReuse } from "@/src/builder/extract/common";
+import { BuildHalt, currentBudget, RunBudget, withBudget, type BuildBudget } from "@/src/llm/budget";
 import { loadOperations } from "@/src/world/log";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { replay } from "@/src/world/reducer";
 import { builderWorldFor } from "./world";
-import { draftPrompt, repairPrompt, STEER_MAX, toKit, type Candidate, type DraftInput } from "./prompt";
+import { DRAFT_CANDIDATES, draftPrompt, repairPrompt, STEER_MAX, toKit, type Candidate, type DraftInput } from "./prompt";
 import { GROUP_ORDER } from "./variables";
 import type { Drafted, LookDrafts } from "./store";
 
 const STAGE = "look.draft";
-const CANDIDATES = 3;
 const PASSAGES = 4;
 const PASSAGE_CHARS = 700;
 const RATIONALE_CHARS = 400;
 const REASON_CHARS = 240;
+
+// What drafting is held to, in every path that drafts for a world. The deadline runs from the moment drafting starts to
+// the last repair; the budget is a cap on every paid attempt (the draft, its retries and each repair), reserved before it
+// is sent, inside whatever cap is already in force (a build's, or a reader's monthly limit). Both are written on the run.
+/** An author waits at the kit editor for drafts: past this they are given up. */
+export const DRAFT_INTERACTIVE_MS = 120_000;
+/** A build drafts in the background, with the build's own cap above this one. */
+export const DRAFT_BACKGROUND_MS = 600_000;
+/** The most drafting three kits may cost, repairs and retries included, on any model a key can name; it costs cents. */
+export const DRAFT_BUDGET_USD = 0.6;
+/** The longest answer each call may write: three kits and their reasons; one kit. */
+export const DRAFT_MAX_OUTPUT_TOKENS = 20_000;
+export const REPAIR_MAX_OUTPUT_TOKENS = 10_000;
+
+export type StoppedBy = "deadline" | "budget";
+
+/** Drafting was stopped by its deadline or its budget before it gave any kit. */
+export class DraftStopped extends Error {
+  constructor(
+    readonly by: StoppedBy,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DraftStopped";
+  }
+}
 
 /** The vibe brief the world's log holds, or null. */
 export async function briefOf(db: Db, worldId: string): Promise<VibeBrief | null> {
@@ -114,17 +140,19 @@ export interface DraftOptions {
   brief?: VibeBrief | null;
   /** The builder world to read; it must be made from the world's source book. Found from it when absent. */
   builderWorldId?: string;
+  /** How long drafting may take in all; the background deadline when absent. A caller with someone waiting passes DRAFT_INTERACTIVE_MS. */
+  deadlineMs?: number;
   log?: (message: string) => void;
 }
 
 export async function draftLooks(db: Db, options: DraftOptions): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const source = await builderWorldFor(db, options.world, options.builderWorldId);
   if (!source) throw new Error(`No live built world with a profile is made from the source book of ${WORLDS[options.world].name}${options.builderWorldId ? ` with id ${options.builderWorldId}` : ""}.`);
-  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, brief: options.brief, log: options.log });
+  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, brief: options.brief, deadlineMs: options.deadlineMs, log: options.log });
 }
 
 /** Drafts for any builder world, such as one built from an author's book. The drafts belong to the caller to keep. */
-export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; log?: (message: string) => void } = {}) {
+export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; log?: (message: string) => void } = {}) {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
   if (!world) throw new Error(`No world ${worldId}.`);
   return draftLooksFrom(db, world, { label: world.id, ...options });
@@ -137,33 +165,44 @@ export async function draftWorldLooks(db: Db, worldId: string, options: { steer?
 export async function draftKits(
   db: Db,
   input: DraftInput,
-  ctx: { runId?: string; unit?: string; reuse?: string[]; signal?: AbortSignal; log?: (message: string) => void },
+  ctx: { runId?: string; unit?: string; reuse?: string[]; signal?: AbortSignal; ownBudget?: BuildBudget; log?: (message: string) => void },
 ): Promise<{ kept: Drafted[]; dropped: { name: string; problems: string[] }[] }> {
   const log = ctx.log ?? (() => {});
   const reuse = ctx.reuse ?? [];
   const prefix = ctx.unit ? `${ctx.unit}/` : "";
-  const drafted = await callOrReuse({ db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}draft`, signal: ctx.signal }, draftPrompt, input, reuse);
+  const drafted = await callOrReuse(
+    { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}draft`, signal: ctx.signal, maxOutputTokens: DRAFT_MAX_OUTPUT_TOKENS },
+    draftPrompt,
+    input,
+    reuse,
+  );
   if (!drafted.ok) throw new Error(`The draft call failed: ${drafted.error}`);
-  const raw = drafted.output.candidates.slice(0, CANDIDATES);
-  if (!raw.length) throw new Error("The model drafted no kits.");
-  log(`  ${raw.length} of ${CANDIDATES} candidates drafted`);
+  // The schema holds the answer to exactly three, so there is nothing to cut or to make up.
+  const raw = drafted.output.candidates;
+  log(`  ${raw.length} of ${DRAFT_CANDIDATES} candidates drafted`);
 
   return settleCandidates(raw, async (candidate, problems) => {
     log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
-    const fixed = await callOrReuse(
-      { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}repair:${candidate.name.slice(0, 40)}`, signal: ctx.signal },
-      repairPrompt,
-      { candidate, problems },
-      reuse,
-    );
-    return fixed.ok ? fixed.output : null;
+    try {
+      const fixed = await callOrReuse(
+        { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}repair:${candidate.name.slice(0, 40)}`, signal: ctx.signal, maxOutputTokens: REPAIR_MAX_OUTPUT_TOKENS },
+        repairPrompt,
+        { candidate, problems },
+        reuse,
+      );
+      return fixed.ok ? fixed.output : null;
+    } catch (e) {
+      // Drafting's own budget is spent: this kit goes unrepaired, and the others already drafted are still offered. Any other halt is the caller's, and goes up.
+      if (e instanceof BuildHalt && e === ctx.ownBudget?.halt) return null;
+      throw e;
+    }
   });
 }
 
 async function draftLooksFrom(
   db: Db,
   source: { id: string; name: string },
-  options: { label: string; steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; log?: (message: string) => void },
+  options: { label: string; steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; log?: (message: string) => void },
 ): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const log = options.log ?? (() => {});
   const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
@@ -176,36 +215,66 @@ async function draftLooksFrom(
   }
 
   const runId = randomUUID();
+  const limits = { deadlineMs: options.deadlineMs ?? DRAFT_BACKGROUND_MS, budgetUsd: DRAFT_BUDGET_USD, maxOutputTokens: { draft: DRAFT_MAX_OUTPUT_TOKENS, repair: REPAIR_MAX_OUTPUT_TOKENS } };
   await db
     .insertInto("builder_run")
     .values({
       id: runId,
       world_id: source.id,
       stage: STAGE,
-      params: JSON.stringify({ world: options.label, steer, brief: vibe, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] }),
+      params: JSON.stringify({ world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] }),
     })
     .execute();
-  log(`run ${runId}: drafting for ${source.name} (${source.id})`);
+  log(`run ${runId}: drafting for ${source.name} (${source.id}), within ${limits.deadlineMs / 1000}s and $${limits.budgetUsd.toFixed(2)}`);
 
-  const { kept, dropped } = await draftKits(db, { ...brief, steer, brief: vibe }, { runId, reuse: options.reuseRunIds ?? [], log });
+  const started = performance.now();
+  const deadline = AbortSignal.timeout(limits.deadlineMs);
+  const budget = new RunBudget(limits.budgetUsd, currentBudget());
+  const stopOf = (e?: unknown): StoppedBy | null => (deadline.aborted ? "deadline" : budget.halt && (e === undefined || e === budget.halt) ? "budget" : null);
+  const callsOf = async (): Promise<CallLine[]> =>
+    (
+      await db
+        .selectFrom("model_call")
+        .select(["unit", "provider", "model", "input_tokens", "output_tokens", "reasoning_tokens", "cost_usd", "error"])
+        .where("run_id", "=", runId)
+        .orderBy("created_at")
+        .execute()
+    ).map((c) => ({
+      unit: c.unit,
+      model: `${c.provider}/${c.model}`,
+      inputTokens: c.input_tokens,
+      outputTokens: c.output_tokens,
+      reasoningTokens: c.reasoning_tokens,
+      costUsd: c.cost_usd === null ? null : Number(c.cost_usd),
+      error: c.error,
+    }));
+  const spentOf = (calls: CallLine[]) => Number(calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0).toFixed(6));
 
-  const calls: CallLine[] = (
+  let settled: Awaited<ReturnType<typeof draftKits>>;
+  try {
+    settled = await withBudget(budget, () => draftKits(db, { ...brief, steer, brief: vibe }, { runId, reuse: options.reuseRunIds ?? [], signal: deadline, ownBudget: budget, log }));
+  } catch (e) {
+    const by = stopOf(e);
+    // Stopped by a limit of its own, nothing kept: the run says so. Anything else (the caller's cap, a provider's refusal) is not drafting's to name.
+    if (!by) throw e;
+    const calls = await callsOf();
+    const elapsedMs = Math.round(performance.now() - started);
     await db
-      .selectFrom("model_call")
-      .select(["unit", "provider", "model", "input_tokens", "output_tokens", "reasoning_tokens", "cost_usd", "error"])
-      .where("run_id", "=", runId)
-      .orderBy("created_at")
-      .execute()
-  ).map((c) => ({
-    unit: c.unit,
-    model: `${c.provider}/${c.model}`,
-    inputTokens: c.input_tokens,
-    outputTokens: c.output_tokens,
-    reasoningTokens: c.reasoning_tokens,
-    costUsd: c.cost_usd === null ? null : Number(c.cost_usd),
-    error: c.error,
-  }));
-  const costUsd = Number(calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0).toFixed(6));
+      .updateTable("builder_run")
+      .set({ report: JSON.stringify({ kept: 0, dropped: [], repaired: 0, costUsd: spentOf(calls), elapsedMs, stoppedBy: by, limits }) })
+      .where("id", "=", runId)
+      .execute();
+    log(`  stopped by the ${by} after ${elapsedMs} ms and $${spentOf(calls).toFixed(4)}`);
+    throw new DraftStopped(by, by === "deadline" ? `Drafting took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped; nothing was kept.` : `Drafting reached its spending limit of $${limits.budgetUsd.toFixed(2)} and was stopped; nothing was kept.`);
+  }
+  const { kept, dropped } = settled;
+  // A limit that was reached only matters if it cost a kit: after the last repair, a deadline passing changes nothing.
+  const stoppedBy = dropped.length ? stopOf() : null;
+  const elapsedMs = Math.round(performance.now() - started);
+
+  const calls = await callsOf();
+  const costUsd = spentOf(calls);
+  log(`  ${kept.length} kept, ${dropped.length} dropped, ${elapsedMs} ms, $${costUsd.toFixed(4)}${stoppedBy ? `, stopped by the ${stoppedBy}` : ""}`);
   const drafts: LookDrafts = {
     world: options.label,
     builderWorldId: source.id,
@@ -214,13 +283,14 @@ async function draftLooksFrom(
     steer,
     brief: vibe,
     costUsd,
+    ...(stoppedBy ? { stoppedBy } : {}),
     candidates: kept,
     dropped,
   };
   // The run keeps the drafts themselves, so the world's latest kits can be read back by the kit editor without a file.
   await db
     .updateTable("builder_run")
-    .set({ report: JSON.stringify({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, drafts }) })
+    .set({ report: JSON.stringify({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, elapsedMs, stoppedBy, limits, drafts }) })
     .where("id", "=", runId)
     .execute();
   return { drafts, calls };

@@ -25,3 +25,13 @@ export async function builderWorldFor(db: Db, world: WorldId, id?: string): Prom
   const match = id ? rows.find((r) => r.id === id) : (rows.find((r) => r.name.toLowerCase() === name) ?? rows[0]);
   return match ? { id: match.id, name: match.name } : null;
 }
+
+/**
+ * The catalogue world a built world is the house's row for: the very row builderWorldFor gives it, which is the one the
+ * site reads its look from. A copy of the same book, or an author's own world of it, is not. Judged on the world's
+ * identity, never on the name a request used for it.
+ */
+export async function catalogueWorldOf(db: Db, worldId: string): Promise<WorldId | null> {
+  for (const world of Object.keys(WORLDS) as WorldId[]) if ((await builderWorldFor(db, world))?.id === worldId) return world;
+  return null;
+}

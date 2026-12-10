@@ -516,7 +516,13 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
           <span className={styles.label}>Preview</span>
           <div className={styles.segmented} role="group" aria-label="Day or night">
             {(["day", "night"] as const).map((n) => (
-              <button key={n} type="button" aria-pressed={night === (n === "night")} onClick={() => setNight(n === "night")} disabled={n === "night" && !shown.night} title={n === "night" && !shown.night ? "This kit has no night variant" : undefined}>
+              <button
+                key={n}
+                type="button"
+                aria-pressed={night === (n === "night")}
+                onClick={() => setNight(n === "night")}
+                title={n === "night" && !shown.night ? "This kit has no night variant, so the page draws one from the day inks" : undefined}
+              >
                 {n === "day" ? "Day" : "Night"}
               </button>
             ))}

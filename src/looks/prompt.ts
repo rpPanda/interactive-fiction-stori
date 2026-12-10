@@ -207,7 +207,9 @@ export interface DraftInput {
   brief?: VibeBrief | null;
 }
 
-export const DraftOutput = z.object({ candidates: z.array(Candidate) });
+/** Exactly three kits: the schema sent to the model and the check on what comes back are the same. */
+export const DRAFT_CANDIDATES = 3;
+export const DraftOutput = z.object({ candidates: z.array(Candidate).length(DRAFT_CANDIDATES).describe("Exactly three candidate kits, clearly different from one another") });
 export type DraftOutput = z.infer<typeof DraftOutput>;
 
 const DIAL_GUIDE = `The dials, when the brief sets them, are each from -2 to 2 and name a direction, not a number to copy: warm to cold moves the paper and inks toward amber or toward blue-grey; plain to ornate moves how many ornaments the kit uses (texture, initial, headpiece, scene break, close, numerals, choice mark) and how much it draws; airy to dense moves the line spacing, the margins and the line length; light to dark moves the day paper from pale to deep, always with the floor held. A dial left out means no preference.`;

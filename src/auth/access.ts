@@ -198,13 +198,14 @@ async function listScope(): Promise<OwnerScope> {
 /** A story with what the reader gate decides on: its own gate, and the gate of the world it is set in. */
 export type GatedStory = StoryGate & { id: string; world_id: string; public_id: string | null; published_at: Date | null; removed_by: string | null; world: GatedWorld };
 
-async function loadGatedStory(db: Db, by: { publicId: string } | { storyId: string }): Promise<GatedStory | null> {
+async function loadGatedStory(db: Db, by: { publicId: string } | { storyId: string } | { artToken: string }): Promise<GatedStory | null> {
   const row = await db
     .selectFrom("story")
     .innerJoin("world", "world.id", "story.world_id")
     .select(["story.id", "story.world_id", "story.reader_id", "story.visibility", "story.public_id", "story.published_at", "story.removed_at", "story.removed_by", "world.name", "world.owner_id", "world.visibility as world_visibility", "world.share_key", "world.removed_at as world_removed_at"])
     .$if("publicId" in by, (q) => q.where("story.public_id", "=", (by as { publicId: string }).publicId))
     .$if("storyId" in by, (q) => q.where("story.id", "=", (by as { storyId: string }).storyId))
+    .$if("artToken" in by, (q) => q.where("story.art_token", "=", (by as { artToken: string }).artToken))
     .executeTakeFirst();
   if (!row) return null;
   return {
@@ -232,6 +233,18 @@ export async function readableStory(address: string, db: Db = viewerDb()): Promi
   // The story's own id is its owner's capability, and nobody else's way in.
   if (!story || !access || (by && "storyId" in by && access !== "owner")) return refuse("not_found", "edition");
   return { ok: true, access, story };
+}
+
+/**
+ * Whether this viewer may be served a picture that belongs to one story (its frontispiece), named by the story's art token: by the
+ * rule that lets them read the story (storyAccess: the superadmin, its reader, or anyone it is shared with while its world is open),
+ * never by the world's. The token must belong to a story of this world. A story that is missing, private to someone else, taken
+ * down or in a closed world, and a token that is not one, are one answer.
+ */
+export async function readableStoryArt(artToken: string, worldId: string, db: Db = viewerDb()): Promise<boolean> {
+  if (!UUID.test(artToken)) return false;
+  const story = await loadGatedStory(db, { artToken });
+  return story !== null && story.world_id === worldId && storyAccess(await currentViewer(), story, story.world) !== null;
 }
 
 export async function requireReadableStory(address: string) {

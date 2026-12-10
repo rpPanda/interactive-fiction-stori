@@ -23,8 +23,8 @@ export type PieceRequest =
   /** The places to map, or by default the world's most mentioned places and those that relate. */
   | { kind: "map"; placeIds?: string[]; direction?: PieceDirection }
   | { kind: "initial"; letter: string }
-  /** `details` are what the figure wears or carries (src/art/frontispiece.ts), `alt` the same said for a screen reader. */
-  | { kind: "frontispiece"; storyId: string; details: string[]; alt: string };
+  /** `artToken` is the story's own random key for its pictures (src/art/frontispiece.ts), never the story's id; `details` are what the figure wears or carries, `alt` the same said for a screen reader. */
+  | { kind: "frontispiece"; artToken: string; details: string[]; alt: string };
 
 /** The part of a key that a direction makes: empty when there is none, so an undirected picture has one key whatever asks for it. */
 const directionKey = (d: PieceDirection = {}) => [d.hour ?? "", d.weather ?? "", d.mood ?? ""].join("/");
@@ -79,7 +79,7 @@ export async function wantPiece(db: Db, world: { id: string; rating: Rating }, r
     case "initial":
       return /^\p{Lu}$/u.test(request.letter) ? wanted(pieceId("initial", request.letter, lookKey), { name: request.letter, details: [] }, { record: { letter: request.letter } }) : null;
     case "frontispiece":
-      return request.details.length ? wanted(request.storyId, { name: CHARACTER, details: request.details }, { record: { alt: request.alt } }) : null;
+      return request.details.length ? wanted(request.artToken, { name: CHARACTER, details: request.details }, { record: { alt: request.alt } }) : null;
   }
 }
 

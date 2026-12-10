@@ -331,6 +331,7 @@ export interface SpendReservation {
 }
 
 export interface Story {
+  art_token: string | null;
   chronicled_through: Generated<number>;
   created_at: Generated<Timestamp>;
   id: string;

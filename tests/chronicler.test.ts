@@ -26,7 +26,7 @@ import { createStory } from "@/src/story/store";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
-import { A, answering, B, C, fact, HERO, playStory, plan } from "./reader-world-fixture";
+import { A, answering, B, C, chapters, chronicle, fact, facts, HERO, playStory, plan, refs } from "./reader-world-fixture";
 
 const planner = vi.hoisted(() => ({ inputs: [] as { world: { characters: { name: string }[] }; casting: { candidates: { name: string }[]; bonds: { from: string; toward: string; moment: string }[] } }[], plan: null as unknown, agent: [] as (string | null | undefined)[] }));
 vi.mock("@/src/story/planner", async (original) => ({
@@ -200,38 +200,6 @@ describe("a reader's world after a story", () => {
   let drop: () => Promise<void>;
   let w: Awaited<ReturnType<typeof buildWorld>>;
   const reader = `anon_${"c".repeat(32)}`;
-  const hero = () => HERO;
-
-  const chapters = [
-    [`${A.name} knocked twice at the door of the Blue Lantern, and ${B.name} let him in without a word.`, `“${C.name} took the ledger from the shelf,” ${B.name} said to the room, though no one had asked.`],
-    [`${A.name} read the entry in his own hand and went white.`, `${B.name} would not look at ${A.name}, and ${hero()} saw it.`],
-    [`${C.name} confessed that he had carried the ledger in. ${A.name} sailed with the tide.`],
-  ];
-  const facts = {
-    1: [
-      fact("f1", { kind: "event", subject: A.name, text: `${A.name} came to the Blue Lantern`, importance: 3, quote: `${A.name} knocked twice at the door of the Blue Lantern` }),
-      fact("f2", { kind: "detail", subject: C.name, text: `${C.name} took the ledger`, says: B.name, quote: `“${C.name} took the ledger from the shelf,” ${B.name} said to the room` }),
-    ],
-    2: [
-      fact("f3", { kind: "event", subject: B.name, text: `${B.name} turned away from ${A.name}`, importance: 3, quote: `${B.name} would not look at ${A.name}` }),
-      fact("f4", { kind: "belief", subject: B.name, holder: B.name, text: "He cannot be trusted", cites: ["f3"], quote: "" }),
-    ],
-    3: [fact("f5", { kind: "status", subject: C.name, text: `${C.name} confessed`, importance: 3, quote: `${C.name} confessed that he had carried the ledger in` })],
-  };
-  const refs = (prompt: string, name: string) => new RegExp(`(p\\d+): ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).exec(prompt)?.[1] ?? "p0";
-  const placeRef = (prompt: string, name: string) => new RegExp(`(l\\d+): ${name}`).exec(prompt)?.[1] ?? "l0";
-  const chronicle = (prompt: string): ChroniclerAnswer => ({
-    reasoning: "The turns of the story.",
-    facts: [
-      { cites: ["f2"], subject: refs(prompt, C.name), link: "located_at", object: placeRef(prompt, "Blue Lantern"), note: "Tench took the ledger from the shelf", ended: false, quote: `${C.name} took the ledger from the shelf` },
-      { cites: ["f1"], subject: refs(prompt, A.name), link: "located_at", object: placeRef(prompt, "Blue Lantern"), note: "Harrow came to the Blue Lantern", ended: false, quote: `${A.name} knocked twice at the door of the Blue Lantern` },
-    ],
-    events: [{ cites: ["f3"], summary: `${B.name} would not look at ${A.name}`, participants: [refs(prompt, B.name), refs(prompt, A.name), refs(prompt, HERO)], place: placeRef(prompt, "Blue Lantern"), quote: `${B.name} would not look at ${A.name}` }],
-    bonds: [{ cites: ["f3"], from: refs(prompt, B.name), toward: refs(prompt, A.name), standings: [{ axis: "trust", word: "distrusts" }], summary: "She turns from him", quote: `${B.name} would not look at ${A.name}` }],
-    knowledge: [],
-    statuses: [{ cites: ["f5"], who: refs(prompt, C.name), text: "has confessed to carrying the ledger in", quote: `${C.name} confessed that he had carried the ledger in` }],
-  });
-
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
     w = await buildWorld(db);

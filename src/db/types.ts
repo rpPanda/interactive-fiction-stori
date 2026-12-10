@@ -331,6 +331,7 @@ export interface SpendReservation {
 }
 
 export interface Story {
+  chronicle_failures: Generated<number>;
   chronicled_through: Generated<number>;
   created_at: Generated<Timestamp>;
   id: string;

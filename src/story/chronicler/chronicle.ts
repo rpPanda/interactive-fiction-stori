@@ -8,8 +8,10 @@
 // and link types of that world; output proposals of five closed kinds (a fact, an event, a bond, a thing known, a status), each
 // with its citations and quote. One structured call, no tools, no repair: everything it needs fits one prompt, since the ledger
 // already carries the chapter's words, and a refused proposal costs a missed record, not a wrong one. Budget: one call at
-// CHRONICLER_CAPS, one attempt on the small model and the site's fallback; failure impact: the world is not updated this
-// time and the next write retries, up to ATTEMPTS_MAX failed calls, after which the range is passed over.
+// CHRONICLER_CAPS and a deadline of CHRONICLER_TIMEOUT_MS for the call as a whole (its attempts included); failure impact: the
+// world is not updated this time and the next write retries, up to TRIES_MAX failed calls (counted on the story, since a request
+// refused for its size or a call that timed out may leave no model call behind), after which the range is passed over: the hero
+// still joins and later chapters are chronicled. A request over its input cap fails the same way every time, so it is passed over at once.
 //
 // What the story's text says is what the world records, and no more: a claim someone made stays that person's claim (a
 // fact that says), a settled fact becomes a fact; an event with one character never changes another's standing or sheet
@@ -40,8 +42,13 @@ import { finishedThrough, locateQuote, routeChapters } from "./route";
 export const CHRONICLER_STAGE = "agent-chronicler";
 export const CHRONICLER_VERSION = 1;
 export const CHRONICLER_CAPS = { maxOutputTokens: 6_000, maxInputTokens: 40_000 } as const;
-/** Failed attempts (a call tries up to three times) for one range of a story before it is passed over. */
-export const ATTEMPTS_MAX = 6;
+/** The longest a chronicle's model call may take as a whole: a call that hangs is cut off and counts as a failure. */
+export const CHRONICLER_TIMEOUT_MS = 120_000;
+/** Failed chronicle calls for one range of a story before it is passed over. */
+export const TRIES_MAX = 3;
+
+/** A caller's own signal (if it has one) and a deadline, whichever comes first. */
+export const withDeadline = (signal: AbortSignal | undefined, ms: number): AbortSignal => AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(ms)]);
 /** What a boundary's ledger may hold for the model: the most important first. */
 const LEDGER_MAX = 60;
 const PLACES_MAX = 25;
@@ -379,7 +386,8 @@ export function boundaryOf(state: StoryState): number {
 }
 
 export interface ChronicleResult {
-  status: "no-world" | "world-ended" | "closed" | "nothing-new" | "waiting" | "failed" | "passed-over" | "done";
+  /** "world-moved": the story's reader's world was replaced while the chronicle ran; nothing was written and the story's mark did not move, so the next run chronicles the same chapters into the world that is now theirs. */
+  status: "no-world" | "world-ended" | "closed" | "nothing-new" | "waiting" | "failed" | "passed-over" | "world-moved" | "done";
   applied?: number;
   refused?: Refusal[];
   /** The story has ended and this chronicle ran through its last chapter. */
@@ -392,6 +400,8 @@ export interface ChronicleOptions {
   signal?: AbortSignal;
   /** What the call is recorded under, for a run (an eval) that counts its own spend; the story's own name for it by default. */
   unit?: string;
+  /** The model call's limits, where a test or a run means to set them tighter than production's. */
+  limits?: { maxInputTokens?: number; timeoutMs?: number };
 }
 
 /**
@@ -406,7 +416,7 @@ export async function chronicleStory(db: Db, storyId: string, opts: ChronicleOpt
 }
 
 async function chronicle(db: Db, storyId: string, opts: ChronicleOptions): Promise<ChronicleResult> {
-  const row = await db.selectFrom("story").select(["reader_world_id", "chronicled_through"]).where("id", "=", storyId).executeTakeFirst();
+  const row = await db.selectFrom("story").select(["reader_world_id", "chronicled_through", "chronicle_failures"]).where("id", "=", storyId).executeTakeFirst();
   if (!row?.reader_world_id) return { status: "no-world" };
   const rw = await getReaderWorld(db, row.reader_world_id);
   if (!rw || rw.endedAt) return { status: "world-ended" };
@@ -433,28 +443,39 @@ async function chronicle(db: Db, storyId: string, opts: ChronicleOptions): Promi
   const ctx: Context = { readerWorldId: rw.id, storyId, state: snapshot.state, end, input, ledger: Object.fromEntries(ledger.map((f) => [f.id, f])), chapters };
 
   let planned: Planned = { ops: [], refused: [] };
+  let passedOver = false;
   const callIds: string[] = [];
   if (ledger.length) {
     const unit = opts.unit ?? `chronicle/${storyId}/${through}`;
-    const result = await callStructured({ db, stage: CHRONICLER_STAGE, tier: "small", unit, choice: opts.choice ?? roleChoice("small", "medium"), ...CHRONICLER_CAPS, signal: opts.signal }, chroniclerPrompt, input);
-    callIds.push(result.callId);
+    const limits = { ...CHRONICLER_CAPS, ...(opts.limits?.maxInputTokens ? { maxInputTokens: opts.limits.maxInputTokens } : {}) };
+    const result = await callStructured({ db, stage: CHRONICLER_STAGE, tier: "small", unit, choice: opts.choice ?? roleChoice("small", "medium"), ...limits, signal: withDeadline(opts.signal, opts.limits?.timeoutMs ?? CHRONICLER_TIMEOUT_MS) }, chroniclerPrompt, input);
+    if (result.callId) callIds.push(result.callId);
     if (!result.ok) {
-      const failed = await db.selectFrom("model_call").select((eb) => eb.fn.countAll<string>().as("n")).where("unit", "=", unit).where("error", "is not", null).executeTakeFirstOrThrow();
-      if (Number(failed.n) < ATTEMPTS_MAX) return { status: "failed", callIds };
-      // The range is passed over: the hero still joins, and the story's later chapters are chronicled.
-      await db.updateTable("story").set({ chronicled_through: through }).where("id", "=", storyId).where("chronicled_through", "<", through).execute();
-      return { status: "passed-over", callIds };
+      // Counted on the story, since a request refused for its size leaves no model call to count; one that is over its cap will be again.
+      const failures = row.chronicle_failures + 1;
+      if (failures < TRIES_MAX && !/^request too long/.test(result.error)) {
+        await db.updateTable("story").set({ chronicle_failures: failures }).where("id", "=", storyId).execute();
+        return { status: "failed", callIds };
+      }
+      passedOver = true;
+    } else {
+      planned = planOperations(result.output, ctx);
     }
-    planned = planOperations(result.output, ctx);
   }
 
   // The hero first, before any record about them: the protagonist stays in the reader's world for later stories to meet.
   const hero = people[0];
   const heroOp = snapshot.state.entities[hero.entityId] ? [] : [heroOperation(state, hero, storyId, from + 1)];
-  const written = await appendReaderOperations(db, rw.id, [...heroOp, ...planned.ops]);
   const all = [...heroOp, ...planned.ops];
+  // What is written and the story's mark move together, against the layer as it stands now: one that was updated or started fresh while the model
+  // was working is not written to, and the mark stays where it was (a story whose layer was replaced is read again, from the layer that is now its).
+  const written = await appendReaderOperations(db, rw.id, all, {
+    guard: async (trx, current) => (await trx.selectFrom("story").select("reader_world_id").where("id", "=", storyId).executeTakeFirst())?.reader_world_id === current.id,
+    then: async (trx) => void (await trx.updateTable("story").set({ chronicled_through: through, chronicle_failures: 0 }).where("id", "=", storyId).where("chronicled_through", "<", through).execute()),
+  });
+  if (written.skipped) return { status: "world-moved", callIds };
+  if (passedOver) return { status: "passed-over", callIds };
   // A record the layer already holds is the same record: not a refusal worth reporting.
   const refused = [...planned.refused, ...written.rejected.filter((r) => !/exists|nothing changed/.test(r.reason)).map((r) => ({ what: `${all[r.index].body.kind}`, why: `the reader's world refused it: ${r.reason}` }))];
-  await db.updateTable("story").set({ chronicled_through: through }).where("id", "=", storyId).where("chronicled_through", "<", through).execute();
   return { status: "done", applied: written.applied.length, refused, ended: Boolean(state.ending) && through === state.chapter, callIds };
 }

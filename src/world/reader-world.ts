@@ -221,17 +221,27 @@ export async function readerSnapshot(db: Db, readerWorldId: string): Promise<Rea
 export interface Appended {
   applied: { seq: number; body: Body }[];
   rejected: { index: number; reason: string }[];
+  /** True when nothing was written because the world had ended, or `guard` said no: the caller must not go on as if it had been. */
+  skipped?: boolean;
+}
+
+export interface AppendOptions {
+  /** Asked once the world's row is locked and the world is current, before anything is written; false writes nothing. */
+  guard?: (trx: Db, rw: ReaderWorld) => Promise<boolean>;
+  /** Run in the same transaction after the last write, so what the caller records beside the changes commits or fails with them. */
+  then?: (trx: Db) => Promise<void>;
 }
 
 /**
  * Validates each change against the reader's view as it now stands (the layer's own rules, then the reducer's) and appends
  * the valid ones in order. The reader's world row is locked for the transaction, so appends to one world are serial.
  */
-export async function appendReaderOperations(db: Db, readerWorldId: string, ops: NewReaderOperation[]): Promise<Appended> {
+export async function appendReaderOperations(db: Db, readerWorldId: string, ops: NewReaderOperation[], options: AppendOptions = {}): Promise<Appended> {
   return db.transaction().execute(async (trx) => {
     const row = await trx.selectFrom("reader_world").selectAll().where("id", "=", readerWorldId).forUpdate().executeTakeFirstOrThrow();
     const rw = rowOf(row);
-    if (rw.endedAt) return { applied: [], rejected: ops.map((_, index) => ({ index, reason: "this world was replaced by a later one" })) };
+    if (rw.endedAt) return { applied: [], rejected: ops.map((_, index) => ({ index, reason: "this world was replaced by a later one" })), skipped: true };
+    if (options.guard && !(await options.guard(trx, rw))) return { applied: [], rejected: [], skipped: true };
     const stored = await loadReaderOperations(trx, readerWorldId);
     let state = replayOver((await snapshotAt(trx, rw.worldId, rw.baseSeq)).state, stored);
     const end = await endOfBook(trx, rw.worldId);
@@ -262,6 +272,7 @@ export async function appendReaderOperations(db: Db, readerWorldId: string, ops:
         .values({ reader_world_id: readerWorldId, seq, kind: parsed.data.kind, payload: JSON.stringify(parsed.data), actor: op.actor, story_id: op.storyId, chapter: op.chapter, cites: JSON.stringify(op.cites ?? []) })
         .execute();
     }
+    await options.then?.(trx);
     return { applied, rejected };
   });
 }

@@ -20,11 +20,13 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice, type ModelChoice } from "@/src/llm/providers";
 import { getReaderWorld, loadReaderOperations, readerSnapshot, type NextRead } from "@/src/world/reader-world";
 import { asData } from "@/src/story/untrusted";
-import { CHRONICLER_STAGE } from "./chronicle";
+import { CHRONICLER_STAGE, withDeadline } from "./chronicle";
 import { readerEvents } from "./reflect";
 
 export const NEXT_VERSION = 1;
 export const NEXT_CAPS = { maxOutputTokens: 2_000, maxInputTokens: 30_000 } as const;
+/** The longest the call may take as a whole: a call that hangs is cut off, and the "Next, in" block keeps choosing from the shelf. */
+export const NEXT_TIMEOUT_MS = 90_000;
 export const TITLE_MAX = 80;
 export const PREMISE_MAX = 400;
 const FEATURED_MAX = 3;
@@ -89,12 +91,12 @@ export interface NextResult {
 }
 
 /** Looks for the next story in the reader's world once their story has ended; stores a suggestion on the world, or clears an old one when nothing is a good seed. */
-export async function suggestNextRead(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal } = {}): Promise<NextResult> {
+export async function suggestNextRead(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<NextResult> {
   const result = await withAdvisoryLock(db, `edition-of-one:next-read:${storyId}`, { wait: false }, () => suggest(db, storyId, opts));
   return result ?? { status: "waiting" };
 }
 
-async function suggest(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal }): Promise<NextResult> {
+async function suggest(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal; timeoutMs?: number }): Promise<NextResult> {
   const row = await db.selectFrom("story").select("reader_world_id").where("id", "=", storyId).executeTakeFirst();
   const rw = row?.reader_world_id ? await getReaderWorld(db, row.reader_world_id) : null;
   if (!rw || rw.endedAt) return { status: "no-world" };
@@ -121,7 +123,7 @@ async function suggest(db: Db, storyId: string, opts: { choice?: ModelChoice; si
   if (!met.length) return { status: "none" };
 
   const called = await callStructured(
-    { db, stage: CHRONICLER_STAGE, tier: "small", unit: `next-read/${storyId}`, choice: opts.choice ?? roleChoice("small", "medium"), ...NEXT_CAPS, signal: opts.signal },
+    { db, stage: CHRONICLER_STAGE, tier: "small", unit: `next-read/${storyId}`, choice: opts.choice ?? roleChoice("small", "medium"), ...NEXT_CAPS, signal: withDeadline(opts.signal, opts.timeoutMs ?? NEXT_TIMEOUT_MS) },
     nextPrompt,
     { hero: hero ? name(hero) : null, people, tensions, claims, recent },
   );

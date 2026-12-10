@@ -402,6 +402,8 @@ export interface StoryPlanPool {
   id: string;
   key_owner: string | null;
   plan: Json;
+  plan_world_id: string | null;
+  plan_world_ops: number | null;
   reader_id: string | null;
   reader_world_id: string | null;
   story_id: string | null;

@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import type { Viewer } from "@/src/publishing/visibility";
 import { currentReaderWorld } from "@/src/world/reader-world";
+import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
 import { visibleTo } from "./title-access";
 import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
@@ -99,13 +100,36 @@ export async function askForTitle(
   });
 }
 
+type AskRow = Row & { key_owner: string | null; reader_id: string | null };
+
 /**
- * Whether a reader may be told how an ask stands. An ask made from a reader's own world (reader_world_id) is theirs alone, however the key
- * came to be held: to anyone else, or to no one, it is as good as an ask no one made. An unknown ask is open to ask about (there is nothing to tell).
+ * An ask as the reader it is for may see it: its row and its world's gate, in one lookup scoped to that reader. An ask made from a reader's
+ * own world (reader_world_id) is theirs alone, however the key came to be held: for anyone else, as for a key no ask has, there is
+ * nothing here (null), and everything told or queued of an ask comes from this row, never from a second look at the key.
  */
-export async function askVisibleTo(db: Db, askKey: string, readerId: string | null): Promise<boolean> {
-  const hidden = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).where(sql<boolean>`not (${visibleTo(readerId)})`).executeTakeFirst();
-  return !hidden;
+export async function askStanding(db: Db, askKey: string, readerId: string | null): Promise<{ row: AskRow; world: WorldGate } | null> {
+  const found = await db
+    .selectFrom("story_plan_pool")
+    .innerJoin("world", "world.id", "story_plan_pool.world_id")
+    .select([
+      "story_plan_pool.id as id",
+      "story_plan_pool.world_id as world_id",
+      "story_plan_pool.plan as plan",
+      "story_plan_pool.created_at as created_at",
+      "story_plan_pool.story_id as story_id",
+      "story_plan_pool.key_owner as key_owner",
+      "story_plan_pool.reader_id as reader_id",
+      "world.owner_id as owner_id",
+      "world.visibility as visibility",
+      "world.share_key as share_key",
+      "world.removed_at as removed_at",
+    ])
+    .where("story_plan_pool.begin_key", "=", keyOf(askKey))
+    .where(visibleTo(readerId))
+    .executeTakeFirst();
+  if (!found) return null;
+  const { owner_id, visibility, share_key, removed_at, ...row } = found;
+  return { row, world: { owner_id, visibility: visibilityOf(visibility), share_key, removed_at } };
 }
 
 async function requestRow(db: Db, askKey: string): Promise<(Row & { key_owner: string | null; reader_id: string | null }) | null> {
@@ -114,10 +138,14 @@ async function requestRow(db: Db, askKey: string): Promise<(Row & { key_owner: s
 
 const stateOf = (plan: unknown): { ask?: string; problems?: string[]; canon?: Canon; length?: Length } => (plan && typeof plan === "object" ? (plan as { ask?: string; problems?: string[]; canon?: Canon; length?: Length }) : {});
 
-/** Where a request stands, with its title once planned, or null if there is no such request. */
+/** Where a request stands, with its title once planned, or null if there is no such request. For the engine: a reader is told through askStanding. */
 export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskStatus; title?: Title; startedAt: Date } | null> {
   const row = await requestRow(db, askKey);
-  if (!row) return null;
+  return row ? askedOf(db, row) : null;
+}
+
+/** Where the request this row holds stands. */
+export async function askedOf(db: Db, row: AskRow): Promise<{ status: AskStatus; title?: Title; startedAt: Date }> {
   const { ask } = stateOf(row.plan);
   if (ask === "planning") return { status: "planning", startedAt: row.created_at };
   if (ask === "failed") return { status: "failed", startedAt: row.created_at };

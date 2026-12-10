@@ -96,9 +96,11 @@ const READER_CHANGES_MAX = 40;
  * stories (people who joined the world) and what the stories established (each change with the story and chapter it comes from).
  * Only the reader layer is listed; the world the author wrote is the fixed facts and rules. Empty text for a run with no reader world.
  */
-export async function readerWorldText(db: Db, readerWorldId: string | null | undefined): Promise<string> {
+export async function readerWorldText(db: Db, readerWorldId: string | null | undefined, upTo?: number | null): Promise<string> {
   if (!readerWorldId) return "";
-  const [snapshot, ops] = await Promise.all([readerSnapshot(db, readerWorldId), loadReaderOperations(db, readerWorldId)]);
+  const cutoff = upTo ?? undefined;
+  const [snapshot, all] = await Promise.all([readerSnapshot(db, readerWorldId, cutoff), loadReaderOperations(db, readerWorldId)]);
+  const ops = cutoff === undefined ? all : all.filter((o) => o.seq <= cutoff);
   const heroes = ops.flatMap((o) => (o.actor === "legacy" && o.body.kind === "entity.add" ? [{ name: o.body.name, about: o.body.description, story: o.storyId }] : []));
   const changes = ops.filter((o) => !(o.actor === "legacy" && o.body.kind === "entity.add")).slice(-READER_CHANGES_MAX);
   const lines = changes.map((o) => `${describeChange(snapshot.state, o.body)} (from a story of theirs, chapter ${o.chapter})`);

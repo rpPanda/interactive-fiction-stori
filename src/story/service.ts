@@ -100,8 +100,10 @@ const READING_USD = requestUsd("small", CHECK_INPUT_CAP, CHECK_OUTPUT_CAP);
 const OUTPUT_CHECK_USD = CHAPTER_READINGS * READING_USD + CHAPTER_REPAIRS * requestUsd("small", CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP);
 /** A new plan's check against the world's fixed facts: its requests (a verdict that misses a fact is asked for again), every attempt by its route. */
 const FIXED_FACTS_USD = FIXED_TRIES * requestUsd("small", FIXED_INPUT_CAP, FIXED_OUTPUT_CAP);
+/** The reader's world after a story: a reflection, a chronicle and a look for what to read next, each one structured request at its caps on the small model, every attempt by its route (two on the site's model, one on the fallback provider's, which may cost more). */
+const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + requestUsd("small", c.maxInputTokens, c.maxOutputTokens), 0);
 /** What the checks and the writer add to a reservation, as the caps, counts and routes above make them. */
-export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, writer: WRITER_USD, writerAttempts: WRITE_ATTEMPTS, writerFallback: WRITER_FALLBACK_USD, chapterWrite: CHAPTER_WRITE_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD };
+export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, writer: WRITER_USD, writerAttempts: WRITE_ATTEMPTS, writerFallback: WRITER_FALLBACK_USD, chapterWrite: CHAPTER_WRITE_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD, world: WORLD_USD };
 /**
  * A chapter written ahead is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
  * checks (the general ones and the narrow one, at the memory caps) and the one repair, every attempt by its route, and the check's
@@ -111,8 +113,6 @@ const LIVE_USD = CHAPTERS_AT_ONCE * ((CHECKS + NARROW_CHECKS) * requestUsd("smal
 /** A chapter's one polish call at both caps, one attempt, on Terra. */
 const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
-/** The reader's world after a story: a reflection, a chronicle and a look for what to read next, each a call or two on the small model at its caps. */
-const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + 3 * ((c.maxInputTokens * 0.1 + c.maxOutputTokens * 0.5) / 1e6), 0);
 export const COST = {
   /** The chapters in hand at once (the current one and one behind each choice offered), each its writer's attempts at both caps on the dearer writer model, a polish call, and the output check with its repair; and any preparation keepWriting has to redo. */
   write: CHAPTERS_AT_ONCE * (CHAPTER_WRITE_USD + POLISH_USD + OUTPUT_CHECK_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,

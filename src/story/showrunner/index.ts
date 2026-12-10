@@ -63,13 +63,15 @@ export const wantsShowrunner = (terms: { cast?: CastSettings; seat?: string | nu
  * The view every read of a showrunner run takes, its sub-agents' included: the world at the story's pin, cut at the seat, and
  * with the reader's own world on top where they have one (readerWorldId, as the casting agent reads it). Fixed by the run, never by the model.
  */
-export const showrunnerView = (worldId: string, seq: number, entry?: EntryPoint | null, readerWorldId?: string | null): WorldView => castingView(worldId, seq, entry, readerWorldId);
+export const showrunnerView = (worldId: string, seq: number, entry?: EntryPoint | null, readerWorldId?: string | null, readerWorldOps?: number | null): WorldView => castingView(worldId, seq, entry, readerWorldId, readerWorldOps);
 
 export interface ShowrunnerOptions {
   /** The version of the world the story is pinned to. */
   seq: number;
   /** The reader's own world the story is planned in (F4), validated by the caller: every read of the run, the sub-agents' too, is of the world with their layer on top. */
   readerWorldId?: string | null;
+  /** How many of that world's operations every read of the run holds (the world as it stood when the plan began). */
+  readerWorldOps?: number | null;
   /** Answer steps already paid for from stored calls, for a plan that may be asked for again after a restart. */
   reuse?: boolean;
   signal?: AbortSignal;
@@ -155,7 +157,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   const check: PartCheckInput<S, O> = { form, spine, index, prior: p.outputs.slice(0, index), casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: p.routeProblems };
   const unit = `${p.unit}/showrunner/${index + 1}`;
   const subCalls: string[] = [];
-  const view = showrunnerView(given.world.id, options.seq, given.entry, options.readerWorldId);
+  const view = showrunnerView(given.world.id, options.seq, given.entry, options.readerWorldId, options.readerWorldOps);
   const spans = form.spans(spine);
   const before = planWith(check, null);
   const titles = (before.parts ?? []).map((x) => x.title);
@@ -208,7 +210,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   // What the reader's own stories left in their world, read once for the run, for the continuity reviewer.
   const readerWorld = (() => {
     let held: Promise<string> | null = null;
-    return () => (held ??= readerWorldText(db, options.readerWorldId));
+    return () => (held ??= readerWorldText(db, options.readerWorldId, options.readerWorldOps));
   })();
   const material = (() => {
     let held: Promise<string> | null = null;

@@ -81,6 +81,7 @@ function promptsOf(pack: Pack): Record<string, Made> {
     "leaks.long+tellings": { ...leaksTold[1], ...blank },
     choices: { ...choicesPromptFor(pack.noun, namesPeople(pack)), ...blank },
     ...Object.fromEntries(FORMS.map((f) => [`choices+${f}`, { ...choicesPromptFor(pack.noun, namesPeople(pack), f), ...blank }])),
+    "choices+offers": { ...choicesPromptFor(pack.noun, namesPeople(pack), "prose", true), ...blank },
     title: { ...titlePrompt(pack.noun), ...blank },
     cover: { ...coverPromptFor(pack), ...blank },
   });

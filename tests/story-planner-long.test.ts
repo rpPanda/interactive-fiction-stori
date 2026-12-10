@@ -14,10 +14,13 @@ import {
   partOutputProblems,
   partPrompt,
   PartOutput,
+  partOutputCap,
   planCost,
   planLongStory,
+  raisedOutputCap,
   spinePrompt,
   Spine,
+  spineOutputCap,
   spineProblems,
   SpineOutput,
 } from "@/src/story/planner-long";
@@ -321,9 +324,47 @@ describe("planning a long story", () => {
 
   it("states the most a plan can cost at its caps", () => {
     const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
-    expect(planCost("short")).toBeCloseTo(2 * call + 4 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6), 6);
-    // Spine and four parts, twice, and 3 batches of spoiler checks twice over two attempts; the novel's seven calls and 7 batches.
-    expect(planCost("medium")).toBeCloseTo(10 * call + 12 * 0.01, 6);
-    expect(planCost("novel")).toBeCloseTo(14 * call + 28 * 0.01, 6);
+    const leak = (LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6;
+    expect(planCost("short")).toBeCloseTo(2 * call + 4 * leak, 6);
+    // The spine and the parts, twice (the repair round), each at the cap of its length, a call cut off in each round asked again at the raised cap, and the spoiler batches (3 for a medium story, 7 for a novel).
+    const asked = (cap: number) => (PLAN_INPUT_CAP * 1 + cap * 5) / 1e6;
+    const medium = { spine: spineOutputCap("medium"), part: partOutputCap(Math.ceil(11 / 3)) };
+    const novel = { spine: spineOutputCap("novel"), part: partOutputCap(Math.ceil(22 / 5)) };
+    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 8 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 12 * 0.01, 6);
+    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 12 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 28 * 0.01, 6);
+    // Within what the site's default daily limit ($5) can admit, as a plan always was.
+    expect(planCost("novel")).toBeLessThan(5);
+    expect(planCost("medium")).toBeGreaterThan(10 * call + 12 * 0.01);
+  });
+
+  it("gives the spine and each part the room their length asks for, and asks a call that was cut off once more at a higher cap", async () => {
+    const caps: { id: string; cap: number }[] = [];
+    const real = vi.mocked((await import("@/src/llm/call")).callStructured);
+    const answer = answers({});
+    let cut = 2;
+    real.mockImplementation((async (ctx: { maxOutputTokens: number }, prompt: { id: string }, given: unknown) => {
+      caps.push({ id: prompt.id, cap: ctx.maxOutputTokens });
+      model.calls.push(prompt.id);
+      // The spine's first answer, and the first of part 2, are cut off; the answers to the calls again are whole.
+      if ((prompt.id === "story.plan.spine" && cut === 2) || (prompt.id === "story.plan.part" && (given as { index: number }).index === 1 && cut === 1)) {
+        cut -= 1;
+        return { ok: false, error: "truncated: finish reason length", callId: "c", attemptIds: [`${prompt.id}#cut`] };
+      }
+      return { ok: true, output: answer(prompt.id, given), callId: "c", costUsd: null, attemptIds: [`${prompt.id}#ok`] };
+    }) as never);
+    const result = await planLongStory({} as Db, input, "u", deps());
+    expect(result.ok).toBe(true);
+    const spineCaps = caps.filter((c) => c.id === "story.plan.spine").map((c) => c.cap);
+    expect(spineCaps).toEqual([spineOutputCap("medium"), raisedOutputCap(spineOutputCap("medium"))]);
+    expect(spineOutputCap("medium")).toBeGreaterThan(PLAN_OUTPUT_CAP);
+    expect(spineOutputCap("novel")).toBeGreaterThan(spineOutputCap("medium"));
+    // Each part's cap is for its own chapters (parts of 3, 2, 3 and 2 chapters), and a part cut off is asked again at the raised cap.
+    const partCaps = caps.filter((c) => c.id === "story.plan.part").map((c) => c.cap);
+    expect(partCaps.slice(0, 4)).toEqual([partOutputCap(3), partOutputCap(2), partOutputCap(3), partOutputCap(2)]);
+    expect(partCaps).toContain(raisedOutputCap(partOutputCap(2)));
+    // A call cut off a second time is a failed call, not a third.
+    real.mockImplementation((async () => ({ ok: false, error: "truncated: finish reason length", callId: "c", attemptIds: ["x"] })) as never);
+    const failed = await planLongStory({} as Db, input, "u", deps());
+    expect(failed).toMatchObject({ ok: false, problems: ["truncated: finish reason length"], callIds: ["x", "x"] });
   });
 });

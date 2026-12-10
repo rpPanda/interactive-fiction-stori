@@ -27,8 +27,7 @@ import { BuildHalt } from "@/src/llm/budget";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
-import { isKeyChapter } from "@/src/story/director";
-import { directorOf, takeAction, type StoryState } from "@/src/story/state";
+import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
@@ -57,9 +56,6 @@ export const CHAPTER_OUTPUT_CAP = 10_000;
 export const CHAPTER_INPUT_CAP = 80_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
-/** The writer of a chapter: the strong model for a key chapter of a story the version 2 director briefs (the pack's pacing names them), else the prose model. */
-export const chapterModel = (state: StoryState, number: number) =>
-  directorOf(state.settings) >= 2 && state.plan && isKeyChapter(state.plan, number) ? roleChoice("strong", "high") : proseModel();
 
 export interface ChapterKey {
   storyId: string;
@@ -238,7 +234,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     if (!held) return;
     const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
-    const primary = chapterModel(state, k.number);
+    // Every chapter is the prose role's, a key chapter too: the strong role is the director's (the planners and the showrunner), and the prose is not its job.
+    const primary = proseModel();
     // A chapter that was ever held stays held: its retries, even one the reader waits on, go through the gate again (the column `gate`, not `error`, says so).
     const wasHeld = current.gate === "held";
     const stored = (current.paragraphs as string[]).length > 0;

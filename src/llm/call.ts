@@ -7,6 +7,7 @@ import { modelsFor, siteFallback, type ModelChoice, type Tier } from "./provider
 import { redactSecrets } from "./redact";
 import { currentKeyScope } from "./scope";
 import { STORY_STAGES } from "./spend";
+import { strictSchema } from "./strict-schema";
 
 export { recordCall, tokenBound, type CallRecord } from "./meter";
 
@@ -95,14 +96,23 @@ export async function callStructured<I, O>(
         ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
       ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
-  if (ctx.maxInputTokens !== undefined && tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) > ctx.maxInputTokens) {
+  // What is sent is the strict form of the prompt's schema, read back through the prompt's own (strict-schema.ts).
+  let strict: ReturnType<typeof strictSchema<O>>;
+  try {
+    strict = strictSchema(prompt.schema);
+  } catch (e) {
+    return { ok: false, error: `${prompt.id}: ${e instanceof Error ? e.message : String(e)}`, callId: "", attemptIds: [] };
+  }
+  const { wire, schema } = strict;
+  const schemaText = JSON.stringify(wire);
+  if (ctx.maxInputTokens !== undefined && tokenBound(request.system, request.prompt, schemaText) > ctx.maxInputTokens) {
     return { ok: false, error: `request too long: over ${ctx.maxInputTokens} input tokens`, callId: "", attemptIds: [] };
   }
   const budget = currentBudget();
   const runId = ctx.runId ?? budget?.runId;
   // Under a budget every call has an output ceiling, so its cost has a ceiling too; the request is sized with its schema.
   const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
-  const inputTokens = budget ? tokenBound(request.system, request.prompt, JSON.stringify(z.toJSONSchema(prompt.schema))) : 0;
+  const inputTokens = budget ? tokenBound(request.system, request.prompt, schemaText) : 0;
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
@@ -125,7 +135,7 @@ export async function callStructured<I, O>(
           model: choice.languageModel,
           system: request.system,
           prompt: request.prompt,
-          output: Output.object({ name: prompt.schemaName, schema: prompt.schema }),
+          output: Output.object({ name: prompt.schemaName, schema }),
           ...capped(choice, maxOutputTokens),
           maxRetries: 0,
           abortSignal: ctx.signal,

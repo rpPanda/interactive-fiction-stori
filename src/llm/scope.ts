@@ -9,6 +9,8 @@ export interface KeyScope {
   provider: ProviderId;
   apiKey: string;
   models: Record<Role, string>;
+  /** A reasoning effort for each role in place of the one a call site asks for: an eval runs a model as the site's keys would. */
+  efforts?: Partial<Record<Role, string>>;
 }
 
 const storage = new AsyncLocalStorage<KeyScope>();

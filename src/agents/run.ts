@@ -20,9 +20,10 @@ import type { Db } from "@/src/db";
 import { BUILD_MAX_OUTPUT_TOKENS, BuildHalt, currentBudget, RunBudget, withBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
 import type { Role } from "@/src/llm/catalog";
-import { roleChoice, type ModelChoice } from "@/src/llm/providers";
+import { forTools, roleChoice, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
+import { strictSchema } from "@/src/llm/strict-schema";
 import { agentModel, type StepLog } from "@/src/llm/steps";
 import { asData } from "@/src/story/untrusted";
 import { breakpointAfterSkills, LOAD_SKILL, loadSkillTool, skillInstructions, type LoadedSkills, type SkillSource } from "./skills";
@@ -180,7 +181,7 @@ function unrepairable(e: NoObjectGeneratedError): string | null {
 }
 
 export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
-  const choice = run.choice ?? roleChoice(run.role, run.effort);
+  const chosen = run.choice ?? roleChoice(run.role, run.effort);
   const budget = currentBudget();
   const maxOutputTokens = run.maxOutputTokens ?? (budget || run.maxCostUsd !== undefined ? BUILD_MAX_OUTPUT_TOKENS : undefined);
   const log: StepLog = { calls: [], replayed: 0, current: null };
@@ -197,6 +198,8 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   if (submit && !SUBMIT_TOOLS.has(submit)) throw new Error("a submit tool is made with submitTool, so the run knows when it accepted the answer");
   const skillTools: ToolSet = run.skills ? { [LOAD_SKILL]: loadSkillTool(run.skills, loaded) } : {};
   const tools: ToolSet = { ...run.tools, ...skillTools };
+  // A tool loop goes to the transport that takes tools with a reasoning effort (providers.ts, forTools).
+  const choice = Object.keys(tools).length ? forTools(chosen) : chosen;
   const always = [...Object.keys(skillTools), ...(submit ? [SUBMIT] : [])];
   const visible = (step: number) => (run.activeTools ? [...new Set([...run.activeTools(step), ...always])] : Object.keys(tools));
   if (!run.activeTools && Object.keys(tools).length > MAX_VISIBLE_TOOLS) {
@@ -240,7 +243,7 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     tools,
     toolsContext: run.toolsContext as never,
     // With a submit tool the answer comes through it, checked; without one it is the model's own final answer.
-    ...(submit ? {} : { output: Output.object({ schema: run.output, name: schemaNameFor(promptId) }) }),
+    ...(submit ? {} : { output: Output.object({ schema: strictSchema(run.output).schema, name: schemaNameFor(promptId) }) }),
     stopWhen: [isStepCount(run.maxSteps), stopped],
     prepareStep: ({ stepNumber, messages }) => {
       // A repair is one more answer, with no tools: the agent has already done its work.

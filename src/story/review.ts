@@ -17,7 +17,7 @@ const Proposal = z.object({
 const ReviewOutput = z.object({ reasoning: z.string(), proposals: z.array(Proposal) });
 export type ReviewOutput = z.infer<typeof ReviewOutput>;
 
-const reviewPrompt: PromptModule<{ evidence: string[] }, ReviewOutput> = {
+export const reviewPrompt: PromptModule<{ evidence: string[] }, ReviewOutput> = {
   id: "story.review",
   version: 1,
   system: `You review a batch of interactive-story runs for the team that builds the story engine. You receive what the checks found: rule-check failures, model grades of chapters against their briefs (strict and lenient), contradictions between chapters and the story's recorded facts, and how reader bots' stories ended.

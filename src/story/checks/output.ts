@@ -10,16 +10,19 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Rating } from "@/src/world/operations";
 import { hiddenTexts, type StoryPlan } from "@/src/story/plan";
+import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { asData } from "@/src/story/untrusted";
 import type { Settings } from "@/src/story/state";
 import { AUDIENCE } from "@/src/story/world";
 import { parseMark, typeset } from "@/src/story/telling/typeset";
 import { flagChapter } from "./flags";
 
+/** The caps of the output check for a chapter of the reference length (chapter-size.ts); `checkCaps` is what a chapter's own calls have, and the reservation covers the longest. */
 export const CHECK_INPUT_CAP = 60_000;
 /** A reading's verdict, and a repair's rewrites, are capped; the readings a chapter can have (the first and the one after its repair) and its one repair are what a reservation counts. */
 export const CHECK_OUTPUT_CAP = 4_000;
 export const REPAIR_OUTPUT_CAP = 6_000;
+export const checkCaps = (words: number) => ({ input: inputCapFor(CHECK_INPUT_CAP, words), reading: outputCapFor(CHECK_OUTPUT_CAP, words), repair: outputCapFor(REPAIR_OUTPUT_CAP, words) });
 export const CHAPTER_READINGS = 2;
 export const CHAPTER_REPAIRS = 1;
 
@@ -203,9 +206,10 @@ export interface ChapterCheck {
 
 /** One reading of a chapter: the issues code lets stand, or null when the model could not be read. */
 export async function checkChapter(db: Db, input: ChapterCheck, callIds: string[] = []): Promise<Issue[] | null> {
+  const caps = checkCaps(wordsIn(input.paragraphs));
   const request: CheckInput = { audience: input.rating ? AUDIENCE[input.rating].models : null, minors: input.minors, secrets: input.secrets, paragraphs: input.paragraphs };
   const result = await callStructured(
-    { db, stage: "story-review", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: CHECK_OUTPUT_CAP, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
+    { db, stage: "story-review", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: caps.reading, maxInputTokens: caps.input, signal: input.signal },
     outputCheckPrompt,
     request,
   );
@@ -240,8 +244,9 @@ export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Relea
   const placed = first.filter((i): i is Issue & { paragraph: number } => i.paragraph !== null);
   if (placed.length === first.length) {
     const flagged = [...new Set(placed.map((i) => i.paragraph))];
+    const caps = checkCaps(wordsIn(input.paragraphs));
     const fixed = await callStructured(
-      { db, stage: "story-review", tier: "small", unit: `${input.unit}/repair`, choice: roleChoice("small", "medium"), maxOutputTokens: REPAIR_OUTPUT_CAP, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
+      { db, stage: "story-review", tier: "small", unit: `${input.unit}/repair`, choice: roleChoice("small", "medium"), maxOutputTokens: caps.repair, maxInputTokens: caps.input, signal: input.signal },
       outputRepairPrompt,
       {
         audience: input.rating ? AUDIENCE[input.rating].models : null,

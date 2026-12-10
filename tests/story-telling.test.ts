@@ -159,6 +159,41 @@ describe("choices", () => {
     }
   });
 
+  it("allows a title that names the place its choice leads to, whatever its apostrophe: Lincoln's Inn Fields", () => {
+    const hero = SETTINGS.protagonist.name;
+    const read = ["Hester Dunn climbed the stair to Holmes's rooms, where Watson rose."];
+    const asking = (title: string, action = "ask-lisle") => ({ action, label: "Go to Lincoln's Inn Fields and ask the managing clerk who else knew", told: "Hester went and asked who else knew.", title });
+    for (const title of ["Lincoln's Inn Fields", "Lincoln’s Inn Fields", "Lincoln's Inn Fields at Four"]) expect(unmetNames(PLAN, hero, read, [asking(title)]), title).toEqual([]);
+    // A place the choice does not lead to is still a name the reader has not met, in a title as in a label.
+    expect(unmetNames(PLAN, hero, read, [asking("Lincoln's Inn Fields", "search-room")])).toContain("lincoln's inn fields");
+    expect(unmetNames(PLAN, hero, read, [asking("Farrant and Royce")])).toEqual(["Farrant"]);
+  });
+
+  it("gives the model the offers the story's rules accept to choose one of, where it has more actions than places, and the prompt for them", async () => {
+    const { callStructured } = await import("@/src/llm/call");
+    const { choicesPromptFor } = await import("@/src/story/telling/choices");
+    const read = ["Hester Dunn climbed the stair to Holmes's rooms. Mr. Hurd's shop. Mr. Edmund Lisle. Ned Kettle. Mr. Farrant."];
+    const call = vi.mocked(callStructured);
+    // After chapter 2 six actions are legal for four places: the model chooses among the offers the story accepts, and each is one it accepts.
+    const two = takeAction(started(), "follow-ned");
+    await wordChoices(null as never, two, "test", read, true);
+    const [, prompt, input] = call.mock.calls.at(-1) as unknown as [unknown, { version: number; system: string; render(i: unknown): string }, { offers?: string[][]; count: number }];
+    expect(input.offers!.length).toBeGreaterThan(1);
+    for (const offer of input.offers!) {
+      expect(offer).toHaveLength(input.count);
+      expect(offerProblem(two, offer)).toBeNull();
+    }
+    expect(prompt.version).toBe(choicesPromptFor("mystery", true, "prose", true).version);
+    expect(prompt.version).toBe(19);
+    expect(prompt.render(input)).toContain(`<offers>\n1. ${input.offers![0].join(", ")}\n`);
+    // After chapter 1 every legal action is offered: nothing to choose among, and the prompt is the one it always was.
+    await wordChoices(null as never, started(), "test", read, true);
+    const [, plain, first] = call.mock.calls.at(-1) as unknown as [unknown, { version: number; render(i: unknown): string }, { offers?: string[][] }];
+    expect(first.offers).toBeUndefined();
+    expect(plain.version).toBe(7);
+    expect(plain.render(first)).not.toContain("<offers>");
+  });
+
   it("says plainly whom a choice names: a softened label is replaced by code's, in the model's offer or the plan's", async () => {
     expect(namesPlainly("Hester confronts Mr. Hurd with what she has found", "Mr. Josiah Hurd")).toBe(true);
     expect(namesPlainly("Hester names Mr. Lisle to Mr. Farrant as the one who sold it", "Mr. Edmund Lisle")).toBe(true);

@@ -17,6 +17,8 @@ export interface ModelChoice {
   transport?: Transport;
   /** The reader id whose own key pays; null or absent means the site's keys. */
   keyOwner?: string | null;
+  /** The same model on the transport that takes function tools together with a reasoning effort, where this one does not (see forTools). */
+  withTools?: () => ModelChoice;
 }
 
 interface ProviderConfig {
@@ -59,7 +61,7 @@ function toChoice(config: ProviderConfig, tier: Tier): ModelChoice {
     supportsStructuredOutputs: true,
     includeUsage: true,
   });
-  return {
+  const choice: ModelChoice = {
     provider: config.name,
     model: config.models[tier],
     reasoningEffort: config.reasoningEffort[tier],
@@ -67,7 +69,21 @@ function toChoice(config: ProviderConfig, tier: Tier): ModelChoice {
     keyOwner: null,
     languageModel: provider.chatModel(config.models[tier]),
   };
+  return config.name === "openai" ? { ...choice, withTools: () => onResponses(choice, config.baseURL, config.apiKey) } : choice;
 }
+
+/**
+ * OpenAI's newer models refuse function tools with a reasoning effort on chat completions ("use /v1/responses or set
+ * reasoning_effort to 'none'"), and the Responses API takes both. So a choice that is sent as chat completions to OpenAI
+ * is sent as Responses when the call has tools (forTools). The row it records says so (settings.transport), and a stored
+ * step of an agent run made as chat completions is not replayed by one made as Responses: its resume key does not match.
+ */
+function onResponses(choice: ModelChoice, baseURL: string, apiKey: string): ModelChoice {
+  return { ...choice, transport: "openai-responses", languageModel: createOpenAI({ baseURL, apiKey }).responses(choice.model), withTools: undefined };
+}
+
+/** The choice to run a tool loop on: the same model, on the transport that takes its tools with its reasoning. Any other transport is already that one. */
+export const forTools = (choice: ModelChoice): ModelChoice => choice.withTools?.() ?? choice;
 
 /** A named model on one of the default providers, for comparing models side by side. */
 export function namedChoice(provider: "openai" | "anthropic", model: string, reasoningEffort: string | null): ModelChoice {
@@ -98,11 +114,18 @@ function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | 
         : scope.provider === "opencode"
           ? createAnthropic({ baseURL, authToken: apiKey })(model)
           : createAnthropic({ baseURL, apiKey })(model);
-  return { provider: scope.provider, model, reasoningEffort, transport: pinned.transport, keyOwner: scope.owner, languageModel };
+  const choice: ModelChoice = { provider: scope.provider, model, reasoningEffort, transport: pinned.transport, keyOwner: scope.owner, languageModel };
+  return scope.provider === "openai" && pinned.transport === "openai-compatible" ? { ...choice, withTools: () => onResponses(choice, baseURL, apiKey) } : choice;
 }
 
-/** What each role runs on when no reader key is in scope: today's site choices. */
-const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6.1-terra", small: "gpt-6-luna" };
+/**
+ * What each role runs on when no reader key is in scope (owner's decision, 10 December 2026): gpt-6-luna for everything but
+ * the director, and the director (the planners and the act-break showrunner, the strong role) on gpt-6.1-terra. The prose
+ * is not the director's job, so a key chapter's too is the prose role's.
+ */
+const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6-luna", small: "gpt-6-luna" };
+/** The reasoning effort the site's keys send for each role, whatever effort a call site asks for: xhigh on luna, high on the director. */
+export const SITE_EFFORTS: Record<Role, string> = { strong: "high", prose: "xhigh", small: "xhigh" };
 
 /** The model the site's keys run a role on, by name: for a reservation made before any key is read. A reader's own key may name another, and pays for itself. */
 export const siteModelFor = (role: Role): string => SITE_MODELS[role];
@@ -113,7 +136,7 @@ export const siteModelFor = (role: Role): string => SITE_MODELS[role];
  */
 export function roleChoice(role: Role, reasoningEffort: string | null): ModelChoice {
   const scope = currentKeyScope();
-  return scope ? scopedChoice(scope, scope.models[role], reasoningEffort) : namedChoice("openai", SITE_MODELS[role], reasoningEffort);
+  return scope ? scopedChoice(scope, scope.models[role], scope.efforts?.[role] ?? reasoningEffort) : namedChoice("openai", SITE_MODELS[role], SITE_EFFORTS[role]);
 }
 
 /** OpenAI's small embedding model, for ranking story memories by relevance. */

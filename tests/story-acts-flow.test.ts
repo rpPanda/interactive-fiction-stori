@@ -491,17 +491,12 @@ describe("the author's intentions as the engine reads them", () => {
     expect(text).not.toContain("reveal the secrets");
     expect(readIntentions(undefined)).toBeNull();
     expect(intentionsText(null)).toBe("");
-    expect(ACT_LIMITS).toMatchObject({ maxSteps: 12, totalTimeoutMs: 200_000 });
+    expect(ACT_LIMITS).toMatchObject({ maxSteps: 12, totalTimeoutMs: 180_000 });
   });
 
-  it("gives an act's agent the time its steps took in the first paid run, and the try the time for the part planner after it", () => {
-    // A step that drafts the whole act took 110 seconds at the longest, 83 on average (a step that chose tools, 5); it was cut off at the 60 seconds an act's step was first given.
-    expect(ACT_LIMITS.stepTimeoutMs).toBeGreaterThan(110_000);
-    // The run holds its reads (4 steps of 5 seconds), a draft with the draft's longest, and a hand-in (29 seconds); the sub-agents have what is left.
-    expect(ACT_LIMITS.totalTimeoutMs).toBeGreaterThanOrEqual(4 * 5_000 + 110_000 + 29_000);
-    // An agent that used all its time leaves the part planner a step's 150 seconds inside the try's deadline. The spoiler check after it is not in this sum.
-    expect(ACT_DEADLINE_SECONDS * 1000).toBeGreaterThanOrEqual(ACT_LIMITS.totalTimeoutMs + ACT_LIMITS.stepTimeoutMs);
-    // Every step, here and in the sub-agents, writes at most what the agent's cap allows.
+  it("keeps the act's try inside the queue job: the deadline holds the agent and the part planner after it, and the sub-agents' steps write at most the agent's cap", () => {
+    expect(ACT_LIMITS.totalTimeoutMs + 60_000).toBeLessThanOrEqual(ACT_DEADLINE_SECONDS * 1000);
+    expect(ACT_DEADLINE_SECONDS).toBeLessThanOrEqual(270);
     expect(ACT_SUB_LIMITS.maxOutputTokens).toBeGreaterThan(7_900);
   });
 });

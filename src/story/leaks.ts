@@ -10,6 +10,7 @@ import { allRoutes, exploreStates } from "./headless";
 import type { GenrePack } from "@/src/packs/schema";
 import { genreOf, kindOf, type StoryPlan } from "./plan";
 import type { Settings } from "./state";
+import { CANON_BRIEF, SLOT } from "./prompt-canon";
 import { derivedVersion } from "./prompt-version";
 import { asData } from "./untrusted";
 
@@ -182,10 +183,19 @@ const GenericLeakOutput = z.object({
 });
 
 type LeakPrompt = PromptModule<LeakInput, z.infer<typeof LeakOutput>>;
+
+/** What the check renders from, with a placeholder for everything the plan says (prompt-canon.ts): the template of render(), for a version. */
+const CANON_LEAK_INPUT: LeakInput = {
+  solution: [{ label: "‹label›", text: SLOT }],
+  briefs: [CANON_BRIEF],
+  sheets: [{ name: "‹person 1›", part: SLOT, sheet: SLOT }],
+  actions: [{ label: SLOT }],
+  cover: { title: SLOT, hook: SLOT, question: SLOT, stakes: SLOT, blurb: SLOT, viewpoints: [SLOT] },
+};
 const LONG_NOTE_OF_GENRE = `\n\nThis story is longer than three chapters (each brief says how many). Chapter 1 still must not single out the answer. In the chapters between, what is found may come one piece at a time; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
 
 /** A genre's spoiler check made of a system text: the versions are its own, derived from that text (prompt-version.ts), so a pack's edit is a new version. */
-const genreLeakPrompt = (id: string, system: string): LeakPrompt => ({ id, version: derivedVersion(system, GenericLeakOutput), system, schemaName: "brief_leaks", schema: GenericLeakOutput, render });
+const genreLeakPrompt = (id: string, system: string): LeakPrompt => ({ id, version: derivedVersion(system, GenericLeakOutput, render(CANON_LEAK_INPUT)), system, schemaName: "brief_leaks", schema: GenericLeakOutput, render });
 
 const genericLeakPrompts = new Map<GenrePack, [LeakPrompt, LeakPrompt]>();
 const genericLeakTellingPrompts = new Map<GenrePack, [LeakPrompt, LeakPrompt]>();

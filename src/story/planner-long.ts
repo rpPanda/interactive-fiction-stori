@@ -38,6 +38,7 @@ import {
   type PlanResult,
 } from "./planner";
 import { repeatProblems, type RecentPlan } from "./recent";
+import type { Variants } from "./prompt-version";
 import type { Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
 import { asData } from "./untrusted";
@@ -515,7 +516,7 @@ const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [...valida
  * form of a genre whose planner writes threads directly. The calls and the repair round are the same (runLong).
  */
 export interface LongForm<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }> {
-  spinePrompt: PromptModule<SpineInput, { reasoning: string; spine: S }>;
+  spinePrompt: PromptModule<SpineInput, { reasoning: string; spine: S }> & Variants;
   partPrompt: PromptModule<PartInput<S>, O>;
   partRepairPrompt: PromptModule<PartInput<S> & { previous: O; problems: string[] }, O>;
   spineProblems(spine: S, length: LongLength): string[];

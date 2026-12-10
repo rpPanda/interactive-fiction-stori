@@ -5,6 +5,7 @@ import type { Db } from "@/src/db";
 import { getPack } from "@/src/packs";
 import { leakPromptsFor } from "@/src/story/leaks";
 import { checkPlan, namesPeople, type StoryPlan } from "@/src/story/plan";
+import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor } from "@/src/story/telling/choices";
 import { planStory } from "@/src/story/planner";
@@ -100,7 +101,8 @@ describe("the generic planner's prompts", () => {
 
   it("have their own ids, one set for each genre, each at the version its text derives", () => {
     expect([plan.id, repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);
-    expect(plan.version).toBe(derivedVersion(plan.system, plannedStorySchema(pack)));
+    // From the system text, the answer's shape and the template of the request: what render() makes of the canonical request.
+    expect(plan.version).toBe(derivedVersion(plan.system, plannedStorySchema(pack), plan.render(canonPlannerInput("", pack.roles.map((r) => r.key)))));
     expect([form.spinePrompt.id, form.partPrompt.id, form.partRepairPrompt.id]).toEqual(["story.plan.romance.spine", "story.plan.romance.part", "story.plan.romance.part.repair"]);
     expect(leakPromptsFor(pack).map((p) => p.id)).toEqual(["story.plan.leaks.romance", "story.plan.leaks.romance.long"]);
   });

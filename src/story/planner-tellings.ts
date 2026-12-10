@@ -133,9 +133,9 @@ export function plannedTellingsOf(plan: Pick<StoryPlan, "tellings" | "misreading
 export const withTellings = (plan: StoryPlan, planned: PlannedTellings | undefined): StoryPlan => (planned ? { ...plan, ...tellingsFrom(planned) } : plan);
 
 /**
- * The version a tellings variant of the mystery's planner prompt takes: past the prompt's own and its cast-choices variant
- * (+1), and past the earlier texts that asked for tellings (+2 and +3, then +4 and +5, which had no outcome by action): so +6,
- * and +7 with the cast's choices. A genre's own is derived from its text (prompt-version.ts).
+ * The version a tellings variant of the mystery's planner prompt takes: 17 for the planner at 9, past every number the
+ * plain prompt's variants and earlier tellings texts used on the way here (10 to 16); its cast-section variants are in
+ * MYSTERY_CAST_VERSIONS (planner.ts). A genre's own is derived from its text (prompt-version.ts).
  */
-export const withTellingsVersion = (version: number) => version + 6;
+export const withTellingsVersion = (version: number) => version + 8;
 

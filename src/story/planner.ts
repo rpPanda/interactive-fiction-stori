@@ -8,7 +8,8 @@ import { bookFor, castProblems } from "./book";
 import { getPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
 import { heavyCostsOf } from "@/src/packs/tone";
-import { castPolicyOf, isCustomCast } from "./cast-policy";
+import { castPolicyOf, DEFAULT_CAST } from "./cast-policy";
+import type { Variants } from "./prompt-version";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
@@ -177,13 +178,49 @@ export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry" | "ch
 export const carriedRoles = (pack: Pick<GenrePack, "roles">): string[] => rolesOf(pack).filter((r) => pack !== PACK || r.core).map((r) => r.role);
 
 /**
- * Whether a planner's prompt carries the reader's cast choices, the seat or a casting already decided: the sections
- * (cast_choices, entry_point, chosen_cast) appear only then, and the prompt is then a variant of its own.
+ * Which cast sections a planner's call carries: the reader's cast choices (cast_choices), the seat the story begins from
+ * (entry_point) and a casting already decided (chosen_cast), as the name of a variant of its prompt ("", "cast", "entry+chosen"
+ * and so on, prompt-canon.ts). The sections are instruction blocks in render(), so each variant is a prompt of its own.
  */
-export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">) => isCustomCast(input.settings) || Boolean(input.entry) || Boolean(input.chosen);
+export function castVariantOf(input: Pick<PlannerInput, "settings" | "entry" | "chosen">): string {
+  const cast = castPolicyOf(input.settings);
+  const sections = [
+    ...(cast.default !== DEFAULT_CAST.default || Object.keys(cast.presence).length ? ["cast"] : []),
+    ...(input.entry || input.settings.seat ? ["entry"] : []),
+    ...(input.chosen ? ["chosen"] : []),
+  ];
+  return sections.join("+");
+}
 
-/** The prompt as a planner's call sends it: the same prompt, and for a custom cast or seat its next version, so a run of one is never compared with a run of the other (J9). */
-export const forCastChoices = <P extends { version: number }>(prompt: P, input: Pick<PlannerInput, "settings" | "entry" | "chosen">): P => (hasCastSections(input) ? { ...prompt, version: prompt.version + 1 } : prompt);
+/** Whether a planner's prompt carries the reader's cast choices, the seat or a casting already decided. */
+export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">) => castVariantOf(input) !== "";
+
+/**
+ * The mystery's prompts that carry cast sections, with the version of each variant written out: a prompt's own (the
+ * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
+ * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
+ * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
+ * 9: the planner and its repair; 13: asking for tellings (11 and 12 asked before documents); 3: the longer story's spine.
+ */
+const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
+  9: { cast: 10, chosen: 15 },
+  17: { cast: 18, chosen: 19 },
+  3: { cast: 4, chosen: 5 },
+};
+
+/**
+ * The prompt as a planner's call sends it: the same prompt, and for a custom cast, a seat or a casting decided the version of
+ * that variant, so a run of one is never compared with a run of another (J9). A genre's prompts derive the version of each
+ * variant from its text (castVersion, prompt-version.ts); the mystery's are written out above.
+ */
+export function forCastChoices<P extends { version: number } & Variants>(prompt: P, input: Pick<PlannerInput, "settings" | "entry" | "chosen">): P {
+  const variant = castVariantOf(input);
+  if (!variant) return prompt;
+  if (prompt.castVersion) return { ...prompt, version: prompt.castVersion(variant) };
+  const own = MYSTERY_CAST_VERSIONS[prompt.version];
+  if (!own) throw new Error(`the prompt at version ${prompt.version} has no version for the cast sections of "${variant}"`);
+  return { ...prompt, version: input.chosen ? own.chosen : own.cast };
+}
 
 /** What the casting step found, and how the book has those people stand toward each other. */
 export function castingSection(casting: CastingMaterial | undefined, pack: Pick<GenrePack, "roles"> = PACK, extras: CastingExtras = {}): string {

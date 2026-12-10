@@ -81,17 +81,19 @@ const leaksAnswer = (given: unknown) => ({
 });
 
 describe("the mystery planner that may write sections", () => {
-  it("is a variant of its own, version 15, and leaves the planner everyone else is asked as it was", () => {
+  it("is a variant of its own, version 17, and leaves the planner everyone else is asked as it was", () => {
     expect([plannerPrompt.id, plannerPrompt.version, repairPrompt.id, repairPrompt.version]).toEqual(["story.plan", 9, "story.plan.repair", 9]);
-    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 15, "story.plan.repair", 15]);
+    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 17, "story.plan.repair", 17]);
     expect(plannerPrompt.system).not.toContain("tellings and misreadings");
     expect(plannerTellingsPrompt.system).toContain("- tellings and misreadings:");
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
-    // The reader's cast choices make a version of each: 10 for the planner, 16 for the one that asks for tellings.
+    // The reader's cast choices make a version of each: 10 for the planner, 18 for the one that asks for tellings; a casting decided beforehand, 15 and 19.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
-    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 16]);
+    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 18]);
+    const decided = { settings: SETTINGS, chosen: { picks: [] } } as never;
+    expect([forCastChoices(plannerPrompt, decided).version, forCastChoices(plannerTellingsPrompt, decided).version]).toEqual([15, 19]);
   });
 
   it("is a strict schema, and its answer makes a plan the engine accepts, kept whole through the plan's own parse", () => {
@@ -169,7 +171,7 @@ describe("the mystery planner that may write sections", () => {
     expect(asked.ok).toBe(true);
     if (asked.ok) expect(asked.plan.tellings).toEqual(tellingsFrom(MYSTERY_TELLINGS).tellings);
     // The plan's tellings are in the spoiler check's own variant, which allows a misreading and never the answer.
-    expect(model.calls).toEqual([{ id: "story.plan", version: 15 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
+    expect(model.calls).toEqual([{ id: "story.plan", version: 17 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
 
     model.calls = [];
     model.answer = (id, given) => (id === "story.plan" ? { reasoning: "ok", plan: INVENTED_V2 } : id === "story.plan.leaks" ? leaksAnswer(given) : null);
@@ -193,7 +195,7 @@ describe("the mystery planner that may write sections", () => {
     const result = await planStory({} as Db, { ...(MYSTERY_INPUT as object), tellings: true } as never, "u");
     expect(problems.join("\n")).toMatch(/Mr\. Josiah Hurd.*answer to the story's question/);
     expect(result.ok).toBe(true);
-    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 15 }]);
+    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 17 }]);
   });
 });
 
@@ -220,8 +222,9 @@ describe("the generic planner that may write sections", () => {
 
   it("has its own prompts, with the pack's limits and switches, each at the version its text derives, the asking one apart from the default", () => {
     const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
-    expect(plain.plan.version).toBe(plain.repair.version);
-    expect(asking.plan.version).toBe(asking.repair.version);
+    // The repair's framing is in the identity: it is not the plan's, though the system text and the answer are the same.
+    expect(plain.plan.version).not.toBe(plain.repair.version);
+    expect(asking.plan.version).not.toBe(asking.repair.version);
     expect(asking.plan.version).not.toBe(plain.plan.version);
     expect([plain.plan.version, asking.plan.version].every((v) => v >= DERIVED_FROM)).toBe(true);
     expect([asking.plan.id, asking.repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);

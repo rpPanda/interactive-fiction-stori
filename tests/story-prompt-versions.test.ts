@@ -1,19 +1,38 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { ROMANCE_SETTINGS } from "@/fixtures/stories/romance";
+import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
+import { PLAN } from "@/fixtures/stories/settlement";
 import { makeTargets } from "@/eval/runner/targets";
 import type { Db } from "@/src/db";
 import { listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
-import { namesPeople } from "@/src/story/plan";
-import { forCastChoices } from "@/src/story/planner";
+import { namesPeople, StoryPlan } from "@/src/story/plan";
+import { forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt } from "@/src/story/planner";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
-import { derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
+import { spinePrompt } from "@/src/story/planner-long";
+import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
+import { derivedPrompt, derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
 
-// A prompt made from a genre pack is the pack's own words, so an edit to the pack is an edit to the prompt. Its version
-// derives from its text (prompt-version.ts), so no edit can keep one; these tests hold every such prompt to that.
+// The text of casting.ts that a planner's prompt renders (the labels of the reader's cast choices, the sentence about the seat,
+// the lines of a decided casting) is changed below, to see what a change to it does to the versions of the prompts.
+const text = vi.hoisted(() => ({ entry: "", chosen: "", choices: "" }));
+vi.mock("@/src/story/casting", async (original) => {
+  const real = await original<typeof import("@/src/story/casting")>();
+  return {
+    ...real,
+    entryText: (...args: Parameters<typeof real.entryText>) => text.entry + real.entryText(...args),
+    chosenText: (...args: Parameters<typeof real.chosenText>) => text.chosen + real.chosenText(...args),
+    // The cast choices are a section only where the reader chose something: nothing added to nothing.
+    choicesText: (...args: Parameters<typeof real.choicesText>) => ((wishes) => (wishes ? text.choices + wishes : wishes))(real.choicesText(...args)),
+  };
+});
+
+// A prompt made from a genre pack is the pack's own words, and its instructions in render() are words too. The version of a
+// genre's prompt derives from the text of both (prompt-version.ts); the mystery's are numbers written out, pinned below to
+// the text they were written for. These tests hold every such prompt to its text.
 
 type Pack = LoadedPack<"genre">;
 interface Made {
@@ -21,60 +40,81 @@ interface Made {
   version: number;
   system: string;
   schema: z.ZodType;
+  /** What its render() makes of the canonical request of the variant, where the test can make one; the template of the prompt. */
+  rendered: string;
 }
 
-const custom = { settings: { ...ROMANCE_SETTINGS, cast: { default: "leads-central" as const, presence: {} } }, entry: null, chosen: null };
 const FORMS = ["letter", "diary", "case-notes", "testimony", "document"] as const;
+const hash = (...parts: string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 16);
+const schemaOf = (schema: z.ZodType) => JSON.stringify(z.toJSONSchema(schema));
+const textOf = (p: Made) => hash(p.system, schemaOf(p.schema), p.rendered);
 
 /** Every prompt made of a genre pack, in every variant a call may send, by a name for the variant. */
 function promptsOf(pack: Pack): Record<string, Made> {
+  const roles = pack.roles.map((r) => r.key);
+  const made: Record<string, Made> = {};
   const [plain, asking, long] = [genericPrompts(pack), genericPrompts(pack, true), genericLongForm(pack)];
+  const planners = { "": plain, "+tellings": asking };
+  for (const [kind, prompts] of Object.entries(planners)) {
+    for (const variant of CAST_VARIANTS) {
+      const input = canonPlannerInput(variant, roles);
+      const name = `${variant}${kind}`;
+      const plan = forCastChoices(prompts.plan, input);
+      const repair = forCastChoices(prompts.repair, input);
+      made[`plan:${name}`] = { ...plan, rendered: plan.render(input) };
+      made[`repair:${name}`] = { ...repair, rendered: repair.render({ ...input, previous: ROMANCE_SHORT, problems: [SLOT] }) };
+    }
+  }
+  for (const variant of CAST_VARIANTS) {
+    const input = { ...canonPlannerInput(variant, roles), length: "medium" as const };
+    const spine = forCastChoices(long.spinePrompt, input);
+    made[`spine:${variant}`] = { ...spine, rendered: spine.render(input) };
+  }
+  const blank = { rendered: "" };
   const [leaks, leaksTold] = [leakPromptsFor(pack), leakTellingPromptsFor(pack)];
-  const naming = namesPeople(pack);
-  const made: Record<string, Made> = {
-    plan: plain.plan,
-    repair: plain.repair,
-    "plan+tellings": asking.plan,
-    "repair+tellings": asking.repair,
-    "plan+cast": forCastChoices(plain.plan, custom),
-    "repair+cast": forCastChoices(plain.repair, custom),
-    "plan+tellings+cast": forCastChoices(asking.plan, custom),
-    "repair+tellings+cast": forCastChoices(asking.repair, custom),
-    spine: long.spinePrompt,
-    "spine+cast": forCastChoices(long.spinePrompt, custom),
-    part: long.partPrompt,
-    "part.repair": long.partRepairPrompt,
-    leaks: leaks[0],
-    "leaks.long": leaks[1],
-    "leaks+tellings": leaksTold[0],
-    "leaks.long+tellings": leaksTold[1],
-    choices: choicesPromptFor(pack.noun, naming),
-    ...Object.fromEntries(FORMS.map((f) => [`choices+${f}`, choicesPromptFor(pack.noun, naming, f)])),
-    title: titlePrompt(pack.noun),
-    cover: coverPromptFor(pack),
-  };
+  Object.assign(made, {
+    part: { ...long.partPrompt, ...blank },
+    "part.repair": { ...long.partRepairPrompt, ...blank },
+    leaks: { ...leaks[0], ...blank },
+    "leaks.long": { ...leaks[1], ...blank },
+    "leaks+tellings": { ...leaksTold[0], ...blank },
+    "leaks.long+tellings": { ...leaksTold[1], ...blank },
+    choices: { ...choicesPromptFor(pack.noun, namesPeople(pack)), ...blank },
+    ...Object.fromEntries(FORMS.map((f) => [`choices+${f}`, { ...choicesPromptFor(pack.noun, namesPeople(pack), f), ...blank }])),
+    title: { ...titlePrompt(pack.noun), ...blank },
+    cover: { ...coverPromptFor(pack), ...blank },
+  });
   return made;
 }
-
-/** What a prompt sends that does not change from call to call: its system text and the shape of its answer. */
-const textOf = (p: Made) => `${p.system}\0${JSON.stringify(z.toJSONSchema(p.schema))}`;
 
 const genres = () => listPacks("genre").filter((p) => p.id !== "mystery");
 
 describe("the version of a prompt made of a genre pack", () => {
-  it("is the version its text derives, never one written by hand, and no two prompts share one", () => {
+  it("is the version its text derives, the template of its request included, and no two prompts share one", () => {
     const seen = new Map<string, string>();
     for (const pack of genres()) {
-      for (const [name, p] of Object.entries(promptsOf(pack))) {
+      const roles = pack.roles.map((r) => r.key);
+      const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
+      const made = promptsOf(pack);
+      for (const [name, p] of Object.entries(made)) {
         expect(p.version, `${pack.id} ${name}`).toBeGreaterThanOrEqual(DERIVED_FROM);
-        // The reader's cast choices are the next version of a prompt, which no other prompt's derived version meets.
-        const own = name.endsWith("+cast") ? p.version - 1 : p.version;
-        if (!/^(?:choices|title|cover)/.test(name)) expect(own, `${pack.id} ${name}`).toBe(derivedVersion(p.system, p.schema));
         const key = `${p.id}@${p.version}`;
         // The same text under the same id is one prompt; two texts under one id and version would be two runs compared as one.
         expect(seen.get(key) ?? textOf(p), key).toBe(textOf(p));
         seen.set(key, textOf(p));
       }
+      // The version of a variant is the one its prompt derives for the cast sections it carries.
+      for (const variant of CAST_VARIANTS) {
+        expect(made[`plan:${variant}`].version).toBe(plain.plan.castVersion(variant));
+        expect(made[`repair:${variant}+tellings`].version).toBe(asking.repair.castVersion(variant));
+        expect(made[`spine:${variant}`].version).toBe(genericLongForm(pack).spinePrompt.castVersion(variant));
+      }
+      // Every cast variant of every planner prompt has a version of its own: eight of the plan, eight of the repair, and the same asking for tellings.
+      for (const kind of ["plan", "repair", "spine"]) {
+        const versions = Object.entries(made).filter(([n]) => n.startsWith(`${kind}:`));
+        expect(new Set(versions.map(([, p]) => p.version)).size, `${pack.id} ${kind}`).toBe(versions.length);
+      }
+      expect(plain.plan.version).toBe(derivedVersion(plain.plan.system, plain.plan.schema, plain.plan.render(canonPlannerInput("", roles))));
     }
     expect(genres().length).toBeGreaterThan(0);
   });
@@ -107,6 +147,38 @@ describe("the version of a prompt made of a genre pack", () => {
     }
   });
 
+  it("changes with the instructions a prompt keeps in render(), for the variants that carry them and no other", () => {
+    for (const pack of genres()) {
+      const [plain, asking, long] = [genericPrompts(pack), genericPrompts(pack, true), genericLongForm(pack)];
+      const prompts = { plan: plain.plan, repair: plain.repair, "plan+tellings": asking.plan, "repair+tellings": asking.repair, spine: long.spinePrompt };
+      const versions = () => Object.fromEntries(Object.entries(prompts).map(([name, p]) => [name, CAST_VARIANTS.map((v) => p.castVersion(v))]));
+      const same = versions();
+      // What the reader's cast choices, the seat and a decided casting are rendered as is the instruction of the section: rewording any of it is a new version of the variants that carry it.
+      for (const [section, set] of [["cast", (s: string) => (text.choices = s)], ["entry", (s: string) => (text.entry = s)], ["chosen", (s: string) => (text.chosen = s)]] as const) {
+        set("A reworded line. ");
+        const changed = versions();
+        set("");
+        for (const [name, found] of Object.entries(changed)) {
+          CAST_VARIANTS.forEach((variant, i) => expect(found[i] !== same[name][i], `${pack.id}: ${section} → ${name}:${variant || "plain"}`).toBe(variant.split("+").includes(section)));
+        }
+      }
+      expect(versions()).toEqual(same);
+      // The framing of a repair is in its identity: it has the plan's system text and answer and is not the plan's version; nor is a part's repair a part's.
+      expect(plain.repair.version).not.toBe(plain.plan.version);
+      expect(asking.repair.version).not.toBe(asking.plan.version);
+      expect(long.partRepairPrompt.version).not.toBe(long.partPrompt.version);
+    }
+  });
+
+  it("is made from the template: a prompt that differs in an instruction of render() alone has another version, in every variant", () => {
+    const base = genericPrompts(genres()[0]).plan;
+    const asked = (render: (i: never) => string) => derivedPrompt({ id: base.id, version: 0, system: base.system, schemaName: base.schemaName, schema: base.schema, render }, (v) => render(canonPlannerInput(v, []) as never));
+    const plain = asked((i) => `${base.render(i)}`);
+    const reworded = asked((i) => `${base.render(i)}`.replace("Plan the story.", "Plan the story, with care."));
+    expect(reworded.system).toBe(plain.system);
+    for (const variant of CAST_VARIANTS) expect(reworded.castVersion(variant), variant || "plain").not.toBe(plain.castVersion(variant));
+  });
+
   it("leaves the mystery's prompts at the numbers they were frozen at, and the other genres' away from them", () => {
     const mystery = listPacks("genre").find((p) => p.id === "mystery")!;
     expect(choicesPromptFor("mystery").version).toBe(7);
@@ -114,6 +186,75 @@ describe("the version of a prompt made of a genre pack", () => {
     expect(coverPromptFor(mystery).version).toBe(1);
     expect(leakPrompt.version).toBe(7);
     for (const pack of genres()) for (const p of [choicesPromptFor(pack.noun, namesPeople(pack)), titlePrompt(pack.noun), coverPromptFor(pack)]) expect(p.version).toBeGreaterThanOrEqual(DERIVED_FROM);
+  });
+});
+
+describe("the versions of the mystery's planner prompts", () => {
+  // The mystery's versions are written out (planner.ts). Each is pinned to what it ran: a hash of its system text, its answer's
+  // shape and what its render() makes of the canonical request of every variant that has the version. A change to any of those,
+  // an instruction in render() included, fails here until the version is changed and what was run under the old one stays pinned.
+  const mystery = listPacks("genre").find((p) => p.id === "mystery")!;
+  const roles = mystery.roles.map((r) => r.key);
+  const previous = StoryPlan.parse(PLAN);
+  /** What a repair shows of the plan it rejected is data. */
+  const blank = (rendered: string) =>
+    rendered.replace(/<previous_plan>\n[\s\S]*?\n<\/previous_plan>/, `<previous_plan>\n${SLOT}\n</previous_plan>`).replace(/<previous_tellings>\n[\s\S]*?\n<\/previous_tellings>/, `<previous_tellings>\n${SLOT}\n</previous_tellings>`);
+
+  const pins = () => {
+    const prompts = [
+      { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
+      { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
+      { prompt: repairTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairTellingsPrompt.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: spinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => spinePrompt.render({ ...i, length: "medium" }) },
+    ];
+    const found = new Map<string, { system: string; schema: z.ZodType; rendered: string[] }>();
+    for (const { prompt, render } of prompts) {
+      for (const variant of CAST_VARIANTS) {
+        const input = canonPlannerInput(variant, roles);
+        const sent = forCastChoices(prompt, input);
+        const key = `${sent.id}@${sent.version}`;
+        const entry = found.get(key) ?? { system: sent.system, schema: sent.schema as z.ZodType, rendered: [] };
+        entry.rendered.push(`${variant || "plain"}:${render(input)}`);
+        found.set(key, entry);
+      }
+    }
+    return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
+  };
+
+  /**
+   * What each version of the mystery's planner prompts is. Never edit an entry: a prompt whose text changed has a new version,
+   * and a new entry. (The tellings variant's 13, 14 and 16 were pinned only on a branch, never run, and its text changed before
+   * release; it took 17 to 19 when phase 3 was integrated.)
+   */
+  const LEDGER: Record<string, string> = {
+    "story.plan.repair@10": "740034dfa03eb484",
+    "story.plan.repair@15": "6d836c03fd2ddc13",
+    "story.plan.repair@17": "5fdb7cef3bbbbc95",
+    "story.plan.repair@18": "383f87730d57869b",
+    "story.plan.repair@19": "0a6f55f5be92baa0",
+    "story.plan.repair@9": "3f89d6153b3566d7",
+    "story.plan.spine@3": "eb64bba838e8c204",
+    "story.plan.spine@4": "c6f64e14d249f4a2",
+    "story.plan.spine@5": "62213f5e4e0c1a10",
+    "story.plan@10": "872742d5647e14bb",
+    "story.plan@15": "df6eb0d70243094f",
+    "story.plan@17": "395d459fddf9b6a8",
+    "story.plan@18": "de5d1c74cf217d44",
+    "story.plan@19": "48e7a49a133e4ca4",
+    "story.plan@9": "4275bf730a6bb39c",
+  };
+
+  it("are what they ran: the prompt of each version has the text it was pinned at, its instructions in render() included", () => {
+    expect(pins()).toEqual(LEDGER);
+  });
+
+  it("give a casting decided beforehand a version of its own, with its repair, and each of the cast sections one apart from the plain prompt", () => {
+    const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
+    expect(versions(plannerPrompt)).toMatchObject({ plain: 9, cast: 10, entry: 10, "cast+entry": 10, chosen: 15, "cast+chosen": 15, "entry+chosen": 15, "cast+entry+chosen": 15 });
+    expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
+    expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 17, cast: 18, chosen: 19 });
+    expect(versions(spinePrompt)).toMatchObject({ plain: 3, cast: 4, chosen: 5 });
   });
 });
 

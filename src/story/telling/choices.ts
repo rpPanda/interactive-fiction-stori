@@ -10,6 +10,7 @@ import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { actorOf, chapterForm, genreOf, namedBy, namesPeople, warns, type Action, type Form, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffer, acceptedOffers, applyStory, hopefulOffer, hopefulOffers, hopeLeft, legalActions, maxChoices, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { CANON_BRIEF, SLOT } from "@/src/story/prompt-canon";
 import { derivedVersion } from "@/src/story/prompt-version";
 import { asData } from "@/src/story/untrusted";
 
@@ -117,11 +118,15 @@ const choicesText = (noun: string, naming: boolean, form: Form) => (form === "pr
  */
 const choicesPrompt = (noun: string, naming: boolean, form: Form): PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> => ({
   id: "story.choices",
-  version: noun === "mystery" ? choicesVersion(naming, form) : derivedVersion(choicesText(noun, naming, form), ChoicesOutput),
+  version: noun === "mystery" ? choicesVersion(naming, form) : derivedVersion(choicesText(noun, naming, form), ChoicesOutput, renderChoices(CANON_CHOICES)),
   system: choicesText(noun, naming, form),
   schemaName: "choices",
   schema: ChoicesOutput,
-  render: ({ hero, tone, count, actions, chapter }) => `Protagonist: ${asData(hero)}. Tone: ${asData(tone)}.
+  render: renderChoices,
+});
+
+function renderChoices({ hero, tone, count, actions, chapter }: ChoicesInput): string {
+  return `Protagonist: ${asData(hero)}. Tone: ${asData(tone)}.
 
 <chapter_just_read>
 ${asData(chapter)}
@@ -131,8 +136,20 @@ ${asData(chapter)}
 ${actions.map((a) => `- ${a.key} (${a.kind}${a.naming ? `, names ${asData(a.naming)}` : ""}): ${asData(a.label)}${a.place ? ` [leads to: ${asData(a.place)}]` : ""}`).join("\n")}
 </actions>
 
-Pick ${count} and word them.`,
-});
+Pick ${count} and word them.`;
+}
+
+/** What the wording renders from, with a placeholder for everything the plan and the chapter say, for a version (prompt-version.ts): an action that names someone and one that leads somewhere, and one that does neither. */
+const CANON_CHOICES: ChoicesInput = {
+  hero: "‹protagonist›",
+  tone: "‹tone›",
+  count: 3,
+  chapter: SLOT,
+  actions: [
+    { key: "‹action 1›", after: 1, kind: "deed", label: SLOT, requires: { reveals: [], flags: [] }, effects: { reveals: [], flags: [], cost: null }, outcome: SLOT, place: SLOT, present: [], naming: "‹person 1›" },
+    { key: "‹action 2›", after: 1, kind: "course", label: SLOT, requires: { reveals: [], flags: [] }, effects: { reveals: [], flags: [], cost: null }, outcome: SLOT, place: null, present: [], naming: null },
+  ],
+};
 
 const TITLE_WORDS = new Set(["mr", "mrs", "miss", "ms", "dr", "sir", "lady", "lord", "captain", "capt", "colonel", "col", "rev", "reverend", "madame", "mme", "monsieur", "the", "a", "an", "of", "in", "on", "at", "and", "to", "from", "by", "for", "with"]);
 /** Capitalised words, without a possessive: "Hurd's" is "Hurd". */
@@ -380,12 +397,16 @@ const titleSystem = (noun: string) => `You title a chapter of a ${noun} before i
 /** The mystery's is version 1, as it was; any other genre's has the version its own text derives (prompt-version.ts). */
 export const titlePrompt = (noun: string): PromptModule<{ brief: Brief }, z.infer<typeof TitleOutput>> => ({
   id: "story.title",
-  version: noun === "mystery" ? 1 : derivedVersion(titleSystem(noun), TitleOutput),
+  version: noun === "mystery" ? 1 : derivedVersion(titleSystem(noun), TitleOutput, renderTitle({ brief: CANON_BRIEF })),
   system: titleSystem(noun),
   schemaName: "chapter_title",
   schema: TitleOutput,
-  render: ({ brief }) => `<brief>\n${asData(JSON.stringify({ setting: brief.setting, must: brief.must, hook: brief.hook }))}\n</brief>\n\nTitle the chapter.`,
+  render: renderTitle,
 });
+
+function renderTitle({ brief }: { brief: Brief }): string {
+  return `<brief>\n${asData(JSON.stringify({ setting: brief.setting, must: brief.must, hook: brief.hook }))}\n</brief>\n\nTitle the chapter.`;
+}
 
 /** A title for the first chapter, which no choice leads to. */
 export async function titleChapter(db: Db, brief: Brief, unit: string, plan: Pick<StoryPlan, "genre">): Promise<{ title: string; callIds: string[] }> {

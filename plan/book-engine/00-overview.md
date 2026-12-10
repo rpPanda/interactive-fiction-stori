@@ -51,7 +51,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 - **Merged and deployed:** phases 1 to 5, at commit `c94ad91` on ifstori.website.
   - Phase 1: Engine A (agent harness, world tools, pinned versions, the queue spike) and G1.
   - Phases 2 to 4: Engine B (packs, the genre-neutral plan, romance), C, D, E1 and E4 (the showrunner), F, H, and G2 to G12 except G6.
-  - Phase 5: act plans at each break (E2, E5), medium length (E8), Engine I, and the bot runs, gates and quality checks (J3 to J8).
+  - Phase 5: act plans at each break (E2, E5), Engine I, and the bot runs, gates and quality checks (J3 to J8). Medium length (E8) is built on the same path; the plan files do not date it more closely.
 - **In progress, not merged.** Do not treat their content as built until they merge.
   - `build/ph6-romance`: the romance planner counts standings only when actions set them, plus the romance eval. The first paid terra run of `story.plan.romance` passed 4 of 24.
   - `build/ph6-showrunner`: agent runs spend their cap by what steps cost (showrunner budget accounting). The first paid showrunner run passed 8 of 30.

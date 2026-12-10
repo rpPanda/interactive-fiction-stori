@@ -15,15 +15,15 @@ Through a book's lens, who writes it and who tells it are the first choices, and
 - A narrator can be a third party: someone who tells the story without being its protagonist or a mover of its plot, such as a witness, a bystander, a landlady, or an editor compiling papers.
 
 ## Steps
-- [ ] C1 Tellers: who can narrate, and how they know
-- [ ] C2 Telling profile with sections inside a chapter
-- [ ] C3 Writer and voice sheets per section
-- [ ] C4 Narrator reliability, and accounts recorded as claims
-- [ ] C5 Retrospective telling and foreshadowing
-- [ ] C6 Forms: letters, diaries, case notes, testimony
-- [ ] C7 Author packs, and authors nested in a frame
-- [ ] C8 Checks: knowledge, presence, deliberate switches vs head-hopping
-- [ ] C9 Reader settings
+- [x] C1 Tellers: who can narrate, and how they know
+- [x] C2 Telling profile with sections inside a chapter
+- [x] C3 Writer and voice sheets per section
+- [x] C4 Narrator reliability, and accounts recorded as claims
+- [x] C5 Retrospective telling and foreshadowing
+- [x] C6 Forms: letters, diaries, case notes, testimony
+- [x] C7 Author packs, and authors nested in a frame
+- [x] C8 Checks: knowledge, presence, deliberate switches vs head-hopping
+- [x] C9 Reader settings
 
 ## C1 Tellers
 A teller is anyone who can narrate a stretch of the story:

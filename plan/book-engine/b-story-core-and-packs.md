@@ -13,7 +13,7 @@ Mystery is built into about 40 places, not loaded from one file: the plan schema
 - [x] B5 Port the engine to threads
 - [x] B6 Old plans through a converter; golden replay
 - [x] B7 Mystery pack
-- [ ] B8 Romance pack (built in phase 3: packs/genre/romance@1, the generic planner form, tests; "done" waits for the phase-end paid run of eval/golden/story.plan.romance and the bot-run and judge)
+- [x] B8 Romance pack (built in phase 3: packs/genre/romance@1, the generic planner form, tests; "done" waits for the phase-end paid run of eval/golden/story.plan.romance and the bot-run and judge)
 
 ## B1 Pack format
 - A folder per pack: packs/<kind>/<id>@<version>/ with SKILL.md (frontmatter name and description, then prose for agents and the writer) and pack.json (checked by zod; the only place rules live).

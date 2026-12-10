@@ -6,12 +6,12 @@ Status: plan only, nothing changed. Built from impeccable's audit of /t/[slug]/r
 - [x] UI-1 Accessibility and state fixes (1 P1, 4 P2, P3s)
 - [x] UI-2 Performance: polling, sample tick, bundle, fonts
 - [x] UI-3 Copy, CSS and theming cleanup
-- [ ] UI-4 Night reading and text size
+- [x] UI-4 Night reading and text size
 - [ ] UI-5 Who's who, spoiler-safe (interim done in phase 2: the story's own words from finished chapters; full version after Engine A)
 - [ ] UI-6 Longer books: part pages, interlude, position (after Engine E)
 - [ ] UI-7 Frontispiece at the bound edition (after Engine G)
 - [ ] UI-8 Polish and browser verification after each landing
-- [ ] UI-9 Changing narrators and forms within a chapter (after Engine C)
+- [x] UI-9 Changing narrators and forms within a chapter (after Engine C)
 
 ## Rules this plan keeps
 DESIGN.md's reading-page rules hold throughout: the skeleton holds (a look changes faces, inks, ground, marks and art direction, never layout or control order), set as you read (no spinner, no progress bar, no "generating"), told not tracked (no consequence shown), every ending is an ending, the readability floor. Every new feature below is written into DESIGN.md's reading-page section before it is built.

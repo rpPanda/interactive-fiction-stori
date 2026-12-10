@@ -39,9 +39,9 @@ The director can own a story's mood and art as the one point of decision (MAI: P
 - [ ] G6 Visual brief and the art sub-agent
 - [ ] G7 Frontispiece at the bound edition
 - [ ] G8 Caching and caps
-- [ ] G9 The kit: design variables beyond colour
-- [ ] G10 Vibe brief and kit drafting
-- [ ] G11 Kit editor for authors, with locks and live preview
+- [x] G9 The kit: design variables beyond colour
+- [x] G10 Vibe brief and kit drafting
+- [x] G11 Kit editor for authors, with locks and live preview
 - [ ] G12 Ornament and asset pipeline
 
 ## G1 Fixes

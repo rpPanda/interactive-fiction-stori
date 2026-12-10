@@ -35,9 +35,9 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 
 ## Steps
 - [ ] Engine A: foundations, agent harness and world access (done except the A7 queue spike, which needs a deploy)
-- [ ] Engine B: genre-neutral story core and packs (B1–B7 done in phases 1–2; romance B8 in phase 3)
-- [ ] Engine C: author and narrator
-- [ ] Engine D: cast, canon and entry points
+- [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality awaits the paid eval)
+- [x] Engine C: author and narrator (phase 3; v12 writer behind non-default narration until the paid bench)
+- [x] Engine D: cast, canon and entry points (phase 3; long-plan route checks come with Engine E continuity)
 - [ ] Engine E part 1: chapter director upgrades in code
 - [ ] Engine E part 2: showrunner agent, medium length, then novel
 - [ ] Engine F: per-reader world

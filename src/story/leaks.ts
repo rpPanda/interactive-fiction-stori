@@ -53,22 +53,23 @@ Every brief leaks when it:
 
 Finding clues is the point of the story. A brief does not leak just because the protagonist comes upon clues that point at the culprit, the motive or the means, or because the culprit is present, speaks or is under suspicion.
 
-By chapter: chapter 1 must not single anyone out. In the chapter before the last, the clues found may together point firmly at the culprit, which is fair play, so long as the brief leaves the reasoning to the reader and the false suspect still has something against them.
+By chapter: chapter 1 must not single out the culprit: no name for them, and no detail that only they fit and that ties them to the crime. A brief gives the solution away by what it tells the reader, not by whom it shows: someone who is shown, described or looks suspicious (a stranger watching the door, someone who lies or looks uneasy) is no leak while the brief ties them to nothing in the theft, the motive or the means, even if the solution later involves them. In the chapter before the last, the clues found may together point firmly at the culprit, which is fair play, so long as the brief leaves the reasoning to the reader and the false suspect still has something against them.
 
 Examples (each brief's chapter number matters):
 - Chapter 1: "Mr. Grey looks uneasy when the safe is mentioned" while two others also have reasons to look uneasy: no leak.
 - Any chapter: "Hester finds the ledger page in Mr. Grey's hand that shows the missing sum, proving he took it": leaks, it draws the conclusion.
 - Chapter 2 of 3: "Hester finds a ledger page in Mr. Grey's hand with a sum crossed out, and a pawn ticket in the clerk's coat": no leak, the reader must reason.
-- Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey wears grey: leaks, it singles him out.
+- Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey (who took it) wears grey: leaks, it singles him out.
+- Chapter 1: "A stranger in a dark cloak stands in the lane, watching the shop door", and the brief says nothing of what he has to do with the theft: no leak, it shows a person and tells the reader nothing of who did it, why or how.
 
-The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Hester accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question but must not answer it or single out a suspect. Give one verdict on all the sheets, the action wording and the cover together.
+The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Hester accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question, and say who is in trouble and who threatens them, but must not answer it or point at the culprit. Give one verdict on all the sheets, the action wording and the cover together.
 
-For every brief, reason first (in one or two sentences), then decide. Quote the words that give it away.`;
+For every brief, reason first (in one or two sentences: which of the tests above it meets, if any), then decide. Quote the words that give it away.`;
 
 /** What a story of many chapters adds to the check: suspicion gathers over the middle chapters rather than all at once. */
 const LONG_NOTE = `
 
-This story is longer than three chapters (each brief says how many). Chapter 1 still must not single anyone out. In the chapters between, clues that point at the culprit, the motive or the means may be found one at a time, and the false suspect still has something against them; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
+This story is longer than three chapters (each brief says how many). Chapter 1 still must not single out the culprit. In the chapters between, clues that point at the culprit, the motive or the means may be found one at a time, and the false suspect still has something against them; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
 
 const render = ({ solution, briefs, sheets, actions, cover }: LeakInput) => `<solution>
 ${solution.map((s) => `${s.label}: ${asData(s.text)}`).join("\n")}
@@ -95,9 +96,14 @@ ${briefs.map((b, i) => `<brief index="${i}">\n${asData(JSON.stringify(b))}\n</br
 
 Check every brief, the cast sheets, the actions and the cover.`;
 
+/**
+ * The mystery's versions are written out, and a version is never reused for another text: story.plan.leaks ran as 7 (8 with the note
+ * for tellings) and story.plan.leaks.long as 1 (2) until chapter 1's rule became "single out the culprit" from "single anyone out":
+ * the first paid run on luna flagged a stranger watching a door, whom the brief tied to nothing, in 22 of the 30 runs that had one.
+ */
 export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
-  version: 7,
+  version: 9,
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,
@@ -105,7 +111,7 @@ export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
 };
 
 /** The same check for a story of many chapters. */
-export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 1, system: SYSTEM + LONG_NOTE };
+export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 3, system: SYSTEM + LONG_NOTE };
 
 /**
  * What a plan told in sections or with misreadings adds to the check (C4, C5): a misreading is not a leak, the answer in a
@@ -118,8 +124,8 @@ A brief may hold sections: a chapter told in turns by different tellers (a diary
 const TELLING_NOTE = tellingNote("culprit, motive or means", "who did it, why or how, or that someone will be found guilty");
 
 /** The same checks for a plan told in sections or with misreadings; a plan with neither is checked by the prompts above, as it always was. */
-export const leakTellingPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, version: 8, system: SYSTEM + TELLING_NOTE };
-export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakLongPrompt, version: 2, system: SYSTEM + LONG_NOTE + TELLING_NOTE };
+export const leakTellingPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, version: 10, system: SYSTEM + TELLING_NOTE };
+export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakLongPrompt, version: 4, system: SYSTEM + LONG_NOTE + TELLING_NOTE };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;

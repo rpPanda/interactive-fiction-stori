@@ -5,7 +5,7 @@
 //
 // Contract: input a pinned world, its casting material cut at the entry point, the genre pack, the reader's cast choices;
 // output picks (role, person or "nobody fits", one line); budget 14 steps, $0.15, 3 minutes; failure impact: none beyond
-// today's code-only casting. Prompt: agent.agent-casting v2 (CASTING_VERSION, bumped with any change to INSTRUCTIONS). An accepted casting binds the plan:
+// today's code-only casting. Prompt: agent.agent-casting v3 (CASTING_VERSION, bumped with any change to INSTRUCTIONS). An accepted casting binds the plan:
 // the planner is held to it (book.ts, CastRules.chosen): each person named is cast, in the part given where the part carries the plot,
 // and a plot part given with no one is played by someone invented. One repair of the plan follows a plan that does not keep it.
 //
@@ -26,9 +26,14 @@ import { castingText, choicesText, entryText, rolesOf, shortlist, type CastingMa
 import { asData } from "./untrusted";
 
 export const CASTING_STAGE = "agent-casting";
-export const CASTING_VERSION = 2;
-/** Most steps, spend and time one casting may take before the story is cast from the shortlist instead. */
-export const CASTING_LIMITS = { maxSteps: 14, maxCostUsd: 0.15, totalTimeoutMs: 180_000, stepTimeoutMs: 60_000 } as const;
+export const CASTING_VERSION = 3;
+/**
+ * Most steps, spend and time one casting may take before the story is cast from the shortlist instead. The step that hands the
+ * casting in writes the most reasoning: luna at xhigh, the small role's site model, took 14 to 58 seconds for it in 22 of 24 runs
+ * of the first paid eval and more than the 60 seconds then allowed in the other 2 (both then cast from the shortlist, a step paid for
+ * and lost). A whole run took 28 to 80 seconds.
+ */
+export const CASTING_LIMITS = { maxSteps: 14, maxCostUsd: 0.15, totalTimeoutMs: 180_000, stepTimeoutMs: 120_000 } as const;
 
 /** The most people a casting names: the plan's cast holds eight besides the protagonist. */
 const PICKS_MAX = 8;
@@ -56,6 +61,7 @@ How to work:
 - The shortlist in the task is where to start. Code scored every character from the book's sheets, tensions and bonds, so it is the first filter, not the last word. Look closer where the choice is close, where the reader's wishes need someone the shortlist left out, or where a reason does not hold up.
 - The world tools read the book as it stands at the point the story begins; what comes later in the book is not visible to you or to the story. Check a person's sheet, how they stand toward the others, and what they know before you place them. Use few calls: a sheet and a standing or two for the close choices is enough.
 - Name only people the world lists, exactly as listed. Where nobody fits a role, give the role with name null and the planner invents someone; the plan then gives that part to an invented person. A person takes one role, and a role marked as taking one person takes one; a person who is wanted but fits none takes role null.
+- A role with name null still has a reason: one line of what in the book's own data the invented person's part can grow from (a place, a secret, a grievance), not that nobody fits. Where the reader's choices leave no one on the shortlist, there is no one to look up: look once at the world's material for what those parts can grow from, then hand in.
 - The reader's wishes are decisions, not hints. Featured people must be cast. People kept absent are never cast, and never named in a reason either. People in the background are never in a role the plot turns on.
 - Skills hold guidance on what each role is for. Load the genre skill once if you are unsure.
 - Hand in with submit when you are satisfied. If submit returns problems, fix every one of them and submit again.

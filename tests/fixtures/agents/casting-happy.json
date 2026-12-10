@@ -5,7 +5,7 @@
   "model": "authored",
   "calls": [
     {
-      "key": "87d866d5c96715cb48186729bea4fee26592b166db6ad7bfe4e273448aead08e",
+      "key": "a2b64548b467da06ba95cb64b017ac890c940f95e493169785599ce3ddd830e1",
       "step": 1,
       "request": "2 messages, the last from user (text); tools: world_entity, world_facts, world_standing, world_knowledge, world_material, world_search, submit, loadSkill",
       "response": {
@@ -42,7 +42,7 @@
       }
     },
     {
-      "key": "63cd679827c74acea52db938c5c25cb3f56909f7272023f0ba27128bfbdb9ce0",
+      "key": "22d75dcac65405600252338a061a154ff48bcc7140439189d89ecd37b99928cf",
       "step": 2,
       "request": "4 messages, the last from tool (result of world_entity, result of loadSkill); tools: world_entity, world_facts, world_standing, world_knowledge, world_material, world_search, submit, loadSkill",
       "response": {

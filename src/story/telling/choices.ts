@@ -17,6 +17,13 @@ import { asData } from "@/src/story/untrusted";
 
 /** In bytes, as tokenBound measures, for choice wording and titles after a chapter of the reference length (chapter-size.ts); `choicesCaps` is what the wording of a chapter's choices has. */
 export const SMALL_INPUT_CAP = 20_000;
+/**
+ * What the wording of a chapter's choices may write after a chapter of the reference length, the reasoning included. It was 4k when the
+ * small role ran at low effort (a few hundred tokens). On the site's small model, luna at xhigh, the wording took 0.7k to 3.4k picking
+ * from the three actions of chapter 1 and more than 4k in 20 of 29 calls choosing among the offers after chapter 2 (the first paid run:
+ * every one of the 9 case-runs that ended in code's own wording was two calls cut off at 4k). Luna is $0.50 a million, so 12k is $0.006.
+ */
+export const CHOICES_OUTPUT_CAP = 12_000;
 /** The most of the chapter just read that the choices are worded from: its end. A chapter in scenes runs to 5,000 words; one of the earlier length is under this, whole. */
 const CHAPTER_TAIL_CHARS = 13_000;
 /** The end of a chapter's text, from a paragraph's start, when it is longer than `max`. */
@@ -31,7 +38,7 @@ export const choicesWindow = (chapter: string) => endOf(chapter, CHAPTER_TAIL_CH
  */
 const choicesCapsFor = (bytes: number, words: number) => ({
   maxInputTokens: SMALL_INPUT_CAP + Math.max(0, bytes - REFERENCE_WORDS * BYTES_PER_WORD),
-  maxOutputTokens: outputCapFor(4_000, words),
+  maxOutputTokens: outputCapFor(CHOICES_OUTPUT_CAP, words),
 });
 export const choicesCaps = (window: string) => choicesCapsFor(Buffer.byteLength(window, "utf8"), wordsIn(window));
 /** What a reservation holds the choices' wording to: the longest the window can be, in bytes (the curly quotes and dashes of prose set in type take three each) and in words (five bytes a word, a short word's). */

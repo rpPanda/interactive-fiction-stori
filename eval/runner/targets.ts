@@ -79,7 +79,8 @@ export function choicesState(input: z.infer<typeof ChoicesCase>): StoryState {
 
 const choicesTarget = (db: Db): Target => ({
   id: "story.choices",
-  prompts: () => used(choicesPromptFor("mystery")),
+  // The wording is asked as the three actions of chapter 1 or, when more are legal than an offer holds, as the offers to choose among (version 19).
+  prompts: () => used(choicesPromptFor("mystery"), choicesPromptFor("mystery", true, "prose", true)),
   async run(raw, env): Promise<TargetRun> {
     const input = ChoicesCase.parse(raw);
     const state = choicesState(input);

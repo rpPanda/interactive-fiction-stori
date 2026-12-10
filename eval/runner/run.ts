@@ -5,7 +5,7 @@
 import { BuildBudget, BuildHalt, type BudgetSource } from "@/src/llm/budget";
 import { isOfferedModel, isProviderId, type ProviderId } from "@/src/llm/catalog";
 import type { Stage } from "@/src/quality/cascade";
-import { runChecks } from "./checks";
+import { runChecks, select } from "./checks";
 import type { GoldenCase, GoldenSet, Rubric } from "./golden";
 import { summarizeCase, type CaseSummary, type RunRecord } from "./stats";
 
@@ -34,6 +34,13 @@ export interface JudgeVerdict {
   /** The cascade's strict and lenient judges disagree: for a person, neither a pass nor a fail. */
   dispute?: boolean;
 }
+
+/** What the judge reads of an output: the whole of it, or what the rubric's path selects (one value as it is, several as a list). */
+const judged = (output: unknown, path?: string) => {
+  if (!path) return output;
+  const found = select(output, path);
+  return found.length === 1 ? found[0] : found;
+};
 
 /** Grades one output against a narrow rubric. Throws on a failed call, which is a failed run, not a verdict. */
 export type Judge = (rubric: Rubric, subject: { input: unknown; output: unknown }, unit: string) => Promise<JudgeVerdict>;
@@ -150,7 +157,7 @@ export async function runGolden(input: RunInput): Promise<RunOutput> {
     }
     if (!failed.length && c.rubric && input.judge) {
       try {
-        const verdict = await input.judge(c.rubric, { input: c.input, output: result.output }, `${unit}/judge`);
+        const verdict = await input.judge(c.rubric, { input: c.input, output: judged(result.output, c.rubric.path) }, `${unit}/judge`);
         cost += verdict.costUsd;
         decidedBy = verdict.stage ?? "judge";
         if (verdict.dispute) return done({ pass: false, errored: false, ungraded: true, failed: [], note: `disputed, for a person: ${verdict.evidence.slice(0, MESSAGE_MAX)}`, costUsd: cost, decidedBy });

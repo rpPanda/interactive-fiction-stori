@@ -185,7 +185,8 @@ describe("the version of a prompt made of a genre pack", () => {
     expect(choicesPromptFor("mystery").version).toBe(7);
     expect(titlePrompt("mystery").version).toBe(1);
     expect(coverPromptFor(mystery).version).toBe(1);
-    expect(leakPrompt.version).toBe(7);
+    // The spoiler check was 7 until its chapter 1 rule was reworded (leaks.ts); 8 stays the tellings variant's first text.
+    expect(leakPrompt.version).toBe(9);
     for (const pack of genres()) for (const p of [choicesPromptFor(pack.noun, namesPeople(pack)), titlePrompt(pack.noun), coverPromptFor(pack)]) expect(p.version).toBeGreaterThanOrEqual(DERIVED_FROM);
   });
 });
@@ -302,6 +303,6 @@ describe("the eval targets", () => {
     const named = (...ps: { id: string; version: number }[]) => ps.map(({ id, version }) => ({ id, version }));
     expect(targets["story.plan.romance"].prompts()).toEqual(named(genericPrompts(romance).plan, long.spinePrompt, long.partPrompt, long.partRepairPrompt, ...leakPromptsFor(romance)));
     expect(targets["story.plan.leaks"].prompts()).toEqual(named(leakPrompt));
-    expect(targets["story.choices"].prompts()).toEqual(named(choicesPromptFor("mystery")));
+    expect(targets["story.choices"].prompts()).toEqual(named(choicesPromptFor("mystery"), choicesPromptFor("mystery", true, "prose", true)));
   });
 });

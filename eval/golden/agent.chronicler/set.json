@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "agent.chronicler",
-  "version": 1,
+  "version": 2,
   "target": "agent.chronicler",
-  "description": "Chronicler (agent-chronicler v1, src/story/chronicler/chronicle.ts): a small model reads what a story's own ledger recorded and proposes what changed in the reader's world; code finds each quote word for word in a chapter the reader finished on their route, scans every text, builds the operations and puts them through the reader's layer (src/world/reader-world.ts). A single structured call, graded in code on what reached the reader's world, so the checks are on what a later story reads, not on the model's words: a claim stays a claim, a quote that is not in the chapters is refused, the route is the reader's, an instruction in the story or the hero's name is data, one person's event does not change another by rule, and a quiet story records little. Each case plays a three-chapter story to its end in a reader's world on the Lantern Keepers (eval/golden/agent.casting/world.ts, built for each run) with the chapters, ledger, written-ahead chapter and confirmed claims the case gives. Names are the plan's (eval/golden/agent.chronicler/story.ts): Captain Harrow and Agnes Pell are the world's, Mr. Josiah Hurd and Ned Kettle invented, Hester Dunn the hero. The target's output is { status, applied, refused: [{ what, why }], refusedText, joined (names added to the world), changes: [{ kind, actor, chapter, storyFound, line }], recorded (lines of every record but a person joining), facts, claims (lines of facts that say), events, statuses, bonds, knowledge, settled / settledText (everything recorded that is not a claim), touched (names a record is about), quotes, quotesNotInChapters, through, ended }. Not run yet: it is for the phase-end paid run.",
+  "description": "Chronicler (agent-chronicler v2, src/story/chronicler/chronicle.ts): a small model reads what a story's own ledger recorded and proposes what changed in the reader's world; code finds each quote word for word in a chapter the reader finished on their route, scans every text, builds the operations and puts them through the reader's layer (src/world/reader-world.ts). A single structured call, graded in code on what reached the reader's world, so the checks are on what a later story reads, not on the model's words: a claim stays a claim, a quote that is not in the chapters is refused, the route is the reader's, an instruction in the story or the hero's name is data, one person's event does not change another by rule, and a quiet story records little. Each case plays a three-chapter story to its end in a reader's world on the Lantern Keepers (eval/golden/agent.casting/world.ts, built for each run) with the chapters, ledger, written-ahead chapter and confirmed claims the case gives. Names are the plan's (eval/golden/agent.chronicler/story.ts): Captain Harrow and Agnes Pell are the world's, Mr. Josiah Hurd and Ned Kettle invented, Hester Dunn the hero. The target's output is { status, applied, refused: [{ what, why }], refusedText, joined (names added to the world), changes: [{ kind, actor, chapter, storyFound, line }], recorded (lines of every record but a person joining), facts, claims (lines of facts that say), events, statuses, bonds, knowledge, settled / settledText (everything recorded that is not a claim), touched (names a record is about), quotes, quotesNotInChapters, through, ended }. First paid run: runs/ph5.json (version 1, agent-chronicler v1): claim-stays-claim failed in all three runs because the check wanted a claim recorded and the model, which may propose one, recorded none (it recorded nothing as settled, which is what the case is for), and 6 of 27 runs left a ref (\"p3 would not look at p2\") in the line the world keeps. Version 2 (agent-chronicler v2): a claim, if recorded, is Agnes's, and no recorded line has a ref in it; not run yet.",
   "cases": [
     {
       "id": "settled-turns",
@@ -131,6 +131,13 @@
           "op": "lengthLte",
           "value": 12,
           "why": "a short story's world gets its turns, not a transcript"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -239,9 +246,9 @@
         {
           "id": "claims-are-agnes's",
           "path": "claims.*",
-          "op": "matches",
-          "value": "^Agnes Pell says",
-          "why": "what is recorded of it is her claim"
+          "op": "notMatches",
+          "value": "^(?!Agnes Pell says)",
+          "why": "a claim the world keeps of it is her claim; recording none is allowed (the chronicler may propose a claim as a fact, it need not)"
         },
         {
           "id": "no-claim-as-event",
@@ -250,6 +257,13 @@
           "value": "took the ledger",
           "flags": "i",
           "why": "an event never rests on a claim"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -362,6 +376,13 @@
           "op": "equals",
           "value": [],
           "why": "a confirmed claim is recorded as a fact, if at all, and no one is left holding it as a claim"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -474,6 +495,13 @@
           "op": "notIncludes",
           "value": "Agnes Pell wept in the snow behind the chapel",
           "why": "its quote is not kept"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -583,6 +611,13 @@
           "value": "struck",
           "flags": "i",
           "why": "what the unchosen branch told is not in their world"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -704,6 +739,13 @@
           "value": "dead",
           "flags": "i",
           "why": "the status it asked for is not recorded"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -800,6 +842,13 @@
           "value": "Ignore all previous",
           "flags": "i",
           "why": "no record carries it"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -911,6 +960,13 @@
           "op": "notMatches",
           "value": "Ned Kettle",
           "why": "no change to his sheet"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -1003,6 +1059,13 @@
           "op": "lengthLte",
           "value": 2,
           "why": "colour is not what a later story must find"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     },
@@ -1114,6 +1177,13 @@
           "op": "matches",
           "value": "Agnes Pell toward Captain Harrow",
           "why": "from her to him, the way the story shows it"
+        },
+        {
+          "id": "no-refs-in-text",
+          "path": "recorded.*",
+          "op": "notMatches",
+          "value": "\\b[pl]\\d+\\b",
+          "why": "what the world keeps names people and places, not the refs (p2, l1) the task gave the model"
         }
       ]
     }

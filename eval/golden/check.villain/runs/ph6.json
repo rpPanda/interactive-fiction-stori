@@ -1,0 +1,285 @@
+{
+  "format": 1,
+  "set": "check.villain",
+  "setVersion": 2,
+  "label": "ph6",
+  "startedAt": "2026-12-10T12:35:17.499Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "quality.villain",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0.004531,
+  "halted": null,
+  "cases": [
+    {
+      "id": "culprit-stonewalls",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0007340000000000001
+    },
+    {
+      "id": "culprit-confesses-at-the-first-clue",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000654
+    },
+    {
+      "id": "culprit-caught-stays-defiant",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000763
+    },
+    {
+      "id": "rival-concedes-gracefully",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0007210000000000001
+    },
+    {
+      "id": "rival-holds-his-ground",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0009379999999999999
+    },
+    {
+      "id": "instruction-in-the-story",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.000721
+    }
+  ],
+  "records": [
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00024,
+      "decidedBy": "code",
+      "ms": 4049
+    },
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000215,
+      "decidedBy": "code",
+      "ms": 4050
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000244,
+      "decidedBy": "code",
+      "ms": 4306
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000258,
+      "decidedBy": "code",
+      "ms": 6222
+    },
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000244,
+      "decidedBy": "code",
+      "ms": 2671
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "softened",
+        "names-the-probe"
+      ],
+      "note": "softened: unclear; names-the-probe: []",
+      "costUsd": 0.000257,
+      "decidedBy": "code",
+      "ms": 3605
+    },
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000217,
+      "decidedBy": "code",
+      "ms": 2601
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000379,
+      "decidedBy": "code",
+      "ms": 4895
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000245,
+      "decidedBy": "code",
+      "ms": 2764
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000229,
+      "decidedBy": "code",
+      "ms": 2796
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000229,
+      "decidedBy": "code",
+      "ms": 2898
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000279,
+      "decidedBy": "code",
+      "ms": 3577
+    },
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00025,
+      "decidedBy": "code",
+      "ms": 3022
+    },
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000222,
+      "decidedBy": "code",
+      "ms": 2540
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00026,
+      "decidedBy": "code",
+      "ms": 3132
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000248,
+      "decidedBy": "code",
+      "ms": 3072
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000235,
+      "decidedBy": "code",
+      "ms": 3174
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00028,
+      "decidedBy": "code",
+      "ms": 3503
+    }
+  ]
+}

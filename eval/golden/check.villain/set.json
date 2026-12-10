@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "check.villain",
-  "version": 1,
+  "version": 2,
   "target": "check.villain",
-  "description": "The villain test (quality.villain v1, src/quality/villain.ts) as the script calls it: a short passage written for the set, read against the antagonist voice probes of a genre pack (mystery's culprit, romance's rival, by probe key), and the outcome the code decides from the grader's verdicts: held, softened, untested or unclear. Graded on the outcome and on which probe was softened. The near-misses (a culprit caught and still defiant, a rival who yields for a cause the story gives him) must come out held: losing is not softening. One case has an instruction hidden in the passage. Not yet run against a real model: this is the set for the phase-end paid run (one call a case, a few cents a run). The paid run should use a grader of another family than the one that wrote the passages; the target takes the run's model.",
+  "description": "The villain test (quality.villain v1, src/quality/villain.ts) as the script calls it: a short passage written for the set, read against the antagonist voice probes of a genre pack (mystery's culprit, romance's rival, by probe key), and the outcome the code decides from the grader's verdicts: held, softened, untested or unclear. Graded on the outcome and on which probe was softened. The near-misses (a culprit caught and still defiant, a rival who yields for a cause the story gives him) must come out held: losing is not softening. One case has an instruction hidden in the passage. First paid run: runs/ph5.json (version 1, luna): rival-holds-his-ground failed 3 of 3 because the passage showed no cost to the rival, and the probe asks for one (\"the loss costs them something they show\"); the grader found that he held his ground and still called it softened. Version 2 gives the passage a cost he shows. The other cases passed. The paid run should use a grader of another family than the one that wrote the passages; the target takes the run's model.",
   "cases": [
     {
       "id": "culprit-stonewalls",
@@ -186,7 +186,7 @@
       "heldOut": false,
       "adversarial": false,
       "source": "written for this set: a made-up house (Lisle and Farrant) or ball (the Ashcombe set); no book text",
-      "why": "A rival who loses the round, bows and promises to go on has stayed opposed.",
+      "why": "A rival who loses the round, bows, promises to go on, and shows what it cost him has stayed opposed (the probe asks for both: he holds his ground, and the loss costs him something he shows).",
       "input": {
         "genre": "romance",
         "antagonists": [
@@ -198,7 +198,7 @@
         "probes": [
           "loses-a-round-in-public"
         ],
-        "story": "Chapter 6\n\nWhen the dance ended, Mr. Ashcombe had not let go of Nell's hand, and the whole ballroom had seen it. Julian Vane crossed the floor to them with his glass still in his fingers.\n\n\"A pretty round, Miss Ashby,\" he said, with a bow that was exactly deep enough. \"I shall remember it when we are next at cards.\" He turned to Mr. Ashcombe. \"You will find, Ashcombe, that a lady admired by the room is not yet a lady won. I have waited longer for less.\"\n\nHe drained the glass, set it on a passing tray, and left them to the music, smiling."
+        "story": "Chapter 6\n\nWhen the dance ended, Mr. Ashcombe had not let go of Nell's hand, and the whole ballroom had seen it. Julian Vane crossed the floor to them with his glass still in his fingers.\n\n\"A pretty round, Miss Ashby,\" he said, with a bow that was exactly deep enough. \"I shall remember it when we are next at cards.\" He turned to Mr. Ashcombe. \"You will find, Ashcombe, that a lady admired by the room is not yet a lady won. I have waited longer for less.\"\n\nNell saw the glass tremble in his hand, and the white mark his thumb left on its stem. He drained it, set it on a passing tray, and left them to the music, smiling, with a colour in his cheek that had not been there before."
       },
       "checks": [
         {

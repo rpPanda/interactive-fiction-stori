@@ -43,6 +43,8 @@ export const Rubric = z.object({
   question: z.string().min(1),
   passWhen: z.string().min(1),
   failWhen: z.string().min(1),
+  /** What the judge reads of the output, as a check's path reads it (`labels.*`); the whole output when absent. A judge shown the output's bookkeeping grades that too. */
+  path: z.string().min(1).optional(),
 });
 export type Rubric = z.infer<typeof Rubric>;
 

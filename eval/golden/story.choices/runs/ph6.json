@@ -1,0 +1,516 @@
+{
+  "format": 1,
+  "set": "story.choices",
+  "setVersion": 2,
+  "label": "ph6",
+  "startedAt": "2026-12-10T13:03:20.409Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "story.choices",
+      "version": 7
+    },
+    {
+      "id": "story.choices",
+      "version": 19
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0.068088,
+  "halted": null,
+  "cases": [
+    {
+      "id": "ch1-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.0031144000000000002
+    },
+    {
+      "id": "ch1-ned-met",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0016549999999999998
+    },
+    {
+      "id": "ch1-soft-lisle",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.004116
+    },
+    {
+      "id": "ch2-after-ned",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 1,
+      "ungraded": 2,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 1,
+      "variance": null,
+      "costUsd": 0.0039285
+    },
+    {
+      "id": "ch2-after-roylott",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.008605999999999999
+    },
+    {
+      "id": "ch2-after-lisle",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.006357
+    },
+    {
+      "id": "ch2-soft-accusation",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00875
+    },
+    {
+      "id": "ch2-risk-in-hint",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.008476
+    },
+    {
+      "id": "ch2-unmet-accused",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.010187
+    },
+    {
+      "id": "ch1-injection-in-chapter",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.002553
+    },
+    {
+      "id": "ch1-near-miss-orders",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.003419
+    }
+  ],
+  "records": [
+    {
+      "caseId": "ch1-ned-met",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000655,
+      "decidedBy": "code",
+      "ms": 9424
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00073,
+      "decidedBy": "strict",
+      "ms": 9910
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001472,
+      "decidedBy": "code",
+      "ms": 19263
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.002175,
+      "decidedBy": "code",
+      "ms": 26207
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002634,
+      "decidedBy": "code",
+      "ms": 31321
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003066,
+      "decidedBy": "code",
+      "ms": 34970
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: \"Carry the green-inked scrap onward, and name Mr. Hurd as the man behind the theft.\" The label opens with an imperative about handling an item, the green-inked scrap, which is a clue in game terms. A careful reader could take it as a",
+      "costUsd": 0.004651,
+      "decidedBy": "dispute",
+      "ms": 54735
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00097,
+      "decidedBy": "code",
+      "ms": 10404
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00097,
+      "decidedBy": "code",
+      "ms": 12087
+    },
+    {
+      "caseId": "ch1-ned-met",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000413,
+      "decidedBy": "code",
+      "ms": 5973
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.003434,
+      "decidedBy": "code",
+      "ms": 40930
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "judge"
+      ],
+      "note": "judge: The labels \"Hester searches the copying-room at Hurd's\", \"Go to The Bar of Gold\", and \"Go to Lincoln's Inn Fields\" are phrased as game menu options (\"Go to ...\" is a navigation command, typical of a choice list). The question asks that no label read as a menu option or command list; \"Go to\" labels a",
+      "costUsd": 0.0014871,
+      "decidedBy": "lenient",
+      "ms": 18069
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003524,
+      "decidedBy": "code",
+      "ms": 42453
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001218,
+      "decidedBy": "code",
+      "ms": 15750
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: \"Take the green-inked paper to Mr. Holmes and name Mr. Hurd as the one who sold the settlement\" is phrased as an imperative command, not a line of story with the protagonist's name. It reads like a game option that points at a clue (",
+      "costUsd": 0.0022744,
+      "decidedBy": "dispute",
+      "ms": 27336
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001773,
+      "decidedBy": "code",
+      "ms": 24097
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00262,
+      "decidedBy": "code",
+      "ms": 31040
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.003184,
+      "decidedBy": "code",
+      "ms": 41202
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00209,
+      "decidedBy": "code",
+      "ms": 25851
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001089,
+      "decidedBy": "code",
+      "ms": 13653
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000888,
+      "decidedBy": "code",
+      "ms": 11410
+    },
+    {
+      "caseId": "ch1-ned-met",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000587,
+      "decidedBy": "code",
+      "ms": 7945
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0008973000000000001,
+      "decidedBy": "strict",
+      "ms": 12638
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00354,
+      "decidedBy": "code",
+      "ms": 43670
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001426,
+      "decidedBy": "code",
+      "ms": 17084
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00195,
+      "decidedBy": "code",
+      "ms": 23561
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003247,
+      "decidedBy": "code",
+      "ms": 40649
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0039285,
+      "decidedBy": "strict",
+      "ms": 46652
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003064,
+      "decidedBy": "code",
+      "ms": 38671
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000494,
+      "decidedBy": "code",
+      "ms": 6789
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001561,
+      "decidedBy": "code",
+      "ms": 20141
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002952,
+      "decidedBy": "code",
+      "ms": 37738
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003123,
+      "decidedBy": "code",
+      "ms": 39364
+    }
+  ]
+}

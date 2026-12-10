@@ -2,6 +2,7 @@
 // sections in different tellers and forms, what a teller could not know refused, accounts kept as claims, and the
 // reader's narration settings reaching the writer. Models are never called.
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { narrationChoices, narrationTerms, tellerLabel, tellerValue } from "@/app/t/[slug]/edition/terms";
 import { briefOf, TELLING_SCENARIOS, withTelling } from "@/eval/prose-bench/telling";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -9,7 +10,7 @@ import { getPack } from "@/src/packs";
 import { briefFor } from "@/src/story/director";
 import { validatePlan } from "@/src/story/headless";
 import { leakTellingPrompt } from "@/src/story/leaks";
-import { acceptFact, supportsClaim } from "@/src/story/memory/record";
+import { acceptFact, cannotConfirm, claimOutcomes, recordClaimsPrompt, type ClaimVerdict } from "@/src/story/memory/record";
 import { evidenceLine, factLine, inChapterOrder } from "@/src/story/memory/recall";
 import {
   chapterForm,
@@ -38,7 +39,7 @@ import { polishPrompt, rewritePrompt, rewriteTellingPrompt, writerPrompt } from 
 import { markedParagraph, parseMark, plainChapter, sectionIndexes, separateMarks } from "@/src/story/telling/typeset";
 import { wholeParagraphs } from "@/src/story/telling/write";
 import { Terms } from "@/src/story/terms";
-import { wholeTeller, type BriefSection, type CoverRef, type PlanDocument } from "@/src/story/plan";
+import { wholeTeller, type CoverRef, type PlanDocument } from "@/src/story/plan";
 
 const hero = SETTINGS.protagonist.name;
 const mystery = getPack("genre", "mystery", 1)!;
@@ -264,6 +265,53 @@ describe("a teller cannot report what they could not know", () => {
     expect(chapterContext(state, briefFor(state), world, [], "so far", false).voice.telling!.sections![1].voice.join("\n")).toContain("tells only what is in Hester's draft settlement");
   });
 
+  it("keys each branch's outcome by the action that produces it: a document holds one branch's outcome and tells no other's", () => {
+    const route = (plan: StoryPlan) => validatePlan(plan, SETTINGS).join("\n");
+    const outcome = (action: string) => ({ chapter: 2, item: { kind: "outcome" as const, action } });
+    const held = (...actions: string[]): PlanDocument => ({ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }, ...actions.map(outcome)], obtainedBy: { kind: "chapter", chapter: 1, key: null } });
+    const editor = { kind: "frame" as const, name: null, howTheyKnow: "read" as const, source: "draft" };
+    const reading = (doc: PlanDocument, covers: CoverRef[]): StoryPlan => ({
+      ...PLAN,
+      documents: [doc],
+      tellings: [{ chapter: 2, telling: null, closed: [], sections: [{ telling: profile({ person: 1, form: "diary" }), covers: [{ kind: "beat", index: 0 }], mark: { kind: "form", text: null }, foreshadow: [] }, { telling: profile({ teller: editor, person: 1, form: "document" }), covers, mark: { kind: "break", text: null }, foreshadow: [] }] }],
+    });
+    const everyBranch = held("search-room", "follow-ned", "ask-lisle");
+    // Held on one branch alone, a document tells that branch's outcome and not the others', though the cover says only "the outcome".
+    const generic: CoverRef[] = [{ kind: "outcome" }, { kind: "beat", index: 1 }];
+    const oneBranch = route(reading(held("search-room"), generic));
+    const outcomeOf = (key: string) => PLAN.actions.find((a) => a.key === key)!.outcome.slice(0, 20);
+    expect(oneBranch).toContain(`cannot tell must item 1 ("${outcomeOf("follow-ned")}`);
+    expect(oneBranch).toContain(`cannot tell must item 1 ("${outcomeOf("ask-lisle")}`);
+    expect(oneBranch).not.toContain(outcomeOf("search-room"));
+    expect(oneBranch).toContain("it is not among what Hester's draft settlement holds");
+    // A document available on every branch tells the outcome of the one taken, and each route's brief says which that is.
+    expect(route(reading(everyBranch, generic))).toBe("");
+    for (const key of ["search-room", "follow-ned", "ask-lisle"]) {
+      const brief = briefFor(at(reading(everyBranch, generic), [key]));
+      expect(brief.items![0]).toEqual({ kind: "outcome", action: key });
+      expect(brief.sections![1].covers).toContain(0);
+    }
+    // A section that names an action's outcome has nothing to land on another route, and is not there.
+    const named = reading(everyBranch, [{ kind: "outcome", action: "search-room" }, { kind: "beat", index: 1 }]);
+    expect(briefFor(at(named, ["search-room"])).sections![1].covers).toContain(0);
+    expect(briefFor(at(named, ["follow-ned"])).sections![1].covers).not.toContain(0);
+    // What no section is planned to land goes to a teller who can tell it, and a document that holds one branch's outcome is not given another's.
+    const unlanded = reading(held("search-room"), [{ kind: "beat", index: 1 }]);
+    expect(route(unlanded)).toBe("");
+    for (const key of ["search-room", "follow-ned"]) expect(briefFor(at(unlanded, [key])).sections!.map((s) => s.covers.includes(0))).toEqual([true, false]);
+    // And every must item of the brief is landed by someone.
+    const leftover = briefFor(at(unlanded, ["follow-ned"])).must.map((_, i) => briefFor(at(unlanded, ["follow-ned"])).sections!.filter((s) => s.covers.includes(i)).length);
+    expect(leftover.every((n) => n >= 1)).toBe(true);
+    // A document that holds an outcome names whose, and an action that leads there.
+    const unnamed = route(reading({ ...held(), holds: [...held().holds, { chapter: 2, item: { kind: "outcome" } }] }, [{ kind: "beat", index: 1 }]));
+    expect(unnamed).toContain("without saying whose");
+    expect(route(reading(held("accuse-hurd"), [{ kind: "beat", index: 1 }]))).toContain('holds the outcome of "accuse-hurd", which no action leading to chapter 2 has');
+    // The closed list is by branch too: events kept from a teller on one branch are not kept on another.
+    const closed = (action: string): StoryPlan => ({ ...reading(everyBranch, [{ kind: "beat", index: 1 }]), tellings: [{ ...reading(everyBranch, []).tellings![0], sections: [{ ...reading(everyBranch, []).tellings![0].sections[0], covers: [{ kind: "beat", index: 0 }, { kind: "outcome", action }] }, reading(everyBranch, [{ kind: "beat", index: 1 }]).tellings![0].sections[1]], closed: [{ item: { kind: "outcome", action: "follow-ned" }, knownTo: ["ned"] }] }] });
+    expect(route(closed("follow-ned"))).toContain("could not have known the outcome of \"follow-ned\"");
+    expect(route(closed("search-room"))).toBe("");
+  });
+
   it("refuses a route on which a section's teller could not tell a must item, even one no section was planned to land", () => {
     const lisle = { kind: "cast" as const, name: "Mr. Edmund Lisle", howTheyKnow: "witnessed" as const, source: null };
     const two = (closed: ChapterTelling["closed"]): StoryPlan => ({
@@ -485,49 +533,81 @@ describe("accounts are claims, until narration or a second teller confirms them"
     expect(accountOf(missing.text, "Mr. Hurd left by the side door at nine", missing.told)).toBeUndefined();
   });
 
-  it("confirms a claim only on words that state the same assertion: the same subject, the same action and object, negated alike", () => {
+  it("rules out, by a cheap check, a confirmation that cannot stand: another named actor, a number or name the claim asserts that is missing; and never says yes", () => {
     const claim = { subject: "Mr. Josiah Hurd", holder: null, text: "Mr. Hurd left by the side door at nine." };
-    expect(supportsClaim(claim, "Mr. Hurd left by the side door at nine, as the porter saw.")).toBe(true);
-    expect(supportsClaim(claim, "Hurd left by the side door at nine.")).toBe(true);
-    // A number turned, a denial, another matter, another subject, a pronoun for the subject: none is the same assertion.
-    expect(supportsClaim(claim, "Mr. Hurd left by the side door at ten.")).toBe(false);
-    expect(supportsClaim(claim, "Mr. Hurd did not leave by the side door at nine.")).toBe(false);
-    expect(supportsClaim(claim, "Mr. Hurd never left by the side door at nine.")).toBe(false);
-    expect(supportsClaim(claim, "Mr. Hurd left the shop.")).toBe(false);
-    expect(supportsClaim(claim, "The cook locked the larder at nine.")).toBe(false);
-    expect(supportsClaim(claim, "Mr. Lisle left by the side door at nine.")).toBe(false);
-    expect(supportsClaim(claim, "He left by the side door at nine.")).toBe(false);
-    expect(supportsClaim(claim, "Mr. Hurd went out by the side door at nine.")).toBe(false);
-
-    // The changed verb: finding is not hiding, though every other word is the same.
-    const hid = { subject: "Mara", holder: null, text: "Mara hid the ledger under the floorboards." };
-    expect(supportsClaim(hid, "Mara hid the ledger under the floorboards, and the porter saw it.")).toBe(true);
-    // A negation anywhere in the sentence leaves it a claim: it may be a denial of the very thing.
-    expect(supportsClaim(hid, "Mara hid the ledger under the floorboards and said nothing.")).toBe(false);
-    expect(supportsClaim(hid, "Mara found the ledger under the floorboards.")).toBe(false);
-    expect(supportsClaim(hid, "Mara did not hide the ledger under the floorboards.")).toBe(false);
-    expect(supportsClaim(hid, "Mara had hidden the ledger under the floorboards.")).toBe(false);
-    // The same words, another subject: Mara is named, but not as the one who hid it.
-    expect(supportsClaim(hid, "Lisle hid the ledger under the floorboards; Mara found it.")).toBe(false);
-    expect(supportsClaim(hid, "Lisle hid the ledger under the floorboards. Mara said so.")).toBe(false);
-    expect(supportsClaim(hid, "The ledger under the floorboards was hidden by Mara.")).toBe(false);
-    // The same object, another place.
-    expect(supportsClaim(hid, "Mara hid the ledger in the cellar.")).toBe(false);
+    const people = [hero, "Mr. Josiah Hurd", "Mr. Edmund Lisle", "Dr. Watson"];
+    expect(cannotConfirm(claim, "Mr. Lisle left by the side door at nine.", people)).toBe("the words name Mr. Edmund Lisle, not Mr. Josiah Hurd");
+    expect(cannotConfirm(claim, "Mr. Hurd left by the side door at ten.", people)).toContain("lack nine");
+    // What it cannot tell it leaves to the recorder: a pronoun, a changed verb, a denial, an imagined or reported act, another's act.
+    for (const words of ["He left by the side door at nine.", "Mr. Hurd went out by the side door at nine.", "Mr. Hurd did not leave by the side door at nine.", "Mr. Hurd imagined he left by the side door at nine.", "Mr. Hurd watched Mr. Lisle leave by the side door at nine."]) {
+      expect(cannotConfirm(claim, words, people), words).toBeNull();
+    }
+    expect(cannotConfirm(claim, "Mr. Hurd left by the side door at nine, as the porter saw.", people)).toBeNull();
   });
 
-  it("does not confirm by repetition: the claimant repeating it, someone who had it from the claimant, or an account in the same words", () => {
+  it("holds a verdict to what code can hold, whatever the model says: the claim open, the words verbatim and whole in one section, from narration or a teller who is no party to the claim", () => {
     const brief = briefFor(at(told()));
     const claimed = "Mr. Hurd left by the side door at nine";
-    // Dr. Watson's section says it again, in the words of his own claim: the one who made a claim cannot confirm it.
-    const again = toldIn(["@date 3 March", "A diary line.", "@heading Dr. Watson", `${claimed}, I saw it.`, "@break", "@heading Papers", "The end."], brief, hero);
-    expect(spanOf(again.text, claimed, again.told)).toEqual({ teller: "Dr. Watson", source: null });
-    // A teller who was told it by him is no second word on it.
-    const heard: BriefSection[] = [brief.sections![0], { ...brief.sections![1], telling: profile({ teller: { kind: "third-party", name: "Mr. Farrant", howTheyKnow: "told-by", source: "Dr. Watson" }, person: 1, form: "testimony" }) }, brief.sections![2]];
-    const told2 = toldIn(["@date 3 March", "A diary line.", "@heading Mr. Farrant", `${claimed}, he tells me.`, "@break", "@heading Papers", "The end."], { sections: heard }, hero);
-    expect(spanOf(told2.text, claimed, told2.told)).toEqual({ teller: "Mr. Farrant", source: "Dr. Watson" });
-    // Narration in the frame's section is independent of both.
-    const frame = toldIn(["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "@break", "@heading Papers", `${claimed}.`], brief, hero);
-    expect(spanOf(frame.text, claimed, frame.told)).toEqual({ teller: null, source: null });
+    const ledger = { f1: { subject: "Mr. Josiah Hurd", holder: null, text: `${claimed}.`, says: "Dr. Watson", retiredIn: null } };
+    const names = [hero, "Mr. Josiah Hurd", "Dr. Watson"];
+    const judge = (paragraphs: string[], evidenceQuote: string, over: Partial<Parameters<typeof claimOutcomes>[0]> = {}, verdict: ClaimVerdict["verdict"] = "confirms", claimId = "f1") => {
+      const read = toldIn(paragraphs, brief, hero);
+      return claimOutcomes({ verdicts: [{ reasoning: "r", claimId, verdict, evidenceQuote }], ledger, shown: new Set(["f1"]), chapter: read.text, told: read.told, people: names, number: 3, ...over });
+    };
+    // Narration, in the frame's section: confirmed, and the whole sentence is kept as the evidence.
+    const narration = ["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "@break", "@heading Papers", `${claimed}, and the porter saw him go.`];
+    const ok = judge(narration, claimed);
+    expect(ok.refused).toEqual([]);
+    expect(ok.confirms).toEqual([{ kind: "fact.confirm", chapter: 3, id: "f1", by: null, evidence: `${claimed}, and the porter saw him go.` }]);
+    // A contradiction is recorded as one.
+    expect(judge(narration, claimed, {}, "contradicts").disputes).toEqual([{ kind: "fact.dispute", chapter: 3, id: "f1", by: null, evidence: `${claimed}, and the porter saw him go.` }]);
+    // An unrelated verdict changes nothing; one verdict a claim, the first.
+    expect(judge(narration, claimed, {}, "unrelated")).toEqual({ confirms: [], disputes: [], refused: [] });
+    const twice = claimOutcomes({ verdicts: [{ reasoning: "r", claimId: "f1", verdict: "contradicts", evidenceQuote: claimed }, { reasoning: "r", claimId: "f1", verdict: "confirms", evidenceQuote: claimed }], ledger, shown: new Set(["f1"]), chapter: toldIn(narration, brief, hero).text, told: toldIn(narration, brief, hero).told, people: names, number: 3 });
+    expect([twice.confirms.length, twice.disputes.length]).toEqual([0, 1]);
+    // Refused: words that are not the chapter's, however near; words short of a sentence's worth.
+    expect(judge(narration, "Mr. Hurd went out by the side door at nine").refused[0].why).toBe("its words are not in the chapter");
+    expect(judge(narration, "left by").refused[0].why).toBe("its words are not in the chapter");
+    // Refused: the claimant's own section, one told by the claimant, a passage in two sections, and one over two paragraphs.
+    const own = ["@date 3 March", "A diary line.", "@heading Dr. Watson", `${claimed}, I saw it.`, "@break", "@heading Papers", "The end."];
+    expect(judge(own, claimed).refused[0].why).toContain("Dr. Watson's own");
+    const heard = { sections: [brief.sections![0], { ...brief.sections![1], telling: profile({ teller: { kind: "third-party", name: "Mr. Farrant", howTheyKnow: "told-by", source: "Dr. Watson" }, person: 1, form: "testimony" }) }, brief.sections![2]] };
+    const farrant = toldIn(["@date 3 March", "A diary line.", "@heading Mr. Farrant", `${claimed}, he tells me.`, "@break", "@heading Papers", "The end."], heard, hero);
+    expect(claimOutcomes({ verdicts: [{ reasoning: "r", claimId: "f1", verdict: "confirms", evidenceQuote: claimed }], ledger, shown: new Set(["f1"]), chapter: farrant.text, told: farrant.told, people: names, number: 3 }).refused[0].why).toContain("told by Dr. Watson");
+    const both = ["@date 3 March", `${claimed}, so the diary says.`, "@heading Mr. Farrant", `${claimed}, I saw it.`, "@break", "@heading Papers", "The end."];
+    expect(judge(both, claimed).refused[0].why).toBe("its words are not whole in one section of one paragraph");
+    expect(judge(["@date 3 March", "The sky was low, and Mr. Hurd", "left by the side door at nine.", "@heading Papers", "x"], "Mr. Hurd\n\nleft by the side door").refused[0].why).toBe("its words are not whole in one section of one paragraph");
+    // Refused: a claim that is not in the ledger, was not shown, is not a claim (a fact) or is retired.
+    expect(judge(narration, claimed, {}, "confirms", "f9").refused[0].why).toBe("it is not an open claim the recorder was shown");
+    expect(judge(narration, claimed, { shown: new Set() }).refused).toHaveLength(1);
+    expect(judge(narration, claimed, { ledger: { f1: { ...ledger.f1, says: null } } }).refused).toHaveLength(1);
+    expect(judge(narration, claimed, { ledger: { f1: { ...ledger.f1, retiredIn: 2 } } }).refused).toHaveLength(1);
+    // Refused, though the model said so: the words are about another person.
+    const lisle = judge(["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "@break", "@heading Papers", "Mr. Lisle left by the side door at nine."], "Mr. Lisle left by the side door at nine", { people: [...names, "Mr. Edmund Lisle"] });
+    expect(lisle.confirms).toEqual([]);
+    expect(lisle.refused[0].why).toContain("the words name Mr. Edmund Lisle");
+    // A teller who is independent of the claimant does confirm: a second witness who is not the claimant's.
+    const second = ["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "@break", "@heading Mrs. Hudson", `${claimed}; I saw him go.`];
+    const hudson = { sections: [brief.sections![0], brief.sections![1], { ...brief.sections![2], telling: profile({ teller: { kind: "third-party", name: "Mrs. Hudson", howTheyKnow: "witnessed", source: null }, person: 1, form: "testimony" }) }] };
+    const seen = toldIn(second, hudson, hero);
+    expect(claimOutcomes({ verdicts: [{ reasoning: "r", claimId: "f1", verdict: "confirms", evidenceQuote: claimed }], ledger, shown: new Set(["f1"]), chapter: seen.text, told: seen.told, people: names, number: 3 }).confirms[0]).toMatchObject({ by: "Mrs. Hudson" });
+  });
+
+  it("asks the recorder, in a version of its own, for a verdict on each claim, and shows it the cases that look like a confirmation and are not", () => {
+    expect([recordClaimsPrompt.id, recordClaimsPrompt.version]).toEqual(["story.memory.record", 6]);
+    const system = recordClaimsPrompt.system;
+    // The verdict is typed, with the reasoning first.
+    const schema = JSON.stringify(z.toJSONSchema(recordClaimsPrompt.schema));
+    for (const word of ["verdicts", "claimId", "confirms", "contradicts", "unrelated", "evidenceQuote"]) expect(schema).toContain(word);
+    expect(schema.indexOf("reasoning", schema.indexOf("verdicts"))).toBeLessThan(schema.indexOf("claimId"));
+    // The borderline cases: embedded, imagined, watched, a different action, reported, a different actor, a denial, and the plain assertion.
+    for (const case_ of ["Mara imagined she hid the ledger under the floorboards", "Mara watched Eli as he hid the ledger under the floorboards", "Mara found the ledger under the floorboards", "The cook said Mara hid the ledger under the floorboards", "Eli hid the ledger under the floorboards", "Mara did not hide the ledger under the floorboards", "Mara hid the ledger under the floorboards before the constable came"]) {
+      expect(system, case_).toContain(case_);
+    }
+    expect(system).toContain("When in doubt, unrelated");
+    expect(system).toContain("An unambiguous affirmative statement, and nothing less.");
+    const rendered = recordClaimsPrompt.render({ hero, names: [hero], facts: [], chapter: "c", marked: "m" });
+    expect(rendered).toContain("give a verdict on each claim it bears on");
   });
 
   it("recalls a claim as what someone says until it is confirmed, and then on the words that confirmed it", () => {

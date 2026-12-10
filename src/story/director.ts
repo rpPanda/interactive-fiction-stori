@@ -69,7 +69,10 @@ function sectionsFor(
   const ct = chapterTelling(plan, number);
   if (!ct) return null;
   const minWords = pack.telling.minSectionWords;
-  const indexOf = (ref: CoverRef): number | null => (ref.kind === "outcome" ? where.outcome : ref.kind === "beat" ? (where.beats[ref.index] ?? null) : (where.reveals.get(ref.key) ?? null));
+  // An outcome is the action's own: a section that names another action's has nothing to land on the route taken.
+  const taken = where.outcome === null ? null : ((items[where.outcome] as { action?: string }).action ?? null);
+  const indexOf = (ref: CoverRef): number | null =>
+    ref.kind === "outcome" ? (ref.action && ref.action !== taken ? null : where.outcome) : ref.kind === "beat" ? (where.beats[ref.index] ?? null) : (where.reveals.get(ref.key) ?? null);
   const knower = (t: BriefSection["telling"]["narrator"]["teller"]) => (t.kind === "protagonist" ? protagonist : t.name);
   const all = Array.from({ length: where.musts }, (_, i) => i);
   if (ct.telling && !ct.sections.length) {
@@ -204,7 +207,7 @@ export function briefFor(state: StoryState): Brief {
   const range = wordRange(pack, final);
   where.musts = must.length;
   const items: ItemRef[] = must.map((_, i) => {
-    if (i === where.outcome) return { kind: "outcome" };
+    if (i === where.outcome) return { kind: "outcome", action: action!.key };
     if (i === where.cost) return { kind: "cost" };
     const beat = where.beats.indexOf(i);
     if (beat >= 0) return { kind: "beat", index: beat };

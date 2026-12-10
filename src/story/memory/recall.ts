@@ -9,7 +9,7 @@ export const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 export const RECALL_LIMIT = 15;
 
 /** What a fact needs of a ledger entry to be read: the chapter it was recorded in, and, for a claim since confirmed, the confirmation. */
-type Entry = Fact & { chapter: number; confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string } };
+type Entry = Fact & { chapter: number; confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string }; disputed?: { chapter: number; by: string | null; evidence: string }[] };
 
 export type RecalledFact = Entry & { score: number };
 
@@ -22,7 +22,11 @@ export const factLine = (f: Fact) => (f.says ? `${f.says} says: ${f.text}` : f.k
  * says: ..."); one that has been confirmed stands on the words that confirm it, not on the account it began in.
  */
 export const evidenceLine = (f: Entry) => {
-  if (f.says) return f.quote ? `Chapter ${f.chapter}: ${f.says} says: “${f.quote}” (a claim, not yet confirmed)` : `Chapter ${f.chapter}: ${factLine(f)} (a claim, not yet confirmed)`;
+  if (f.says) {
+    // Where a later chapter says otherwise, the claim stays a claim and the contradiction is shown beside it.
+    const against = (f.disputed ?? []).map((d) => `; chapter ${d.chapter} says otherwise: “${d.evidence}”`).join("");
+    return f.quote ? `Chapter ${f.chapter}: ${f.says} says: “${f.quote}” (a claim, not yet confirmed${against})` : `Chapter ${f.chapter}: ${factLine(f)} (a claim, not yet confirmed${against})`;
+  }
   if (f.confirmed) return `Chapter ${f.confirmed.chapter} said: “${f.confirmed.evidence}” (noted as ${factLine(f)})`;
   return f.quote ? `Chapter ${f.chapter} said: “${f.quote}” (noted as ${factLine(f)})` : `Chapter ${f.chapter}: ${factLine(f)}`;
 };

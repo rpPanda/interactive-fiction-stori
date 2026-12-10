@@ -1025,9 +1025,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "narrator",
           "time-jumps"
         ],
-        "switches": [],
-        "maxSections": 1,
-        "minSectionWords": 1200
+        "switches": [
+          "form:letter",
+          "form:diary",
+          "teller:cast",
+          "teller:frame",
+          "author:any"
+        ],
+        "maxSections": 3,
+        "minSectionWords": 400
       },
       "wordRanges": {
         "chapter": [

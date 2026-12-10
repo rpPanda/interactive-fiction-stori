@@ -14,6 +14,7 @@ import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
+import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
 import type { Settings } from "./state";
 import { CANON_LINE, type Length } from "./terms";
@@ -26,6 +27,10 @@ export const PlannerOutput = z.object({
   plan: PlannedStoryV2,
 });
 export type PlannerOutput = z.infer<typeof PlannerOutput>;
+
+/** What the variant of the planner that may tell chapters in sections returns: the same plan, and how it is told where it is not simply as its telling says. */
+export const PlannerTellingsOutput = PlannerOutput.extend({ tellings: PlannedTellings });
+export type PlannerTellingsOutput = z.infer<typeof PlannerTellingsOutput>;
 
 /**
  * The rules a plan is checked against, in the words every planner (short and longer) shares, so they cannot drift.
@@ -146,6 +151,8 @@ export interface PlannerInput {
   entry?: EntryPoint | null;
   /** The casting a casting agent decided for this story, when one ran and its answer was accepted. */
   chosen?: ChosenCast | null;
+  /** Whether the planner may tell chapters in sections, by different tellers and forms (C2): the prompt is then the variant that asks for tellings and misreadings, its own version. Short stories only. */
+  tellings?: boolean;
   /** The id of the genre pack to plan in; the mystery when absent. A genre that is not the mystery is planned by planner-generic.ts. */
   genre?: string;
 }
@@ -253,6 +260,27 @@ ${problems.map((p) => `- ${asData(p)}`).join("\n")}
 The previous plan was rejected for the problems listed. Return the whole plan again with every problem fixed and as little else changed as possible.`,
 };
 
+/** The system prompt that also asks for tellings: the same rules, and the ones for how chapters may be told, before the reasoning. */
+export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" | "telling">) =>
+  system.replace("\n\nWrite the reasoning first, briefly, then the plan.", `\n${tellingsRule(pack)}\n\nWrite the reasoning first, briefly, then the plan, then the tellings and misreadings (empty lists if the story has none).`);
+
+/** The planner that may write sections: story.plan version 11 (9 for the planner, 10 with the reader's cast choices, 11 and 12 with tellings). */
+export const plannerTellingsPrompt: PromptModule<PlannerInput, PlannerTellingsOutput> = {
+  ...(plannerPrompt as unknown as PromptModule<PlannerInput, PlannerTellingsOutput>),
+  version: withTellingsVersion(plannerPrompt.version),
+  system: withTellingsRule(SYSTEM, PACK),
+  schema: PlannerTellingsOutput,
+};
+
+/** The repair of it, which shows the planner the tellings it wrote as well as the plan. */
+export const repairTellingsPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput> = {
+  ...(repairPrompt as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput>),
+  version: withTellingsVersion(repairPrompt.version),
+  system: withTellingsRule(SYSTEM, PACK),
+  schema: PlannerTellingsOutput,
+  render: (input) => repairPrompt.render(input).replace("\n\n<problems>", `\n\n<previous_tellings>\n${asData(JSON.stringify(plannedTellingsOf(input.previous)))}\n</previous_tellings>\n\n<problems>`),
+};
+
 /** Plans have used 9k to 15k output tokens, reasoning included. */
 export const PLAN_OUTPUT_CAP = 24_000;
 /** In bytes, the bound tokenBound measures: planning requests have run to about 7k tokens (30 KB), the repair included. */
@@ -280,7 +308,12 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
-  const finish = (plan: PlannedStoryV2): StoryPlan => fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" });
+  const finish = (plan: PlannedStoryV2, tellings?: PlannedTellings): StoryPlan => withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }), tellings);
+  // The variant that may tell chapters in sections is asked for; every other request is the prompt it always was.
+  const asking = input.tellings ? { plan: plannerTellingsPrompt, repair: repairTellingsPrompt } : { plan: plannerPrompt, repair: repairPrompt };
+  type Answer = PlannerOutput & { tellings?: PlannedTellings };
+  const planPrompt = asking.plan as unknown as PromptModule<PlannerInput, Answer>;
+  const repairAs = asking.repair as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, Answer>;
   const check = async (plan: StoryPlan) => {
     const problems = [...validatePlan(plan, input.settings), ...planningProblems(plan, input.settings), ...castProblems(plan, casting, castRulesOf(input))];
     if (problems.length) return problems;
@@ -291,18 +324,18 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
     return leaks.problems;
   };
 
-  const first = await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
+  const first = await callStructured(ctx, forCastChoices(planPrompt, input), input);
   callIds.push(...first.attemptIds);
-  const firstPlan = first.ok ? finish(first.output.plan) : null;
+  const firstPlan = first.ok ? finish(first.output.plan, first.output.tellings) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
   const second = firstPlan
-    ? await callStructured(ctx, forCastChoices(repairPrompt, input), { ...input, previous: firstPlan, problems })
-    : await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
+    ? await callStructured(ctx, forCastChoices(repairAs, input), { ...input, previous: firstPlan, problems })
+    : await callStructured(ctx, forCastChoices(planPrompt, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
-  const secondPlan = finish(second.output.plan);
+  const secondPlan = finish(second.output.plan, second.output.tellings);
   problems = await check(secondPlan);
   return problems.length ? { ok: false, problems, callIds } : { ok: true, plan: secondPlan, callIds };
 }

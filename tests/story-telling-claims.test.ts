@@ -42,7 +42,7 @@ describe("the who's who and claims", () => {
     return id;
   }
 
-  const who = async (id: string) => (await storyView(db, id))!.peopleKnown[HURD] ?? [];
+  const who = async (id: string) => (await storyView(db, id))!.peopleKnown?.[HURD] ?? [];
 
   it("shows a claim as nothing, and a plain fact of the same words as the line it is", async () => {
     const id = await story(1, { 1: [claim], 2: ["Chapter two."] });

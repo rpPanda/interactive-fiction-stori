@@ -12,7 +12,7 @@ import { getPack } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
 import { narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
-import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
+import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
@@ -151,10 +151,10 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const agent = custom
     ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
     : null;
-  // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
+  // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
   );
   if (!custom) return { ...result, pin };

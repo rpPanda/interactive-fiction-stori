@@ -33,7 +33,7 @@ import { accountOf, sectionProblems, toldIn } from "@/src/story/telling/accounts
 import { choicesPromptFor } from "@/src/story/telling/choices";
 import { knownTo } from "@/src/story/telling/knowledge";
 import { releasable } from "@/src/story/telling/polish";
-import { rewriteTellingPrompt, writerPrompt } from "@/src/story/telling/prompt";
+import { polishPrompt, rewritePrompt, rewriteTellingPrompt, writerPrompt } from "@/src/story/telling/prompt";
 import { markedParagraph, parseMark, plainChapter, sectionIndexes, separateMarks } from "@/src/story/telling/typeset";
 import { wholeParagraphs } from "@/src/story/telling/write";
 import { Terms } from "@/src/story/terms";
@@ -168,6 +168,15 @@ describe("a chapter told in three sections: a diary, a third-party witness and t
     const old = chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false);
     expect(writerPrompt(old).version).toBe(11);
     expect(old.voice.telling).toBeUndefined();
+  });
+
+  it("gives the polish of a whole draft and the rewrite of flagged paragraphs ids of their own", () => {
+    const ctx = chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "", false);
+    const state = at(told());
+    const sectioned = chapterContext(state, briefFor(state), world, [], "", false);
+    expect([polishPrompt(ctx, "d", []).id, polishPrompt(ctx, "d", []).version]).toEqual(["telling.polish", 6]);
+    expect([polishPrompt(sectioned, "d", []).id, polishPrompt(sectioned, "d", []).version]).toEqual(["telling.polish", 7]);
+    expect([rewritePrompt.id, rewritePrompt.version, rewriteTellingPrompt.id, rewriteTellingPrompt.version]).toEqual(["telling.polish.rewrite", 6, "telling.polish.rewrite", 7]);
   });
 
   it("polishes a flagged paragraph in the voice sheet of its section, and never flags a mark", () => {
@@ -370,6 +379,12 @@ describe("forms: stored marks, choice wording", () => {
     expect([letter.id, letter.version]).toEqual(["story.choices", 9]);
     expect(letter.system).toContain("is a letter, which the protagonist writes");
     expect(choicesPromptFor("mystery", true, "testimony").system).toContain("a statement taken down");
+    // Each form, with and without naming, is a text of its own and a version of its own: 7 and 8 for prose, 9 to 18 for the rest.
+    const forms = ["letter", "diary", "case-notes", "testimony", "document"] as const;
+    const versions = forms.flatMap((f) => [choicesPromptFor("mystery", true, f).version, choicesPromptFor("romance", false, f).version]);
+    expect(versions).toEqual([9, 14, 10, 15, 11, 16, 12, 17, 13, 18]);
+    expect(new Set([7, 8, ...versions]).size).toBe(12);
+    expect(new Set(forms.map((f) => choicesPromptFor("mystery", true, f).system)).size).toBe(5);
     const plan: StoryPlan = { ...PLAN, tellings: [{ chapter: 2, telling: profile({ person: 1, form: "letter" }), sections: [], closed: [] }] };
     expect([1, 2, 3].map((n) => chapterForm(plan, n))).toEqual(["prose", "letter", "prose"]);
     expect(chapterForm(told(), 1)).toBe("diary");

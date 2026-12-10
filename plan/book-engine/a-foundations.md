@@ -1,6 +1,8 @@
 # Engine A: foundations, agent harness and world access
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs nothing; everything else needs it.
+Status: built in phase 1 (A1 to A9 ticked below; A7 measured at 10.1 minutes, see docs/DEPLOY.md). Part of "Book engine with an agent harness: overview and order". Needs nothing; everything else needs it.
+
+As built, one change to A5: `world.search` is a plain word match over cast, facts, events, knowledge and book paragraphs, not the pgvector meaning search this step first named (`src/agents/tools/world.ts`). The other tools are as listed.
 
 ## Why
 Today every model call is single-shot (generateText with Output.object, or streamText); there are no tools, no tool loops and no agents (src/llm/call.ts, stream.ts). The story reads the world's live projection and only a sliver of it: profile, voice, top 40 characters, top 25 places (src/story/world.ts). The director and planner agents of later segments need a harness, cheap recovery, a pinned world, and tools that read the world the way MAI's state-gated retrieval says: as of a point, known to whom.

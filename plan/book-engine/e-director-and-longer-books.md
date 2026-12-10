@@ -1,6 +1,8 @@
 # Engine E: the director and longer books
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Part 1 needs Engine B; parts 2–3 need B and D.
+Status: built in phases 4 and 5 (E1 to E8 ticked). E9 (novel) is open: the novel length is built, but its gate, the paid bot run, is not run. Part of "Book engine with an agent harness: overview and order". Part 1 needs Engine B; parts 2–3 need B and D.
+
+Not yet measured: the act-break timings and costs, and the ten-story medium run that the gate needs. The repository holds no bot-run report (`eval/botruns` is absent).
 
 ## Why
 The director is a template today: briefFor (src/story/director.ts) turns a pre-made plan into a brief. A plan that holds every branch can't grow to 20 chapters, so only the short length exists (planner.ts:193 forces short). plan/story-creator.md's director (gates, arcs, beat pool, pacing, cooldowns, canon handling, re-planning) is unbuilt. MAI's fast-and-slow split fits: the chapter brief stays fast code; a showrunner agent re-plans slowly at act breaks.
@@ -9,8 +11,8 @@ The director is a template today: briefFor (src/story/director.ts) turns a pre-m
 - [x] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing; sections are Engine C's)
 - [x] E2 Spine and acts in the plan; new story operations (phase 5: `plan.spine`, `act.plan` and `gate.open` at schema version 4, the ledger rebuilt on replay; asks of medium and novel length only, the shelf waits on the paid bot run)
 - [x] E3 Storylet library
-- [x] E4 Showrunner agent and sub-agents (phase 4; on for custom and reader-world asks of medium/novel length, default shelf waits on the paid agent.showrunner eval)
-- [x] E5 Timing at act breaks (phase 5: the work item, the act-break run on the strong model at high effort with a 12-step, 180-second deadline, openings written ahead for every break choice, `StoryView.actBreak`; times and cost per act break measured by the paid run)
+- [x] E4 Showrunner agent and sub-agents (phase 4; on for custom and reader-world asks of medium/novel length, default shelf waits: the paid agent.showrunner eval passed 8 of 30 runs on gpt-6.1-terra, and the fix is on build/ph6-showrunner, not merged)
+- [x] E5 Timing at act breaks (phase 5: the work item, the act-break run on the strong model at high effort with a 12-step, 180-second deadline, openings written ahead for every break choice, `StoryView.actBreak`; times and cost per act break not yet measured: no bot-run report is in the repository)
 - [x] E6 Monte Carlo playthroughs and per-act checks (per part: `walkParts`; `spineProblems` in `planningProblems`)
 - [x] E7 Live repair of contradictions (a chapter written ahead is held until checked and repaired once)
 - [x] E8 Medium length (owner, 10 December: about 7 chapters in 2 or 3 acts; the counts apply to new plans, stored ones keep theirs)

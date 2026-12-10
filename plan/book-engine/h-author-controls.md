@@ -1,6 +1,6 @@
 # Engine H: author controls
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs Engines A and B; parts need D and G.
+Status: built in phase 4 (H1 to H7 ticked). Part of "Book engine with an agent harness: overview and order". Needs Engines A and B; parts need D and G.
 
 ## Why (audit of 10 December)
 An author today edits the world's text and records, sets a rating, picks one of three looks, and sets who can read the world. Most curation never reaches a story: fixed facts ("Always true"), rules, entry seats, facts, the timeline and dependencies are stored and unread by src/story. The rating is prompt text only, checked by nothing. Genre is fixed to mystery; tone and canon are the reader's; there is no title review, no character limits, no version to pin (version.publish exists in src/world/operations.ts:325 but nothing calls it). Looks are pick-only; cover pictures are automatic. Story visibility, reports and takedown are database columns with no code (db/migrations/0017_publishing.sql). The goal: an author who works like a book's editor and publisher.

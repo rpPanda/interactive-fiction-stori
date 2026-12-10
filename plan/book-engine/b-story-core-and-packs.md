@@ -1,6 +1,8 @@
 # Engine B: genre-neutral story core and packs
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs Engine A (agent wrapper for the planner, pack loader shares its skills tool).
+Status: built in phases 1 to 3 (B1 to B8 ticked below). Part of "Book engine with an agent harness: overview and order". Needs Engine A (agent wrapper for the planner, pack loader shares its skills tool).
+
+Open at c94ad91: the romance planner's quality. Its first paid run (`eval/golden/story.plan.romance/runs/ph5.json`, gpt-6.1-terra) passed 4 of 24; the fix is on `build/ph6-romance`, not merged. The mystery and romance packs at version 2 carry the new chapter counts (`LENGTH_CHAPTERS` in `src/story/terms.ts`); stored stories keep version 1.
 
 ## Why
 Mystery is built into about 40 places, not loaded from one file: the plan schema has culprit, clues.pointsTo and proofNeeded (src/story/plan.ts:221-236); the ending rule counts who was named, proof and costs (src/story/state.ts:163-184); the planner says "You plan one short mystery" (src/story/planner.ts:26); casting roles are culprit, false suspect and pressure (src/story/casting.ts:221-228); playbooks/mystery.ts holds only prompt notes. Every later segment assumes a genre-neutral plan.

@@ -1,6 +1,6 @@
 # Engine I: world builder additions
 
-Status: I2, I3 and I5 built with mock models, not yet run on a real book (golden sets builder.situations and builder.seeds registered; docs/ARCHITECTURE.md, "Native situations, story seeds and judged standings"). Part of "Book engine with an agent harness: overview and order". Needs Engine A (world tools, snapshots).
+Status: I1 to I5 built (phase 5). The stages have not run on a real book. Their golden sets ran on the paid models: builder.situations passed 15 of 15 runs (3 ungraded, no judge), builder.seeds passed 12 of 18 (`eval/golden/*/runs/ph5.json`). See docs/ARCHITECTURE.md, "Native situations, story seeds and judged standings". Part of "Book engine with an agent harness: overview and order". Needs Engine A (world tools, snapshots).
 
 ## Why
 The director needs richer and more reliable material than the world gives today, and the research points at four things the builder can mine offline at no cost to readers.

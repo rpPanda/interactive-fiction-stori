@@ -1,6 +1,6 @@
 # Engine G: art and vibe
 
-Status: G1 done (phase 1); G2, G3 and the G9 core in phase 2. Part of [the book engine overview](00-overview.md). Needs Engine B (pack loader); the visual brief needs Engine E's showrunner. Revised 10 December 2026: the author gets control over far more than colour (G9 to G12).
+Status: G1 to G5 and G7 to G12 built (G1 in phase 1; G2, G3 and the G9 core in phase 2; the rest in phases 3 and 4). G6, the visual brief and the art sub-agent, is not built. Part of [the book engine overview](00-overview.md). Needs Engine B (pack loader); the visual brief needs Engine E's showrunner. Revised 10 December 2026: the author gets control over far more than colour (G9 to G12).
 
 ## Why
 Today:

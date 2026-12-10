@@ -1,6 +1,6 @@
 # Engine J: safety, quality and evaluation
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Runs alongside every segment; each item ships with the segment it guards.
+Status: J1 to J8 and J11 built (phases 3 to 5). J9 (the review gate, every phase) and J10 (evals for agents and prompt changes) are open. Golden baselines are in `eval/golden/*/runs/` for 14 sets, from the paid runs of phases 3 to 5 (gpt-6-luna and gpt-6.1-terra). Part of "Book engine with an agent harness: overview and order". Runs alongside every segment; each item ships with the segment it guards.
 
 ## Why
 Agents passing text to each other and a stored reader world open new paths for injection and drift (MAI: Prompt Infection, memory write gates). Longer books and many packs need testing that scales (INA: Randomtest; MAI: adversarial test gyms, cascaded graders).

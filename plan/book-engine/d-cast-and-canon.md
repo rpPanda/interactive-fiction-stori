@@ -1,6 +1,6 @@
 # Engine D: cast, canon and entry points
 
-Status: built in phase 3 (build/ph3-cast), not yet run against a model; see "As built" at the end. Part of "Book engine with an agent harness: overview and order". Needs Engine B; the casting sub-agent needs Engine A.
+Status: built in phase 3 (build/ph3-cast); see "As built" at the end. The casting agent (D5) has run on the paid eval set: `agent.casting` passed 15 of 24 runs on gpt-6-luna (`eval/golden/agent.casting/runs/ph5.json`); the earlier luna run in `ph4-luna.json` passed none. Part of "Book engine with an agent harness: overview and order". Needs Engine B; the casting sub-agent needs Engine A.
 
 ## Why
 A reader of the Holmes world may want Holmes at the centre, in a cameo, or absent. Today canon characters are optional in the schema (CastMember.worldName nullable), the planner is only told to prefer them (src/story/planner.ts:41), keeping the three leads out of villain roles is a prompt instruction that castProblems doesn't check (src/story/casting.ts:355-358, src/story/book.ts:44-58), there is no feature-or-avoid setting, and the world's entry seats are stored but unread.

@@ -1,6 +1,6 @@
 # Book engine with an agent harness: overview and order
 
-Status: plan only, nothing changed. Written 10 December 2026 from a read-only review of main at 7ed93e6 (three explorers over the story engine, the world builder and the LLM harness), the agent docs that ship with the installed ai@7.1.1 (node_modules/ai/docs/03-agents), PLAN.md, plan/*.md, docs/ARCHITECTURE.md, and the two research documents the original plan was built on: "Interactive Narrative Game Architectures" (INA) and "Modern AI Game Narrative Systems" (MAI), in ~/Downloads. The reading page has its own plan, [plan/reading-ui-upgrade.md](../reading-ui-upgrade.md).
+Status: phases 1 to 5 are built, merged and deployed (commit c94ad91, 10 December 2026); see "Status" below. Written 10 December 2026 from a read-only review of main at 7ed93e6 (three explorers over the story engine, the world builder and the LLM harness), the agent docs that ship with the installed ai@7.1.1 (node_modules/ai/docs/03-agents), PLAN.md, plan/*.md, docs/ARCHITECTURE.md, and the two research documents the original plan was built on: "Interactive Narrative Game Architectures" (INA) and "Modern AI Game Narrative Systems" (MAI), in ~/Downloads. The reading page has its own plan, [plan/reading-ui-upgrade.md](../reading-ui-upgrade.md).
 
 ## What this is
 Turn today's engine (one genre, mystery; one length, three chapters; a director that is a template) into a book engine:
@@ -35,16 +35,40 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 
 ## Steps
 - [x] Engine A: foundations, agent harness and world access (A7 measured on the live queue: at least 10 minutes)
-- [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality awaits the paid eval)
+- [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality is open: the first paid run passed 4 of 24, and the fix is on build/ph6-romance, not merged)
 - [x] Engine C: author and narrator (phase 3; v12 writer behind non-default narration until the paid bench)
 - [x] Engine D: cast, canon and entry points (phase 3; long-plan route checks come with Engine E continuity)
 - [x] Engine E part 1: chapter director upgrades in code
-- [ ] Engine E part 2: showrunner agent, act-break re-planning and medium built (phases 4–5); novel (E9) and the paid ten-story bot run still to do
+- [ ] Engine E part 2: showrunner agent, act-break re-planning and medium built (phases 4–5); novel length is built (11 to 14 chapters), but E9's gate, the paid bot run of a novel and of ten medium stories, is not run
 - [x] Engine F: per-reader world
 - [ ] Engine G: art and vibe (all but G6's art sub-agent, deferred to the showrunner's next step)
 - [x] Engine H: author controls
-- [x] Engine I: world builder additions (phase 5; the stages have not run on a real book yet)
-- [ ] Engine J: safety, quality and evaluation (J2–J8 built; J9 runs every phase; J10 evals partly run in phases 3–5)
+- [x] Engine I: world builder additions (phase 5; I2, I3 and I5 have run on the paid eval sets, not on a real book)
+- [ ] Engine J: safety, quality and evaluation (J1 to J8 and J11 built; J9, the review gate for each phase, and J10, evals for agents and prompt changes, are open; golden baselines exist for 14 sets)
+
+## Status
+
+- **Merged and deployed:** phases 1 to 5, at commit `c94ad91` on ifstori.website.
+  - Phase 1: Engine A (agent harness, world tools, pinned versions, the queue spike) and G1.
+  - Phases 2 to 4: Engine B (packs, the genre-neutral plan, romance), C, D, E1 and E4 (the showrunner), F, H, and G2 to G12 except G6.
+  - Phase 5: act plans at each break (E2, E5), medium length (E8), Engine I, and the bot runs, gates and quality checks (J3 to J8).
+- **In progress, not merged.** Do not treat their content as built until they merge.
+  - `build/ph6-romance`: the romance planner counts standings only when actions set them, plus the romance eval. The first paid terra run of `story.plan.romance` passed 4 of 24.
+  - `build/ph6-showrunner`: agent runs spend their cap by what steps cost (showrunner budget accounting). The first paid showrunner run passed 8 of 30.
+  - `build/ph6-small`: small-model checks on luna. The first luna runs passed 29 of 45 (`story.plan.leaks`) and 20 of 30 (`story.choices`).
+- **Measured:** A7, the queue's wall-clock limit, held 10.1 minutes on the live queue (see [docs/DEPLOY.md](../../docs/DEPLOY.md)). Chunking stays off.
+- **Open next:** E9 (the novel gate and the paid bot run), G6 (visual brief and art sub-agent), J9 and J10, and the three fix branches above.
+
+## Later
+
+Deferred. Not built, and outside phases 1 to 5. Each comes back only when the owner asks for it.
+
+- Author and reader model pickers. `/settings` already has presets and a per-role choice from the pinned list (`app/settings/ModelsForm.tsx`); confirm which picker the owner means before reopening this item.
+- Recommended models, and an author model comparison.
+- Vercel AI Gateway as a provider route.
+- Subscription logins (Claude Pro or Max, a ChatGPT plan, OpenCode Go). API keys only, as now.
+- An explicit characters engine. Only the skill-based first step exists (the casting agent and the genre skills).
+- G6: the visual brief and the art sub-agent.
 
 ## Segments (one plan each)
 | # | Plan | Needs | Size |

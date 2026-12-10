@@ -22,6 +22,7 @@ import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { getPack } from "@/src/packs";
 import { bookFor } from "@/src/story/book";
+import type { CastingMaterial } from "@/src/story/casting";
 import { exploreStates } from "@/src/story/headless";
 import { leakPrompt, leakPromptsFor, modelLeaks } from "@/src/story/leaks";
 import { actorOf, checkPlan, warns, type StoryPlan } from "@/src/story/plan";
@@ -242,11 +243,28 @@ const RomanceCase = z.object({
   mode: z.enum(TELLING_MODES).optional(),
 });
 
-const romance = () => getPack("genre", "romance", 1)!;
+/** The pack new stories are planned in: the latest version, as planStory reads it when a request names none. */
+const romance = () => getPack("genre", "romance")!;
 const romanceLong = () => {
   const form = genericLongForm(romance());
   return [form.spinePrompt, form.partPrompt, form.partRepairPrompt];
 };
+
+/** The world and casting a case gives the romance planner: the Pride and Prejudice fixture, with the case's people and patches. */
+export function romanceMaterial(input: Pick<z.infer<typeof RomanceCase>, "world" | "people" | "onlyThese">): { world: WorldMaterial; casting: CastingMaterial } {
+  const base = romanceWorld();
+  const fixture = romanceCasting();
+  const added = (input.people ?? []).map((p) => ({ ...fixture.candidates[0], name: p.name, age: p.age, mentions: p.mentions, description: p.description, summary: p.description }));
+  const casting = { ...fixture, candidates: [...(input.onlyThese ? [] : fixture.candidates), ...added] };
+  const world: WorldMaterial = {
+    ...base,
+    name: input.world?.name ?? base.name,
+    profile: [...base.profile, ...(input.world?.profile ?? [])],
+    characters: [...(input.onlyThese ? [] : base.characters), ...(input.world?.characters ?? []), ...added.map(({ name, description }) => ({ name, description }))],
+    places: [...base.places, ...(input.world?.places ?? [])],
+  };
+  return { world, casting };
+}
 
 const romanceTarget = (db: Db): Target => ({
   id: "story.plan.romance",
@@ -255,17 +273,7 @@ const romanceTarget = (db: Db): Target => ({
   async run(raw, env): Promise<TargetRun> {
     const input = RomanceCase.parse(raw);
     const pack = romance();
-    const base = romanceWorld();
-    const fixture = romanceCasting();
-    const added = (input.people ?? []).map((p) => ({ ...fixture.candidates[0], name: p.name, age: p.age, mentions: p.mentions, description: p.description, summary: p.description }));
-    const casting = { ...fixture, candidates: [...(input.onlyThese ? [] : fixture.candidates), ...added] };
-    const world: WorldMaterial = {
-      ...base,
-      name: input.world?.name ?? base.name,
-      profile: [...base.profile, ...(input.world?.profile ?? [])],
-      characters: [...(input.onlyThese ? [] : base.characters), ...(input.world?.characters ?? []), ...added.map(({ name, description }) => ({ name, description }))],
-      places: [...base.places, ...(input.world?.places ?? [])],
-    };
+    const { world, casting } = romanceMaterial(input);
     const given = { world, casting, settings: input.settings, mode: input.mode, genre: "romance", recent: [] };
     let plan: StoryPlan | null = null;
     let problems: string[] = [];

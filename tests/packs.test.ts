@@ -214,8 +214,9 @@ describe("the genre packs of version 2 carry the chapters and acts new stories h
   const strip = (pack: unknown) => {
     const { planner, ...rest } = pack as Record<string, unknown> & { planner: Record<string, unknown> };
     for (const own of ["version", "lengths", "skill", "description"]) delete rest[own];
-    const { shapes, choices, ...otherPlanner } = planner as { shapes: Record<string, string>; choices: Record<string, string> } & Record<string, unknown>;
-    return { rest, planner: otherPlanner, long: { shapes: shapes.long, choices: choices.long } };
+    const { shapes, choices, rules, ...otherPlanner } = planner as { shapes: Record<string, string>; choices: Record<string, string>; rules?: string[] } & Record<string, unknown>;
+    // The planner's rules are compared but for the standings rule, which romance@2 words again (below): a standing no action sets does not hold.
+    return { rest, planner: otherPlanner, rules: rules?.filter((r) => !r.startsWith("- standings:")), long: { shapes: shapes.long, choices: choices.long } };
   };
 
   for (const id of ["mystery", "romance"]) {

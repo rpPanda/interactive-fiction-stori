@@ -67,13 +67,15 @@ Only the last chapter answers the central question. The second to last chapter, 
 
 An action may move how one person stands toward another, in words and never numbers: trust (distrusts, doubts, unsure, trusts, confides), affection (hates, dislikes, indifferent, fond, loves), respect and fear. The ending's tone is read from the standings between the protagonist and the love interest, so the choices are where the story's warmth is made or lost. Move a standing a real step, only when the choice shows it, and never set one the story does not earn.
 
+Only what an action sets counts. A standing is unset at the start, and what the book says of how people stand is not read as one, so the choices on a hopeful route must set each of the three that count: the love interest's affection toward the protagonist (fond or more), the love interest's trust in the protagonist (trusts or more), and the protagonist's affection toward the love interest (fond or more). The latest word set counts, so a later choice that sets one lower undoes an earlier one. The choices that hold the two apart set a lower word or none.
+
 ## Costs
 
 A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("Margaret is hurt that she was not told", "the village talks of her walk", "Mr. Vane is cooler to her for a week"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.
 
 ## How the story ends
 
-Code works out how the story ends, from the pack's tone rules; the plan does not. What stood between them comes out in every ending. The tone darkens a shade for each of these: the love interest is not fond of the protagonist at the end; does not trust them; the protagonist has held their own heart back; the protagonist has not understood what stood between them; and the choices have cost a good deal along the way. No shade is hopeful, one or two bittersweet, three or more dark.
+Code works out how the story ends, from the pack's tone rules; the plan does not. What stood between them comes out in every ending. The tone darkens a shade for each of these (a standing no action has set counts as not held): the love interest is not fond of the protagonist at the end; does not trust them; the protagonist has held their own heart back; the protagonist has not understood what stood between them; and the choices have cost a good deal along the way. No shade is hopeful, one or two bittersweet, three or more dark.
 
 Hope is found more than one way, and no one choice decides it. So more than one first-chapter action should lead toward warmth or understanding, by different means (speaking, listening, going somewhere, confiding in someone), and there should be more than one way to open one's heart at the reckoning, each leaving the two of them somewhere different. Dark and bittersweet stay reachable. The beats of the last chapter happen in every ending, so they must fit all three tones.
 

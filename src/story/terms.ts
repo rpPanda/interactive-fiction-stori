@@ -18,6 +18,9 @@ export const lengthOfChapters = (chapters: number): Length => LENGTHS.find((l) =
 export const TONES = ["light", "wry", "tense", "dark"] as const;
 export type Tone = (typeof TONES)[number];
 export const TONE_LABEL: Record<Tone, string> = { light: "Light", wry: "Wry", tense: "Tense", dark: "Dark" };
+/** The genre an ask or a shelf plan is made in when nothing says: the one the engine began with. */
+export const DEFAULT_GENRE = "mystery";
+
 /** The mood a title opens in when the reader changes nothing, unless the title says otherwise. */
 export const DEFAULT_TONE: Tone = "tense";
 

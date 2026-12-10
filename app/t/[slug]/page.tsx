@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
+import { GENRES } from "@/lib/catalogue";
 import { AGES, coverOf, defaultsLine, lengthFact } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
@@ -82,7 +83,7 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
               </div>
               <div>
                 <dt>Kind</dt>
-                <dd>Mystery</dd>
+                <dd>{GENRES[t.genre].label}</dd>
               </div>
               <div>
                 <dt>Told</dt>

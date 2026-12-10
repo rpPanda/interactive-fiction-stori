@@ -27,7 +27,7 @@ export const metadata: Metadata = { title: "Your edition" };
 async function choicesFor(planId: string): Promise<NarrationChoices> {
   const row = await storyDb().selectFrom("story_plan_pool").select("plan").where("id", "=", planId).executeTakeFirst();
   const plan = StoryPlan.safeParse(row?.plan);
-  return narrationChoices(plan.success ? tellerOptions(plan.data) : [{ kind: "protagonist", name: null }], listPacks("author"));
+  return narrationChoices(plan.success ? tellerOptions(plan.data) : [{ kind: "protagonist", name: null }], listPacks("author"), plan.success ? plan.data.narrationAsked : undefined);
 }
 
 export default async function Edition({ params }: PageProps<"/t/[slug]/edition">) {
@@ -41,7 +41,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
 
   return (
     <>
-      <Masthead band={bandStyle({ genre: "mystery" })} aside={<YourBooksLink />}>
+      <Masthead band={bandStyle({ genre: t.genre })} aside={<YourBooksLink />}>
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>

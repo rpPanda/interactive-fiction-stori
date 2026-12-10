@@ -20,6 +20,7 @@ export type Edition = {
   length?: Length;
   canon?: Canon;
   narration?: NarrationTerms; // how the reader asked to have it told: person, tense, teller and author (only what they changed)
+  genre?: string; // the genre pack the title was planned in, for its cover's band in Your books
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
   chapter?: number; // set once the book is opened; the chapter the reader is in
@@ -43,7 +44,7 @@ export type Edition = {
   begunAt?: number; // when this edition was first saved; a new edition starts it again
   // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
   // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
-  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string };
+  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
@@ -212,11 +213,11 @@ export function beginNewEdition(slug: string): number | null {
     const copy = JSON.stringify(earlier);
     if (!write(key, copy) || read(key) !== copy) return null;
   }
-  const { name, background, want, flaw, tone, length, canon, narration, number: old, title, hook, question, world, telling } = earlier ?? {};
+  const { name, background, want, flaw, tone, length, canon, narration, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), narration, title, hook, question, world, telling };
+  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), narration, title, hook, question, world, telling, genre };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
@@ -227,6 +228,7 @@ export const PRINTED_FOR_DEFAULT = "a reader";
 /** What a back cover knows of a title, to keep with the edition. */
 type Opening = {
   slug: string;
+  genre?: string;
   title: string;
   hook: string;
   question: string;
@@ -256,6 +258,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     question: t.question,
     world: t.world.name,
     telling: t.telling,
+    ...(t.genre ? { genre: t.genre } : {}),
     viewpoint: t.viewpoints[0]?.name,
     picture: t.picture ?? undefined,
     name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
@@ -273,8 +276,8 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
  * A title asked for turns into its own edition once it is planned: the record kept under askSlug(key) is replaced by
  * one under the title's slug, holding what Your books needs to list it (it has no story until it is opened).
  */
-export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length }) {
-  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine, ...(t.length ? { length: t.length } : {}) });
+export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length; genre?: string }, narration?: NarrationTerms) {
+  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine, ...(t.length ? { length: t.length } : {}), ...(t.genre ? { genre: t.genre } : {}), ...(narration ? { narration } : {}) });
   removeEdition(askSlug(askKey));
 }
 

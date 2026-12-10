@@ -23,9 +23,10 @@ import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
 import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
+import { shelfSlots, type ShelfSlot } from "./genres";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
-import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
+import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady, type AskExtras } from "./ask";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
@@ -42,7 +43,7 @@ export const storyDb = () => (globalForDb.storyDb ??= createDb());
 /** Work already running in this process, so a poll does not start the same writing twice. */
 const running = () => (globalForDb.storyWork ??= new Set());
 
-/** Free titles kept ready per world. */
+/** Free titles kept ready for each slot of a world's shelf: each genre it offers, in each shelf length (genres.ts). */
 export const POOL_TARGET = 3;
 const monthlyUsd = limitFromEnv("STORY_MONTHLY_USD");
 export const LIMITS = {
@@ -194,24 +195,27 @@ export const writeAhead = (worldId: string) =>
   });
 
 /**
- * Tops a world's shelf up to its target (titles listed or about to be, not failed ones), one reserved plan at a time and
- * at most twice the target in attempts, then writes ahead the first chapters of what it made.
+ * Tops a world's shelf up to its target in each slot (a genre the world offers, in each shelf length: titles listed or
+ * about to be, not failed ones), one reserved plan at a time and at most twice the target in attempts for each, then
+ * writes ahead the first chapters of what it made. `slots` narrows it to some (plan-pool's --genre); left out, a world's
+ * shelf is stocked in every genre it offers (genres.ts).
  */
-export const refillPool = async (worldId: string, target = POOL_TARGET) => {
+export const refillPool = async (worldId: string, target = POOL_TARGET, slots?: ShelfSlot[]) => {
   // Titles planned against another version than the one new stories read leave the shelf first, so they are replaced, not counted.
   await retireStaleTitles(storyDb(), worldId);
-  await fillShelf(worldId, target);
+  for (const slot of slots ?? (await shelfSlots(storyDb(), worldId))) await fillShelf(worldId, slot, target);
   await writeAhead(worldId);
 };
 
-const fillShelf = (worldId: string, target: number) =>
-  paid(`pool/${worldId}`, 0, async () => {
+const fillShelf = (worldId: string, slot: ShelfSlot, target: number) =>
+  paid(`pool/${worldId}/${slot.genre}/${slot.length}`, 0, async () => {
     const db = storyDb();
-    for (let tries = 0; tries < target * 2 && (await eligibleTitles(db, worldId)) < target; tries++) {
-      const release = await reserve(COST.plan);
+    for (let tries = 0; tries < target * 2 && (await eligibleTitles(db, worldId, slot)) < target; tries++) {
+      // A longer story reserves what its spine, parts and spoiler checks may cost.
+      const release = await reserve(planReserve(slot.length));
       if (!release) return;
       try {
-        await planAhead(db, worldId);
+        await planAhead(db, worldId, slot);
       } finally {
         await release();
       }
@@ -247,7 +251,7 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
  * and the first chapter. `viewer` is checked against the world's visibility under its lock. `terms` are what the reader
  * wants that changes what is planned ("begins after they end", a medium or novel length).
  */
-export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } & CastTerms = {}) =>
+export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {}) =>
   askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer, terms);
 
 /**
@@ -270,7 +274,7 @@ export async function planAsked(askKey: string) {
       const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat });
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat }, { genre: waiting.genre, narration: waiting.narration });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";

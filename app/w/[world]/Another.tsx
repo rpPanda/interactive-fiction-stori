@@ -8,34 +8,40 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
+import { knownGenre } from "@/lib/catalogue";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
 import { planningTime } from "@/lib/titles";
+import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
-import type { Length } from "@/src/story/terms";
+import type { Length, NarrationTerms } from "@/src/story/terms";
 import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
-/** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), and its own cast and way in. */
-type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string };
+/** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), its genre, and its own cast and way in; and how it is told, which goes with it to the begin. */
+type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
 type Kept = { key: string; at: number } & Terms;
 
-/** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending, with the cast and way in the reader set there. */
-type Props = { world: string; worldName: string; startWith?: StartAsk | null; startCast?: { cast?: CastSettings; seat?: string } };
+/** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending, with the genre, cast, way in and narration the reader set there. `genres` are the ids of the genres the world offers. */
+type Props = { world: string; worldName: string; startWith?: StartAsk | null; startTerms?: Pick<Terms, "cast" | "seat" | "genre" | "narration">; genres?: string[] };
 
 /** A planned title, as the page is told of it. */
 type ReadyTitle = CoverTitle & { tellingLine: string; length?: Length };
 
 const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: "", genre: "mystery" };
+/** The blank cover of a title being planned, printed in the band of the genre it was asked for in. */
+const blankFor = (genre?: string): CoverTitle => ({ ...BLANK, genre: knownGenre(genre) });
 const ASKED = "ask:";
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const newAsk = (world: string, terms: Terms) => ({ key: crypto.randomUUID(), world, at: Date.now(), ...terms });
-const termsOf = (start: StartAsk, own: { cast?: CastSettings; seat?: string } = {}): Terms => ({ ...(start === "after" ? { canon: "after" as const } : start === "short" ? {} : { length: start }), ...keptCast(own) });
+const termsOf = (start: StartAsk, own: Pick<Terms, "cast" | "seat" | "genre" | "narration"> = {}): Terms => ({ ...(start === "after" ? { canon: "after" as const } : start === "short" ? {} : { length: start }), ...keptCast(own), ...keptKind(own) });
 /** The cast and way in only when they are the reader's own: the default cast and the story's own opening are the plain title. */
 const keptCast = ({ cast, seat }: { cast?: CastSettings; seat?: string }): Terms => (isCustomCast({ cast, seat }) ? { ...(cast ? { cast } : {}), ...(seat ? { seat } : {}) } : {});
-const keptTerms = ({ canon, length, cast, seat }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}), ...keptCast({ cast, seat }) });
+/** The genre and the narration the reader asked for, when there is one. */
+const keptKind = ({ genre, narration }: Pick<Terms, "genre" | "narration">): Terms => ({ ...(genre ? { genre } : {}), ...(narration && Object.keys(narration).length ? { narration } : {}) });
+const keptTerms = ({ canon, length, cast, seat, genre, narration }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}), ...keptCast({ cast, seat }), ...keptKind({ genre, narration }) });
 
-export function Another({ world, worldName, startWith, startCast }: Props) {
+export function Another({ world, worldName, startWith, startTerms, genres = [] }: Props) {
   const editions = useEditions();
   const stored = (editions ?? [])
     .filter(([slug, e]) => slug.startsWith(ASKED) && e.ask?.world === worldName)
@@ -70,7 +76,7 @@ export function Another({ world, worldName, startWith, startCast }: Props) {
   }
 
   function done(key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) {
-    keepAskedTitle(key, worldName, title);
+    keepAskedTitle(key, worldName, title, ask?.narration);
     setKept(null);
     setReady(picture ? { ...title, cover: picture } : title);
   }
@@ -80,7 +86,7 @@ export function Another({ world, worldName, startWith, startCast }: Props) {
     if (!startWith || started.current || editions === undefined) return;
     started.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    if (!ask) queueMicrotask(() => again(termsOf(startWith, startCast)));
+    if (!ask) queueMicrotask(() => again(termsOf(startWith, startTerms)));
   });
 
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
@@ -97,6 +103,11 @@ export function Another({ world, worldName, startWith, startCast }: Props) {
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
         Ask for another
       </button>
+      {GENRE_BANDS.filter((g) => g.id !== "mystery" && genres.includes(g.id)).map((g) => (
+        <button key={g.id} type="button" className={`textlink ${styles.ask}`} onClick={() => again({ genre: g.id })}>
+          Ask for {/^[aeiou]/i.test(g.label) ? "an" : "a"} {g.label.toLowerCase()}
+        </button>
+      ))}
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ canon: "after" })}>
         Ask for one that begins after the book ends
       </button>
@@ -161,7 +172,7 @@ function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onR
 
   return (
     <div>
-      <Cover title={BLANK} stage="blank" live heading="p" />
+      <Cover title={blankFor(ask.genre)} stage="blank" live heading="p" />
       <p className={styles.status} role="status">
         {phase === "slow" ? (
           <>

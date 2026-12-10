@@ -229,12 +229,14 @@ describe("asking for another title", () => {
 
     writer.fail = false;
     planner.result = { ok: true, plan: ahead(), callIds: [] };
-    await refillPool(worldId, 1);
+    // The shelf is kept in each genre a world offers (story-genre-shelf.test.ts); this is the mystery's.
+    const mystery = [{ genre: "mystery", length: "short" as const }];
+    await refillPool(worldId, 1, mystery);
     expect(planner.calls).toBe(1);
     expect(await eligibleTitles(db, worldId)).toBe(1);
     expect(await titlesInWorld(db, worldId)).toHaveLength(1);
     // The target is met: nothing more is planned.
-    await refillPool(worldId, 1);
+    await refillPool(worldId, 1, mystery);
     expect(planner.calls).toBe(1);
   });
 

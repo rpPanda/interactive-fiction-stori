@@ -263,12 +263,15 @@ describe("titles", () => {
     const second = await begin(slug, { narration: { person: "second" } }, randomUUID());
     expect((await loadStory(db, (second as { storyId: string }).storyId)).settings).toMatchObject({ person: "second" });
     expect((await loadStory(db, (second as { storyId: string }).storyId)).settings?.narration).toBeUndefined();
-    expect((await begin(slug, { narration: { author: "nobody-at-all" } }, randomUUID())).ok).toBe(false);
+    // An author the plan does not allow is dropped to the default, as a teller is: the story begins, told the default way.
+    const unknown = await begin(slug, { narration: { author: "nobody-at-all" } }, randomUUID());
+    expect(unknown.ok).toBe(true);
+    expect((await loadStory(db, (unknown as { storyId: string }).storyId)).settings?.narration).toBeUndefined();
 
     expect(await freePlans(db, worldId)).toBe(1);
     expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([id]);
     const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("begin_key", "is not", null).execute();
-    expect(copies).toHaveLength(4);
+    expect(copies).toHaveLength(5);
     // A copy is not counted again as a recent plan.
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
   });

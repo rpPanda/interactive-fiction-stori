@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
-import { formatNumber } from "@/lib/catalogue";
+import { formatNumber, knownGenre } from "@/lib/catalogue";
 import {
   finishedLine,
   placeLines,
@@ -306,7 +306,7 @@ function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boole
     slug: `ask-${ask.key}`,
     title: "Being planned",
     hook: "",
-    genre: "mystery",
+    genre: knownGenre(ask.genre),
     question: "",
     cover: { src: null, alt: "A cover not yet printed" },
   };

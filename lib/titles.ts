@@ -2,6 +2,7 @@
 // may hold, and the words the pages use for it. The engine's Title carries the plan's telling and a date; a card keeps
 // only what is printed.
 import type { CoverTitle } from "@/components/Cover";
+import type { Genre } from "@/lib/catalogue";
 import type { Canon, Length, Tone } from "@/src/story/terms";
 import type { Title } from "@/src/story/titles";
 
@@ -23,6 +24,8 @@ export type TitleCard = {
   book: string | null;
   author: string | null;
   rating: Title["rating"];
+  /** The genre pack it was planned in (its id), which sets its cover's band. */
+  genre: Genre;
   /** The terms a reader is offered by default. */
   tone: Tone;
   canon: Canon;
@@ -38,14 +41,14 @@ export type TitleCard = {
  * large on ink). Every cover in the app takes what this returns.
  */
 export function coverOf(
-  t: { slug: string; title: string; hook: string; question: string; picture?: { src: string; alt: string; unoptimized?: boolean } | null },
+  t: { slug: string; title: string; hook: string; question: string; genre?: Genre; picture?: { src: string; alt: string; unoptimized?: boolean } | null },
 ): CoverTitle {
   return {
     slug: t.slug,
     title: t.title,
     hook: t.hook,
     question: t.question,
-    genre: "mystery",
+    genre: t.genre ?? "mystery",
     cover: t.picture ?? { src: null, alt: t.question ? `Type-only cover: the question “${t.question}” set large on ink.` : "" },
   };
 }

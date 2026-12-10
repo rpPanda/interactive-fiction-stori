@@ -11,10 +11,12 @@ import { atSeat, entryPointsOf, loadCastingMaterial } from "./casting";
 import { getPack } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
-import { narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
+import { repeatNames } from "./planner-generic";
+import { DEFAULT_GENRE, type ShelfSlot } from "./genres";
+import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
-import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
+import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
@@ -50,9 +52,25 @@ export const openable = sql<boolean>`(${titled}) and (taken_at is null or begin_
 /** A plan's viewpoint character, whose name stands for the placeholder once a story is begun. Null for a plan that does not say. */
 export const protagonistOf = (plan: StoryPlan) => plan.telling?.viewpoints[0] ?? null;
 
-/** Titles on the shelf for a world: those that fit the version new stories read (see planFitsPublication), so a stale row that slipped through is never counted. */
-export async function freePlans(db: Db, worldId: string): Promise<number> {
-  const rows = await db.selectFrom("story_plan_pool").select(["world_id", "world_seq"]).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).execute();
+/**
+ * The rows of one stock of the shelf: a genre and a length, in the default cast policy. A plan made before genres had a
+ * pack has no genre (it is a mystery) and none of the length (it is short); a reader's own cast or seat makes a plan for them
+ * alone, so a plan that records either is not a shelf title.
+ */
+export const inSlot = (slot: ShelfSlot) =>
+  sql<boolean>`coalesce(plan->'genre'->>'id', ${DEFAULT_GENRE}) = ${slot.genre} and coalesce(plan->>'length', 'short') = ${slot.length}
+    and not (plan ? 'castPolicy') and coalesce(plan->>'seat', '') = ''`;
+
+/** Titles on the shelf for a world (in one slot, when given): those that fit the version new stories read (see planFitsPublication), so a stale row that slipped through is never counted. */
+export async function freePlans(db: Db, worldId: string, slot?: ShelfSlot): Promise<number> {
+  const rows = await db
+    .selectFrom("story_plan_pool")
+    .select(["world_id", "world_seq"])
+    .where("world_id", "=", worldId)
+    .where("taken_at", "is", null)
+    .where(titled)
+    .$if(Boolean(slot), (q) => q.where(inSlot(slot!)))
+    .execute();
   const fits = publicationCheck(db);
   return (await Promise.all(rows.map((r) => fits(r.world_id, r.world_seq)))).filter(Boolean).length;
 }
@@ -169,7 +187,9 @@ async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, s
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
     if (!(await planFitsPublication(trx, worldId, pin))) return "stale";
-    if (repeatProblems(plan, await recentPlans(trx, worldId)).length) return "alike";
+    // The mystery is compared on its kind of wrong; a genre with no signature, on its invented surnames.
+    const recent = await recentPlans(trx, worldId);
+    if ((genreOf(plan).id === DEFAULT_GENRE ? repeatProblems(plan, recent) : repeatNames(plan, recent)).length) return "alike";
     await save(trx);
     return "kept";
   });
@@ -177,9 +197,9 @@ async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, s
 
 const STALE = "the world was published again while the plan was being made";
 
-/** Plans one story ahead and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
-export async function planAhead(db: Db, worldId: string): Promise<boolean> {
-  const result = await makePlan(db, worldId);
+/** Plans one story ahead, in a genre and a length (the mystery, short, when none is given), and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
+export async function planAhead(db: Db, worldId: string, slot: ShelfSlot = { genre: DEFAULT_GENRE, length: "short" }): Promise<boolean> {
+  const result = await makePlan(db, worldId, undefined, slot.length, {}, undefined, slot.genre);
   if (!result.ok) return false;
   const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
     await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan), world_seq: result.pin }).execute();
@@ -193,14 +213,28 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
  * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
  * Returns why not when it could not be planned.
  */
-export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, genre?: string): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, genre?: string, narration?: NarrationTerms): Promise<{ ok: true } | { ok: false; problems: string[] }> {
   const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined, genre);
   if (!result.ok) return { ok: false, problems: result.problems };
-  const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
-    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan), world_seq: result.pin }).where("id", "=", rowId).execute();
+  // How the reader asked to have it told stays with the plan, as far as this plan's own cast allows: a teller who is not in it is dropped.
+  const fitting = narrationFor(result.plan, narration);
+  const plan = fitting ? { ...result.plan, narrationAsked: fitting } : result.plan;
+  const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
+    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: result.pin }).where("id", "=", rowId).execute();
   });
   if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
   return kept === "kept" ? { ok: true } : { ok: false, problems: [kept === "stale" ? STALE : "the plan was too like a recent plan for this world"] };
+}
+
+/**
+ * What of the narration a reader asked for this plan can be told as, or undefined when they asked for none. A teller the plan
+ * does not allow (it was planned again, with another cast, since the reader chose one) is dropped to the title's own, and an
+ * author no pack has is dropped after it: what still fits is kept, and nothing is refused.
+ */
+export function narrationFor(plan: Parameters<typeof narrationToBegin>[0], asked: NarrationTerms | undefined): NarrationTerms | undefined {
+  if (!asked) return undefined;
+  const without = (...keys: (keyof NarrationTerms)[]) => Object.fromEntries(Object.entries(asked).filter(([k]) => !keys.includes(k as keyof NarrationTerms))) as NarrationTerms;
+  return [asked, without("teller"), without("teller", "author")].find((n) => narrationToBegin(plan, n)) ?? {};
 }
 
 /**
@@ -284,8 +318,10 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
-    // How the reader asked for it to be told, where the plan allows it; narration the reader changed is recorded, and the story is written under the telling profile.
-    const told = narrationToBegin(parsed.data, terms.narration);
+    // How the reader asked for it to be told, where the plan allows it: what they chose on the edition page, else what an ask
+    // carried; a teller the plan's cast no longer allows is dropped to the default, not refused. Only narration the reader
+    // changed is recorded, and only such a story is written under the telling profile.
+    const told = narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked));
     if (!told) return { none: "terms" as const };
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },

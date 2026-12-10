@@ -7,6 +7,7 @@ import { Masthead } from "@/components/Masthead";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
+import { GENRES } from "@/lib/catalogue";
 import { coverOf, FOR, lengthNote, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
@@ -43,7 +44,7 @@ async function Tonight() {
   const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = tonight.map((t) => {
     const card = cardOf(t, plates[t.slug]);
-    return { ...coverOf(card), href: `/t/${card.slug}`, kind: `Mystery · ${card.world.name}`, note: lengthNote(card.length) };
+    return { ...coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length) };
   });
 
   return (

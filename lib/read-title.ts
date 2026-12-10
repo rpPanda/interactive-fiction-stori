@@ -1,7 +1,7 @@
 // What the reading page needs of a title, whether it is a synthetic sample under /samples, a title on the shelf, or a
 // book whose title has since left the shelf. The page reads this, never a catalogue entry or an engine Title.
 import type { CoverTitle } from "@/components/Cover";
-import type { Genre, Title, Tone, WorldId } from "./catalogue";
+import { knownGenre, type Genre, type Title, type Tone, type WorldId } from "./catalogue";
 import type { Edition } from "./edition";
 import { firstSentence, coverOf, lengthKind, type TitleCard } from "./titles";
 
@@ -54,7 +54,7 @@ export function liveReadTitle(t: TitleCard): ReadTitle {
   return {
     slug: t.slug,
     title: t.title,
-    genre: "mystery",
+    genre: t.genre,
     world: null,
     cast: t.cast,
     chapterOne: null,
@@ -73,7 +73,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
   return {
     slug,
     title: e.title,
-    genre: "mystery",
+    genre: knownGenre(e.genre),
     world: null,
     cast: [],
     chapterOne: null,

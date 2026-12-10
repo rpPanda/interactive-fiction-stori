@@ -16,7 +16,8 @@ import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
 import { PlannedTellings, plannedTellingsOf, withTellings } from "./planner-tellings";
-import { derivedVersion } from "./prompt-version";
+import { CANON_WORLD, canonPlannerInput, SLOT } from "./prompt-canon";
+import { derivedPrompt, type Variants } from "./prompt-version";
 import { modelLeaks } from "./leaks";
 import { Act, Blurb, namesPeople, Stakes, type StoryPlan } from "./plan";
 import { ACTION_KINDS, CastMember as CastBase, key, line, PlannedTelling } from "./plan-parts";
@@ -450,8 +451,8 @@ export interface GenericOutput {
 }
 
 export interface GenericPrompts {
-  plan: PromptModule<PlannerInput, GenericOutput>;
-  repair: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, GenericOutput>;
+  plan: PromptModule<PlannerInput, GenericOutput> & Required<Variants>;
+  repair: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, GenericOutput> & Required<Variants>;
 }
 
 const shortPrompts = new Map<Pack, GenericPrompts>();
@@ -461,7 +462,8 @@ const tellingPrompts = new Map<Pack, GenericPrompts>();
  * The short planner's prompts for a genre, with their own ids (story.plan.<genre>): built from the pack's text, so a pack's
  * change is a change of its prompt, and the version derives from that text (prompt-version.ts). With `tellings`, the variant
  * that also asks how chapters are told (sections, misreadings), whose answer holds `tellings`: its text, and so its version,
- * is its own. A reader's cast choices make a version of each (forCastChoices adds one at the call).
+ * is its own. A reader's cast choices, the seat and a decided casting make a version of each (castVersion, which
+ * forCastChoices takes at the call), from the template of the sections they add.
  */
 export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
   const cache = tellings ? tellingPrompts : shortPrompts;
@@ -469,28 +471,35 @@ export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
   if (!prompts) {
     const system = tellings ? withTellingsRule(shortSystem(pack), pack) : shortSystem(pack);
     const schema = plannedStorySchema(pack, tellings);
-    const version = derivedVersion(system, schema);
     const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
-    prompts = {
-      plan: { id: `story.plan.${pack.id}`, version, system, schemaName: "story_plan", schema, render: (input) => `${head(input)}\n\nPlan the story.` },
-      repair: {
-        id: `story.plan.${pack.id}.repair`,
-        version,
-        system,
-        schemaName: "story_plan",
-        schema,
-        render: (input) => `${head(input)}
+    const roles = pack.roles.map((r) => r.key);
+    const planFrame = (headText: string) => `${headText}\n\nPlan the story.`;
+    const repairFrame = (headText: string, previous: string, previousTellings: string | null, problems: string[]) => `${headText}
 
 <previous_plan>
-${asData(JSON.stringify({ ...plannedFrom(pack, input.previous), book: undefined }))}
+${previous}
 </previous_plan>
-${tellings ? `\n<previous_tellings>\n${asData(JSON.stringify(plannedTellingsOf(input.previous)))}\n</previous_tellings>\n` : ""}
+${previousTellings === null ? "" : `\n<previous_tellings>\n${previousTellings}\n</previous_tellings>\n`}
 <problems>
-${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
+${problems.map((p) => `- ${asData(p)}`).join("\n")}
 </problems>
 
-The previous plan was rejected for the problems listed. Return the whole plan again with every problem fixed and as little else changed as possible.`,
-      },
+The previous plan was rejected for the problems listed. Return the whole plan again with every problem fixed and as little else changed as possible.`;
+    // Each version derives from the template as well as the system text: what the frames say is part of the prompt, for every cast variant.
+    prompts = {
+      plan: derivedPrompt({ id: `story.plan.${pack.id}`, version: 0, system, schemaName: "story_plan", schema, render: (input: PlannerInput) => planFrame(head(input)) }, (v) => planFrame(head(canonPlannerInput(v, roles)))),
+      repair: derivedPrompt(
+        {
+          id: `story.plan.${pack.id}.repair`,
+          version: 0,
+          system,
+          schemaName: "story_plan",
+          schema,
+          render: (input: PlannerInput & { previous: StoryPlan; problems: string[] }) =>
+            repairFrame(head(input), asData(JSON.stringify({ ...plannedFrom(pack, input.previous), book: undefined })), tellings ? asData(JSON.stringify(plannedTellingsOf(input.previous))) : null, input.problems),
+        },
+        (v) => repairFrame(head(canonPlannerInput(v, roles)), SLOT, tellings ? SLOT : null, [SLOT]),
+      ),
     };
     cache.set(pack, prompts);
   }
@@ -682,10 +691,25 @@ Plan part ${n} of ${spine.parts.length}, "${asData(part.title)}": chapters ${par
 };
 
 interface GenericLongPrompts {
-  spine: PromptModule<SpineInput, { reasoning: string; spine: PlannedSpine }>;
-  part: PromptModule<PartInput<PlannedSpine>, GenericPartOutput>;
-  partRepair: PromptModule<PartInput<PlannedSpine> & { previous: GenericPartOutput; problems: string[] }, GenericPartOutput>;
+  spine: PromptModule<SpineInput, { reasoning: string; spine: PlannedSpine }> & Required<Variants>;
+  part: PromptModule<PartInput<PlannedSpine>, GenericPartOutput> & Required<Variants>;
+  partRepair: PromptModule<PartInput<PlannedSpine> & { previous: GenericPartOutput; problems: string[] }, GenericPartOutput> & Required<Variants>;
 }
+
+/** What a part's request renders from, with a placeholder for everything the spine and the reader say. */
+const CANON_SPINE: PlannedSpine = {
+  title: SLOT,
+  hook: SLOT,
+  question: SLOT,
+  stakes: SLOT,
+  blurb: SLOT,
+  telling: { mode: "close", viewpoints: [{ name: "‹protagonist›", about: SLOT }], person: "third", span: null },
+  cast: [],
+  threads: [],
+  endings: { hopeful: SLOT, bittersweet: SLOT, dark: SLOT },
+  parts: [{ title: "‹part›", from: 1, to: 3, purpose: SLOT, chapters: [], findsReveals: [] }],
+};
+const CANON_PART: PartInput<PlannedSpine> = { spine: CANON_SPINE, index: 0, settings: canonPlannerInput("", []).settings, world: { rating: CANON_WORLD.rating } };
 
 const longPrompts = new Map<Pack, GenericLongPrompts>();
 
@@ -699,37 +723,37 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
       return `a ${length} story of about ${target} chapters (${min} to ${max}) in ${parts.target} parts (${parts.min} to ${parts.max})`;
     };
     const [spineText, spineAnswer, part, partAnswer] = [spineSystem(pack), spineSchema(pack), partSystem(pack), partSchema(pack)];
-    const [spineVersion, partVersion] = [derivedVersion(spineText, spineAnswer), derivedVersion(part, partAnswer)];
     const request = partRequest(pack);
-    prompts = {
-      spine: {
-        id: `story.plan.${pack.id}.spine`,
-        version: spineVersion,
-        system: spineText,
-        schemaName: "story_spine",
-        schema: spineAnswer,
-        render: (input) =>
-          `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`,
-      },
-      part: { id: `story.plan.${pack.id}.part`, version: partVersion, system: part, schemaName: "story_part", schema: partAnswer, render: request },
-      partRepair: {
-        id: `story.plan.${pack.id}.part.repair`,
-        version: partVersion,
-        system: part,
-        schemaName: "story_part",
-        schema: partAnswer,
-        render: (input) => `${request(input)}
+    const roles = pack.roles.map((r) => r.key);
+    const spineRender = (input: SpineInput) =>
+      `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`;
+    const repairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
 
 <previous_part>
-${asData(JSON.stringify({ chapters: input.previous.chapters, actions: input.previous.actions }))}
+${previous}
 </previous_part>
 
 <problems>
-${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
+${problems.map((p) => `- ${asData(p)}`).join("\n")}
 </problems>
 
-The previous version of this part was rejected for the problems listed. Return the whole part again with every problem fixed and as little else changed as possible.`,
-      },
+The previous version of this part was rejected for the problems listed. Return the whole part again with every problem fixed and as little else changed as possible.`;
+    // Each version derives from the template as well as the system text (prompt-version.ts).
+    prompts = {
+      spine: derivedPrompt({ id: `story.plan.${pack.id}.spine`, version: 0, system: spineText, schemaName: "story_spine", schema: spineAnswer, render: spineRender }, (v) => spineRender({ ...canonPlannerInput(v, roles), length: "medium" })),
+      part: derivedPrompt({ id: `story.plan.${pack.id}.part`, version: 0, system: part, schemaName: "story_part", schema: partAnswer, render: request }, () => request(CANON_PART)),
+      partRepair: derivedPrompt(
+        {
+          id: `story.plan.${pack.id}.part.repair`,
+          version: 0,
+          system: part,
+          schemaName: "story_part",
+          schema: partAnswer,
+          render: (input: PartInput<PlannedSpine> & { previous: GenericPartOutput; problems: string[] }) =>
+            repairFrame(request(input), asData(JSON.stringify({ chapters: input.previous.chapters, actions: input.previous.actions })), input.problems),
+        },
+        () => repairFrame(request(CANON_PART), SLOT, [SLOT]),
+      ),
     };
     longPrompts.set(pack, prompts);
   }
@@ -853,7 +877,7 @@ const assemble = (pack: Pack) => (spine: PlannedSpine, outputs: (GenericPartOutp
 };
 
 /** The long planner's form for a genre whose planner writes threads directly (runLong in planner-long.ts runs it). */
-export function genericLongForm(pack: Pack): LongForm<PlannedSpine, GenericPartOutput> {
+export function genericLongForm(pack: Pack): LongForm<PlannedSpine, GenericPartOutput> & { spinePrompt: Required<Variants> } {
   const prompts = genericLongPrompts(pack);
   const kind = pack.threadKinds[0];
   const terms: ProblemTerms = { ...kind.terms, noun: pack.label.toLowerCase() };

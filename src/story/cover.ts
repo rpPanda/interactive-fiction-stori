@@ -8,6 +8,7 @@ import { castSheetProblems } from "./headless";
 import { coverLeaks } from "./leaks";
 import { Blurb, genreOf, Stakes, type StoryPlan } from "./plan";
 import { getPack } from "@/src/packs";
+import { SLOT } from "./prompt-canon";
 import { versionFor } from "./prompt-version";
 import { asData } from "./untrusted";
 
@@ -48,11 +49,15 @@ const MYSTERY = getPack("genre", "mystery", 1)!;
 /** The prompt for the stories of a genre: what a cover must never give away, and what the stories are called, are the genre pack's words. */
 export const coverPromptFor = (genre: { noun: string; withheld: string }): PromptModule<CoverInput, CoverOutput> => ({
   id: "story.cover",
-  version: versionFor(system(genre.noun, genre.withheld), system(MYSTERY.noun, MYSTERY.withheld), 1, CoverOutput),
+  version: versionFor(system(genre.noun, genre.withheld), system(MYSTERY.noun, MYSTERY.withheld), 1, CoverOutput, renderCover(CANON_COVER) + renderCover({ ...CANON_COVER, previous: CANON_COVER_PREVIOUS })),
   system: system(genre.noun, genre.withheld),
   schemaName: "story_cover",
   schema: CoverOutput,
-  render: (i) => `<story>
+  render: renderCover,
+});
+
+function renderCover(i: CoverInput): string {
+  return `<story>
 Title: ${asData(i.title)}
 Hook: ${asData(i.hook)}
 Question: ${asData(i.question)}
@@ -80,8 +85,19 @@ ${i.previous.problems.map((p) => `- ${asData(p)}`).join("\n")}
       : ""
   }
 
-Write the back cover.`,
-});
+Write the back cover.`;
+}
+
+/** What the cover prompt renders from, with a placeholder for everything the plan says, and what a second attempt is shown of the first: the template of render(), for a version (prompt-version.ts). */
+const CANON_COVER: CoverInput = {
+  title: SLOT,
+  hook: SLOT,
+  question: SLOT,
+  viewpoint: { name: "‹protagonist›", about: SLOT },
+  cast: [{ name: "‹person 1›", part: SLOT }],
+  opening: { place: SLOT, time: SLOT, beats: [SLOT] },
+};
+const CANON_COVER_PREVIOUS: NonNullable<CoverInput["previous"]> = { cover: { blurb: SLOT, stakes: SLOT }, problems: [SLOT] };
 
 /** In bytes, as tokenBound measures: a cover request is a title, a cast and one chapter's setting. */
 export const COVER_INPUT_CAP = 20_000;

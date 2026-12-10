@@ -89,9 +89,11 @@ describe("the mystery planner that may write sections", () => {
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
-    // The reader's cast choices make a version of each: 10 for the planner, 14 for the one that asks for tellings.
+    // The reader's cast choices make a version of each: 10 for the planner, 14 for the one that asks for tellings; a casting decided beforehand, 15 and 16.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
     expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 14]);
+    const decided = { settings: SETTINGS, chosen: { picks: [] } } as never;
+    expect([forCastChoices(plannerPrompt, decided).version, forCastChoices(plannerTellingsPrompt, decided).version]).toEqual([15, 16]);
   });
 
   it("is a strict schema, and its answer makes a plan the engine accepts, kept whole through the plan's own parse", () => {
@@ -220,8 +222,9 @@ describe("the generic planner that may write sections", () => {
 
   it("has its own prompts, with the pack's limits and switches, each at the version its text derives, the asking one apart from the default", () => {
     const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
-    expect(plain.plan.version).toBe(plain.repair.version);
-    expect(asking.plan.version).toBe(asking.repair.version);
+    // The repair's framing is in the identity: it is not the plan's, though the system text and the answer are the same.
+    expect(plain.plan.version).not.toBe(plain.repair.version);
+    expect(asking.plan.version).not.toBe(asking.repair.version);
     expect(asking.plan.version).not.toBe(plain.plan.version);
     expect([plain.plan.version, asking.plan.version].every((v) => v >= DERIVED_FROM)).toBe(true);
     expect([asking.plan.id, asking.repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);

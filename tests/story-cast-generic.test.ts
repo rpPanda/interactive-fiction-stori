@@ -84,7 +84,7 @@ describe("a genre other than the mystery, planned for a reader who chose the cas
     const result = await planned(settings, { entry, chosen });
 
     const [first, second] = model.calls;
-    expect([first.id, first.version, second.id, second.version]).toEqual(["story.plan.romance", genericPrompts(pack).plan.version + 1, "story.plan.romance.repair", genericPrompts(pack).repair.version + 1]);
+    expect([first.id, first.version, second.id, second.version]).toEqual(["story.plan.romance", genericPrompts(pack).plan.castVersion("cast+entry+chosen"), "story.plan.romance.repair", genericPrompts(pack).repair.castVersion("cast+entry+chosen")]);
     for (const text of [first.text, second.text]) {
       expect(text).toMatch(/<cast_choices>[\s\S]*Featured[^\n]*Mr\. Charles Bingley[\s\S]*Absent[^\n]*Charlotte Lucas[\s\S]*<\/cast_choices>/);
       expect(text).toContain("<entry_point>");

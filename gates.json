@@ -1,10 +1,10 @@
 {
-  "note": "Measured by `npm run gates` over model_call. Cost per chapter is about twice the dev database's p95 of $0.134 (51 chapters, 30 days, 10 December). The other limits are unmeasured, set from the calls' own caps (the showrunner's $0.40 and 8 minutes) and the first-paragraph wait a reader will sit through: no first-paragraph timing was recorded before this change and no act has been planned by the agent yet; the act break's wait from the choice to the opening's first paragraph (actOpenMs, from story_act_plan) is set at a minute, a limit no reader should pass often, and is as unmeasured as the others. Tighten them from the first runs.",
+  "note": "Measured by `npm run gates` over model_call. Cost per chapter is about twice the dev database's p95 of $0.134 (51 chapters, 30 days, 10 December). The other limits are unmeasured, set from the calls' own caps (the showrunner's $0.40 and 8 minutes) and the first-paragraph wait a reader will sit through: no first-paragraph timing was recorded before this change and no act has been planned by the agent yet; the act break's wait from the choice to the opening's first paragraph (actOpenMs, from story_act_plan) is set at a minute, a limit no reader should pass often, and is as unmeasured as the others. The first-paragraph gate counts a chapter a reader chose into that has no paragraph yet as a wait of its age so far, and fails when any has gone 15 minutes (maxUnresolvedMs) or when more than 2% of the chapters chosen into are past the p95 limit with none (maxUnresolvedShare). The plan a story starts with (an ask, or a shelf title) is printed apart from the act breaks and has no limit. Tighten them from the first runs.",
   "windowDays": 7,
   "minSamples": 5,
   "chapterCostUsd": { "p95": 0.25 },
   "actBreakCostUsd": { "p95": 0.4 },
-  "firstParagraphMs": { "p95": 30000 },
+  "firstParagraphMs": { "p95": 30000, "maxUnresolvedShare": 0.02, "maxUnresolvedMs": 900000 },
   "actPlanMs": { "p95": 300000 },
   "actOpenMs": { "p95": 60000 },
   "retryRate": { "default": 0.15, "story-chapter": 0.1, "story-memory": 0.2 }

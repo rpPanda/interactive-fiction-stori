@@ -174,24 +174,15 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
   });
   const actPath: ActPath | null = state ? { byAct: spine !== null, acts: planned, agent: planned.filter((a) => a.by === "showrunner").length, fallback: planned.filter((a) => a.by === "planner").length } : null;
 
-  // The showrunner's runs at the ask (a plan made whole, or the first act) are timed by their calls; an act at a break by its work item (queued to planned).
-  const runsOf = (rows: typeof calls): ActPlanRun[] => {
-    const runs = new Map<string, ActPlanRun>();
-    for (const c of rows) {
-      if (c.stage !== "agent-showrunner" || !c.unit) continue;
-      const run = c.unit.replace(/(\/showrunner\/\d+).*$/, "$1");
-      const had = runs.get(run) ?? { costUsd: 0, openingUsd: 0, ms: 0, callIds: [] };
-      runs.set(run, { ...had, costUsd: had.costUsd + costOf(c), ms: had.ms + c.latency_ms, callIds: [...had.callIds, c.id] });
-    }
-    return [...runs.values()];
-  };
+  // An act at a break is timed by its work item (queued to planned) and costs what its calls and its openings cost. The plan the story started with (an ask's calls, under ask/<id>) is its own cost, not an act break's.
   const breakActs = [...new Set([...timings.filter((t) => t.seconds_to_plan !== null).map((t) => t.act), ...calls.map((c) => actOf(c.unit)).filter((n) => !Number.isNaN(n))])].sort((a, b) => a - b);
   const atBreakRuns: ActPlanRun[] = breakActs.map((act) => {
     const { plan, opening } = atBreak(act);
     const row = timings.find((t) => t.act === act);
     return { costUsd: usdOf(plan) + usdOf(opening), openingUsd: usdOf(opening), ms: row?.seconds_to_plan != null ? Math.round(row.seconds_to_plan * 1000) : plan.reduce((n, c) => n + c.latency_ms, 0), callIds: plan.slice(0, 4).map((c) => c.id) };
   });
-  const actPlans = [...atBreakRuns, ...runsOf(calls.filter((c) => Number.isNaN(actOf(c.unit))))];
+  const actPlans = atBreakRuns;
+  const initial = calls.filter((c) => c.unit !== null && /^(ask|pool)\//.test(c.unit));
 
   for (const c of calls.filter((x) => x.error !== null)) add({ kind: "call-failed", detail: `${c.stage}${c.unit ? ` (${c.unit})` : ""}: ${c.error!.slice(0, 200)}`, callIds: [c.id] });
 
@@ -215,6 +206,7 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
     contradictionRepairs: repairUnits(true).length,
     contradictionsLeft,
     actPlans,
+    initialPlanUsd: initial.length ? usdOf(initial) : null,
     actPath,
     newPeople: state?.plan ? peopleByAct(state.plan).map((a) => a.fresh.length) : null,
     failures,

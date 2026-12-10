@@ -110,6 +110,8 @@ export interface StoryAudit {
   contradictionsLeft: number;
   /** One entry per run of the showrunner, one per act planned while the story was read. */
   actPlans: ActPlanRun[];
+  /** What the plan the story started with cost (an ask's calls: casting, the showrunner's parts, the part planner), apart from the acts planned at its breaks; null when none was recorded under the bot (a shelf title). */
+  initialPlanUsd: number | null;
   /** Whether the story was planned act by act and by whom; null when it could not be read. */
   actPath: ActPath | null;
   /** For each act of the plan that is planned, from the first, how many people invented for the story (worldName null) it brings on stage that no earlier act had; null when the story has no plan to read. */
@@ -236,6 +238,8 @@ export interface RunReport {
     costPerActUsd: number | null;
     /** What a showrunner run (an act plan) costs, over the acts planned while stories were read; null when none. */
     costPerActBreakUsd: number | null;
+    /** What planning a story at its start cost, over the stories that had an ask: not an act break's cost. */
+    costPerInitialPlanUsd: number | null;
     firstParagraphMs: Stat;
     /** Planning an ask, from asking to a title ready to open. */
     planMs: Stat;

@@ -76,8 +76,11 @@ async function seed() {
   }
   // Not a chapter's cost: the title and a grade of another story's chapter are kept apart.
   await insert({ stage: "story-plan", unit: `${s}/title/1`, usd: 0.5 });
+  // The plan the story started with, in its ask: its own cost and time, apart from the three act breaks below.
+  await insert({ stage: "story-plan", unit: "ask/xyz", usd: 0.2, latency: 30_000, at: at(500_000) });
+  await insert({ stage: "agent-showrunner", unit: "ask/xyz/showrunner/1", usd: 0.3, latency: 90_000, at: at(540_000) });
   for (let a = 1; a <= 3; a++) {
-    const unit = `ask/xyz/showrunner/${a}`;
+    const unit = `story/abc/act/${a}/showrunner/${a}`;
     const start = a * 1_000_000;
     // The act's first call began at `start` and ran 60 s; its last, a sub-agent's, ended `a` x 50 s after that.
     await insert({ stage: "agent-showrunner", unit, usd: 0.1, latency: 60_000, at: at(start + 60_000) });
@@ -93,8 +96,10 @@ describe("the gates, from model_call rows", () => {
     expect(m.chapterCostUsd).toMatchObject({ n: 6 });
     expect(m.chapterCostUsd.max).toBeCloseTo(0.8 + 0.02 + 0.03 + 0.01, 6);
     expect(m.chapterCostUsd.p95).toBeCloseTo(0.86, 6);
-    // An act break is the agents' calls under one act.
+    // An act break is the calls under one act's unit, which is not the ask's plan: that is its own distribution.
     expect(m.actBreakCostUsd).toMatchObject({ n: 3, max: expect.closeTo(0.12, 6) });
+    expect(m.askCostUsd).toMatchObject({ n: 1, max: expect.closeTo(0.5, 6) });
+    expect(m.askPlanMs).toMatchObject({ n: 1, max: 90_000 });
     // The model's first text of the write that came out whole (what the writer costs in latency; what a reader waits is measured from the chapter's own stamp).
     expect(m.firstTextMs).toMatchObject({ n: 6, p95: 20_000, max: 20_000 });
     expect(m.firstParagraphMs.n).toBe(0);

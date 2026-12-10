@@ -5,7 +5,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { STORY_AGENT_STAGES, STORY_STAGES } from "@/src/llm/spend";
+import { STORY_STAGES } from "@/src/llm/spend";
 
 export interface GateRow {
   stage: string;
@@ -38,22 +38,45 @@ export interface ActTiming {
   openedAt: Date | null;
 }
 
-/** A chapter the reader chose their way into: when they chose, and when its first paragraph could first be read (story_chapter.first_visible_at). */
+/**
+ * A chapter the reader chose their way into: when they chose, and when its first paragraph could first be read (story_chapter.first_visible_at).
+ * `visibleAt` is null for a chapter nothing has been stored for yet (still being written, held, failed): its wait is not over, and counts as long as it has lasted.
+ */
 export interface ChapterWait {
   storyId: string;
   number: number;
   chosenAt: Date;
-  visibleAt: Date;
+  visibleAt: Date | null;
+}
+
+/** The chapters readers chose into, and how many of them have no paragraph yet: a stall is a wait that has not ended, not a missing sample. */
+export interface Unresolved {
+  chosen: number;
+  /** Chapters chosen into with nothing stored for them yet. */
+  n: number;
+  /** How long each has waited so far, in ms, longest first. */
+  agesMs: number[];
+  /** The longest an unresolved wait has lasted so far, in ms (0 when none). */
+  oldestMs: number;
 }
 
 export interface Measures {
   chapterCostUsd: Dist;
   /** What an act planned at a break cost in all: its agent and sub-agents, the part planner and its repair, the spoiler check, every retry, and the opening chapters written ahead behind it. */
   actBreakCostUsd: Dist;
-  /** What a reader waits from their choice to the first paragraph of the chapter it leads to (0 where it was written ahead and ready): the stamp of the fenced write that stored it, not the model's first text. */
+  /**
+   * What a reader waits from their choice to the first paragraph of the chapter it leads to (0 where it was written ahead and ready): the stamp of the
+   * fenced write that stored it, not the model's first text. A chapter chosen into that has no paragraph yet is a sample at the age of its wait so far.
+   */
   firstParagraphMs: Dist;
-  /** The same, over the chapters the reader had to wait for. */
+  /** The same, over the chapters the reader had to wait for (those not yet resolved included). */
   firstParagraphWaitedMs: Dist;
+  /** The waits that have not ended. */
+  unresolved: Unresolved;
+  /** What it cost to plan a story at the start (an ask a reader made, or a title planned for the shelf): the plan's calls under ask/<id> or pool/<world>/<time>, apart from every act break. */
+  askCostUsd: Dist;
+  /** How long a plan at the start took, from its first call to its last. */
+  askPlanMs: Dist;
   /** The model's time to its first text, for the prose calls that told it: what the writer costs in latency, not what a reader waits. */
   firstTextMs: Dist;
   actPlanMs: Dist;
@@ -64,6 +87,14 @@ export interface Measures {
 }
 
 const Limit = z.strictObject({ p95: z.number().positive() });
+/** The first-paragraph limit, with what a chapter that never becomes readable may do to it. */
+const FirstParagraphLimit = z.strictObject({
+  p95: z.number().positive(),
+  /** The most chapters chosen into, as a share of all of them, that may be past the p95 limit with nothing stored for them. */
+  maxUnresolvedShare: z.number().min(0).max(1).default(0.02),
+  /** The longest any chapter a reader chose into may go with nothing stored for it, in ms: one older than this fails the gate whatever the rest show. */
+  maxUnresolvedMs: z.number().positive().default(900_000),
+});
 export const Thresholds = z.strictObject({
   note: z.string().optional(),
   /** The window the gates are measured over, in days, unless the command line says otherwise. */
@@ -72,7 +103,7 @@ export const Thresholds = z.strictObject({
   minSamples: z.number().int().positive(),
   chapterCostUsd: Limit,
   actBreakCostUsd: Limit,
-  firstParagraphMs: Limit,
+  firstParagraphMs: FirstParagraphLimit,
   actPlanMs: Limit,
   /** The wait at an act break, from the choice to the opening's first paragraph; optional, so an older limits file still reads. */
   actOpenMs: Limit.optional(),
@@ -97,10 +128,10 @@ const CHAPTER_UNIT = /^(story\/[^/]+)\/(?:(\d+)\/|(?:memory|choices|recall|grade
  * scenes (each scene a call of its own, story/<id>/<n>/<branch>/scene-<k>), its first scene, whose first text is the chapter's.
  */
 const WRITE_UNIT = /^story\/[^/]+\/\d+\/[^/]*(?:\/scene-1)?$/;
-/** One act's plan: the showrunner's unit and everything under it (its sub-agents). */
-const ACT_UNIT = /^(.*\/showrunner\/\d+)(?:\/|$)/;
 /** A call made to plan an act at a break (acts.ts): everything under the act's own unit, the showrunner's agent and its sub-agents, the part planner and its repair, the spoiler check. */
 const BREAK_UNIT = /^story\/([^/]+)\/act\/(\d+)(?:\/|$)/;
+/** A plan made at the start of a story, with all it is made of (casting, the showrunner's parts, the fixed-facts check): an ask a reader made (pool.ts planUnit ask/<id>) or a title planned for the shelf (pool/<world>/<time>). Not an act break. */
+const ASK_UNIT = /^(ask\/[^/]+|pool\/[^/]+\/[^/]+)(?:\/|$)/;
 
 const costOf = (r: GateRow) => r.costUsd ?? 0;
 const sum = (rows: GateRow[]) => rows.reduce((n, r) => n + costOf(r), 0);
@@ -113,14 +144,15 @@ const span = (rows: GateRow[]) => Math.max(...rows.map((r) => r.createdAt.getTim
  * The measures from the rows of a window, the act timings the work items committed and the chapters readers chose into. Pure: the same
  * rows always give the same numbers. An act planned at a break is timed by its work item (trigger to plan; choice to first paragraph),
  * and costs everything recorded under its unit plus the chapters that open it, written ahead behind the break; a reader's wait for a
- * chapter is the time from their choice to the stamp of its first stored paragraph.
+ * chapter is the time from their choice to the stamp of its first stored paragraph, or, while it has none, to `now`. The plan a story starts with is
+ * its own distribution: it is not an act break's cost or time.
  */
-export function measure(rows: GateRow[], acts: ActTiming[] = [], waits: ChapterWait[] = []): Measures {
+export function measure(rows: GateRow[], acts: ActTiming[] = [], waits: ChapterWait[] = [], now: Date = new Date()): Measures {
   const opens = new Map<string, string>(acts.flatMap((a): [string, string][] => (a.openingChapter === null ? [] : [[`story/${a.storyId}/${a.openingChapter}`, `${a.storyId}/${a.act}`]])));
   const chapters = new Map<string, number>();
   const breakCalls = new Map<string, GateRow[]>();
   const openingUsd = new Map<string, number>();
-  const askedRuns = new Map<string, GateRow[]>();
+  const asked = new Map<string, GateRow[]>();
   const writes = new Map<string, GateRow>();
   const stages = new Map<string, { calls: number; retries: number }>();
   for (const r of rows) {
@@ -140,9 +172,8 @@ export function measure(rows: GateRow[], acts: ActTiming[] = [], waits: ChapterW
     const brk = BREAK_UNIT.exec(unit);
     if (brk) breakCalls.set(`${brk[1]}/${brk[2]}`, [...(breakCalls.get(`${brk[1]}/${brk[2]}`) ?? []), r]);
     else {
-      // A run of the showrunner at the ask (a part of a longer story, planned with the story).
-      const run = STORY_AGENT_STAGES.includes(r.stage) ? ACT_UNIT.exec(unit) : null;
-      if (run) askedRuns.set(run[1], [...(askedRuns.get(run[1]) ?? []), r]);
+      const ask = ASK_UNIT.exec(unit);
+      if (ask) asked.set(ask[1], [...(asked.get(ask[1]) ?? []), r]);
     }
     // The model's first text: the write that was kept is the last one that came out whole and told when its text began.
     if (r.stage === "story-chapter" && WRITE_UNIT.test(unit) && !r.error && r.firstTextMs !== null) {
@@ -155,15 +186,19 @@ export function measure(rows: GateRow[], acts: ActTiming[] = [], waits: ChapterW
   const planMs = [
     ...[...timed.values()].flatMap((ms) => ms ?? []),
     ...[...breakCalls].filter(([key]) => timed.get(key) === undefined).map(([, calls]) => span(calls)),
-    ...[...askedRuns.values()].map(span),
   ];
   const actCosts = [...new Set([...breakCalls.keys(), ...openingUsd.keys()])].map((key) => sum(breakCalls.get(key) ?? []) + (openingUsd.get(key) ?? 0));
-  const waited = waits.map((w) => Math.max(0, w.visibleAt.getTime() - w.chosenAt.getTime()));
+  // A wait with no end yet is as long as it has lasted: a stalled chapter pushes the tail up instead of dropping out of it.
+  const waited = waits.map((w) => Math.max(0, (w.visibleAt ?? now).getTime() - w.chosenAt.getTime()));
+  const open = waits.flatMap((w, i) => (w.visibleAt === null ? [waited[i]] : []));
   return {
     chapterCostUsd: dist([...chapters.values()]),
-    actBreakCostUsd: dist([...actCosts, ...[...askedRuns.values()].map(sum)]),
+    actBreakCostUsd: dist(actCosts),
     firstParagraphMs: dist(waited),
     firstParagraphWaitedMs: dist(waited.filter((ms) => ms > 0)),
+    unresolved: { chosen: waits.length, n: open.length, agesMs: [...open].sort((a, b) => b - a), oldestMs: open.length ? Math.max(...open) : 0 },
+    askCostUsd: dist([...asked.values()].map(sum)),
+    askPlanMs: dist([...asked.values()].map(span)),
     firstTextMs: dist([...writes.values()].map((r) => r.firstTextMs!)),
     actPlanMs: dist(planMs),
     actOpenMs: dist(acts.flatMap((a) => between(a.chosenAt, a.openedAt) ?? [])),
@@ -180,6 +215,8 @@ export interface GateResult {
   /** How many samples the value is over. */
   n: number;
   status: "pass" | "fail" | "no-data";
+  /** What else was found that the value does not say (chapters with no paragraph yet). */
+  note?: string;
 }
 
 /** Each gate against its limit. A distribution with too few samples is no-data, not a pass: nothing was shown. */
@@ -192,10 +229,28 @@ export function checkGates(m: Measures, t: Thresholds): GateResult[] {
     n: d.n,
     status: d.n < t.minSamples ? "no-data" : d.p95 > limit ? "fail" : "pass",
   });
+  /**
+   * The first-paragraph gate: the p95 of what readers waited (a wait not yet over counted at its age so far), and no chapter a reader chose into may be
+   * stalled: any with nothing stored for it past maxUnresolvedMs fails the gate, and so does a share of them past the p95 limit above maxUnresolvedShare.
+   */
+  const firstParagraph = (): GateResult => {
+    const limit = t.firstParagraphMs;
+    const u = m.unresolved;
+    // A wait still going is not yet a failure of the chapter; one past the limit already is.
+    const stalled = u.agesMs.filter((ms) => ms > limit.p95).length;
+    const base = tail("firstParagraphMs", "time to first visible paragraph, p95 (ms)", m.firstParagraphMs, limit.p95);
+    const reasons = [
+      ...(u.oldestMs > limit.maxUnresolvedMs ? [`a chapter a reader chose into ${Math.round(u.oldestMs / 1000)} s ago still has no paragraph (cap ${Math.round(limit.maxUnresolvedMs / 1000)} s)`] : []),
+      ...(u.chosen >= t.minSamples && stalled / u.chosen > limit.maxUnresolvedShare ? [`${stalled} of ${u.chosen} chapters chosen into (${((100 * stalled) / u.chosen).toFixed(1)}%) are past ${limit.p95 / 1000} s with no paragraph (limit ${(100 * limit.maxUnresolvedShare).toFixed(1)}%)`] : []),
+    ];
+    const open = u.n ? `${u.n} of ${u.chosen} chapters chosen into have no paragraph yet, the oldest for ${Math.round(u.oldestMs / 1000)} s` : "";
+    // A stalled chapter is a fact, not a statistic: it fails the gate however few samples there are.
+    return { ...base, status: reasons.length ? "fail" : base.status, ...(reasons.length || open ? { note: reasons.length ? reasons.join("; ") : open } : {}) };
+  };
   const results = [
     tail("chapterCostUsd", "cost per chapter, p95 (USD)", m.chapterCostUsd, t.chapterCostUsd.p95),
     tail("actBreakCostUsd", "cost per act break, p95 (USD)", m.actBreakCostUsd, t.actBreakCostUsd.p95),
-    tail("firstParagraphMs", "time to first visible paragraph, p95 (ms)", m.firstParagraphMs, t.firstParagraphMs.p95),
+    firstParagraph(),
     tail("actPlanMs", "time to act plan, p95 (ms)", m.actPlanMs, t.actPlanMs.p95),
     ...(t.actOpenMs ? [tail("actOpenMs", "act break, choice to first paragraph, p95 (ms)", m.actOpenMs, t.actOpenMs.p95)] : []),
   ];
@@ -240,14 +295,30 @@ export async function loadActTimings(db: Db, since: Date, storyId?: string): Pro
 
 /**
  * The chapters readers chose into in a window, each with the time of the choice and the stamp of the chapter's first stored paragraph
- * (first_visible_at): what the reader waited, or not, for the next chapter. A chapter nothing was stored for, or no reader chose, has none.
+ * (first_visible_at): what the reader waited, or not, for the next chapter. A chapter with nothing stored for it yet (still being written,
+ * held, failed) is there too, with no stamp: its wait is not over. One written before the stamp existed (paragraphs, no stamp) is left out,
+ * since how long its reader waited was not recorded. A chapter no reader chose into has no wait.
  */
 export async function loadChapterWaits(db: Db, since: Date, storyId?: string): Promise<ChapterWait[]> {
-  const rows = await sql<{ story_id: string; number: number; chosen_at: Date; visible_at: Date }>`
+  const rows = await sql<{ story_id: string; number: number; chosen_at: Date; visible_at: Date | null }>`
     select c.story_id, c.number, o.created_at as chosen_at, c.first_visible_at as visible_at
     from story_chapter c
     join story_operation o on o.story_id = c.story_id and o.kind = 'choice.make' and (o.payload->>'after')::int = c.number - 1 and o.payload->>'action' = c.branch
-    where c.first_visible_at is not null and o.created_at >= ${since} ${storyId ? sql`and c.story_id = ${storyId}` : sql``}
+    where (c.first_visible_at is not null or jsonb_array_length(c.paragraphs) = 0) and o.created_at >= ${since} ${storyId ? sql`and c.story_id = ${storyId}` : sql``}
     order by o.created_at`.execute(db);
   return rows.rows.map((r) => ({ storyId: r.story_id, number: r.number, chosenAt: r.chosen_at, visibleAt: r.visible_at }));
+}
+
+/** The distributions a person reads beside the gates, which have no limit of their own: the plan a story starts with apart from the act breaks, and the waits that have not ended. */
+export function describeMeasures(m: Measures): string[] {
+  const usd = (d: Dist) => `${d.n} plans, mean $${d.mean.toFixed(3)}, p95 $${d.p95.toFixed(3)}, max $${d.max.toFixed(3)}`;
+  const secs = (d: Dist) => `${d.n} plans, mean ${(d.mean / 1000).toFixed(1)} s, p95 ${(d.p95 / 1000).toFixed(1)} s, max ${(d.max / 1000).toFixed(1)} s`;
+  const u = m.unresolved;
+  return [
+    `initial plan, cost (an ask or a shelf title; not an act break)   ${usd(m.askCostUsd)}`,
+    `initial plan, time                                              ${secs(m.askPlanMs)}`,
+    `act breaks, cost                                                ${usd(m.actBreakCostUsd)}`,
+    `act breaks, time to plan                                        ${secs(m.actPlanMs)}`,
+    `chapters chosen into with no paragraph yet                      ${u.n} of ${u.chosen}${u.n ? `, the oldest ${Math.round(u.oldestMs / 1000)} s` : ""}`,
+  ];
 }

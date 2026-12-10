@@ -56,6 +56,7 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
   const chaptersAudited = sum(audited.map((s) => s.chapters.length));
   const actPlans = audited.flatMap((s) => s.audit!.actPlans);
   const breakWaits = stories.flatMap((s) => s.actBreakWaitsMs);
+  const initialPlans = audited.flatMap((s) => (s.audit!.initialPlanUsd === null ? [] : [s.audit!.initialPlanUsd]));
   const endings: Record<string, number> = {};
   for (const s of stories) if (s.ending) endings[s.ending] = (endings[s.ending] ?? 0) + 1;
   const failures: Failure[] = stories.flatMap((s) => s.failures);
@@ -80,6 +81,7 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
       costPerChapterUsd: round(per(costUsd, chaptersAudited)),
       costPerActUsd: round(per(costUsd, sum(audited.map(actsOf)))),
       costPerActBreakUsd: round(per(sum(actPlans.map((a) => a.costUsd)), actPlans.length)),
+      costPerInitialPlanUsd: round(per(sum(initialPlans), initialPlans.length)),
       firstParagraphMs: stat(stories.flatMap((s) => s.chapters.map((c) => c.firstParagraphMs))),
       planMs: stat(stories.flatMap((s) => (s.planMs === null ? [] : [s.planMs]))),
       actPlanMs: stat(actPlans.length ? actPlans.map((a) => a.ms) : breakWaits),
@@ -161,7 +163,7 @@ export function renderReport(report: RunReport): string {
     ...rows,
     "",
     `stories: ${t.ended} ended, ${t.failed} failed, ${t.halted} halted; ${t.chaptersRead} chapters read; endings ${Object.entries(t.endings).map(([k, v]) => `${k} ${v}`).join(", ") || "-"}`,
-    `cost: ${usd(t.costUsd)} (${usd(t.costPerStoryUsd)} a story, ${usd(t.costPerChapterUsd)} a chapter read, ${usd(t.costPerActUsd)} an act, ${usd(t.costPerActBreakUsd)} an act break plan); spent under the cap ${usd(report.spentUsd)}${c.capUsd !== null ? ` of $${c.capUsd.toFixed(2)}` : ""}`,
+    `cost: ${usd(t.costUsd)} (${usd(t.costPerStoryUsd)} a story, ${usd(t.costPerChapterUsd)} a chapter read, ${usd(t.costPerActUsd)} an act, ${usd(t.costPerActBreakUsd)} an act break, ${usd(t.costPerInitialPlanUsd)} the plan a story starts with); spent under the cap ${usd(report.spentUsd)}${c.capUsd !== null ? ` of $${c.capUsd.toFixed(2)}` : ""}`,
     statLine("time to first paragraph", t.firstParagraphMs),
     statLine("ask planning", t.planMs),
     statLine("act plan", t.actPlanMs),

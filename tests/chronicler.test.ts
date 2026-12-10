@@ -95,6 +95,18 @@ describe("the checks on what the chronicler proposes", () => {
     expect(ops.slice(1).map((o) => [o.storyId, o.chapter, o.actor])).toEqual([["story", 1, "chronicler"], ["story", 1, "chronicler"]]);
   });
 
+  it("keeps what is written in a plain line as the people's names: a ref the model left in it is the name it stands for, and a ref that is no one's is left as it is", () => {
+    const { ops } = planOperations(
+      answer({
+        events: [{ cites: ["f4"], summary: "p3 would not look at p2 in l1, or at p9.", participants: ["p3", "p2"], place: "l1", quote: `${B.name} would not look at ${A.name}` }],
+        statuses: [{ cites: ["f3"], who: "p4", text: "p4's hand is known", quote: `${C.name} confessed that he had carried the ledger in` }],
+      }),
+      ctx(),
+    );
+    expect(ops.flatMap((o) => (o.body.kind === "event.add" ? [o.body.summary] : []))).toEqual([`${B.name} would not look at ${A.name} in Blue Lantern, or at p9.`]);
+    expect(ops.flatMap((o) => (o.body.kind === "sheet.set" ? [o.body.text] : []))).toEqual([`${C.name}'s hand is known`]);
+  });
+
   it("makes a claim a fact only when the story confirmed it, in the record the claim already has", () => {
     const first = planOperations(answer({ facts: [claimFact] }), ctx());
     const claim = first.ops.find((o) => o.body.kind === "fact.state")!.body as Extract<(typeof first.ops)[number]["body"], { kind: "fact.state" }>;
@@ -236,7 +248,7 @@ describe("a reader's world after a story", () => {
     // What the model read: the ledger and the people as data, with the claim marked, and no belief of the story's own.
     expect(model.seen[0]).toContain("a claim by");
     expect(model.seen[0]).not.toContain("He cannot be trusted");
-    expect((await db.selectFrom("model_call").select(["stage", "prompt_id", "prompt_version"]).where("unit", "like", `chronicle/${story.storyId}/%`).executeTakeFirstOrThrow())).toEqual({ stage: "agent-chronicler", prompt_id: "agent.agent-chronicler", prompt_version: 1 });
+    expect((await db.selectFrom("model_call").select(["stage", "prompt_id", "prompt_version"]).where("unit", "like", `chronicle/${story.storyId}/%`).executeTakeFirstOrThrow())).toEqual({ stage: "agent-chronicler", prompt_id: "agent.agent-chronicler", prompt_version: 2 });
 
     const ops = await loadReaderOperations(db, rw.id);
     expect(ops.every((o) => o.storyId === story.storyId)).toBe(true);

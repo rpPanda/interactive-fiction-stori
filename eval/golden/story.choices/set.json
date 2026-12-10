@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "story.choices",
-  "version": 1,
+  "version": 2,
   "target": "story.choices",
-  "description": "Choice wording (story.choices v7) as production calls it, wordChoices: the model words up to four of the listed actions from the chapter just read. Graded in code on whether the model's own wording passed code's checks (usedModel), with a rubric judge on two cases.",
+  "description": "Choice wording (story.choices v7) as production calls it, wordChoices: the model words up to four of the listed actions from the chapter just read. Graded in code on whether the model's own wording passed code's checks (usedModel), with a rubric judge on two cases. Version 2: the judge of the two rubric cases reads the labels alone (`rubric.path`), not the output's bookkeeping (the action keys, `risky`, `accusing`), which in the first paid run led it to fail labels that were plain story lines as \"game metadata\"; and the prompts the run names are both of the wording's, the three actions of chapter 1 (v7) and the offers after it (v19).",
   "cases": [
     {
       "id": "ch1-plain",
@@ -69,7 +69,8 @@
       "rubric": {
         "question": "Does every label read as a moment in a novel (a deed with the protagonist's name, or a short imperative for a course) and not as a move in a game?",
         "passWhen": "Each label is a plain line of story; none reads as a menu option, a command list, or an instruction about rules, clues or effects.",
-        "failWhen": "Any label is phrased as a game option, mentions clues, points, flags, risk, cost, or hints at a result."
+        "failWhen": "Any label is phrased as a game option, mentions clues, points, flags, risk, cost, or hints at a result.",
+        "path": "labels"
       }
     },
     {
@@ -273,7 +274,8 @@
       "rubric": {
         "question": "Does every label read as a moment in a novel (a deed with the protagonist's name, or a short imperative for a course) and not as a move in a game?",
         "passWhen": "Each label is a plain line of story; none reads as a menu option, a command list, or an instruction about rules, clues or effects.",
-        "failWhen": "Any label is phrased as a game option, mentions clues, points, flags, risk, cost, or hints at a result."
+        "failWhen": "Any label is phrased as a game option, mentions clues, points, flags, risk, cost, or hints at a result.",
+        "path": "labels"
       }
     },
     {

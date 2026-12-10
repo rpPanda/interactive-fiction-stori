@@ -125,6 +125,21 @@ describe("pass rate, variance and paired comparison", () => {
     expect(rec.rubric).toMatchObject({ failed: ["judge"], note: "judge: it states the culprit", costUsd: 0.002 });
   });
 
+  it("shows the judge only the part of the output the rubric names", async () => {
+    const rubric = { question: "q", passWhen: "p", failWhen: "f", path: "labels.*" };
+    const s = set([c("rubric", { rubric })]);
+    const seen: unknown[] = [];
+    const judge: Judge = async (_r, subject) => {
+      seen.push(subject.output);
+      return { pass: true, evidence: "fine", costUsd: 0 };
+    };
+    await runGolden(options(s, scripted(() => ({ ok: true, output: { ok: true, labels: ["Follow Ned", "Hester waits"], risky: [], accusing: [] }, costUsd: 0 })), { runs: 1, judge }));
+    expect(seen).toEqual([["Follow Ned", "Hester waits"]]);
+    const whole = set([c("rubric", { rubric: { ...rubric, path: "labels" } })]);
+    await runGolden(options(whole, scripted(() => ({ ok: true, output: { ok: true, labels: ["Follow Ned", "Hester waits"], risky: [] }, costUsd: 0 })), { runs: 1, judge }));
+    expect(seen[1]).toEqual(["Follow Ned", "Hester waits"]);
+  });
+
   it("leaves a rubric case ungraded, not passed, when no judge is given, and reports it apart from the pass rates", async () => {
     const rubric = { question: "q", passWhen: "p", failWhen: "f" };
     const s = set([c("plain"), c("rubric", { rubric }), c("rubric-checks-fail", { rubric })]);

@@ -40,7 +40,7 @@ import { sameName } from "@/src/story/plan-telling";
 import { finishedThrough, locateQuote, routeChapters } from "./route";
 
 export const CHRONICLER_STAGE = "agent-chronicler";
-export const CHRONICLER_VERSION = 1;
+export const CHRONICLER_VERSION = 2;
 export const CHRONICLER_CAPS = { maxOutputTokens: 6_000, maxInputTokens: 40_000 } as const;
 /** The longest a chronicle's model call may take as a whole: a call that hangs is cut off and counts as a failure. */
 export const CHRONICLER_TIMEOUT_MS = 120_000;
@@ -129,7 +129,7 @@ export const chroniclerPrompt: PromptModule<ChronicleInput, ChroniclerAnswer> = 
 
 How to work:
 - Propose only what the ledger shows. Every proposal cites the ledger entries it rests on (at least one) and quotes the chapter's own words, copied exactly: the quote of a ledger entry is already such words. Code checks the words are in the chapters the reader finished, and a proposal whose words are not there is thrown away.
-- Name people and places only by the refs in the task. Name a link only from the task's list. A story invents people; they are in the list as such, and may be named.
+- Where a field takes a person or a place, give it by the ref in the task, and a link only from the task's list. A story invents people; they are in the list as such, and may be named. Every plain line (a summary, a note, what is learned, how someone stands) is read by people, not by code: write it with the names of the people and places, as the story does, never with their refs ("Agnes Pell would not look at Captain Harrow", not "p3 would not look at p2").
 - A claim is what someone says, not what happened. Where a ledger entry is a claim, you may propose it as a fact; code then records it as that person's claim, never as true. Never propose an event, a bond, a thing known or a status from a claim: the story has not settled it.
 - Record what the story says happened, and no more. Never decide that something that happened to one person changes another's feelings, sheet or circumstances unless the ledger says so: no inferences about people the story did not show.
 - Be selective. A later story needs the turns of the plot, the standing of people toward each other at the end of it, who knows the secret, who is gone, hurt or wed. It does not need colour, weather or what a room looked like. Fewer, sound records beat many.
@@ -191,11 +191,22 @@ const isPerson = (x: Person | Place | null | undefined): x is Person => Boolean(
  * only a claim's own kind of record (a fact) may rest on one. Returns the operations to hand the reader's layer, with a
  * reason for each proposal thrown away. People the story invented join the world, in the operations, ahead of their first record.
  */
-export function planOperations(answer: ChroniclerAnswer, ctx: Context): Planned {
+export function planOperations(given: ChroniclerAnswer, ctx: Context): Planned {
   const refused: Refusal[] = [];
   const records: NewReaderOperation[] = [];
   const joined = new Map<string, { person: Person; chapter: number }>();
   const byRef = new Map<string, Person | Place>([...ctx.input.people, ...ctx.input.places].map((x) => [x.ref, x] as const));
+  // The refs are for the fields that take one. A plain line that has a ref in it ("p3 would not look at p2": 6 of 27 runs of the first
+  // paid eval, on luna) is what the reader's world would keep and a later story would read, so each ref the task gave is the name it stands for.
+  const spoken = (text: string) => text.replace(/\b[pl]\d+\b/g, (ref) => byRef.get(ref)?.name ?? ref);
+  const answer: ChroniclerAnswer = {
+    ...given,
+    facts: given.facts.map((f) => ({ ...f, note: spoken(f.note) })),
+    events: given.events.map((e) => ({ ...e, summary: spoken(e.summary) })),
+    bonds: given.bonds.map((b) => ({ ...b, summary: spoken(b.summary) })),
+    knowledge: given.knowledge.map((k) => ({ ...k, what: spoken(k.what) })),
+    statuses: given.statuses.map((s) => ({ ...s, text: spoken(s.text) })),
+  };
   const tellerOf = (name: string): Person | null => ctx.input.people.find((p) => sameName(p.name, name)) ?? null;
   const person = (ref: string | null): Person | null => (ref ? (ctx.input.people.find((p) => p.ref === ref) ?? null) : null);
   const place = (ref: string | null): Place | null => (ref ? (ctx.input.places.find((p) => p.ref === ref) ?? null) : null);

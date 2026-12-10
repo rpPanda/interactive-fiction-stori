@@ -72,7 +72,7 @@ describe("the casting agent", () => {
     expect(JSON.stringify(first.prompt)).toContain("enters the story as lodger. A room is wanted for a night. There they meet Agnes Pell.");
     // The skill and the version it was loaded at are on the run's rows, and the world tool answered from the view cut at the seat (no whole-book description).
     const rows = await db.selectFrom("model_call").select(["stage", "prompt_version", "settings"]).where("unit", "like", `casting-test/${unit - 1}%`).orderBy("created_at").execute();
-    expect(rows.map((r) => [r.stage, r.prompt_version])).toEqual([["agent-casting", 2], ["agent-casting", 2]]);
+    expect(rows.map((r) => [r.stage, r.prompt_version])).toEqual([["agent-casting", 3], ["agent-casting", 3]]);
     expect(rows[1].settings).toMatchObject({ skills: ["mystery@1"], outcome: "submitted" });
     const second = JSON.stringify(model.doGenerateCalls[1].prompt);
     expect(second).toContain('"aliases":["Mrs. Pell"],"description":null');

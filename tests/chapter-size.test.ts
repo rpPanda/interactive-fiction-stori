@@ -10,7 +10,7 @@ import { narrowPrompt } from "@/src/story/memory/narrow";
 import { checkClaimsPrompt, checkPrompt, MEMORY_CAPS, memoryCaps, recordClaimsPrompt, recordPrompt } from "@/src/story/memory/record";
 import { REPAIR_CAPS, repairCaps, repairPrompt } from "@/src/story/memory/repair";
 import { RESERVE_PARTS, COST } from "@/src/story/service";
-import { choicesCaps, CHOICES_CAPS_AT_MOST, choicesPromptFor, choicesWindow, SMALL_INPUT_CAP } from "@/src/story/telling/choices";
+import { choicesCaps, CHOICES_CAPS_AT_MOST, CHOICES_OUTPUT_CAP, choicesPromptFor, choicesWindow, SMALL_INPUT_CAP } from "@/src/story/telling/choices";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "@/src/story/telling/write";
 
 // The caps of the calls that read a chapter were set for chapters of about 1,500 words; a chapter of a new story may run to
@@ -87,7 +87,7 @@ describe("a chapter of the reference length or less, as every story begun before
       expect(memoryCaps(words)).toEqual(MEMORY_CAPS);
       expect(repairCaps(words)).toEqual(REPAIR_CAPS);
       expect(checkCaps(words)).toEqual({ input: CHECK_INPUT_CAP, reading: CHECK_OUTPUT_CAP, repair: REPAIR_OUTPUT_CAP });
-      expect(choicesCaps("lant ".repeat(words))).toEqual({ maxInputTokens: SMALL_INPUT_CAP, maxOutputTokens: 4_000 });
+      expect(choicesCaps("lant ".repeat(words))).toEqual({ maxInputTokens: SMALL_INPUT_CAP, maxOutputTokens: CHOICES_OUTPUT_CAP });
       expect(outputCapFor(4_000, words)).toBe(4_000);
     }
     expect(wordsIn(["one two", "three\n\nfour  five"])).toBe(5);

@@ -32,6 +32,7 @@ import { getPack, type LoadedPack } from "@/src/packs";
 import { castRulesOf, type PlannerInput } from "../planner";
 import { isCustomCast, type CastSettings } from "../cast-policy";
 import { choicesText, type CastingMaterial, type EntryPoint } from "../casting";
+import { castingView } from "../casting-agent";
 import { genreOf, type StoryPlan } from "../plan";
 import { PART_COUNT, lastAfter, type LongForm, type LongLength } from "../planner-long";
 import { WORLD_VOICE } from "../plan-telling";
@@ -41,7 +42,7 @@ import type { Length } from "../terms";
 import { asData } from "../untrusted";
 import { beatsText } from "./beats";
 import { answerOf, checkPart, planWith, type PartCheckInput, type ShowrunnerAnswer } from "./checks";
-import { castText, investedText, priorPartsText, threadsText } from "./context";
+import { castText, investedText, priorPartsText, readerWorldText, threadsText } from "./context";
 import { continuityAgent, dossierText, researchAgent, verdictText, type SubAgentDeps } from "./subagents";
 import { toolsText, traced, type ToolTrace } from "./tools";
 
@@ -53,17 +54,22 @@ export const SHOWRUNNER_LIMITS = { maxSteps: 25, maxCostUsd: 0.4, totalTimeoutMs
 export const showrunnerReserve = (length: Length = "short"): number => (length === "short" ? 0 : PART_COUNT[length].max * SHOWRUNNER_LIMITS.maxCostUsd);
 
 /**
- * Whether a reader's ask is planned by the showrunner. A story made for one reader's own settings (their cast or their seat)
+ * Whether a reader's ask is planned by the showrunner. A story made for one reader's own settings (their cast, their seat or their world)
  * and of more than a short length is, while the default shelf is planned as it was until the paid eval passes (E4).
  */
-export const wantsShowrunner = (terms: { cast?: CastSettings; seat?: string | null }, length?: Length): boolean => length !== undefined && length !== "short" && isCustomCast(terms);
+export const wantsShowrunner = (terms: { cast?: CastSettings; seat?: string | null; readerWorldId?: string | null }, length?: Length): boolean => length !== undefined && length !== "short" && (isCustomCast(terms) || Boolean(terms.readerWorldId));
 
-/** The view every read of a showrunner run takes: the world at the story's pin, cut at the seat. Fixed by the run, never by the model. */
-export const showrunnerView = (worldId: string, seq: number, entry?: EntryPoint | null): WorldView => ({ worldId, seq, ...(entry ? { asOf: entry.at } : {}) });
+/**
+ * The view every read of a showrunner run takes, its sub-agents' included: the world at the story's pin, cut at the seat, and
+ * with the reader's own world on top where they have one (readerWorldId, as the casting agent reads it). Fixed by the run, never by the model.
+ */
+export const showrunnerView = (worldId: string, seq: number, entry?: EntryPoint | null, readerWorldId?: string | null): WorldView => castingView(worldId, seq, entry, readerWorldId);
 
 export interface ShowrunnerOptions {
   /** The version of the world the story is pinned to. */
   seq: number;
+  /** The reader's own world the story is planned in (F4), validated by the caller: every read of the run, the sub-agents' too, is of the world with their layer on top. */
+  readerWorldId?: string | null;
   /** Answer steps already paid for from stored calls, for a plan that may be asked for again after a restart. */
   reuse?: boolean;
   signal?: AbortSignal;
@@ -113,7 +119,7 @@ const INSTRUCTIONS = `You are the showrunner for one part of a long story set in
 
 How to work:
 1. The task holds the spine, the reader's settings and which part to plan. Before you draft, read what the story is so far with story_state: prior_parts, so that this part follows what those parts did (the same people, what they cost, where they left things), and threads, for what is found and what is still open.
-2. The world is the book as it stands where the story begins; nothing later is visible to you or to the story, and no argument can change that. world_material gives its fixed facts and rules (a story set in the world may not contradict them) and world_entity a person's or place's sheet. For anything wider (several people, what someone knows, how two stand), ask research: it has more tools, and returns a short dossier whose sources you can check. Use few calls: a part needs the world's facts where it touches them, not a survey.
+2. The world is the book as it stands where the story begins; nothing later is visible to you or to the story, and no argument can change that. Where the reader has a world of their own, what their earlier stories left in it (the heroes of finished stories, what was chronicled) is part of what you read. world_material gives its fixed facts and rules (a story set in the world may not contradict them) and world_entity a person's or place's sheet. For anything wider (several people, what someone knows, how two stand), ask research: it has more tools, and returns a short dossier whose sources you can check. Use few calls: a part needs the world's facts where it touches them, not a survey.
 3. Draft the whole part: every chapter of it and every action after each. Keep what the spine fixed. Keep the reader's wishes (the cast presences in the task are decisions, not hints). Let each choice differ from its neighbours in what it finds, costs, brings on stage, and where it leads.
 4. Check it with proposePart. It writes nothing and returns the problems code found, or that there are none. Fix every problem and propose again; a proposal that fails costs you only a step.
 5. When a proposal passes, call continuity once. It reads your latest proposal against the spine, the earlier parts, the world's fixed facts and rules and the reader's cast choices, and reports conflicts it can point to. It only proposes: you decide which are real, and fix those.
@@ -149,7 +155,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   const check: PartCheckInput<S, O> = { form, spine, index, prior: p.outputs.slice(0, index), casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: p.routeProblems };
   const unit = `${p.unit}/showrunner/${index + 1}`;
   const subCalls: string[] = [];
-  const view = showrunnerView(given.world.id, options.seq, given.entry);
+  const view = showrunnerView(given.world.id, options.seq, given.entry, options.readerWorldId);
   const spans = form.spans(spine);
   const before = planWith(check, null);
   const titles = (before.parts ?? []).map((x) => x.title);
@@ -199,6 +205,11 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
     subCalls.push(...r.callIds);
     return r;
   };
+  // What the reader's own stories left in their world, read once for the run, for the continuity reviewer.
+  const readerWorld = (() => {
+    let held: Promise<string> | null = null;
+    return () => (held ??= readerWorldText(db, options.readerWorldId));
+  })();
   const material = (() => {
     let held: Promise<string> | null = null;
     return () => (held ??= worldMaterial(db, view).then(({ rules, fixedFacts }) => asData(JSON.stringify({ rules, fixedFacts }).slice(0, 6_000))));
@@ -217,6 +228,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
           if (!latest) return { error: "there is no proposal to check yet: call proposePart first" };
           if (latest.problems.length) return { error: "your latest proposal still has problems: fix them with proposePart first" };
           const plan: StoryPlan = planWith(check, latest.answer.part);
+          const reader = await readerWorld();
           // The part's own notes are the agent's, not the story's.
           const part: Record<string, unknown> = { ...latest.answer.part };
           delete part.reasoning;
@@ -227,6 +239,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
               `<this_part_in_the_spine>\n${asData(JSON.stringify(spine.parts[index]).slice(0, 6_000))}\n</this_part_in_the_spine>`,
               priorPartsText(before, spans, index, titles),
               `<world_fixed_facts_and_rules>\n${await material()}\n</world_fixed_facts_and_rules>`,
+              ...(reader ? [reader] : []),
               `<reader_cast_choices>\n${choicesText(casting, settings.cast ?? { default: "leads-present", presence: {} }) || "The reader made no choices about the cast."}\n</reader_cast_choices>`,
               investedText(plan, casting, settings, span),
               ...(focus ? [`The showrunner asks you to look first at: <focus>${asData(focus)}</focus>`] : []),
@@ -237,7 +250,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
       }),
     ),
     {
-      description: "Check your latest proposal (after proposePart passed) for continuity against the spine, the earlier parts, the world's fixed facts and hard rules, and the reader's cast choices, with a reviewer who reports the conflicts it can point to. It reads your last proposal, not an argument: you cannot change what it checks. Use it once, on a part that passes.",
+      description: "Check your latest proposal (after proposePart passed) for continuity against the spine, the earlier parts, the world's fixed facts and hard rules, the reader's cast choices and the reader's own world where they have one, with a reviewer who reports the conflicts it can point to. It reads your last proposal, not an argument: you cannot change what it checks. Use it once, on a part that passes.",
       inputSchema: z.strictObject({ focus: z.string().trim().max(300).optional().describe("What you most want checked, if anything") }),
       summarize: verdictText,
       label: "continuity",

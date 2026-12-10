@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { asSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROMANCE_MEDIUM, ROMANCE_SETTINGS, romanceCasting } from "@/fixtures/stories/romance";
-import { PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PLAN as STORY_PLAN, PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { getPack } from "@/src/packs";
@@ -25,6 +26,8 @@ import { beatsText, describeRule } from "@/src/story/showrunner/beats";
 import { checkPart, textProblems, type PartCheckInput, type ShowrunnerAnswer } from "@/src/story/showrunner/checks";
 import { CONTINUITY_LIMITS, RESEARCH_LIMITS, Verdict } from "@/src/story/showrunner/subagents";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
+import { createStory } from "@/src/story/store";
+import { appendReaderOperations, endOfBook, ensureReaderWorld, type NewReaderOperation } from "@/src/world/reader-world";
 import { createTestDb } from "./test-db";
 import { buildWorld, part as partAddress } from "./world-fixture";
 
@@ -47,15 +50,16 @@ let ids = 0;
 const call = (toolName: string, input: object): Content => ({ type: "tool-call", toolCallId: `${toolName}-${ids++}`, toolName, input: JSON.stringify(input) });
 const choiceOf = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "low", transport: "openai-compatible", keyOwner: null, languageModel });
 
-type Script = (c: { index: number; step: number; last: string }) => Content[] | "stop";
+type Script = (c: { index: number; step: number; last: string; text: string }) => Content[] | "stop";
 /** A model that answers by the step it is on: the part it is planning (from the task), the assistant turns so far, and what the last tools returned. */
 const scripted = (script: Script) =>
   new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
-      const index = Number(/planning part (\d+) of/.exec(JSON.stringify(prompt))?.[1] ?? 1) - 1;
+      const text = JSON.stringify(prompt);
+      const index = Number(/planning part (\d+) of/.exec(text)?.[1] ?? 1) - 1;
       const step = prompt.filter((m) => m.role === "assistant").length;
       const last = JSON.stringify(prompt.filter((m) => m.role === "tool").at(-1) ?? "");
-      const out = script({ index, step, last });
+      const out = script({ index, step, last, text });
       return out === "stop" ? reply([{ type: "text", text: "I am done." }], "stop") : reply(out);
     },
   });
@@ -360,6 +364,75 @@ describe("the showrunner", () => {
     expect(checked.success).toBe(false);
   });
 
+  it("reads the reader's own world through every tool of the run, the sub-agents' too, and the base world where there is none; no argument widens or changes it", async () => {
+    const reader = `anon_${"d".repeat(32)}`;
+    const rw = await ensureReaderWorld(db, reader, w.worldId);
+    const storyId = await createStory(db, w.worldId, { kind: "story.start", plan: STORY_PLAN, settings: SETTINGS }, "reader");
+    const end = (await endOfBook(db, w.worldId))!;
+    const hero = randomUUID();
+    const mine = (body: NewReaderOperation["body"], actor: NewReaderOperation["actor"] = "chronicler"): NewReaderOperation => ({ body, actor, storyId, chapter: 3 });
+    const laid = await appendReaderOperations(db, rw.id, [
+      mine({ kind: "entity.add", entityId: hero, entityKind: "character", name: "Hester Dunn", description: "The hero of a story.", aliases: [], sourceDivisions: [] }, "legacy"),
+      mine({ kind: "sheet.set", entityId: w.id.harrow, field: "status", text: "wounded at the harbour", passages: [] }),
+      mine({ kind: "fact.state", factId: randomUUID(), subjectId: w.id.harrow, link: "located_at", objectId: w.id.quell, at: end, until: null, says: null, certainty: "stated", status: "accepted", note: "", passages: [], quote: "He lay at Quell." }),
+    ]);
+    expect(laid.rejected).toEqual([]);
+    expect(showrunnerView(w.worldId, rw.baseSeq, null, rw.id)).toEqual({ worldId: w.worldId, seq: rw.baseSeq, readerWorldId: rw.id });
+    expect(showrunnerView(w.worldId, rw.baseSeq, null)).toEqual({ worldId: w.worldId, seq: rw.baseSeq });
+
+    /** The run: the showrunner reads the hero and Harrow, asks research and continuity, whose model reads the same, and hands in. */
+    const readsOf = async (readerWorldId: string | null, bad: object = {}) => {
+      const reads = [call("world_entity", { id: "Hester Dunn" }), call("world_entity", { id: "Captain Harrow" }), call("world_facts", { about: "Captain Harrow" })];
+      const small = scripted(({ step, text }) =>
+        step === 0 ? reads : /Check this proposed part/.test(text) ? [call("submit", { verdict: "consistent", conflicts: [] })] : [call("submit", { findings: [{ text: "Harrow lay at Quell.", sources: [hero] }], gaps: [] })],
+      );
+      const model = scripted(({ step }) =>
+        step === 0 ? [call("world_entity", { id: "Hester Dunn", ...bad }), call("world_entity", { id: "Captain Harrow" }), call("research", { question: "Where did Captain Harrow lie, and who is Hester Dunn?" }), call("proposePart", answerFor(spine, 0))]
+        : step === 1 ? [call("continuity", {})]
+        : [call("submit", answerFor(spine, 0))],
+      );
+      const run = await planPartWithShowrunner(one({ options: options(model, { seq: rw.baseSeq, smallChoice: choiceOf(small), ...(readerWorldId ? { readerWorldId } : {}) }) }));
+      expect(run.error).toBeUndefined();
+      expect(run.outcome).toBe("submitted");
+      const sent = small.doGenerateCalls.map((c) => JSON.stringify(c.prompt));
+      const research = sent.filter((t) => /The showrunner's question/.test(t));
+      const continuity = sent.filter((t) => /Check this proposed part/.test(t));
+      return { showrunner: JSON.stringify(model.doGenerateCalls[1].prompt), research: research[1], continuity: continuity[1], continuityTask: continuity[0], models: [model, small] };
+    };
+
+    const own = await readsOf(rw.id);
+    for (const [who, seen] of Object.entries({ showrunner: own.showrunner, research: own.research, continuity: own.continuity })) {
+      expect(seen, who).toContain("Hester Dunn");
+      expect(seen, who).toContain("wounded at the harbour");
+    }
+    // The fact the reader's story laid down about Harrow reaches the tools that read facts, the sub-agents'.
+    expect(own.research).toContain("He lay at Quell.");
+    expect(own.continuity).toContain("He lay at Quell.");
+    // The reviewer is told what the reader's stories left in their world, as data, beside the world's fixed facts.
+    expect(own.continuityTask).toMatch(/<reader_world>[\s\S]*Hester Dunn[\s\S]*<\/reader_world>/);
+    expect(own.continuityTask).toContain("wounded at the harbour");
+
+    // Without a reader's world the same reads are of the base: no hero, no status line, nothing of the reader's in the reviewer's task.
+    const base = await readsOf(null);
+    expect(base.showrunner).toContain("no entity called");
+    for (const [who, seen] of Object.entries({ showrunner: base.showrunner, research: base.research, continuity: base.continuity })) {
+      expect(seen, who).not.toContain("wounded at the harbour");
+      expect(seen, who).not.toContain("He lay at Quell.");
+    }
+    expect(base.continuityTask).not.toContain("<reader_world>");
+
+    // An argument that names a reader's world, in the showrunner's reads or any sub-agent's, is refused by the strict schemas: the model cannot change its view.
+    const refused = await readsOf(null, { readerWorldId: rw.id });
+    expect(refused.showrunner).not.toContain("wounded at the harbour");
+    const view = showrunnerView(w.worldId, rw.baseSeq, null, rw.id);
+    const tools = [...Object.values((await import("@/src/agents/tools/world")).worldTools(db, view)), ...Object.values((await import("@/src/story/casting-agent")).castingTools(db, view))];
+    for (const tool of tools) {
+      const checked = await asSchema(tool.inputSchema as Parameters<typeof asSchema>[0]).validate!({ id: "x", query: "x", a: "x", b: "y", who: "x", readerWorldId: "another", worldId: "other" });
+      expect(checked.success).toBe(false);
+    }
+    for (const m of own.models) for (const c of m.doGenerateCalls) for (const tool of c.tools ?? []) if (tool.name.startsWith("world_")) expect(JSON.stringify((tool as { inputSchema: unknown }).inputSchema)).not.toMatch(/readerWorldId|asOf|worldId/);
+  });
+
   it("falls back to the part planner when the agent hits a cap, runs out of money or time, or fails, and the plan still comes out", async () => {
     const cases: [string, MockLanguageModelV4, Partial<ShowrunnerOptions>][] = [
       ["capped", scripted(() => [call("story_state", { topic: "threads" })]), { limits: { maxSteps: 2 } }],
@@ -420,6 +493,9 @@ describe("the showrunner", () => {
     expect(wantsShowrunner({ seat: "seat-1" }, "novel")).toBe(true);
     expect(wantsShowrunner(own, "short")).toBe(false);
     expect(wantsShowrunner({}, "medium")).toBe(false);
+    // A reader's own world makes a story theirs alone, as their cast does.
+    expect(wantsShowrunner({ readerWorldId: "rw" }, "medium")).toBe(true);
+    expect(wantsShowrunner({ readerWorldId: "rw" }, "short")).toBe(false);
     expect(wantsShowrunner(own, undefined)).toBe(false);
     // Each sub-agent is inside the run's cap, and is itself capped.
     expect(RESEARCH_LIMITS.maxCostUsd + CONTINUITY_LIMITS.maxCostUsd).toBeLessThan(SHOWRUNNER_LIMITS.maxCostUsd);

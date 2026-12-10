@@ -55,10 +55,13 @@ export const Settings = z.object({
   mood: MoodSchema.optional(),
   /** The director the story is briefed by (DIRECTOR_VERSION), recorded when it begins; absent on stories begun before it, which are directed as they always were. */
   director: z.number().int().positive().optional(),
-  /** Set on a story begun since chapters were read before release (checks/output.ts): its chapters are held to the world's rating, the minors rule and what the plan keeps for the end. Absent on every story begun before, which is read as it was. */
+  /** Set on a story begun with the author's controls: its chapters are read before release (checks/output.ts), held to the world's rating, the minors rule and what the plan keeps for the end, and its writer is given the world's lore rules (telling/context.ts). Absent on every story begun before, which is read, and written, as it was. */
   outputCheck: z.literal(true).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
+
+/** The most choices offered after a chapter, so the most chapters written ahead of a reader at once. */
+export const OFFER_MAX = 4;
 
 /** A choice as offered to the reader: a legal action, worded as a moment of the story. No risk or cost is shown. */
 export const OfferedChoice = z.object({
@@ -114,7 +117,7 @@ export type Finding = z.infer<typeof Finding>;
 export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("story.start"), plan: StoryPlan, settings: Settings }),
   /** The choices shown at the end of a chapter. Offered once per chapter, from legal actions only. */
-  z.object({ kind: z.literal("choice.offer"), after: z.number().int().positive(), choices: z.array(OfferedChoice).min(2).max(4) }),
+  z.object({ kind: z.literal("choice.offer"), after: z.number().int().positive(), choices: z.array(OfferedChoice).min(2).max(OFFER_MAX) }),
   z.object({ kind: z.literal("choice.make"), after: z.number().int().positive(), action: z.string() }),
   /**
    * The next chapter of a scripted story, one that has no choices (the stress run). A played story moves on only by

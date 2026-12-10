@@ -4,7 +4,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { checkFixedFacts, planLines, relevantFacts, type FixedFact } from "@/src/story/checks/invariants";
+import { requestCeilingUsd } from "@/src/llm/prices";
+import { siteModelFor } from "@/src/llm/providers";
+import { checkFixedFacts, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES, planLines, relevantFacts, type FixedFact } from "@/src/story/checks/invariants";
+import { CHAPTER_READINGS, CHAPTER_REPAIRS, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP, REPAIR_OUTPUT_CAP } from "@/src/story/checks/output";
 import { copiedRun, heldMessage, issuesOf, releaseChapter, releaseStoryChapter, type OutputVerdict } from "@/src/story/checks/output";
 import { PLAN } from "@/fixtures/stories/settlement";
 import type { StoryPlan } from "@/src/story/plan";
@@ -64,6 +67,13 @@ describe("fixed facts and hard rules", () => {
     failure();
     const out = await checkFixedFacts(db, { facts, lines, unit: "u" });
     expect(out.problems[0]).toMatch(/^the check against the world's fixed facts failed: no key/);
+  });
+
+  it("refuses a plan whose check hangs past its deadline, as one that cannot be made", async () => {
+    // A call that waits for its signal, as a hung provider does.
+    call.mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
+    const out = await checkFixedFacts(db, { facts, lines, unit: "u", signal: AbortSignal.timeout(30) });
+    expect(out.problems).toEqual(["the check against the world's fixed facts failed: aborted"]);
   });
 
   it("reads a whole plan's text: its hidden answer and its endings count as the plan", () => {
@@ -139,5 +149,28 @@ describe("the output check", () => {
     answer(verdict());
     await releaseStoryChapter(db, { protagonist: { name: "A", about: "" }, tone: "tense", person: "third", outputCheck: true }, input);
     expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what the checks add to a reservation", () => {
+  const luna = siteModelFor("small");
+  const usd = (model: string, input: number, output: number) => requestCeilingUsd(model, input, output)!;
+  it("covers the worst case: every attempt of the fixed-facts check, and every reading and the repair of every chapter in hand, at the dearer writer", async () => {
+    const { COST, RESERVE_PARTS, planReserve } = await import("@/src/story/service");
+    const { OFFER_MAX } = await import("@/src/story/state");
+    // Three attempts at a request (two on the model, one on the fallback), the verdict asked for again once.
+    expect(RESERVE_PARTS.fixedFacts).toBeGreaterThanOrEqual(FIXED_TRIES * 3 * usd(luna, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
+    expect(planReserve("short")).toBeGreaterThanOrEqual(COST.plan + RESERVE_PARTS.fixedFacts);
+    expect(planReserve("medium")).toBeGreaterThan(planReserve("short"));
+    expect(RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(CHAPTER_READINGS * 3 * usd(luna, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * 3 * usd(luna, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
+    // A key chapter is written by the strong model: no chapter is priced under it.
+    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
+    expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
+    // The current chapter and one behind each choice offered, each written (every attempt) and checked.
+    expect(RESERVE_PARTS.chaptersAtOnce).toBe(1 + OFFER_MAX);
+    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.writerAttempts * RESERVE_PARTS.writer + RESERVE_PARTS.outputCheck));
+    // A title's first chapter streams live: written (every attempt) and read once.
+    expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.writerAttempts * RESERVE_PARTS.writer + RESERVE_PARTS.reading);
   });
 });

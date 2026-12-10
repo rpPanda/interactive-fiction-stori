@@ -108,7 +108,7 @@ export type CoverResult = { ok: true; blurb: string; stakes: string; callIds: st
  * A blurb and stakes for a plan that has a viewpoint character. Two attempts at most: the second sees what the first
  * was refused for. Refused for good when the second fails its check too.
  */
-export async function writeCover(db: Db, plan: StoryPlan, unit: string): Promise<CoverResult> {
+export async function writeCover(db: Db, plan: StoryPlan, unit: string, signal?: AbortSignal): Promise<CoverResult> {
   const viewpoint = plan.telling?.viewpoints[0];
   if (!viewpoint) return { ok: false, problems: ["the plan does not say whose story it is"], callIds: [] };
   const act = plan.acts[0];
@@ -125,7 +125,7 @@ export async function writeCover(db: Db, plan: StoryPlan, unit: string): Promise
   let previous: CoverInput["previous"];
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await callStructured(
-      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), noRetry: true, maxOutputTokens: 4_000, maxInputTokens: COVER_INPUT_CAP },
+      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), noRetry: true, maxOutputTokens: 4_000, maxInputTokens: COVER_INPUT_CAP, signal },
       coverPromptFor(genreOf(plan)),
       { ...input, previous },
     );
@@ -138,7 +138,7 @@ export async function writeCover(db: Db, plan: StoryPlan, unit: string): Promise
     const covered = { ...plan, blurb, stakes };
     problems = castSheetProblems(covered);
     if (!problems.length) {
-      const leaks = await coverLeaks(db, covered, unit);
+      const leaks = await coverLeaks(db, covered, unit, signal);
       callIds.push(...leaks.callIds);
       problems = leaks.problems;
     }

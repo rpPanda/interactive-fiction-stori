@@ -105,6 +105,18 @@ export function imageCostOf(model: string, usage: ImageUsage): number | null {
   return (usage.textInputTokens * price.textInput + usage.imageInputTokens * price.imageInput + usage.outputTokens * price.imageOutput) / 1_000_000;
 }
 
+/**
+ * The most one request of this model can cost at its caps, in USD, for a reservation made before the request is sent: every input token
+ * at the full input rate and every output token at the output rate (the long-context rates when the input is past where they begin).
+ * Null for a model with no price entry.
+ */
+export function requestCeilingUsd(model: string, inputTokens: number, outputTokens: number): number | null {
+  const price = PRICES[model];
+  if (!price) return null;
+  const rate = price.long && price.longContextFrom && inputTokens > price.longContextFrom ? price.long : price;
+  return (inputTokens * Math.max(rate.input, rate.cacheWrite) + outputTokens * rate.output) / 1_000_000;
+}
+
 /** Whether the model has a price entry, so a call's cost can be known and held to a cap. */
 export const hasPrice = (model: string): boolean => Object.hasOwn(PRICES, model);
 

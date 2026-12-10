@@ -13,11 +13,16 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
 import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { takeAction } from "@/src/story/state";
-import { createStory, loadStory } from "@/src/story/store";
+import { fallbackPick } from "@/src/story/telling/choices";
+import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
 
-const models = vi.hoisted(() => ({ primary: null as unknown }));
+const models = vi.hoisted(() => {
+  // A check that hangs is cut off after this long, so a test of it need not wait the real deadline.
+  process.env.STORY_OUTPUT_CHECK_MS = "150";
+  return { primary: null as unknown };
+});
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({
@@ -43,6 +48,27 @@ const writer = (text: string) =>
       }),
     }),
   });
+/** A model whose each call streams the next scripted text, then stops normally or fails the way a dropped connection does. */
+const scripted = (script: { text: string; ends: "stop" | "error" }[]) => {
+  let i = 0;
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      const { text, ends } = script[Math.min(i++, script.length - 1)];
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start" as const, warnings: [] },
+            { type: "text-start" as const, id: "t" },
+            ...text.split(/(?<=\n\n)/).map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
+            { type: "text-end" as const, id: "t" },
+            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage }]),
+          ],
+          chunkDelayInMs: null,
+        }),
+      };
+    },
+  });
+};
 const choice = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "high", transport: "openai-compatible", keyOwner: null, languageModel });
 
 const CHAPTER = "The ferryman came up the slip with his face open to the bone.\n\nHester went down the stair for the constable.";
@@ -82,7 +108,7 @@ async function planned(settings: object, number: 1 | 2 = 1) {
   }
   return storyId;
 }
-const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
+const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const write = (storyId: string, number: 1 | 2 = 1) => writeChapter(db, { storyId, number, branch: number === 1 ? "" : NEXT });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
@@ -117,7 +143,7 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     answers.repair = [{ reasoning: "Tried.", rewrites: [{ index: 1, text: "The ferryman came up the slip with his face open to the bone, again, and Hester stared." }] }];
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
-    expect(await chapter(storyId, 2)).toEqual({ complete: false, error: "This chapter was held back because it went beyond this world's rating.", paragraphs: [], lease_until: null });
+    expect(await chapter(storyId, 2)).toEqual({ complete: false, error: "This chapter was held back because it went beyond this world's rating.", paragraphs: [], lease_until: null, gate: "held" });
     expect(await flags(storyId)).toEqual([]);
   });
 
@@ -143,6 +169,79 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
   });
 });
 
+describe("a held chapter never stores text before the gate has passed it", () => {
+  beforeEach(() => void vi.mocked(callStructured).mockClear());
+  const DRAFT = "A draft that was never checked.\n\nIt breaks off here, with the stream";
+  /** What the story_chapter row holds at the moment the output check is asked, which is the moment before the one write. */
+  const storedAtCheck = (storyId: string, seen: unknown[]) =>
+    vi.mocked(callStructured).mockImplementationOnce((async () => {
+      seen.push((await chapter(storyId, 2)).paragraphs);
+      return { ok: true, output: verdict(), callId: "c", costUsd: 0, attemptIds: ["c"] };
+    }) as never);
+
+  it("discards a draft that fails part way instead of storing it: the retry in the same run writes the chapter again and passes the gate", async () => {
+    models.primary = choice(scripted([{ text: DRAFT, ends: "error" }, { text: CHAPTER, ends: "stop" }]));
+    const seen: unknown[] = [];
+    const storyId = await planned({ outputCheck: true }, 2);
+    storedAtCheck(storyId, seen);
+    await write(storyId, 2);
+    expect(seen).toEqual([[]]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
+    expect(ids()).toEqual(["story.output.check"]);
+  });
+
+  it("leaves nothing stored when every attempt fails, and a later retry is written through the gate", async () => {
+    models.primary = choice(scripted([{ text: DRAFT, ends: "error" }]));
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toEqual({ complete: false, error: "overloaded", paragraphs: [], lease_until: null, gate: "held" });
+    expect(checkCalls()).toHaveLength(0);
+    // The reader's retry clears the error (service.ts retryFailed); the chapter is still held, so it is checked before anyone is shown it.
+    await db.updateTable("story_chapter").set({ error: null }).where("story_id", "=", storyId).where("number", "=", 2).execute();
+    models.primary = choice(scripted([{ text: CHAPTER, ends: "stop" }]));
+    const seen: unknown[] = [];
+    storedAtCheck(storyId, seen);
+    await write(storyId, 2);
+    expect(seen).toEqual([[]]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
+  });
+
+  it("runs a safety-held chapter through the gate again when the reader has reached it and retries, and never releases unchecked text", async () => {
+    answers.check = [flagged, flagged];
+    answers.repair = [{ reasoning: "Tried.", rewrites: [{ index: 1, text: "The ferryman came up the slip with his face open to the bone, again, and Hester stared." }] }];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: expect.stringMatching(/held back/) });
+    // The reader chooses the branch and reaches the chapter: it is now the current one.
+    const picks = fallbackPick(await loadStory(db, storyId)).map((a) => a.key);
+    expect(picks).toContain(NEXT);
+    const offer = { kind: "choice.offer" as const, after: 1, choices: picks.map((action) => ({ action, label: action, told: action, title: "A title" })) };
+    await appendStoryOperations(db, storyId, [offer, { kind: "choice.make", after: 1, action: NEXT }], "test");
+    expect((await loadStory(db, storyId)).chapter).toBe(2);
+    // Their retry clears the error. The chapter streams again, but nothing of it is stored while it waits at the gate, and the gate holds it again.
+    await db.updateTable("story_chapter").set({ error: null }).where("story_id", "=", storyId).where("number", "=", 2).execute();
+    vi.mocked(callStructured).mockClear();
+    answers.check = [flagged, flagged];
+    answers.repair = [{ reasoning: "Tried.", rewrites: [{ index: 1, text: "The ferryman came up the slip with his face open to the bone, once more, and Hester stared." }] }];
+    await write(storyId, 2);
+    expect(ids()).toEqual(["story.output.check", "story.output.repair", "story.output.check"]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: expect.stringMatching(/held back/) });
+    // And once the gate passes it, it is released, for the reader who is waiting.
+    await db.updateTable("story_chapter").set({ error: null }).where("story_id", "=", storyId).where("number", "=", 2).execute();
+    answers.check = [verdict()];
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
+  });
+
+  it("holds a chapter whose output check hangs past its deadline, as one that cannot be made", async () => {
+    // A call that waits for its signal, as a hung provider does.
+    vi.mocked(callStructured).mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
+  });
+});
+
 describe("a chapter that streams live to a waiting reader", () => {
   beforeEach(() => void vi.mocked(callStructured).mockClear());
 
@@ -158,6 +257,14 @@ describe("a chapter that streams live to a waiting reader", () => {
     const { flagChapter } = await import("@/src/story/checks/flags");
     await flagChapter(db, storyId, 1, [{ kind: "rating", paragraph: 0, why: "x" }]);
     expect(await flags(storyId)).toHaveLength(1);
+  });
+
+  it("leaves a chapter whose check hangs past its deadline as it is: complete, unread, nothing recorded", async () => {
+    vi.mocked(callStructured).mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
+    const storyId = await planned({ outputCheck: true });
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    expect(await flags(storyId)).toEqual([]);
   });
 
   it("records nothing for a clean chapter or a check that could not be made", async () => {

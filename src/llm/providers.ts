@@ -104,6 +104,9 @@ function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | 
 /** What each role runs on when no reader key is in scope: today's site choices. */
 const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6.1-terra", small: "gpt-6-luna" };
 
+/** The model the site's keys run a role on, by name: for a reservation made before any key is read. A reader's own key may name another, and pays for itself. */
+export const siteModelFor = (role: Role): string => SITE_MODELS[role];
+
 /**
  * The model for a role: the site's own choice with no reader key in scope, else the reader's model for that role.
  * A model that is not pinned and priced is refused, so a stored setting can never send a call that cannot be costed.
@@ -127,6 +130,9 @@ export function embeddingModel() {
     keyOwner: useReader ? scope.owner : null,
   };
 }
+
+/** Whether the site has a fallback provider set, so a chapter on the site's keys has a third attempt: for a reservation made before any key is read. */
+export const siteFallbackConfigured = (): boolean => readProvider("LLM_FALLBACK") !== null;
 
 /** The site's fallback model for a tier, when one is configured. A reader's key has none: it pays for its own provider only. */
 export function siteFallback(tier: Tier): ModelChoice | null {

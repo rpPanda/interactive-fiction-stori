@@ -31,7 +31,7 @@ const shelvedKey = (storyId: string) => `shelve/${storyId}`;
  * default tone is the story's own. Refuses a story begun under the old rules, one whose first chapter is not written,
  * and one whose cover fails the spoiler check twice. Idempotent per story.
  */
-export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
+export async function shelveStory(db: Db, storyId: string, signal?: AbortSignal): Promise<Shelved> {
   const key = shelvedKey(storyId);
   const earlier = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", key).executeTakeFirst();
   if (earlier) return { ok: true, planId: earlier.id, fresh: false };
@@ -57,7 +57,7 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
 
   let plan = told;
   if (!told.blurb || !told.stakes) {
-    const cover = await writeCover(db, told, `shelve/${storyId}`);
+    const cover = await writeCover(db, told, `shelve/${storyId}`, signal);
     if (!cover.ok) return { ok: false, reason: `its cover was refused twice by the spoiler check: ${cover.problems[0]}` };
     plan = { ...told, blurb: cover.blurb, stakes: cover.stakes };
   }

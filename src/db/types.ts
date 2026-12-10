@@ -355,6 +355,7 @@ export interface StoryChapter {
   complete: Generated<boolean>;
   created_at: Generated<Timestamp>;
   error: string | null;
+  gate: string | null;
   lease_until: Timestamp | null;
   number: number;
   paragraphs: Generated<Json>;

@@ -263,14 +263,24 @@ export async function authorizeStoryOwner(storyId: string, db: Db = viewerDb()):
   return { ok: true, reader, story };
 }
 
-/** A story the signed-in reader may take down: any, for the superadmin; one set in a world they own and shared (not private), for its author. A refusal says what a missing story says. */
-export async function authorizeTakeDown(storyId: string, db: Db = viewerDb()): Promise<{ ok: true; reader: Reader; story: GatedStory } | Refusal> {
-  if (!UUID.test(storyId)) return refuse("not_found", "edition");
+/**
+ * A story the signed-in reader may take down, named by its edition address (the public id, never the story's own id, which only its
+ * reader holds): any, for the superadmin; one set in a world they own and shared (not private), for its author. A refusal says what a
+ * missing story says.
+ */
+export async function authorizeTakeDown(address: string, db: Db = viewerDb()): Promise<{ ok: true; reader: Reader; story: GatedStory } | Refusal> {
+  if (!PUBLIC_ID.test(address)) return refuse("not_found", "edition");
   const reader = await signedIn();
   if (!reader) return refuse("sign_in", "edition");
-  const story = await loadGatedStory(db, { storyId });
+  const story = await loadGatedStory(db, { publicId: address });
   if (!story || !mayTakeDown({ readerId: reader.id, isAdmin: reader.isSuperadmin, linkKeys: [] }, story.world, story)) return refuse("not_found", "edition");
   return { ok: true, reader, story };
+}
+
+/** A taken-down story the superadmin may bring back, named by its edition address. */
+export async function authorizeRestore(address: string, db: Db = viewerDb()): Promise<{ ok: true; story: GatedStory } | Refusal> {
+  const story = PUBLIC_ID.test(address) && (await currentViewer()).isAdmin ? await loadGatedStory(db, { publicId: address }) : null;
+  return story ? { ok: true, story } : refuse("not_found", "edition");
 }
 
 /** Whether a world is open to others: what a story needs of its world to be opened itself. */

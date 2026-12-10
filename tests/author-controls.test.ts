@@ -4,7 +4,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PLAN } from "@/fixtures/stories/settlement";
+import { createHash } from "node:crypto";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
@@ -21,7 +22,10 @@ import { planStory } from "@/src/story/planner";
 import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
-import { voiceProfile } from "@/src/story/telling/context";
+import { briefFor } from "@/src/story/director";
+import { emptyStory } from "@/src/story/state";
+import { chapterContext, voiceProfile } from "@/src/story/telling/context";
+import { writerPrompt } from "@/src/story/telling/prompt";
 import { controlsAt, controlsFor, deskOf } from "@/src/world/controls-read";
 import { applyEdits } from "@/src/world/edits";
 import type { WorldControls } from "@/src/world/operations";
@@ -239,15 +243,35 @@ describe("fixed facts and lore rules", () => {
     expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", world.worldId).execute()).toEqual([]);
     call.mockResolvedValueOnce(verdict(false));
     expect(await planAhead(db, world.worldId)).toBe(true);
+    // The check has a deadline: the call is given a signal that is cut off.
+    expect((call.mock.calls[0][0] as { signal?: AbortSignal }).signal).toBeInstanceOf(AbortSignal);
     // The one fact the plan touches was asked about, as data.
     expect((call.mock.calls[0][2] as { facts: { text: string }[] }).facts).toEqual([{ kind: "invariant", text: "Agnes Pell keeps the lamps" }]);
+  });
+
+  it("leaves the writer's prompt of a story begun before the controls byte for byte as it was, lore-bearing world or not", async () => {
+    const world = await buildWorld(db);
+    const lore = await loadWorldMaterial(db, world.worldId);
+    expect(lore.rules).toEqual(["Nobody answers a knock after dark"]);
+    const prompt = (material: typeof lore, settings: typeof SETTINGS & { outputCheck?: true }) => {
+      const state = { ...emptyStory(), plan: PLAN, settings };
+      const p = writerPrompt(chapterContext(state, briefFor(state), material, [], "This is the first chapter.", false));
+      return { hash: createHash("sha256").update(p.system).update("\0").update(p.prompt).digest("hex"), text: p.prompt };
+    };
+    const legacy = prompt({ ...lore, rules: undefined }, SETTINGS);
+    expect(prompt(lore, SETTINGS).hash).toBe(legacy.hash);
+    expect(legacy.text).not.toContain("How this world works");
+    const fresh = prompt(lore, { ...SETTINGS, outputCheck: true });
+    expect(fresh.text).toContain("How this world works: Nobody answers a knock after dark");
+    expect(fresh.hash).not.toBe(legacy.hash);
   });
 
   it("gives the writer's voice sheet the rules that only shape the telling", async () => {
     const world = await buildWorld(db);
     const material = await loadWorldMaterial(db, world.worldId);
     expect(material.rules).toEqual(["Nobody answers a knock after dark"]);
-    expect(voiceProfile(material)).toContain("How this world works: Nobody answers a knock after dark");
+    expect(voiceProfile(material, true)).toContain("How this world works: Nobody answers a knock after dark");
+    expect(voiceProfile(material)).not.toContain("How this world works");
   });
 });
 
@@ -310,10 +334,16 @@ describe("the title desk", () => {
     coverLeaks.mockResolvedValueOnce({ problems: ["the cast sheets, action wording or cover give the solution away (\"x\"): it names him"], callIds: [] });
     expect(await copy(words)).toEqual({ ok: false, error: expect.stringMatching(/give the story away/) });
     expect(await deskOf(db, worldId)).toEqual({});
+    // A check that cannot be made, or hangs past its deadline, keeps nothing: the words are not kept.
+    coverLeaks.mockResolvedValueOnce({ problems: ["the spoiler check failed: aborted"], callIds: [] });
+    expect(await copy(words)).toEqual({ ok: false, error: expect.stringMatching(/could not be checked just now, so they were not kept/) });
+    expect(coverLeaks.mock.calls.at(-1)![3]).toBeInstanceOf(AbortSignal);
+    expect(await deskOf(db, worldId)).toEqual({});
+    coverLeaks.mockClear();
     // Code's own check comes first: words that repeat what the story keeps are refused without a model call.
     const secret = PLAN.threads[0].answer.text;
     expect(await copy({ ...words, blurb: secret })).toEqual({ ok: false, error: expect.stringMatching(/give away what the story keeps/) });
-    expect(coverLeaks).toHaveBeenCalledTimes(1);
+    expect(coverLeaks).not.toHaveBeenCalled();
     const original = (await deskTitles(db, worldId))[0].written!.blurb;
     coverLeaks.mockResolvedValueOnce({ problems: [], callIds: [] });
     expect(await copy(words)).toEqual({ ok: true });

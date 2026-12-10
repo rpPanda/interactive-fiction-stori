@@ -22,20 +22,27 @@
 
 .stage {
   display: flex;
-  justify-content: center;
   align-items: flex-start;
   gap: var(--gap);
 }
 
 .row {
-  display: grid;
-  grid-template-columns: repeat(3, var(--cover-w));
+  display: flex;
+  min-width: 0;
+  flex: 1;
   gap: var(--gap);
+  padding: 0.5rem 0 1rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-color: var(--ink-2) var(--greyboard-deep);
+  scrollbar-width: thin;
 }
 
 .item {
   flex: none;
   width: var(--cover-w);
+  scroll-snap-align: start;
 }
 
 .link {

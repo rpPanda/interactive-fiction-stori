@@ -22,7 +22,6 @@ import { firstSentence } from "./view";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
 export const NIGHT_ZONE = "Europe/London";
-export const TONIGHT = 6;
 
 export interface Title {
   /** `the-lamplighters-ledger-1a2b3c4d`: the slugified title and the first eight characters of the plan's id. */
@@ -479,10 +478,10 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
 }
 
 /**
- * Six titles for tonight, the same for every reader, and never reshuffled within the night. First come the titles
+ * Titles for tonight, the same for every reader, and never reshuffled within the night. First come the titles
  * listed before the night began: worlds take turns (in an order the date fixes), each offering its best-ranked title by
- * the date's hash. When fewer than six were listed by then, titles listed during the night fill the places in the
- * order they were listed, oldest first, until there are six. Earlier picks never change; the set only grows.
+ * the date's hash. Titles listed during the night follow in the order they were listed, oldest first.
+ * Earlier picks never change; the set only grows.
  */
 export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
@@ -492,13 +491,13 @@ export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
   for (const t of ranked(all.filter((t) => t.addedAt < startsAt))) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);
   const order = [...byWorld.keys()].sort((a, b) => (hash(date, a) < hash(date, b) ? -1 : 1));
   const picked: Title[] = [];
-  for (let round = 0; picked.length < TONIGHT; round++) {
+  for (let round = 0; ; round++) {
     const turn = order.flatMap((w) => byWorld.get(w)?.[round] ?? []);
     if (!turn.length) break;
-    picked.push(...turn.slice(0, TONIGHT - picked.length));
+    picked.push(...turn);
   }
   const newcomers = all.filter((t) => t.addedAt >= startsAt).sort((a, b) => a.addedAt.getTime() - b.addedAt.getTime() || (a.planId < b.planId ? -1 : 1));
-  return [...picked, ...newcomers.slice(0, TONIGHT - picked.length)];
+  return [...picked, ...newcomers];
 }
 
 /** Another title in the same world: the one after this on the shelf, round again to the first. Null if it is the only one. */

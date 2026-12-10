@@ -204,7 +204,7 @@ describe("titles", () => {
     expect(await findTitle(db, titleSlug("Hidden", hiddenId))).toEqual({ ok: false, reason: "not-ready" });
   });
 
-  it("gives the same six to every caller on a night, spread over the ready worlds, and keeps them as the shelf grows", async () => {
+  it("gives every title in a stable nightly order, spread over the ready worlds", async () => {
     const a = await worldWith("Night A", true);
     const b = await worldWith("Night B", true);
     const old = new Date("2026-03-01T00:00:00Z");
@@ -212,7 +212,7 @@ describe("titles", () => {
     const now = new Date("2027-03-01T22:30:00Z");
     const first = await tonightsTitles(db, now);
     const again = await tonightsTitles(db, new Date("2027-03-01T03:00:00Z"));
-    expect(first).toHaveLength(6);
+    expect(first.filter((t) => t.world.id === a || t.world.id === b)).toHaveLength(8);
     expect(again.map((t) => t.slug)).toEqual(first.map((t) => t.slug));
     expect(new Set(first.map((t) => t.world.id)).size).toBeGreaterThan(1);
     // Midnight in London is not midnight UTC in summer.
@@ -220,11 +220,11 @@ describe("titles", () => {
     expect(nightOf(new Date("2026-06-30T23:30:00Z")).startsAt.toISOString()).toBe("2026-06-30T23:00:00.000Z");
     // Before anything was listed there is nothing to show, not a set that changes as titles arrive.
     expect(await tonightsTitles(db, new Date("2026-01-05T22:00:00Z"))).toEqual([]);
-    // Titles added during the night join the shelf but not tonight's six.
+    // Titles added during the night follow the existing picks.
     for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2027-03-01T12:00:00Z"));
-    expect((await tonightsTitles(db, now)).map((t) => t.slug)).toEqual(first.map((t) => t.slug));
+    expect((await tonightsTitles(db, now)).map((t) => t.slug).slice(0, first.length)).toEqual(first.map((t) => t.slug));
     const tomorrow = await tonightsTitles(db, new Date("2027-03-02T12:00:00Z"));
-    expect(tomorrow).toHaveLength(6);
+    expect(tomorrow.length).toBeGreaterThanOrEqual(first.length + 6);
   });
 
   it("names another title in the same world, never the one being left", async () => {
@@ -374,7 +374,7 @@ describe("tonight's titles while titles arrive", () => {
   beforeAll(async () => ({ db, drop } = await createTestDb()));
   afterAll(async () => drop());
 
-  it("keeps the picks made at the start, then fills in listing order up to six", async () => {
+  it("keeps the picks made at the start, then appends titles in listing order", async () => {
     const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
     const worldId = randomUUID();
     await db.insertInto("world").values({ id: worldId, name: "Arriving world", visibility: "public" }).execute();
@@ -403,11 +403,11 @@ describe("tonight's titles while titles arrive", () => {
     expect(await slugsAt("02:30")).toEqual([...three, "Late 2"]);
     expect(await slugsAt("22:00")).toEqual([...three, "Late 2", "Late 3"]);
 
-    // The fourth newcomer fills the sixth place; later titles do not displace it.
+    // Later titles append without displacing earlier ones.
     await list("Late 4", "2027-06-01T05:00:00Z");
     const six = await slugsAt("22:00");
     expect(six).toEqual([...three, "Late 2", "Late 3", "Late 4"]);
     await list("Late 5", "2027-06-01T06:00:00Z");
-    expect(await slugsAt("22:00")).toEqual(six);
+    expect(await slugsAt("22:00")).toEqual([...six, "Late 5"]);
   });
 });

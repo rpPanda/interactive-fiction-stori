@@ -4,6 +4,7 @@ import { pinFor } from "@/src/world/snapshot";
 import { StoryPlan } from "./plan";
 import {
   applyStory,
+  DIRECTOR_VERSION,
   replayStory,
   OLDEST_OPEN_SCHEMA_VERSION,
   STORY_OPERATION_SCHEMA_VERSION,
@@ -51,7 +52,8 @@ export async function createStory(db: Db, worldId: string, start: Extract<StoryO
 export async function createStoryIn(trx: Db, worldId: string, start: Extract<StoryOperationBody, { kind: "story.start" }>, actor: string, worldSeq?: number | string | null) {
   const id = randomUUID();
   await trx.insertInto("story").values({ id, world_id: worldId, world_seq: worldSeq ?? (await pinFor(trx, worldId)) }).execute();
-  await appendInTransaction(trx, id, [start], actor);
+  // A new story records the director it is briefed by; only a log begun before this has none.
+  await appendInTransaction(trx, id, [{ ...start, settings: { ...start.settings, director: start.settings.director ?? DIRECTOR_VERSION } }], actor);
   return id;
 }
 

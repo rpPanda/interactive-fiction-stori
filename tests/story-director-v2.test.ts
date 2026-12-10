@@ -1,0 +1,254 @@
+// The director of version 2 (plan/book-engine/e-director-and-longer-books.md, E1, E6, E7): scored callbacks and bonds with
+// cooldowns, the pack's pace in the brief, key chapters on the strong model, the Monte Carlo and per-part checks, and the
+// live repair of a chapter before it is released. A story with no recorded director reads as it always did (tests/golden).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { syntheticPlan } from "@/fixtures/stories/long";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import type { Finding } from "@/src/story/state";
+import type { Db } from "@/src/db";
+
+const calls = vi.hoisted(() => ({ structured: [] as unknown[], answer: null as unknown, found: null as unknown }));
+vi.mock("@/src/llm/call", async (original) => ({
+  ...(await original<typeof import("@/src/llm/call")>()),
+  callStructured: vi.fn(async (...args: unknown[]) => {
+    calls.structured.push(args);
+    return calls.answer;
+  }),
+}));
+vi.mock("@/src/llm/providers", async (original) => ({
+  ...(await original<typeof import("@/src/llm/providers")>()),
+  roleChoice: (role: string, effort: string | null) => ({ role, effort }),
+  namedChoice: () => ({}),
+}));
+vi.mock("@/src/story/memory/record", () => ({ findContradictions: vi.fn(async () => calls.found) }));
+
+import { briefFor, isKeyChapter, paceOf } from "@/src/story/director";
+import { BONDS_PER_CHAPTER, CALLBACKS_PER_CHAPTER, chooseCallbacks, COLOUR_AFTER, COLOUR_PER_CHAPTER, COOLDOWNS, directed, noneUsed, type Scene } from "@/src/story/callbacks";
+import { describePlaythroughs, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
+import { findContradictions } from "@/src/story/memory/record";
+import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import type { Action, StoryPlan } from "@/src/story/plan";
+import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, replayStory, takeAction, type StoryState } from "@/src/story/state";
+import { chapterModel } from "@/src/story/telling/write";
+
+const medium = syntheticPlan("medium");
+const V2: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
+const start = (plan: StoryPlan, settings = V2): StoryState => ({ ...emptyStory(), plan, settings });
+/** The route that takes the first legal action after every chapter (the open deed, then the first naming): every chapter's state, first to last. */
+function route(plan: StoryPlan, settings = V2): StoryState[] {
+  const states = [start(plan, settings)];
+  while (!states.at(-1)!.ending) states.push(takeAction(states.at(-1)!, legalActions(states.at(-1)!)[0].key));
+  return states;
+}
+const withActions = (plan: StoryPlan, change: (a: Action) => Action): StoryPlan => ({ ...plan, actions: plan.actions.map(change) });
+
+const act = (key: string, over: Partial<Action> = {}): Action => ({
+  key,
+  after: 1,
+  kind: "deed",
+  label: `Hester does ${key}`,
+  requires: { reveals: [], flags: [] },
+  effects: { reveals: [], flags: [], cost: null, standings: [] },
+  outcome: "It happens.",
+  place: null,
+  present: [],
+  ...over,
+});
+const sceneOf = (stage: string[], place = "The shop"): ((n: number, a: Action | undefined) => Scene) => (number, action) => ({ number, place, stage: new Set(stage), action });
+const labels = (c: { action: Action }[]) => c.map((x) => x.action.key);
+
+describe("scored callbacks", () => {
+  it("sorts essential plot above a specific reaction above general colour, and takes only the top few", () => {
+    const needed = act("needed", { after: 1, effects: { reveals: [], flags: ["opened"], cost: null, standings: [] } });
+    const people = act("people", { after: 5, present: ["hurd"] });
+    const [old, older, young] = [act("old", { after: 2 }), act("older", { after: 3 }), act("young", { after: 6 })];
+    const needing = act("needing", { after: 8, requires: { reveals: [], flags: ["opened"] } });
+    const plan = { ...medium, actions: [needed, people, old, older, young, needing] };
+    const picked = chooseCallbacks(plan, [needed, people, old, older, young], sceneOf(["hurd"])(8, young), noneUsed());
+    // Colour is general and one at a time, and only once it has waited COLOUR_AFTER chapters: "young" (one chapter old) waits.
+    expect(picked.map((c) => [c.action.key, c.tier])).toEqual([
+      ["needed", "essential"],
+      ["people", "reaction"],
+      ["older", "colour"],
+    ]);
+    expect(picked.length).toBeLessThanOrEqual(CALLBACKS_PER_CHAPTER);
+    expect(COLOUR_PER_CHAPTER).toBe(1);
+    expect(COLOUR_AFTER).toBe(3);
+  });
+
+  it("prefers the choice that shares the chapter's people and place over one that does not, and one already used is out", () => {
+    const here = act("here", { after: 1, place: "The shop", present: ["hurd"] });
+    const same = act("same", { after: 2, present: ["hurd"] });
+    const plan = { ...medium, actions: [here, same] };
+    const scene = sceneOf(["hurd"])(5, same);
+    expect(labels(chooseCallbacks(plan, [here, same], scene, noneUsed()))).toEqual(["here", "same"]);
+    expect(labels(chooseCallbacks(plan, [here, same], scene, { ...noneUsed(), callbacks: new Set(["here"]) }))).toEqual(["same"]);
+  });
+
+  it("never calls the same choice back twice, and lets a cost rest for a chapter", () => {
+    const cost = (text: string) => ({ reveals: [], flags: [], cost: text, standings: [] });
+    const first = act("first", { after: 1, effects: cost("Ned is wary of her.") });
+    const second = act("second", { after: 2, effects: cost("Lisle writes less.") });
+    const plan = { ...medium, actions: [first, second] };
+    const taken = [first, second, act("c3", { after: 3 }), act("c4", { after: 4 }), act("c5", { after: 5 })];
+    const seen = [3, 4, 5, 6].map((n) => labels(directed(plan, taken.slice(0, n - 1), n, sceneOf([])).callbacks).filter((k) => k === "first" || k === "second"));
+    // Chapter 3 calls one cost back; chapter 4 rests it; chapter 5 calls the other; neither comes again.
+    expect(seen).toEqual([["first"], [], ["second"], []]);
+    expect(COOLDOWNS.cost).toBe(1);
+  });
+
+  it("shows a bond between people on stage, not again within its cooldown, and at most two in a chapter", () => {
+    const bond = (from: string, toward: string, moment = "") => ({ from, toward, standings: [{ axis: "trust" as const, word: "doubts" }], moment });
+    const plan = { ...medium, book: { bonds: [bond("hurd", "ned", "Ned dreads Hurd."), bond("hurd", "lisle"), bond("ned", "lisle"), bond("hurd", "farrant")], notes: [] } } as StoryPlan;
+    const at = (n: number) => directed(plan, [], n, sceneOf(["hurd", "ned", "lisle"])).bonds.map((b) => `${b.from}>${b.toward}`);
+    expect(at(1)).toEqual(["hurd>ned", "hurd>lisle"]);
+    expect(at(1).length).toBeLessThanOrEqual(BONDS_PER_CHAPTER);
+    // The pairs shown in chapter 1 rest through chapter 3; chapter 2 shows the one not yet shown, chapter 4 the others again.
+    expect(at(2)).toEqual(["ned>lisle"]);
+    expect(at(3)).toEqual([]);
+    expect(at(4)).toEqual(["hurd>ned", "hurd>lisle"]);
+    expect(COOLDOWNS.bond).toBe(2);
+  });
+});
+
+describe("the brief under the version 2 director", () => {
+  const lines = (state: StoryState) => briefFor(state).should.filter((l) => /^(A callback to what was chosen earlier|Chosen earlier|A touch of what was chosen earlier)/.test(l));
+  const mayLines = (state: StoryState) => briefFor(state).may.filter((l) => l.startsWith("A touch of what was chosen earlier"));
+
+  it("calls each earlier choice back at most once along a route, where version 1 calls the latest four back every chapter", () => {
+    const count = (states: StoryState[]) => {
+      const seen = new Map<string, number>();
+      for (const s of states) for (const l of [...lines(s), ...mayLines(s)]) seen.set(l.replace(/^[^:]+: /, "").replace(/\. Its cost.*$/, ""), (seen.get(l.replace(/^[^:]+: /, "").replace(/\. Its cost.*$/, "")) ?? 0) + 1);
+      return Math.max(...seen.values());
+    };
+    expect(count(route(medium))).toBe(1);
+    expect(count(route(medium, SETTINGS))).toBeGreaterThan(1);
+    for (const s of route(medium)) expect(lines(s).length + mayLines(s).length).toBeLessThanOrEqual(CALLBACKS_PER_CHAPTER);
+  });
+
+  it("carries the pack's pace: tighten at the close of a part that is not the last, in every medium brief of it, and never in a short story", () => {
+    const paced = route(medium).flatMap((s) => (briefFor(s).pace ? [`${s.chapter}:${briefFor(s).pace}`] : []));
+    expect(paced).toEqual(["3:tighten", "6:tighten", "8:tighten"]);
+    expect(briefFor(route(medium)[2]).should.join("\n")).toMatch(/Keep this chapter tight/);
+    expect(paceOf(medium, 4)).toBeNull();
+    expect(route(medium, SETTINGS).every((s) => briefFor(s).pace === undefined)).toBe(true);
+    expect(route(PLAN).every((s) => briefFor(s).pace === undefined)).toBe(true);
+  });
+
+  it("names the key chapters the pack's pacing asks for: the first, the one before the last choice, and the last", () => {
+    expect(medium.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(medium, n))).toEqual([1, 9, 10]);
+    expect(PLAN.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(PLAN, n))).toEqual([1, 2, 3]);
+  });
+
+  it("is recorded at a story's start and read from its settings; a story with none is directed as it was", () => {
+    expect(directorOf(SETTINGS)).toBe(1);
+    expect(directorOf(V2)).toBe(DIRECTOR_VERSION);
+    const begun = replayStory([{ id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: V2 } }]);
+    expect(begun.settings?.director).toBe(2);
+    const old = applyStory(emptyStory(), { id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: SETTINGS } });
+    expect(old.settings?.director).toBeUndefined();
+    expect(briefFor(takeAction(takeAction(old, "c1-deed"), "c2-deed"))).not.toHaveProperty("pace");
+  });
+});
+
+describe("the strong model for key chapters", () => {
+  const stateAt = (n: number, settings = V2) => ({ ...route(medium, settings)[n - 1] });
+  it("writes a key chapter of a version 2 story on the strong model and the rest on the prose model", () => {
+    expect(chapterModel(stateAt(1), 1)).toMatchObject({ role: "strong" });
+    expect(chapterModel(stateAt(2), 2)).toMatchObject({ role: "prose" });
+    expect(chapterModel(stateAt(9), 9)).toMatchObject({ role: "strong" });
+    expect(chapterModel(stateAt(1, SETTINGS), 1)).toMatchObject({ role: "prose" });
+  });
+});
+
+describe("random playthroughs and the checks on each part", () => {
+  it("counts how often each tone, thread outcome and action is reached, the same on every run", () => {
+    const found = playthroughs(medium, V2);
+    expect(found).toEqual(playthroughs(medium, V2));
+    expect(Object.values(found.tones).reduce((a, b) => a + b, 0)).toBe(found.runs);
+    expect(found.runs).toBe(2000);
+    for (const n of Object.values(found.tones)) expect(n).toBeGreaterThan(0);
+    for (const outcomes of Object.values(found.outcomes)) expect(Object.values(outcomes).reduce((a, b) => a + b, 0)).toBe(found.runs);
+    expect(Object.values(found.branches).every((n) => n > 0)).toBe(true);
+    expect(playthroughs(medium, V2, { runs: 50, seed: 7 }).runs).toBe(50);
+    expect(describePlaythroughs(found)).toMatch(/2000 random playthroughs[\s\S]*tones: hopeful \d+\.\d%[\s\S]*thread whodunit[\s\S]*every action is taken/);
+  });
+
+  it("is quick on a novel: thousands of runs in well under a second", () => {
+    const novel = syntheticPlan("novel");
+    const began = performance.now();
+    playthroughs(novel, V2);
+    expect(performance.now() - began).toBeLessThan(1500);
+  });
+
+  it("passes a sound long plan and fails a tone no run reaches, and an outcome no run reaches", () => {
+    expect(spineProblems(medium, V2)).toEqual([]);
+    // A cost on every action weighs every ending down: no run is hopeful.
+    const heavy = withActions(medium, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } }));
+    expect(spineProblems(heavy, V2)).toContain("none of 2000 random playthroughs reaches a hopeful ending");
+    const thread = medium.threads[0];
+    const never = { ...medium, threads: [{ ...thread, outcomes: [...thread.outcomes, { key: "unreached", line: "Nobody comes to this.", when: { kind: "flag" as const, key: "nobody-sets-this" } }] }] };
+    expect(spineProblems(never, V2)).toEqual([`none of 2000 random playthroughs reaches the outcome "unreached" of thread "${thread.key}"`]);
+  });
+
+  it("walks every route through each part, counted on the graph, and names the part that strands a reader", () => {
+    const { parts, problems } = walkParts(medium, V2);
+    expect(problems).toEqual([]);
+    expect(parts.map((p) => [p.from, p.to])).toEqual(medium.parts!.map((p) => [p.from, p.to]));
+    expect(parts.every((p) => p.entering > 0 && p.routes >= p.entering)).toBe(true);
+    // After chapter 5 every action needs a clue nobody has found: part 2 strands its readers.
+    const stuck = withActions(medium, (a) => (a.after === 5 ? { ...a, requires: { reveals: ["no-such-clue"], flags: [] } } : a));
+    expect(walkParts(stuck, V2).problems).toContainEqual(expect.stringMatching(/^part 2 \(chapters 4 to 6\), after chapter 5 via \[.*\]: 0 legal action\(s\)$/));
+  });
+});
+
+describe("live repair before a chapter written ahead is released", () => {
+  const db = {} as Db;
+  const paragraphs = ["Hester kept the letter in her pocket.", "Mr. Hurd handed her the letter at the door.", "She walked home."];
+  const finding: Finding = { kind: "contradiction", factId: "f1", quote: "Mr. Hurd handed her the letter", explanation: "Hurd never had it." };
+  const state = (over: Partial<StoryState> = {}): StoryState => ({
+    ...route(medium)[0],
+    facts: { f1: { id: "f1", subject: "letter", text: "Hester kept the letter", kind: "event", holder: null, cites: [], knownToProtagonist: true, importance: 2, quote: "", chapter: 1, retiredIn: null } },
+    ...over,
+  });
+  beforeEach(() => {
+    calls.structured.length = 0;
+    calls.found = [finding];
+    vi.mocked(findContradictions).mockClear();
+  });
+  const rewrite = (text: string) => ({ ok: true, output: { reasoning: "x", paragraphs: [{ index: 1, text }] }, attemptIds: [] });
+
+  it("repairs a flagged chapter once, and releases the repaired paragraphs", async () => {
+    calls.answer = rewrite("Hester handed Mr. Hurd the letter at the door.");
+    const out = await repairBeforeRelease(db, "s", state(), paragraphs, "u");
+    expect(out).toEqual({ paragraphs: [paragraphs[0], "Hester handed Mr. Hurd the letter at the door.", paragraphs[2]], findings: [finding], repaired: true });
+    expect(calls.structured).toHaveLength(1);
+    expect(findContradictions).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the original and returns the finding when the repair fails, or changes nothing, and does not try again", async () => {
+    for (const answer of [{ ok: false, error: "stubbed", attemptIds: [] }, rewrite(paragraphs[1])]) {
+      calls.structured.length = 0;
+      calls.answer = answer;
+      expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: [finding], repaired: false });
+      expect(calls.structured).toHaveLength(1);
+    }
+  });
+
+  it("leaves a clean chapter alone, and a chapter whose check could not run", async () => {
+    calls.found = [];
+    expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: [], repaired: false });
+    calls.found = null;
+    expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: null, repaired: false });
+    expect(calls.structured).toHaveLength(0);
+  });
+
+  it("is for a chapter the reader has not reached, in a version 2 story with a ledger, told plainly", () => {
+    const ahead = { ...route(medium)[1], facts: state().facts };
+    expect(repairsBeforeRelease(ahead, 3, {})).toBe(true);
+    expect(repairsBeforeRelease(ahead, 2, {})).toBe(false);
+    expect(repairsBeforeRelease({ ...ahead, facts: {} }, 3, {})).toBe(false);
+    expect(repairsBeforeRelease({ ...ahead, settings: SETTINGS }, 3, {})).toBe(false);
+    expect(repairsBeforeRelease(ahead, 3, { sections: [{} as never] })).toBe(false);
+  });
+});

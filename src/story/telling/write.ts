@@ -9,15 +9,22 @@
 //
 // Paragraphs with a stock phrase are held back, with all that follow, until the stream ends; then they are polished
 // (polish.ts) and stored with the rest. The paragraphs of a resumed attempt's prefix are never checked.
+//
+// A chapter written ahead in a story the version 2 director briefs is held back whole until it has been checked against
+// the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
+// nothing of it has been seen, and nothing is stored until the repair has had its one go. A chapter the reader is waiting
+// on streams as ever and is left to the memory step; an attempt cut off stores what it wrote, and that chapter is not repaired.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
-import { takeAction, type StoryState } from "@/src/story/state";
+import { isKeyChapter } from "@/src/story/director";
+import { directorOf, takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
+import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { polishChapter, releasable } from "./polish";
 import { writerPrompt } from "./prompt";
@@ -39,6 +46,9 @@ export const CHAPTER_OUTPUT_CAP = 10_000;
 export const CHAPTER_INPUT_CAP = 80_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
+/** The writer of a chapter: the strong model for a key chapter of a story the version 2 director briefs (the pack's pacing names them), else the prose model. */
+export const chapterModel = (state: StoryState, number: number) =>
+  directorOf(state.settings) >= 2 && state.plan && isKeyChapter(state.plan, number) ? roleChoice("strong", "high") : proseModel();
 
 export interface ChapterKey {
   storyId: string;
@@ -189,7 +199,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     if (!held) return;
     const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
-    const primary = proseModel();
+    const primary = chapterModel(state, k.number);
+    const holding = repairsBeforeRelease(state, k.number, brief);
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
     const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
@@ -213,7 +224,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
           const fresh = whole.slice(0, releasable(whole));
           if (fresh.length === seen.length || !held) return;
           seen = fresh;
-          await write({ paragraphs: [...prefix, ...seen] });
+          // A chapter held for its check stores nothing until the check is done (the heartbeat keeps the lease).
+          if (!(holding && !prefix.length)) await write({ paragraphs: [...prefix, ...seen] });
         },
       }).finally(() => clearTimeout(deadline));
       if (!held) return;
@@ -228,6 +240,13 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const drafted = [...prefix, ...seen, ...finished.slice(seen.length)];
       written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, prefix.length + seen.length, abort.signal);
       if (!held) return;
+      // Nothing of a held chapter has been stored, so it may still be changed: one check and at most one repair, then release.
+      if (holding && !prefix.length) {
+        const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}/live`;
+        const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
+        written = (await repairBeforeRelease(db, k.storyId, state, written, unit, live)).paragraphs;
+        if (!held) return;
+      }
       await write({ paragraphs: written, complete: true });
       return;
     }

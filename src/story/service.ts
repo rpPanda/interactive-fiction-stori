@@ -67,12 +67,14 @@ export const LIMITS = {
 const MEMORY_USD =
   MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
   5 * 2 * EMBED_MAX_USD;
+/** A chapter written ahead is checked and repaired once before it is released (repairBeforeRelease): the check's three calls and the repair at the memory caps, two attempts each, and the check's embedding requests; for the five writers. */
+const LIVE_USD = 5 * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + 2 * EMBED_MAX_USD);
 /** A chapter's one polish call at both caps, one attempt, on Terra. */
 const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
 const COST = {
   /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million) and a polish call each, and any preparation keepWriting has to redo. */
-  write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD,
+  write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
   /** A title's first chapter and the offer after it: two attempts at both caps on Terra, its polish call, and the preparation. */

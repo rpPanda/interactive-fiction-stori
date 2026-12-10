@@ -12,13 +12,13 @@ import { castPolicyOf, DEFAULT_CAST } from "./cast-policy";
 import type { Variants } from "./prompt-version";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
-import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
+import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
-import type { Settings } from "./state";
+import { DIRECTOR_VERSION, type Settings } from "./state";
 import { CANON_LINE, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
 import { asData } from "./untrusted";
@@ -340,7 +340,12 @@ export const PLAN_INPUT_CAP = 60_000;
  * Rules for a plan a reader has not begun yet: a new plan, or a story put on the shelf as a title. Not checked on replay,
  * so a story begun on a plan made before them still reads.
  */
-export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => [...hopeProblems(plan, settings), ...namingProblems(plan)];
+export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => [
+  ...hopeProblems(plan, settings),
+  ...namingProblems(plan),
+  // A longer plan's spine is checked as a new story will be directed: every route through each part, and random playthroughs (E6).
+  ...(plan.acts.length > LISTABLE_CHAPTERS ? spineProblems(plan, { ...settings, director: DIRECTOR_VERSION }) : []),
+];
 
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 

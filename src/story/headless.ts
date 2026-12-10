@@ -2,8 +2,8 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
-import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
+import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
+import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, reckoning, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -220,6 +220,170 @@ export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
   return problems;
 }
 
+/** Random playthroughs a long plan's spine check makes (Randomtest's 10,000 is for a game; a book's states are few, so a few thousand reach every branch that is reachable at all). */
+export const PLAYTHROUGHS = 2000;
+
+/** What a Monte Carlo of random playthroughs found: how often each branch, ending tone and thread outcome was reached. */
+export interface Playthroughs {
+  runs: number;
+  seed: number;
+  /** For each action, the runs that took it. */
+  branches: Record<string, number>;
+  /** The runs that reached each tone. */
+  tones: Record<EndingKind, number>;
+  /** For each thread, the runs that reached each of its outcomes ("none" for a run no outcome's rule held in). */
+  outcomes: Record<string, Record<string, number>>;
+  /** Runs that stopped in a state with no legal action. */
+  stranded: number;
+}
+
+/** A small seeded generator, so a plan's playthroughs are the same on every run. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * `runs` seeded random playthroughs of a plan, each choosing uniformly among the legal actions at every chapter (the widest
+ * choice a reader can have). A state's legal actions and endings ahead are fixed by its signature, so each signature is
+ * expanded once and a run is only table lookups: thousands of runs of a novel take a fraction of a second.
+ */
+export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYTHROUGHS, seed = 1 }: { runs?: number; seed?: number } = {}): Playthroughs {
+  const found: Playthroughs = {
+    runs,
+    seed,
+    branches: Object.fromEntries(plan.actions.map((a) => [a.key, 0])),
+    tones: { hopeful: 0, bittersweet: 0, dark: 0 },
+    outcomes: Object.fromEntries(plan.threads.map((t) => [t.key, Object.fromEntries([...t.outcomes.map((o) => o.key), "none"].map((k) => [k, 0]))])),
+    stranded: 0,
+  };
+  const nodes = new Map<string, { legal: Action[]; to: StoryState[]; settled: (string | null)[][] }>();
+  const random = seeded(seed);
+  const start: StoryState = { ...emptyStory(), plan, settings };
+  for (let run = 0; run < runs; run++) {
+    let state = start;
+    while (!state.ending) {
+      const sig = stateSignature(state);
+      let node = nodes.get(sig);
+      if (!node) {
+        const legal = legalActions(state);
+        nodes.set(sig, (node = { legal, to: legal.map((a) => takeAction(state, a.key)), settled: [] }));
+      }
+      if (!node.legal.length) {
+        found.stranded++;
+        break;
+      }
+      const i = Math.floor(random() * node.legal.length);
+      found.branches[node.legal[i].key]++;
+      state = node.to[i];
+      if (state.ending) {
+        found.tones[state.ending]++;
+        const end = (node.settled[i] ??= plan.threads.map((t) => reckoning(state).threads[t.key].outcome));
+        plan.threads.forEach((t, n) => found.outcomes[t.key][end[n] ?? "none"]++);
+      }
+    }
+  }
+  return found;
+}
+
+/** Walks through one part of a long plan: the states its routes pass, and how many routes there are through it. */
+export interface PartWalk {
+  part: number;
+  from: number;
+  to: number;
+  /** The distinct states a reader can be in when the part opens. */
+  entering: number;
+  /** The distinct states inside it. */
+  states: number;
+  /** Routes through the part, from each entering state to the state that opens the next part. */
+  routes: number;
+}
+
+/**
+ * Every route through each part of a long plan (E6): from each state a reader can open the part in, each state inside is
+ * visited once, whatever the routes to it, and routes are counted on the graph. On the way, every choice has two legal
+ * actions and an offer that passes, and the brief of each state and last choice is held to the plan's secrets and to the
+ * sections its tellers can tell. The routes of the whole story are the parts' routes joined, so no part is left unwalked.
+ */
+export function walkParts(plan: StoryPlan, settings: Settings): { parts: PartWalk[]; problems: string[] } {
+  const parts: PartWalk[] = [];
+  const problems = new Set<string>();
+  const offers = new Map<string, boolean>();
+  let entering: StoryState[] = [{ ...emptyStory(), plan, settings }];
+  for (const [index, part] of (plan.parts ?? []).entries()) {
+    const where = `part ${index + 1} (chapters ${part.from} to ${part.to})`;
+    const routesFrom = new Map<string, number>();
+    const exits = new Map<string, StoryState>();
+    const briefed = new Set<string>();
+    const walk = (state: StoryState, path: string[]): number => {
+      if (state.ending || state.chapter > part.to) {
+        if (!state.ending) exits.set(stateSignature(state), state);
+        return 1;
+      }
+      const sig = stateSignature(state);
+      const known = routesFrom.get(sig);
+      if (known !== undefined) return known;
+      routesFrom.set(sig, 0);
+      const legal = legalActions(state);
+      if (legal.length < 2) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: ${legal.length} legal action(s)`);
+      else {
+        if (!offers.has(sig)) offers.set(sig, acceptedOffer(state) !== null);
+        if (!offers.get(sig)) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: no offer of the legal actions passes the offer checks`);
+      }
+      let routes = 0;
+      for (const a of legal) {
+        const next = takeAction(state, a.key);
+        const key = `${stateSignature(next)}|${a.key}`;
+        if (!briefed.has(key)) {
+          briefed.add(key);
+          const brief = briefFor(next);
+          if (!next.ending) for (const p of copiedSecrets(plan, [brief])) problems.add(`${where}: ${p}`);
+          for (const p of routeSectionProblems(plan, brief, { found: next.reveals, taken: actionsTaken(next) })) problems.add(`${where}: ${p}`);
+        }
+        routes += walk(next, [...path, a.key]);
+      }
+      routesFrom.set(sig, routes);
+      return routes;
+    };
+    const routes = entering.reduce((n, s) => n + walk(s, s.chosen.map((c) => c.action)), 0);
+    parts.push({ part: index + 1, from: part.from, to: part.to, entering: entering.length, states: routesFrom.size, routes });
+    entering = [...exits.values()];
+  }
+  return { parts, problems: [...problems].slice(0, 12) };
+}
+
+/**
+ * Checks a long plan's spine as a book and not as a game (E6; for new plans, not for replay): every route through each part
+ * (walkParts), and a Monte Carlo of random playthroughs in which every ending tone and every outcome of every thread must
+ * be reached by some run: one that no run reaches is out of the reader's practical reach, however a rule could let it be met.
+ */
+export function spineProblems(plan: StoryPlan, settings: Settings, opts: { runs?: number; seed?: number } = {}): string[] {
+  const problems = walkParts(plan, settings).problems;
+  const found = playthroughs(plan, settings, opts);
+  for (const kind of ENDING_KINDS) if (!found.tones[kind]) problems.push(`none of ${found.runs} random playthroughs reaches a ${kind} ending`);
+  for (const t of plan.threads) {
+    for (const o of t.outcomes) if (!found.outcomes[t.key][o.key]) problems.push(`none of ${found.runs} random playthroughs reaches the outcome "${o.key}" of thread "${t.key}"`);
+  }
+  return problems;
+}
+
+/** The Monte Carlo as the headless report prints it: for each tone and thread outcome, the share of runs that reach it, and the actions no run takes. */
+export function describePlaythroughs(found: Playthroughs): string {
+  const share = (n: number) => `${((100 * n) / found.runs).toFixed(1)}%`;
+  const never = Object.entries(found.branches).filter(([, n]) => n === 0).map(([k]) => k);
+  return [
+    `${found.runs} random playthroughs (seed ${found.seed}), ${found.stranded} stranded`,
+    `  tones: ${ENDING_KINDS.map((k) => `${k} ${share(found.tones[k])}`).join(", ")}`,
+    ...Object.entries(found.outcomes).map(([thread, o]) => `  thread ${thread}: ${Object.entries(o).map(([k, n]) => `${k} ${share(n)}`).join(", ")}`),
+    never.length ? `  no run takes: ${never.join(", ")}` : "  every action is taken by some run",
+  ].join("\n");
+}
+
 /** A printable summary of a plan's shape, for the headless-run report: chapters, parts, states visited, routes by tone, hope and where it starts, and dead ends. */
 export function describePlan(plan: StoryPlan, settings: Settings): string {
   const found = exploreStates(plan, settings);
@@ -230,6 +394,7 @@ export function describePlan(plan: StoryPlan, settings: Settings): string {
     `routes by tone: ${ENDING_KINDS.map((k) => `${k} ${found.routesByTone[k]}`).join(", ")}`,
     `hopeful routes by first choice: ${Object.entries(found.openings).map(([k, n]) => `${k} ${n}`).join(", ")}`,
     found.deadEnds.length ? `dead ends:\n${found.deadEnds.map((d) => `  ${d}`).join("\n")}` : "no dead ends",
+    ...(plan.acts.length > LISTABLE_CHAPTERS ? [describePlaythroughs(playthroughs(plan, settings))] : []),
   ];
   return lines.join("\n");
 }

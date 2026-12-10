@@ -36,7 +36,7 @@ import {
   type PlanResult,
 } from "./planner";
 import { surname, type RecentPlan } from "./recent";
-import { readsOfAll, standingRefs } from "./rules";
+import { standingRefs } from "./rules";
 import { chaptersOf, lastAfter, LONG_ALTERNATING, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
@@ -329,13 +329,13 @@ export function toneText(pack: GenrePack, length: Length | "long"): string {
   const { tones, darken } = pack.toneRules;
   // A longer story is planned before its length is known to the request's reader: a rule that depends on the length is told as "the choices cost a good deal", the number rising with it.
   const applying = darken.filter((d) => (length === "long" ? !d.lengths : !d.lengths || d.lengths.includes(length)));
-  const reads = applying.map((d) => `${d.why.replace(/\.$/, "")}${d.shades > 1 ? ` (${d.shades} shades)` : ""}`);
+  const reads = applying.map((d) => `${d.why.charAt(0).toLowerCase()}${d.why.slice(1).replace(/\.$/, "")}${d.shades > 1 ? ` (${d.shades} shades)` : ""}`);
   if (length === "long" && darken.some((d) => d.lengths)) reads.push("the choices cost a good deal along the way (the number that counts rises with the story's length)");
   const bands = tones.map((t, i) => {
     const from = i === 0 ? 0 : tones[i - 1].upTo! + 1;
-    return t.upTo === undefined ? `${from} or more, ${t.key}` : from === t.upTo ? `${from === 0 ? "no" : from} shade${from === 1 ? "" : "s"}, ${t.key}` : `${from} to ${t.upTo} shades, ${t.key}`;
+    return t.upTo === undefined ? `${from} or more: ${t.key}` : from === t.upTo ? `${from === 0 ? "no shade" : `${from} shade${from === 1 ? "" : "s"}`}: ${t.key}` : `${from} to ${t.upTo} shades: ${t.key}`;
   });
-  return `- How the story ends is worked out by code, not by you. Every route reads every chapter and the central question is answered in the last. The ending's tone darkens by a shade for each of these that holds once the last choice is made: ${reads.join("; ")}. ${bands.join("; ")}. Flags are only for requirements: set one only if a later action requires it.`;
+  return `- How the story ends is worked out by code, not by you. Every route reads every chapter and the central question is answered in the last. The ending's tone darkens by a shade for each of these that holds once the last choice is made: ${reads.join("; ")}. Then, by shades: ${bands.join("; ")}. Flags are only for requirements: set one only if a later action requires it.`;
 }
 
 /** What a standing's words are, as the ladders STANDINGS gives them. */
@@ -365,6 +365,14 @@ const coverRule = (pack: GenrePack) =>
   `- title, hook, question, stakes and blurb are the book's front and back cover, seen before anyone reads: they must not give away the ${pack.withheld}, nor single anyone out. hook is one line that draws a reader in. stakes is one line on what is at risk if the question is not answered. blurb is one paragraph of three to five sentences: whose eyes we see it through (by their about line, or {{protagonist}}), where and when, what has happened, and the question; it ends on the question, not an answer.`;
 
 const recentRule = `- recent plans: when <recent_plans> are given, invent no character whose surname appears in them (the world's own characters may recur), and vary the setting and the people around the protagonist.`;
+
+/** What a deed and a course are, with the genre's own examples of each in place of the mystery's. */
+const kindRule = (pack: GenrePack) => {
+  const quoted = (xs: string[] | undefined, fallback: string) => (xs?.length ? xs.slice(0, 2).map((x) => `"${x}"`).join(", ") : fallback);
+  return RULES.kind
+    .replace('"Agnes keeps the letter to herself", "Hester tells Mr. Farrant what she saw"', quoted(pack.choiceExamples.deed, '"Agnes keeps the letter to herself"'))
+    .replace('"Follow Tench to the docks", "Go to the chambers in the Temple at dawn"', quoted(pack.choiceExamples.course, '"Follow Tench to the docks"'));
+};
 
 const distinctRule = `- Actions after the same chapter must each lead somewhere different: no two may be alike in all of these at once: the moments they find, the flags they set, whether they cost something, how they move people's standings, and where the next chapter opens. Different wording or kind alone is not a different choice.`;
 
@@ -396,7 +404,7 @@ ${castRule(pack)}
 ${genreRules(pack)}
 - acts: exactly three, numbered 1 to 3. ${ACT_FIELDS} Chapters 1 and 2 have a hook (what the last paragraph lands on); chapter 3 has hook null. ${ACT_MUST_NOT}
 - actions: after = 1 offers 3 actions; after = 2 (the last choice) offers 3 to 6 actions. ${OPEN_ACTIONS}
-${RULES.kind}
+${kindRule(pack)}
 ${distinctRule}
 ${RULES.cost} Most actions after chapter 1 cost something different; some cost nothing. ${RULES.costTold}
 ${standingsRule}
@@ -609,7 +617,7 @@ Rules the part is checked against (a part that breaks one is rejected):
 - The last choice: if this part holds it (the request says), offer three or four actions after the second to last chapter, each leaving things somewhere different. None of them finds a ${word}.
 - effects.reveals: an action finds only ${word}s from this part's findsReveals, and every ${word} in that list is found by some action of this part (a part whose list is empty finds none). requires.reveals may name a ${word} found in an earlier part (as the spine's findsReveals lists) or by an earlier action of this part, never one found later; use it so that a later choice opens only to those who found something, while at least two actions stay open after each chapter.
 - Flags belong to one part: requires.flags may name only a flag set by an earlier action of the same part, and a flag is set only if a later action of the same part requires it. No flag crosses to another part.
-${RULES.kind}
+${kindRule(pack)}
 ${distinctRule}
 ${RULES.cost} About a third of the actions cost something, each a different cost; the rest cost null. After every chapter at least one action costs nothing, so that a reader who wants to can keep clear of heavy costs. ${RULES.costTold}
 ${standingsRule} Standings are the story's heart: across the part, its actions move how the people stand a real step at a time, in different directions on different routes.

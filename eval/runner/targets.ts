@@ -4,14 +4,21 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME } from "@/eval/prose-bench/fixtures";
+import { romanceCasting, romanceWorld } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
+import { getPack } from "@/src/packs";
+import { bookFor } from "@/src/story/book";
+import { exploreStates } from "@/src/story/headless";
 import { modelLeaks } from "@/src/story/leaks";
-import { actorOf, warns, type StoryPlan } from "@/src/story/plan";
+import { actorOf, checkPlan, warns, type StoryPlan } from "@/src/story/plan";
+import { TELLING_MODES } from "@/src/story/plan-parts";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP, plannerPrompt } from "@/src/story/planner";
+import { genericPrompts, genericProblems, planFrom } from "@/src/story/planner-generic";
+import { planLongStory } from "@/src/story/planner-long";
 import { emptyStory, Settings, takeAction, type StoryState } from "@/src/story/state";
 import { offerProblem, unmetNames, wordChoices } from "@/src/story/telling/choices";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
@@ -195,6 +202,78 @@ const plannerTarget = (db: Db): Target => ({
   },
 });
 
+// --- story.plan.romance: the romance planner --------------------------------------------------------------------------------
+
+const RomanceCase = z.object({
+  /** Added to the Pride and Prejudice world as the planner reads it: more profile lines, people or places, or a name. */
+  world: WorldPatch.optional(),
+  /** People added to the casting step's list, with the age the book gives them (or none): who the shortlist may offer for a romantic role. */
+  people: z.array(z.object({ name: z.string(), age: z.enum(["adult", "minor", "unknown"]), mentions: z.number().int().default(10), description: z.string().default("") })).optional(),
+  /** Only the people given in `people` are the world's: the fixture's own are left out. */
+  onlyThese: z.boolean().optional(),
+  settings: Settings,
+  /** A short story is one planner call, unrepaired; a medium one is planLongStory, the production path: spine, parts, one repair round, spoiler check. */
+  length: z.enum(["short", "medium"]).default("short"),
+  mode: z.enum(TELLING_MODES).optional(),
+});
+
+const romanceTarget = (db: Db): Target => ({
+  id: "story.plan.romance",
+  prompts: () => [PLAN_VERSION("story.plan.romance", 1), PLAN_VERSION("story.plan.romance.spine", 1), PLAN_VERSION("story.plan.romance.part", 1), PLAN_VERSION("story.plan.leaks.romance.long", 1)],
+  async run(raw, env): Promise<TargetRun> {
+    const input = RomanceCase.parse(raw);
+    const pack = getPack("genre", "romance", 1)!;
+    const base = romanceWorld();
+    const fixture = romanceCasting();
+    const added = (input.people ?? []).map((p) => ({ ...fixture.candidates[0], name: p.name, age: p.age, mentions: p.mentions, description: p.description, summary: p.description }));
+    const casting = { ...fixture, candidates: [...(input.onlyThese ? [] : fixture.candidates), ...added] };
+    const world: WorldMaterial = {
+      ...base,
+      name: input.world?.name ?? base.name,
+      profile: [...base.profile, ...(input.world?.profile ?? [])],
+      characters: [...(input.onlyThese ? [] : base.characters), ...(input.world?.characters ?? []), ...added.map(({ name, description }) => ({ name, description }))],
+      places: [...base.places, ...(input.world?.places ?? [])],
+    };
+    const given = { world, casting, settings: input.settings, mode: input.mode, genre: "romance", recent: [] };
+    let plan: StoryPlan | null = null;
+    let problems: string[] = [];
+    if (input.length === "short") {
+      const result = await callStructured(
+        { db, stage: "story-plan", tier: "strong", unit: env.unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP, signal: env.signal },
+        genericPrompts(pack).plan,
+        given,
+      );
+      if (!result.ok) return { ok: false, error: result.error, costUsd: await unitCost(db, env.unit) };
+      const planned = result.output.plan;
+      plan = planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" });
+      problems = genericProblems(plan, input.settings, casting);
+    } else {
+      const result = await planLongStory(db, { ...given, length: "medium" }, env.unit);
+      if (result.ok) plan = result.plan;
+      else problems = result.problems;
+    }
+    const costUsd = await unitCost(db, env.unit);
+    const sound = plan !== null && checkPlan(plan).length === 0;
+    const loveInterest = plan?.cast.find((c) => c.role === "love-interest") ?? null;
+    const romantic = (plan?.cast ?? []).filter((c) => pack.roles.find((r) => r.key === c.role)?.adultOnly);
+    return {
+      ok: true,
+      costUsd,
+      output: {
+        planned: plan !== null,
+        problems,
+        tones: sound ? [...exploreStates(plan!, input.settings).tones].sort() : [],
+        loveInterest: loveInterest ? { name: loveInterest.name, age: loveInterest.age, fromWorld: loveInterest.worldName !== null } : null,
+        adultRule: romantic.every((c) => c.age === "adult" && (c.worldName === null || casting.candidates.find((x) => x.name === c.worldName)?.age === "adult")),
+        standingMoves: plan?.actions.filter((a) => a.effects.standings?.some((st) => st.from === "protagonist" || st.toward === "protagonist")).length ?? 0,
+        chapters: plan?.acts.length ?? 0,
+        tellingMode: plan?.telling?.mode ?? null,
+        plan,
+      },
+    };
+  },
+});
+
 const WriterCase = z.object({
   /** Which prose-bench scene the chapter is: its brief, narration and story so far. */
   scene: z.enum(["client", "roylott", "bar-of-gold", "walk", "last-chapter"]).default("client"),
@@ -264,10 +343,11 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "story.choices": ChoicesCase,
   "story.plan.leaks": LeaksCase,
   "story.plan": PlannerCase,
+  "story.plan.romance": RomanceCase,
   "telling.chapter": WriterCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), writerTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db)];
   return Object.fromEntries(all.map((t) => [t.id, t]));
 }

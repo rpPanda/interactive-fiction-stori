@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { getPack, listPacks, skillSource } from "@/src/packs";
 import { GENERATED_FILE, GENRES_FILE, GLOBALS_FILE, parseSkill, readPacks, renderGenerated, renderGenres, renderGlobals, SKILL_MAX } from "@/src/packs/build";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
-import { contrast, MIN_CONTRAST } from "@/lib/look";
+import { genresOffered } from "@/lib/catalogue";
+import { BANDS, contrast, MIN_CONTRAST } from "@/lib/look";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
@@ -30,6 +31,10 @@ describe("the pack build", () => {
       ["romance", "Romances", "#b3123a", "#ffffff"],
     ]);
     for (const g of GENRE_BANDS) expect(contrast(g.ink, g.band), g.id).toBeGreaterThanOrEqual(MIN_CONTRAST);
+    // checkLook's band check reads the packs' bands (adventure, with no pack yet, keeps its own), and a world's page lists the genres built.
+    expect(BANDS.romance).toEqual({ band: "#b3123a", ink: "#ffffff" });
+    expect(Object.keys(BANDS)).toEqual(["mystery", "romance", "adventure"]);
+    expect(genresOffered()).toBe("Mysteries, Romances");
   });
 
   it("reads a SKILL.md's frontmatter and refuses one without a name or description", () => {
@@ -145,6 +150,11 @@ describe("romance@1", () => {
     const standings = JSON.stringify([pack.toneRules, pack.offerRules, pack.stageRules]);
     expect(standings).toContain('"kind":"standing"');
     expect(standings).not.toMatch(/\d+(\.\d+)?\s*points|score/i);
+  });
+
+  it("has the chapters and parts the engine asks of each length", () => {
+    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+    expect(pack.hope).toEqual({ routes: 3, openings: 2 });
   });
 
   it("is planned directly, where the mystery is planned as a whodunit", () => {

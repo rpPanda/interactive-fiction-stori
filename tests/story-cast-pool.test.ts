@@ -12,11 +12,12 @@ import { planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/p
 import { planStory } from "@/src/story/planner";
 import { StoryPlan } from "@/src/story/plan";
 import { loadStory } from "@/src/story/store";
+import { loadWorldMaterial } from "@/src/story/world";
 import { pinFor } from "@/src/world/snapshot";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
-import { buildWorld } from "./world-fixture";
+import { buildWorld, part } from "./world-fixture";
 import { startCastOf } from "@/app/w/[world]/rules";
 import { askHref, castLine, castNote } from "@/app/t/[slug]/edition/terms";
 
@@ -102,10 +103,12 @@ describe("a custom cast or seat is planned on demand", () => {
     expect(input().casting!.candidates.map((c) => c.name)).not.toContain("Cole");
     expect(input().world.characters.map((c) => c.name)).not.toContain("Cole");
     expect(input().world.characters.every((c) => !c.description.includes("deckhand"))).toBe(true);
+    expect(input().world).toEqual(await loadWorldMaterial(db, w.worldId, await pinFor(db, w.worldId), { asOf: part(1) }));
 
     // The plan keeps the policy and the seat it was made for; the story begun from it is under them.
     const row = await db.selectFrom("story_plan_pool").select(["id", "plan"]).where("id", "=", waiting.id).executeTakeFirstOrThrow();
-    expect(StoryPlan.parse(row.plan)).toMatchObject({ castPolicy: cast, seat: seat.id });
+    // The seat's part of the book stays on the plan, which is what the writer and the grader read the world by, and the protagonist's line says how they come in.
+    expect(StoryPlan.parse(row.plan)).toMatchObject({ castPolicy: cast, seat: seat.id, asOf: part(1), telling: { viewpoints: [{ about: "Lodger. A typewriter girl." }] } });
     const started = await startFromTitle(db, row.id, {}, `begin/${randomUUID()}`);
     expect(started).toMatchObject({ fresh: true });
     const story = await loadStory(db, (started as { storyId: string }).storyId);

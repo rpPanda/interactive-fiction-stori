@@ -153,7 +153,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     .executeTakeFirstOrThrow();
   const brief = Brief.parse(current.brief);
   const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", k.storyId).executeTakeFirstOrThrow();
-  const world = await loadWorldMaterial(db, story.world_id, story.world_seq);
+  // A story that begins at an entry seat reads the book only up to the seat's part: its voice passages and anchor too.
+  const world = await loadWorldMaterial(db, story.world_id, story.world_seq, { asOf: state.plan?.asOf });
   const passages = await passageTexts(db, voicePassageAddresses(world));
   const anchor = await passageTexts(db, world.anchor?.passages ?? []);
   let written = current.paragraphs as string[];

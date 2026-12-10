@@ -1,19 +1,19 @@
 # Engine D: cast, canon and entry points
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs Engine B; the casting sub-agent needs Engine A.
+Status: built in phase 3 (build/ph3-cast), not yet run against a model; see "As built" at the end. Part of "Book engine with an agent harness: overview and order". Needs Engine B; the casting sub-agent needs Engine A.
 
 ## Why
 A reader of the Holmes world may want Holmes at the centre, in a cameo, or absent. Today canon characters are optional in the schema (CastMember.worldName nullable), the planner is only told to prefer them (src/story/planner.ts:41), keeping the three leads out of villain roles is a prompt instruction that castProblems doesn't check (src/story/casting.ts:355-358, src/story/book.ts:44-58), there is no feature-or-avoid setting, and the world's entry seats are stored but unread.
 
 ## Steps
-- [ ] D1 Cast settings
-- [ ] D2 Code checks for presence and leads
-- [ ] D3 Entry points
-- [ ] D4 Role scoring in packs
-- [ ] D5 Casting sub-agent
-- [ ] D6 Determinant-character check
-- [ ] D7 Pool rule
-- [ ] D8 Edition page: cast and entry pickers
+- [x] D1 Cast settings
+- [x] D2 Code checks for presence and leads
+- [x] D3 Entry points
+- [x] D4 Role scoring in packs
+- [x] D5 Casting sub-agent
+- [x] D6 Determinant-character check
+- [x] D7 Pool rule
+- [x] D8 Edition page: cast and entry pickers
 
 ## D1 Settings
 cast: { default: leads-present | leads-central | leads-absent, presence: per entity featured | cameo | background | absent }; seat: seatId | null.
@@ -44,3 +44,12 @@ Tests for each presence value and for lead sparing; bot-run with Holmes featured
 
 ## Risks
 Strict presence rules starve the planner on small worlds: the planner may invent a character, reported in the plan as the plan already requires.
+
+## As built
+- **D1** Settings.cast and Settings.seat (src/story/cast-policy.ts, state.ts); a plan made for a custom cast records castPolicy, seat and asOf (plan.ts).
+- **D2** castProblems(plan, material, rules) in book.ts, for new plans only (replay never runs it). A cameo is counted over the routes (the chapters' own cast plus the choices that bring someone on): at most one chapter on every route. A featured person is on stage in at least half the chapters whatever the reader chooses. Absent people, and people the book has not yet met at the seat, are named in no text of the plan (cover, cast sheets, how it is told, threads, endings, chapters, choices). The assembled long plan is checked as well as its spine.
+- **D3** The seat sets asOf for everything the story reads of the world: the planner's world text, the casting material, the writer's voice passages and cadence anchor, the grader's cadence (world.ts loadWorldMaterial and loadCadence with asOf; telling/write.ts, grade.ts). The protagonist's line carries the seat's role (code settles it, casting.ts atSeat), the people the seat meets lead a pack role marked seat, and chapter 1 puts one of them on stage. The place and time of the opening are the seat's text, told to the planner; code cannot check them.
+- **D4** Role conditions (required, forbidden) and max in the pack; the weights were already there.
+- **D5** src/story/casting-agent.ts. An accepted casting binds the plan: each person picked is cast, in the part given where the part carries the plot (a role the pack marks required); a plot part given to no one is played by an invented person. The planner has one repair for a plan that does not keep it; a long plan that does not is refused at the spine, which has no repair yet.
+- **D6** determinantProblems is checked over every route of a short plan (determinantRouteProblems, in the planners' checks). A plan of more chapters than allRoutes can list is left to the continuity check (Engine E), which asks determinantProblems of the route actually read, at each act: not built yet.
+- **D7**, **D8** as above.

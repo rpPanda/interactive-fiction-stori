@@ -14,7 +14,7 @@ export interface Route {
 }
 
 /** The most chapters of a plan whose routes allRoutes will list. */
-const LISTABLE_CHAPTERS = 4;
+export const LISTABLE_CHAPTERS = 4;
 
 /** Every route a reader could take if every legal action were offered: the widest the choices can ever be. For short plans and tests; a longer plan has too many routes to list (exploreStates). */
 export function allRoutes(plan: StoryPlan, settings: Settings): { routes: Route[]; deadEnds: string[]; reachable: Set<string>; briefs: Brief[] } {

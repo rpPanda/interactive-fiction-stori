@@ -27,6 +27,7 @@
       "sparesLeads": true,
       "canBeCanon": true,
       "mustBeInvented": false,
+      "max": 1,
       "score": { "weights": { "darkTensions": 2, "hasSecret": 2, "wants": 1, "distrustedBy": 1, "dislikedBy": 1, "disdainedBy": 1 } }
     },
     {

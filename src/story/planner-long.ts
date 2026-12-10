@@ -400,6 +400,12 @@ const SPINE_FIRST = [
 const spineOwn = (t: ProblemTerms) => [
   /^cast member /,
   /^two cast members/,
+  // What the reader asked of the cast (book.ts): the people cast and the casting decided are the spine's; what is named where, and who is on stage, the parts'.
+  /^"[^"]*" (?:is absent from this book at the reader's wish and may not be cast|is to be featured at the reader's wish: cast them|is one of the world's leading|is to stay in the background)/,
+  /^the casting decided/,
+  /^the story begins as .*: cast at least one/,
+  /^\d+ cast members have the /,
+  / is named in (?:the (?:title|hook|question|stakes|blurb|thread|endings|cast sheet)|how the story is told)/,
   /^no cast member has the role/,
   /^more than one cast member has/,
   /^"protagonist" stands for/,
@@ -614,7 +620,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
     if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart };
     const plan = form.assemble(spine, outputs, casting, settings, length);
     outputs.forEach((o, i) => byPart.get(i)!.push(...form.partProblems(spine, i, o!)));
-    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, settings), ...castSheetProblems(plan), ...form.castProblems(plan, casting)];
+    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, settings), ...castSheetProblems(plan), ...castProblems(plan, casting, castRulesOf(given, form.pack)), ...form.castProblems(plan, casting)];
     merge(attributeProblems(whole, plan, spans, form.terms));
     if (!spineFound.length && ![...byPart.values()].some((ps) => ps.length)) {
       const leaks = await modelLeaks(db, plan, settings, unit, deps.briefsOf);

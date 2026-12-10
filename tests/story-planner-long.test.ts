@@ -287,6 +287,23 @@ describe("planning a long story", () => {
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
   });
 
+  it("holds the assembled plan to the reader's cast: a part that names someone kept absent is the part that is asked again", async () => {
+    const hudson = { ...casting.candidates[0], id: "hudson", name: "Mrs. Hudson", description: "", mentions: 5, age: "adult" as const, dead: false, summary: "", traits: "", wants: "", fears: "", speech: "", hasSecret: false, tensions: [] };
+    const kept = { world, settings: { ...settings, cast: { default: "leads-present" as const, presence: { hudson: "absent" as const } } }, casting: { candidates: [hudson], bonds: [] }, recent: [], length: "medium" as const };
+    model.answer = (id, given) => {
+      if (id === "story.plan.spine") return { reasoning: "ok", spine };
+      if (id === "story.plan.leaks.long") return leaksAnswer(given);
+      const i = (given as { index: number }).index;
+      const output = makeOutput(spine, i);
+      if (id === "story.plan.part" && i === 1) output.chapters[0].beats.push("Mrs. Hudson brings up the tea.");
+      return output;
+    };
+    const result = await planLongStory({} as Db, kept, "u", deps());
+    expect(result.ok).toBe(true);
+    // Part 2 named her in chapter 4; only part 2 is planned again, and its repair came with the problem.
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 1 });
+  });
+
   it("runs every part again for a problem of the whole plan, and gives up after the one round", async () => {
     model.answer = answers({});
     const result = await planLongStory({} as Db, input, "u", deps(() => ["no route reaches a dark ending"]));

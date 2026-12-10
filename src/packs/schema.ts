@@ -71,6 +71,8 @@ export const Role = z
     score: z.strictObject({ weights: z.partialRecord(z.enum(SIGNALS), z.number().positive()) }).optional(),
     /** What must hold of a character's signals to take the role at all (required), and what bars them (forbidden); code evaluates both over the closed signals. */
     conditions: z.strictObject({ required: z.array(Condition), forbidden: z.array(Condition) }).default({ required: [], forbidden: [] }),
+    /** The most people who may hold the role in one story; unlimited when absent (the culprit is one person, a false suspect is not). */
+    max: z.number().int().min(1).optional(),
     /** Someone the reader's entry seat meets may take the role ("a new client at the consulting rooms" meets the detective): they lead it when a seat is chosen. */
     seat: z.boolean().default(false),
   })

@@ -6,7 +6,7 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { getPack } from "@/src/packs";
 import { DEFAULT_CAST, type CastSettings } from "@/src/story/cast-policy";
 import { castingProblems, castingTask, castingTools, castingView, castWithAgent, type CastingAnswer, type CastingResult } from "@/src/story/casting-agent";
-import { entryPointsOf, loadCastingMaterial, type CastingMaterial, type EntryPoint } from "@/src/story/casting";
+import { entryPointsOf, loadCastingMaterial, rolesOf, type CastingMaterial, type EntryPoint } from "@/src/story/casting";
 import { createTestDb } from "./test-db";
 import { buildWorld, para, part } from "./world-fixture";
 
@@ -64,7 +64,7 @@ describe("the casting agent", () => {
     expect(JSON.stringify(first.prompt)).toContain("enters the story as lodger. A room is wanted for a night. There they meet Agnes Pell.");
     // The skill and the version it was loaded at are on the run's rows, and the world tool answered from the view cut at the seat (no whole-book description).
     const rows = await db.selectFrom("model_call").select(["stage", "prompt_version", "settings"]).where("unit", "like", `casting-test/${unit - 1}%`).orderBy("created_at").execute();
-    expect(rows.map((r) => [r.stage, r.prompt_version])).toEqual([["agent-casting", 1], ["agent-casting", 1]]);
+    expect(rows.map((r) => [r.stage, r.prompt_version])).toEqual([["agent-casting", 2], ["agent-casting", 2]]);
     expect(rows[1].settings).toMatchObject({ skills: ["mystery@1"], outcome: "submitted" });
     const second = JSON.stringify(model.doGenerateCalls[1].prompt);
     expect(second).toContain('"aliases":["Mrs. Pell"],"description":null');
@@ -94,6 +94,21 @@ describe("the casting agent", () => {
     // The same checks, as the submit tool runs them.
     expect(castingProblems(bad, material, PACK, { roles: [], policy })).toEqual(expect.arrayContaining([expect.stringContaining("two cast members are named")]));
     expect(castingProblems(answer([{ role: "ally", name: "Captain Harrow", reason: "x" }]), material, PACK, { roles: [], policy: DEFAULT_CAST })).toEqual([expect.stringMatching(/culprit role is one the story cannot do without/), expect.stringMatching(/false-suspect role/)]);
+  });
+
+  it("gives a role the pack gives one person to one pick only, and a reason may not name someone the story keeps out or has not met", () => {
+    const policy: CastSettings = { default: "leads-present", presence: { [w.id.agnes]: "absent" } };
+    const rules = { roles: rolesOf(PACK), policy, entry };
+    const two = answer([invented("culprit"), { role: "culprit", name: "Abe", reason: "Quiet." }, invented("false-suspect")]);
+    expect(castingProblems(two, material, PACK, rules)).toEqual(expect.arrayContaining(["2 picks have the culprit role; at most 1 may"]));
+    // Two false suspects are allowed: the pack gives that role no limit.
+    expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "false-suspect", name: "Abe", reason: "Quiet." }]), material, PACK, rules)).toEqual([]);
+
+    const names = answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Agnes Pell trusts him, which says something." }]);
+    expect(castingProblems(names, material, PACK, rules)).toEqual([expect.stringMatching(/reason for ally names Agnes Pell, who is not in this story/)]);
+    // The people the seat's part of the book has not yet met are named by no reason either.
+    const early = { ...material, later: ["Cole"] };
+    expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Cole will want him gone." }]), early, PACK, { ...rules, policy: DEFAULT_CAST, entry: null })).toEqual([expect.stringMatching(/names Cole/)]);
   });
 
   it("falls back to casting from the shortlist when the agent cannot finish", async () => {

@@ -8,10 +8,9 @@
 // Contract: input the story's log (state), its pinned world, the spine kept with the plan, the author's intentions; output an `act.plan` operation;
 // latency about two to three minutes, from the reader's entering the last chapter: the agent has 12 steps, 180 seconds and $0.30, then the part planner
 // (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, which ends before the
-// work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token); failure impact: the story waits at the break (the page says so), tries again up to
+// work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token), and the row is finished in the same transaction; failure impact: the story waits at the break (the page says so), tries again up to
 // ACT_TRIES, the later ones with the part planner alone, and is failed for the reader to see after that. Injection exposure: as the showrunner's
 // (index.ts), plus the author's intentions, which are data in a tag, scanned (intentions.ts), never able to change what code checks.
-import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
@@ -33,7 +32,7 @@ import { loadWorldMaterial } from "../world";
 import { checkPart, type PartCheckInput } from "./checks";
 import { planPartWithShowrunner, type ShowrunnerOptions } from "./index";
 import type { ToolTrace } from "./tools";
-import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost } from "./work";
+import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost, finishAct } from "./work";
 
 /**
  * The model an act at a break is planned with, in one place: the strong role at high effort (on the site, gpt-6.1-terra); its sub-agents stay on the
@@ -255,11 +254,11 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
     const merged = planOf({ part: candidate.part, openings: candidate.openings });
     const body = bodyOf(merged, candidate.openings);
     try {
-      // Appended only while the act is still this run's: the row is checked in the append's own transaction, under its lock, so a run that was taken over cannot write (and an act is planned once whoever writes: the reducer refuses a second act.plan).
+      // Appended only while the act is still this run's, and the work row is finished in the same transaction (work.ts finishAct, which is fenced by the token and takes the row's lock):
+      // a run that was taken over cannot write, and the plan and its row are there together or not at all, so no crash leaves a planned act whose row says it is not. An act is planned once
+      // whoever writes: the reducer refuses a second act.plan, which rolls the row's finish back with it.
       await appendStoryOperations(db, storyId, [{ kind: "act.plan", act, chapters: body.chapters, actions: body.actions, openings: body.openings, run }], candidate.by, async (trx) => {
-        if (!opts.lease) return;
-        const row = await trx.selectFrom("story_act_plan").select("act").where("story_id", "=", storyId).where("act", "=", act).where(sql<boolean>`lease_token = ${opts.lease.token}::uuid and status = 'running'`).forUpdate().executeTakeFirst();
-        if (!row) throw new LeaseLost(`act ${act} is no longer this run's to plan`);
+        if (opts.lease && !(await finishAct(trx, storyId, act, opts.lease.token, run))) throw new LeaseLost(`act ${act} is no longer this run's to plan`);
       });
     } catch (e) {
       // Another run planned it first: that plan stands. A run whose act another has taken stops here, and writes nothing.

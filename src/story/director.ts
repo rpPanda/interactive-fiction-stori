@@ -5,7 +5,7 @@
 import type { GenrePack } from "@/src/packs/schema";
 import type { Brief } from "./brief";
 import { midWords, wordRange } from "./playbooks/words";
-import { actorOf, chapterTelling, genreOf, kindOf, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type Reveal, type StoryPlan, type Thread } from "./plan";
+import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
 import { actionsTaken, reckoning, type StoryState } from "./state";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
@@ -60,7 +60,9 @@ function sectionsFor(
   plan: StoryPlan,
   pack: GenrePack,
   number: number,
-  where: { outcome: number | null; beats: number[]; reveals: Map<string, number>; musts: number },
+  where: { outcome: number | null; beats: number[]; reveals: Map<string, number>; cost: number | null; musts: number },
+  items: ItemRef[],
+  must: string[],
   found: Reveal[],
   protagonist: string,
 ): BriefSection[] | null {
@@ -79,10 +81,13 @@ function sectionsFor(
     .filter((x) => !x.s.covers.length || x.covers.length);
   if (!planned.length) return null;
   const claimed = new Set(planned.flatMap((x) => x.covers));
-  const first = planned[0];
-  const last = planned.at(-1)!;
-  if (where.outcome !== null && !claimed.has(where.outcome)) first.covers.push(where.outcome);
-  for (const i of all) if (!claimed.has(i) && i !== where.outcome) last.covers.push(i);
+  // What no section claims goes to a section whose teller could tell it: the opening outcome to the first such, anything else to the last. An item no teller could tell stays unlanded, which the route's check refuses.
+  const tells = (x: (typeof planned)[number], i: number) => cannotTell(plan, protagonist, ct, x.s.telling.narrator.teller, items[i], must[i]) === null;
+  for (const i of all) {
+    if (claimed.has(i)) continue;
+    const taker = i === where.outcome ? planned.find((x) => tells(x, i)) : planned.findLast((x) => tells(x, i));
+    taker?.covers.push(i);
+  }
   return planned.map(({ s, covers }) => {
     const t = s.telling.narrator.teller;
     const own = (m: NonNullable<StoryPlan["misreadings"]>[number]) => t.name !== null && sameName(t.name, m.teller) && number < m.correctedIn && found.some((r) => r.key === m.reveal);
@@ -129,7 +134,8 @@ export function briefFor(state: StoryState): Brief {
     ...newReveals.map((r) => fill(kindOfReveal(r.key).briefs.reveal, { hero, text: r.text })),
   ];
   // A cost is felt in the story, never announced: first in the chapter the choice leads to, then as a callback.
-  const where = { outcome: action ? 0 : null, beats: [] as number[], reveals: new Map(newReveals.map((r, i) => [r.key, (action ? 1 : 0) + i])), musts: 0 };
+  const where = { outcome: action ? 0 : null, beats: [] as number[], reveals: new Map(newReveals.map((r, i) => [r.key, (action ? 1 : 0) + i])), cost: null as number | null, musts: 0 };
+  if (action?.effects.cost && !final) where.cost = must.length;
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
   const should = callbacks(earlier).map((a) =>
     a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
@@ -197,7 +203,15 @@ export function briefFor(state: StoryState): Brief {
 
   const range = wordRange(pack, final);
   where.musts = must.length;
-  const sections = sectionsFor(plan, pack, number, where, [...newReveals, ...knownReveals], protagonist);
+  const items: ItemRef[] = must.map((_, i) => {
+    if (i === where.outcome) return { kind: "outcome" };
+    if (i === where.cost) return { kind: "cost" };
+    const beat = where.beats.indexOf(i);
+    if (beat >= 0) return { kind: "beat", index: beat };
+    const reveal = [...where.reveals].find(([, at]) => at === i)?.[0];
+    return reveal ? { kind: "reveal", key: reveal } : { kind: "other" };
+  });
+  const sections = sectionsFor(plan, pack, number, where, items, must, [...newReveals, ...knownReveals], protagonist);
   return {
     chapter: { number, of: plan.acts.length },
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
@@ -210,6 +224,6 @@ export function briefFor(state: StoryState): Brief {
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),
     wordRange: range,
-    ...(sections ? { sections } : {}),
+    ...(sections ? { sections, items } : {}),
   };
 }

@@ -72,14 +72,14 @@ function lineOf(quote: string): string | null {
 function current(ops: StoredOperation[]): Shape {
   const state = replayStory(ops);
   const plan = state.plan!;
-  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it). Never a belief: that is a character's conclusion, not something the story established. What is shown is the chapter's own words behind the fact (storyView checks them against the chapter as read), never the summary a model wrote of them.
+  // Only what the protagonist knows, still true, from chapters before the one being read (a chapter's facts are recorded as soon as it is written, while its reader may be midway through it). Never a belief: that is a character's conclusion, not something the story established. What is shown is the chapter's own words behind the fact (storyView checks them against the chapter as read), never the summary a model wrote of them. Never a claim, which is what someone in the story says and not yet what the story has established; one that narration or a second teller has confirmed is shown once the reader has finished the chapter that confirms it, on the words that confirm it.
   const hidden = readerHiddenTexts(plan);
   const known = Object.values(state.facts)
-    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && f.chapter < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter))
-    .sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(1)) - Number(b.id.slice(1)))
+    .filter((f) => f.knownToProtagonist && f.kind !== "belief" && !f.says && f.chapter < state.chapter && (f.confirmed?.chapter ?? 0) < state.chapter && (f.retiredIn === null || f.retiredIn >= state.chapter))
+    .sort((a, b) => (a.confirmed?.chapter ?? a.chapter) - (b.confirmed?.chapter ?? b.chapter) || Number(a.id.slice(1)) - Number(b.id.slice(1)))
     .flatMap((f) => {
-      const line = lineOf(f.quote);
-      return line && !repeatsHidden(hidden, line) ? [{ chapter: f.chapter, subject: f.subject, line }] : [];
+      const line = lineOf(f.confirmed?.evidence ?? f.quote);
+      return line && !repeatsHidden(hidden, line) ? [{ chapter: f.confirmed?.chapter ?? f.chapter, subject: f.subject, line }] : [];
     });
   return {
     chapter: state.chapter,

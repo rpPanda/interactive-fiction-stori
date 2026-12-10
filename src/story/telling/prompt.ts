@@ -382,9 +382,9 @@ ${f.hits.map((h) => `- ${h.label} (${h.count}): ${h.examples.map((e) => `"${data
 <paragraph_after>${f.after === null ? "(none: this is the chapter's last paragraph)" : data(f.after)}</paragraph_after>
 </flagged_paragraph>`;
 
-/** Rewrites only the flagged paragraphs of a written chapter. */
+/** Rewrites only the flagged paragraphs of a written chapter: `telling.polish.rewrite`, apart from the polish of a whole draft (`telling.polish`), which is a different prompt. */
 export const rewritePrompt: PromptModule<RewriteInput, z.infer<typeof Rewrites>> = {
-  id: "telling.polish",
+  id: "telling.polish.rewrite",
   version: 6,
   system: REWRITE_SYSTEM,
   schemaName: "paragraph_rewrites",
@@ -400,7 +400,7 @@ Rewrite the flagged paragraphs.`,
 
 /** The same for a story told under the telling profile: each flagged paragraph is rewritten in the voice sheet of the section it is in, which a form's marks and the other sections' voices do not change. */
 export const rewriteTellingPrompt: PromptModule<RewriteInput, z.infer<typeof Rewrites>> = {
-  id: "telling.polish",
+  id: "telling.polish.rewrite",
   version: 7,
   system: `${REWRITE_SYSTEM}
 

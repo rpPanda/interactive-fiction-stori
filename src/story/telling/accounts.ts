@@ -11,37 +11,57 @@ export interface ChapterTold {
   sectionOf: number[];
   /** For each section, the teller whose account it is, or null where it is narration. */
   tellers: (string | null)[];
+  /**
+   * Whether the chapter has the sections its brief asked for. Where it does not (a writer left a mark out), which teller
+   * says what cannot be told, and nothing in it is attributed.
+   */
+  aligned: boolean;
   /** The text with each section's teller marked in square brackets, for the recorder to read; never quoted from. */
   marked: string;
 }
 
 /**
- * The text of a stored chapter, and, when it is told in sections some of which are accounts, who tells each part. A
- * chapter with no marks and no sections is its paragraphs joined, as it always was, and has no `told`.
+ * The text of a stored chapter, and, when it is told by someone in the story, who tells each part: the sections of its
+ * brief that are accounts, or the teller the reader chose for the whole story (`whole`) where the chapter has no sections.
+ * A chapter with no marks, no sections and no such teller is its paragraphs joined, as it always was, and has no `told`.
  */
-export function toldIn(paragraphs: string[], brief: Pick<Brief, "sections"> | null | undefined, protagonist: string): { text: string; told: ChapterTold | null } {
-  if (!paragraphs.some((p) => parseMark(p)) && !brief?.sections) return { text: paragraphs.join("\n\n"), told: null };
+export function toldIn(
+  paragraphs: string[],
+  brief: Pick<Brief, "sections"> | null | undefined,
+  protagonist: string,
+  whole: string | null = null,
+): { text: string; told: ChapterTold | null } {
+  const sections = brief?.sections;
+  if (!sections && !whole && !paragraphs.some((p) => parseMark(p))) return { text: paragraphs.join("\n\n"), told: null };
   const { text, sectionOf } = plainChapter(paragraphs);
-  const sections = brief?.sections ?? [];
-  const tellers = sections.map((s) => (isAccount(s.telling) ? (s.telling.narrator.teller.name ?? protagonist) : null));
+  // The chapter's own sections are its telling; with none, the whole chapter is one teller's.
+  const tellers = sections ? sections.map((s) => (isAccount(s.telling) ? (s.telling.narrator.teller.name ?? protagonist) : null)) : whole ? [whole] : [];
   if (!tellers.some(Boolean)) return { text, told: null };
+  const found = sections ? (sectionOf.at(-1) ?? 0) + 1 : 1;
+  const aligned = found === tellers.length;
+  const owners = sections ? sectionOf : sectionOf.map(() => 0);
   const parts = text.split(/\n\n+/);
   const marked = parts
     .map((p, i) => {
-      const section = Math.min(sectionOf[i] ?? 0, Math.max(0, tellers.length - 1));
-      const first = i === 0 || Math.min(sectionOf[i - 1] ?? 0, tellers.length - 1) !== section;
-      const who = tellers[section];
-      return first ? `[Section ${section + 1}: ${who ? `told by ${who}, an account` : "narration"}]\n${p}` : p;
+      const first = i === 0 || owners[i - 1] !== owners[i];
+      const who = tellers[Math.min(owners[i] ?? 0, tellers.length - 1)];
+      return first ? `[Section ${(owners[i] ?? 0) + 1}: ${who ? `told by ${who}, an account` : "narration"}]\n${p}` : p;
     })
     .join("\n\n");
-  return { text, told: { sectionOf: sectionOf.map((s) => Math.min(s, Math.max(0, tellers.length - 1))), tellers, marked } };
+  return { text, told: { sectionOf: owners, tellers, aligned, marked } };
 }
 
-/** Whose account a quoted passage is in: the teller of the section holding it, or null for narration or a passage not found. */
-export function accountOf(chapter: string, quote: string, told: ChapterTold | null | undefined): string | null {
+/**
+ * Whose account a quoted passage is in: the teller of the section holding it, or null for narration. Undefined where it
+ * cannot be said: the passage is not in the chapter, it is in the words of more than one section (two tellers who say the
+ * same thing in the same words), or the chapter lacks the sections its brief asked for. Nothing is attributed on a guess.
+ */
+export function accountOf(chapter: string, quote: string, told: ChapterTold | null | undefined): string | null | undefined {
   if (!told) return null;
-  const at = chapter.split(/\n\n+/).findIndex((p) => p.includes(quote));
-  return at < 0 ? null : (told.tellers[told.sectionOf[at]] ?? null);
+  if (!told.aligned) return undefined;
+  const hits = chapter.split(/\n\n+/).flatMap((p, i) => (p.includes(quote) ? [i] : []));
+  const owners = new Set(hits.map((i) => told.tellers[told.sectionOf[i]] ?? null));
+  return owners.size === 1 ? [...owners][0] : undefined;
 }
 
 /** The marks each form is set with: a chapter in the form that lacks them is not what the brief asked for. */

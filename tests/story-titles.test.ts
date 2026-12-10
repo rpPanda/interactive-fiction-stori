@@ -253,21 +253,22 @@ describe("titles", () => {
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
-    expect(state.settings).toEqual({
-      protagonist: viewpoint,
-      tone: "tense",
-      person: "third",
-      narration: { tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } },
-      canon: "keep",
-      length: "short",
-    });
+    // A reader who changed nothing of how it is told has no narration recorded: such a story is written as every story was before.
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short" });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
+    // Narration the reader changed is recorded, and so a story told so is written under the telling profile; a person alone is not narration.
+    const told = await begin(slug, { narration: { tense: "present", author: "gothic" } }, randomUUID());
+    expect((await loadStory(db, (told as { storyId: string }).storyId)).settings?.narration).toEqual({ tense: "present", teller: { kind: "protagonist", name: null }, author: { id: "gothic", version: 1 } });
+    const second = await begin(slug, { narration: { person: "second" } }, randomUUID());
+    expect((await loadStory(db, (second as { storyId: string }).storyId)).settings).toMatchObject({ person: "second" });
+    expect((await loadStory(db, (second as { storyId: string }).storyId)).settings?.narration).toBeUndefined();
+    expect((await begin(slug, { narration: { author: "nobody-at-all" } }, randomUUID())).ok).toBe(false);
 
     expect(await freePlans(db, worldId)).toBe(1);
     expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([id]);
     const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("begin_key", "is not", null).execute();
-    expect(copies).toHaveLength(2);
+    expect(copies).toHaveLength(4);
     // A copy is not counted again as a recent plan.
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
   });

@@ -208,6 +208,8 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
     ...(plan.length ? { length: plan.length } : {}),
     ...(plan.canon ? { canon: plan.canon } : {}),
   };
-  if (canonical(fromV2(form)) !== canonical(plan)) throw new Error("this plan has rules, effects, roles or threads that the planner's whodunit form cannot hold");
+  // How the plan is told in sections (tellings) and what a teller gets wrong (misreadings) are the planner's own second answer, shown beside this form.
+  const told = { ...plan, tellings: undefined, misreadings: undefined };
+  if (canonical(fromV2(form)) !== canonical(told)) throw new Error("this plan has rules, effects, roles or threads that the planner's whodunit form cannot hold");
   return form;
 }

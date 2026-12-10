@@ -322,6 +322,18 @@ export function acceptFact(
 }
 
 /**
+ * Whether the words of a chapter state the same thing as a claim, and not merely something like it: every specific the
+ * claim asserts (a number, a colour, a name) is in the words, they do not turn it round ("did not"), and they share at
+ * least half its content words. The claim's own subject and holder need no mention ("he left by the side door").
+ */
+export function supportsClaim(claim: Pick<Fact, "text" | "subject" | "holder">, evidence: string): boolean {
+  if (unsupported(claim.text, evidence, [claim.subject, claim.holder ?? ""]).length || flipsPolarity(claim.text, evidence)) return false;
+  const have = new Set(words(evidence));
+  const content = [...new Set(words(claim.text))].filter((w) => w.length >= 4 && !TITLES.has(w));
+  return content.length > 0 && content.filter((w) => have.has(w)).length / content.length >= 0.5;
+}
+
+/**
  * The chapter's words for a quote a model may have shortened with an ellipsis ("At the club ... She placed it"):
  * every piece must be in the chapter, in order, within one paragraph; the span from the first to the last is returned.
  * Null if the quote is not there.
@@ -543,7 +555,10 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const secret = (text: string) => !final && repeatsSecret(plan, text);
   const facts: Fact[] = [];
   for (const p of output.facts.slice(0, MAX_NEW_FACTS)) {
-    const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret, accountOf(chapter, cleanQuote(p.quote), told));
+    // Whose account it is, or nothing: a fact is never recorded from words that more than one teller's section holds.
+    const says = accountOf(chapter, cleanQuote(p.quote), told);
+    if (says === undefined) continue;
+    const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret, says);
     if (f) facts.push(f);
   }
   // Only a fact the recorder was shown, and only on the chapter's own words for the change.
@@ -551,13 +566,16 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const retireIds = [
     ...new Set(output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
   ].filter((id) => state.facts[id]?.retiredIn === null);
-  // A claim is confirmed only by narration, or by a second teller than the one who made it, in the chapter's own words.
+  // A claim is confirmed only by narration, or by a second teller than the one who made it, on the chapter's own words
+  // for the same assertion, in words that are in one section alone; and the words are kept with the confirmation.
   const confirms = (output.confirms ?? []).flatMap((c) => {
     const claim = state.facts[c.id];
     const quote = cleanQuote(c.quote);
-    if (!shown.has(c.id) || !claim?.says || claim.retiredIn !== null || quote.length < 8 || !chapter.includes(quote)) return [];
+    if (!shown.has(c.id) || !claim?.says || claim.retiredIn !== null || quote.length < 8) return [];
+    const evidence = sourceExcerpt(chapter, quote);
     const by = accountOf(chapter, quote, told);
-    return by !== null && sameName(by, claim.says) ? [] : [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by }];
+    if (!evidence || by === undefined || (by !== null && sameName(by, claim.says)) || !supportsClaim(claim, evidence)) return [];
+    return [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by, evidence }];
   });
   const confirmed = [...new Map(confirms.map((c) => [c.id, c])).values()];
   await append(db, storyId, [

@@ -19,6 +19,8 @@ export interface RecentPlan {
   mode: string | null;
   /** Full names of the characters invented for that plan (not the world's own). */
   invented: string[];
+  /** Whether some chapter of it is told in sections (plan.tellings); absent on a summary made before it. */
+  sections?: boolean;
 }
 
 const TITLES = new Set(["mr", "mrs", "miss", "ms", "dr", "sir", "lady", "lord", "captain", "capt", "colonel", "col", "rev", "reverend", "madame", "mme", "monsieur"]);
@@ -30,7 +32,7 @@ export function surname(name: string): string {
 }
 
 /** What a summary reads of a plan: a plan under either the old rules or the novel rules has these. */
-const Summarised = StoryPlanV3.pick({ title: true, question: true, cast: true, telling: true, signature: true });
+const Summarised = StoryPlanV3.pick({ title: true, question: true, cast: true, telling: true, signature: true, tellings: true });
 
 export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
   return {
@@ -40,6 +42,7 @@ export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {
     hiding: plan.signature?.hiding ?? null,
     mode: plan.telling?.mode ?? null,
     invented: [...plan.cast.filter((c) => c.worldName === null).map((c) => c.name), ...(plan.telling?.viewpoints.map((v) => v.name) ?? [])],
+    ...(plan.tellings?.some((t) => t.sections.length) ? { sections: true } : {}),
   };
 }
 
@@ -110,3 +113,13 @@ export function leastUsedMode<T extends string>(modes: readonly T[], recent: Rec
   const used = (m: T) => recent.filter((r) => r.mode === m).length;
   return modes.reduce((best, m) => (used(m) < used(best) ? m : best), modes[0]);
 }
+
+/** How many of a world's latest plans are looked at before another is asked to try sections. */
+export const SECTIONS_EVERY = 4;
+
+/**
+ * Whether the next plan is asked to try telling a chapter in sections (C2): the genre favours it (its telling rules allow
+ * more than one section and name switches), and none of the world's latest few plans did, so the shelf shows some and not all.
+ */
+export const wantsTellings = (pack: { telling: { maxSections: number; switches: string[] } }, recent: RecentPlan[]) =>
+  pack.telling.maxSections > 1 && pack.telling.switches.length > 0 && !recent.slice(0, SECTIONS_EVERY).some((r) => r.sections);

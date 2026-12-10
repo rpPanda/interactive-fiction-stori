@@ -71,6 +71,16 @@ ${naming ? `- An action marked "names" is the protagonist naming or confronting 
 
 Reason briefly first, then give the choices.`;
 
+/** The forms that are not prose, in the order their prompts are versioned. */
+const OTHER_FORMS = ["letter", "diary", "case-notes", "testimony", "document"] as const;
+
+/**
+ * The version of the choices prompt for a form and whether the genre's actions name someone. Prose is 7 (naming) or 8 (no
+ * naming), as it was; each other form has a version of its own, a text of its own: 9 to 13 where actions name someone, 14 to
+ * 18 where they do not, in the order of OTHER_FORMS.
+ */
+export const choicesVersion = (naming: boolean, form: Form) => (form === "prose" ? (naming ? 7 : 8) : (naming ? 9 : 14) + OTHER_FORMS.indexOf(form));
+
 /** How a choice is worded when the chapter it leads to is not prose (C6): as what the one who writes it does, never as a choice of the scene. */
 const FORM_WORDING: Record<Exclude<Form, "prose">, string> = {
   letter: `The chapter these choices lead to is a letter, which the protagonist writes. Word each choice as what the protagonist writes or leaves unwritten ("Agnes writes back to Mrs. Hudson", "Agnes answers only the second question"), never as a move in a scene.`,
@@ -80,12 +90,16 @@ const FORM_WORDING: Record<Exclude<Form, "prose">, string> = {
   document: `The chapter these choices lead to is a document of the story's world. Word each choice as what the protagonist does with it or makes of it ("Agnes keeps the deed to herself", "Agnes copies it out"), never as a move in a scene.`,
 };
 
+/** What code's own wording of a choice leads with, and how it titles the chapter, where that chapter is not prose. */
+const FORM_TOLD: Record<Exclude<Form, "prose">, string> = { letter: "In the letter, ", diary: "In the diary, ", "case-notes": "In the notes, ", testimony: "In the statement, ", document: "In the document, " };
+const FORM_TITLE: Record<Exclude<Form, "prose">, string> = { letter: "A letter", diary: "A diary entry", "case-notes": "Case notes", testimony: "A statement", document: "A document" };
+
 const choicesPrompts = new Map<string, PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>>>();
 /**
  * The prompt for the stories of a genre, named as the genre's pack names them ("mystery"). A genre whose actions name no one
  * (`naming` false) is worded without the rules about naming and guilt; a chapter that follows in a form other than prose is
- * worded for that form (C6). Each variant is its own version: the mystery's prose is version 7, as it was; a genre that names
- * no one, version 8; a chapter in another form, version 9 (naming) or 10 (no naming).
+ * worded for that form (C6). Each variant is its own version (choicesVersion): the mystery's prose is version 7, as it was;
+ * a genre that names no one, version 8; each form that is not prose, one of 9 to 18.
  */
 export const choicesPromptFor = (noun: string, naming = true, form: Form = "prose") => {
   const k = `${noun}/${naming}/${form}`;
@@ -96,7 +110,7 @@ export const choicesPromptFor = (noun: string, naming = true, form: Form = "pros
 
 const choicesPrompt = (noun: string, naming: boolean, form: Form): PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> => ({
   id: "story.choices",
-  version: form === "prose" ? (naming ? 7 : 8) : naming ? 9 : 10,
+  version: choicesVersion(naming, form),
   system: form === "prose" ? system(noun, naming) : `${system(noun, naming)}\n\n${FORM_WORDING[form]}`,
   schemaName: "choices",
   schema: ChoicesOutput,
@@ -296,15 +310,17 @@ export async function wordChoices(
     const naming = `, naming ${calls(namedBy(a)!).as} as the one behind it`;
     return `${clip(base.replace(/[.!]+$/, ""), 200 - naming.length)}${naming}`;
   };
+  // What follows is a letter, a diary, case notes, a statement or a document: code's own wording says so, and names whoever acts in it.
+  const form = chapterForm(plan, state.chapter + 1);
   const wording = (a: Action, mark = "") => {
     const label = `${clip(codeLabel(a), 200 - mark.length)}${mark}`;
     // A deed is already a line of the story ("Hester keeps the letter"); a course is an imperative to be told.
-    const told = a.kind === "deed" ? `${label.replace(/[.!]?$/, ".")}` : `${hero} chose to ${label.charAt(0).toLowerCase()}${label.slice(1)}.`;
+    const told = `${form === "prose" ? "" : FORM_TOLD[form]}${a.kind === "deed" ? label.replace(/[.!]?$/, ".") : `${hero} chose to ${label.charAt(0).toLowerCase()}${label.slice(1)}.`}`;
     return {
       action: a.key,
       label,
       told: clip(told, 300),
-      title: clip(`Chapter ${numberWords[state.chapter] ?? state.chapter + 1}`, 80),
+      title: clip(form === "prose" ? `Chapter ${numberWords[state.chapter] ?? state.chapter + 1}` : FORM_TITLE[form], 80),
     };
   };
   const result = useModel

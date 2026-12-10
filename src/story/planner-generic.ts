@@ -14,6 +14,7 @@ import { AXES, STANDINGS } from "@/src/world/operations";
 import { bookFor, castProblems, type CastRules } from "./book";
 import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
+import { PlannedTellings, plannedTellingsOf, withTellings, withTellingsVersion } from "./planner-tellings";
 import { modelLeaks } from "./leaks";
 import { Act, Blurb, namesPeople, Stakes, type StoryPlan } from "./plan";
 import { ACTION_KINDS, CastMember as CastBase, key, line, PlannedTelling } from "./plan-parts";
@@ -33,6 +34,7 @@ import {
   protagonistText,
   RULES,
   tellingRule,
+  withTellingsRule,
   worldText,
   type PlannerInput,
   type PlanResult,
@@ -177,13 +179,14 @@ function plannedBase(pack: Pack) {
   });
 }
 
-/** What the planner returns for a short story. */
-export function plannedStorySchema(pack: Pack) {
+/** What the planner returns for a short story; with `tellings`, also how its chapters are told where not as its telling says (the variant of the prompt that asks). */
+export function plannedStorySchema(pack: Pack, tellings = false) {
   const output = z.object({
     reasoning: z.string().describe("Brief notes before the plan: what draws the two together and what stands between them, how each choice leads somewhere different, and which routes reach each tone of ending"),
     plan: plannedBase(pack).extend({ acts: z.array(Act).min(3).max(24), actions: z.array(plannedAction(pack)).min(6).max(80) }),
+    ...(tellings ? { tellings: PlannedTellings } : {}),
   });
-  return asSchema<{ reasoning: string; plan: Planned }>(output);
+  return asSchema<{ reasoning: string; plan: Planned; tellings?: PlannedTellings }>(output);
 }
 
 /** The spine of a longer story: the plan but for its chapters' detail and its actions, with the parts and the reveals each part's choices find. */
@@ -318,7 +321,9 @@ export function plannedFrom(pack: Pack, plan: StoryPlan): Planned {
     })),
   };
   const back = planFrom(pack, form, form.acts, form.actions, { book: plan.book, length: plan.length ?? "short", canon: plan.canon ?? "keep" }, plan.parts);
-  if (canonical(withoutUndefined(back)) !== canonical(withoutUndefined(plan))) throw new Error("this plan has rules, effects, roles or threads that the planner's form cannot hold");
+  // Its tellings and misreadings are the planner's second answer, shown beside this form.
+  const told = { ...plan, tellings: undefined, misreadings: undefined };
+  if (canonical(withoutUndefined(back)) !== canonical(withoutUndefined(told))) throw new Error("this plan has rules, effects, roles or threads that the planner's form cannot hold");
   return form;
 }
 
@@ -438,6 +443,8 @@ export function recentGenericText(recent: RecentPlan[] = []): string {
 export interface GenericOutput {
   reasoning: string;
   plan: Planned;
+  /** How the chapters are told, where the variant of the prompt that asks for it was used. */
+  tellings?: PlannedTellings;
 }
 
 export interface GenericPrompts {
@@ -446,19 +453,26 @@ export interface GenericPrompts {
 }
 
 const shortPrompts = new Map<Pack, GenericPrompts>();
+const tellingPrompts = new Map<Pack, GenericPrompts>();
 
-/** The short planner's prompts for a genre, with their own ids (story.plan.<genre>) and version 1: built from the pack's text, so a pack's change is a change of its prompt. */
-export function genericPrompts(pack: Pack): GenericPrompts {
-  let prompts = shortPrompts.get(pack);
+/**
+ * The short planner's prompts for a genre, with their own ids (story.plan.<genre>) and version 1: built from the pack's
+ * text, so a pack's change is a change of its prompt. With `tellings`, the variant that also asks how chapters are told
+ * (sections, misreadings): version 3, and its answer holds `tellings`.
+ */
+export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
+  const cache = tellings ? tellingPrompts : shortPrompts;
+  let prompts = cache.get(pack);
   if (!prompts) {
-    const system = shortSystem(pack);
-    const schema = plannedStorySchema(pack);
+    const system = tellings ? withTellingsRule(shortSystem(pack), pack) : shortSystem(pack);
+    const schema = plannedStorySchema(pack, tellings);
+    const version = tellings ? withTellingsVersion(1) : 1;
     const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
     prompts = {
-      plan: { id: `story.plan.${pack.id}`, version: 1, system, schemaName: "story_plan", schema, render: (input) => `${head(input)}\n\nPlan the story.` },
+      plan: { id: `story.plan.${pack.id}`, version, system, schemaName: "story_plan", schema, render: (input) => `${head(input)}\n\nPlan the story.` },
       repair: {
         id: `story.plan.${pack.id}.repair`,
-        version: 1,
+        version,
         system,
         schemaName: "story_plan",
         schema,
@@ -467,7 +481,7 @@ export function genericPrompts(pack: Pack): GenericPrompts {
 <previous_plan>
 ${asData(JSON.stringify({ ...plannedFrom(pack, input.previous), book: undefined }))}
 </previous_plan>
-
+${tellings ? `\n<previous_tellings>\n${asData(JSON.stringify(plannedTellingsOf(input.previous)))}\n</previous_tellings>\n` : ""}
 <problems>
 ${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
 </problems>
@@ -475,7 +489,7 @@ ${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
 The previous plan was rejected for the problems listed. Return the whole plan again with every problem fixed and as little else changed as possible.`,
       },
     };
-    shortPrompts.set(pack, prompts);
+    cache.set(pack, prompts);
   }
   return prompts;
 }
@@ -533,12 +547,12 @@ const genericPack = (plan: StoryPlan): Pack => packFor(plan.genre.id);
  */
 export async function planGenericStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
   const pack = packFor(given.genre);
-  const prompts = genericPrompts(pack);
+  const prompts = genericPrompts(pack, Boolean(given.tellings));
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
-  const finish = (planned: Planned): StoryPlan => planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" });
+  const finish = (planned: Planned, tellings?: PlannedTellings): StoryPlan => withTellings(planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" }), tellings);
   const check = async (plan: StoryPlan) => {
     const problems = genericProblems(plan, input.settings, casting, castRulesOf(input, pack));
     if (problems.length) return problems;
@@ -551,14 +565,14 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
 
   const first = await callStructured(ctx, forCastChoices(prompts.plan, input), input);
   callIds.push(...first.attemptIds);
-  const firstPlan = first.ok ? finish(first.output.plan) : null;
+  const firstPlan = first.ok ? finish(first.output.plan, first.output.tellings) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
   const second = firstPlan ? await callStructured(ctx, forCastChoices(prompts.repair, input), { ...input, previous: firstPlan, problems }) : await callStructured(ctx, forCastChoices(prompts.plan, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
-  const secondPlan = finish(second.output.plan);
+  const secondPlan = finish(second.output.plan, second.output.tellings);
   problems = await check(secondPlan);
   return problems.length ? { ok: false, problems, callIds } : { ok: true, plan: secondPlan, callIds };
 }

@@ -11,8 +11,8 @@ import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "./cast
 import { getPack } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
-import { isDefaultNarration, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
-import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
+import { narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
+import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
@@ -151,10 +151,10 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const agent = custom
     ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
     : null;
-  // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
+  // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
   );
   if (!custom) return { ...result, pin };
@@ -291,14 +291,14 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
-    // How the reader asked for it to be told, where the plan allows it; every new story records it, so it is written under the telling profile.
+    // How the reader asked for it to be told, where the plan allows it; narration the reader changed is recorded, and the story is written under the telling profile.
     const told = narrationToBegin(parsed.data, terms.narration);
     if (!told) return { none: "terms" as const };
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },
       tone,
       person: told.person,
-      narration: told.narration,
+      ...(told.narration ? { narration: told.narration } : {}),
       canon,
       length,
       ...(parsed.data.castPolicy ? { cast: parsed.data.castPolicy } : {}),
@@ -312,7 +312,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.
-    if (template.first && template.offer && tone === template.tone && canon === planned && isDefaultNarration(told.narration) && told.person === (plan?.telling?.person ?? "third")) {
+    if (template.first && template.offer && tone === template.tone && canon === planned && !told.narration && told.person === (plan?.telling?.person ?? "third")) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

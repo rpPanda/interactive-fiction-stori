@@ -168,17 +168,28 @@ describe("a long agent run passed from message to message (A7 fallback)", () => 
 
   it("passes a run on when a step runs past the message's time, and the next message sends that step again, and no other", async () => {
     const stage = "agent-queue-time";
+    // The message's clock is ours: its time is up when the model is asked for the second step, whatever the machine's speed.
+    let timeUp = () => {};
+    const deadline = () => {
+      const clock = new AbortController();
+      timeUp = () => clock.abort();
+      return clock.signal;
+    };
     let slow = true;
     const model = new MockLanguageModelV4({
       doGenerate: async (options) => {
         const done = options.prompt.filter((m) => m.role === "tool").length;
-        if (done === 1 && slow) return new Promise((_, reject) => options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal!.reason)));
+        if (done === 1 && slow) {
+          const cutOff = new Promise<never>((_, reject) => options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal!.reason)));
+          timeUp();
+          return cutOff;
+        }
         return done < 2 ? reply([lookupCall(done + 1)]) : final;
       },
     });
     const results: ChunkedResult<{ verdict: string }>[] = [];
     const q = queue(async (item) => {
-      results.push(await runAgentChunked(agent(stage, item, model), { chunk: item.chunk, limits: { steps: 100, seconds: 0.05 }, requeue: async (n) => (slow = false, q.send({ ...item, chunk: n })) }));
+      results.push(await runAgentChunked(agent(stage, item, model), { chunk: item.chunk, limits: { steps: 100, seconds: 60 }, deadline, requeue: async (n) => (slow = false, q.send({ ...item, chunk: n })) }));
     });
     await q.send({ id: randomUUID(), chunk: 0 });
     await q.drain();

@@ -47,6 +47,7 @@ import { attributeMentions } from "@/src/world/mentions";
 import { CORE_LINKS } from "@/src/world/operations";
 import { loadMentionBlocks, locator } from "@/src/world/projection";
 import { linkType, resolveEntity, resolveForFacts, storyOrderOf, type EntityState, type WorldState } from "@/src/world/reducer";
+import { readerSnapshot } from "@/src/world/reader-world";
 import { snapshotAt, type WorldSnapshot } from "@/src/world/snapshot";
 
 export interface WorldView {
@@ -58,6 +59,11 @@ export interface WorldView {
   knower?: string;
   /** Lets a knower's view read the book's own words. Off unless set; a view with no knower always may. */
   allowBookText?: boolean;
+  /**
+   * A reader's own world (src/world/reader-world.ts): the world as that reader's stories have left it, the base at the reader
+   * world's edition (`seq` then names nothing) with their operations on top. Set by the run, never by the model.
+   */
+  readerWorldId?: string;
 }
 
 /** What an entry point is called when the world's words for its role cannot be shown to a story that begins at it. */
@@ -98,11 +104,14 @@ const BOOKS_MAX = 4;
 const books = new Map<string, Book>();
 
 /** A snapshot placed in the book: where each part and each record falls. Kept per isolate. */
-async function openBook(db: Db, worldId: string, seq: number): Promise<Book> {
-  const key = `${worldId}:${seq}`;
+async function openBook(db: Db, worldId: string, seq: number, readerWorldId?: string): Promise<Book> {
+  const own = readerWorldId ? await readerSnapshot(db, readerWorldId) : null;
+  if (own && own.worldId !== worldId) throw new Error("the reader's world is another world's");
+  // A reader's world changes as their stories add to it: its book is kept by how many changes it holds.
+  const key = own ? `${worldId}:${own.seq}:${readerWorldId}:${own.state.seq}` : `${worldId}:${seq}`;
   const hit = books.get(key);
   if (hit) return hit;
-  const snapshot = await snapshotAt(db, worldId, seq);
+  const snapshot = own ?? (await snapshotAt(db, worldId, seq));
   const { state } = snapshot;
   const divisions = await db
     .selectFrom("division")
@@ -250,7 +259,7 @@ interface Lens {
 }
 
 async function lens(db: Db, view: WorldView): Promise<Lens> {
-  const book = await openBook(db, view.worldId, view.seq);
+  const book = await openBook(db, view.worldId, view.seq, view.readerWorldId);
   const { state } = book.snapshot;
   let cutoff = Infinity;
   if (view.asOf) {

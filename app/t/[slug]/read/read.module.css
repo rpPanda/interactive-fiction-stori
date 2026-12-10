@@ -311,18 +311,18 @@
 }
 
 /* Heading case and alignment (chapter, epilogue and bound title; the chapter's number keeps its own italic). */
-.page[data-heading-case="small-caps"] :is(.heading > span:not(.chapterNo), .epilogueHeading, .boundTitle) {
+.page[data-heading-case="small-caps"] :is(.heading > span:not(.chapterNo), .partHeading > span:not(.partNo), .epilogueHeading, .boundTitle) {
   font-variant-caps: small-caps;
   letter-spacing: calc(var(--head-tracking) + 0.03em);
 }
 
-.page[data-heading-case="capitals"] :is(.heading > span:not(.chapterNo), .epilogueHeading, .boundTitle) {
+.page[data-heading-case="capitals"] :is(.heading > span:not(.chapterNo), .partHeading > span:not(.partNo), .epilogueHeading, .boundTitle) {
   font-size: 0.8em;
   text-transform: uppercase;
   letter-spacing: calc(var(--head-tracking) + 0.05em);
 }
 
-.page[data-heading-align="centre"] :is(.heading, .epilogueHeading) {
+.page[data-heading-align="centre"] :is(.heading, .partHeading, .epilogueHeading) {
   text-align: center;
 }
 
@@ -378,8 +378,63 @@
   height: auto;
 }
 
+/* A headpiece that is a picture (a part page's, where the kit asks for one): a band cut from the middle third of the picture, laid onto the
+   paper as a plate is, and dimmed on a dark page. */
+.headpiece[data-kind="picture"] {
+  aspect-ratio: 9 / 2;
+  overflow: hidden;
+}
+
+.headpiece[data-kind="picture"] img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  mix-blend-mode: var(--plate-blend);
+}
+
+.page[data-dark] .headpiece[data-kind="picture"] img {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
 .page[data-heading-align="centre"] .headpiece {
   margin-inline: auto;
+}
+
+/* A part's title page, inside the chapter that opens it: the headpiece, the part's number in italic and its name in the
+   heading face, then the told line that led there. Space alone sets it apart. */
+.part {
+  margin-bottom: clamp(2.5rem, 9vh, 4.5rem);
+}
+
+.partHeading {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: var(--head-tracking);
+  text-wrap: balance;
+}
+
+.partNo {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.1875rem;
+  letter-spacing: 0;
+}
+
+.part .told {
+  margin-top: 1.25rem;
+}
+
+.page[data-heading-align="centre"] .part .told {
+  margin-inline: auto;
+  text-align: center;
 }
 
 /* The epigraph, set between the heading and the first paragraph, in the body face's italic. */

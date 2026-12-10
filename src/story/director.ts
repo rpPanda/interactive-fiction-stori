@@ -2,11 +2,12 @@
 // Each thread's hidden answer and what its reveals mean reach the brief only in the chapter that resolves the thread
 // (every route's last chapter, which always tells the truth); until then the genre's spoiler rules keep it from the
 // writer. What earlier choices cost reaches later briefs, to be felt in the prose.
-import type { GenrePack } from "@/src/packs/schema";
+import type { GenrePack, MARKERS } from "@/src/packs/schema";
 import type { Brief } from "./brief";
+import { directed, type Callback, type Scene } from "./callbacks";
 import { midWords, wordRange } from "./playbooks/words";
-import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
-import { actionsTaken, reckoning, type StoryState } from "./state";
+import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
+import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
 export const EPILOGUE_MARK = "* * *";
@@ -106,6 +107,57 @@ function witnessesOf(plan: StoryPlan, number: number, chosen?: { kind: string; n
   return [...tellers.flatMap((t) => (t.howTheyKnow === "witnessed" && t.kind !== "protagonist" && t.name ? [t.name] : [])), ...(chosen?.kind === "third-party" && chosen.name ? [chosen.name] : [])];
 }
 
+/** Who is on stage in a chapter, by name and by cast key, and whose chapter it is: the protagonist, or the second viewpoint in the chapters an alternating story gives them. */
+function onStage(plan: StoryPlan, settings: Settings, number: number, action: Action | undefined) {
+  const protagonist = settings.protagonist.name;
+  const hero = actorOf(plan.telling, protagonist, number);
+  const teller = tellerOf(plan.telling);
+  const stage = [...new Set([...plan.acts[number - 1].present, ...(action?.present ?? [])])];
+  const on = [hero, protagonist, ...(teller ? [teller] : []), ...witnessesOf(plan, number, settings.narration?.teller), ...names(plan, stage)];
+  const present = [...new Set(on)];
+  return { hero, present, stageKeys: new Set(plan.cast.filter((c) => present.includes(c.name)).map((c) => c.key)) };
+}
+
+type Marker = (typeof MARKERS)[number];
+
+/** Where in the story a chapter falls, as the pack's pacing names it. */
+function markersOf(plan: StoryPlan, number: number): Marker[] {
+  const inPart = partOf(plan, number);
+  const markers: Marker[] = [];
+  if (number === 1) markers.push("first");
+  if (inPart && inPart.index > 0 && number === inPart.part.from) markers.push("part-open");
+  if (inPart && inPart.index < plan.parts!.length - 1 && number === inPart.part.to) markers.push("part-close");
+  if (number === lastChoice(plan)) markers.push("last-choice");
+  if (number === plan.acts.length) markers.push("last");
+  return markers;
+}
+
+/** How the pack's pacing profile for the story's length asks a chapter to go: tighten (what the part was for lands) or rest; null for neither. Tightening wins where both ask. */
+export function paceOf(plan: StoryPlan, number: number): "tighten" | "rest" | null {
+  const { tighten, rest } = genreOf(plan).pacing[plan.length ?? "short"];
+  const markers = markersOf(plan, number);
+  return markers.some((m) => tighten.includes(m)) ? "tighten" : markers.some((m) => rest.includes(m)) ? "rest" : null;
+}
+
+/** Whether the pack's pacing profile makes a chapter a key one, which earns the strong model for its writer. */
+export function isKeyChapter(plan: StoryPlan, number: number): boolean {
+  const { key } = genreOf(plan).pacing[plan.length ?? "short"];
+  return markersOf(plan, number).some((m) => key.includes(m));
+}
+
+const PACE_LINE = {
+  tighten: "Keep this chapter tight: fewer scenes, each pressing toward what the story has been building. Let what matters land without circling.",
+  rest: "Let this chapter breathe: a quieter turn, room for the people and the place, nothing pushed ahead of itself.",
+} as const;
+
+/** The callback as a line for the brief: an essential or specific one goes in `should`, general colour in `may`. */
+const callbackLine = (c: Callback) =>
+  c.tier === "colour"
+    ? `A touch of what was chosen earlier, if it fits: ${c.action.label}`
+    : c.action.effects.cost
+      ? `Chosen earlier: ${c.action.label}. Its cost is still felt, in what people do or say: ${c.action.effects.cost}`
+      : `A callback to what was chosen earlier: ${c.action.label}`;
+
 /** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. */
 export function briefFor(state: StoryState): Brief {
   const { plan, settings } = state;
@@ -117,19 +169,14 @@ export function briefFor(state: StoryState): Brief {
   const action = taken.at(-1);
   const earlier = taken.slice(0, -1);
   const protagonist = settings.protagonist.name;
-  // Whose chapter it is: the protagonist, or the second viewpoint in the chapters an alternating story gives them.
-  const hero = actorOf(plan.telling, protagonist, number);
-  const teller = tellerOf(plan.telling);
+  const v2 = directorOf(settings) >= 2;
 
   const pack = genreOf(plan);
   const reveals = revealsOf(plan);
   const newReveals = action ? reveals.filter((r) => action.effects.reveals.includes(r.key)) : [];
   const knownReveals = reveals.filter((r) => state.reveals.includes(r.key) && !newReveals.includes(r));
   const kindOfReveal = (revealKey: string) => kindOfThread(pack, threadOfReveal(plan, revealKey)!);
-  const stage = [...new Set([...act.present, ...(action?.present ?? [])])];
-  const on = [hero, protagonist, ...(teller ? [teller] : []), ...witnessesOf(plan, number, settings.narration?.teller), ...names(plan, stage)];
-  const present = [...new Set(on)];
-  const stageKeys = new Set(plan.cast.filter((c) => present.includes(c.name)).map((c) => c.key));
+  const { hero, present, stageKeys } = onStage(plan, settings, number, action);
   const gap = plan.telling?.mode === "time-jumps" && number > 1;
 
   const must = [
@@ -140,12 +187,20 @@ export function briefFor(state: StoryState): Brief {
   const where = { outcome: action ? 0 : null, beats: [] as number[], reveals: new Map(newReveals.map((r, i) => [r.key, (action ? 1 : 0) + i])), cost: null as number | null, musts: 0 };
   if (action?.effects.cost && !final) where.cost = must.length;
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
-  const should = callbacks(earlier).map((a) =>
-    a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
-  );
+  // The director of version 2 scores what to call back and which bonds to show, and keeps the route's earlier picks from coming up again.
+  const scored = v2
+    ? directed(plan, taken, number, (n, a): Scene => ({ number: n, place: a?.place ?? plan.acts[n - 1].place, stage: onStage(plan, settings, n, a).stageKeys, action: a }))
+    : null;
+  const should = scored
+    ? scored.callbacks.filter((c) => c.tier !== "colour").map(callbackLine)
+    : callbacks(earlier).map((a) =>
+        a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
+      );
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
-  const bonds = (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
+  const bonds = scored ? scored.bonds : (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
   should.push(...bonds.map((b) => bondLine(plan, b)));
+  const pace = v2 ? paceOf(plan, number) : null;
+  if (pace) should.push(PACE_LINE[pace]);
   if (gap) {
     const before = plan.acts[number - 2].time;
     should.push(`This chapter is set at a later time than the last: the last was ${before}, this one is ${act.time}${plan.telling?.span ? ` (${plan.telling.span} in all)` : ""}. Let the reader feel exactly that much time passed, in what has changed for the people and the place, without a summary of the gap and without stating a different gap.`);
@@ -217,12 +272,13 @@ export function briefFor(state: StoryState): Brief {
   const sections = sectionsFor(plan, pack, number, where, items, must, [...newReveals, ...knownReveals], protagonist);
   return {
     chapter: { number, of: plan.acts.length },
+    ...(pace ? { pace } : {}),
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
     must,
     should,
-    may: knownReveals.map((r) => fill(kindOfReveal(r.key).briefs.recall, { hero, text: r.text })),
+    may: [...knownReveals.map((r) => fill(kindOfReveal(r.key).briefs.recall, { hero, text: r.text })), ...(scored?.callbacks.filter((c) => c.tier === "colour").map(callbackLine) ?? [])],
     mustNot,
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),

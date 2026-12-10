@@ -5,11 +5,9 @@
 // the model is told those phrases and nothing a story's text said, and never a face. It is never a stat, a count or a
 // verdict, and no word of it says who won or lost. Paid like a cover: by the reader's own key when they have one, else the
 // site's, under the frontispiece cap (src/plates/kinds.ts). Server code only.
-import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { drawnPiece, drawPieces, wantPiece } from "@/src/plates/pieces";
+import { drawnPiece, drawPieces, failedDraws, wantPiece } from "@/src/plates/pieces";
 import { isDrawn } from "@/src/plates/files";
-import { promptIdOf } from "@/src/plates/kinds";
 import { styleAt, styleRef } from "@/src/plates/style";
 import type { DrawReport } from "@/src/plates/draw";
 import { reckoning, StoryClosed, type StoryState } from "@/src/story/state";
@@ -92,14 +90,6 @@ export function frontispieceBrief(state: StoryState): FrontispieceBrief | null {
 
 const rowOf = (db: Db, storyId: string) => db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
 
-/** How many draws of this story's frontispiece have failed: a reservation still in flight is not a failure. */
-async function failedTries(db: Db, worldId: string, storyId: string): Promise<number> {
-  const { rows } = await sql<{ failed: string }>`
-    select count(*)::text as failed from model_call
-    where stage = 'plate' and prompt_id = ${promptIdOf("frontispiece")} and unit = ${`plate/${worldId}/frontispiece/${storyId}`} and error is not null and error <> 'in flight'`.execute(db);
-  return Number(rows[0].failed);
-}
-
 /**
  * Draws the story's frontispiece once it has ended, if its world's image style draws one and it has none yet, under the
  * frontispiece cap, as the caller's payer (run it as the story's key owner, as a cover is: src/story/service.ts). Draws
@@ -119,7 +109,7 @@ export async function drawFrontispiece(db: Db, storyId: string, options: { dir?:
   const seq = story.world_seq === null ? null : Number(story.world_seq);
   const style = await styleAt(db, story.world_id, seq);
   if (!style.kinds.includes("frontispiece") || (await isDrawn(story.world_id, storyId, options.dir, styleRef(style), "frontispiece"))) return null;
-  if ((await failedTries(db, story.world_id, storyId)) >= FRONTISPIECE_TRIES) return null;
+  if ((await failedDraws(db, story.world_id, "frontispiece", storyId)) >= FRONTISPIECE_TRIES) return null;
   const want = await wantPiece(db, { id: story.world_id, rating }, { kind: "frontispiece", storyId, details: brief.details, alt: brief.alt }, seq);
   return want ? drawPieces(db, [want], options) : null;
 }
@@ -145,7 +135,7 @@ export async function frontispieceFor(db: Db, storyId: string, dir?: string): Pr
     const style = await styleAt(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq));
     if (!style.kinds.includes("frontispiece")) return none;
     const found = await drawnPiece(story.world_id, storyId, "frontispiece", styleRef(style), rating, dir);
-    if (!found) return { shown: null, pending: (await failedTries(db, story.world_id, storyId)) < FRONTISPIECE_TRIES };
+    if (!found) return { shown: null, pending: (await failedDraws(db, story.world_id, "frontispiece", storyId)) < FRONTISPIECE_TRIES };
     const alt = found.record.alt;
     return { shown: { src: found.src, alt: typeof alt === "string" && alt.trim() ? alt.slice(0, ALT_MAX) : "A silhouette of the story’s protagonist." }, pending: false };
   } catch {

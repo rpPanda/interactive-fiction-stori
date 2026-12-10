@@ -4,11 +4,12 @@
 // same pipeline as a place: cached by what it depends on (kinds.ts), rated, held under its kind's cap and its own reservation.
 // Reading what is drawn needs no model. Server code only.
 import { pieceInstruction, type PieceDirection, type PlateSubject } from "@/lib/plate-prompt";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { PictureKind } from "@/src/packs/image";
 import { fitsRating, plateRecord, plateSrc, plateVersion } from "./files";
 import { drawWanted, emptyReport, worldContext, type DrawOptions, type DrawReport, type Wanted } from "./draw";
-import { lookKeyOf, pieceId } from "./kinds";
+import { lookKeyOf, pieceId, promptIdOf } from "./kinds";
 import { mapDetails, mapLayout, mapPlaces, placeRelations } from "./map";
 import { subjectOf } from "./context";
 import { styleRef, styledLook } from "./style";
@@ -97,4 +98,13 @@ export async function drawnPiece(worldId: string, key: string, kind: PictureKind
   if (!record || !drawnUnder || !fitsRating(drawnUnder, current)) return null;
   const version = await plateVersion(worldId, key, drawnUnder, dir, style, kind);
   return version ? { src: plateSrc(worldId, key, version, style, kind), record } : null;
+}
+
+/** How many draws of this picture have failed: a reservation still in flight is not a failure. A caller that draws on demand gives up after a few, so a picture that will not come is not asked for at every page load. */
+export async function failedDraws(db: Db, worldId: string, kind: PictureKind, key: string): Promise<number> {
+  const unit = kind === "place" ? `plate/${worldId}/${key}` : `plate/${worldId}/${kind}/${key}`;
+  const { rows } = await sql<{ failed: string }>`
+    select count(*)::text as failed from model_call
+    where stage = 'plate' and prompt_id = ${promptIdOf(kind)} and unit = ${unit} and error is not null and error <> 'in flight'`.execute(db);
+  return Number(rows[0].failed);
 }

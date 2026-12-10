@@ -21,6 +21,16 @@ export const STORY_OPERATION_SCHEMA_VERSION = 3;
 /** The oldest version a log may hold and be played: a story with any operation older than this is closed. */
 export const OLDEST_OPEN_SCHEMA_VERSION = 2;
 
+/**
+ * The director that briefs a new story's chapters (plan/book-engine/e-director-and-longer-books.md, E1). 2: salience-scored
+ * callbacks and bonds with cooldowns, the pack's pace in the brief, key chapters on the strong model, and a live repair of
+ * a contradiction before a chapter written ahead is released. A story records it at its start; one begun before it has
+ * none, is directed as it always was, and replays byte for byte.
+ */
+export const DIRECTOR_VERSION = 2;
+/** The director a story is under: 1 for every story begun before directors were recorded. */
+export const directorOf = (settings: Pick<Settings, "director"> | null | undefined) => settings?.director ?? 1;
+
 /** Room for the reader's background, want and flaw together, as the edition's cast page allows them. */
 export const ABOUT_MAX = 400;
 
@@ -43,6 +53,8 @@ export const Settings = z.object({
   narration: NarrationSettings.optional(),
   /** The mood the director picked at story start: variables the world's kit leaves open, moved within the author's ranges (src/story/mood.ts). Absent when the kit leaves none open. */
   mood: MoodSchema.optional(),
+  /** The director the story is briefed by (DIRECTOR_VERSION), recorded when it begins; absent on stories begun before it, which are directed as they always were. */
+  director: z.number().int().positive().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -278,7 +290,7 @@ function contextOf(plan: StoryPlan, taken: Action[], reveals: string[], flags: s
   return { threads, flags, costs: costsPaid(taken).length, standings, roles };
 }
 
-const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
+export const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
 
 /** The effects of an action once the genre's rules have had their say, or the reason they stopped it. */
 function resolved(state: StoryState, ctx: RuleContext, action: Action): ReturnType<typeof resolve> {

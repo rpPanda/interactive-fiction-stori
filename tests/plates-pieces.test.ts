@@ -9,7 +9,10 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
+import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PartPage } from "@/app/t/[slug]/read/KitParts";
+import { drawHeadpieces } from "@/src/art/headpiece";
 import { NO_FACE_RULE } from "@/lib/plate-prompt";
 import type { Kit } from "@/lib/kit";
 import { drawFrontispiece, frontispieceBrief } from "@/src/art/frontispiece";
@@ -421,6 +424,94 @@ describe("pictures of the other kinds", () => {
       // The work the reading page queues once the story has ended.
       expect(Work.safeParse({ kind: "frontispiece", storyId: id }).success).toBe(true);
       expect(Work.safeParse({ kind: "frontispiece", storyId: "not-an-id" }).success).toBe(false);
+    });
+  });
+
+  describe("a part page's headpiece", () => {
+    const pictureKit = (headpiece: Kit["openings"]["headpiece"], style = "plate-pieces"): Kit => {
+      const kit = kitWith("Picture kit", style);
+      return { ...kit, openings: { ...kit.openings, headpiece } };
+    };
+    /** A medium book, three choices into it: part one opens at chapter one, part two at chapter four, both in the Blue Lantern. */
+    async function longBook() {
+      const plan = syntheticPlan("medium");
+      for (const act of plan.acts) act.place = "The common room of the Blue Lantern";
+      const id = await createStory(db, world.worldId, { kind: "story.start", plan, settings: SETTINGS }, actor);
+      const taken: string[] = [];
+      for (let after = 1; after <= 3; after++) {
+        const picked = fallbackPick(await loadStory(db, id));
+        await appendStoryOperations(db, id, [{ kind: "choice.offer", after, choices: picked.map((a) => ({ action: a.key, label: a.label, told: a.label, title: "A title" })) }, { kind: "choice.make", after, action: picked[0].key }], actor);
+        taken.push(picked[0].key);
+      }
+      for (let n = 1; n <= 4; n++) {
+        await db.insertInto("story_chapter").values({ story_id: id, number: n, branch: n === 1 ? "" : taken[n - 2], brief: JSON.stringify({}), title: `Chapter ${n}`, paragraphs: JSON.stringify([`Paragraph of chapter ${n}.`]), complete: true }).execute();
+      }
+      return id;
+    }
+
+    it("is the picture drawn for the place the part opens in, once for the place whatever the parts, when the kit's headpiece is a picture and the style draws one", async () => {
+      await setKit(pictureKit("picture"));
+      const id = await longBook();
+      const waiting = (await storyView(db, id))!;
+      expect(waiting.chapters.map((c) => [c.number, c.partTitle !== undefined, c.headpiece])).toEqual([[1, true, undefined], [2, true, undefined], [3, true, undefined], [4, true, undefined]]);
+      expect(waiting.headpiecePending).toBe(true);
+
+      const fetch = stub();
+      const report = await drawHeadpieces(db, id, { dir, apiKey: "k", fetch });
+      // Two parts open in the one place: one picture, one request, at the headpiece's shape and reservation.
+      expect(report?.drawn.map((d) => d.kind)).toEqual(["headpiece"]);
+      expect(sent.map((s) => [s.body.size, s.body.quality, s.inflight[0].cost_usd])).toEqual([["1536x1024", "low", "0.040000"]]);
+      expect(report!.drawn[0].prompt).toMatch(/<<<PLACE: [^\n]*\nBlue Lantern\./);
+
+      const shown = (await storyView(db, id))!;
+      const src = shown.chapters[0].headpiece;
+      expect(src).toMatch(new RegExp(`^/plates/${world.worldId}/[0-9a-f-]{36}\\.headpiece\\.plate-pieces\\.1\\.webp\\?v=[0-9a-f]{8}-teens$`));
+      expect(shown.chapters[3].headpiece).toBe(src);
+      expect(shown.chapters.map((c) => c.headpiece !== undefined)).toEqual([true, false, false, true]); // only a chapter that opens a part has one
+      expect(shown.headpiecePending).toBeUndefined();
+      // The place already has its picture: nothing more is drawn or spent, for this story or another's.
+      expect((await drawHeadpieces(db, id, { dir, apiKey: "k", fetch }))?.drawn).toEqual([]);
+      expect((await drawHeadpieces(db, await longBook(), { dir, apiKey: "k", fetch }))?.drawn).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(shown)).not.toContain("Blue Lantern");
+
+      // The title page sets it in the headpiece slot, decorative; without a picture it is the kit's variant.
+      const set = (headpiece: Kit["openings"]["headpiece"], picture?: string) => renderToString(createElement(PartPage, { number: 1, title: "The Long Fog", headpiece, picture })).replace(/<!-- -->/g, "");
+      const html = set("picture", src);
+      expect(html).toMatch(/<div class="[^"]*" data-kind="picture" aria-hidden="true"><img alt=""/);
+      expect(html).toContain(`src="${src}"`);
+      expect(html.indexOf("<img")).toBeLessThan(html.indexOf('id="part-1"'));
+      expect(set("picture")).toContain('data-kind="rule"');
+      expect(set("picture", undefined)).not.toContain("<img");
+      expect(set("rule", src)).not.toContain("<img");
+      expect(set("ornament", src)).toContain('data-kind="ornament"');
+      expect(set("none", src)).not.toContain("headpiece");
+    });
+
+    it("is the kit's variant where the kit's headpiece is not a picture, or the style draws none, and a failing picture is given up after two tries", async () => {
+      const fetch = stub();
+      await setKit(pictureKit("rule"));
+      const ruled = await longBook();
+      expect(await drawHeadpieces(db, ruled, { dir, apiKey: "k", fetch })).toBeNull();
+      expect((await storyView(db, ruled))!.headpiecePending).toBeUndefined();
+      await setKit(pictureKit("picture", "plate-landscape"));
+      const plain = await longBook();
+      expect(await drawHeadpieces(db, plain, { dir, apiKey: "k", fetch })).toBeNull();
+      expect((await storyView(db, plain))!.headpiecePending).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+
+      // Another look is another picture of the same place; one that fails twice is given up.
+      await setKit({ ...pictureKit("picture"), plate: { ...holmesKit().plate, direction: "A wash in sepia ink on cream paper." } });
+      const failing = stub(() => new Response(JSON.stringify({ error: { message: "billing hard limit" } }), { status: 400 }));
+      const id = await longBook();
+      expect((await drawHeadpieces(db, id, { dir, apiKey: "k", fetch: failing }))?.failed).toHaveLength(1);
+      expect((await storyView(db, id))!.headpiecePending).toBe(true);
+      expect((await drawHeadpieces(db, id, { dir, apiKey: "k", fetch: failing }))?.failed).toHaveLength(1);
+      expect(await drawHeadpieces(db, id, { dir, apiKey: "k", fetch: failing })).toBeNull();
+      expect(failing).toHaveBeenCalledTimes(2);
+      expect((await storyView(db, id))!.headpiecePending).toBeUndefined();
+      expect(Work.safeParse({ kind: "headpieces", storyId: id }).success).toBe(true);
+      await setKit(kitWith("Fog proof", "plate-pieces"));
     });
   });
 });

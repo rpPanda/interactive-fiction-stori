@@ -4,7 +4,7 @@
 // chapters can take their place without the page changing.
 
 import { parseMark, sectionIndexes } from "@/src/story/telling/typeset";
-import { namedIn } from "./reading-text";
+import { namedIn, numberWord } from "./reading-text";
 
 /**
  * What a stored paragraph is when a chapter is told in sections or forms (src/story/telling/typeset.ts): prose, a heading
@@ -42,6 +42,14 @@ export type ChapterView = {
   sections?: SectionView[];
   /** The part of a longer book this chapter belongs to, from 1; absent in a story of one part. */
   part?: number;
+  /** The part's name, as the reader sees it on its title page. Never what the part is for: that is the plan's own. */
+  partTitle?: string;
+  /** How many parts the book has. */
+  parts?: number;
+  /** For a chapter that opens a part: the address of the headpiece picture drawn for the place the part opens in, when the kit's headpiece is a picture and it has been drawn. The page sets it in the title page's headpiece slot; it is decorative. */
+  headpiece?: string;
+  /** This is the last chapter of its part, and the story goes on into the next. */
+  endsPart?: true;
   choices: { id: string; label: string }[]; // empty on the last chapter; a moment of the story, never a stated risk
   chosen: { id: string; told: string } | null;
 };
@@ -121,6 +129,8 @@ export type SampleChapter = {
 export type SampleStory = {
   slug: string;
   target: number;
+  /** The parts of a longer sample, by the chapters of the walk (the first chapter walked is 1). */
+  parts?: PartSpan[];
   start: string;
   chapters: Record<string, SampleChapter>;
   endings: Record<string, EndingView>;
@@ -160,6 +170,7 @@ export function compile(story: SampleStory, made: string[]): StoryView {
       number: i + 1,
       title: c.title,
       last: Boolean(c.ending),
+      ...partFields(story.parts, i + 1),
       paragraphs: typed.paragraphs,
       ...(typed.sections ? { sections: typed.sections } : {}),
       complete: true,
@@ -190,6 +201,35 @@ export function compile(story: SampleStory, made: string[]): StoryView {
     if (!lines.includes(p.learns)) lines.push(p.learns);
   }
   return { target: story.target, chapters, ending, people: story.people, peopleKnown };
+}
+
+/** The parts of a longer book as the reader may know them: each one's name and the chapters it spans. What a part is for stays in the plan. */
+export type PartSpan = { title: string; from: number; to: number };
+
+/** The part a chapter belongs to, as the page and the journal read it; nothing for a story of one part. */
+export function partFields(parts: PartSpan[] | undefined, number: number): Pick<ChapterView, "part" | "partTitle" | "parts" | "endsPart"> {
+  const index = parts?.findIndex((p) => number >= p.from && number <= p.to) ?? -1;
+  if (!parts || index < 0) return {};
+  return { part: index + 1, partTitle: parts[index].title, parts: parts.length, ...(number === parts[index].to && index < parts.length - 1 ? { endsPart: true as const } : {}) };
+}
+
+/** A chapter opens its part, and so a title page: the first chapter of the book, or one whose part is not the one before it. A story of one part has none. */
+export const opensPart = (chapters: ChapterView[], i: number) => chapters[i]?.partTitle !== undefined && (i === 0 || chapters[i].part !== chapters[i - 1].part);
+
+/** Where a chapter stands in a longer book, as the journal says it: "Part two of four, chapter six". A story of one part says only the chapter. */
+export function whereLine(chapter: Pick<ChapterView, "number" | "part" | "parts">) {
+  const chapterWords = `chapter ${numberWord(chapter.number)}`;
+  if (!chapter.part || !chapter.parts) return chapterWords;
+  return `part ${numberWord(chapter.part)} of ${numberWord(chapter.parts)}, ${chapterWords}`;
+}
+
+/**
+ * The paragraph the page lands on when it opens: the one the reader last had in view (`at`, kept with the edition), if it
+ * is one they have been given in this chapter; else the last paragraph revealed; else none, and the page lands on the
+ * chapter's heading.
+ */
+export function landingOf(given: Paragraph[], at: string | undefined): string | undefined {
+  return (at && given.some((p) => p.id === at) ? at : given.at(-1)?.id) ?? undefined;
 }
 
 const PASSAGE_WORDS = 70;

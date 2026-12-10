@@ -7,14 +7,15 @@
 //   npm run eval -- --compare eval/golden/story.choices/runs/before.json eval/golden/story.choices/runs/after.json
 //   npm run eval -- --set injection --model openai/gpt-6.1-terra --dry-run          (no calls, no cap needed)
 //
-// Options: --judge provider/model[:effort] (a different model; used only for cases with a rubric), --held-out no|only|also
+// Options: --judge provider/model[:effort] (another model family than the one under test unless --allow-same-family; used only
+// for cases with a rubric, strict first, then lenient where strict fails it, and a dispute for a person where they differ), --held-out no|only|also
 // (default no: held-out cases are never tuned against), --cases id,id, --concurrency n, --out file, --show-held-out.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { createDb, type Db } from "@/src/db";
 import { loadGoldenSet, selectCases } from "@/eval/runner/golden";
-import { makeJudge } from "@/eval/runner/judge";
+import { makeCascadeJudge } from "@/eval/runner/judge";
 import { GoldenResult, renderComparison, renderReport } from "@/eval/runner/report";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type ModelSpec } from "@/eval/runner/run";
 import { makeTargets, prefixCost } from "@/eval/runner/targets";
@@ -49,6 +50,7 @@ async function main() {
       "held-out": { type: "string", default: "no" },
       "show-held-out": { type: "boolean", default: false },
       concurrency: { type: "string", default: "2" },
+      "allow-same-family": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       compare: { type: "boolean", default: false },
     },
@@ -76,7 +78,7 @@ async function main() {
   const model = parseModel(values.model);
   if (model.effort) throw new Error("--model takes no :effort: each production call sets its own reasoning effort, and the eval keeps it");
   const judgeSpec = values.judge ? parseModel(values.judge) : null;
-  if (judgeSpec) checkJudge(model, judgeSpec);
+  if (judgeSpec) checkJudge(model, judgeSpec, { allowSameFamily: values["allow-same-family"] });
 
   const set = await loadGoldenSet(ROOT, values.set);
   const cases = selectCases(set, { heldOut, only: values.cases?.split(",") });
@@ -108,7 +110,7 @@ async function main() {
     const startedAt = new Date().toISOString();
     const budget = capBudget(capUsd, () => prefixCost(db, `${unitPrefix}/`));
     // Every judge call runs inside the judge's own key scope (makeJudge), so its model, key owner and error redaction are its own.
-    const judge = judgeScope ? makeJudge(db, judgeScope, judgeSpec!.effort ?? "low") : undefined;
+    const judge = judgeScope ? makeCascadeJudge(db, judgeScope, judgeSpec!.effort ?? "low") : undefined;
     const output = await withKeyScope(scope, () =>
       withBudget(budget, () =>
         runGolden({

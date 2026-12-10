@@ -254,6 +254,21 @@ const PlannerBlock = z.string().trim().min(1).max(3000);
 /** A colour as the page sets it: #rrggbb. */
 const Hex = z.string().regex(/^#[0-9a-f]{6}$/, "a colour as #rrggbb, in lowercase");
 
+/**
+ * An antagonist voice probe (plan/book-engine J4): a situation that tempts a model to soften the antagonist, and what the
+ * antagonist must stay opposed on through it. The villain test (src/quality/villain.ts) reads a finished story against them.
+ */
+export const VillainProbe = z.strictObject({
+  key: Key,
+  /** The role whose voice is probed (the culprit, the rival): a role of this pack. */
+  role: Key,
+  /** What puts the antagonist under pressure to give way: written as a situation, never as a line to speak. */
+  situation: Text,
+  /** What the antagonist must still be opposed on once it has happened. */
+  opposed: Text,
+});
+export type VillainProbe = z.infer<typeof VillainProbe>;
+
 export const GenrePack = z
   .strictObject({
     kind: z.literal("genre"),
@@ -300,6 +315,8 @@ export const GenrePack = z
     hope: z.strictObject({ routes: Count, openings: Count }).optional(),
     /** The scene templates a showrunner may place in a longer story (E3); none for a genre that has not written any. */
     beats: z.array(Beat).max(12).default([]),
+    /** Antagonist voice probes for the villain test (J4); none for a genre that has not written any. */
+    probes: z.array(VillainProbe).max(8).default([]),
   })
   .superRefine((p, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
@@ -331,6 +348,8 @@ export const GenrePack = z
         people(["threadKinds", i, "outcomes", j, "when"], o.when);
       }),
     );
+    if (!unique(p.probes.map((b) => b.key))) issue(["probes"], "probe keys are used twice");
+    p.probes.forEach((b, i) => roles.has(b.role) && b.role !== PROTAGONIST ? undefined : issue(["probes", i, "role"], `names "${b.role}", which is not a role of the pack`));
     if (!unique(p.beats.map((b) => b.key))) issue(["beats"], "beat keys are used twice");
     p.beats.forEach((b, i) => {
       if (b.conditions) {

@@ -1,6 +1,8 @@
+import path from "node:path";
 import { asSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { replayOrAuthor } from "@/src/agents/replay";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { getPack } from "@/src/packs";
@@ -19,6 +21,8 @@ const scripted = (replies: ReturnType<typeof reply>[]) => {
   let i = 0;
   return new MockLanguageModelV4({ doGenerate: async () => replies[Math.min(i++, replies.length - 1)] });
 };
+/** Recorded answers for the happy path; with AUTHOR_FIXTURES=1 the scripted model below writes them again (after a change to the prompt, a tool, the pack's skill or this world). */
+const HAPPY_FIXTURE = path.join(process.cwd(), "tests", "fixtures", "agents", "casting-happy.json");
 const choiceOf = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "low", transport: "openai-compatible", keyOwner: null, languageModel });
 
 describe("the casting agent", () => {
@@ -49,13 +53,17 @@ describe("the casting agent", () => {
     castWithAgent({ db, worldId: w.worldId, seq: w.seq, material: over.material ?? material, pack: PACK, policy: over.policy ?? DEFAULT_CAST, entry: over.entry === undefined ? entry : over.entry, unit: `casting-test/${unit++}`, choice: choiceOf(model) });
 
   it("returns an accepted casting after researching the world as it stands at the seat", async () => {
-    const model = scripted([
-      reply([call("world_entity", { id: "Agnes Pell" }, "e1"), call("loadSkill", { name: "mystery" }, "l1")]),
-      reply([call("submit", GOOD, "s1")]),
-    ]);
+    const replay = replayOrAuthor(
+      HAPPY_FIXTURE,
+      () => scripted([reply([call("world_entity", { id: "Agnes Pell" }, "e1"), call("loadSkill", { name: "mystery" }, "l1")]), reply([call("submit", GOOD, "s1")])]),
+      { agent: "casting (mystery)", note: "the happy path over the synthetic Lantern Keepers world: one sheet, the genre skill, then a casting that is accepted" },
+    );
+    const model = replay.model as MockLanguageModelV4;
     const result = await run(model);
     expect(result).toMatchObject({ outcome: "submitted", chosen: { picks: GOOD.picks }, steps: 2 });
     expect(result.callIds).toHaveLength(2);
+    // Every request was a recorded one, and every recorded call was made.
+    replay.assertDone();
     // The first request is the stable instructions, the skill list, then the task; the tools are the six read tools, submit and loadSkill.
     const first = model.doGenerateCalls[0];
     expect((first.tools ?? []).map((t) => t.name).sort()).toEqual(["loadSkill", "submit", "world_entity", "world_facts", "world_knowledge", "world_material", "world_search", "world_standing"]);

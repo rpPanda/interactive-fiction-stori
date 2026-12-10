@@ -1,0 +1,10 @@
+{
+  "note": "Measured by `npm run gates` over model_call. Cost per chapter is about twice the dev database's p95 of $0.134 (51 chapters, 30 days, 10 December). The other limits are unmeasured, set from the calls' own caps (the showrunner's $0.40 and 8 minutes) and the first-paragraph wait a reader will sit through: no first-paragraph timing was recorded before this change and no act has been planned by the agent yet. Tighten them from the first runs.",
+  "windowDays": 7,
+  "minSamples": 5,
+  "chapterCostUsd": { "p95": 0.25 },
+  "actBreakCostUsd": { "p95": 0.4 },
+  "firstParagraphMs": { "p95": 30000 },
+  "actPlanMs": { "p95": 300000 },
+  "retryRate": { "default": 0.15, "story-chapter": 0.1, "story-memory": 0.2 }
+}

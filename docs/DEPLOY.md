@@ -68,6 +68,42 @@ The same pattern runs any script against the cloud database: `scripts/cloud/env.
 
 First-time domain steps for a new domain: Cloudflare dashboard → Add a domain → Free plan; then at Namecheap → Domain List → Manage → Nameservers → Custom DNS → the two nameservers Cloudflare shows; then add the routes and `npm run deploy`.
 
+## Queue time limit (A7)
+
+Cloudflare documents 15 minutes of wall-clock time for a queue consumer invocation (CPU time is separate: `wrangler.jsonc` sets `cpu_ms` 120000, and waiting costs none). Nothing here has measured it: this app's consumer goes through `worker.fetch` to `/internal/work`, so the number that matters is how long a message really runs on this account. The book engine's agents need to know it (plan/book-engine/a-foundations.md, A7), so a dummy job measures it.
+
+**What the spike is.** The work kind `spike.wallclock` (`src/spike/wallclock.ts`) waits for the minutes it was asked for (15 at most), in steps of 30 seconds, and writes one row to `queue_spike_beat` (migration 0032) at the start and after every step; the last row says `done`. It calls no model and does nothing else. It is started only by `POST /internal/spike`, which answers 404 to everyone but whoever holds `WORK_SECRET` (the script below) or the signed-in superadmin; a reader or an author is refused. It takes one of the queue's two consumer slots (`max_concurrency` 2) while it runs, so start it when nobody is writing a story.
+
+**Run it after the deploy that ships it**
+
+1. Migrate the cloud database first (the new table is additive, so the old Worker ignores it):
+   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate'`
+2. `npm run deploy`.
+3. Start a 10-minute run (`--minutes 15` tests the documented limit itself; `--step-seconds` changes the heartbeat, 30 by default):
+   `bash -c 'source scripts/cloud/env.sh && npm run spike:queue -- --minutes 10'`
+   It prints the run id. The same by hand: `curl -X POST https://ifstori.website/internal/spike -H "x-work-secret: $WORK_SECRET" -H "content-type: application/json" -d '{"minutes":10}'`.
+4. Wait the minutes, then read the heartbeats (read-only, from `CLOUD_DATABASE_URL`):
+   `bash -c 'source scripts/cloud/env.sh && npm run spike:report -- <run id>'` (without an id, the last three runs).
+   `npx wrangler tail` shows the consumer's own log meanwhile.
+5. Read it. An attempt that ended on its own proves the limit is at least that long. An attempt that stopped without a `done` row was cut off between its last heartbeat and one step later. A cut-off message is normally delivered once more (`max_retries` 1), so a cut-off run shows a second attempt of the same run id that stops at about the same place; that repeat is the evidence that it was the limit and not a one-off crash. Run it again at 15 minutes if the 10-minute run finished.
+6. Record the result in the table below, then decide about chunking (next).
+
+**Result (fill in after the run)**
+
+| Date | Run id | Asked for | Held (last heartbeat − first) | Ended on its own? | Limit read |
+| --- | --- | --- | --- | --- | --- |
+| not run yet | | | | | |
+
+**If the limit is short: chunking.** A queued agent run does not need the whole limit. `runAgentChunked` (`src/work/chunk.ts`) runs a bounded number of steps (`CHUNK_LIMITS.steps`) or seconds (`CHUNK_LIMITS.seconds`) in a message, then queues the same work item again with `chunk` raised by one. The next message runs the same agent with `reuse` on: every finished step is answered from its stored checkpoint (the model-call cache, A3) at no cost, and the run goes on from the first unfinished step. A step cut off by the time limit is sent again, and no other. The run's dollar cap holds over all the messages (what earlier messages spent is subtracted), and `MAX_CHUNKS` ends a run that never finishes. It is **off**: `CHUNK_AGENT_RUNS` is `false`. Reading the result:
+
+- Held 10 minutes or more: leave it off.
+- Under about 5 minutes: set `CHUNK_AGENT_RUNS` to `true` and set `CHUNK_LIMITS.seconds` to about half the limit read, with `steps` such that that many steps fit in it.
+- In between: leave it off until an agent run is seen to run long, then decide with the run times in `model_call`.
+
+Whichever agent work kind uses it carries `chunk` in its message and restores in the handler whatever the run depends on that is not in the message (the reader's scope, for one).
+
+**Afterwards.** `queue_spike_beat` and the route can stay; they do nothing unless the owner starts a run. To drop the table: `drop table queue_spike_beat` in a later migration.
+
 ## Known limits (from review, not fixed)
 
 - Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so two queue consumers (`max_concurrency` 2) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A call that was sent but never priced counts $0.20 against the month.

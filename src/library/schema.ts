@@ -2,6 +2,7 @@
 // browser sends is data to validate, never trusted. Unknown keys of an edition are stripped, not stored.
 import { z } from "zod";
 import type { Edition } from "@/lib/edition";
+import { NarrationTerms } from "@/src/story/terms";
 import { byteLength, COMFORT_VALUES, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
 
 const text = z.string().max(2048);
@@ -16,6 +17,9 @@ const EditionSchema = z.object({
   tone: z.enum(["light", "wry", "tense", "dark"]).optional(),
   length: z.enum(["short", "medium", "novel"]).optional(),
   canon: z.enum(["keep", "depart", "after"]).optional(),
+  // Kept when it is well formed and dropped when it is not, so a stale value never refuses the whole push.
+  narration: NarrationTerms.optional().catch(undefined),
+  genre: text.optional(),
   number: count.optional(),
   set: z.boolean().optional(),
   chapter: count.optional(),

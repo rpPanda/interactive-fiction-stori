@@ -231,6 +231,14 @@ describe("the reader's place, a library key of its own", () => {
     }
   });
 
+  it("keeps an edition's genre and narration across devices, dropping a narration that is malformed instead of refusing the push", () => {
+    const edition = (narration: unknown) => JSON.stringify({ title: "A title", genre: "mystery", narration, readAt: 1000 });
+    const kept = checkEntry({ key: "eoo:edition:a", value: edition({ person: "third", tense: "past", teller: { kind: "chronicler", name: "Dr. Hale" } }) }, 5000);
+    expect(kept.ok && JSON.parse(kept.entry.value)).toMatchObject({ genre: "mystery", narration: { person: "third", tense: "past", teller: { kind: "chronicler", name: "Dr. Hale" } } });
+    const dropped = checkEntry({ key: "eoo:edition:a", value: edition({ person: "fourth" }) }, 5000);
+    expect(dropped.ok && JSON.parse(dropped.entry.value)).toEqual({ title: "A title", genre: "mystery", readAt: 1000 });
+  });
+
   it("opens on the paragraph the reader last had in view, or else the last one revealed", () => {
     const given = [paragraph("4.1", "a"), paragraph("4.2", "b"), paragraph("4.3", "c")];
     expect(landingOf(given, "4.2")).toBe("4.2");

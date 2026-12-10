@@ -234,7 +234,9 @@ describe("a view inside one viewer column", () => {
     expect((await worldMaterial(db, view(s.parts.evening))).rules.items).toEqual([]);
     expect((await worldMaterial(db, view(s.parts.two))).rules.items).toHaveLength(1);
     expect((await worldMaterial(db, morning)).tensions.items).toEqual([]);
-    expect((await worldMaterial(db, view(s.parts.evening))).tensions.items).toHaveLength(1);
+    // A tension stands from its part: its nature and parties are there once the part has begun, and it cites nothing, so the words the model drafted for it (stake and trigger) are withheld in a cut view and shown in a whole one.
+    expect((await worldMaterial(db, view(s.parts.evening))).tensions.items).toMatchObject([{ nature: "secret", parties: ["Ana", "Bo"], stake: "", trigger: "", passages: [] }]);
+    expect((await worldMaterial(db, view())).tensions.items).toMatchObject([{ nature: "secret", parties: ["Ana", "Bo"], stake: "the forged letter", trigger: "Bo asks" }]);
     // A search sees the cast by name only, not by what the whole book says of them.
     expect(JSON.stringify(await worldSearch(db, morning, "betrays"))).not.toContain("betrays");
     expect(JSON.stringify(await worldSearch(db, view(), "betrays"))).toContain("betrays");

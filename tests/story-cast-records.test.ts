@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { worldFacts, worldKnowledge, worldMaterial, worldSearch, worldStanding, worldTimeline } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
-import { castPickerOf, entryPointsOf, entryText, loadCastingMaterial } from "@/src/story/casting";
+import { getPack } from "@/src/packs";
+import { castingText, castPickerOf, entryPointsOf, entryText, loadCastingMaterial, rolesOf, shortlist } from "@/src/story/casting";
 import { applyEdits } from "@/src/world/edits";
 import type { OperationBody } from "@/src/world/operations";
 import { pinFor } from "@/src/world/snapshot";
@@ -173,5 +174,41 @@ describe("the records of a world read as of a seat", () => {
     expect(byRole.get("a guest at the cottage")).toMatchObject({ text: "" });
     expect(byRole.get("a letter-carrier")?.text).toBe("A letter-carrier crosses at dawn.");
     expect((await worldMaterial(db, { worldId, seq })).entryPoints.items.find((e) => e.role === "a ferry passenger")?.text).toBe("A passenger waits for the ferry.");
+  });
+
+  it("keeps a tension's nature, parties and part where it cites nothing or a later passage, with no stake or trigger; one cited early keeps its words", async () => {
+    const tension = (nature: string, stake: string, trigger: string, passages: string[]): OperationBody => ({ kind: "tension.set", tensionId: randomUUID(), nature, parties: [people.ana, people.stranger], stake, trigger, from: parts.morning, passages }) as OperationBody;
+    const edited = await applyEdits(
+      db,
+      worldId,
+      [
+        tension("secret", "what the stranger came for", "he is asked", []),
+        tension("danger", "the grey coat at the rail", "he stays", [`${parts.morning}/p2`]),
+        tension("rivalry", "who keeps the crossing", "the ferry runs late", mixed()),
+      ],
+      "author:test",
+    );
+    expect(edited.rejected).toEqual([]);
+    const seq = await pinFor(db, worldId);
+    const words = (items: { nature: string; stake: string; trigger: string }[]) => items.map((t) => [t.nature, t.stake, t.trigger]).sort();
+
+    const tools = (await worldMaterial(db, { worldId, seq, asOf: at() })).tensions.items.filter((t) => t.at === parts.morning);
+    expect(tools.map((t) => t.parties)).toEqual([["Ana", "Stranger"], ["Ana", "Stranger"], ["Ana", "Stranger"]]);
+    expect(words(tools)).toEqual([["danger", "the grey coat at the rail", "he stays"], ["rivalry", "", ""], ["secret", "", ""]]);
+    expect(tools.flatMap((t) => t.passages).every((a) => a.startsWith(parts.morning))).toBe(true);
+    expect(words((await worldMaterial(db, { worldId, seq })).tensions.items.filter((t) => t.at === parts.morning))).toEqual([
+      ["danger", "the grey coat at the rail", "he stays"],
+      ["rivalry", "who keeps the crossing", "the ferry runs late"],
+      ["secret", "what the stranger came for", "he is asked"],
+    ]);
+
+    // The casting material keeps the same three as nature and parties, and the shortlist's reasons say no more of them than that.
+    const cut = await loadCastingMaterial(db, worldId, seq, { asOf: at() });
+    const ana = cut.candidates.find((c) => c.name === "Ana")!;
+    expect(ana.tensions.map((t) => [t.nature, t.stake, t.with]).sort()).toEqual([["danger", "the grey coat at the rail", ["Stranger"]], ["rivalry", "", ["Stranger"]], ["secret", "", ["Stranger"]]]);
+    const text = castingText(shortlist(cut, { roles: rolesOf(getPack("genre", "mystery", 1)!) }));
+    expect(text).toMatch(/party to a (?:secret|rivalry) with Stranger(?!:)/);
+    expect(text).not.toMatch(/what the stranger came for|who keeps the crossing/);
+    expect(JSON.stringify((await loadCastingMaterial(db, worldId, seq)).candidates.find((c) => c.name === "Ana")!.tensions)).toContain("what the stranger came for");
   });
 });

@@ -205,8 +205,11 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   const interactions = await interactionsAt(db, snapshot);
   return {
     rows,
-    // A tension says what the book shows through the passages it cites: one that cites a passage after the cutoff is withheld.
-    tensions: Object.values(state.tensions).filter((t) => !lens || (lens.see({ at: t.from, passages: t.passages, quote: "" }) !== null && (!t.passages.length || lens.wholly(t.passages)))),
+    // A tension stands from its part: its nature and parties are there once the part has begun. Its stake and trigger are the
+    // model's words about the book, and show only where the tension cites passages and every one is at or before the cutoff.
+    tensions: Object.values(state.tensions)
+      .filter((t) => !lens || lens.started(t.from))
+      .map((t) => (lens ? { ...t, stake: lens.words(t.passages, t.stake), trigger: lens.words(t.passages, t.trigger) } : t)),
     nameOf: (id) => state.entities[id]?.name,
     // A moment's summary and the standings it leaves are the world's words about it: with a citation after the cutoff, or none, neither reaches a bond.
     interactions: interactions.filter((i) => !lens || (lens.see(i) !== null && lens.wholly(i.passages))),
@@ -376,7 +379,7 @@ function signalsOf(c: CastingCandidate, bonds: WorldBond[], mostMentions: number
   const toward = bonds.filter((b) => b.toward === c.name);
   const from = bonds.filter((b) => b.from === c.name);
   const tensionReason = (t: CastingCandidate["tensions"][number]) =>
-    `party to ${article(t.nature)} ${t.nature}${t.with.length ? ` with ${t.with.join(" and ")}` : ""}: ${clip(t.stake, STAKE_MAX)}`;
+    `party to ${article(t.nature)} ${t.nature}${t.with.length ? ` with ${t.with.join(" and ")}` : ""}${t.stake ? `: ${clip(t.stake, STAKE_MAX)}` : ""}`;
   const tensionSignal = (match: (nature: string) => boolean): Scored => {
     const own = c.tensions.filter((t) => match(t.nature));
     return { value: Math.min(own.length, SIGNAL_CAP), reason: own.length ? tensionReason(own[0]) : null };

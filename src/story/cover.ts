@@ -7,6 +7,8 @@ import { roleChoice } from "@/src/llm/providers";
 import { castSheetProblems } from "./headless";
 import { coverLeaks } from "./leaks";
 import { Blurb, genreOf, Stakes, type StoryPlan } from "./plan";
+import { getPack } from "@/src/packs";
+import { versionFor } from "./prompt-version";
 import { asData } from "./untrusted";
 
 const CoverOutput = z.object({
@@ -40,10 +42,13 @@ Rules: name no ${withheld}, and single no one out as guilty; hint at nothing the
 
 When <previous> is given, it was rejected for the problems listed: write the whole cover again with each fixed.`;
 
+/** The mystery's words, whose cover prompt is version 1, as it was before genres had packs; the cover prompt of any other genre has the version its own text derives (prompt-version.ts). */
+const MYSTERY = getPack("genre", "mystery", 1)!;
+
 /** The prompt for the stories of a genre: what a cover must never give away, and what the stories are called, are the genre pack's words. */
 export const coverPromptFor = (genre: { noun: string; withheld: string }): PromptModule<CoverInput, CoverOutput> => ({
   id: "story.cover",
-  version: 1,
+  version: versionFor(system(genre.noun, genre.withheld), system(MYSTERY.noun, MYSTERY.withheld), 1, CoverOutput),
   system: system(genre.noun, genre.withheld),
   schemaName: "story_cover",
   schema: CoverOutput,

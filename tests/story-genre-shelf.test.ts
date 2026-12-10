@@ -11,6 +11,7 @@ import { allowedGenres, shelfSlots } from "@/src/story/genres";
 import { PROTAGONIST, freePlans, startFromTitle } from "@/src/story/pool";
 import { StoryPlan } from "@/src/story/plan";
 import { loadStory } from "@/src/story/store";
+import { writeChapter } from "@/src/story/telling/write";
 import { eligibleTitles, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
@@ -25,6 +26,12 @@ vi.mock("@/src/story/planner", async (original) => ({
     return { ok: true, plan: planner.plans[input.genre ?? "mystery"](), callIds: [] };
   }),
 }));
+// Every reservation against the site's budget is counted, and made as it always is.
+const spend = vi.hoisted(() => ({ reserved: [] as number[] }));
+vi.mock("@/src/llm/spend", async (original) => {
+  const real = await original<typeof import("@/src/llm/spend")>();
+  return { ...real, reserveSiteSpend: vi.fn(async (...args: Parameters<typeof real.reserveSiteSpend>) => (spend.reserved.push(args[1]), real.reserveSiteSpend(...args))) };
+});
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
 vi.mock("@/src/story/telling/write", async (original) => ({
@@ -79,6 +86,8 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     await drop();
   });
   beforeEach(() => {
+    spend.reserved = [];
+    vi.mocked(writeChapter).mockClear();
     planner.calls = [];
     planner.plans = {
       mystery: planning(mysteryPlan, ["Pell", "Hurd", "Lisle", "Kettle", "Farrant", "Royce"]),
@@ -122,6 +131,30 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(planner.calls.map((c) => c.genre)).toEqual(["romance", "romance"]);
     expect(await eligibleTitles(db, worldId, MYSTERY)).toBe(0);
     expect(await eligibleTitles(db, worldId, ROMANCE)).toBe(2);
+  });
+
+  it("writes ahead only the openings of the slots it was told to fill: another genre's pending opening gets no reservation and no model call", async () => {
+    const { refillPool, planReserve } = await import("@/src/story/service");
+    const worldId = await world("Scoped world");
+    // A mystery title, planned and waiting for its first chapter.
+    const waiting = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: waiting, world_id: worldId, plan: JSON.stringify(ahead(PLAN_V2, "A Waiting Case", { name: "Agnes Pell", about: "A typist." })) }).execute();
+
+    await refillPool(worldId, 1, [ROMANCE]);
+    expect(planner.calls.map((c) => c.genre)).toEqual(["romance"]);
+    // One plan and the one opening of the title it made; the mystery's was not reserved for, and was not written.
+    expect(spend.reserved).toHaveLength(2);
+    expect(spend.reserved[0]).toBe(planReserve("short"));
+    expect(writeChapter).toHaveBeenCalledTimes(1);
+    expect((await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", waiting).executeTakeFirstOrThrow()).story_id).toBeNull();
+
+    // Left to fill every genre, the same refill plans nothing more (each genre has its one) and writes the one that waits.
+    spend.reserved = [];
+    await refillPool(worldId, 1);
+    expect(planner.calls).toHaveLength(1);
+    expect(spend.reserved).toHaveLength(1);
+    expect(writeChapter).toHaveBeenCalledTimes(2);
+    expect((await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", waiting).executeTakeFirstOrThrow()).story_id).not.toBeNull();
   });
 
   it("plans a romance for an ask for one, refuses a genre the world does not offer, and shows the title's genre", async () => {

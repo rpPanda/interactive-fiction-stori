@@ -10,6 +10,7 @@ import { allRoutes, exploreStates } from "./headless";
 import type { GenrePack } from "@/src/packs/schema";
 import { genreOf, kindOf, type StoryPlan } from "./plan";
 import type { Settings } from "./state";
+import { derivedVersion } from "./prompt-version";
 import { asData } from "./untrusted";
 
 const LeakOutput = z.object({
@@ -180,20 +181,36 @@ const GenericLeakOutput = z.object({
   }),
 });
 
-const genericLeakPrompts = new Map<GenrePack, [PromptModule<LeakInput, z.infer<typeof LeakOutput>>, PromptModule<LeakInput, z.infer<typeof LeakOutput>>]>();
+type LeakPrompt = PromptModule<LeakInput, z.infer<typeof LeakOutput>>;
+const LONG_NOTE_OF_GENRE = `\n\nThis story is longer than three chapters (each brief says how many). Chapter 1 still must not single out the answer. In the chapters between, what is found may come one piece at a time; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
+
+/** A genre's spoiler check made of a system text: the versions are its own, derived from that text (prompt-version.ts), so a pack's edit is a new version. */
+const genreLeakPrompt = (id: string, system: string): LeakPrompt => ({ id, version: derivedVersion(system, GenericLeakOutput), system, schemaName: "brief_leaks", schema: GenericLeakOutput, render });
+
+const genericLeakPrompts = new Map<GenrePack, [LeakPrompt, LeakPrompt]>();
+const genericLeakTellingPrompts = new Map<GenrePack, [LeakPrompt, LeakPrompt]>();
 
 /**
- * The spoiler check for a genre that is not the mystery: its own prompts (story.plan.leaks.<genre> and .long, version 1),
- * built from the pack's noun, what it withholds, its spoiler rules and its examples. The mystery's are leakPrompt and
- * leakLongPrompt, unchanged.
+ * The spoiler check for a genre that is not the mystery: its own prompts (story.plan.leaks.<genre> and .long), built from the
+ * pack's noun, what it withholds, its spoiler rules and its examples, at the version their text derives. The mystery's are
+ * leakPrompt and leakLongPrompt, unchanged.
  */
-export function leakPromptsFor(pack: GenrePack): [PromptModule<LeakInput, z.infer<typeof LeakOutput>>, PromptModule<LeakInput, z.infer<typeof LeakOutput>>] {
+export function leakPromptsFor(pack: GenrePack): [LeakPrompt, LeakPrompt] {
   let prompts = genericLeakPrompts.get(pack);
   if (!prompts) {
     const system = genericLeakSystem(pack);
-    const short: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { id: `story.plan.leaks.${pack.id}`, version: 1, system, schemaName: "brief_leaks", schema: GenericLeakOutput, render };
-    const long = { ...short, id: `story.plan.leaks.${pack.id}.long`, system: `${system}\n\nThis story is longer than three chapters (each brief says how many). Chapter 1 still must not single out the answer. In the chapters between, what is found may come one piece at a time; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.` };
-    genericLeakPrompts.set(pack, (prompts = [short, long]));
+    genericLeakPrompts.set(pack, (prompts = [genreLeakPrompt(`story.plan.leaks.${pack.id}`, system), genreLeakPrompt(`story.plan.leaks.${pack.id}.long`, system + LONG_NOTE_OF_GENRE)]));
+  }
+  return prompts;
+}
+
+/** The same two for a plan told in sections or with misreadings: the same text with the note that a misreading is not a leak, and so a version of its own. */
+export function leakTellingPromptsFor(pack: GenrePack): [LeakPrompt, LeakPrompt] {
+  let prompts = genericLeakTellingPrompts.get(pack);
+  if (!prompts) {
+    const note = tellingNote(pack.withheld, `what the story keeps for its end (${pack.withheld})`);
+    const [short, long] = leakPromptsFor(pack);
+    genericLeakTellingPrompts.set(pack, (prompts = [genreLeakPrompt(short.id, short.system + note), genreLeakPrompt(long.id, long.system + note)]));
   }
   return prompts;
 }
@@ -201,11 +218,7 @@ export function leakPromptsFor(pack: GenrePack): [PromptModule<LeakInput, z.infe
 const promptFor = (plan: StoryPlan) => {
   const pack = genreOf(plan);
   const told = Boolean(plan.tellings?.length || plan.misreadings?.length);
-  if (pack.id !== "mystery") {
-    const base = leakPromptsFor(pack)[plan.acts.length > 3 ? 1 : 0];
-    // A genre's own check with the telling's note: the next version of it.
-    return told ? { ...base, version: base.version + 1, system: base.system + tellingNote(pack.withheld, `what the story keeps for its end (${pack.withheld})`) } : base;
-  }
+  if (pack.id !== "mystery") return (told ? leakTellingPromptsFor(pack) : leakPromptsFor(pack))[plan.acts.length > 3 ? 1 : 0];
   return plan.acts.length > 3 ? (told ? leakTellingLongPrompt : leakLongPrompt) : told ? leakTellingPrompt : leakPrompt;
 };
 const SHEETS_PROBLEM = "the cast sheets, action wording or cover give the solution away";

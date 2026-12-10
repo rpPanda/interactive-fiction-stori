@@ -178,12 +178,14 @@ export async function writeOn(storyId: string) {
 
 /**
  * Writes the first chapter of every title on a world's shelf that has none, one reserved chapter at a time, so a title
- * opens at once on its own terms.
+ * opens at once on its own terms. With `slots` (a refill that was told to fill some), only the titles of those slots: a
+ * pending opening in another genre is left, with no reservation and no model call.
  */
-export const writeAhead = (worldId: string) =>
+export const writeAhead = (worldId: string, slots?: ShelfSlot[]) =>
   paid(`ahead/${worldId}`, 0, async () => {
     const db = storyDb();
-    for (const planId of await titlesAwaitingFirstChapter(db, worldId)) {
+    const awaiting = slots ? [...new Set((await Promise.all(slots.map((slot) => titlesAwaitingFirstChapter(db, worldId, slot)))).flat())] : await titlesAwaitingFirstChapter(db, worldId);
+    for (const planId of awaiting) {
       const release = await reserve(COST.first);
       if (!release) return;
       try {
@@ -197,14 +199,14 @@ export const writeAhead = (worldId: string) =>
 /**
  * Tops a world's shelf up to its target in each slot (a genre the world offers, in each shelf length: titles listed or
  * about to be, not failed ones), one reserved plan at a time and at most twice the target in attempts for each, then
- * writes ahead the first chapters of what it made. `slots` narrows it to some (plan-pool's --genre); left out, a world's
- * shelf is stocked in every genre it offers (genres.ts).
+ * writes ahead the first chapters of what it made. `slots` narrows both the planning and the writing to some (plan-pool's
+ * --genre); left out, a world's shelf is stocked in every genre it offers (genres.ts) and every pending opening is written.
  */
 export const refillPool = async (worldId: string, target = POOL_TARGET, slots?: ShelfSlot[]) => {
   // Titles planned against another version than the one new stories read leave the shelf first, so they are replaced, not counted.
   await retireStaleTitles(storyDb(), worldId);
   for (const slot of slots ?? (await shelfSlots(storyDb(), worldId))) await fillShelf(worldId, slot, target);
-  await writeAhead(worldId);
+  await writeAhead(worldId, slots);
 };
 
 const fillShelf = (worldId: string, slot: ShelfSlot, target: number) =>

@@ -400,9 +400,10 @@ describe("the planner prompts of a custom cast", () => {
       expect(forCastChoices(spinePrompt, input).version).toBe(4);
     }
     const generic = genericPrompts(packFor("romance"));
-    expect(forCastChoices(generic.plan, plain).version).toBe(1);
-    expect(forCastChoices(generic.plan, custom[0]).version).toBe(2);
-    expect(forCastChoices(generic.repair, custom[0]).version).toBe(2);
+    // The genre's own prompt keeps its derived version for the default cast, and takes the next for a custom one.
+    expect(forCastChoices(generic.plan, plain).version).toBe(generic.plan.version);
+    expect(forCastChoices(generic.plan, custom[0]).version).toBe(generic.plan.version + 1);
+    expect(forCastChoices(generic.repair, custom[0]).version).toBe(generic.repair.version + 1);
     // The original is never changed: a later default plan is still version 9.
     expect(plannerPrompt.version).toBe(9);
   });

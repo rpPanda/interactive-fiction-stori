@@ -15,7 +15,8 @@ import { bookFor, castProblems, type CastRules } from "./book";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
-import { PlannedTellings, plannedTellingsOf, withTellings, withTellingsVersion } from "./planner-tellings";
+import { PlannedTellings, plannedTellingsOf, withTellings } from "./planner-tellings";
+import { derivedVersion } from "./prompt-version";
 import { modelLeaks } from "./leaks";
 import { Act, Blurb, namesPeople, Stakes, type StoryPlan } from "./plan";
 import { ACTION_KINDS, CastMember as CastBase, key, line, PlannedTelling } from "./plan-parts";
@@ -457,9 +458,10 @@ const shortPrompts = new Map<Pack, GenericPrompts>();
 const tellingPrompts = new Map<Pack, GenericPrompts>();
 
 /**
- * The short planner's prompts for a genre, with their own ids (story.plan.<genre>) and version 1: built from the pack's
- * text, so a pack's change is a change of its prompt. With `tellings`, the variant that also asks how chapters are told
- * (sections, misreadings): version 3, and its answer holds `tellings`.
+ * The short planner's prompts for a genre, with their own ids (story.plan.<genre>): built from the pack's text, so a pack's
+ * change is a change of its prompt, and the version derives from that text (prompt-version.ts). With `tellings`, the variant
+ * that also asks how chapters are told (sections, misreadings), whose answer holds `tellings`: its text, and so its version,
+ * is its own. A reader's cast choices make a version of each (forCastChoices adds one at the call).
  */
 export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
   const cache = tellings ? tellingPrompts : shortPrompts;
@@ -467,7 +469,7 @@ export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
   if (!prompts) {
     const system = tellings ? withTellingsRule(shortSystem(pack), pack) : shortSystem(pack);
     const schema = plannedStorySchema(pack, tellings);
-    const version = tellings ? withTellingsVersion(1) : 1;
+    const version = derivedVersion(system, schema);
     const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
     prompts = {
       plan: { id: `story.plan.${pack.id}`, version, system, schemaName: "story_plan", schema, render: (input) => `${head(input)}\n\nPlan the story.` },
@@ -687,7 +689,7 @@ interface GenericLongPrompts {
 
 const longPrompts = new Map<Pack, GenericLongPrompts>();
 
-/** The prompts for a longer story of a genre: ids story.plan.<genre>.spine, .part and .part.repair, version 1. */
+/** The prompts for a longer story of a genre: ids story.plan.<genre>.spine, .part and .part.repair, each at the version its text derives (prompt-version.ts). */
 function genericLongPrompts(pack: Pack): GenericLongPrompts {
   let prompts = longPrompts.get(pack);
   if (!prompts) {
@@ -696,25 +698,26 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
       const parts = partCountOf(pack, length);
       return `a ${length} story of about ${target} chapters (${min} to ${max}) in ${parts.target} parts (${parts.min} to ${parts.max})`;
     };
-    const part = partSystem(pack);
+    const [spineText, spineAnswer, part, partAnswer] = [spineSystem(pack), spineSchema(pack), partSystem(pack), partSchema(pack)];
+    const [spineVersion, partVersion] = [derivedVersion(spineText, spineAnswer), derivedVersion(part, partAnswer)];
     const request = partRequest(pack);
     prompts = {
       spine: {
         id: `story.plan.${pack.id}.spine`,
-        version: 1,
-        system: spineSystem(pack),
+        version: spineVersion,
+        system: spineText,
         schemaName: "story_spine",
-        schema: spineSchema(pack),
+        schema: spineAnswer,
         render: (input) =>
           `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`,
       },
-      part: { id: `story.plan.${pack.id}.part`, version: 1, system: part, schemaName: "story_part", schema: partSchema(pack), render: request },
+      part: { id: `story.plan.${pack.id}.part`, version: partVersion, system: part, schemaName: "story_part", schema: partAnswer, render: request },
       partRepair: {
         id: `story.plan.${pack.id}.part.repair`,
-        version: 1,
+        version: partVersion,
         system: part,
         schemaName: "story_part",
-        schema: partSchema(pack),
+        schema: partAnswer,
         render: (input) => `${request(input)}
 
 <previous_part>

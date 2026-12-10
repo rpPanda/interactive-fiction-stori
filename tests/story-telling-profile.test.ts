@@ -31,6 +31,7 @@ import { codeGrade, gradeSectionsPrompt, gradePrompt } from "@/src/story/grade";
 import { briefSectionProblems } from "@/src/story/plan";
 import { accountOf, sectionProblems, spanOf, toldIn } from "@/src/story/telling/accounts";
 import { choicesPromptFor } from "@/src/story/telling/choices";
+import { DERIVED_FROM } from "@/src/story/prompt-version";
 import { knownTo } from "@/src/story/telling/knowledge";
 import { releasable } from "@/src/story/telling/polish";
 import { polishPrompt, rewritePrompt, rewriteTellingPrompt, writerPrompt } from "@/src/story/telling/prompt";
@@ -408,11 +409,12 @@ describe("forms: stored marks, choice wording", () => {
     expect([letter.id, letter.version]).toEqual(["story.choices", 9]);
     expect(letter.system).toContain("is a letter, which the protagonist writes");
     expect(choicesPromptFor("mystery", true, "testimony").system).toContain("a statement taken down");
-    // Each form, with and without naming, is a text of its own and a version of its own: 7 and 8 for prose, 9 to 18 for the rest.
+    // Each form is a text of its own and a version of its own: the mystery's are the numbered 7 and 9 to 13, another genre's derive from their text.
     const forms = ["letter", "diary", "case-notes", "testimony", "document"] as const;
-    const versions = forms.flatMap((f) => [choicesPromptFor("mystery", true, f).version, choicesPromptFor("romance", false, f).version]);
-    expect(versions).toEqual([9, 14, 10, 15, 11, 16, 12, 17, 13, 18]);
-    expect(new Set([7, 8, ...versions]).size).toBe(12);
+    expect(forms.map((f) => choicesPromptFor("mystery", true, f).version)).toEqual([9, 10, 11, 12, 13]);
+    const others = ["prose" as const, ...forms].map((f) => choicesPromptFor("romance", false, f).version);
+    expect(others.every((v) => v >= DERIVED_FROM)).toBe(true);
+    expect(new Set([7, 9, 10, 11, 12, 13, ...others]).size).toBe(12);
     expect(new Set(forms.map((f) => choicesPromptFor("mystery", true, f).system)).size).toBe(5);
     const plan: StoryPlan = { ...PLAN, tellings: [{ chapter: 2, telling: profile({ person: 1, form: "letter" }), sections: [], closed: [] }] };
     expect([1, 2, 3].map((n) => chapterForm(plan, n))).toEqual(["prose", "letter", "prose"]);

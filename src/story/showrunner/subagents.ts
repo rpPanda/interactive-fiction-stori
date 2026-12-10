@@ -5,7 +5,8 @@
 // research: a question about the world in, a dossier out: findings that each cite the ids and addresses the lookups returned
 //   (a source no lookup returned is refused, so a dossier cannot invent its sources), and what the world does not say.
 // continuity: reads the showrunner's latest proposal against the spine, the earlier parts, the world's fixed facts and hard
-//   rules, the reader's cast choices and the people the reader invested in, and reports the conflicts it can point to.
+//   rules, the reader's cast choices, the people the reader invested in and the reader's own world (their legacy heroes and what
+//   their stories chronicled) where they have one, and reports the conflicts it can point to.
 //
 // Contract (each): budget $0.05, 10 or 8 steps, 90 seconds; stage agent-research and agent-continuity; failure impact: the
 // showrunner reads "failed: …" and goes on without it. Injection exposure: reads the world's text (data, by the tools), the
@@ -70,6 +71,7 @@ Check, in this order:
 2. The earlier parts: the same people, places and events; what happened is remembered, costs already paid are felt rather than forgotten, and nobody is somewhere they could not be.
 3. The world's fixed facts and hard rules, listed in the task with their IDs: a story set in this world may not contradict them. Soft rules and tensions are material, not law.
 4. The reader's cast choices and the people they invested in: a person the reader asked to have featured, and whom their choices named or sided with, is not sidelined, killed, sent away or written out in the part's beats without the story saying why.
+5. The reader's own world, when the task lists it: the heroes of their finished stories and what those stories established. A hero who died stays dead, and what was chronicled stands; the part may add to it but not contradict it.
 
 Use the world tools only to settle a specific doubt, such as a person's sheet or a fact, in two or three calls. Report with submit: verdict "consistent" with no conflicts, or "conflicts", each saying where (a chapter number or the key of a choice), what it conflicts with and what is wrong, in a sentence. A doubt with nothing to point to is not a conflict. If submit returns problems, fix every one and submit again.
 

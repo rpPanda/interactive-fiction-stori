@@ -30,7 +30,7 @@ export default function WorldPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={s.page}>
+          <main className={`${s.page} ${s.mapPage}`}>
             <ChartSkeleton />
           </main>
         </>
@@ -81,7 +81,7 @@ async function World({ params, searchParams }: Props) {
     <>
       <Masthead world={map.world} books={books} current={kind === "place" && !pairs ? "places" : "people"} heading />
       {editingEnabled() ? <AskBar worldId={worldId} /> : null}
-      <main className={s.page}>
+      <main className={`${s.page} ${s.mapPage}`}>
         {total === 0 ? (
           <section className={s.section}>
             <h2 className={s.heading}>No entities yet</h2>

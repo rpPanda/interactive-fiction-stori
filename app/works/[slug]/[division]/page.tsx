@@ -28,7 +28,7 @@ export default function DivisionPage(props: Props) {
       fallback={
         <>
           <Masthead house={HOME} />
-          <main className={s.page}>
+          <main className={`${s.page} ${s.sourcePage}`}>
             <p className={s.meta}>Opening the text…</p>
           </main>
         </>
@@ -65,7 +65,7 @@ async function Division({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world ?? undefined} house={(await authorizeAuthor()).ok ? undefined : HOME} />
-      <main className={s.page}>
+      <main className={`${s.page} ${s.sourcePage}`}>
         <div>
           <h1 className={s.title}>{division.label}</h1>
           <p className={s.meta}>{division.work_title}</p>

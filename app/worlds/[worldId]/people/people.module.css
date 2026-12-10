@@ -2,6 +2,7 @@
 
 .page {
   padding: 1.75rem var(--pad) 4rem;
+  margin-inline: auto;
   display: grid;
   gap: 2rem;
   align-content: start;

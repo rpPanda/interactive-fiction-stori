@@ -148,11 +148,23 @@
 
 .narrow {
   max-width: 56rem;
+  margin-inline: auto;
 }
 
 /* One right edge for a page whose sections are prose and record, not a chart of the whole book. */
 .measure {
   max-width: calc(72rem + 2 * var(--pad));
+  margin-inline: auto;
+}
+
+.sourcePage {
+  max-width: calc(40rem + 2 * var(--pad));
+  margin-inline: auto;
+}
+
+.mapPage {
+  max-width: calc(96rem + 2 * var(--pad));
+  margin-inline: auto;
 }
 
 .title {

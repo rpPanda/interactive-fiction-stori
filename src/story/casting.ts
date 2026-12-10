@@ -1,7 +1,7 @@
 // Casting from a world: who in it could play each role in a story, scored in code from the character sheets, tensions and bonds.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import { worldLens } from "@/src/agents/tools/world";
+import { NEWCOMER, worldLens } from "@/src/agents/tools/world";
 import type { Condition, GenrePack } from "@/src/packs/schema";
 import { SIGNALS } from "@/src/packs/schema";
 import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
@@ -186,11 +186,14 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     const line = state.sheets[id]?.[field];
     return line && shows(line) ? line.text : null;
   };
+  // Under the name the book has used by then (its own, else the alias used first); someone the book has named in no form yet is not
+  // a candidate, and the name they will be known by is one the story may not use. The ID stays their identity.
+  const callable = (e: { id: string }) => !lens || (lens.met(e.id) && lens.names(state.entities[e.id]).length > 0);
   const rows = topEntities(snapshot, "character", CHARACTERS)
-    .filter((e) => !lens || lens.met(e.id))
+    .filter(callable)
     .map((e) => ({
       id: e.id,
-      name: e.name,
+      name: lens ? lens.shown(e) : e.name,
       description: lens ? "" : e.description,
       mention_count: mentions[e.id] ?? 0,
       summary: text(e.id, "summary"),
@@ -210,11 +213,15 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     tensions: Object.values(state.tensions)
       .filter((t) => !lens || lens.started(t.from))
       .map((t) => (lens ? { ...t, stake: lens.words(t.passages, t.stake), trigger: lens.words(t.passages, t.trigger) } : t)),
-    nameOf: (id) => state.entities[id]?.name,
+    nameOf: (id) => {
+      const e = state.entities[id];
+      return e && lens ? lens.shown(e) : e?.name;
+    },
     // A moment's summary and the standings it leaves are the world's words about it: with a citation after the cutoff, or none, neither reaches a bond.
     interactions: interactions.filter((i) => !lens || (lens.see(i) !== null && lens.wholly(i.passages))),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
-    ...(lens ? { later: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character" && !lens.met(e.id)).map((e) => e.name) } : {}),
+    // The names the story may not use: those of people the book has not yet met, and the names the book has yet to use of people it has met under another.
+    ...(lens ? { later: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character" && (!lens.met(e.id) || lens.nameHidden(e))).map((e) => e.name) } : {}),
   };
 }
 
@@ -478,18 +485,20 @@ export function atSeat(plan: StoryPlan, entry: Pick<EntryPoint, "role">): StoryP
 
 /**
  * The world's entry seats as it stood at `seq`, in book order. A seat is drafted by the model from the book, and its `at` is
- * the story's cutoff: its text is shown only if it cites passages and every one lies at or before that part. A seat that
- * cites a later passage, cites nothing, or whose part cannot be read is its role, its part and the people it meets, with no text.
+ * the story's cutoff: its role and its text are shown only if it cites passages and every one lies at or before that part;
+ * otherwise (it cites a later passage or none, or its part cannot be read) it is "a newcomer", its part and the people it
+ * meets, with no text. The people it meets go by the names the book has used by that part, and are left out until it has named them.
  */
 export async function entryPointsOf(db: Db, worldId: string, seq: number | string): Promise<EntryPoint[]> {
   const { state } = await snapshotAt(db, worldId, Number(seq));
   const seats = await Promise.all(
     Object.entries(state.seats).map(async ([id, s]): Promise<EntryPoint> => {
-      const reads = await worldLens(db, { worldId, seq: Number(seq), asOf: s.at }).then(
-        (lens) => lens.wholly(s.passages),
-        () => false,
-      );
-      return { id, role: s.role, at: s.at, text: reads ? s.text : "", meets: s.meets.map((m) => state.entities[m]?.name).filter((n): n is string => Boolean(n)) };
+      const lens = await worldLens(db, { worldId, seq: Number(seq), asOf: s.at }).catch(() => null);
+      const reads = lens ? lens.wholly(s.passages) : false;
+      const meets = lens
+        ? [...new Set(s.meets.flatMap((m) => (state.entities[m] && lens.names(state.entities[m]).length > 0 ? [lens.shown(state.entities[m])] : [])))]
+        : [];
+      return { id, role: reads ? s.role : NEWCOMER, at: s.at, text: reads ? s.text : "", meets };
     }),
   );
   return seats.sort((a, b) => a.at.localeCompare(b.at, undefined, { numeric: true }) || a.id.localeCompare(b.id));

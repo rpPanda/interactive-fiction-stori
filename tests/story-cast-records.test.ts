@@ -143,9 +143,10 @@ describe("the records of a world read as of a seat", () => {
     expect(standing(await loadCastingMaterial(db, worldId, pin))?.standings).toContainEqual({ axis: "trust", word: "confides" });
 
     const guest = (await entryPointsOf(db, worldId, pin)).find((s) => s.id === seatId)!;
-    expect(guest).toMatchObject({ role: "a guest at the cottage", at: at(), text: "", meets: ["Ana"] });
-    expect(entryText(guest)).toBe("The protagonist enters the story as a guest at the cottage. There they meet Ana. The story is set at this point in the book: nothing the book tells after it has happened yet, and no one may know it.");
-    expect((await castPickerOf(db, worldId)).seats.find((s) => s.id === seatId)).toMatchObject({ role: "a guest at the cottage", text: "" });
+    // Its role is the model's words too, and it cites a later passage: the seat is a newcomer.
+    expect(guest).toMatchObject({ role: "a newcomer", at: at(), text: "", meets: ["Ana"] });
+    expect(entryText(guest)).toBe("The protagonist enters the story as a newcomer. There they meet Ana. The story is set at this point in the book: nothing the book tells after it has happened yet, and no one may know it.");
+    expect((await castPickerOf(db, worldId)).seats.find((s) => s.id === seatId)).toMatchObject({ role: "a newcomer", text: "" });
   });
 
   it("gives a seat that cites nothing, like one that cites a later passage, its role and the people it meets and no text; one cited only up to its part keeps its text", async () => {
@@ -163,17 +164,17 @@ describe("the records of a world read as of a seat", () => {
     expect(edited.rejected).toEqual([]);
     const seq = await pinFor(db, worldId);
     const seats = await entryPointsOf(db, worldId, seq);
-    expect(seats.find((s) => s.id === own)).toMatchObject({ role: "a ferry passenger", at: parts.morning, text: "", meets: ["Ana"] });
-    expect(seats.find((s) => s.id === early)?.text).toBe("A letter-carrier crosses at dawn.");
-    expect(seats.find((s) => s.id === seatId)?.text).toBe("");
+    expect(seats.find((s) => s.id === own)).toMatchObject({ role: "a newcomer", at: parts.morning, text: "", meets: ["Ana"] });
+    expect(seats.find((s) => s.id === early)).toMatchObject({ role: "a letter-carrier", text: "A letter-carrier crosses at dawn." });
+    expect(seats.find((s) => s.id === seatId)).toMatchObject({ role: "a newcomer", text: "" });
 
     // The casting agent's world_material tool reads the same: roles and people, text only where it is cited early.
     const material = await worldMaterial(db, { worldId, seq, asOf: at() });
-    const byRole = new Map(material.entryPoints.items.map((e) => [e.role, e]));
-    expect(byRole.get("a ferry passenger")).toMatchObject({ text: "", meets: ["Ana"] });
-    expect(byRole.get("a guest at the cottage")).toMatchObject({ text: "" });
-    expect(byRole.get("a letter-carrier")?.text).toBe("A letter-carrier crosses at dawn.");
-    expect((await worldMaterial(db, { worldId, seq })).entryPoints.items.find((e) => e.role === "a ferry passenger")?.text).toBe("A passenger waits for the ferry.");
+    const byId = new Map(material.entryPoints.items.map((e) => [e.id, e]));
+    expect(byId.get(own)).toMatchObject({ role: "a newcomer", text: "", meets: ["Ana"] });
+    expect(byId.get(seatId)).toMatchObject({ role: "a newcomer", text: "" });
+    expect(byId.get(early)).toMatchObject({ role: "a letter-carrier", text: "A letter-carrier crosses at dawn." });
+    expect((await worldMaterial(db, { worldId, seq })).entryPoints.items.find((e) => e.id === own)).toMatchObject({ role: "a ferry passenger", text: "A passenger waits for the ferry." });
   });
 
   it("keeps a tension's nature, parties and part where it cites nothing or a later passage, with no stake or trigger; one cited early keeps its words", async () => {

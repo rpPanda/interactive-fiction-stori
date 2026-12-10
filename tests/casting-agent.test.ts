@@ -99,10 +99,10 @@ describe("the casting agent", () => {
   it("gives a role the pack gives one person to one pick only, and a reason may not name someone the story keeps out or has not met", () => {
     const policy: CastSettings = { default: "leads-present", presence: { [w.id.agnes]: "absent" } };
     const rules = { roles: rolesOf(PACK), policy, entry };
-    const two = answer([invented("culprit"), { role: "culprit", name: "Abe", reason: "Quiet." }, invented("false-suspect")]);
+    const two = answer([invented("culprit"), { role: "culprit", name: "Captain Harrow", reason: "Quiet." }, invented("false-suspect")]);
     expect(castingProblems(two, material, PACK, rules)).toEqual(expect.arrayContaining(["2 picks have the culprit role; at most 1 may"]));
     // Two false suspects are allowed: the pack gives that role no limit.
-    expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "false-suspect", name: "Abe", reason: "Quiet." }]), material, PACK, rules)).toEqual([]);
+    expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "false-suspect", name: "Captain Harrow", reason: "Quiet." }]), material, PACK, rules)).toEqual([]);
 
     const names = answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Agnes Pell trusts him, which says something." }]);
     expect(castingProblems(names, material, PACK, rules)).toEqual([expect.stringMatching(/reason for ally names Agnes Pell, who is not in this story/)]);
@@ -133,7 +133,9 @@ describe("the casting agent", () => {
     // The people the book has not yet met, and the sheet lines it has not yet written, are not in the casting material.
     const whole = await loadCastingMaterial(db, w.worldId, w.seq);
     expect(whole.candidates.map((c) => c.name)).toContain("Cole");
-    expect(material.candidates.map((c) => c.name).sort()).toEqual(["Abe", "Agnes Pell", "Captain Harrow"]);
+    // Abe, whom the book names nowhere, and Cole, whom it has not met, are not people the story can name.
+    expect(material.candidates.map((c) => c.name).sort()).toEqual(["Agnes Pell", "Captain Harrow"]);
+    expect(material.later?.sort()).toEqual(["Abe", "Cole"]);
     expect(whole.candidates.find((c) => c.name === "Captain Harrow")).toMatchObject({ id: w.id.harrow, dead: false, age: "adult" });
     expect(material.candidates.find((c) => c.name === "Captain Harrow")).toMatchObject({ description: "", age: "unknown" });
     expect(material.candidates.every((c) => c.tensions.length === 0)).toBe(true);

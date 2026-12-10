@@ -25,7 +25,7 @@ describe("the agent.casting set's world", () => {
     const [seat] = await entryPointsOf(db, world.worldId, seq);
     expect(seat).toMatchObject({ role: "lodger", meets: ["Agnes Pell"] });
     expect((await loadCastingMaterial(db, world.worldId, seq)).candidates.map((c) => c.name).sort()).toEqual(["Abe", "Agnes Pell", "Captain Harrow", "Cole"]);
-    expect((await loadCastingMaterial(db, world.worldId, seq, { asOf: seat.at })).candidates.map((c) => c.name).sort()).toEqual(["Abe", "Agnes Pell", "Captain Harrow"]);
+    expect((await loadCastingMaterial(db, world.worldId, seq, { asOf: seat.at })).candidates.map((c) => c.name).sort()).toEqual(["Agnes Pell", "Captain Harrow"]);
   });
 
   it("holds ten cases whose names, seat and world edits the world accepts", async () => {

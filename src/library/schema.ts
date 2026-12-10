@@ -41,6 +41,9 @@ const EditionSchema = z.object({
   beatAfter: count.optional(),
 }) satisfies z.ZodType<Edition>;
 
+/** Where a reader last was in an edition (lib/edition.ts, Place): the story it is in, the paragraph last in view, and when. */
+const PlaceSchema = z.object({ storyId: z.uuid(), at: z.string().regex(/^\d{1,3}\.e?\d{1,4}$/), readAt: count });
+
 export type Entry = { key: string; value: string };
 export type CheckedEntry = { key: string; kind: KeyKind; value: string; readAt: number | null };
 
@@ -78,10 +81,10 @@ export function checkEntry(entry: Entry, now: number): { ok: true; entry: Checke
   } catch {
     return { ok: false, error: `The edition ${key} is not valid.` };
   }
-  const edition = EditionSchema.safeParse(parsed);
-  if (!edition.success) return { ok: false, error: `The edition ${key} is not valid.` };
-  const readAt = edition.data.readAt === undefined ? null : Math.min(Math.max(0, Math.floor(edition.data.readAt)), now + READ_AT_SLACK_MS);
-  const clamped = readAt === null ? edition.data : { ...edition.data, readAt };
+  const record = kind === "place" ? PlaceSchema.safeParse(parsed) : EditionSchema.safeParse(parsed);
+  if (!record.success) return { ok: false, error: `The ${kind === "place" ? "place" : "edition"} ${key} is not valid.` };
+  const readAt = record.data.readAt === undefined ? null : Math.min(Math.max(0, Math.floor(record.data.readAt)), now + READ_AT_SLACK_MS);
+  const clamped = readAt === null ? record.data : { ...record.data, readAt };
   return { ok: true, entry: { key, kind, value: JSON.stringify(clamped), readAt } };
 }
 

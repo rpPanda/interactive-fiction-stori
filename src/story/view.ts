@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
-import { typeParagraphs, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
+import { partFields, typeParagraphs, type PartSpan, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
 import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
@@ -38,6 +38,8 @@ interface Shape {
   target: number;
   printedFor: string | null;
   viewpoint: string | null;
+  /** The parts of a longer book, in order: each one's name and the chapters it spans. What a part is for stays in the plan. */
+  parts: PartSpan[];
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -92,6 +94,7 @@ function current(ops: StoredOperation[]): Shape {
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
+    parts: (plan.parts ?? []).map(({ title, from, to }) => ({ title, from, to })),
   };
 }
 
@@ -139,6 +142,7 @@ function legacy(ops: StoredOperation[]): Shape {
     target: plan.acts.length,
     printedFor: null,
     viewpoint: null,
+    parts: [],
   };
 }
 
@@ -200,6 +204,7 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       paragraphs: body.paragraphs,
       ...(body.sections ? { sections: body.sections } : {}),
       ...(brief.success && brief.data.part ? { part: brief.data.part.number } : {}),
+      ...partFields(state.parts, number),
       complete: row.complete,
       // Choices show once the chapter is written and every chapter behind them is planned; a closed story offers none.
       choices: !closed && row.complete && offered.every((c) => planned.has(`${number + 1}/${c.action}`)) ? offered.map((c) => ({ id: c.action, label: c.label })) : [],

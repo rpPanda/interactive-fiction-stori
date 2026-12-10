@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import type { DOCUMENT_FORMS, DOCUMENT_TEMPLATES, Groups } from "@/lib/kit-vocab";
+import { numberWord } from "@/lib/reading-text";
 import type { Paragraph, SectionForm, SectionView } from "@/lib/story";
 import { chapterNumber, documentFormOf, markOrnament, ORNAMENTS, SECTION_LABEL, type Epigraph as EpigraphText, type Footnote, type OrnamentName } from "./kit-marks";
 import styles from "./read.module.css";
@@ -49,6 +50,22 @@ export function Headpiece({ kind }: { kind: Groups["openings"]["headpiece"] }) {
     </div>
   ) : (
     <div className={styles.headpiece} data-kind="rule" aria-hidden="true" />
+  );
+}
+
+/**
+ * A part's title page, where a longer book turns to its next part: the headpiece, the part's number and its name, and under
+ * them the told line that led into it. Only the name the reader may see; what a part is for stays in the plan.
+ */
+export function PartPage({ number, title, headpiece, children }: { number: number; title: string; headpiece: Groups["openings"]["headpiece"]; children?: ReactNode }) {
+  return (
+    <div className={styles.part}>
+      <Headpiece kind={headpiece} />
+      <h2 className={styles.partHeading} id={`part-${number}`}>
+        <span className={styles.partNo}>Part {numberWord(number)}</span> <span>{title}</span>
+      </h2>
+      {children}
+    </div>
   );
 }
 

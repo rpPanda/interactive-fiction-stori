@@ -219,7 +219,7 @@ HttpOnly cookie, never from a parameter.
 3. No marker (anonymous library): push all synced keys, pull, set marker **after** both succeed.
 4. Pull writes through `write()` (`lib/edition.ts:79`) so the `eoo:change` listeners update.
 Merge (server, one transaction per push, `insert ... on conflict (user_id, key) do update ... where`):
-`eoo:edition:*` newer `readAt` wins (ties: keep server); `eoo:next-number` = `greatest`; `eoo:current`,
+`eoo:edition:*` and `eoo:place:*` (where the reader last was in an edition: `{storyId, at, readAt}`) newer `readAt` wins (ties: keep server); `eoo:next-number` = `greatest`; `eoo:current`,
 `eoo:whole-chapter` last write wins. Server clamps incoming `readAt` to `now() + 5 min` so a forged future time cannot pin
 an edition. Deletion: `removeEdition` (`lib/edition.ts:121`) also calls `forgetLibraryKey(key)`; without it a removed book
 returns from another device.
@@ -254,7 +254,7 @@ owner's generated password makes online guessing hopeless. A distributed stuffin
 for the beta; add a per-email failure counter later if it shows up in `auth_rate_limit`.
 
 **Library sync limits** (validated once, server-side, zod):
-- Keys: exactly `eoo:current`, `eoo:next-number`, `eoo:whole-chapter`, or `^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$`.
+- Keys: exactly `eoo:current`, `eoo:next-number`, `eoo:whole-chapter`, `^eoo:place:[A-Za-z0-9._#-]{1,160}$`, or `^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$`.
   Anything else rejected (not silently dropped, so client bugs show).
 - Values: edition = JSON object matching an `Edition` schema built from `lib/edition.ts:15-43` (each string ≤ 2 KB,
   `made` ≤ 200 entries, `storyId`/`beginKey` UUID, numbers finite); counter = integer 0..1,000,000; current = a key-safe

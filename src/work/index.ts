@@ -9,6 +9,7 @@ import { buildIsIdle, resumeIfIdle, runJob } from "@/src/builder/job";
 import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
+import { beatsInto, runWallclockSpike, SPIKE_KIND, SpikeWork } from "@/src/spike/wallclock";
 import { drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
@@ -19,6 +20,7 @@ export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
   z.object({ kind: z.literal("frontispiece"), storyId: z.uuid() }),
   z.object({ kind: z.literal("headpieces"), storyId: z.uuid() }),
+  SpikeWork,
 ]);
 export type Work = z.infer<typeof Work>;
 
@@ -40,6 +42,9 @@ export async function runWork(work: Work): Promise<void> {
       return drawPartHeadpieces(work.storyId);
     case "build":
       return runJob(storyDb(), work.jobId).catch((e: unknown) => console.error(`build ${work.jobId} failed`, safeMessage(e)));
+    case SPIKE_KIND:
+      await runWallclockSpike(work, beatsInto(storyDb()));
+      return;
   }
 }
 
@@ -76,6 +81,19 @@ export function later(work: Work): void {
       console.error(`could not queue ${work.kind} work`, safeMessage(e));
     }),
   );
+}
+
+/**
+ * Sends the work now and says whether it was sent: a consumer that hands the rest of its job to the next message needs to
+ * know it went. Here, with no queue, it runs after the response.
+ */
+export async function enqueue(work: Work): Promise<void> {
+  const queue = cloudflareEnv()?.WORK;
+  if (!queue) {
+    after(() => runWork(work));
+    return;
+  }
+  await queue.send(work);
 }
 
 /**

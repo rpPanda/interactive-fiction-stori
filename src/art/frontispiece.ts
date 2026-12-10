@@ -9,7 +9,7 @@ import type { Db } from "@/src/db";
 import { drawnPiece, drawPieces, failedDraws, wantPiece } from "@/src/plates/pieces";
 import { isDrawn } from "@/src/plates/files";
 import { styleAt, styleRef } from "@/src/plates/style";
-import type { DrawReport } from "@/src/plates/draw";
+import { atLimit, type DrawReport } from "@/src/plates/draw";
 import { reckoning, StoryClosed, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { readiness } from "@/src/world/ready";
@@ -88,7 +88,7 @@ export function frontispieceBrief(state: StoryState): FrontispieceBrief | null {
   };
 }
 
-const rowOf = (db: Db, storyId: string) => db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
+const rowOf = (db: Db, storyId: string) => db.selectFrom("story").select(["world_id", "world_seq", "key_owner", "reader_id"]).where("id", "=", storyId).executeTakeFirst();
 
 /**
  * Draws the story's frontispiece once it has ended, if its world's image style draws one and it has none yet, under the
@@ -122,8 +122,9 @@ export interface Frontispiece {
 /**
  * The story's frontispiece as the bound page shows it: `shown` when it is drawn, in the style its world asked for as the
  * story pinned it, and fit for the world's rating now; else null (the page shows none). `pending` when it is not drawn yet
- * but may be (the style draws one and it has not failed twice), so the page reads the story again for a while. Reads files
- * and the database, never a model; a store that cannot answer is no frontispiece.
+ * but may be (the style draws one, it has not failed twice and no limit stops it: the frontispiece cap on the site's keys, or the
+ * monthly limit of the reader's own key), so the page reads the story again for a while; a limit reached is no frontispiece. Reads
+ * files and the database, never a model; a store that cannot answer is no frontispiece.
  */
 export async function frontispieceFor(db: Db, storyId: string, dir?: string): Promise<{ shown: Frontispiece | null; pending: boolean }> {
   const none = { shown: null, pending: false };
@@ -135,7 +136,7 @@ export async function frontispieceFor(db: Db, storyId: string, dir?: string): Pr
     const style = await styleAt(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq));
     if (!style.kinds.includes("frontispiece")) return none;
     const found = await drawnPiece(story.world_id, storyId, "frontispiece", styleRef(style), rating, dir);
-    if (!found) return { shown: null, pending: (await failedDraws(db, story.world_id, "frontispiece", storyId)) < FRONTISPIECE_TRIES };
+    if (!found) return { shown: null, pending: (await failedDraws(db, story.world_id, "frontispiece", storyId)) < FRONTISPIECE_TRIES && !(await atLimit(db, { keyOwner: story.key_owner, readerId: story.reader_id }, "frontispiece", style)) };
     const alt = found.record.alt;
     return { shown: { src: found.src, alt: typeof alt === "string" && alt.trim() ? alt.slice(0, ALT_MAX) : "A silhouette of the story’s protagonist." }, pending: false };
   } catch {

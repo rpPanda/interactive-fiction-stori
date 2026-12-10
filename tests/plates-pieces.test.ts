@@ -1,12 +1,13 @@
 // G4, G6, G7 and G8 through the plates pipeline: the new picture kinds are drawn once per what they depend on, rated, kept under
 // their own caps and reservations, and paid for by a reader's own key; a visual brief is checked and drawn; the frontispiece is
 // drawn once when a story ends and shown on the bound page. Every request is a stub: nothing here reaches an image model.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
 import { syntheticPlan } from "@/fixtures/stories/long";
@@ -19,6 +20,7 @@ import { drawFrontispiece, frontispieceBrief } from "@/src/art/frontispiece";
 import { drawVisualBrief } from "@/src/art/brief";
 import type { Db } from "@/src/db";
 import { presetModels } from "@/src/llm/catalog";
+import { saveReaderKey } from "@/src/keys/store";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
 import { SAMPLE_TITLE } from "@/src/looks/sample-chapter";
 import { drawPieces, wantPiece, drawnPiece, type PieceRequest } from "@/src/plates/pieces";
@@ -35,6 +37,9 @@ import { createTestDb } from "./test-db";
 import { holmesKit } from "./kit-author-fixture";
 import { buildWorld, para, part } from "./world-fixture";
 
+// What the reading page queues: recorded, not run.
+const queued = vi.hoisted(() => ({ work: [] as { kind: string; storyId?: string }[] }));
+vi.mock("@/src/work", async (original) => ({ ...(await original<typeof import("@/src/work")>()), later: (work: { kind: string; storyId?: string }) => void queued.work.push(work) }));
 vi.mock("next/navigation", () => ({ notFound: () => {}, redirect: () => {}, useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
 
 const actor = "author:test";
@@ -75,6 +80,44 @@ describe("pictures of the other kinds", () => {
   };
   const record = (unit: string, promptId: string, cost: string) =>
     db.insertInto("model_call").values({ id: randomUUID(), stage: "plate", unit, prompt_id: promptId, prompt_version: 1, provider: "openai", model: "gpt-image-2.5-flare", settings: "{}", request_sha256: "x", request: "{}", cost_usd: cost, latency_ms: 1, attempt: 1, fallback_used: false, error: null }).execute();
+
+  /** A story played to its end by the first legal choice each time, its protagonist's facts as the story recorded them. */
+  async function ended(over: { facts?: boolean } = { facts: true }) {
+    const id = await createStory(db, world.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, actor);
+    for (let state = await loadStory(db, id); !state.ending; state = await loadStory(db, id)) {
+      const picked = fallbackPick(state);
+      const offer = { kind: "choice.offer" as const, after: state.chapter, choices: picked.map((a) => ({ action: a.key, label: a.label, told: a.label, title: "A title" })) };
+      await appendStoryOperations(db, id, [offer, { kind: "choice.make", after: state.chapter, action: picked[0].key }], actor);
+    }
+    const taken: string[] = [];
+    for (let n = 1; n <= (await loadStory(db, id)).chapter; n++) {
+      const branch = n === 1 ? "" : (await loadStory(db, id)).chosen[n - 2].action;
+      taken.push(branch);
+      await db.insertInto("story_chapter").values({ story_id: id, number: n, branch, brief: JSON.stringify({}), title: `Chapter ${n}`, paragraphs: JSON.stringify([`The ${n}th hour struck at the office.`]), complete: true }).execute();
+    }
+    if (over.facts) {
+      const fact = (n: number, subject: string, text: string, extra: object = {}) => ({ id: `f${n}`, subject, text, kind: "detail" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 as const, quote: "", ...extra });
+      await appendStoryOperations(
+        db,
+        id,
+        [
+          {
+            kind: "fact.record",
+            chapter: 1,
+            facts: [
+              fact(1, "Hester Dunn", "Her mother had died that spring, and she had not yet taken off the black."),
+              fact(2, "Hester", "She wore a ring on a chain at her neck, the only thing her mother left."),
+              fact(3, "Sherlock Holmes", "He bore a long scar from an old wound."),
+              fact(4, "Hester Dunn", "She thought she had a scar from the fall.", { kind: "belief", holder: "Hester Dunn", cites: ["f1"] }),
+              fact(5, "Hester Dunn", "She carried a key to the office door."),
+            ],
+          },
+        ],
+        actor,
+      );
+    }
+    return id;
+  }
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
@@ -286,44 +329,6 @@ describe("pictures of the other kinds", () => {
   });
 
   describe("the frontispiece", () => {
-    /** A story played to its end by the first legal choice each time, its protagonist's facts as the story recorded them. */
-    async function ended(over: { facts?: boolean } = { facts: true }) {
-      const id = await createStory(db, world.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, actor);
-      for (let state = await loadStory(db, id); !state.ending; state = await loadStory(db, id)) {
-        const picked = fallbackPick(state);
-        const offer = { kind: "choice.offer" as const, after: state.chapter, choices: picked.map((a) => ({ action: a.key, label: a.label, told: a.label, title: "A title" })) };
-        await appendStoryOperations(db, id, [offer, { kind: "choice.make", after: state.chapter, action: picked[0].key }], actor);
-      }
-      const taken: string[] = [];
-      for (let n = 1; n <= (await loadStory(db, id)).chapter; n++) {
-        const branch = n === 1 ? "" : (await loadStory(db, id)).chosen[n - 2].action;
-        taken.push(branch);
-        await db.insertInto("story_chapter").values({ story_id: id, number: n, branch, brief: JSON.stringify({}), title: `Chapter ${n}`, paragraphs: JSON.stringify([`The ${n}th hour struck at the office.`]), complete: true }).execute();
-      }
-      if (over.facts) {
-        const fact = (n: number, subject: string, text: string, extra: object = {}) => ({ id: `f${n}`, subject, text, kind: "detail" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 as const, quote: "", ...extra });
-        await appendStoryOperations(
-          db,
-          id,
-          [
-            {
-              kind: "fact.record",
-              chapter: 1,
-              facts: [
-                fact(1, "Hester Dunn", "Her mother had died that spring, and she had not yet taken off the black."),
-                fact(2, "Hester", "She wore a ring on a chain at her neck, the only thing her mother left."),
-                fact(3, "Sherlock Holmes", "He bore a long scar from an old wound."),
-                fact(4, "Hester Dunn", "She thought she had a scar from the fall.", { kind: "belief", holder: "Hester Dunn", cites: ["f1"] }),
-                fact(5, "Hester Dunn", "She carried a key to the office door."),
-              ],
-            },
-          ],
-          actor,
-        );
-      }
-      return id;
-    }
-
     it("is made by code from the ending's tone, what the choices cost and what the story established of the protagonist: a closed list of marks, never the story's own words, a name or a stat", async () => {
       const id = await ended();
       const brief = frontispieceBrief(await loadStory(db, id))!;
@@ -512,6 +517,83 @@ describe("pictures of the other kinds", () => {
       expect((await storyView(db, id))!.headpiecePending).toBeUndefined();
       expect(Work.safeParse({ kind: "headpieces", storyId: id }).success).toBe(true);
       await setKit(kitWith("Fog proof", "plate-pieces"));
+    });
+
+    it("stops asking for a picture when its kind's cap is reached: the page is not read again for it and nothing is queued, so it keeps the kit's rule", async () => {
+      const { readLiveStory } = await import("@/app/t/[slug]/read/actions");
+      const queuedFor = (id: string, kind: string) => queued.work.filter((w) => w.kind === kind && w.storyId === id).length;
+      // The site's keys have spent all but a little of the kind's cap; this much more, and a draw of it would pass.
+      const spendUpTo = async (kind: "headpiece" | "frontispiece", leaves: number, unit: string) => {
+        const room = KIND_CAP_USD[kind] - (await spend(db, kind)) - leaves;
+        await record(unit, `plate-${kind}`, room.toFixed(6));
+      };
+      const raise = (unit: string, by: number) => db.updateTable("model_call").set({ cost_usd: sql`cost_usd + ${by}` }).where("unit", "=", unit).execute();
+      const clear = (unit: string) => db.deleteFrom("model_call").where("unit", "=", unit).execute();
+
+      // A part page's headpiece: asked for while a draw would fit under the cap ($0.04 at the headpiece's ceiling), not after.
+      await setKit({ ...pictureKit("picture"), plate: { ...holmesKit().plate, direction: "A woodcut in black ink on cream paper." } });
+      const book = await longBook();
+      const unit = `plate/${world.worldId}/headpiece/cap`;
+      await spendUpTo("headpiece", 0.05, unit);
+      expect((await storyView(db, book))!.headpiecePending).toBe(true);
+      await readLiveStory(book);
+      expect(queuedFor(book, "headpieces")).toBe(1);
+      await raise(unit, 0.02); // $0.03 left: a draw that may cost $0.04 would pass the cap
+      const full = (await storyView(db, book))!;
+      expect(full.headpiecePending).toBeUndefined();
+      expect(full.chapters.every((c) => c.headpiece === undefined)).toBe(true);
+      await readLiveStory(book);
+      expect(queuedFor(book, "headpieces")).toBe(1);
+      await clear(unit);
+
+      // The frontispiece, the same: nothing is shown, nothing is asked for.
+      const ended1 = await ended();
+      const fUnit = `plate/${world.worldId}/frontispiece/cap`;
+      await spendUpTo("frontispiece", 0.07, fUnit);
+      expect((await storyView(db, ended1))!.frontispiecePending).toBe(true);
+      await readLiveStory(ended1);
+      expect(queuedFor(ended1, "frontispiece")).toBe(1);
+      await raise(fUnit, 0.02); // $0.05 left, under the $0.06 a draw may cost
+      const bound = (await storyView(db, ended1))!;
+      expect(bound).toMatchObject({ frontispiece: null });
+      expect(bound.frontispiecePending).toBeUndefined();
+      await readLiveStory(ended1);
+      expect(queuedFor(ended1, "frontispiece")).toBe(1);
+      await clear(fUnit);
+      expect((await storyView(db, ended1))!.frontispiecePending).toBe(true);
+    });
+
+    it("holds a reader's own key to the reader's own monthly limit, not the site's cap", async () => {
+      const { readLiveStory } = await import("@/app/t/[slug]/read/actions");
+      const owner = "reader-own";
+      process.env.KEY_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+      try {
+        await saveReaderKey(db, owner, { provider: "openai", apiKey: "sk-proj-READERKEY-0123456789abcdef", preset: "balanced", models: presetModels("openai", "balanced"), capUsd: 1 });
+        await setKit({ ...pictureKit("picture"), plate: { ...holmesKit().plate, direction: "An etching in green ink on pale paper." } });
+        const book = await longBook();
+        await db.updateTable("story").set({ key_owner: owner, reader_id: owner }).where("id", "=", book).execute();
+        // The site's headpiece cap is spent, which a reader's own key does not mind.
+        await record(`plate/${world.worldId}/headpiece/site`, "plate-headpiece", (KIND_CAP_USD.headpiece - (await spend(db, "headpiece"))).toFixed(6));
+        const paid = (usd: string, unit: string) => db.insertInto("model_call").values({ id: randomUUID(), stage: "plate", unit, prompt_id: "plate-headpiece", prompt_version: 1, provider: "openai", model: "gpt-image-2.5-flare", settings: "{}", request_sha256: "x", request: "{}", cost_usd: usd, latency_ms: 1, attempt: 1, fallback_used: false, error: null, key_owner: owner, reader_id: owner }).execute();
+        await paid("0.500000", `plate/${world.worldId}/headpiece/own-1`);
+        const before = queued.work.length;
+        expect((await storyView(db, book))!.headpiecePending).toBe(true);
+        await readLiveStory(book);
+        expect(queued.work.slice(before).filter((w) => w.kind === "headpieces")).toEqual([{ kind: "headpieces", storyId: book }]);
+        // The reader's month has $0.03 left of the $1 they set: a draw that may cost $0.04 would pass it.
+        await paid("0.470000", `plate/${world.worldId}/headpiece/own-2`);
+        expect((await storyView(db, book))!.headpiecePending).toBeUndefined();
+        const after = queued.work.length;
+        await readLiveStory(book);
+        expect(queued.work.slice(after).filter((w) => w.kind === "headpieces")).toEqual([]);
+        // A story the site pays for is still held to the site's cap.
+        const sitePaid = await longBook();
+        expect((await storyView(db, sitePaid))!.headpiecePending).toBeUndefined();
+      } finally {
+        delete process.env.KEY_ENCRYPTION_KEY;
+        await db.deleteFrom("model_call").where("unit", "in", [`plate/${world.worldId}/headpiece/site`, `plate/${world.worldId}/headpiece/own-1`, `plate/${world.worldId}/headpiece/own-2`]).execute();
+        await setKit(kitWith("Fog proof", "plate-pieces"));
+      }
     });
   });
 });

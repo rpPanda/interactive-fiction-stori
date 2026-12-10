@@ -14,6 +14,7 @@ import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
+import { releaseStoryChapter } from "@/src/story/checks/output";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
@@ -228,6 +229,14 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const drafted = [...prefix, ...seen, ...finished.slice(seen.length)];
       written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, prefix.length + seen.length, abort.signal);
       if (!held) return;
+      // The output check (checks/output.ts): a new story's chapter is read for its world's rating, the minors rule and what the story keeps for its end before it is released: repaired once, else held with its reason.
+      const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`, signal: abort.signal });
+      if (!held) return;
+      if (!released.ok) {
+        await write({ paragraphs: [], error: released.message });
+        return;
+      }
+      written = released.paragraphs;
       await write({ paragraphs: written, complete: true });
       return;
     }

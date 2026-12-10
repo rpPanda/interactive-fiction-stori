@@ -11,6 +11,8 @@ import { planningProblems } from "./planner";
 import type { StoryPlan } from "./plan";
 import type { ShelfSlot } from "./genres";
 import { inSlot, openable, personalise, planFitsPublication, protagonistOf, publicationCheck, titled } from "./pool";
+import { allowedCanons, defaultCanon } from "@/src/world/controls";
+import { controlsAt } from "@/src/world/controls-read";
 import { DEFAULT_TONE } from "./terms";
 import { StoryClosed } from "./state";
 import { StoryPlan as PlanSchema } from "./plan";
@@ -114,7 +116,10 @@ async function templateStory(db: Db, planId: string): Promise<string | null> {
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     const plan = viewpoint && personalise(row.plan, viewpoint.name);
     if (!plan || !viewpoint) return null;
-    const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const), ...(plan.canon === "after" ? { canon: "after" as const } : {}), ...(plan.castPolicy ? { cast: plan.castPolicy } : {}), ...(plan.seat ? { seat: plan.seat } : {}) };
+    // The title's default terms are the author's, where they set any (Engine H4).
+    const controls = await controlsAt(trx, row.world_id, row.world_seq);
+    const own = plan.canon === "after" ? "after" : defaultCanon(controls);
+    const settings = { protagonist: { name: viewpoint.name, about: viewpoint.about }, tone: controls.tone ?? DEFAULT_TONE, person: plan.telling?.person ?? ("third" as const), ...(own && allowedCanons(controls).includes(own) ? { canon: own } : {}), ...(plan.castPolicy ? { cast: plan.castPolicy } : {}), ...(plan.seat ? { seat: plan.seat } : {}), outputCheck: true as const };
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "shelf", row.world_seq);
     await trx.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
     return storyId;

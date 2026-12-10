@@ -254,7 +254,7 @@ describe("titles", () => {
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
     // A reader who changed nothing of how it is told has no narration recorded: such a story is written as every story was before.
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short" });
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", outputCheck: true });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
     // Narration the reader changed is recorded, and so a story told so is written under the telling profile; a person alone is not narration.

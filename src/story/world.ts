@@ -2,6 +2,7 @@
 import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
+import { namedLimits, neverAppear } from "./limits";
 import { parseCadence, type Cadence } from "./telling/cadence";
 import { readiness } from "@/src/world/ready";
 import { snapshotAt } from "@/src/world/snapshot";
@@ -26,6 +27,8 @@ export interface WorldMaterial {
   anchor?: { text: string; passages: string[] } | null;
   characters: { name: string; description: string }[];
   places: { name: string; description: string }[];
+  /** How the world works, as the author's lore rules say it (a rule that only shapes the telling, never a hard rule code enforces): they reach the writer's voice sheet. */
+  rules?: string[];
 }
 
 /** How many of a world's most-named characters the story creator reads. */
@@ -38,6 +41,7 @@ interface Source {
   profile: unknown;
   voice: unknown;
   devices: unknown;
+  rules: unknown;
   top: (kind: string, limit: number) => Promise<{ name: string; description: string }[]>;
 }
 
@@ -56,7 +60,8 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
       .orderBy("id")
       .limit(limit)
       .execute();
-  return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, top };
+  const rules = await db.selectFrom("world_rule").select(["text", "binding"]).where("world_id", "=", worldId).orderBy("id").execute();
+  return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, rules, top };
 }
 
 /**
@@ -88,7 +93,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
       .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
       .map((e) => ({ name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
-  return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), top };
+  return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), rules: Object.values(cut(state.rules) as Record<string, unknown>), top };
 }
 
 /**
@@ -99,6 +104,8 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
   if (opts.asOf && seq == null) throw new Error("a world read as of a part of the book needs the pinned version of the world");
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
   const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf ?? undefined);
+  // The people the author keeps out of every story (Engine H4) are not offered to the planner.
+  const kept = neverAppear(await namedLimits(db, worldId, seq));
   const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
   const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>
@@ -115,7 +122,8 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
       ),
     ].flatMap(([field, v]) => (v?.text ? [{ field, text: v.text, passages: v.passages ?? [] }] : [])),
     anchor: anchor?.text && anchor.passages?.length ? { text: anchor.text, passages: anchor.passages } : null,
-    characters: await source.top("character", CHARACTERS),
+    rules: ((source.rules ?? []) as { text?: string; binding?: string }[]).flatMap((r) => (r.binding === "lore" && r.text ? [r.text] : [])),
+    characters: (await source.top("character", CHARACTERS)).filter((c) => !kept.includes(c.name)),
     places: await source.top("place", PLACES),
   };
 }

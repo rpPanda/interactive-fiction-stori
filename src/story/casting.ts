@@ -8,6 +8,7 @@ import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
 import { DEFAULT_CAST, optedInLeads, PRESENCES, type CastPicker, type CastSettings, type Presence } from "./cast-policy";
+import { namedLimits, neverAppear, type NamedLimit } from "./limits";
 import type { StoryPlan } from "./plan";
 import { asData } from "./untrusted";
 import { CHARACTERS } from "./world";
@@ -45,8 +46,10 @@ export interface CastingMaterial {
   bonds: WorldBond[];
   /** Every active character's name in the world, not only the candidates: an invented person may take none of them. */
   allNames?: string[];
-  /** For material cut at an entry seat: the names of the people the book has not yet met there, who must not be named in a story that begins there. */
+  /** For material cut at an entry seat: the names of the people the book has not yet met there, who must not be named in a story that begins there. Also those the author keeps out of every story (limits). */
   later?: string[];
+  /** What the world's author ruled of some characters (Engine H4): the people who never appear are not in `candidates` and are in `later`; those who are never the culprit are checked by castProblems. */
+  limits?: NamedLimit[];
 }
 
 const MOMENT_MAX = 300;
@@ -271,7 +274,17 @@ export async function loadCastingMaterial(db: Db, worldId: string, seq?: number 
       moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
     };
   });
-  return { candidates, bonds, allNames: everyone, ...(later ? { later } : {}) };
+  // The author's limits (Engine H4): who never appears is not a candidate and is a name the story may not use.
+  const limits = await namedLimits(db, worldId, seq);
+  const out = neverAppear(limits);
+  const kept = [...(later ?? []), ...out.filter((n) => !(later ?? []).includes(n))];
+  return {
+    candidates: candidates.filter((c) => !out.includes(c.name)),
+    bonds: bonds.filter((b) => !out.includes(b.from) && !out.includes(b.toward)),
+    allNames: everyone,
+    ...(kept.length ? { later: kept } : {}),
+    ...(limits.length ? { limits } : {}),
+  };
 }
 
 /** The bonds where both ends are among the names, in both directions. */

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { KitSchema, LockSchema, LookOrKit } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
+import { CastSettings } from "@/src/story/cast-policy";
+import { CANONS, TONES, type Canon } from "@/src/story/terms";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -236,6 +238,43 @@ export const NameLists = z.object({
 });
 export type NameLists = z.infer<typeof NameLists>;
 
+/** How firmly stories keep to the books (Engine H4): which closenesses to the book (terms.ts CANONS) a story in the world may begin at. */
+export const CANON_FIRMNESS = ["fixed", "derailed", "after"] as const;
+export type CanonFirmness = (typeof CANON_FIRMNESS)[number];
+/** The closenesses to the book each firmness lets a story begin at: a fixed backdrop only keeps close, a derailable one may depart too, and "after the books end" begins every story there. */
+export const FIRMNESS_CANONS: Record<CanonFirmness, readonly Canon[]> = { fixed: ["keep"], derailed: ["keep", "depart"], after: ["after"] };
+/** What an author may say of one character, as a closed list: structured, so code enforces it (castProblems), never a sentence for a model. */
+export const LIMIT_RULES = ["never-culprit", "never-appears"] as const;
+export type LimitRule = (typeof LIMIT_RULES)[number];
+export const LIMIT_LABEL: Record<LimitRule, string> = { "never-culprit": "is never the one the story's answer names", "never-appears": "never appears" };
+export const LIMITS_MAX = 40;
+const packId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+
+/** What the author set for the whole world on the Ready page: left out, each is the engine's own. The next story that begins reads the published version of it. */
+export const WorldControls = z.object({
+  /** The genre packs the world offers; absent or empty, every pack that is built. */
+  genres: z.array(packId).max(20).optional(),
+  tone: z.enum(TONES).optional(),
+  canon: z.enum(CANONS).optional(),
+  firmness: z.enum(CANON_FIRMNESS).optional(),
+  limits: z.array(z.object({ entityId: id, rule: z.enum(LIMIT_RULES) })).max(LIMITS_MAX).optional(),
+  /** The cast presence a story is planned under when its reader asks for nothing of their own. */
+  cast: CastSettings.optional(),
+  /** The author packs and look packs readers may choose from; absent or empty, every one. */
+  authors: z.array(packId).max(40).optional(),
+  looks: z.array(packId).max(40).optional(),
+  /** New titles wait on the title desk for the author's approval before they are on the shelf. */
+  approval: z.boolean().optional(),
+});
+export type WorldControls = z.infer<typeof WorldControls>;
+
+/** What the author decided about one title on the shelf (Engine H5): approved to be listed, or taken off the list, with back-cover copy in the author's own words. */
+export const TitleDesk = z.object({
+  status: z.enum(["approved", "unlisted"]).optional(),
+  copy: z.object({ blurb: z.string().trim().min(1).max(1200), stakes: z.string().trim().min(1).max(400) }).optional(),
+});
+export type TitleDesk = z.infer<typeof TitleDesk>;
+
 /** The world's look (or kit, lib/kit.ts), as the builder chose it, and where it came from ("published", "draft: <name>"). */
 export const WorldLook = z.object({ look: LookOrKit, source: z.string().trim().min(1).max(NAME_MAX) });
 export type WorldLook = z.infer<typeof WorldLook>;
@@ -365,6 +404,12 @@ export const OperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.rating.set"), rating: z.enum(RATINGS) }),
   z.object({ kind: z.literal("world.ready") }),
   z.object({ kind: z.literal("world.unready") }),
+  /**
+   * The author's defaults and limits for the world, replaced whole (Engine H4), and what they decided of one title
+   * (Engine H5; null clears it). Like the three above, neither sits in a batch or an undo.
+   */
+  z.object({ kind: z.literal("world.controls.set"), controls: WorldControls }),
+  z.object({ kind: z.literal("title.desk.set"), planId: id, desk: TitleDesk.nullable() }),
   /**
    * Publishes the world as it stands: stories begun from now pin to this operation's seq (pinFor in snapshot.ts). With
    * `of`, the seq of an earlier published version, it publishes that version again, which is how an author rolls back:

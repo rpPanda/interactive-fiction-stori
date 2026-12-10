@@ -24,10 +24,14 @@ import {
   type SeatSnapshot,
   type SheetSnapshot,
   type TensionSnapshot,
+  type TitleDesk,
   type VibeBrief,
+  type WorldControls,
   type WorldLook,
   type StateChange,
+  FIRMNESS_CANONS,
 } from "./operations";
+import { tidyControls } from "./controls";
 
 export interface EntityState {
   id: string;
@@ -95,6 +99,13 @@ export interface WorldState {
    * its hash; outside StateChange's parts, so an undo does not put it back, and a re-mine replaces it whole.
    */
   names?: NameLists;
+  /**
+   * The author's defaults and limits for the world (`world.controls.set`) and what they decided of each title (`title.desk.set`,
+   * by the title's plan id). Left out until set, so a world that never used them keeps its hash, and outside StateChange's
+   * parts, so no undo can put them back.
+   */
+  controls?: WorldControls;
+  desk?: Record<string, TitleDesk>;
   /** Published versions, oldest first: `seq` is the operation that published it, `of` the earlier version it publishes again (a rollback). */
   versions: { label: string; seq: number; of?: number }[];
 }
@@ -482,6 +493,31 @@ export function apply(state: WorldState, op: Operation): WorldState {
       const after = next({});
       // Left out again, not set to false, so a world taken off the shelf hashes as it did before it was ready.
       delete after.ready;
+      return after;
+    }
+    case "world.controls.set": {
+      // What is left empty is left out, so a world's controls hash the same however the form said "nothing".
+      const kept = tidyControls(body.controls);
+      for (const l of kept.limits ?? []) party(state, l.entityId, ["character"]);
+      const allowed = kept.firmness ? FIRMNESS_CANONS[kept.firmness] : null;
+      if (allowed && kept.canon && !allowed.includes(kept.canon)) throw new OperationRejected("the default closeness to the book is one that the firmness chosen does not allow");
+      if (same(state.controls, Object.keys(kept).length ? kept : undefined)) throw new OperationRejected("nothing changed");
+      const after = next({});
+      if (Object.keys(kept).length) after.controls = kept;
+      else delete after.controls;
+      return after;
+    }
+    case "title.desk.set": {
+      const { planId, desk } = body;
+      const kept = desk && (desk.status || desk.copy) ? desk : undefined;
+      if (kept?.copy) checkText(kept.copy.blurb, kept.copy.stakes);
+      if (same(state.desk?.[planId], kept)) throw new OperationRejected("nothing changed");
+      const after = next({});
+      const rest = { ...(state.desk ?? {}) };
+      if (kept) rest[planId] = kept;
+      else delete rest[planId];
+      if (Object.keys(rest).length) after.desk = rest;
+      else delete after.desk;
       return after;
     }
     case "entity.persona": {

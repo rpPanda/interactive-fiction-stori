@@ -1,0 +1,87 @@
+// The author's title desk (Engine H5): what the author decides of a title on their shelf, what they may say on its back
+// cover, and which of their own stories they can put on the shelf. Every decision is an operation of the world's log
+// (title.desk.set), so it is versioned and logged with the rest; the shelf reads it at once (titles.ts). Server code only.
+import type { Db } from "@/src/db";
+import { deskOf } from "@/src/world/controls-read";
+import { applyEdits } from "@/src/world/edits";
+import type { TitleDesk } from "@/src/world/operations";
+import { publicTextProblems } from "./headless";
+import { coverLeaks } from "./leaks";
+import { StoryPlan } from "./plan";
+import { personalise, protagonistOf, titled } from "./pool";
+import { shelveStory } from "./shelf";
+
+export type DeskResult = { ok: true } | { ok: false; error: string };
+
+const NOT_HERE = "That title is not on this world's shelf.";
+
+/** The title's pool row, if it is a free title of this world. */
+const pooled = (db: Db, worldId: string, planId: string) =>
+  db.selectFrom("story_plan_pool").select(["id", "world_id", "plan"]).where("id", "=", planId).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).executeTakeFirst();
+
+async function save(db: Db, worldId: string, planId: string, desk: TitleDesk | null, actor: string): Promise<DeskResult> {
+  const { rejected } = await applyEdits(db, worldId, [{ kind: "title.desk.set", planId, desk }], actor);
+  return rejected.length ? { ok: false, error: rejected[0].reason === "nothing changed" ? "It is already so." : rejected[0].reason } : { ok: true };
+}
+
+/** Approves a title, takes it off the shelf ("unlisted"), or (null) puts it back as the world's own setting has it. A title's back-cover words are kept. */
+export async function setTitleStatus(db: Db, worldId: string, planId: string, status: "approved" | "unlisted" | null, actor: string): Promise<DeskResult> {
+  if (!(await pooled(db, worldId, planId))) return { ok: false, error: NOT_HERE };
+  const { copy } = (await deskOf(db, worldId))[planId] ?? {};
+  return save(db, worldId, planId, copy || status ? { ...(status ? { status } : {}), ...(copy ? { copy } : {}) } : null, actor);
+}
+
+/**
+ * Puts the author's own words on a title's back cover, or (null) takes them back for the plan's own. The new words are held to the
+ * spoiler checks first, as the plan's own were: code's check of what the story keeps for later, then the model's check of the cover
+ * (leaks.ts coverLeaks). A title's approval is kept.
+ */
+export async function setTitleCopy(db: Db, worldId: string, planId: string, copy: { blurb: string; stakes: string } | null, actor: string, unit: string): Promise<DeskResult> {
+  const row = await pooled(db, worldId, planId);
+  if (!row) return { ok: false, error: NOT_HERE };
+  const entry = (await deskOf(db, worldId))[planId];
+  if (copy) {
+    const parsed = StoryPlan.safeParse(row.plan);
+    const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+    const plan = viewpoint ? personalise(row.plan, viewpoint.name) : null;
+    if (!plan) return { ok: false, error: "That title's plan cannot be read, so its back cover cannot be changed." };
+    const same = publicTextProblems(plan, [copy.blurb, copy.stakes]);
+    if (same.length) return { ok: false, error: `Those words give away what the story keeps for later (“${/"([^"]+)"$/.exec(same[0])?.[1] ?? "a passage"}”). Say less.` };
+    const checked = await coverLeaks(db, { ...plan, blurb: copy.blurb, stakes: copy.stakes }, unit);
+    if (checked.problems.length) return { ok: false, error: `Those words give the story away: ${checked.problems[0].replace(/^the cast sheets, action wording or cover give the solution away/, "the cover gives the solution away")}`.slice(0, 400) };
+  }
+  const desk = entry?.status || copy ? { ...(entry?.status ? { status: entry.status } : {}), ...(copy ? { copy } : {}) } : null;
+  return save(db, worldId, planId, desk, actor);
+}
+
+/** The author's own stories in a world that could be put on its shelf: begun by them, first chapter written, not on the shelf already. */
+export async function shelvable(db: Db, worldId: string, readerId: string): Promise<{ storyId: string; title: string; chapters: number }[]> {
+  const stories = await db
+    .selectFrom("story as s")
+    .innerJoin("story_operation as o", (join) => join.onRef("o.story_id", "=", "s.id").on("o.seq", "=", "1"))
+    .select(["s.id", "o.payload"])
+    .where("s.world_id", "=", worldId)
+    .where("s.reader_id", "=", readerId)
+    .where("o.actor", "=", "reader")
+    .orderBy("s.created_at", "desc")
+    .limit(30)
+    .execute();
+  if (!stories.length) return [];
+  const ids = stories.map((s) => s.id);
+  const done = await db.selectFrom("story_chapter").select(["story_id", "number"]).where("story_id", "in", ids).where("complete", "=", true).where("branch", "=", "").execute();
+  const first = new Set(done.filter((c) => c.number === 1).map((c) => c.story_id));
+  const keys = ids.map((id) => `shelve/${id}`);
+  const shelved = new Set((await db.selectFrom("story_plan_pool").select("begin_key").where("begin_key", "in", keys).execute()).map((r) => r.begin_key));
+  return stories.flatMap((s) => {
+    const plan = StoryPlan.safeParse((s.payload as { plan?: unknown }).plan);
+    if (!first.has(s.id) || shelved.has(`shelve/${s.id}`) || !plan.success) return [];
+    return [{ storyId: s.id, title: plan.data.title, chapters: done.filter((c) => c.story_id === s.id).length }];
+  });
+}
+
+/** Puts one of the author's own stories in the world on its shelf (shelf.ts), after checking it is theirs and in this world. Paid work: a cover is written. */
+export async function shelveOwn(db: Db, worldId: string, readerId: string, storyId: string): Promise<DeskResult> {
+  if (!(await shelvable(db, worldId, readerId)).some((s) => s.storyId === storyId)) return { ok: false, error: "That is not one of your stories in this world, or it cannot be shelved." };
+  const result = await shelveStory(db, storyId);
+  return result.ok ? { ok: true } : { ok: false, error: `It could not be shelved: ${result.reason}.` };
+}

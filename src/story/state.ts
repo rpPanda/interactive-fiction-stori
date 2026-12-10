@@ -40,6 +40,8 @@ export const Settings = z.object({
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
   /** How the reader asked to have it told: tense, kind of teller and author (the edition page, C9). Absent on stories begun before it, which are told as they always were. */
   narration: NarrationSettings.optional(),
+  /** Set on a story begun since chapters were read before release (checks/output.ts): its chapters are held to the world's rating, the minors rule and what the plan keeps for the end. Absent on every story begun before, which is read as it was. */
+  outputCheck: z.literal(true).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

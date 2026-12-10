@@ -8,7 +8,7 @@ import { NOBODY, type Who } from "@/src/keys/run";
 import { castWithAgent } from "./casting-agent";
 import { isCustomCast, type CastSettings } from "./cast-policy";
 import { atSeat, entryPointsOf, loadCastingMaterial } from "./casting";
-import { getPack } from "@/src/packs";
+import { getPack, listPacks } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
 import { repeatNames } from "./planner-generic";
@@ -18,8 +18,11 @@ import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./rec
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
+import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
+import { controlsAt } from "@/src/world/controls-read";
 import { readyWorlds } from "@/src/world/ready";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
+import { checkFixedFacts, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -140,6 +143,10 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const pack = genre && genre !== PACK.id ? getPack("genre", genre) : PACK;
   if (!pack) return { ok: false, problems: [`the genre ${genre} is not one this build has`], callIds: [], pin: await pinFor(db, worldId) };
   const pin = await pinFor(db, worldId);
+  // What the author set for the world (Engine H4), as the version new stories read has it.
+  const controls = await controlsAt(db, worldId, pin);
+  const closeness = canon ?? defaultCanon(controls);
+  if (closeness && !allowedCanons(controls).includes(closeness)) return { ok: false, problems: ["the world's author has not opened stories at that closeness to the book"], callIds: [], pin };
   const planUnit = unit ?? `pool/${worldId}/${Date.now()}`;
   const custom = isCustomCast(terms);
   const entry = terms.seat ? ((await entryPointsOf(db, worldId, pin)).find((e) => e.id === terms.seat) ?? null) : null;
@@ -150,10 +157,11 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const recent = await recentPlans(db, worldId);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
-    tone: AHEAD.tone,
+    tone: controls.tone ?? AHEAD.tone,
     person: AHEAD.person,
-    ...(canon ? { canon } : {}),
-    ...(terms.cast ? { cast: terms.cast } : {}),
+    ...(closeness ? { canon: closeness } : {}),
+    // A reader's own cast wins; otherwise the world's own default presence (not stamped on the plan: it stays a shelf title).
+    ...(terms.cast ? { cast: terms.cast } : controls.cast ? { cast: controls.cast } : {}),
     ...(entry ? { seat: entry.id } : {}),
   };
   const agent = custom
@@ -165,14 +173,17 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
   );
-  if (!custom) return { ...result, pin };
-  const callIds = [...(agent?.callIds ?? []), ...result.callIds];
+  // A new plan that contradicts what the author fixed (a confirmed invariant, a hard rule) is refused (Engine H2).
+  const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed` }) : null;
+  const planned: typeof result = !fixed || (!fixed.problems.length && !fixed.callIds.length) ? result : { ...(fixed.problems.length ? { ok: false as const, problems: fixed.problems } : result), callIds: [...result.callIds, ...fixed.callIds] };
+  if (!custom) return { ...planned, pin };
+  const callIds = [...(agent?.callIds ?? []), ...planned.callIds];
   // What was asked is kept on the plan, so the story that begins from it is under the same cast policy and seat.
-  if (result.ok) {
-    const stamped = { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id, asOf: entry.at } : {}) };
-    return { ...result, callIds, plan: entry ? atSeat(stamped, entry) : stamped, pin };
+  if (planned.ok) {
+    const stamped = { ...planned.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id, asOf: entry.at } : {}) };
+    return { ...planned, callIds, plan: entry ? atSeat(stamped, entry) : stamped, pin };
   }
-  return { ...result, callIds, pin };
+  return { ...planned, callIds, pin };
 }
 
 /**
@@ -217,7 +228,7 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined, genre);
   if (!result.ok) return { ok: false, problems: result.problems };
   // How the reader asked to have it told stays with the plan, as far as this plan's own cast allows: a teller who is not in it is dropped.
-  const fitting = narrationFor(result.plan, narration);
+  const fitting = narrationFor(result.plan, narration, authorsAllowed((await controlsAt(db, worldId, result.pin)).authors));
   const plan = fitting ? { ...result.plan, narrationAsked: fitting } : result.plan;
   const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: result.pin }).where("id", "=", rowId).execute();
@@ -231,11 +242,16 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
  * does not allow (it was planned again, with another cast, since the reader chose one) is dropped to the title's own, and an
  * author no pack has is dropped after it: what still fits is kept, and nothing is refused.
  */
-export function narrationFor(plan: Parameters<typeof narrationToBegin>[0], asked: NarrationTerms | undefined): NarrationTerms | undefined {
+export function narrationFor(plan: Parameters<typeof narrationToBegin>[0], asked: NarrationTerms | undefined, authors?: readonly string[]): NarrationTerms | undefined {
   if (!asked) return undefined;
-  const without = (...keys: (keyof NarrationTerms)[]) => Object.fromEntries(Object.entries(asked).filter(([k]) => !keys.includes(k as keyof NarrationTerms))) as NarrationTerms;
-  return [asked, without("teller"), without("teller", "author")].find((n) => narrationToBegin(plan, n)) ?? {};
+  const without = (from: NarrationTerms, ...keys: (keyof NarrationTerms)[]) => Object.fromEntries(Object.entries(from).filter(([k]) => !keys.includes(k as keyof NarrationTerms))) as NarrationTerms;
+  // An author pack the world's author has not allowed is dropped, as one no pack has.
+  const allowed = asked.author && authors && !authors.includes(asked.author) ? without(asked, "author") : asked;
+  return [allowed, without(allowed, "teller"), without(allowed, "teller", "author")].find((n) => narrationToBegin(plan, n)) ?? {};
 }
+
+/** The author packs a world's author allows its readers, or undefined when they set none: every pack. */
+export const authorsAllowed = (chosen: readonly string[] | undefined): string[] | undefined => (chosen?.length ? allowedPacks(chosen, listPacks("author").map((p) => p.id)) : undefined);
 
 /**
  * Whether a world is ready for a story and not archived, read inside the caller's transaction after taking the world's
@@ -266,14 +282,15 @@ export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "bu
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
  * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
  */
-export async function templateOf(db: Db, templateId: string | null): Promise<{ tone: string; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
-  if (!templateId) return { tone: DEFAULT_TONE, first: null, offer: null };
+export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
+  if (!templateId) return { tone, first: null, offer: null };
   const ops = await loadStoryOperations(db, templateId);
   const start = ops.find((op) => op.body.kind === "story.start")?.body;
   const offer = ops.find((op) => op.body.kind === "choice.offer" && op.body.after === 1)?.body ?? null;
   const row = await db.selectFrom("story_chapter").select(["title", "brief", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
   return {
-    tone: start?.kind === "story.start" ? start.settings.tone : DEFAULT_TONE,
+    tone: start?.kind === "story.start" ? start.settings.tone : tone,
+    ...(start?.kind === "story.start" && start.settings.canon ? { canon: start.settings.canon } : {}),
     first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[] } : null,
     offer,
   };
@@ -312,16 +329,18 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     }
     const plan = personalise(row.plan, viewpoint.name);
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
-    const canon = canonToBegin(parsed.data.canon, terms.canon);
+    // What the author set for the world (Engine H4) is where a reader who chose nothing begins, and the limit of what they may choose.
+    const controls = await controlsAt(trx, row.world_id, row.world_seq);
+    const canon = canonToBegin(parsed.data.canon, terms.canon ?? defaultCanon(controls));
     const length = lengthToBegin(parsed.data.length, terms.length);
-    if (!canon || !length) return { none: "terms" as const };
-    const template = await templateOf(trx, row.story_id);
+    if (!canon || !length || !allowedCanons(controls).includes(canon)) return { none: "terms" as const };
+    const template = await templateOf(trx, row.story_id, controls.tone);
     const tone = terms.tone ?? template.tone;
-    const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
+    const planned = parsed.data.canon === "after" ? "after" : (template.canon ?? DEFAULT_CANON);
     // How the reader asked for it to be told, where the plan allows it: what they chose on the edition page, else what an ask
     // carried; a teller the plan's cast no longer allows is dropped to the default, not refused. Only narration the reader
     // changed is recorded, and only such a story is written under the telling profile.
-    const told = narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked));
+    const told = narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked, authorsAllowed(controls.authors)));
     if (!told) return { none: "terms" as const };
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },
@@ -333,6 +352,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(parsed.data.castPolicy ? { cast: parsed.data.castPolicy } : {}),
       ...(parsed.data.seat ? { seat: parsed.data.seat } : {}),
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
+      outputCheck: true,
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.

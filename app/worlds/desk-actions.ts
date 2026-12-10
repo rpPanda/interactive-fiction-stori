@@ -18,7 +18,7 @@ const ACTOR = "builder:form";
 const ids = z.object({ worldId: z.uuid(), planId: z.uuid() });
 
 /** Checks the form's world is the reader's to use in this way, then does the work as whoever pays for it. */
-async function authorizedRun(form: FormData, need: Exclude<Need, "view">, work: (worldId: string, readerId: string) => Promise<DeskResult>): Promise<DeskForm> {
+async function authorizedRun(form: FormData, need: Exclude<Need, "view">, work: (worldId: string, readerId: string, isAdmin: boolean) => Promise<DeskResult>): Promise<DeskForm> {
   let result: DeskResult;
   try {
     assertEditing();
@@ -28,7 +28,7 @@ async function authorizedRun(form: FormData, need: Exclude<Need, "view">, work: 
     const db = viewerDb();
     const who = await whoBuilds(db);
     const payer = await payerFor(db, who.keyOwner, { readerId: who.readerId });
-    result = await payer.run(() => work(worldId, allowed.reader?.id ?? ""));
+    result = await payer.run(() => work(worldId, allowed.reader?.id ?? "", allowed.reader?.isSuperadmin ?? false));
   } catch (e) {
     if (e instanceof EditingOff) return { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: "That is not one of the choices." };
@@ -63,11 +63,14 @@ export async function shelveMine(_: DeskForm, form: FormData): Promise<DeskForm>
   return authorizedRun(form, "spend", async (worldId, readerId) => shelveOwn(viewerDb(), worldId, readerId, z.uuid().parse(form.get("storyId"))));
 }
 
-/** The author has read what the output check found in a chapter a reader had already read: they let the story stand ("dismiss") or take it down ("takedown"). */
+/**
+ * What the output check found in a chapter a reader had already read: let the story stand ("dismiss") or take it down ("takedown").
+ * The world's author may settle one only on a story that is shared; one on a private story is the superadmin's alone.
+ */
 export async function resolveFlag(_: DeskForm, form: FormData): Promise<DeskForm> {
-  return authorizedRun(form, "edit", async (worldId, readerId) => {
+  return authorizedRun(form, "edit", async (worldId, readerId, isAdmin) => {
     const reportId = z.uuid().parse(form.get("reportId"));
     const intent = z.enum(["dismiss", "takedown"]).parse(String(form.get("intent") ?? ""));
-    return settleFlag(viewerDb(), worldId, reportId, intent, readerId);
+    return settleFlag(viewerDb(), worldId, reportId, intent, readerId, isAdmin);
   });
 }

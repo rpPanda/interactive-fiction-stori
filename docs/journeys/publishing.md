@@ -27,6 +27,7 @@ The owner changes it at any time. Making something private hides it at once, eve
 **Safety.**
 
 - The rating is shown on every world page, back cover and edition anyone else can open.
+- An output-check finding on a chapter a reader had already read is the superadmin's to see and settle for any story; the world's author is shown it only while the story is shared (by link or with everyone), decided each time the page is read, so a private story stays its reader's alone.
 - "Report" sits on every world page and edition its viewer does not own. A report needs sign-in, takes one reason and an optional note, and makes an item for admins.
 - An admin can take down any world or story, from the report queue or from the page itself. Taken down means private for everyone, and its owner cannot open it again until an admin restores it; the owner sees that it was taken down.
 - Pages others can open show only what a world page, back cover or story already shows: never manuscript text beyond the world page's one passage, never a link into author tools (`/worlds/*`, `/works/*`, `/looks/*`), never a story id.

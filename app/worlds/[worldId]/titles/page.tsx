@@ -46,7 +46,7 @@ async function Titles({ params }: Props) {
   const world = await requireWorld(worldId, "view");
   const editing = editingEnabled();
   const reader = await currentReader();
-  const [rows, held, mine, flags] = await Promise.all([deskTitles(db, worldId), currentState(db, worldId), reader?.kind === "user" ? shelvable(db, worldId, reader.id) : Promise.resolve([]), flaggedIn(db, worldId)]);
+  const [rows, held, mine, flags] = await Promise.all([deskTitles(db, worldId), currentState(db, worldId), reader?.kind === "user" ? shelvable(db, worldId, reader.id) : Promise.resolve([]), flaggedIn(db, worldId, reader?.isSuperadmin ?? false)]);
   const shown = rows.filter((r) => r.title);
   const stopped = rows.filter((r) => !r.title);
   const approval = held.controls?.approval === true;
@@ -120,7 +120,11 @@ async function Titles({ params }: Props) {
             <h2 id="flags-h" className={s.heading}>
               Chapters to look at
             </h2>
-            <p className={a.lede}>Each chapter is read once before a reader sees it. These had already been read when the check ran, so they stand as written and are listed here. You see what was found, never the story or who is reading it.</p>
+            <p className={a.lede}>
+              {reader?.isSuperadmin
+                ? "Each chapter is read once before a reader sees it. These had already been read when the check ran, so they stand as written. You see every one in this world, including those on stories their readers keep private."
+                : "Each chapter is read once before a reader sees it. These are on stories their readers have shared, and had already been read when the check ran, so they stand as written. You see what was found, never the story or who is reading it."}
+            </p>
             {flags.map((f) => (
               <article key={f.id} className={a.deskRow}>
                 <div className={a.deskBody}>
@@ -128,6 +132,7 @@ async function Titles({ params }: Props) {
                 </div>
                 <div className={a.deskSide}>
                   <span className={a.deskState}>{f.takenDown ? "Taken down" : "Open"}</span>
+                  {f.shared ? null : <span className={a.deskWhy}>On a private story: yours alone.</span>}
                   {editing ? <Flagged worldId={worldId} reportId={f.id} takenDown={f.takenDown} /> : null}
                 </div>
               </article>

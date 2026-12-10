@@ -343,41 +343,78 @@ describe("what the output check found in a chapter a reader had read", () => {
     for (const [k, v] of Object.entries(fields)) f.set(k, v);
     return f;
   };
-  const make = async (name: string) => {
+  /** A story a reader began in a world, flagged on its second chapter; private unless `shared`. */
+  const make = async (name: string, shared = false) => {
     const worldId = await readyWorld(name);
     const planId = await shelvePlan(db, worldId, personalised(`Tale of ${name}`));
     const begun = await startFromTitle(db, planId, {}, randomUUID(), Infinity, { readerId: ids.reader, keyOwner: null });
     const storyId = (begun as { storyId: string }).storyId;
+    if (shared) await db.updateTable("story").set({ visibility: "unlisted" }).where("id", "=", storyId).execute();
     await flagChapter(db, storyId, 2, [{ kind: "minor", paragraph: null, why: "x" }]);
     return { worldId, storyId };
   };
   const settle = async (worldId: string, reportId: string, intent: string) => (await import("@/app/worlds/desk-actions")).resolveFlag(null, form({ worldId, reportId, intent }));
+  const NOTE = "Chapter 2 was released as it was written, and the output check found that it puts someone who may be a minor in a romance.";
+  const removed = async (storyId: string) => (await db.selectFrom("story").select(["removed_at", "removed_by"]).where("id", "=", storyId).executeTakeFirstOrThrow());
 
-  it("shows the world's author the finding, without the story or its reader, and lets them settle it", async () => {
-    const { worldId, storyId } = await make("Flagged");
-    const [flag] = await flaggedIn(db, worldId);
-    expect(flag).toMatchObject({ note: "Chapter 2 was released as it was written, and the output check found that it puts someone who may be a minor in a romance.", takenDown: false });
+  it("shows the world's author a finding on a shared story, without the story or its reader, and lets them settle it", async () => {
+    const { worldId, storyId } = await make("Flagged", true);
+    const [flag] = await flaggedIn(db, worldId, false);
+    expect(flag).toMatchObject({ note: NOTE, takenDown: false, shared: true });
     expect(JSON.stringify(flag)).not.toContain(storyId);
     for (const who of [null, "other", "reader"] as const) {
       as(who);
       expect((await settle(worldId, flag.id, "dismiss"))?.ok).toBe(false);
     }
-    expect(await flaggedIn(db, worldId)).toHaveLength(1);
+    expect(await flaggedIn(db, worldId, false)).toHaveLength(1);
     as("owner");
     expect(await settle(worldId, flag.id, "dismiss")).toEqual({ ok: true });
-    expect(await flaggedIn(db, worldId)).toEqual([]);
+    expect(await flaggedIn(db, worldId, true)).toEqual([]);
     expect(await settle(worldId, flag.id, "dismiss")).toEqual({ ok: false, error: expect.stringMatching(/already settled/) });
-    expect((await db.selectFrom("story").select("removed_at").where("id", "=", storyId).executeTakeFirstOrThrow()).removed_at).toBeNull();
+    expect((await removed(storyId)).removed_at).toBeNull();
   });
 
-  it("lets the author take the story down, which settles the finding; another world's author cannot", async () => {
-    const { worldId, storyId } = await make("Taken down");
-    const other = await make("Another world");
-    const [flag] = await flaggedIn(db, worldId);
+  it("keeps a finding on a private story from the world's author: not listed, and not theirs to settle", async () => {
+    const { worldId, storyId } = await make("Private flagged");
+    expect(await flaggedIn(db, worldId, false)).toEqual([]);
+    const [seen] = await flaggedIn(db, worldId, true);
+    as("owner");
+    for (const intent of ["dismiss", "takedown"]) expect(await settle(worldId, seen.id, intent)).toEqual({ ok: false, error: expect.stringMatching(/already settled|not in this world/) });
+    expect((await removed(storyId)).removed_at).toBeNull();
+    expect(await flaggedIn(db, worldId, true)).toHaveLength(1);
+  });
+
+  it("follows the story's visibility as it stands: made private again, a finding leaves the author's desk and returns when it is shared", async () => {
+    const { worldId, storyId } = await make("Visibility flips", true);
+    expect(await flaggedIn(db, worldId, false)).toHaveLength(1);
+    await db.updateTable("story").set({ visibility: "private" }).where("id", "=", storyId).execute();
+    expect(await flaggedIn(db, worldId, false)).toEqual([]);
+    await db.updateTable("story").set({ visibility: "public" }).where("id", "=", storyId).execute();
+    expect(await flaggedIn(db, worldId, false)).toHaveLength(1);
+  });
+
+  it("shows the superadmin every finding in a world, marks the private ones, and lets them settle any", async () => {
+    const shared = await make("Admin sees shared", true);
+    const priv = await make("Admin sees private");
+    for (const { worldId } of [shared, priv]) expect(await flaggedIn(db, worldId, true)).toHaveLength(1);
+    expect((await flaggedIn(db, priv.worldId, true))[0]).toMatchObject({ shared: false });
+    as("admin");
+    const [flag] = await flaggedIn(db, priv.worldId, true);
+    expect(await settle(priv.worldId, flag.id, "takedown")).toEqual({ ok: true });
+    expect((await removed(priv.storyId)).removed_by).toBe(ids.admin);
+    const [other] = await flaggedIn(db, shared.worldId, true);
+    expect(await settle(shared.worldId, other.id, "dismiss")).toEqual({ ok: true });
+    expect(await flaggedIn(db, shared.worldId, true)).toEqual([]);
+  });
+
+  it("lets the author take a shared story down, which settles the finding; another world's author cannot", async () => {
+    const { worldId, storyId } = await make("Taken down", true);
+    const other = await make("Another world", true);
+    const [flag] = await flaggedIn(db, worldId, false);
     as("owner");
     expect(await settle(other.worldId, flag.id, "takedown")).toEqual({ ok: false, error: expect.stringMatching(/not in this world/) });
     expect(await settle(worldId, flag.id, "takedown")).toEqual({ ok: true });
-    expect((await db.selectFrom("story").select(["removed_at", "removed_by"]).where("id", "=", storyId).executeTakeFirstOrThrow()).removed_by).toBe(ids.owner);
-    expect((await flaggedIn(db, worldId)).length).toBe(0);
+    expect((await removed(storyId)).removed_by).toBe(ids.owner);
+    expect(await flaggedIn(db, worldId, false)).toEqual([]);
   });
 });

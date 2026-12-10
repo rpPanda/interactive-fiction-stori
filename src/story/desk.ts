@@ -88,11 +88,14 @@ export async function shelveOwn(db: Db, worldId: string, readerId: string, story
   return result.ok ? { ok: true } : { ok: false, error: `It could not be shelved: ${result.reason}.` };
 }
 
-/** Settles what the output check found in a chapter a reader had read: the story stands, or the author takes it down (the finding is settled either way). */
-export async function settleFlag(db: Db, worldId: string, reportId: string, intent: "dismiss" | "takedown", readerId: string): Promise<DeskResult> {
-  const storyId = await flagStory(db, worldId, reportId);
+/**
+ * Settles what the output check found in a chapter a reader had read: the story stands, or it is taken down (the finding is settled
+ * either way). The world's author may settle only a finding on a story that is shared; the superadmin may settle any.
+ */
+export async function settleFlag(db: Db, worldId: string, reportId: string, intent: "dismiss" | "takedown", readerId: string, asAdmin: boolean): Promise<DeskResult> {
+  const storyId = await flagStory(db, worldId, reportId, asAdmin);
   if (!storyId) return { ok: false, error: "That finding is already settled, or is not in this world." };
   if (intent === "takedown") return takeDownStory(db, { id: storyId }, readerId);
-  await dismissFlag(db, worldId, reportId, readerId);
+  await dismissFlag(db, worldId, reportId, readerId, asAdmin);
   return { ok: true };
 }

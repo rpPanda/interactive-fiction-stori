@@ -37,6 +37,7 @@
     "narrow-guard": "tsx scripts/narrow-guard.ts",
     "bot-run": "tsx scripts/bot-run.ts",
     "eval": "tsx scripts/eval-run.ts",
+    "eval:clean": "tsx scripts/eval-clean.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",
     "facts": "tsx scripts/facts.ts",

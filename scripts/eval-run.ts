@@ -19,16 +19,26 @@ import { GoldenResult, renderComparison, renderReport } from "@/eval/runner/repo
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type ModelSpec } from "@/eval/runner/run";
 import { makeTargets, prefixCost } from "@/eval/runner/targets";
 import { withBudget } from "@/src/llm/budget";
+import { ROLES } from "@/src/llm/catalog";
+import { SITE_EFFORTS, siteModelFor } from "@/src/llm/providers";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
 import { startTelemetry } from "@/src/telemetry";
 
 const ROOT = path.join(process.cwd(), "eval", "golden");
 const KEY_ENV = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" } as const;
 
-const scopeFor = (spec: ModelSpec): KeyScope => {
+/**
+ * The model under test runs a role as the site's keys run it when it is the site's model for that role: the site's reasoning
+ * effort for the role, not the one a call site asks a reader's key for. Another model keeps what the call sites ask. A judge
+ * asks for its own effort (its spec's), so it has none of this.
+ */
+const siteEfforts = (spec: ModelSpec): KeyScope["efforts"] =>
+  Object.fromEntries(ROLES.filter((role) => spec.provider === "openai" && spec.model === siteModelFor(role)).map((role) => [role, SITE_EFFORTS[role]]));
+
+const scopeFor = (spec: ModelSpec, efforts?: KeyScope["efforts"]): KeyScope => {
   const apiKey = process.env[KEY_ENV[spec.provider]];
   if (!apiKey) throw new Error(`no key for ${spec.provider}: set ${KEY_ENV[spec.provider]}`);
-  return { owner: "eval-run", provider: spec.provider, apiKey, models: { strong: spec.model, prose: spec.model, small: spec.model } };
+  return { owner: "eval-run", provider: spec.provider, apiKey, models: { strong: spec.model, prose: spec.model, small: spec.model }, ...(efforts ? { efforts } : {}) };
 };
 
 async function readResult(file: string) {
@@ -99,7 +109,7 @@ async function main() {
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(label)) throw new Error("--label is letters, digits, dots, dashes and underscores");
   const runId = `${label}-${Date.now().toString(36)}`;
   const unitPrefix = `eval/${runId}`;
-  const scope = scopeFor(model);
+  const scope = scopeFor(model, siteEfforts(model));
   const judgeScope = judgeSpec ? scopeFor(judgeSpec) : null;
 
   const stopTelemetry = startTelemetry("edition-of-one-eval");

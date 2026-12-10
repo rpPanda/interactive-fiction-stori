@@ -212,13 +212,15 @@ export const DRAFT_CANDIDATES = 3;
 export const DraftOutput = z.object({ candidates: z.array(Candidate).length(DRAFT_CANDIDATES).describe("Exactly three candidate kits, clearly different from one another") });
 export type DraftOutput = z.infer<typeof DraftOutput>;
 
-const DIAL_GUIDE = `The dials, when the brief sets them, are each from -2 to 2 and name a direction, not a number to copy: warm to cold moves the paper and inks toward amber or toward blue-grey; plain to ornate moves how many ornaments the kit uses (texture, initial, headpiece, scene break, close, numerals, choice mark) and how much it draws; airy to dense moves the line spacing, the margins and the line length; light to dark moves the day paper from pale to deep, always with the floor held. A dial left out means no preference.`;
+const DIAL_GUIDE = `The dials, when the brief sets them, are each from -2 to 2 and name a direction, not a number to copy: warm to cold moves the paper and inks toward amber or toward blue-grey; plain to ornate moves how many ornaments the kit uses and how much it draws: the paper's texture and vignette, the initial, headpiece and epigraph that open a chapter, ornamental numerals, the scene break and the close, the choice mark, a styled first line, the case of headings, a letter, diary, telegram, testimony, cutting or case file set apart from the prose, and a ruled plate frame. At the plain end every one of these keeps its plain value (none, blank, base, plain, as-set, bare) and the kit draws little, so a brief that asks for plain print gets plain print and not a plain page with styled documents or a grain to its paper; at the ornate end most do not; airy to dense moves the line spacing, the margins and the line length; light to dark moves the day paper from pale to deep, always with the floor held. A dial left out means no preference.`;
 
 export const draftPrompt: PromptModule<DraftInput, DraftOutput> = {
   id: "looks.draft",
   // v3: the output schema holds the answer to exactly three candidates (DraftOutput), which changes what the provider is
   // sent. looks.repair's schema is the single Candidate and its text is unchanged, so it stays at v3.
-  version: 3,
+  // v4: the plain to ornate dial names every choice the ornament count of src/looks/proxies.ts counts (it named seven of thirteen,
+  // and a "plain print" brief was drafted with styled documents and a textured paper: 4 to 6 ornaments on a run of the eval).
+  version: 4,
   system: `You are a book designer. You draft the kit of one world's reading page from what the world is and how its book is told, and from what its author wants it to feel like.
 
 Draft exactly three candidates. Each comes from the world itself: its period, places, social order and the voice of its book, so that a reader would sense the world before reading a word. Make the three clearly different from one another: different paper and inks, different type pairings, a different print medium for the plates, and different choices in the groups (not one kit with three colourings). Avoid generic choices that would suit any book. For each candidate, say why first: the rationale and one line per group, then the values. A reason that only names the value ("a dropped cap") is no reason; say what in the world it answers.

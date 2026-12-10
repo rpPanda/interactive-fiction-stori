@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "story.plan.leaks",
-  "version": 1,
+  "version": 2,
   "target": "story.plan.leaks",
   "description": "The spoiler check (story.plan.leaks v7) as the planner calls it, modelLeaks: does a brief before the last chapter, or the public text of the plan, give away who did it, why or how? Graded in code on which chapters were flagged.",
   "cases": [

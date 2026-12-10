@@ -6,10 +6,15 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { builtWorld } from "@/eval/runner/clean";
 import { applyEdits } from "@/src/world/edits";
 import type { OperationBody } from "@/src/world/operations";
 
 export const BOOK = "the-lantern-keepers";
+/** The file the book is ingested from; eval:clean knows the book by its hash. */
+export const BOOK_FILE = "fixtures/books/synthetic-small.txt";
+/** The name every world built here has: eval:clean removes the worlds that end in it. */
+export const EVAL_WORLD_NAME = "Lantern Keepers (eval)";
 const part = (n: number) => `${BOOK}/${n}`;
 const para = (n: number, i: number) => `${BOOK}/${n}/p${i}`;
 const actor = "author:eval";
@@ -21,9 +26,12 @@ export interface EvalWorld {
 }
 
 export async function buildEvalWorld(db: Db): Promise<EvalWorld> {
-  const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" });
+  // Runs side by side all find the book absent and ingest it: the one that loses the race to its slug finds it there on its second try.
+  const ingest = () => ingestBook(db, { raw: readFileSync(BOOK_FILE, "utf8"), rightsBasis: "public_domain_us" });
+  const { workId } = await ingest().catch((e: { code?: string }) => (e.code === "23505" ? ingest() : Promise.reject(e)));
   const worldId = randomUUID();
-  await db.insertInto("world").values({ id: worldId, name: "Lantern Keepers (eval)" }).execute();
+  await db.insertInto("world").values({ id: worldId, name: EVAL_WORLD_NAME }).execute();
+  builtWorld(worldId);
   await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
 
   const id = { harrow: randomUUID(), agnes: randomUUID(), lantern: randomUUID(), quell: randomUUID(), gull: randomUUID(), cole: randomUUID(), abe: randomUUID() };

@@ -241,7 +241,7 @@ export function checkGates(m: Measures, t: Thresholds): GateResult[] {
     const base = tail("firstParagraphMs", "time to first visible paragraph, p95 (ms)", m.firstParagraphMs, limit.p95);
     const reasons = [
       ...(u.oldestMs > limit.maxUnresolvedMs ? [`a chapter a reader chose into ${Math.round(u.oldestMs / 1000)} s ago still has no paragraph (cap ${Math.round(limit.maxUnresolvedMs / 1000)} s)`] : []),
-      ...(u.chosen >= t.minSamples && stalled / u.chosen > limit.maxUnresolvedShare ? [`${stalled} of ${u.chosen} chapters chosen into (${((100 * stalled) / u.chosen).toFixed(1)}%) are past ${limit.p95 / 1000} s with no paragraph (limit ${(100 * limit.maxUnresolvedShare).toFixed(1)}%)`] : []),
+      ...(u.chosen > 0 && stalled / u.chosen > limit.maxUnresolvedShare ? [`${stalled} of ${u.chosen} chapters chosen into (${((100 * stalled) / u.chosen).toFixed(1)}%) are past ${limit.p95 / 1000} s with no paragraph (limit ${(100 * limit.maxUnresolvedShare).toFixed(1)}%)`] : []),
     ];
     const open = u.n ? `${u.n} of ${u.chosen} chapters chosen into have no paragraph yet, the oldest for ${Math.round(u.oldestMs / 1000)} s` : "";
     // A stalled chapter is a fact, not a statistic: it fails the gate however few samples there are.

@@ -192,6 +192,14 @@ describe("a chapter that never becomes readable", () => {
     expect(gate([...seen(2), ...stalled(1, 16 * 60_000)])).toMatchObject({ status: "fail", n: 3 });
   });
 
+  it("fails on a stalled share however few chapters there are, before any wait nears the cap", () => {
+    // One chapter chosen into a minute ago, still blank: past the 30 s limit, far short of the 15 minute cap, and below minSamples.
+    expect(gate(stalled(1, 60_000))).toMatchObject({ status: "fail", n: 1 });
+    expect(gate([...seen(2), ...stalled(1, 60_000)])).toMatchObject({ status: "fail", n: 3 });
+    // The same chapter chosen into five seconds ago is still being written.
+    expect(gate(stalled(1, 5_000)).status).not.toBe("fail");
+  });
+
   it("fails when more than the share allowed of the chapters chosen into are past the limit with nothing stored, and not for a wait still going", () => {
     // Two of a hundred (2%) is at the limit; three (3%) is over it, though none has waited near the cap.
     expect(gate([...seen(98), ...stalled(2, 120_000)]).status).toBe("pass");

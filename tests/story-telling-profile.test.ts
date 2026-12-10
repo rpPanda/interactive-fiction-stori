@@ -19,7 +19,6 @@ import {
   profileOf,
   tellerOptions,
   tellingProfileProblems,
-  usesProfile,
   type ChapterTelling,
   type PlannedSection,
   type StoryPlan,
@@ -112,7 +111,6 @@ describe("the four telling modes, as a telling profile", () => {
   it("changes nothing for a plan that has no tellings: the same plan problems, the same brief, no sections", () => {
     expect(tellingProfileProblems(PLAN, mystery)).toEqual([]);
     expect(checkPlan(PLAN)).toEqual([]);
-    expect(usesProfile(PLAN)).toBe(false);
     for (const mode of ["close", "alternating", "narrator"] as const) {
       const plan: StoryPlan = { ...PLAN, telling: mode === "close" ? base : { ...base, mode, viewpoints: [base.viewpoints[0], second] } };
       for (const keys of [[], ["follow-ned"]]) {
@@ -249,7 +247,6 @@ describe("misreadings and foreshadowing come from the plan", () => {
   it("passes a misreading to that section as a may item, corrects it in the chapter the plan names, and only where the reveal is found", () => {
     expect(checkPlan(misread())).toEqual([]);
     expect(validatePlan(misread(), SETTINGS)).toEqual([]);
-    expect(usesProfile(misread())).toBe(true);
     const found = briefFor(at(misread(), ["follow-ned"]));
     expect(found.sections![1].may).toHaveLength(1);
     expect(found.sections![1].may[0]).toContain("Mr. Edmund Lisle misreads what this shows");

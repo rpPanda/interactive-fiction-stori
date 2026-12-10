@@ -22,7 +22,7 @@ export const instant = false;
 export const metadata: Metadata = { title: "Your edition" };
 
 /** How the title may be told: who may tell it, as its plan allows, and the authors to write it in. */
-async function narrationChoices(planId: string): Promise<NarrationChoices> {
+async function choicesFor(planId: string): Promise<NarrationChoices> {
   const row = await storyDb().selectFrom("story_plan_pool").select("plan").where("id", "=", planId).executeTakeFirst();
   const plan = StoryPlan.safeParse(row?.plan);
   return narrationChoices(plan.success ? tellerOptions(plan.data) : [{ kind: "protagonist", name: null }], listPacks("author"));
@@ -40,7 +40,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>
-      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await narrationChoices(t.planId)} />
+      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await choicesFor(t.planId)} />
     </>
   );
 }

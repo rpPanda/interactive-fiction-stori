@@ -151,10 +151,6 @@ export function profileOf(telling: LegacyTelling | null, protagonist: string, ch
   return told({ teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null }, person: person === "second" ? 2 : 3 });
 }
 
-/** Whether a stored plan or story uses anything of the telling profile beyond the four modes: the writer's new prompt is for these alone. */
-export const usesProfile = (plan: Pick<StoryPlan, "tellings" | "misreadings">, narration?: NarrationSettings) =>
-  Boolean(narration || plan.tellings?.length || plan.misreadings?.length);
-
 /** The form a chapter opens in, which the choices before it are worded for ("what Agnes writes back"). */
 export const chapterForm = (plan: Pick<StoryPlan, "tellings">, chapter: number): Form => {
   const ct = chapterTelling(plan, chapter);

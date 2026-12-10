@@ -9,9 +9,11 @@
 // - a record with no passages is placed by its part alone, and shown only when the whole part ends at or before the cutoff;
 // - a tension or entry point stands from its part, so it is shown once that part has begun;
 // - a line the world wrote about the book (a rule, a confirmed fixed fact, a sheet line, a tension's stake, an entry point's
-//   text) is shown only if every passage it cites lies at or before the cutoff: a line that cites one early and one late
-//   passage may say what the late one shows, so it is withheld whole; a rule, fixed fact or sheet line that cites nothing
-//   is withheld too (a tension or entry point with no passages is placed by its part alone);
+//   text, and the note of a fact, the summary of an event or a moment and its standings, the words of what someone knows)
+//   is shown only if every passage it cites lies at or before the cutoff: a line that cites one early and one late
+//   passage may say what the late one shows, so it is withheld whole; a line that cites nothing is withheld too (a tension or
+//   entry point with no passages is placed by its part alone). The record itself (who, what it joins, where it holds) and a
+//   direct quotation from a paragraph at or before the cutoff stay, and a search finds nothing in the text of a withheld line;
 // - an entity is shown once some part it was found in has begun (one with no recorded part is always shown); its
 //   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if every
 //   passage that supports it lies at or before the cutoff. Names and kinds are not cut;
@@ -202,6 +204,8 @@ interface Lens {
   evidence: (passages: string[]) => string[] | null;
   /** Whether a line the world wrote (a sheet line, a profile or voice line, a rule) may be shown: every passage it cites lies at or before the cutoff, and it cites some. True for a view that is not cut. */
   wholly: (passages: string[]) => boolean;
+  /** The text of a record the world wrote about the book (a fact's note, an event's or a moment's summary, what someone knows): the text itself where `wholly` holds for the record's citations, else nothing. */
+  words: (passages: string[], text: string) => string;
   /** Whether an entity is already met as of the view. */
   met: (id: string) => boolean;
   /** The entity an ID stands for in the view, or null: a view that is cut follows no merge. */
@@ -256,6 +260,7 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     return passages.length && !kept.length ? null : kept;
   };
   const wholly = (passages: string[]) => cutoff === Infinity || (passages.length > 0 && passages.every(lies));
+  const words = (passages: string[], text: string) => (wholly(passages) ? text : "");
   const see = (r: Placed): Seen | null => {
     if (!book.spans.has(r.at)) return null;
     if (cutoff === Infinity) return { passages: r.passages, quote: r.quote };
@@ -332,6 +337,7 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     ended,
     evidence,
     wholly,
+    words,
     met,
     identity,
     forFacts,
@@ -461,7 +467,7 @@ export async function worldFacts(db: Db, view: WorldView, args: { about?: string
           status: f.status,
           ...(says ? { claimedBy: l.name(says) } : {}),
           ...(STAYS.has(f.link) && until === null && !says ? { uncertain: STAY_WARNING } : {}),
-          note: d(f.note),
+          note: d(l.words(f.passages, f.note)),
           quote: quoted(l, seen),
           passages: seen.passages,
         },
@@ -483,14 +489,14 @@ export async function worldStanding(db: Db, view: WorldView, aRef: string, bRef:
       return !l.knows || l.knows.interaction(i, seen.passages) ? [{ id, i, seen }] : [];
     });
     moments.sort((p, q) => l.rank(p.id) - l.rank(q.id));
-    // Where they stand is the latest word on each axis, as the viewer reads it.
+    // Where they stand is the latest word on each axis, as the viewer reads it, from the moments whose text the view may show.
     const now: Record<string, string> = {};
-    for (const { i } of moments) for (const s of i.standings) now[s.axis] = s.word;
+    for (const { i } of moments) if (l.wholly(i.passages)) for (const s of i.standings) now[s.axis] = s.word;
     const list = moments.map(({ id, i, seen }) => ({
       id,
       at: i.at,
-      summary: d(i.summary),
-      standings: i.standings.map((s) => `${s.axis}: ${s.word}`),
+      summary: d(l.words(i.passages, i.summary)),
+      standings: l.wholly(i.passages) ? i.standings.map((s) => `${s.axis}: ${s.word}`) : [],
       certainty: i.certainty,
       quote: quoted(l, seen),
       passages: seen.passages,
@@ -516,7 +522,7 @@ export async function worldTimeline(db: Db, view: WorldView, range: { from?: str
         id,
         at: e.at,
         told: e.told,
-        summary: d(e.summary),
+        summary: d(l.words(e.passages, e.summary)),
         participants: e.participants.map((p) => l.name(p)),
         place: e.placeId ? l.name(e.placeId) : null,
         quote: quoted(l, seen),
@@ -541,7 +547,7 @@ export async function worldKnowledge(db: Db, view: WorldView, whoRef: string) {
       id,
       who: l.name(found.id),
       act: k.act,
-      what: d(k.what),
+      what: d(l.words(k.passages, k.what)),
       ...(k.otherId ? { [k.act === "reveals" ? "to" : "from"]: l.name(k.otherId) } : {}),
       at: k.at,
       certainty: k.certainty,
@@ -665,19 +671,23 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
     if (!subject || !object || !seen || (l.knows && !l.knows.fact(f, seen.passages))) continue;
     const line = `${l.name(subject)} ${linkLabel(l.state, f.link)} ${l.name(object)}`;
     const quote = l.bookText ? seen.quote : "";
-    add("fact", id, scoreOf(`${line} ${f.note} ${quote}`, tokens, phrase), `${line}. ${f.note} ${quote}`.trim(), f.at);
+    const note = l.words(f.passages, f.note);
+    add("fact", id, scoreOf(`${line} ${note} ${quote}`, tokens, phrase), `${line}. ${note} ${quote}`.trim(), f.at);
   }
   for (const [id, e] of Object.entries(l.state.events)) {
     const seen = l.see(e);
     if (!seen || (l.knows && !l.knows.event(e, seen.passages))) continue;
     const quote = l.bookText ? seen.quote : "";
-    add("event", id, scoreOf(`${e.summary} ${quote}`, tokens, phrase), `${e.summary} ${quote}`.trim(), e.at);
+    // What the view may not read of the record is not searched, and a record with nothing to read is no hit.
+    const text = `${l.words(e.passages, e.summary)} ${quote}`.trim();
+    if (text) add("event", id, scoreOf(text, tokens, phrase), text, e.at);
   }
   for (const [id, k] of Object.entries(l.state.knowledge)) {
     const seen = l.see(k);
     if (!seen || (l.knows && !l.knows.knowledge(k))) continue;
     const quote = l.bookText ? seen.quote : "";
-    add("knowledge", id, scoreOf(`${k.what} ${quote}`, tokens, phrase), `${l.name(k.whoId)} ${k.act}: ${k.what}`, k.at);
+    const what = l.words(k.passages, k.what);
+    if (what || quote) add("knowledge", id, scoreOf(`${what} ${quote}`, tokens, phrase), `${l.name(k.whoId)} ${k.act}: ${what || quote}`, k.at);
   }
   if (l.bookText) {
     const matches = sql<number>`(${sql.join(tokens.map((t) => sql`(case when block.text ilike ${`%${escapeLike(t)}%`} then 1 else 0 end)`), sql` + `)})`;

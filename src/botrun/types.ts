@@ -1,6 +1,7 @@
 // Bot runs (plan/book-engine J6): reader bots that begin a story and read it to its end through the engine's reading
 // path, timing everything a reader would feel. This file is the shapes: what a bot sees of a story, what an engine
 // (the real service or the stub of a dry run) offers a bot, and what a run reports.
+import type { CastDefault } from "@/src/story/cast-policy";
 import type { Length } from "@/src/story/terms";
 
 /** What the reading page shows of a chapter, as a bot reads it. */
@@ -33,6 +34,10 @@ export interface BeginSpec {
   genre: string;
   /** A title on the shelf, or an ask planned for this reader alone (the only way to a medium story or a novel). */
   start: "shelf" | "ask";
+  /** What the reader asks of the cast, as the edition page offers it (src/story/cast-policy.ts). Anything but the default makes the ask their own, and a longer one is then planned act by act. */
+  cast: CastDefault;
+  /** The entry point to begin from, as the edition page offers it; null for the story's own opening. */
+  seat: string | null;
 }
 
 export interface Begun {
@@ -53,6 +58,27 @@ export interface Failure {
   chapter?: number;
   detail: string;
   callIds: string[];
+}
+
+/** One act of a story planned act by act, and who planned it. */
+export interface ActPlanned {
+  act: number;
+  /** The showrunner agent, or the part planner that stands in for it; null for an act no one has planned yet (the reader did not come to it). */
+  by: "showrunner" | "planner" | null;
+  outcome: string | null;
+  costUsd: number | null;
+  /** From the trigger at the break to the plan, and from the reader's choice to the opening's first paragraph (story_act_plan). */
+  secondsToPlan: number | null;
+  secondsToOpen: number | null;
+}
+
+/** Whether the act path (E5) ran for a story: it was planned act by act, and by whom each act was planned. */
+export interface ActPath {
+  /** The plan has a spine: the first act at the start and each next act at its break. False for a story planned whole (the shelf's, or an ask with no settings of its own). */
+  byAct: boolean;
+  acts: ActPlanned[];
+  agent: number;
+  fallback: number;
 }
 
 export interface ActPlanRun {
@@ -81,6 +107,8 @@ export interface StoryAudit {
   contradictionsLeft: number;
   /** One entry per run of the showrunner, one per act planned while the story was read. */
   actPlans: ActPlanRun[];
+  /** Whether the story was planned act by act and by whom; null when it could not be read. */
+  actPath: ActPath | null;
   failures: Failure[];
 }
 
@@ -127,6 +155,8 @@ export interface ChapterRecord {
   endWaitMs: number;
   /** Time the book had no such chapter yet after the choice (the interlude), or null. */
   interludeMs: number | null;
+  /** Time after reading it that the page showed the interlude instead of the choices, for the plan of the act that follows; null when it did not. */
+  endInterludeMs: number | null;
   part: number | null;
   opensPart: boolean;
 }
@@ -153,6 +183,8 @@ export interface StoryReport {
   interludes: { count: number; totalMs: number };
   retriesByReader: number;
   totalMs: number;
+  /** Whether the act path ran for this story, and by whom each act was planned (from the audit). */
+  actPath: ActPath | null;
   audit: StoryAudit | null;
   failures: Failure[];
 }
@@ -168,6 +200,8 @@ export interface RunConfig {
   world: string;
   genre: string;
   length: Length;
+  cast: CastDefault;
+  seat: string | null;
   stories: number;
   concurrency: number;
   seed: number;
@@ -209,6 +243,8 @@ export interface RunReport {
     retries: number;
     /** Times a bot pressed Retry on a chapter that failed or was held. */
     readerRetries: number;
+    /** The act path (E5) over the stories: how many were planned act by act, and how many acts the showrunner planned and how many the part planner. */
+    actPath: { storiesByAct: number; storiesWhole: number; agentActs: number; fallbackActs: number };
     holds: number;
     outputRepairs: number;
     contradictionRepairs: number;

@@ -61,6 +61,28 @@ function voiceLines(profile: TellingProfile, focus: string, protagonist: string,
   return [narratorLine(profile, focus, protagonist), ...(FORM_LINES[profile.form] ? [FORM_LINES[profile.form]] : []), ...authorLines(pack, profile.author.voice), ...house];
 }
 
+/** The voice sheet of each section of a brief: its narration, form and author lines (under the frame author's house rules), what it lands, and what its teller can draw on. */
+export function sectionVoices(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): SectionVoice[] | undefined {
+  const house = houseRules(getPack("author", base.author.pack.id, base.author.pack.version));
+  return brief.sections?.map((s, i) => ({
+    number: i + 1,
+    // The first section opens the chapter: a scene break before it would be a break from nothing.
+    opens: i === 0 && s.mark.kind === "break" ? null : markLine(s.mark),
+    voice: voiceLines(s.telling, hero, protagonist, house),
+    lands: s.covers.map((c) => c + 1),
+    may: s.may,
+    foreshadow: s.foreshadow,
+    minWords: s.minWords,
+    knows: knows(s.telling.narrator.teller),
+  }));
+}
+
+/** The story's own telling for a chapter, and a voice sheet for each section of it. */
+export function tellingVoiceOf(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): TellingVoice {
+  const sections = sectionVoices(brief, hero, protagonist, base, knows);
+  return { narration: narratorLine(base, hero, protagonist), author: authorLines(getPack("author", base.author.pack.id, base.author.pack.version), base.author.voice), ...(sections ? { sections } : {}) };
+}
+
 /**
  * The telling of a story begun under the telling profile (C3): its own narration and author, and a voice sheet for each
  * section of this chapter, with the lines of the record that section's teller could know. Undefined for a story begun
@@ -71,20 +93,7 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
   if (!plan || !settings || (!settings.narration && !brief.sections)) return undefined;
   const protagonist = settings.protagonist.name;
   const base = profileOf(plan.telling, protagonist, brief.chapter.number, settings.person, settings.narration);
-  const frame = getPack("author", base.author.pack.id, base.author.pack.version);
-  const house = houseRules(frame);
-  const sections: SectionVoice[] | undefined = brief.sections?.map((s, i) => ({
-    number: i + 1,
-    // The first section opens the chapter: a scene break before it would be a break from nothing.
-    opens: i === 0 && s.mark.kind === "break" ? null : markLine(s.mark),
-    voice: voiceLines(s.telling, hero, protagonist, house),
-    lands: s.covers.map((c) => c + 1),
-    may: s.may,
-    foreshadow: s.foreshadow,
-    minWords: s.minWords,
-    knows: knowledgeLines(state, s.telling.narrator.teller, protagonist),
-  }));
-  return { narration: narratorLine(base, hero, protagonist), author: authorLines(getPack("author", base.author.pack.id, base.author.pack.version), base.author.voice), ...(sections ? { sections } : {}) };
+  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, protagonist));
 }
 
 export function chapterContext(

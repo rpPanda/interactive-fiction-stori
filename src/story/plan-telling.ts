@@ -8,6 +8,7 @@ import { getPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
 import type { StoryPlan } from "./plan";
 import { key, line, type Telling as LegacyTelling } from "./plan-parts";
+import type { NarrationTerms } from "./terms";
 
 /** Who can narrate a stretch of the story. */
 export const TELLER_KINDS = ["protagonist", "cast", "third-party", "chronicler", "frame"] as const;
@@ -362,7 +363,9 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
     sectionProfiles.slice(1).forEach((p, i) => {
       const moves = switchesBetween(sectionProfiles[i], p);
       if (!moves.length) problems.push(`sections ${i + 1} and ${i + 2} of chapter ${ct.chapter} are told the same way: a section boundary is a change of teller, form, author, person or tense`);
-      for (const move of moves) if (!pack.telling.switches.includes(move)) problems.push(`the ${genre} genre does not favour a switch "${move}" inside a chapter (sections ${i + 1} and ${i + 2} of chapter ${ct.chapter})`);
+      // A change of person or tense that comes with a new teller, form or author is part of it, and needs no favour of its own.
+      const whole = moves.some((m) => /^(?:teller|form|author):/.test(m));
+      for (const move of moves) if (!(whole && /^(?:person|tense):/.test(move)) && !pack.telling.switches.includes(move)) problems.push(`the ${genre} genre does not favour a switch "${move}" inside a chapter (sections ${i + 1} and ${i + 2} of chapter ${ct.chapter})`);
     });
   }
 
@@ -408,4 +411,29 @@ export function isAccount(telling: TellingProfile): boolean {
   const { teller, reliability } = telling.narrator;
   if (teller.kind === "frame") return false;
   return !(teller.kind === "protagonist" && telling.form === "prose" && reliability === "reliable");
+}
+
+/** Whether narration settings are the title's own: the world's voice, past tense, the protagonist telling. */
+export const isDefaultNarration = (n: NarrationSettings | undefined) =>
+  !n || (n.tense === DEFAULT_NARRATION.tense && n.teller.kind === "protagonist" && n.author.id === DEFAULT_NARRATION.author.id);
+
+/**
+ * How a story is begun, from what the reader asked on the edition page (C9): the person and the narration settings every
+ * new story records, so it is written under the telling profile. Null when the plan cannot be told that way: a teller
+ * the plan does not allow (tellerOptions), an author no pack has. A teller other than the protagonist tells in the
+ * first person, so a person the reader asked for is then not theirs to choose.
+ */
+export function narrationToBegin(
+  plan: Pick<StoryPlan, "cast" | "threads" | "telling" | "acts">,
+  asked: NarrationTerms | undefined,
+): { person: "second" | "third"; narration: NarrationSettings } | null {
+  const teller = asked?.teller ?? DEFAULT_NARRATION.teller;
+  if (!tellerOptions(plan).some((o) => o.kind === teller.kind && (o.name ?? null) === (teller.name ?? null))) return null;
+  const author = asked?.author ? getPack("author", asked.author) : getPack("author", WORLD_VOICE.id, WORLD_VOICE.version);
+  if (!author) return null;
+  const own = plan.telling?.person ?? "third";
+  return {
+    person: teller.kind === "protagonist" ? (asked?.person ?? own) : own,
+    narration: { tense: asked?.tense ?? DEFAULT_NARRATION.tense, teller: { kind: teller.kind, name: teller.name ?? null }, author: { id: author.id, version: author.version } },
+  };
 }

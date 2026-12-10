@@ -1,0 +1,504 @@
+// The telling profile (plan/book-engine/c-author-and-narrator.md, C1 to C9): the four modes converted, a chapter with
+// sections in different tellers and forms, what a teller could not know refused, accounts kept as claims, and the
+// reader's narration settings reaching the writer. Models are never called.
+import { describe, expect, it } from "vitest";
+import { narrationChoices, narrationTerms, tellerLabel, tellerValue } from "@/app/t/[slug]/edition/terms";
+import { briefOf, TELLING_SCENARIOS, withTelling } from "@/eval/prose-bench/telling";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { getPack } from "@/src/packs";
+import { briefFor } from "@/src/story/director";
+import { validatePlan } from "@/src/story/headless";
+import { leakTellingPrompt } from "@/src/story/leaks";
+import { acceptFact } from "@/src/story/memory/record";
+import { factLine } from "@/src/story/memory/recall";
+import {
+  chapterForm,
+  checkPlan,
+  isAccount,
+  narrationToBegin,
+  profileOf,
+  tellerOptions,
+  tellingProfileProblems,
+  usesProfile,
+  type ChapterTelling,
+  type PlannedSection,
+  type StoryPlan,
+  type TellingProfile,
+} from "@/src/story/plan";
+import { applyStory, emptyStory, replayStory, StoryOperationRejected, takeAction, type Settings, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { chapterContext } from "@/src/story/telling/context";
+import { Brief } from "@/src/story/brief";
+import { codeGrade, gradeSectionsPrompt, gradePrompt } from "@/src/story/grade";
+import { briefSectionProblems } from "@/src/story/plan";
+import { accountOf, sectionProblems, toldIn } from "@/src/story/telling/accounts";
+import { choicesPromptFor } from "@/src/story/telling/choices";
+import { knownTo } from "@/src/story/telling/knowledge";
+import { releasable } from "@/src/story/telling/polish";
+import { rewriteTellingPrompt, writerPrompt } from "@/src/story/telling/prompt";
+import { markedParagraph, parseMark, plainChapter, sectionIndexes, separateMarks } from "@/src/story/telling/typeset";
+import { wholeParagraphs } from "@/src/story/telling/write";
+import { Terms } from "@/src/story/terms";
+
+const hero = SETTINGS.protagonist.name;
+const mystery = getPack("genre", "mystery", 1)!;
+const world = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [], characters: [], places: [] } as never;
+const at = (plan: StoryPlan, keys: string[] = [], settings: Settings = SETTINGS): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan, settings });
+
+const WORLD_VOICE = { pack: { id: "world-voice", version: 1 }, voice: null };
+const profile = (over: Partial<TellingProfile["narrator"]> & { form?: TellingProfile["form"]; author?: TellingProfile["author"] }): TellingProfile => ({
+  author: over.author ?? WORLD_VOICE,
+  form: over.form ?? "prose",
+  narrator: {
+    teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null },
+    person: 3,
+    tense: "past",
+    distance: "close",
+    vantage: "immediate",
+    reliability: "reliable",
+    ...over,
+  },
+});
+
+/** Chapter 1 as a diary entry of Hester's, Dr. Watson's statement of what he saw, and the editor who sets the papers in order. */
+const THREE: ChapterTelling = {
+  chapter: 1,
+  telling: null,
+  closed: [],
+  sections: [
+    {
+      telling: profile({ person: 1, form: "diary", author: { pack: { id: "hardboiled", version: 1 }, voice: "plain and hurried, in pencil" } }),
+      covers: [{ kind: "beat", index: 0 }, { kind: "beat", index: 1 }],
+      mark: { kind: "form", text: null },
+      foreshadow: [],
+    },
+    {
+      telling: profile({ teller: { kind: "third-party", name: "Dr. Watson", howTheyKnow: "witnessed", source: null }, person: 1, form: "testimony", reliability: "partial" }),
+      covers: [{ kind: "beat", index: 2 }, { kind: "beat", index: 3 }],
+      mark: { kind: "heading", text: "Dr. Watson" },
+      foreshadow: [],
+    },
+    {
+      telling: profile({ teller: { kind: "frame", name: null, howTheyKnow: "omniscient", source: null }, person: 1, form: "document", vantage: "retrospective", distance: "far" }),
+      covers: [{ kind: "beat", index: 4 }],
+      mark: { kind: "break", text: null },
+      foreshadow: ["Nothing in the papers yet told what Saturday would bring."],
+    },
+  ],
+};
+const told = (over: Partial<StoryPlan> = {}): StoryPlan => ({ ...PLAN, tellings: [THREE], ...over });
+const withSection = (i: number, over: Partial<PlannedSection>, base = THREE): StoryPlan => ({ ...PLAN, tellings: [{ ...base, sections: base.sections.map((s, j) => (j === i ? { ...s, ...over } : s)) }] });
+const problemsOf = (plan: StoryPlan) => tellingProfileProblems(plan, mystery);
+
+describe("the four telling modes, as a telling profile", () => {
+  const base = PLAN.telling!;
+  const second = { name: "Dr. Watson", about: "Holmes's friend, a doctor." };
+
+  it("converts each mode to a teller, a person and a form, and the reader's settings lay over them", () => {
+    const close = profileOf(base, hero, 1, "third");
+    expect(close.narrator).toMatchObject({ teller: { kind: "protagonist", name: null }, person: 3, tense: "past", vantage: "immediate" });
+    expect(close.form).toBe("prose");
+    expect(profileOf(base, hero, 1, "second").narrator.person).toBe(2);
+    const alternating = { ...base, mode: "alternating" as const, viewpoints: [base.viewpoints[0], second] };
+    expect([1, 2, 3].map((n) => profileOf(alternating, hero, n, "third").narrator.teller.name)).toEqual([null, "Dr. Watson", null]);
+    expect(profileOf(alternating, hero, 2, "third").narrator.teller.kind).toBe("cast");
+    const narrator = { ...base, mode: "narrator" as const, viewpoints: [base.viewpoints[0], second] };
+    expect(profileOf(narrator, hero, 1, "third").narrator).toMatchObject({ teller: { kind: "cast", name: "Dr. Watson", howTheyKnow: "witnessed" }, person: 1 });
+    expect(profileOf({ ...base, mode: "time-jumps", span: "Across years" }, hero, 2, "third").narrator.teller.kind).toBe("protagonist");
+    const asked = { tense: "present" as const, teller: { kind: "chronicler" as const, name: "Dr. Watson" }, author: { id: "gothic", version: 1 } };
+    expect(profileOf(base, hero, 1, "third", asked).narrator).toMatchObject({ teller: { kind: "chronicler", name: "Dr. Watson", howTheyKnow: "told-by", source: hero }, person: 1, tense: "present", vantage: "retrospective" });
+    expect(profileOf(base, hero, 1, "third", asked).author.pack.id).toBe("gothic");
+  });
+
+  it("changes nothing for a plan that has no tellings: the same plan problems, the same brief, no sections", () => {
+    expect(tellingProfileProblems(PLAN, mystery)).toEqual([]);
+    expect(checkPlan(PLAN)).toEqual([]);
+    expect(usesProfile(PLAN)).toBe(false);
+    for (const mode of ["close", "alternating", "narrator"] as const) {
+      const plan: StoryPlan = { ...PLAN, telling: mode === "close" ? base : { ...base, mode, viewpoints: [base.viewpoints[0], second] } };
+      for (const keys of [[], ["follow-ned"]]) {
+        const brief = briefFor(at(plan, keys));
+        expect(brief.sections).toBeUndefined();
+        expect(Object.keys(brief)).toEqual(["chapter", "setting", "present", "must", "should", "may", "mustNot", "hook", "targetWords", "wordRange"]);
+      }
+    }
+  });
+});
+
+describe("a chapter told in three sections: a diary, a third-party witness and the frame", () => {
+  it("passes the plan's checks and every route's brief, and the brief gives each section what it lands and who knows it", () => {
+    expect(checkPlan(told())).toEqual([]);
+    expect(validatePlan(told(), SETTINGS)).toEqual([]);
+    const brief = briefFor(at(told()));
+    expect(brief.sections).toHaveLength(3);
+    const [diary, witness, frame] = brief.sections!;
+    expect(diary).toMatchObject({ knower: hero, howTheyKnow: "witnessed", mark: { kind: "form" }, minWords: mystery.telling.minSectionWords });
+    expect(witness).toMatchObject({ knower: "Dr. Watson", howTheyKnow: "witnessed", mark: { kind: "heading", text: "Dr. Watson" } });
+    expect(frame).toMatchObject({ knower: null, howTheyKnow: "omniscient" });
+    // Chapter 1 has no outcome and five beats: each section lands its own, and every must item is landed.
+    expect(brief.must).toHaveLength(5);
+    expect(brief.sections!.map((s) => s.covers)).toEqual([[0, 1], [2, 3], [4]]);
+    expect(witness.telling.narrator.teller.kind).toBe("third-party");
+    expect(brief.present).toContain("Dr. Watson");
+  });
+
+  it("builds one voice sheet per section, and the writer's prompt is the new one with the chapter as one call", () => {
+    const state = at(told(), [], { ...SETTINGS, narration: { tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } } });
+    const ctx = chapterContext(state, briefFor(state), world, [], "so far", false);
+    const sections = ctx.voice.telling!.sections!;
+    expect(sections).toHaveLength(3);
+    expect(sections[0].voice.join("\n")).toContain("Form: a diary");
+    expect(sections[0].voice.join("\n")).toContain("Author: Hardboiled");
+    expect(sections[0].voice.join("\n")).toContain("plain and hurried, in pencil");
+    expect(sections[1].voice.join("\n")).toContain("Dr. Watson is a witness outside the plot");
+    expect(sections[1].voice.join("\n")).toContain("Form: a statement taken down");
+    expect(sections[1].opens).toBe("@heading Dr. Watson");
+    expect(sections[2].voice.join("\n")).toContain("frame");
+    expect(sections[2].opens).toBe("@break");
+    expect(sections[2].foreshadow).toEqual(["Nothing in the papers yet told what Saturday would bring."]);
+    // The voice of one section is not in another's.
+    expect(sections[1].voice.join("\n")).not.toContain("Form: a diary");
+    expect(sections[0].voice.join("\n")).not.toContain("Dr. Watson is a witness");
+    const prompt = writerPrompt(ctx);
+    expect([prompt.id, prompt.version]).toEqual(["telling.chapter", 12]);
+    expect(prompt.prompt).toContain('<section number="2" of="3">');
+    expect(prompt.prompt).toContain("Lands must items: 3, 4.");
+    expect(prompt.prompt).toContain("1. Hester comes without an appointment");
+    expect(prompt.system).toContain("Sections: where the brief names sections");
+    expect(prompt.system).not.toContain("never enter another character's head, and never report what only another character could know. Keep");
+    // A chapter of a story begun before is the old prompt.
+    const old = chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false);
+    expect(writerPrompt(old).version).toBe(11);
+    expect(old.voice.telling).toBeUndefined();
+  });
+
+  it("polishes a flagged paragraph in the voice sheet of its section, and never flags a mark", () => {
+    const state = at(told());
+    const ctx = chapterContext(state, briefFor(state), world, [], "", false);
+    const paragraphs = ["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "A. A testament to it."];
+    expect(sectionIndexes(paragraphs)).toEqual([0, 0, 1, 1, 1]);
+    const text = rewriteTellingPrompt.render({ context: ctx, flagged: [{ index: 4, paragraph: paragraphs[4], before: paragraphs[3], after: null, hits: [{ label: "x", count: 1, examples: ["a testament to"] }], section: 2 }] });
+    expect(text).toContain('<section_voice number="2">');
+    expect(text).toContain("Form: a statement taken down");
+    expect(text).not.toContain("Form: a diary");
+    expect(releasable(["@heading A testament to Watson", "Fine."])).toBe(2);
+  });
+});
+
+describe("a teller cannot report what they could not know", () => {
+  const closed = (to: string[]): ChapterTelling => ({ ...THREE, closed: [{ item: { kind: "beat", index: 2 }, knownTo: to }] });
+
+  it("refuses a witness section that lands what happened where only others could know it", () => {
+    expect(problemsOf({ ...PLAN, tellings: [closed(["protagonist", "holmes"])] }).join("\n")).toContain("Dr. Watson could not have known beat 3");
+    expect(problemsOf({ ...PLAN, tellings: [closed(["protagonist", "holmes", "watson"])] })).toEqual([]);
+    expect(checkPlan({ ...PLAN, tellings: [closed(["protagonist", "holmes"])] }).length).toBeGreaterThan(0);
+  });
+
+  it("refuses a witness who was not on stage, a teller who was told by someone they never met, and a document that is nowhere in the story", () => {
+    const farrant = { kind: "third-party" as const, name: "Mr. Farrant", howTheyKnow: "witnessed" as const, source: null };
+    expect(problemsOf(withSection(1, { telling: profile({ teller: farrant, person: 1, form: "testimony" }) })).join("\n")).toContain("not on stage in chapter 1");
+    const told = { ...farrant, howTheyKnow: "told-by" as const, source: hero };
+    expect(problemsOf(withSection(1, { telling: profile({ teller: told, person: 1, form: "testimony" }) })).join("\n")).toContain("whom no chapter up to 1 puts on stage with them");
+    const read = { kind: "frame" as const, name: null, howTheyKnow: "read" as const, source: "the dead man's ledger" };
+    expect(problemsOf(withSection(2, { telling: profile({ teller: read, person: 1, form: "document" }) })).join("\n")).toContain("is nowhere in the story");
+    const diaryRead = { kind: "frame" as const, name: null, howTheyKnow: "read" as const, source: "Hester's draft settlement" };
+    expect(problemsOf(withSection(2, { telling: profile({ teller: diaryRead, person: 1, form: "document" }), covers: [{ kind: "beat", index: 4 }] }))).toContain(`section 3 of chapter 1: beat 5 is not in "Hester's draft settlement", the document the teller read`);
+  });
+
+  it("refuses a third party who is a suspect or holds a part, a culprit who tells, and a witness who foreshadows without looking back", () => {
+    const lisle = { kind: "third-party" as const, name: "Mr. Edmund Lisle", howTheyKnow: "witnessed" as const, source: null };
+    expect(problemsOf(withSection(1, { telling: profile({ teller: lisle, person: 1 }) })).join("\n")).toContain("is a suspect");
+    const hurd = { kind: "cast" as const, name: "Mr. Josiah Hurd", howTheyKnow: "witnessed" as const, source: null };
+    expect(problemsOf(withSection(1, { telling: profile({ teller: hurd, person: 1 }) })).join("\n")).toContain("is the answer to the story's question");
+    expect(problemsOf(withSection(1, { foreshadow: ["Had he known."] })).join("\n")).toContain("only a retrospective teller may foreshadow");
+    expect(problemsOf(withSection(1, { telling: profile({ teller: { kind: "frame", name: null, howTheyKnow: "witnessed", source: null }, person: 1 }) })).join("\n")).toContain("a frame voice was not on stage");
+  });
+
+  it("holds the genre's limits and its favoured switches: sections per chapter, room for them, only switches the genre likes", () => {
+    const five = { ...THREE, sections: [...THREE.sections, THREE.sections[0], THREE.sections[1]] };
+    expect(problemsOf({ ...PLAN, tellings: [five] }).join("\n")).toContain("at most 4 a chapter");
+    const same = withSection(1, { telling: THREE.sections[0].telling });
+    expect(problemsOf(same).join("\n")).toContain("told the same way");
+    const moved = withSection(2, { telling: profile({ teller: { kind: "frame", name: null, howTheyKnow: "omniscient", source: null }, person: 1, form: "document", tense: "present" }), foreshadow: [] });
+    expect(problemsOf(moved)).toEqual([]);
+    const tight = { ...mystery, telling: { ...mystery.telling, switches: ["teller:frame"] } };
+    expect(tellingProfileProblems(told(), tight).join("\n")).toContain('does not favour a switch "teller:third-party"');
+    const none = { ...mystery, telling: { ...mystery.telling, maxSections: 1 } };
+    expect(tellingProfileProblems(told(), none).join("\n")).toContain("at most 1 a chapter");
+    expect(tellingProfileProblems(told(), { ...mystery, telling: { ...mystery.telling, minSectionWords: 700 } }).join("\n")).toContain("do not fit");
+  });
+});
+
+describe("misreadings and foreshadowing come from the plan", () => {
+  // Chapter 2: Hester's diary, then Mr. Lisle's statement, an unreliable teller who misreads the unbolted door.
+  const lisle = { kind: "cast" as const, name: "Mr. Edmund Lisle", howTheyKnow: "witnessed" as const, source: null };
+  const chapterTwo = (reliability: "reliable" | "unreliable"): ChapterTelling => ({
+    chapter: 2,
+    telling: null,
+    closed: [],
+    sections: [
+      { telling: THREE.sections[0].telling, covers: [{ kind: "beat", index: 0 }], mark: { kind: "form", text: null }, foreshadow: [] },
+      { telling: profile({ teller: lisle, person: 1, form: "testimony", reliability }), covers: [{ kind: "beat", index: 1 }, { kind: "reveal", key: "unbolted-door" }], mark: { kind: "heading", text: "Mr. Lisle" }, foreshadow: [] },
+    ],
+  });
+  const misread = (over: Partial<NonNullable<StoryPlan["misreadings"]>[number]> = {}, reliability: "reliable" | "unreliable" = "unreliable"): StoryPlan => ({
+    ...PLAN,
+    tellings: [chapterTwo(reliability)],
+    misreadings: [{ reveal: "unbolted-door", teller: "Mr. Edmund Lisle", how: "that a boy from the lane forced it", correctedIn: 3, ...over }],
+  });
+
+  it("passes a misreading to that section as a may item, corrects it in the chapter the plan names, and only where the reveal is found", () => {
+    expect(checkPlan(misread())).toEqual([]);
+    expect(validatePlan(misread(), SETTINGS)).toEqual([]);
+    expect(usesProfile(misread())).toBe(true);
+    const found = briefFor(at(misread(), ["follow-ned"]));
+    expect(found.sections![1].may).toHaveLength(1);
+    expect(found.sections![1].may[0]).toContain("Mr. Edmund Lisle misreads what this shows");
+    expect(found.sections![1].may[0]).toContain("that a boy from the lane forced it");
+    expect(found.sections![0].may).toEqual([]);
+    // Where the door is not found, the teller has nothing to get wrong, and the section lands only its beat.
+    const missed = briefFor(at(misread(), ["ask-lisle"]));
+    expect(missed.sections![1].may).toEqual([]);
+    expect(missed.sections![1].covers).toEqual([1, 3]);
+    // Chapter 3 corrects it, for the routes that found it, and says nothing of the answer.
+    const corrected = briefFor(at(misread(), ["follow-ned", "accuse-hurd"]));
+    expect(corrected.should.join(" ")).toContain("Mr. Edmund Lisle's earlier account of this");
+    expect(corrected.should.join(" ")).toContain("was mistaken");
+    expect(briefFor(at(misread(), ["ask-lisle", "accuse-hurd"])).should.join(" ")).not.toContain("mistaken");
+    expect(leakTellingPrompt.system).toContain("A misreading is not a leak");
+  });
+
+  it("refuses a misreading by a reliable teller, one that is never corrected after it is told, and one whose words give the answer away", () => {
+    expect(problemsOf(misread({}, "reliable")).join("\n")).toContain("but is a reliable teller");
+    expect(problemsOf(misread({ correctedIn: 2 })).join("\n")).toContain("must be corrected in a later chapter");
+    expect(problemsOf(misread({ reveal: "nothing" })).join("\n")).toContain("which the plan does not have");
+    expect(problemsOf(misread({ teller: "Mr. Nobody" })).join("\n")).toContain("tells no chapter or section");
+    expect(validatePlan(misread({ how: PLAN.threads[0].answer.text }), SETTINGS).join("\n")).toContain("repeats a fixed secret");
+  });
+
+  it("lets only a retrospective teller foreshadow, and only in the lines the plan gives", () => {
+    expect(problemsOf(told())).toEqual([]);
+    expect(briefFor(at(told())).sections![2].foreshadow).toEqual(["Nothing in the papers yet told what Saturday would bring."]);
+    expect(briefFor(at(told())).sections![0].foreshadow).toEqual([]);
+    expect(problemsOf(withSection(2, { telling: profile({ teller: { kind: "frame", name: null, howTheyKnow: "omniscient", source: null }, person: 1, form: "document" }) })).join("\n")).toContain("only a retrospective teller may foreshadow");
+  });
+});
+
+describe("forms: stored marks, choice wording", () => {
+  it("keeps a letter's date, salutation and signature, and a heading, as marks of the stored paragraphs", () => {
+    const text = "@date 4 March 1887\n@salutation Dear Agnes,\nI write in haste.\n\nYours,\n@signature Mrs. Hudson\n\n@break\n\n@heading Dr. Watson\nThe woman came at nine.";
+    const paragraphs = wholeParagraphs(text, true);
+    expect(paragraphs).toEqual(["@date 4 March 1887", "@salutation Dear Agnes,", "I write in haste.", "Yours,", "@signature Mrs. Hudson", "@break", "@heading Dr. Watson", "The woman came at nine."]);
+    expect(parseMark(paragraphs[0])).toEqual({ mark: "date", text: "4 March 1887" });
+    expect(parseMark(paragraphs[2])).toBeNull();
+    expect(markedParagraph("heading", "Dr. Watson")).toBe("@heading Dr. Watson");
+    expect(sectionIndexes(paragraphs)).toEqual([0, 0, 0, 0, 0, 1, 1, 1]);
+    expect(plainChapter(paragraphs)).toEqual({
+      text: "4 March 1887\n\nDear Agnes,\n\nI write in haste.\n\nYours,\n\nMrs. Hudson\n\nThe woman came at nine.",
+      sectionOf: [0, 0, 0, 0, 0, 1],
+    });
+  });
+
+  it("never stores a mark line half written, and leaves chapters without marks exactly as they were", () => {
+    expect(wholeParagraphs("One.\n\n@heading Dr. Wat", false)).toEqual(["One."]);
+    expect(wholeParagraphs("One.\n\n@heading Dr. Watson\nTwo.", false)).toEqual(["One.", "@heading Dr. Watson"]);
+    const prose = "He said \"no\".\n\nShe left.\n\n\n\nThe end.";
+    expect(wholeParagraphs(prose, true)).toEqual(["He said \u201cno\u201d.", "She left.", "The end."]);
+    expect(separateMarks("plain\n\ntext")).toBe("plain\n\ntext");
+    const same = ["One.", "Two."];
+    expect(plainChapter(same)).toEqual({ text: "One.\n\nTwo.", sectionOf: [0, 0] });
+  });
+
+  it("words the choices before a letter, a diary or a statement as what its writer does, and leaves prose choices as they were", () => {
+    expect(choicesPromptFor("mystery").system).not.toContain("The chapter these choices lead to");
+    expect(choicesPromptFor("mystery").version).toBe(7);
+    const letter = choicesPromptFor("mystery", "letter");
+    expect([letter.id, letter.version]).toEqual(["story.choices", 8]);
+    expect(letter.system).toContain("is a letter, which the protagonist writes");
+    expect(choicesPromptFor("mystery", "testimony").system).toContain("a statement taken down");
+    const plan: StoryPlan = { ...PLAN, tellings: [{ chapter: 2, telling: profile({ person: 1, form: "letter" }), sections: [], closed: [] }] };
+    expect([1, 2, 3].map((n) => chapterForm(plan, n))).toEqual(["prose", "letter", "prose"]);
+    expect(chapterForm(told(), 1)).toBe("diary");
+    const state = at(plan, ["follow-ned"]);
+    expect(briefFor(state).sections).toHaveLength(1);
+    expect(briefFor(state).sections![0].mark).toEqual({ kind: "form", text: null });
+  });
+});
+
+describe("accounts are claims, until narration or a second teller confirms them", () => {
+  const ledger = (...bodies: StoryOperationBody[]) => replayStory(bodies.map((body, i): StoryOperation => ({ id: String(i), seq: i + 1, body, actor: "t" })));
+  const start: StoryOperationBody = { kind: "story.start", plan: PLAN, settings: SETTINGS };
+  const fact = (id: string, over: object = {}) => ({ id, subject: "Mr. Hurd", text: "Mr. Hurd left by the side door at nine.", kind: "event" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 as const, quote: "", ...over });
+
+  it("records what a non-frame section states as that teller's claim, and what the frame or narration states as fact", () => {
+    expect([THREE.sections[0], THREE.sections[1], THREE.sections[2]].map((s) => isAccount(s.telling))).toEqual([true, true, false]);
+    expect(isAccount(profile({}))).toBe(false);
+    expect(isAccount(profile({ reliability: "partial" }))).toBe(true);
+    expect(isAccount(profile({ form: "letter" }))).toBe(true);
+
+    const state = at(told());
+    const brief = briefFor(state);
+    const paragraphs = ["@date 3 March", "I wrote this at night.", "@heading Dr. Watson", "Q. What did you see?", "A. Mr. Hurd left by the side door at nine, as I stood on the stair.", "@break", "The papers go no further."];
+    const read = toldIn(paragraphs, brief, hero);
+    expect(read.told?.tellers).toEqual([hero, "Dr. Watson", null]);
+    expect(read.told?.marked).toContain("[Section 2: told by Dr. Watson, an account]");
+    expect(read.told?.marked).toContain("[Section 3: narration]");
+    expect(read.text).not.toContain("@");
+    expect(accountOf(read.text, "Mr. Hurd left by the side door at nine", read.told)).toBe("Dr. Watson");
+    expect(accountOf(read.text, "The papers go no further", read.told)).toBeNull();
+    // A chapter with no sections is its paragraphs joined, and has no accounts.
+    expect(toldIn(["One.", "Two."], undefined, hero)).toEqual({ text: "One.\n\nTwo.", told: null });
+
+    const chapter = read.text;
+    const proposed = { quote: "Mr. Hurd left by the side door at nine", subject: "Mr. Josiah Hurd", text: "Mr. Hurd left by the side door.", kind: "event" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 };
+    const names = [hero, ...PLAN.cast.map((c) => c.name)];
+    const claim = acceptFact(proposed, "f1", new Set(), names, chapter, () => false, accountOf(chapter, proposed.quote, read.told));
+    expect(claim).toMatchObject({ says: "Dr. Watson" });
+    const plain = acceptFact(proposed, "f1", new Set(), names, chapter);
+    expect(plain && "says" in plain).toBe(false);
+    expect(factLine(claim!)).toBe("Dr. Watson says: Mr. Hurd left by the side door.");
+  });
+
+  it("holds a claim in the ledger as a claim, confirms it by narration or a second teller, and not by its own teller", () => {
+    const claimed = fact("f1", { says: "Dr. Watson" });
+    const rival = fact("f2", { says: "Mr. Farrant", text: "Mr. Hurd left by the side door at ten." });
+    const state = ledger(start, { kind: "fact.record", chapter: 1, facts: [claimed, rival] });
+    // Two witnesses telling one event differently is two claims, not a contradiction of the ledger.
+    expect(state.facts.f1.says).toBe("Dr. Watson");
+    expect(state.facts.f2.says).toBe("Mr. Farrant");
+    const confirm = (by: string | null, id = "f1"): StoryOperationBody => ({ kind: "fact.confirm", chapter: 1, id, by });
+    const op = (body: StoryOperationBody, s: StoryState): StoryOperation => ({ id: "x", seq: s.seq + 1, body, actor: "t" });
+    expect(() => applyStory(state, op(confirm("Dr. Watson"), state))).toThrow(StoryOperationRejected);
+    expect(() => applyStory(state, op(confirm(null, "missing"), state))).toThrow(/is not a claim/);
+    expect(applyStory(state, op(confirm(null), state)).facts.f1.says).toBeNull();
+    expect(applyStory(state, op(confirm("Mr. Farrant"), state)).facts.f1.says).toBeNull();
+    const confirmed = applyStory(state, op(confirm(null), state));
+    expect(() => applyStory(confirmed, op(confirm(null), confirmed))).toThrow(/is not a claim/);
+    expect(confirmed.facts.f2.says).toBe("Mr. Farrant");
+    // A fact with no teller is not a claim, and cannot be confirmed.
+    const plainLedger = ledger(start, { kind: "fact.record", chapter: 1, facts: [fact("f1")] });
+    expect(() => applyStory(plainLedger, op(confirm(null), plainLedger))).toThrow(StoryOperationRejected);
+  });
+
+  it("filters what a section's teller could know of the record by how they know it", () => {
+    const state = ledger(start, {
+      kind: "fact.record",
+      chapter: 1,
+      facts: [
+        fact("f1", { subject: "Dr. Watson", text: "Dr. Watson stood on the stair at nine.", importance: 2 }),
+        fact("f2", { subject: "Mr. Josiah Hurd", text: "Mr. Hurd whispered in the study." }),
+        fact("f3", { subject: "Hester Dunn", text: "Hester keeps the draft.", importance: 3 }),
+      ],
+    });
+    const cast = { kind: "third-party" as const, name: "Dr. Watson", howTheyKnow: "witnessed" as const, source: null };
+    expect(knownTo(state, cast, hero).map((f) => f.id)).toEqual(["f1"]);
+    expect(knownTo(state, { ...cast, kind: "protagonist", name: null }, hero).map((f) => f.id).sort()).toEqual(["f1", "f2", "f3"]);
+    expect(knownTo(state, { ...cast, howTheyKnow: "told-by", source: hero }, hero).map((f) => f.id).sort()).toEqual(["f1", "f2", "f3"]);
+    expect(knownTo(state, { kind: "frame", name: null, howTheyKnow: "omniscient", source: null }, hero)).toHaveLength(3);
+  });
+});
+
+describe("the reader's narration settings reach the plan and the writer", () => {
+  const asked = { tense: "present" as const, teller: { kind: "chronicler" as const, name: "Dr. Watson" }, author: "gothic" };
+
+  it("offers the teller kinds the plan allows, and refuses what it does not", () => {
+    const options = tellerOptions(PLAN);
+    expect(options[0]).toEqual({ kind: "protagonist", name: null });
+    expect(options.filter((o) => o.kind === "chronicler").map((o) => o.name)).toEqual(["Sherlock Holmes", "Dr. Watson", "Dr. Grimesby Roylott", "Mr. Farrant"]);
+    expect(options.some((o) => o.name === "Mr. Josiah Hurd" || o.name === "Mr. Edmund Lisle")).toBe(false);
+    expect(options.some((o) => o.kind === "third-party")).toBe(false);
+    expect(narrationToBegin(PLAN, undefined)).toEqual({ person: "third", narration: { tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } } });
+    expect(narrationToBegin(PLAN, asked)).toMatchObject({ person: "third", narration: { tense: "present", teller: { kind: "chronicler", name: "Dr. Watson" }, author: { id: "gothic", version: 1 } } });
+    expect(narrationToBegin(PLAN, { ...asked, teller: { kind: "chronicler", name: "Mr. Josiah Hurd" } })).toBeNull();
+    expect(narrationToBegin(PLAN, { ...asked, teller: { kind: "third-party", name: "Dr. Watson" } })).toBeNull();
+    expect(narrationToBegin(PLAN, { author: "nobody" })).toBeNull();
+    expect(narrationToBegin(PLAN, { person: "second" })?.person).toBe("second");
+    // A teller who is not the protagonist tells in the first person: the person asked for is not theirs to choose.
+    expect(narrationToBegin(PLAN, { person: "second", teller: asked.teller })?.person).toBe("third");
+    const everywhere = { ...PLAN, acts: PLAN.acts.map((a) => ({ ...a, present: [...a.present.filter((k) => k !== "watson"), "watson"] })) };
+    expect(tellerOptions(everywhere).some((o) => o.kind === "third-party" && o.name === "Dr. Watson")).toBe(true);
+    expect(Terms.parse({ narration: asked }).narration).toEqual(asked);
+    expect(Terms.safeParse({ narration: { tense: "future" } }).success).toBe(false);
+  });
+
+  it("carries them into Settings, the writer's voice sheet and the tense, and puts a third party on stage", () => {
+    const begun = narrationToBegin(PLAN, asked)!;
+    const settings: Settings = { ...SETTINGS, person: begun.person, narration: begun.narration };
+    const state = at(PLAN, [], settings);
+    const ctx = chapterContext(state, briefFor(state), world, [], "so far", false);
+    expect(ctx.voice.narration.tense).toBe("present");
+    expect(ctx.voice.telling!.narration).toContain("present tense");
+    expect(ctx.voice.telling!.narration).toContain('"I" is Dr. Watson');
+    expect(ctx.voice.telling!.narration).toContain("writing it up after the fact");
+    expect(ctx.voice.telling!.narration).toContain("told them");
+    expect(ctx.voice.telling!.author.join("\n")).toContain("Author: Gothic");
+    expect(ctx.voice.cadence?.[0]).toContain("550");
+    const prompt = writerPrompt(ctx);
+    expect(prompt.version).toBe(12);
+    expect(prompt.prompt).toContain("Narration: first person");
+    expect(prompt.prompt).toContain("Author: Gothic");
+    // A third party the reader chose is in every scene, though chapter 2's act does not bring them on; a chronicler, who was told, is not.
+    const partied = at(PLAN, ["ask-lisle"], { ...settings, narration: { ...begun.narration, teller: { kind: "third-party", name: "Dr. Watson" } } });
+    expect(briefFor(partied).present).toContain("Dr. Watson");
+    expect(briefFor(at(PLAN, ["ask-lisle"], settings)).present).not.toContain("Dr. Watson");
+    // A story begun without settings keeps the version 11 prompt, whatever the plan.
+    expect(writerPrompt(chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false)).version).toBe(11);
+  });
+
+  it("is chosen on the edition page from what the plan allows, and sends only what the reader changed", () => {
+    const choices = narrationChoices(tellerOptions(PLAN), [{ id: "world-voice", label: "x" }, { id: "gothic", label: "Gothic" }]);
+    expect(narrationTerms({ person: "third", tense: "past", teller: "protagonist", author: "world-voice" }, choices)).toBeUndefined();
+    const watson = choices.tellers.find((t) => t.name === "Dr. Watson")!;
+    expect(tellerValue(watson)).toBe("chronicler:Dr. Watson");
+    expect(tellerLabel(watson)).toBe("Dr. Watson, writing it up afterwards");
+    expect(narrationTerms({ person: "second", tense: "present", teller: tellerValue(watson), author: "gothic" }, choices)).toEqual({ person: "second", tense: "present", teller: watson, author: "gothic" });
+    expect(narrationTerms({ person: "third", tense: "past", teller: "chronicler:Nobody", author: "nobody" }, choices)).toBeUndefined();
+  });
+});
+
+describe("the grader and the bench read sections as the plan does", () => {
+  it("holds a section boundary to be a switch by design, and counts only prose as words", () => {
+    expect(gradeSectionsPrompt("strict").system).toContain("is never head-hopping");
+    expect(gradeSectionsPrompt("strict").version).toBe(3);
+    expect(gradePrompt("strict").version).toBe(2);
+    const brief = briefFor(at(told()));
+    const input = { brief, text: "t", focus: hero };
+    expect(gradeSectionsPrompt("lenient").render(input)).toContain("2. told by Dr. Watson (testimony, witnessed), landing must items 2, 3");
+    const marked = ["@date 3 March", "word ".repeat(40).trim(), "@heading Dr. Watson", "Q. Who?", "@break", "The end."];
+    const plain = ["word ".repeat(40).trim(), "Q. Who?", "The end."];
+    const grade = (paragraphs: string[]) => codeGrade({ ...brief, sections: undefined, wordRange: undefined, targetWords: 42 }, paragraphs, PLAN, true);
+    expect(grade(marked)).toEqual(grade(plain));
+  });
+
+  it("finds what a written chapter lacks of its brief's sections: a heading, a form's marks, words", () => {
+    const brief = briefFor(at(told()));
+    const words = (n: number) => "word ".repeat(n).trim();
+    const good = ["@date 3 March", words(310), "@heading Dr. Watson", "Q. Who?", words(310), "@break", "@heading The papers", words(320)];
+    expect(sectionProblems(good, brief)).toEqual([]);
+    expect(sectionProblems(["@date 3 March", words(310), words(300)], brief)).toEqual(["the chapter has 1 section; the brief has 3"]);
+    const bare = ["words", "@heading Dr. Wat", words(310), "@break", "@heading The papers", "short"];
+    expect(sectionProblems(bare, brief)).toEqual([
+      "section 1 is a diary and has no date",
+      "section 1 has 1 words; the least is 300",
+      'section 2 should open with the heading "Dr. Watson"',
+      "section 3 has 1 words; the least is 300",
+    ]);
+    expect(sectionProblems(["Plain."], { sections: undefined })).toEqual([]);
+  });
+
+  it("has bench scenarios for the three-section chapter, each author pack and the narration combinations, none of them run here", () => {
+    expect(TELLING_SCENARIOS.map((s) => s.id)).toEqual(["three-sections", "two-witnesses", "author-gothic", "author-hardboiled", "author-comic", "author-chronicler", "chronicler-watson", "second-present"]);
+    for (const scenario of TELLING_SCENARIOS) {
+      const brief = Brief.parse(briefOf(scenario));
+      expect(briefSectionProblems(brief, mystery), scenario.id).toEqual([]);
+      const context = withTelling({ voice: { profile: "p", genreNotes: [], tone: "tense", narration: { person: "third", tense: "past", focus: hero } }, characters: [], places: [], voicePassages: [], storySoFar: "", brief }, scenario);
+      const prompt = writerPrompt(context);
+      expect(prompt.version, scenario.id).toBe(12);
+      expect(context.voice.telling?.sections?.length, scenario.id).toBe(scenario.sections?.length);
+      if (scenario.id.startsWith("author-")) expect(context.voice.telling!.author.join("\n")).toContain(`Author: ${scenario.id.slice(7)[0].toUpperCase()}${scenario.id.slice(8)}`);
+    }
+    const three = TELLING_SCENARIOS[0];
+    expect(three.sections!.map((s) => s.telling.form)).toEqual(["diary", "testimony", "document"]);
+    expect(three.sections!.map((s) => s.telling.narrator.teller.kind)).toEqual(["protagonist", "third-party", "frame"]);
+    expect(TELLING_SCENARIOS.find((s) => s.id === "second-present")!.person).toBe("second");
+  });
+});

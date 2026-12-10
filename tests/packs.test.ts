@@ -15,7 +15,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -44,14 +44,14 @@ describe("the pack loader", () => {
     expect(getPack("genre", "world-voice")).toBeUndefined();
     expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
     expect(listPacks("genre").map((p) => p.id)).toEqual(["mystery"]);
-    expect(listPacks("author").map((p) => p.id)).toEqual(["world-voice"]);
+    expect(listPacks("author").map((p) => p.id)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
+    expect(getPack("author", "gothic")).toMatchObject({ source: "pack", cadence: { noDialogueCap: 550 } });
   });
 
   it("serves packs as skills: the latest version by name, any by id@version, and says which version it loaded", () => {
     const skills = skillSource(["genre", "author"]);
     expect(skills.list()).toEqual([
-      { name: "mystery", description: expect.stringMatching(/^Load when /), version: 1 },
-      { name: "world-voice", description: expect.stringMatching(/^Load when /), version: 1 },
+      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: 1 })),
     ]);
     expect(skills.load("mystery")).toBe(getPack("genre", "mystery")!.skill);
     expect(skills.load("mystery@1")).toBe(skills.load("mystery"));
@@ -59,7 +59,7 @@ describe("the pack loader", () => {
     expect(skills.load("nothing")).toBeNull();
     expect(skills.version("mystery")).toEqual({ kind: "genre", id: "mystery", version: 1 });
     expect(skills.version("nothing")).toBeNull();
-    expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["world-voice"]);
+    expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(skillSource(["author"]).load("mystery")).toBeNull();
   });
 });

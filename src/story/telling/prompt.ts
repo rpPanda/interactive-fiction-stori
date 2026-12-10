@@ -222,9 +222,9 @@ Lands must items: ${s.lands.map((n) => n).join(", ") || "(none)"}.${s.may.length
 }
 
 /** The brief as a story under the telling profile reads it: must items numbered, so a section can say which it lands, and the sections after. */
-function briefTextTelling(c: ChapterContext): string {
+function briefTextTelling(c: ChapterContext, withSections = true): string {
   const b = c.brief;
-  const sections = c.voice.telling?.sections;
+  const sections = withSections ? c.voice.telling?.sections : undefined;
   return `<brief>
 Chapter ${b.chapter.number} of ${b.chapter.of}.
 Place: ${data(b.setting.place)}
@@ -409,7 +409,7 @@ The chapter may be told in sections, each by its own teller in its own voice she
   schema: Rewrites,
   render: ({ context, flagged }) => `${voiceSheetTelling(context)}
 
-${briefTextTelling(context)}
+${briefTextTelling(context, false)}
 
 ${flagged
   .map((f) => {

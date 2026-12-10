@@ -23,8 +23,8 @@ import { observed, toolsText } from "./tools";
 
 export const RESEARCH_STAGE = "agent-research";
 export const CONTINUITY_STAGE = "agent-continuity";
-export const RESEARCH_LIMITS = { maxSteps: 10, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 } as const;
-export const CONTINUITY_LIMITS = { maxSteps: 8, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 } as const;
+export const RESEARCH_LIMITS = { maxSteps: 10, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 };
+export const CONTINUITY_LIMITS = { maxSteps: 8, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 };
 
 export const Dossier = z.object({
   findings: z
@@ -84,6 +84,7 @@ export interface SubAgentDeps {
   reuse?: boolean;
   /** A named model instead of the small role's (tests). */
   choice?: ModelChoice;
+  /** Told every call of the sub-agent's own, under a name that says whose it is ("research.world_entity"). */
   trace?: (name: string, input: unknown, output: unknown) => void;
   limits?: Partial<typeof RESEARCH_LIMITS>;
 }
@@ -160,7 +161,7 @@ export function researchAgent(deps: SubAgentDeps): SubAgent<{ question: string }
         effort: "low",
         instructions: RESEARCH_INSTRUCTIONS,
         prompt: `The showrunner's question:\n<question>\n${asData(question)}\n</question>\n\nResearch it, then hand in the dossier with submit.`,
-        tools: researchTools(deps.db, deps.view, deps.trace ?? (() => {})),
+        tools: researchTools(deps.db, deps.view, (name, input, output) => deps.trace?.(`research.${name}`, input, output)),
         output: Dossier,
         stage: RESEARCH_STAGE,
         unit,
@@ -197,7 +198,7 @@ export function continuityAgent(deps: SubAgentDeps & { task: (focus?: string) =>
         effort: "low",
         instructions: CONTINUITY_INSTRUCTIONS,
         prompt: task,
-        tools: continuityTools(deps.db, deps.view, deps.trace ?? (() => {})),
+        tools: continuityTools(deps.db, deps.view, (name, input, output) => deps.trace?.(`continuity.${name}`, input, output)),
         output: Verdict,
         stage: CONTINUITY_STAGE,
         unit,

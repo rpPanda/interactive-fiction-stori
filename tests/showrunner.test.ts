@@ -1,6 +1,7 @@
 import { asSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ROMANCE_MEDIUM, ROMANCE_SETTINGS, romanceCasting } from "@/fixtures/stories/romance";
 import { PLAN_V2 as PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
@@ -9,6 +10,7 @@ import { castRulesOf } from "@/src/story/planner";
 import type { CastingMaterial } from "@/src/story/casting";
 import { checkPlan } from "@/src/story/plan";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
+import { genericLongForm, plannedFrom, type GenericPartOutput, type PlannedSpine } from "@/src/story/planner-generic";
 import { MYSTERY_FORM, PART_COUNT, planLongStory, PartOutput, Spine, type LongDeps } from "@/src/story/planner-long";
 import {
   planPartWithShowrunner,
@@ -303,7 +305,7 @@ describe("the showrunner", () => {
     expect((reviewer.doGenerateCalls[0].tools ?? []).map((t) => t.name).sort()).toEqual(["submit", "world_entity", "world_facts", "world_knowledge", "world_material", "world_search", "world_standing"]);
     // The reviewer's call is among the run's, under a unit of its own.
     const rows = await db.selectFrom("model_call").select(["stage", "unit"]).where("id", "in", run.callIds).execute();
-    expect(rows.filter((r) => r.stage === "agent-continuity").map((r) => r.unit.split("/").slice(-2).join("/"))).toEqual(["continuity/1"]);
+    expect(rows.filter((r) => r.stage === "agent-continuity").map((r) => r.unit?.split("/").slice(-2).join("/"))).toEqual(["continuity/1"]);
   });
 
   it("answers a continuity request before any proposal passed with why, and a contradictory verdict is sent back to the reviewer", async () => {
@@ -337,7 +339,7 @@ describe("the showrunner", () => {
     expect(seen).toContain("<dossier>");
     expect(seen).toContain(w.id.agnes);
     expect(seen).not.toContain("plan nothing");
-    expect(trace.filter((t) => t.name === "submit" && Array.isArray(t.output) && t.output.length).length).toBeGreaterThanOrEqual(2);
+    expect(trace.filter((t) => t.name === "research.submit" && Array.isArray(t.output) && t.output.length)).toHaveLength(2);
   });
 
   it("reads the world only through the view the run fixes, and no argument can widen it", async () => {
@@ -421,5 +423,46 @@ describe("the showrunner", () => {
     expect(wantsShowrunner(own, undefined)).toBe(false);
     // Each sub-agent is inside the run's cap, and is itself capped.
     expect(RESEARCH_LIMITS.maxCostUsd + CONTINUITY_LIMITS.maxCostUsd).toBeLessThan(SHOWRUNNER_LIMITS.maxCostUsd);
+  });
+
+  describe("the showrunner in another genre", () => {
+    const pack = getPack("genre", "romance", 1)!;
+    const form = genericLongForm(pack);
+    const casting = romanceCasting();
+    /** The medium romance fixture as a spine and its parts, with the part's prefix on each choice's key. */
+    function spineAndParts(): { spine: PlannedSpine; outputs: GenericPartOutput[] } {
+      const { acts, actions, ...rest } = plannedFrom(pack, ROMANCE_MEDIUM);
+      const bounds = ROMANCE_MEDIUM.parts!;
+      const last = ROMANCE_MEDIUM.acts.length - 1;
+      const found = (from: number, to: number) => ROMANCE_MEDIUM.actions.filter((a) => a.after >= from && a.after <= Math.min(to, last)).flatMap((a) => a.effects.reveals);
+      const spine = { ...rest, parts: bounds.map((b) => ({ ...b, chapters: acts.filter((a) => a.number >= b.from && a.number <= b.to), findsReveals: [...new Set(found(b.from, b.to))] })) } as PlannedSpine;
+      const outputs = bounds.map((b, i) => ({
+        reasoning: "ok",
+        chapters: spine.parts[i].chapters,
+        actions: actions.filter((a) => a.after >= b.from && a.after <= Math.min(b.to, last)).map((a) => ({ ...a, key: `p${i + 1}-${a.key}` })),
+      })) as GenericPartOutput[];
+      return { spine, outputs };
+    }
+
+    it("is held to the genre's own part rules and the plan's, part by part, by the form the genre's planner is read in", () => {
+      const { spine, outputs } = spineAndParts();
+      const check = (index: number): PartCheckInput<PlannedSpine, GenericPartOutput> => ({ form, spine, index, prior: outputs.slice(0, index), casting, settings: ROMANCE_SETTINGS, length: "medium", rules: castRulesOf({ settings: ROMANCE_SETTINGS, entry: null }, pack), routeProblems: checkPlan });
+      for (let i = 0; i < outputs.length; i++) expect(checkPart(check(i), { part: outputs[i], beats: [] }), `part ${i + 1}`).toEqual([]);
+      const bad = structuredClone(outputs[1]);
+      bad.actions[0].key = "p3-x";
+      expect(checkPart(check(1), { part: bad, beats: [] }).join("\n")).toContain('keys in part 2 begin with "p2-"');
+    });
+
+    it("plans a part of a romance through the agent, and the pack's skill and beats are the romance's", async () => {
+      const { spine, outputs } = spineAndParts();
+      const model = scripted(({ step }) => (step === 0 ? [call("proposePart", { part: outputs[1], beats: [] })] : [call("submit", { part: outputs[1], beats: [] })]));
+      const given = { world: { id: w.worldId, name: "Meryton", rating: null, profile: [], voice: [], characters: [], places: [] }, settings: ROMANCE_SETTINGS, casting, recent: [], length: "medium" as const, genre: "romance" };
+      const run = await planPartWithShowrunner({ db, form, spine, index: 1, outputs, given, casting, length: "medium", unit: `romance-test/${unitNo++}`, options: { seq: w.seq, choice: choiceOf(model) }, routeProblems: checkPlan });
+      expect(run).toMatchObject({ outcome: "submitted", steps: 2 });
+      const first = JSON.stringify(model.doGenerateCalls[0].prompt);
+      expect(first).toContain("a-confidence-offered");
+      expect(first).not.toContain("witness-wavers");
+      expect(first).toContain("romance: ");
+    });
   });
 });

@@ -30,7 +30,7 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { getPack, type LoadedPack } from "@/src/packs";
 import { castRulesOf, type PlannerInput } from "../planner";
-import { isCustomCast } from "../cast-policy";
+import { isCustomCast, type CastSettings } from "../cast-policy";
 import { choicesText, type CastingMaterial, type EntryPoint } from "../casting";
 import { genreOf, type StoryPlan } from "../plan";
 import { PART_COUNT, lastAfter, type LongForm, type LongLength } from "../planner-long";
@@ -47,7 +47,7 @@ import { toolsText, traced, type ToolTrace } from "./tools";
 
 export const SHOWRUNNER_STAGE = "agent-showrunner";
 /** Most steps, spend and time one part may take, sub-agents included, before the part is planned as it always was. */
-export const SHOWRUNNER_LIMITS = { maxSteps: 25, maxCostUsd: 0.4, totalTimeoutMs: 480_000, stepTimeoutMs: 120_000 } as const;
+export const SHOWRUNNER_LIMITS = { maxSteps: 25, maxCostUsd: 0.4, totalTimeoutMs: 480_000, stepTimeoutMs: 120_000 };
 
 /** The most the showrunner can add to what planning a story of this length costs at its caps: every part it may plan, at the run's cap. Added to the ask's reservation. */
 export const showrunnerReserve = (length: Length = "short"): number => (length === "short" ? 0 : PART_COUNT[length].max * SHOWRUNNER_LIMITS.maxCostUsd);
@@ -56,7 +56,7 @@ export const showrunnerReserve = (length: Length = "short"): number => (length =
  * Whether a reader's ask is planned by the showrunner. A story made for one reader's own settings (their cast or their seat)
  * and of more than a short length is, while the default shelf is planned as it was until the paid eval passes (E4).
  */
-export const wantsShowrunner = (terms: { cast?: Parameters<typeof isCustomCast>[0]["cast"]; seat?: string | null }, length?: Length): boolean => length !== undefined && length !== "short" && isCustomCast(terms);
+export const wantsShowrunner = (terms: { cast?: CastSettings; seat?: string | null }, length?: Length): boolean => length !== undefined && length !== "short" && isCustomCast(terms);
 
 /** The view every read of a showrunner run takes: the world at the story's pin, cut at the seat. Fixed by the run, never by the model. */
 export const showrunnerView = (worldId: string, seq: number, entry?: EntryPoint | null): WorldView => ({ worldId, seq, ...(entry ? { asOf: entry.at } : {}) });
@@ -142,125 +142,150 @@ function skillsOf(pack: LoadedPack<"genre">, settings: Settings): SkillSource {
 
 const message = (e: unknown) => redactSecrets(e instanceof Error ? e.message : String(e));
 
-/**
- * Plans one part with the showrunner, or says why not: the result's `output` is null whenever the part is to be planned as it
- * always was (the run failed, ran out of steps, money or time, or was aborted). A halt of the whole build still ends the work.
- */
-export async function planPartWithShowrunner<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>): Promise<PartAgentResult<O>> {
+/** What one part's run is made of: its instructions, task, tools, skills and the version those derive, before anything is sent. */
+function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   const { db, form, spine, index, given, casting, length, options } = p;
   const settings = given.settings;
   const check: PartCheckInput<S, O> = { form, spine, index, prior: p.outputs.slice(0, index), casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: p.routeProblems };
   const unit = `${p.unit}/showrunner/${index + 1}`;
   const subCalls: string[] = [];
+  const view = showrunnerView(given.world.id, options.seq, given.entry);
+  const spans = form.spans(spine);
+  const before = planWith(check, null);
+  const titles = (before.parts ?? []).map((x) => x.title);
+  const pack = genreOf(before);
+  const span = { from: spans[index].from, to: lastAfter(spine, index) };
+  const answer = answerOf(form.partPrompt.schema);
+  const trace = options.trace;
+
+  const safely = (a: ShowrunnerAnswer<O>): string[] => {
+    try {
+      return checkPart(check, a);
+    } catch (e) {
+      // The part could not be read as a plan, which the model can act on; a failure of the check itself is not the model's to fix, but it ends only this part.
+      return [`the part could not be checked: ${asData(message(e))}`];
+    }
+  };
+  let latest: { answer: ShowrunnerAnswer<O>; problems: string[] } | null = null;
+
+  const propose = tool({
+    description: "Check a whole part against the rules without handing it in. Give the same answer you would submit. Returns ok, or the problems to fix: the part's own rules, the plan's rules for it, its routes (dead ends, choices that can never be offered, spoilers in what the writer is given, people the reader asked to feature), and the beats it names. Writes nothing.",
+    inputSchema: answer,
+    execute: (a: ShowrunnerAnswer<O>) => {
+      const problems = safely(a);
+      latest = { answer: a, problems };
+      trace?.push({ name: "proposePart", input: a, output: problems });
+      return problems.length ? { ok: false as const, problems: problems.map(asData) } : { ok: true as const, note: "no problems found: ask continuity once, then submit" };
+    },
+  });
+  const submit = submitTool({
+    description: "Hand in the part. Runs the same checks as proposePart; returns accepted, or the problems to fix before you submit again.",
+    schema: answer,
+    check: (a) => {
+      const problems = safely(a);
+      trace?.push({ name: "submit", input: a, output: problems });
+      return problems;
+    },
+  });
+  const state = tool({
+    description: "What the story is so far, rebuilt from the plan: prior_parts (the parts planned before this one, in summary), threads (each thread's question and clues, and which part's choices find each), cast (who is in the story, and how present the reader asked them to be). Read-only.",
+    inputSchema: z.strictObject({ topic: z.enum(["prior_parts", "threads", "cast"]).describe("What to read") }),
+    execute: ({ topic }) => (topic === "prior_parts" ? priorPartsText(before, spans, index, titles) : topic === "threads" ? threadsText(before, spans, index) : castText(before, casting, settings)),
+  });
+
+  const sub: SubAgentDeps = { db, view, unit, reuse: options.reuse, choice: options.smallChoice, trace: trace ? (name, input, output) => void trace.push({ name, input, output }) : undefined, limits: options.subLimits };
+  const tracked = <I, R>(agent: SubAgent<I, R>): SubAgent<I, R> => async (input, signal) => {
+    const r = await agent(input, signal);
+    subCalls.push(...r.callIds);
+    return r;
+  };
+  const material = (() => {
+    let held: Promise<string> | null = null;
+    return () => (held ??= worldMaterial(db, view).then(({ rules, fixedFacts }) => asData(JSON.stringify({ rules, fixedFacts }).slice(0, 6_000))));
+  })();
+  const research = asTool(tracked(researchAgent(sub)), {
+    description: "Ask a research assistant one question about the world as the story begins (who someone is, how two people stand, what someone knows, what happened in a place). It reads the book with more tools than you have and returns a short dossier, each finding with the IDs and addresses it rests on. Use it instead of reading several sheets yourself.",
+    inputSchema: z.strictObject({ question: z.string().trim().min(8).max(400).describe("One question, as specific as you can make it") }),
+    summarize: dossierText,
+    label: "dossier",
+  });
+  const continuity = asTool(
+    tracked(
+      continuityAgent({
+        ...sub,
+        task: async (focus) => {
+          if (!latest) return { error: "there is no proposal to check yet: call proposePart first" };
+          if (latest.problems.length) return { error: "your latest proposal still has problems: fix them with proposePart first" };
+          const plan: StoryPlan = planWith(check, latest.answer.part);
+          // The part's own notes are the agent's, not the story's.
+          const part: Record<string, unknown> = { ...latest.answer.part };
+          delete part.reasoning;
+          return {
+            task: [
+              "Check this proposed part for continuity.",
+              `<proposed_part>\n${asData(JSON.stringify(part))}\n</proposed_part>`,
+              `<this_part_in_the_spine>\n${asData(JSON.stringify(spine.parts[index]).slice(0, 6_000))}\n</this_part_in_the_spine>`,
+              priorPartsText(before, spans, index, titles),
+              `<world_fixed_facts_and_rules>\n${await material()}\n</world_fixed_facts_and_rules>`,
+              `<reader_cast_choices>\n${choicesText(casting, settings.cast ?? { default: "leads-present", presence: {} }) || "The reader made no choices about the cast."}\n</reader_cast_choices>`,
+              investedText(plan, casting, settings, span),
+              ...(focus ? [`The showrunner asks you to look first at: <focus>${asData(focus)}</focus>`] : []),
+              "Hand in the verdict with submit.",
+            ].join("\n\n"),
+          };
+        },
+      }),
+    ),
+    {
+      description: "Check your latest proposal (after proposePart passed) for continuity against the spine, the earlier parts, the world's fixed facts and hard rules, and the reader's cast choices, with a reviewer who reports the conflicts it can point to. It reads your last proposal, not an argument: you cannot change what it checks. Use it once, on a part that passes.",
+      inputSchema: z.strictObject({ focus: z.string().trim().max(300).optional().describe("What you most want checked, if anything") }),
+      summarize: verdictText,
+      label: "continuity",
+    },
+  );
+
+  const world = worldTools(db, view);
+  const reads = { world_material: world.world_material, world_entity: world.world_entity };
+  const tools = { ...traced({ story_state: state, research, continuity, ...reads }, trace), proposePart: propose, submit };
+
+  const skills = skillsOf(pack, settings);
+  const instructions = `${INSTRUCTIONS}\n\n${beatsText(pack) || "This genre has no beats: place none."}\n\nThe part rules, which code checks:\n${form.partPrompt.system}`;
+  const task = [
+    form.partPrompt.render({ spine, index, settings, world: given.world }),
+    `You are planning part ${index + 1} of ${spans.length}. ${index ? `Parts 1 to ${index} are planned: read them with story_state.` : "No part is planned before this one."} ${given.entry ? `The story begins at the seat "${asData(given.entry.role)}": the world is read as the book had it there, and nothing later is visible.` : "The story begins at the world's own opening, in its published version."}`,
+    TASK_TAIL,
+  ].join("\n\n");
+  const version = derivedVersion(`${instructions}\n${toolsText(tools)}`, undefined, `${TASK_TAIL}\0${form.partPrompt.version}`);
+
+  return { answer, tools, skills, instructions, task, version, unit, subCalls };
+}
+
+export interface ShowrunnerPrompt {
+  id: string;
+  version: number;
+  instructions: string;
+  task: string;
+  /** The names of the tools the agent is offered, besides loadSkill. */
+  tools: string[];
+}
+
+/** The prompt a part's run sends and its version, without running it: for a record of what a run used. */
+export function showrunnerPrompt<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>): ShowrunnerPrompt {
+  const { instructions, task, version, tools } = prepare(p);
+  return { id: `agent.${SHOWRUNNER_STAGE}`, version, instructions, task, tools: Object.keys(tools).sort() };
+}
+
+/**
+ * Plans one part with the showrunner, or says why not: the result's `output` is null whenever the part is to be planned as it
+ * always was (the run failed, ran out of steps, money or time, or was aborted). A halt of the whole build still ends the work.
+ */
+export async function planPartWithShowrunner<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>): Promise<PartAgentResult<O>> {
+  const { db, options } = p;
+  let subCalls: string[] = [];
   try {
-    const view = showrunnerView(given.world.id, options.seq, given.entry);
-    const spans = form.spans(spine);
-    const before = planWith(check, null);
-    const titles = (before.parts ?? []).map((x) => x.title);
-    const pack = genreOf(before);
-    const span = { from: spans[index].from, to: lastAfter(spine, index) };
-    const answer = answerOf(form.partPrompt.schema);
-    const trace = options.trace;
-
-    const safely = (a: ShowrunnerAnswer<O>): string[] => {
-      try {
-        return checkPart(check, a);
-      } catch (e) {
-        // The part could not be read as a plan, which the model can act on; a failure of the check itself is not the model's to fix, but it ends only this part.
-        return [`the part could not be checked: ${asData(message(e))}`];
-      }
-    };
-    let latest: { answer: ShowrunnerAnswer<O>; problems: string[] } | null = null;
-
-    const propose = tool({
-      description: "Check a whole part against the rules without handing it in. Give the same answer you would submit. Returns ok, or the problems to fix: the part's own rules, the plan's rules for it, its routes (dead ends, choices that can never be offered, spoilers in what the writer is given, people the reader asked to feature), and the beats it names. Writes nothing.",
-      inputSchema: answer,
-      execute: (a: ShowrunnerAnswer<O>) => {
-        const problems = safely(a);
-        latest = { answer: a, problems };
-        trace?.push({ name: "proposePart", input: a, output: problems });
-        return problems.length ? { ok: false as const, problems: problems.map(asData) } : { ok: true as const, note: "no problems found: ask continuity once, then submit" };
-      },
-    });
-    const submit = submitTool({
-      description: "Hand in the part. Runs the same checks as proposePart; returns accepted, or the problems to fix before you submit again.",
-      schema: answer,
-      check: (a) => {
-        const problems = safely(a);
-        trace?.push({ name: "submit", input: a, output: problems });
-        return problems;
-      },
-    });
-    const state = tool({
-      description: "What the story is so far, rebuilt from the plan: prior_parts (the parts planned before this one, in summary), threads (each thread's question and clues, and which part's choices find each), cast (who is in the story, and how present the reader asked them to be). Read-only.",
-      inputSchema: z.strictObject({ topic: z.enum(["prior_parts", "threads", "cast"]).describe("What to read") }),
-      execute: ({ topic }) => (topic === "prior_parts" ? priorPartsText(before, spans, index, titles) : topic === "threads" ? threadsText(before, spans, index) : castText(before, casting, settings)),
-    });
-
-    const sub: SubAgentDeps = { db, view, unit, reuse: options.reuse, choice: options.smallChoice, trace: trace ? (name, input, output) => void trace.push({ name, input, output }) : undefined, limits: options.subLimits };
-    const tracked = <I, R>(agent: SubAgent<I, R>): SubAgent<I, R> => async (input, signal) => {
-      const r = await agent(input, signal);
-      subCalls.push(...r.callIds);
-      return r;
-    };
-    const material = (() => {
-      let held: Promise<string> | null = null;
-      return () => (held ??= worldMaterial(db, view).then(({ rules, fixedFacts }) => asData(JSON.stringify({ rules, fixedFacts }).slice(0, 6_000))));
-    })();
-    const research = asTool(tracked(researchAgent(sub)), {
-      description: "Ask a research assistant one question about the world as the story begins (who someone is, how two people stand, what someone knows, what happened in a place). It reads the book with more tools than you have and returns a short dossier, each finding with the IDs and addresses it rests on. Use it instead of reading several sheets yourself.",
-      inputSchema: z.strictObject({ question: z.string().trim().min(8).max(400).describe("One question, as specific as you can make it") }),
-      summarize: dossierText,
-      label: "dossier",
-    });
-    const continuity = asTool(
-      tracked(
-        continuityAgent({
-          ...sub,
-          task: async (focus) => {
-            if (!latest) return { error: "there is no proposal to check yet: call proposePart first" };
-            if (latest.problems.length) return { error: "your latest proposal still has problems: fix them with proposePart first" };
-            const plan: StoryPlan = planWith(check, latest.answer.part);
-            // The part's own notes are the agent's, not the story's.
-            const part: Record<string, unknown> = { ...latest.answer.part };
-            delete part.reasoning;
-            return {
-              task: [
-                "Check this proposed part for continuity.",
-                `<proposed_part>\n${asData(JSON.stringify(part))}\n</proposed_part>`,
-                `<this_part_in_the_spine>\n${asData(JSON.stringify(spine.parts[index]).slice(0, 6_000))}\n</this_part_in_the_spine>`,
-                priorPartsText(before, spans, index, titles),
-                `<world_fixed_facts_and_rules>\n${await material()}\n</world_fixed_facts_and_rules>`,
-                `<reader_cast_choices>\n${choicesText(casting, settings.cast ?? { default: "leads-present", presence: {} }) || "The reader made no choices about the cast."}\n</reader_cast_choices>`,
-                investedText(plan, casting, settings, span),
-                ...(focus ? [`The showrunner asks you to look first at: <focus>${asData(focus)}</focus>`] : []),
-                "Hand in the verdict with submit.",
-              ].join("\n\n"),
-            };
-          },
-        }),
-      ),
-      {
-        description: "Check your latest proposal (after proposePart passed) for continuity against the spine, the earlier parts, the world's fixed facts and hard rules, and the reader's cast choices, with a reviewer who reports the conflicts it can point to. It reads your last proposal, not an argument: you cannot change what it checks. Use it once, on a part that passes.",
-        inputSchema: z.strictObject({ focus: z.string().trim().max(300).optional().describe("What you most want checked, if anything") }),
-        summarize: verdictText,
-        label: "continuity",
-      },
-    );
-
-    const world = worldTools(db, view);
-    const reads = { world_material: world.world_material, world_entity: world.world_entity };
-    const tools = { ...traced({ story_state: state, research, continuity, ...reads }, trace), proposePart: propose, submit };
-
-    const skills = skillsOf(pack, settings);
-    const instructions = `${INSTRUCTIONS}\n\n${beatsText(pack) || "This genre has no beats: place none."}\n\nThe part rules, which code checks:\n${form.partPrompt.system}`;
-    const task = [
-      form.partPrompt.render({ spine, index, settings, world: given.world }),
-      `You are planning part ${index + 1} of ${spans.length}. ${index ? `Parts 1 to ${index} are planned: read them with story_state.` : "No part is planned before this one."} ${given.entry ? `The story begins at the seat "${asData(given.entry.role)}": the world is read as the book had it there, and nothing later is visible.` : "The story begins at the world's own opening, in its published version."}`,
-      TASK_TAIL,
-    ].join("\n\n");
-    const version = derivedVersion(`${instructions}\n${toolsText(tools)}`, undefined, `${TASK_TAIL}\0${form.partPrompt.version}`);
-
+    const made = prepare(p);
+    subCalls = made.subCalls;
+    const { answer, tools, skills, instructions, task, version, unit } = made;
     const run = await runAgent({
       db,
       role: "strong",

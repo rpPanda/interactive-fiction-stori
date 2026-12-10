@@ -216,7 +216,9 @@ const DIAL_GUIDE = `The dials, when the brief sets them, are each from -2 to 2 a
 
 export const draftPrompt: PromptModule<DraftInput, DraftOutput> = {
   id: "looks.draft",
-  version: 2,
+  // v3: the output schema holds the answer to exactly three candidates (DraftOutput), which changes what the provider is
+  // sent. looks.repair's schema is the single Candidate and its text is unchanged, so it stays at v3.
+  version: 3,
   system: `You are a book designer. You draft the kit of one world's reading page from what the world is and how its book is told, and from what its author wants it to feel like.
 
 Draft exactly three candidates. Each comes from the world itself: its period, places, social order and the voice of its book, so that a reader would sense the world before reading a word. Make the three clearly different from one another: different paper and inks, different type pairings, a different print medium for the plates, and different choices in the groups (not one kit with three colourings). Avoid generic choices that would suit any book. For each candidate, say why first: the rationale and one line per group, then the values. A reason that only names the value ("a dropped cap") is no reason; say what in the world it answers.

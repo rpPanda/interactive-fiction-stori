@@ -645,7 +645,7 @@ The table shows the **site default**, what runs when no reader key is in scope. 
 | Story order | gpt-6-luna | high | `order.place` v1 | about $0.01 a world, about 2 minutes |
 | Sheets | gpt-6-luna | high | `derive.sheet` v1 | about $0.002 an entity, about 22 s |
 | Entry seats, tensions, dependencies, invariants | gpt-6-luna | high | `derive.material` v1 | about $0.005 a world |
-| Kit drafting (three whole kits) | gpt-6-luna | high | `looks.draft` v2, `looks.repair` v3 | not measured yet; about 7k tokens in and 4k out for the three, so a few cents at most; measured by the `look.draft` golden set |
+| Kit drafting (three whole kits) | gpt-6-luna | high | `looks.draft` v3, `looks.repair` v3 | not measured yet; about 7k tokens in and 4k out for the three, so a few cents at most; measured by the `look.draft` golden set |
 
 Prompts added since these rows were measured, with no cost figure here: `telling.plan` v5, `telling.polish` v6 (both the whole-chapter polish and the paragraph rewrite use this id), `story.cover` v1, `story.plan.spine`, `story.plan.part` and `story.plan.part.repair` v3, `story.plan.leaks.long` v1, `story.memory.record` v4, `story.memory.check` v5, `story.memory.check.narrow` v2, `story.memory.repair` v4, `story.grade.strict` and `.lenient` v2, `story.review` v1, `facts.stays` v3, `knowledge.extract` v1, `facts.judge` v1, `order.place` v1, `derive.sheet` and `derive.material` v1, and the place pictures (`plate` v4). Every prompt that ships was reviewed on 10 December 2026: see `eval/prompt-audit/2026-12-10.md`.
 

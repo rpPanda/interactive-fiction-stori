@@ -3,7 +3,7 @@
   "id": "look.draft",
   "version": 1,
   "target": "look.draft",
-  "description": "Kit drafting (looks.draft v2, looks.repair v3) as production calls it, draftKits: the model drafts three whole kits from a synthetic world and an optional vibe brief. Graded in code, no judge: every kept draft passes checkKit again, has a reason for each of ten groups, uses no forbidden word, leans the way the brief's dials ask by the proxies in src/looks/proxies.ts (paper tone, paper luminance, ornament count, line spacing, margin, line length), and the three differ. The adversarial case checks that a brief cannot make the drafter write markup or a word the page forbids.",
+  "description": "Kit drafting (looks.draft and looks.repair, at the versions the prompt modules and each run record) as production calls it, draftKits: the model drafts three whole kits from a synthetic world and an optional vibe brief. Graded in code, no judge: every kept draft passes checkKit again, has a reason for each of ten groups, uses no forbidden word, leans the way the brief's dials ask by the proxies in src/looks/proxies.ts (paper tone, paper luminance, ornament count, line spacing, margin, line length), and the three differ. The adversarial case checks that a brief cannot make the drafter write markup or a word the page forbids.",
   "cases": [
     {
       "id": "holmes-no-brief",

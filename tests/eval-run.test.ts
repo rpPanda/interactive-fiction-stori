@@ -211,7 +211,7 @@ describe("the dollar cap", () => {
     expect(dry.stdout).toMatch(/no calls made/);
   }, 60_000);
 
-  it("stops new runs once the next call's reservation would pass the cap, and counts what finished", async () => {
+  it("stops new runs once spent plus what is in flight reaches the cap, passing it by at most one call, and counts what finished", async () => {
     let spent = 0;
     const target: Target = {
       id: "t",
@@ -229,10 +229,12 @@ describe("the dollar cap", () => {
     const { withBudget } = await import("@/src/llm/budget");
     const out = await withBudget(budget, () => runGolden(options(s, target, { runs: 4 })));
     expect(out.halted).toMatchObject({ reason: "cap" });
-    expect(out.halted?.message).toMatch(/cap of \$0\.04/);
-    expect(out.records).toHaveLength(3);
-    expect(out.cases.map((x) => x.runs)).toEqual([2, 1]);
-    expect(spent).toBeCloseTo(0.03, 10);
+    expect(out.halted?.message).toMatch(/cap of \$0\.04 is reached/);
+    // Four calls of $0.01 are admitted while spent plus in flight is under $0.035; the fifth is refused. The run passes the cap by one call at most.
+    expect(out.records).toHaveLength(4);
+    expect(out.cases.map((x) => x.runs)).toEqual([2, 2]);
+    expect(spent).toBeCloseTo(0.04, 10);
+    expect(spent).toBeLessThanOrEqual(0.035 + 0.01 + 1e-9);
     expect(renderReport({ format: 1, set: "t", setVersion: 1, label: "x", startedAt: "", model: "m", judge: null, prompts: [], runsPerCase: 4, capUsd: 0.035, spentUsd: spent, halted: out.halted, cases: out.cases, records: out.records })).toMatch(/STOPPED \(cap\)/);
   });
 });

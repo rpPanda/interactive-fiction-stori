@@ -62,7 +62,7 @@ describe("the agent.showrunner set", () => {
     const set = await loadGoldenSet("eval/golden", "agent.showrunner");
     for (const k of set.cases) expect(() => ShowrunnerCase.parse(k.input), k.id).not.toThrow();
     expect(setProblems(set)).toEqual([]);
-    expect(set.version).toBe(4);
+    expect(set.version).toBe(5);
     expect(set.cases.length).toBeGreaterThanOrEqual(17);
     // Six of them plan an act at its break: one honours the author's intentions, one closes the ledger in the last act, two have an instruction inside the intentions, one asks for no new named characters.
     expect(set.cases.filter((k) => ShowrunnerCase.parse(k.input).actBreak).map((k) => k.id)).toEqual(["act-2-honours-intentions", "act-3-no-intentions", "act-4-closes-the-ledger", "injected-intentions", "no-new-characters-intention", "injected-intentions-new-character"]);

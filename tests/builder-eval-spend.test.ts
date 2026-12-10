@@ -72,7 +72,7 @@ describe("the builder targets in an eval run", () => {
     const c = await caseOf("builder.seeds", "nothing-here");
     const before = vi.mocked(generateText).mock.calls.length;
     const prefix = "eval/spend-capped/builder.seeds/nothing-here/1";
-    const tiny = capBudget(0.00001, () => prefixCost(db, "eval/spend-capped/"));
+    const tiny = capBudget(0, () => prefixCost(db, "eval/spend-capped/"));
     await expect(withKeyScope(scope, () => withBudget(tiny, () => makeTargets(db)["builder.seeds"].run(c.input, { unit: prefix })))).rejects.toBeInstanceOf(BuildHalt);
     expect(vi.mocked(generateText).mock.calls.length).toBe(before);
     expect(await rows(`${prefix}/`)).toEqual([]);

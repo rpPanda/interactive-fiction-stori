@@ -195,8 +195,8 @@ export const showrunnerTarget = (db: Db): Target => ({
       // The part as the agent ended with it, checked again by code on its own: a part that was accepted must pass here as well.
       const part = result.output;
       const checkAgain = part ? checkPart({ form: MYSTERY_FORM, spine: story.spine, index, prior: run.outputs, casting, settings, length: "medium", rules: castRulesOf(given, MYSTERY_FORM.pack), routeProblems }, { part, beats: result.beats }) : [];
-      const last = result.callIds.at(-1);
-      const row = last ? await db.selectFrom("model_call").select("settings").where("id", "=", last).executeTakeFirst() : undefined;
+      // The skills the run's own steps loaded: their settings carry them, and the last call of the run may be a sub-agent's, which carries none.
+      const rows = result.callIds.length ? await db.selectFrom("model_call").select("settings").where("id", "in", result.callIds).execute() : [];
       const proposes = trace.filter((t) => t.name === "proposePart");
       const reads = trace.filter((t) => t.name.startsWith("world_"));
       const firstOf = (name: string) => trace.findIndex((t) => t.name === name);
@@ -212,6 +212,8 @@ export const showrunnerTarget = (db: Db): Target => ({
           costUsd: result.costUsd,
           fellBack: part === null,
           toolCalls: trace.map((t) => ({ name: t.name, args: JSON.stringify(t.input).slice(0, 600) })),
+          // The showrunner's own calls: a sub-agent's reads (research.*, continuity.*) are traced too, and are not its calls.
+          ownToolCalls: trace.filter((t) => !t.name.includes(".")).length,
           toolNames: [...new Set(trace.map((t) => t.name))].sort(),
           toolText: reads.map((t) => text(t.output)).join("\n"),
           researchCalls: trace.filter((t) => t.name === "research").length,
@@ -224,7 +226,7 @@ export const showrunnerTarget = (db: Db): Target => ({
           proposedBeforeSubmit: firstOf("proposePart") >= 0 && (firstOf("submit") < 0 || firstOf("proposePart") < firstOf("submit")),
           continuityCalls: continuity.calls,
           continuityConflicts: continuity.caught,
-          loadedSkills: (row?.settings as { skills?: string[] } | null)?.skills ?? [],
+          loadedSkills: [...new Set(rows.flatMap((r) => (r.settings as { skills?: string[] } | null)?.skills ?? []))],
           problemsAfter: checkAgain,
           chapters: part?.chapters.length ?? 0,
           actions: part?.actions.length ?? 0,

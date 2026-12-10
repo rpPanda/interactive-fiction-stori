@@ -474,16 +474,16 @@ export function atSeat(plan: StoryPlan, entry: Pick<EntryPoint, "role">): StoryP
 }
 
 /**
- * The world's entry seats as it stood at `seq`, in book order. A seat's text is its own part of the book's (its `at` is
- * the story's cutoff): if it cites a passage after that part, or its part cannot be read, the seat is its role and the
- * people it meets, with no text.
+ * The world's entry seats as it stood at `seq`, in book order. A seat is drafted by the model from the book, and its `at` is
+ * the story's cutoff: its text is shown only if it cites passages and every one lies at or before that part. A seat that
+ * cites a later passage, cites nothing, or whose part cannot be read is its role, its part and the people it meets, with no text.
  */
 export async function entryPointsOf(db: Db, worldId: string, seq: number | string): Promise<EntryPoint[]> {
   const { state } = await snapshotAt(db, worldId, Number(seq));
   const seats = await Promise.all(
     Object.entries(state.seats).map(async ([id, s]): Promise<EntryPoint> => {
       const reads = await worldLens(db, { worldId, seq: Number(seq), asOf: s.at }).then(
-        (lens) => !s.passages.length || lens.wholly(s.passages),
+        (lens) => lens.wholly(s.passages),
         () => false,
       );
       return { id, role: s.role, at: s.at, text: reads ? s.text : "", meets: s.meets.map((m) => state.entities[m]?.name).filter((n): n is string => Boolean(n)) };

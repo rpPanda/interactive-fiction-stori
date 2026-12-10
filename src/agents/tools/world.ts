@@ -7,13 +7,14 @@
 // - its evidence is cut to the paragraphs at or before the cutoff, and its quote is kept only if the paragraph it quotes
 //   is; a record whose passages all lie later is hidden;
 // - a record with no passages is placed by its part alone, and shown only when the whole part ends at or before the cutoff;
-// - a tension or entry point stands from its part, so it is shown once that part has begun;
 // - a line the world wrote about the book (a rule, a confirmed fixed fact, a sheet line, a tension's stake, an entry point's
-//   text, and the note of a fact, the summary of an event or a moment and its standings, the words of what someone knows)
-//   is shown only if every passage it cites lies at or before the cutoff: a line that cites one early and one late
-//   passage may say what the late one shows, so it is withheld whole; a line that cites nothing is withheld too (a tension or
-//   entry point with no passages is placed by its part alone). The record itself (who, what it joins, where it holds) and a
-//   direct quotation from a paragraph at or before the cutoff stay, and a search finds nothing in the text of a withheld line;
+//   text, and the note of a fact, the summary of an event or a moment and its standings, the words of what someone knows) is
+//   shown only if every passage it cites lies at or before the cutoff: a line that cites one early and one late passage
+//   may say what the late one shows, so it is withheld whole, and the model that drafted these lines from the book may
+//   have drawn on any part of it, so a line that cites nothing is withheld too (a tension that cites nothing is placed by
+//   its part alone). The record itself (who, what it joins, where it holds; an entry point's role and the people it meets,
+//   once its part has begun) and a direct quotation from a paragraph at or before the cutoff stay, and a search finds
+//   nothing in the text of a withheld line;
 // - an entity is shown once some part it was found in has begun (one with no recorded part is always shown); its
 //   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if every
 //   passage that supports it lies at or before the cutoff. Names and kinds are not cut;
@@ -565,7 +566,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
   // What stands from a part is shown once the part has begun, with the evidence that lies behind the view.
   const standing = <T extends { at: string; passages: string[] }>(r: T) => {
     const passages = l.evidence(r.passages);
-    // A tension or an entry point says what the book shows only through the passages it cites: one that cites a later passage as well is withheld.
+    // A tension says what the book shows through the passages it cites: one that cites a later passage as well is withheld.
     const early = !l.scoped || !r.passages.length || l.wholly(r.passages);
     return l.started(r.at) && passages && early ? [{ ...r, passages }] : [];
   };
@@ -579,7 +580,12 @@ export async function worldMaterial(db: Db, view: WorldView) {
       share,
     ),
     entryPoints: capped(
-      inOrder(Object.entries(l.state.seats).flatMap(([id, s]) => standing(s).map(({ at, passages }) => ({ id, at, role: d(s.role), text: d(s.text), meets: s.meets.map((m) => l.name(m)), passages })))),
+      // An entry point whose part has begun is its role and the people it meets; its text only where it cites passages and every one is early.
+      inOrder(
+        Object.entries(l.state.seats).flatMap(([id, s]) =>
+          l.started(s.at) ? [{ id, at: s.at, role: d(s.role), text: d(l.words(s.passages, s.text)), meets: s.meets.map((m) => l.name(m)), passages: l.evidence(s.passages) ?? [] }] : [],
+        ),
+      ),
       share,
     ),
     rules: capped(

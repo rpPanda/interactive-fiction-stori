@@ -92,7 +92,7 @@ Cloudflare documents 15 minutes of wall-clock time for a queue consumer invocati
 
 | Date | Run id | Asked for | Held (last heartbeat − first) | Ended on its own? | Limit read |
 | --- | --- | --- | --- | --- | --- |
-| not run yet | | | | | |
+| 10 December 2026 | 7241db80-47d9-44a7-b259-c0e85af25d31 | 10 min | 10.1 min (21 heartbeats, 11:51:42 to 12:01:46 UTC) | Yes, with its `done` row | At least 10.1 min. Chunking stays off (`CHUNK_AGENT_RUNS = false`). |
 
 **If the limit is short: chunking.** A queued agent run does not need the whole limit. `runAgentChunked` (`src/work/chunk.ts`) runs a bounded number of steps (`CHUNK_LIMITS.steps`) or seconds (`CHUNK_LIMITS.seconds`) in a message, then queues the same work item again with `chunk` raised by one. The next message runs the same agent with `reuse` on: every finished step is answered from its stored checkpoint (the model-call cache, A3) at no cost, and the run goes on from the first unfinished step. A step cut off by the time limit is sent again, and no other. The run's dollar cap holds over all the messages (what earlier messages spent is subtracted), and `MAX_CHUNKS` ends a run that never finishes. It is **off**: `CHUNK_AGENT_RUNS` is `false`. Reading the result:
 

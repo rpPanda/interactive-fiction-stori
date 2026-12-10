@@ -12,7 +12,7 @@ Today every model call is single-shot (generateText with Output.object, or strea
 - [x] A4 Pinned world versions and snapshots
 - [x] A5 Read-only world tools
 - [x] A6 Quick fixes: provider fallback, writer reasoning, cache breakpoints
-- [ ] A7 Spike: queue time limit and crash resume
+- [x] A7 Spike: queue time limit and crash resume (a consumer held 10.1 minutes and ended on its own; chunking stays off)
 - [x] A8 Docs: ARCHITECTURE.md corrections, PLAN.md decision row
 - [x] A9 Harness contract: multi-turn runs, tools and skills defined correctly (reviewed with the llm-app-engineering skill)
 

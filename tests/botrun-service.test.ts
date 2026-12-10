@@ -129,16 +129,33 @@ describe("a bot reading through the real service", () => {
   it("reads from the story whether it was planned act by act, and by whom each act was planned and how long it took", async () => {
     const storyId = await createStory(db, worldId, { kind: "story.start", plan: startPlan(), settings: SETTINGS }, "reader");
     await db.updateTable("story").set({ reader_id: "botrun:acts:0" }).where("id", "=", storyId).execute();
-    // Act 2 was planned at the break by the part planner, 140 s after the trigger; the reader chose 150 s after it and saw the opening 6 s later.
+    // Act 2 was planned at the break by the part planner alone, 140 s after the trigger; the reader chose 150 s after it and saw the opening 6 s later.
     await db
       .insertInto("story_act_plan")
-      .values({ story_id: storyId, act: 2, status: "done", by: "planner", outcome: "planner (agent: timeout)", cost_usd: "0.040000", queued_at: new Date("2026-12-10T10:00:00Z"), planned_at: new Date("2026-12-10T10:02:20Z"), chosen_at: new Date("2026-12-10T10:02:30Z"), opened_at: new Date("2026-12-10T10:02:36Z") })
+      .values({ story_id: storyId, act: 2, status: "done", by: "planner", outcome: "planner (agent: timeout)", cost_usd: null, queued_at: new Date("2026-12-10T10:00:00Z"), planned_at: new Date("2026-12-10T10:02:20Z"), chosen_at: new Date("2026-12-10T10:02:30Z"), opened_at: new Date("2026-12-10T10:02:36Z") })
       .execute();
+    const opening = startPlan().spine!.acts[1].from;
+    const call = (unit: string, stage: string, usd: number, over: Record<string, unknown> = {}) =>
+      db.insertInto("model_call").values({ id: randomUUID(), stage, unit, prompt_id: "p", prompt_version: 1, provider: "openai", model: "m", settings: "{}", request_sha256: "x", request: "{}", latency_ms: 1000, attempt: 1, fallback_used: false, cost_usd: usd.toFixed(6), key_owner: "botrun", reader_id: "botrun:acts:0", ...over }).execute();
+    // The work item records no cost for a planner's act, so its cost is what its calls cost: the part planner, its repair (a second attempt), the spoiler check and the opening chapters written ahead behind the break.
+    await call(`story/${storyId}/act/2`, "story-plan", 0.05);
+    await call(`story/${storyId}/act/2`, "story-plan", 0.03, { attempt: 2 });
+    await call(`story/${storyId}/act/2/leaks`, "story-plan", 0.01);
+    await call(`story/${storyId}/${opening}/start`, "story-chapter", 0.2);
+    await call(`story/${storyId}/${opening}/other/polish`, "story-polish", 0.02);
+    // Not the act's: the memory step and choices of that chapter, another story's act, and an act the story has no calls for.
+    await call(`story/${storyId}/memory/${opening}`, "story-memory", 0.04);
+    await call(`story/other/act/2`, "story-plan", 0.9, { reader_id: "botrun:acts:1" });
     const audit = await auditStory(db, storyId, "botrun:acts:0");
     expect(audit.actPath).toMatchObject({ byAct: true, agent: 0, fallback: 1 });
     expect(audit.actPath!.acts).toEqual([{ act: 1, by: "planner", outcome: null, costUsd: null, secondsToPlan: null, secondsToOpen: null }]);
-    // The act the work item planned is in the plan only once its operation is logged; its row is the record of the time and the cost.
-    expect(audit.actPlans).toEqual([{ costUsd: 0.04, ms: 140_000, callIds: [] }]);
+    const [run] = audit.actPlans;
+    expect(audit.actPlans).toHaveLength(1);
+    expect(run.costUsd).toBeCloseTo(0.05 + 0.03 + 0.01 + 0.2 + 0.02, 6);
+    expect(run.costUsd).toBeGreaterThan(0);
+    expect(run.openingUsd).toBeCloseTo(0.22, 6);
+    expect(run.ms).toBe(140_000);
+    expect(run.callIds).toHaveLength(3);
   });
 
   it("audits what a story cost and what its checks did from the calls recorded under the bot's reader id", async () => {

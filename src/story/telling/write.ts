@@ -141,6 +141,7 @@ export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { para
   const updated = await row(db, k)
     .set({
       ...(changes.paragraphs ? { paragraphs: JSON.stringify(changes.paragraphs) } : {}),
+      ...(changes.paragraphs?.length ? { first_visible_at: sql<Date>`coalesce(first_visible_at, clock_timestamp())` } : {}),
       ...(changes.sceneStarts ? { scene_starts: JSON.stringify(changes.sceneStarts) } : {}),
       ...(changes.complete ? { complete: true } : {}),
       ...(changes.error !== undefined ? { error: changes.error } : {}),

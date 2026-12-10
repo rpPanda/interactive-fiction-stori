@@ -43,7 +43,7 @@ A development-time agent reads bot-run failures and proposes patches to packs or
 Cost per chapter and per act break, p95 time to first paragraph and to act plan, retry rate: recorded per segment as release gates. OpenTelemetry span per agent step. Daily spend filter includes story-grade and story-review (src/llm/spend.ts:26 omits them).
 
 ## J9 Harness and prompt review gate (every phase)
-Any phase that adds or changes a prompt, a tool, a skill or an agent loop gets this review before it merges into late-night. The reviewer loads the llm-app-engineering skill (and its references/prompt-injection.md and references/evals.md) and checks:
+Any phase that adds or changes a prompt, a tool, a skill or an agent loop gets this review before it merges into main. The reviewer loads the llm-app-engineering skill (and its references/prompt-injection.md and references/evals.md) and checks:
 
 **For each model call or agent:**
 - **Contract:** task, inputs, output contract (schema, allowed values, refusal behaviour), latency budget, cost budget, failure impact, and the fallback when it fails.

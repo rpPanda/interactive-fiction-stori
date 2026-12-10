@@ -22,7 +22,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 ## How each phase is built and reviewed
 - **Build:** implementers work in parallel worktrees, with quick tests only (the tests they touch, typecheck, lint).
 - **Review:** after a phase, a reviewer agent checks each branch. When the phase touches a prompt, tool, skill or agent loop, the review runs the harness and prompt gate (Engine J, J9) with the llm-app-engineering skill, and the agents are built to the harness contract (Engine A, A9).
-- **Merge:** fixes, then merge into late-night, then the full test suite once. Paid evals (J10) run only at these phase-end runs, under a spend cap.
+- **Merge:** fixes, then merge into main, then the full test suite once. Paid evals (J10) run only at these phase-end runs, under a spend cap.
 
 ## Decisions taken (10 December)
 - Harness: ToolLoopAgent from the installed ai@7, wrapped in src/agents/. No new framework. Not HarnessAgent: it runs coding-agent runtimes in sandboxes, too slow and heavy for reader-facing turns.
@@ -113,4 +113,4 @@ Order: A, then B, then C, D and the code half of E in parallel, then E's showrun
 Clocks and threat waves (Left 4 Dead), wealth-scaled difficulty (RimWorld), free-running agent societies and cascades (Project Sid, Dwarf Fortress): game pressure, not a novel's. On-device models, VRAM, voice, local constrained decoding: not a text web app's problems. Choice percentages from other readers (Telltale): conflicts with "felt, not shown"; at most an optional afterword, later.
 
 ## Two unknowns measured first
-The queue consumer's wall-clock limit (Segment A spike) and how long a showrunner run takes (Segment E). Both gate the durability decision above.
+The queue consumer's wall-clock limit (Segment A spike) and how long a showrunner run takes (Segment E). Both gate the durability decision above. Result: the consumer's limit is at least 10.1 minutes (A7, docs/DEPLOY.md), so chunking stays off. The showrunner's run times are not yet measured (no bot-run report is in the repository).

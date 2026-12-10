@@ -27,7 +27,7 @@ What a reader chooses before a story starts. A quick start asks three or four of
 | World | A published world and its version |
 | Plot genre | Mystery until S7. From S7, one main genre, and optionally a second as a thread |
 | Tone | For example light, wry, tense or dark, inside the world's content rating |
-| Length | Short story (about 3 chapters), medium (about 10), novel (about 20) |
+| Length | Short story (4 chapters), medium (6 to 8), novel (11 to 14), for new plans from 10 December 2026 (stories begun before keep their counts) |
 | Protagonist | Name, background, a want and a flaw, and an entry seat from the world |
 | Entry point | Where and when on the world's timeline. Nothing later than that moment is visible to the story |
 | Canon | Follow it, allow it to be derailed, or start after it, within what the world permits |

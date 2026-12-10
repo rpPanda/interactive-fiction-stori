@@ -15,6 +15,37 @@ const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 const per = (total: number, count: number) => (count ? total / count : null);
 const round = (v: number | null, digits = 4) => (v === null ? null : Number(v.toFixed(digits)));
 
+/** The most new named people an act may bring on stage, as each genre pack's skill (its Characters section) says; a soft number, which the report measures and no code enforces. */
+export const NEW_PEOPLE_SOFT_MAX: Record<string, number> = { mystery: 2, romance: 1 };
+export const softMaxOf = (genre: string): number => NEW_PEOPLE_SOFT_MAX[genre] ?? 2;
+
+/** What `peopleByAct` reads of a plan: the cast, the chapters and choices with who is on stage, and the acts (a spine's, else the parts). Structural, so a part still being planned can be read too. */
+export interface StagedPlan {
+  cast: { key: string; worldName: string | null }[];
+  acts: { number: number; present: string[] }[];
+  actions: { after: number; present: string[] }[];
+  parts?: { from: number; to: number }[];
+  spine?: { acts: { from: number; to: number; detail: unknown | null }[] };
+}
+
+/**
+ * For each act of a plan that is planned, the people invented for the story (worldName null, by cast key) who are on stage in it: those new to the story, which no earlier act
+ * had on stage, and those returning, which one did. On stage means in its chapters, or brought on by the choices that lead into them. A longer story's acts are its spine's that
+ * are planned in detail, then its parts, else the plan is one act.
+ */
+export function peopleByAct(plan: StagedPlan): { fresh: string[]; returning: string[] }[] {
+  const invented = new Set(plan.cast.filter((c) => c.worldName === null).map((c) => c.key));
+  const bounds = plan.spine ? plan.spine.acts.filter((a) => a.detail !== null) : (plan.parts ?? [{ from: 1, to: plan.acts.length }]);
+  const seen = new Set<string>();
+  return bounds.map(({ from, to }) => {
+    const onStage = [...plan.acts.filter((c) => c.number >= from && c.number <= to).flatMap((c) => c.present), ...plan.actions.filter((a) => a.after >= from - 1 && a.after < to).flatMap((a) => a.present)];
+    const here = [...new Set(onStage)].filter((key) => invented.has(key));
+    const fresh = here.filter((key) => !seen.has(key));
+    for (const key of fresh) seen.add(key);
+    return { fresh, returning: here.filter((key) => !fresh.includes(key)) };
+  });
+}
+
 /** The acts a story's chapters spanned: the highest part, or one for a story of one part. */
 const actsOf = (s: StoryReport) => Math.max(1, ...s.chapters.map((c) => c.part ?? 1));
 
@@ -29,6 +60,8 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
   for (const s of stories) if (s.ending) endings[s.ending] = (endings[s.ending] ?? 0) + 1;
   const failures: Failure[] = stories.flatMap((s) => s.failures);
   const paths = stories.flatMap((s) => (s.actPath ? [s.actPath] : []));
+  const counted = audited.flatMap((s) => (s.audit!.newPeople?.length ? [{ soft: softMaxOf(s.genre), counts: s.audit!.newPeople }] : []));
+  const later = counted.flatMap(({ soft, counts }) => counts.slice(1).map((n) => ({ n, over: n > soft })));
   return {
     format: 1,
     createdAt,
@@ -56,6 +89,14 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
       retries: sum(audited.map((s) => s.audit!.retries)),
       readerRetries: sum(stories.map((s) => s.retriesByReader)),
       actPath: { storiesByAct: paths.filter((p) => p.byAct).length, storiesWhole: paths.filter((p) => !p.byAct).length, agentActs: sum(paths.map((p) => p.agent)), fallbackActs: sum(paths.map((p) => p.fallback)) },
+      newPeople: {
+        stories: counted.length,
+        firstAct: round(per(sum(counted.map((c) => c.counts[0])), counted.length), 2),
+        laterActs: later.length,
+        perLaterAct: round(per(sum(later.map((a) => a.n)), later.length), 2),
+        overSoft: later.filter((a) => a.over).length,
+        shareOverSoft: round(per(later.filter((a) => a.over).length, later.length), 3),
+      },
       holds: sum(audited.map((s) => s.audit!.holds)),
       outputRepairs: sum(audited.map((s) => s.audit!.outputRepairs)),
       contradictionRepairs: sum(audited.map((s) => s.audit!.contradictionRepairs)),
@@ -81,6 +122,13 @@ function actPathLine(report: RunReport): string {
   return storiesWhole ? `${line}\nWARNING: the act path did not run for ${storiesWhole} stories, so no act break was measured for them: ask with a cast of their own (--cast leads-central) or a seat (--seat)` : line;
 }
 
+function newPeopleLine(report: RunReport): string {
+  const n = report.totals.newPeople;
+  if (!n.stories) return "new people: not known (no story had a plan to read)";
+  const later = n.laterActs ? `${n.perLaterAct} an act after the first; ${n.overSoft} of ${n.laterActs} acts (${Math.round(n.shareOverSoft! * 100)}%) brought on more than the genre's skill says (${Object.entries(NEW_PEOPLE_SOFT_MAX).map(([g, v]) => `${g} ${v}`).join(", ")}, any other 2)` : "no act after the first";
+  return `new people: ${n.firstAct} in the first act on average; ${later}`;
+}
+
 /** The report as a table for a terminal: a row per story, then the aggregate. */
 export function renderReport(report: RunReport): string {
   const { config: c, totals: t } = report;
@@ -98,12 +146,13 @@ export function renderReport(report: RunReport): string {
       cell(a ? a.retries : "-", 4),
       cell(a ? a.holds : "-", 4),
       cell(actsCell(s), 6),
+      cell(a?.newPeople ? a.newPeople.join("/") || "-" : "-", 9),
       cell(a ? a.contradictionRepairs : "-", 4),
       cell(sec(s.totalMs), 8),
       s.error ? `  ${s.error.slice(0, 60)}` : "",
     ].join(" ");
   });
-  const head = ["#  ", "status ", "ending     ", "ch  ", "cost    ", "$/ch    ", "1st par", "interlude ", "retr", "hold", "acts  ", "fix ", "run     "].join(" ");
+  const head = ["#  ", "status ", "ending     ", "ch  ", "cost    ", "$/ch    ", "1st par", "interlude ", "retr", "hold", "acts  ", "new      ", "fix ", "run     "].join(" ");
   return [
     `bot run: ${c.stories} ${c.length} stories, genre ${c.genre}, world ${c.world}, model ${c.model}${c.dryRun ? " (DRY RUN: stub model, virtual time)" : ""}`,
     `reading: ${c.pace.fixedSeconds !== undefined ? `${c.pace.fixedSeconds} s a chapter` : `${c.pace.wpm} words a minute`}, concurrency ${c.concurrency}, seed ${c.seed}`,
@@ -120,7 +169,7 @@ export function renderReport(report: RunReport): string {
     statLine("run time per story", t.runMs),
     `interlude waits: ${t.interludes.count} (${sec(t.interludes.totalMs)} in all)`,
     `call retries ${t.retries}, reader pressed Retry ${t.readerRetries} times, chapters held or failed ${t.holds}, output repairs ${t.outputRepairs}, contradiction repairs ${t.contradictionRepairs}, contradictions left ${t.contradictionsLeft}`,
-    ...(c.length === "short" ? [] : [actPathLine(report)]),
+    ...(c.length === "short" ? [] : [actPathLine(report), newPeopleLine(report)]),
     `failures recorded: ${report.failures.length}`,
     ...(report.halted ? [`STOPPED: ${report.halted.message} (${report.halted.reason}); stories in flight were left as far as they had come`] : []),
   ].join("\n");

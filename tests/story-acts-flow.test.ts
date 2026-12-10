@@ -7,11 +7,11 @@ import { intentionsText, readIntentions } from "@/src/story/intentions";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { makeChoice, prepare } from "@/src/story/play";
 import { planAct, ACT_BREAK, ACT_LIMITS } from "@/src/story/showrunner/acts";
-import { ACT_AGENT_TRIES, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
+import { ACT_AGENT_TRIES, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, reconcileActs, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { payerFor } from "@/src/keys/run";
-import { needsWriting, planDueAct } from "@/src/story/service";
+import { needsWriting, planDueAct, retryFailed } from "@/src/story/service";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
 import { actBody, SETTINGS, startPlan } from "./story-acts-fixture";
@@ -380,6 +380,104 @@ describe("an act planned at an act break, from the reader's choice into its last
     const late = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: claim.token } });
     expect(late).toMatchObject({ ok: "skipped", why: "the act is planned" });
     expect(await actPlans(storyId)).toHaveLength(1);
+  });
+
+  // The plan and its row: finished together, and mended when they are not (a row from before they were, or a plan appended outside a work item).
+  const planOpOf = (storyId: string) => db.selectFrom("story_operation").select("created_at").where("story_id", "=", storyId).where("kind", "=", "act.plan").executeTakeFirstOrThrow();
+
+  it("finishes the work row in the transaction that appends the act's plan: done, planned at the moment the plan was, its hold let go", async () => {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
+    const claim = (await claimAct(db, storyId, 2))!;
+    expect(await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: claim.token } })).toMatchObject({ ok: true });
+    const row = await rowOf(storyId);
+    expect(row).toMatchObject({ status: "done", attempts: 1, by: "planner", error: null, lease_until: null, lease_token: null, deadline_at: null });
+    // One transaction has one `now()`: the plan and its row carry the same time.
+    expect(row.planned_at!.getTime()).toBe((await planOpOf(storyId)).created_at.getTime());
+    expect(await reconcileActs(db, storyId)).toEqual([]);
+    expect(gaveUp(await actRow(db, storyId, 2))).toBe(false);
+  });
+
+  it("leaves the row as it was when the append is refused after the row was finished: the two are one transaction", async () => {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
+    const claim = (await claimAct(db, storyId, 2))!;
+    // While the part planner is out, the act is planned by another writer (no work item), so this run's append is refused once its row has been finished in the same transaction.
+    planner.during = async (id) => {
+      if (id !== "story.plan.part") return;
+      const { act, chapters, actions, openings } = actBody((await loadStory(db, storyId)).plan!, 2);
+      const run = { by: "planner" as const, role: "strong", effort: "high", model: null, outcome: "elsewhere", steps: 0, costUsd: null, seconds: 1, attempt: 1 };
+      await appendStoryOperations(db, storyId, [{ kind: "act.plan", act, chapters, actions, openings, run }], "planner");
+    };
+    const result = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: claim.token } });
+    expect(result).toMatchObject({ ok: "skipped", why: "the act is planned" });
+    expect(await actPlans(storyId)).toHaveLength(1);
+    // The finish went with the refused append: the row is still the run's, as it held it, until the run (or a reader of the story) settles it.
+    expect(await rowOf(storyId)).toMatchObject({ status: "running", lease_token: claim.token, planned_at: null, by: null });
+    expect(await settleAct(db, storyId, 2, claim.token)).toBe(true);
+    expect(await rowOf(storyId)).toMatchObject({ status: "done", lease_token: null });
+  });
+
+  /** A run that planned the act and died before its row was finished: the plan is in the log, the row is as it was left. */
+  async function diedAfterPlanning(row: { status: "queued" | "running" | "failed"; attempts: number }) {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
+    await claimAct(db, storyId, 2);
+    expect(await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true })).toMatchObject({ ok: true });
+    await db.updateTable("story_act_plan").set({ ...row, lease_until: new Date(Date.now() - 1_000), error: row.status === "failed" ? "timed_out: the try ran past its seconds" : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    return storyId;
+  }
+
+  it("never shows an act that is planned as given up on, whatever its row was left as: the page is not failed, a retry is nothing to do, and no run takes the act again", async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    try {
+      for (const left of [{ status: "running", attempts: ACT_TRIES }, { status: "failed", attempts: ACT_TRIES }, { status: "queued", attempts: 1 }] as const) {
+        const storyId = await diedAfterPlanning(left);
+        // What the page showed: the row of a planned act, read as one given up on (the last try died, or it failed).
+        if (left.attempts === ACT_TRIES) expect(gaveUp(await actRow(db, storyId, 2))).toBe(true);
+        const before = await rowOf(storyId);
+        const view = await storyView(db, storyId);
+        expect(view!.failed, left.status).toBe(false);
+        expect(await rowOf(storyId)).toMatchObject({ status: "done", attempts: left.attempts, error: null, lease_token: null, lease_until: null });
+        expect((await rowOf(storyId)).planned_at!.getTime()).toBe((await planOpOf(storyId)).created_at.getTime());
+        expect(before.status).not.toBe("done");
+        // A retry from a page that still showed it failed changes nothing but what the page reads next: no tries given back, nothing queued.
+        expect(await retryFailed(storyId)).toBe(false);
+        expect(await retryAct(db, storyId, 2)).toBe(false);
+        expect(await rowOf(storyId)).toMatchObject({ status: "done", attempts: left.attempts });
+        expect((await storyView(db, storyId))!.failed).toBe(false);
+        // And the next run finds the act planned: nothing is claimed, nothing is asked of a model.
+        planner.calls = [];
+        await planDueAct(db, storyId, await payerFor(db, null, { readerId: null }));
+        expect(await claimAct(db, storyId, 2)).toBeNull();
+        expect(planner.calls).toEqual([]);
+      }
+    } finally {
+      delete (globalThis as { storyDb?: Db }).storyDb;
+    }
+  });
+
+  it("mends the row where the next due act and a retry read it, before the page is asked: a planned act that failed is done by the time they look", async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    try {
+      const gone = await diedAfterPlanning({ status: "failed", attempts: ACT_TRIES });
+      await retryFailed(gone);
+      expect(await rowOf(gone)).toMatchObject({ status: "done", attempts: ACT_TRIES });
+      const queued = await diedAfterPlanning({ status: "queued", attempts: 1 });
+      await planDueAct(db, queued, await payerFor(db, null, { readerId: null }));
+      expect(await rowOf(queued)).toMatchObject({ status: "done", attempts: 1 });
+      // An act that is not planned is not touched: its row is failed, and the page says so.
+      const open = (await atBreak()).storyId;
+      for (let n = 1; n <= ACT_TRIES; n++) await failAct(db, open, 2, (await claimAct(db, open, 2))!.token, "the model is down");
+      expect(await reconcileActs(db, open)).toEqual([]);
+      expect(await rowOf(open)).toMatchObject({ status: "failed" });
+      expect((await storyView(db, open))!.failed).toBe(true);
+    } finally {
+      delete (globalThis as { storyDb?: Db }).storyDb;
+    }
   });
 });
 

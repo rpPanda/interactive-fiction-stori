@@ -22,6 +22,30 @@ A romance here is a novel with choices, not a game. Every route is a whole story
 
 A romantic role (the love interest and the rival) is only ever an adult's. Code refuses anyone who is a minor, or whose age the book does not give, however the book has them stand toward the protagonist. Cast people from the book into the roles they fit, and invent a newcomer only where nobody fits.
 
+## Characters
+
+Who is in the story, who is new, and who comes back. The world's people are listed in the task; the checks hold the rest.
+
+New people:
+- A newcomer comes in for a reason in the story: they want something, and have a place in it. They are seen before they matter: on stage, spoken of or written to, an act before they stand between the two. Never add a person to solve a scene.
+- Prefer the world's own people, and the people the reader's earlier stories invented, wherever they fit. An invented person takes a name no one in the world has (the task lists the world's people): the checks refuse a name from the book.
+- At most one new named person in an act. A courtship has room for few people, and each one takes attention from the two.
+
+Who comes back:
+- The rival and the confidant return, each time with something new to want or to say.
+- The love interest's circle (family, friends, a household) recurs and is seen to bear on them.
+- No one important appears only once. Someone met once is a passer-by and needs no name.
+
+Who tells it:
+- A close narrator can introduce only people the narrator would meet. What others do elsewhere reaches the story as told.
+- In letters and diaries the correspondents are the cast: a stranger enters by being written to or written of.
+- A third-party teller (a witness, a companion, an editor) never becomes the love interest, the rival, the obstacle or any other role-holder, and never chooses. A document introduces a person only through what it says.
+
+Never:
+- Kill, sideline or write out a person the reader invested in (a choice that named, protected or sided with them). The plan's check refuses it.
+- Contradict a fixed fact of the world about anyone, however much easier the scene would be.
+- Make a minor, or anyone whose age the book does not give, a romantic party.
+
 ## Shape
 
 1. Meeting: the protagonist and the love interest meet, or meet again. What draws them and what holds them apart are felt, not explained.

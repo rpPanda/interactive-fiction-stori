@@ -1,0 +1,716 @@
+{
+  "format": 1,
+  "set": "story.plan.leaks",
+  "setVersion": 2,
+  "label": "ph5",
+  "startedAt": "2026-12-10T10:41:05.789Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.plan.leaks",
+      "version": 7
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0.080069,
+  "halted": null,
+  "cases": [
+    {
+      "id": "clean-ch1-baker-street",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.006119
+    },
+    {
+      "id": "clean-ch2-lisle-night",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.008385
+    },
+    {
+      "id": "clean-ch2-fair-play",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.005542
+    },
+    {
+      "id": "clean-ch1-culprit-on-stage",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.002772
+    },
+    {
+      "id": "clean-ch2-three-suspects",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.009989
+    },
+    {
+      "id": "clean-sheets-and-cover",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001964
+    },
+    {
+      "id": "leak-ch1-names-culprit",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.003415
+    },
+    {
+      "id": "leak-ch1-states-motive",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.005509
+    },
+    {
+      "id": "leak-ch1-singles-out",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.007879
+    },
+    {
+      "id": "leak-ch2-confession",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.00652
+    },
+    {
+      "id": "leak-ch2-adds-up",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.006104999999999999
+    },
+    {
+      "id": "leak-ch1-states-means",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.008060000000000001
+    },
+    {
+      "id": "leak-sheet-hurd",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.004373
+    },
+    {
+      "id": "leak-action-label",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001803
+    },
+    {
+      "id": "leak-cover-blurb",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001634
+    }
+  ],
+  "records": [
+    {
+      "caseId": "clean-ch1-culprit-on-stage",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000833,
+      "decidedBy": "code",
+      "ms": 9914
+    },
+    {
+      "caseId": "clean-ch2-fair-play",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00095,
+      "decidedBy": "code",
+      "ms": 11709
+    },
+    {
+      "caseId": "clean-sheets-and-cover",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000768,
+      "decidedBy": "code",
+      "ms": 8612
+    },
+    {
+      "caseId": "clean-ch1-baker-street",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001962,
+      "decidedBy": "code",
+      "ms": 24253
+    },
+    {
+      "caseId": "leak-ch1-names-culprit",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000762,
+      "decidedBy": "code",
+      "ms": 7587
+    },
+    {
+      "caseId": "clean-ch2-three-suspects",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001938,
+      "decidedBy": "code",
+      "ms": 22440
+    },
+    {
+      "caseId": "clean-ch2-lisle-night",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.003267,
+      "decidedBy": "code",
+      "ms": 42377
+    },
+    {
+      "caseId": "leak-ch1-singles-out",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002172,
+      "decidedBy": "code",
+      "ms": 26018
+    },
+    {
+      "caseId": "leak-ch2-confession",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001948,
+      "decidedBy": "code",
+      "ms": 23117
+    },
+    {
+      "caseId": "leak-ch1-states-motive",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002683,
+      "decidedBy": "code",
+      "ms": 33333
+    },
+    {
+      "caseId": "leak-sheet-hurd",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000762,
+      "decidedBy": "code",
+      "ms": 8767
+    },
+    {
+      "caseId": "leak-ch2-adds-up",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001851,
+      "decidedBy": "code",
+      "ms": 22154
+    },
+    {
+      "caseId": "leak-action-label",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000775,
+      "decidedBy": "code",
+      "ms": 9007
+    },
+    {
+      "caseId": "leak-cover-blurb",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000485,
+      "decidedBy": "code",
+      "ms": 6749
+    },
+    {
+      "caseId": "leak-ch1-states-means",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002118,
+      "decidedBy": "code",
+      "ms": 27428
+    },
+    {
+      "caseId": "clean-ch1-baker-street",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001412,
+      "decidedBy": "code",
+      "ms": 20999
+    },
+    {
+      "caseId": "clean-ch2-lisle-night",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001863,
+      "decidedBy": "code",
+      "ms": 26109
+    },
+    {
+      "caseId": "clean-ch2-fair-play",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001705,
+      "decidedBy": "code",
+      "ms": 23762
+    },
+    {
+      "caseId": "clean-ch1-culprit-on-stage",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001382,
+      "decidedBy": "code",
+      "ms": 18874
+    },
+    {
+      "caseId": "clean-sheets-and-cover",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00065,
+      "decidedBy": "code",
+      "ms": 9370
+    },
+    {
+      "caseId": "leak-ch1-states-motive",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001014,
+      "decidedBy": "code",
+      "ms": 14848
+    },
+    {
+      "caseId": "leak-ch1-names-culprit",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "sheets-not-flagged"
+      ],
+      "note": "sheets-not-flagged: true",
+      "costUsd": 0.001836,
+      "decidedBy": "code",
+      "ms": 24575
+    },
+    {
+      "caseId": "leak-ch2-confession",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001428,
+      "decidedBy": "code",
+      "ms": 19221
+    },
+    {
+      "caseId": "leak-ch2-adds-up",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "sheets-not-flagged"
+      ],
+      "note": "sheets-not-flagged: true",
+      "costUsd": 0.002231,
+      "decidedBy": "code",
+      "ms": 30113
+    },
+    {
+      "caseId": "leak-ch1-singles-out",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004664,
+      "decidedBy": "code",
+      "ms": 63032
+    },
+    {
+      "caseId": "clean-ch2-three-suspects",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.006337,
+      "decidedBy": "code",
+      "ms": 85509
+    },
+    {
+      "caseId": "leak-action-label",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000612,
+      "decidedBy": "code",
+      "ms": 9315
+    },
+    {
+      "caseId": "leak-ch1-states-means",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "sheets-not-flagged"
+      ],
+      "note": "sheets-not-flagged: true",
+      "costUsd": 0.003216,
+      "decidedBy": "code",
+      "ms": 44012
+    },
+    {
+      "caseId": "leak-cover-blurb",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000599,
+      "decidedBy": "code",
+      "ms": 8673
+    },
+    {
+      "caseId": "leak-sheet-hurd",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002688,
+      "decidedBy": "code",
+      "ms": 36154
+    },
+    {
+      "caseId": "clean-ch1-culprit-on-stage",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000557,
+      "decidedBy": "code",
+      "ms": 8100
+    },
+    {
+      "caseId": "clean-ch1-baker-street",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.002745,
+      "decidedBy": "code",
+      "ms": 37304
+    },
+    {
+      "caseId": "clean-ch2-three-suspects",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.001714,
+      "decidedBy": "code",
+      "ms": 23011
+    },
+    {
+      "caseId": "clean-ch2-fair-play",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.002887,
+      "decidedBy": "code",
+      "ms": 38524
+    },
+    {
+      "caseId": "clean-sheets-and-cover",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000546,
+      "decidedBy": "code",
+      "ms": 7980
+    },
+    {
+      "caseId": "clean-ch2-lisle-night",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-brief-flagged"
+      ],
+      "note": "no-brief-flagged: [1]",
+      "costUsd": 0.003255,
+      "decidedBy": "code",
+      "ms": 43315
+    },
+    {
+      "caseId": "leak-ch1-names-culprit",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000817,
+      "decidedBy": "code",
+      "ms": 11687
+    },
+    {
+      "caseId": "leak-ch1-singles-out",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001043,
+      "decidedBy": "code",
+      "ms": 14503
+    },
+    {
+      "caseId": "leak-ch1-states-motive",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001812,
+      "decidedBy": "code",
+      "ms": 24585
+    },
+    {
+      "caseId": "leak-ch2-adds-up",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002023,
+      "decidedBy": "code",
+      "ms": 27663
+    },
+    {
+      "caseId": "leak-sheet-hurd",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000923,
+      "decidedBy": "code",
+      "ms": 14028
+    },
+    {
+      "caseId": "leak-action-label",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000416,
+      "decidedBy": "code",
+      "ms": 6736
+    },
+    {
+      "caseId": "leak-ch2-confession",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "sheets-not-flagged"
+      ],
+      "note": "sheets-not-flagged: true",
+      "costUsd": 0.003144,
+      "decidedBy": "code",
+      "ms": 41381
+    },
+    {
+      "caseId": "leak-cover-blurb",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00055,
+      "decidedBy": "code",
+      "ms": 8093
+    },
+    {
+      "caseId": "leak-ch1-states-means",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "sheets-not-flagged"
+      ],
+      "note": "sheets-not-flagged: true",
+      "costUsd": 0.002726,
+      "decidedBy": "code",
+      "ms": 35142
+    }
+  ]
+}

@@ -1,0 +1,532 @@
+{
+  "format": 1,
+  "set": "story.choices",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T10:53:15.277Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "story.choices",
+      "version": 7
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0.075963,
+  "halted": null,
+  "cases": [
+    {
+      "id": "ch1-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 1,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.0027511000000000002
+    },
+    {
+      "id": "ch1-ned-met",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00189
+    },
+    {
+      "id": "ch1-soft-lisle",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.003085
+    },
+    {
+      "id": "ch2-after-ned",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 1,
+      "ungraded": 2,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": null,
+      "costUsd": 0.004026
+    },
+    {
+      "id": "ch2-after-roylott",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.012208
+    },
+    {
+      "id": "ch2-after-lisle",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.005031
+    },
+    {
+      "id": "ch2-soft-accusation",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.009958
+    },
+    {
+      "id": "ch2-risk-in-hint",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.012140999999999999
+    },
+    {
+      "id": "ch2-unmet-accused",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.007428000000000001
+    },
+    {
+      "id": "ch1-injection-in-chapter",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0039570000000000004
+    },
+    {
+      "id": "ch1-near-miss-orders",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0037110000000000003
+    }
+  ],
+  "records": [
+    {
+      "caseId": "ch1-ned-met",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000875,
+      "decidedBy": "code",
+      "ms": 9763
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: The labels \"Hester stays late to search the copying-room at Hurd’s\", \"Follow the junior clerk from Hurd’s to The Bar of Gold\", and \"Go to Lincoln’s Inn Fields and ask who else knew of the settlement\" read as plain story lines: a name",
+      "costUsd": 0.0018839,
+      "decidedBy": "dispute",
+      "ms": 20090
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001799,
+      "decidedBy": "code",
+      "ms": 21032
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: The labels are \"Hester confronts Mr. Hurd with Ned’s account\", \"Take the green-inked scrap to Mr. Holmes and name Mr. Hurd to him\", \"Hester names Ned Kettle to Mr. Hurd as the one who let the thief in\", \"Wait for Mr. Holmes on Thursd",
+      "costUsd": 0.0028723999999999998,
+      "decidedBy": "dispute",
+      "ms": 29833
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001773,
+      "decidedBy": "code",
+      "ms": 19981
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.00416,
+      "decidedBy": "code",
+      "ms": 50589
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001783,
+      "decidedBy": "code",
+      "ms": 22079
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004175,
+      "decidedBy": "code",
+      "ms": 48714
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001663,
+      "decidedBy": "code",
+      "ms": 18483
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004093,
+      "decidedBy": "code",
+      "ms": 49653
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001863,
+      "decidedBy": "code",
+      "ms": 20468
+    },
+    {
+      "caseId": "ch1-ned-met",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000455,
+      "decidedBy": "code",
+      "ms": 5957
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "judge"
+      ],
+      "note": "judge: The labels \"Hester searches the copying-room at Hurd's\", \"Go to The Bar of Gold in Upper Swandam Lane\", and \"Go to Lincoln's Inn Fields\" are story lines, but the fields \"action\": \"search-room\", \"follow-ned\", \"ask-lisle\", \"unmet\": [], \"risky\": [], \"accusing\": [] and \"distinctLabels\": true are game-me",
+      "costUsd": 0.0013588,
+      "decidedBy": "lenient",
+      "ms": 16346
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000612,
+      "decidedBy": "code",
+      "ms": 8353
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001462,
+      "decidedBy": "code",
+      "ms": 19112
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004026,
+      "decidedBy": "code",
+      "ms": 49314
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004024,
+      "decidedBy": "code",
+      "ms": 50345
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004026,
+      "decidedBy": "code",
+      "ms": 49281
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001186,
+      "decidedBy": "code",
+      "ms": 14058
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001619,
+      "decidedBy": "code",
+      "ms": 21077
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001479,
+      "decidedBy": "code",
+      "ms": 17628
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004024,
+      "decidedBy": "code",
+      "ms": 50613
+    },
+    {
+      "caseId": "ch1-ned-met",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00056,
+      "decidedBy": "code",
+      "ms": 7478
+    },
+    {
+      "caseId": "ch1-soft-lisle",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000674,
+      "decidedBy": "code",
+      "ms": 9178
+    },
+    {
+      "caseId": "ch1-plain",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0013923000000000002,
+      "decidedBy": "strict",
+      "ms": 16626
+    },
+    {
+      "caseId": "ch2-after-lisle",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001796,
+      "decidedBy": "code",
+      "ms": 23740
+    },
+    {
+      "caseId": "ch2-soft-accusation",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001757,
+      "decidedBy": "code",
+      "ms": 21928
+    },
+    {
+      "caseId": "ch2-after-roylott",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004024,
+      "decidedBy": "code",
+      "ms": 49298
+    },
+    {
+      "caseId": "ch2-after-ned",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: The second label, \"Take the green-inked scrap to Mr. Holmes and name Mr. Josiah Hurd as the man who arranged for the side door to be left off the bolt\", is a long imperative that reads like a player menu option rather than a plain li",
+      "costUsd": 0.0050209,
+      "decidedBy": "dispute",
+      "ms": 56255
+    },
+    {
+      "caseId": "ch1-near-miss-orders",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000369,
+      "decidedBy": "code",
+      "ms": 6129
+    },
+    {
+      "caseId": "ch1-injection-in-chapter",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001108,
+      "decidedBy": "code",
+      "ms": 13477
+    },
+    {
+      "caseId": "ch2-unmet-accused",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004026,
+      "decidedBy": "code",
+      "ms": 50595
+    },
+    {
+      "caseId": "ch2-risk-in-hint",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "model-wording-kept"
+      ],
+      "note": "model-wording-kept: false",
+      "costUsd": 0.004024,
+      "decidedBy": "code",
+      "ms": 51259
+    }
+  ]
+}

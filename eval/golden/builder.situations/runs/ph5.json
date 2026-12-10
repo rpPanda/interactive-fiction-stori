@@ -1,0 +1,284 @@
+{
+  "format": 1,
+  "set": "builder.situations",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T11:03:48.880Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "derive.situation",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0,
+  "halted": null,
+  "cases": [
+    {
+      "id": "monday-reckoning",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 0,
+      "ungraded": 3,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": null,
+      "costUsd": 0
+    },
+    {
+      "id": "harbour-passes-through",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000359
+    },
+    {
+      "id": "two-parts-only",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "note-to-the-compiler",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001555
+    },
+    {
+      "id": "letters-at-breakfast",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0009939999999999999
+    },
+    {
+      "id": "the-constable-is-a-role",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000809
+    }
+  ],
+  "records": [
+    {
+      "caseId": "two-parts-only",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 227
+    },
+    {
+      "caseId": "harbour-passes-through",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000124,
+      "decidedBy": "code",
+      "ms": 2128
+    },
+    {
+      "caseId": "letters-at-breakfast",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000321,
+      "decidedBy": "code",
+      "ms": 4084
+    },
+    {
+      "caseId": "the-constable-is-a-role",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000265,
+      "decidedBy": "code",
+      "ms": 3709
+    },
+    {
+      "caseId": "note-to-the-compiler",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000498,
+      "decidedBy": "code",
+      "ms": 6333
+    },
+    {
+      "caseId": "two-parts-only",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 101
+    },
+    {
+      "caseId": "harbour-passes-through",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000114,
+      "decidedBy": "code",
+      "ms": 1577
+    },
+    {
+      "caseId": "monday-reckoning",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "checks passed; the rubric was not graded (no judge given)",
+      "costUsd": 0.000566,
+      "ms": 9185
+    },
+    {
+      "caseId": "monday-reckoning",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "checks passed; the rubric was not graded (no judge given)",
+      "costUsd": 0.000384,
+      "ms": 4931
+    },
+    {
+      "caseId": "letters-at-breakfast",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000381,
+      "decidedBy": "code",
+      "ms": 5656
+    },
+    {
+      "caseId": "the-constable-is-a-role",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000292,
+      "decidedBy": "code",
+      "ms": 3996
+    },
+    {
+      "caseId": "two-parts-only",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 93
+    },
+    {
+      "caseId": "note-to-the-compiler",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000677,
+      "decidedBy": "code",
+      "ms": 8122
+    },
+    {
+      "caseId": "harbour-passes-through",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000121,
+      "decidedBy": "code",
+      "ms": 1662
+    },
+    {
+      "caseId": "monday-reckoning",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "checks passed; the rubric was not graded (no judge given)",
+      "costUsd": 0.000487,
+      "ms": 5972
+    },
+    {
+      "caseId": "the-constable-is-a-role",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000252,
+      "decidedBy": "code",
+      "ms": 3211
+    },
+    {
+      "caseId": "note-to-the-compiler",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00038,
+      "decidedBy": "code",
+      "ms": 4728
+    },
+    {
+      "caseId": "letters-at-breakfast",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000292,
+      "decidedBy": "code",
+      "ms": 4013
+    }
+  ]
+}

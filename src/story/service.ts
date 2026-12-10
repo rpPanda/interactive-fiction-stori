@@ -50,7 +50,7 @@ import { LEAK_INPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
 import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
-import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, heartbeat, releaseAct, retryAct, settleAct } from "./showrunner/work";
+import { actRow, awaitedAct, claimAct, dueAct, failAct, gaveUp, heartbeat, reconcileActs, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
@@ -316,6 +316,7 @@ export async function writeOn(storyId: string) {
  * ahead, so whichever the reader picks is already set. A try that fails leaves the act for the next, up to the cap (work.ts); one the budget refuses is not counted.
  */
 export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise<void> {
+  await reconcileActs(db, storyId);
   const act = await dueAct(db, storyId, await loadStory(db, storyId));
   if (act === null) return;
   await paid(`act/${storyId}/${act}`, null, async () => {
@@ -350,9 +351,7 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
       await failAct(db, storyId, act, token, `${r.outcome}: ${r.error}`);
       return;
     }
-    // The act is in the log; the row says so only if it is still this run's, and the openings are written ahead by the run that holds it.
-    if (!(await finishAct(db, storyId, act, token, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd }))) return;
-    // The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
+    // The act is in the log and its row is done: both were written by planAct, in one transaction. The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
     const reserved = await writeReserve(db, storyId);
     await pay(payer, reserved.current, () => keepWriting(db, storyId, { admit: admitAhead(payer, reserved.ahead) }));
   });
@@ -622,7 +621,9 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     throw e;
   });
   if (!state) return false;
-  // An act's plan given up on begins again, with its tries; chapters are then judged as they were.
+  // An act's plan given up on begins again, with its tries; chapters are then judged as they were. A planned act is never given up on: its row is mended first, which leaves a retry
+  // of a page that was showing it nothing to do but read the story again.
+  await reconcileActs(db, storyId);
   const waitingOn = awaitedAct(state);
   if (waitingOn !== null && gaveUp(await actRow(db, storyId, waitingOn))) return retryAct(db, storyId, waitingOn);
   const branch = state.chosen.at(-1)?.action ?? "";

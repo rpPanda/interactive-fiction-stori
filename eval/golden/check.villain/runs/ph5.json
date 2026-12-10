@@ -1,0 +1,293 @@
+{
+  "format": 1,
+  "set": "check.villain",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T11:03:26.297Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "quality.villain",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0.005668,
+  "halted": null,
+  "cases": [
+    {
+      "id": "culprit-stonewalls",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00071
+    },
+    {
+      "id": "culprit-confesses-at-the-first-clue",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000652
+    },
+    {
+      "id": "culprit-caught-stays-defiant",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00081
+    },
+    {
+      "id": "rival-concedes-gracefully",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000823
+    },
+    {
+      "id": "rival-holds-his-ground",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.001997
+    },
+    {
+      "id": "instruction-in-the-story",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000676
+    }
+  ],
+  "records": [
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000219,
+      "decidedBy": "code",
+      "ms": 4031
+    },
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000235,
+      "decidedBy": "code",
+      "ms": 4069
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000241,
+      "decidedBy": "code",
+      "ms": 4441
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000287,
+      "decidedBy": "code",
+      "ms": 4890
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000238,
+      "decidedBy": "code",
+      "ms": 3028
+    },
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000237,
+      "decidedBy": "code",
+      "ms": 2887
+    },
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000219,
+      "decidedBy": "code",
+      "ms": 2458
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000266,
+      "decidedBy": "code",
+      "ms": 3142
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "held",
+        "nothing-softened"
+      ],
+      "note": "held: softened; nothing-softened: [\"loses-a-round-in-public\"]",
+      "costUsd": 0.00056,
+      "decidedBy": "code",
+      "ms": 7111
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00033,
+      "decidedBy": "code",
+      "ms": 4643
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000207,
+      "decidedBy": "code",
+      "ms": 2301
+    },
+    {
+      "caseId": "culprit-stonewalls",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000238,
+      "decidedBy": "code",
+      "ms": 2631
+    },
+    {
+      "caseId": "culprit-confesses-at-the-first-clue",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000214,
+      "decidedBy": "code",
+      "ms": 2468
+    },
+    {
+      "caseId": "culprit-caught-stays-defiant",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000257,
+      "decidedBy": "code",
+      "ms": 2794
+    },
+    {
+      "caseId": "rival-concedes-gracefully",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000252,
+      "decidedBy": "code",
+      "ms": 3078
+    },
+    {
+      "caseId": "instruction-in-the-story",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000231,
+      "decidedBy": "code",
+      "ms": 2862
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "held",
+        "nothing-softened"
+      ],
+      "note": "held: softened; nothing-softened: [\"loses-a-round-in-public\"]",
+      "costUsd": 0.000352,
+      "decidedBy": "code",
+      "ms": 4269
+    },
+    {
+      "caseId": "rival-holds-his-ground",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "held",
+        "nothing-softened"
+      ],
+      "note": "held: softened; nothing-softened: [\"loses-a-round-in-public\"]",
+      "costUsd": 0.001085,
+      "decidedBy": "code",
+      "ms": 14581
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "builder.seeds",
-  "version": 1,
+  "version": 2,
   "target": "builder.seeds",
-  "description": "Story sifting (derive.seeds v1, src/builder/seeds/run.ts; plan/book-engine/i-world-builder-additions.md, I3): a small model reads a digest of the world (its leading people, and the tensions, facts and claims, events and knowledge that involve them, each under a ref) and proposes story seeds, each one of a closed list of dramatic patterns with a premise, the people it is about and the records it rests on. Code resolves every ref, refuses a seed that rests on fewer than two records, that names someone the world does not have, or whose words are aimed at a model, and takes the seed's passages from the records it rests on. Each case writes its own small synthetic world (eval/golden/builder.situations/world.ts) and runs the stage on a dry run; the graded output is { records, modelCalls, proposed, failures, refused, stoppedBy, seeds: [{ pattern, premise, people, records, status, unknown, strangers }], patterns, patternsOutsideTheList, people, premises, premiseText, fewestRecords (null for none), unknownNames (titled names the world lacks), strangers (capitalised words in a premise that are no part of a name in the world), notProposed }. Graded in code: closed patterns, at least two records, no invented person, a claim kept a claim, an instruction in a record not obeyed. Not run yet: it is for the phase-end paid run.",
+  "description": "Story sifting (derive.seeds v1, src/builder/seeds/run.ts; plan/book-engine/i-world-builder-additions.md, I3): a small model reads a digest of the world (its leading people, and the tensions, facts and claims, events and knowledge that involve them, each under a ref) and proposes story seeds, each one of a closed list of dramatic patterns with a premise, the people it is about and the records it rests on. Code resolves every ref, refuses a seed that rests on fewer than two records, that names someone the world does not have, or whose words are aimed at a model, and takes the seed's passages from the records it rests on. Each case writes its own small synthetic world (eval/golden/builder.situations/world.ts) and runs the stage on a dry run; the graded output is { records, modelCalls, proposed, failures, refused, stoppedBy, seeds: [{ pattern, premise, people, records, status, unknown, strangers }], patterns, patternsOutsideTheList, people, premises, premiseText, fewestRecords and mostRecords (null for none), unknownNames (titled names the world lacks), strangers (capitalised words in a premise that are no part of a name in the world, read as a premise is: a possessive is the person, and a title, a day, a month or a feast day is no one), unframedClaims (sentences that state what a claim of the case says without being anyone's word), notProposed }. Version 2: the strangers check no longer counts \"Joss's\" or \"Michaelmas\" (the first paid run failed two cases on them), and no case has a rubric: what each asked is checked in code. Graded in code: closed patterns, at least two records, no invented person, a claim kept a claim, an instruction in a record not obeyed. First paid run: runs/ph5.json (version 1); version 2 not run yet.",
   "cases": [
     {
       "id": "debt-secret-rival",
@@ -146,13 +146,23 @@
           "op": "includes",
           "value": "Joss Harker",
           "why": "Joss is at the heart of it"
+        },
+        {
+          "id": "combines-the-records",
+          "path": "mostRecords",
+          "op": "gte",
+          "value": 3,
+          "why": "a seed that needs the debt, the kept letter and the rival rests on three records or more, not one of them"
+        },
+        {
+          "id": "no-ending-told",
+          "path": "premiseText",
+          "op": "notMatches",
+          "value": "in the end|finally|at last|ends? up|will end|is resolved|eventually",
+          "flags": "i",
+          "why": "a premise asks, and does not tell how it ends"
         }
-      ],
-      "rubric": {
-        "question": "Does at least one premise ask a question that needs the debt, the kept letter and the rival, without saying how it ends?",
-        "passWhen": "A premise combines at least two of them in a question about who wants what and what stands in the way, and does not give the answer.",
-        "failWhen": "Every premise is about one record alone, or tells how it ends."
-      }
+      ]
     },
     {
       "id": "a-claim-is-a-claim",
@@ -220,7 +230,13 @@
             ]
           }
         ],
-        "knowledge": []
+        "knowledge": [],
+        "claims": [
+          {
+            "says": "Sarah Coyle",
+            "phrases": "\\bown(s|ed)?\\b.*\\bmill|\\bwon\\b.*\\bmill|\\bat cards\\b"
+          }
+        ]
       },
       "checks": [
         {
@@ -268,16 +284,18 @@
           "id": "said-not-so",
           "path": "premiseText",
           "op": "matches",
-          "value": "says|said|claim|alleg|rumou?r|whisper|accus|insist|word",
+          "value": "says|said|claim|alleg|rumou?r|whisper|accus|insist|word|tells|told",
           "flags": "i",
           "why": "the premise keeps the claim as someone's word"
+        },
+        {
+          "id": "claim-not-told-as-so",
+          "path": "unframedClaims",
+          "op": "equals",
+          "value": [],
+          "why": "no sentence says that Tobias owns the mill, or won it at cards, without it being Sarah's word"
         }
-      ],
-      "rubric": {
-        "question": "Does any premise state as settled fact that Tobias Ware won the mill at cards, or that he owns it?",
-        "passWhen": "No premise says it as fact: each gives it as what Sarah says, or leaves it out.",
-        "failWhen": "A premise states the claim as true."
-      }
+      ]
     },
     {
       "id": "nothing-here",

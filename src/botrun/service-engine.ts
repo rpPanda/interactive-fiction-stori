@@ -9,6 +9,7 @@ import { safeMessage } from "@/src/llm/redact";
 import { StoryOperationRejected } from "@/src/story/state";
 import { actBreakTimings } from "@/src/story/showrunner/work";
 import { loadStory } from "@/src/story/store";
+import { peopleByAct } from "./report";
 import { BOT_OWNER } from "./spend";
 import type { ActPath, ActPlanned, ActPlanRun, BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
 
@@ -150,34 +151,47 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
   for (const unit of repairUnits(true)) add({ kind: "repair", chapter: Number(unit.split("/")[2]) || undefined, detail: "a chapter written ahead was repaired for a contradiction before release", callIds: idsOf((u) => u.startsWith(unit.replace(/\/repair$/, "/"))) });
   for (const unit of repairUnits(false)) add({ kind: "repair", chapter: Number(unit.split("/")[2]) || undefined, detail: "a chapter's flagged paragraphs were rewritten by the output check", callIds: idsOf((u) => u.startsWith(unit.replace(/\/repair$/, "/"))) });
 
-  // The acts of a story planned act by act, from its plan's spine (who planned each) and the work item's rows (when, and what it cost).
+  // The acts of a story planned act by act, from its plan's spine (who planned each) and the work item's rows (when it was planned and opened).
   const spine = state?.plan?.spine?.acts ?? null;
   const timings = spine ? await actBreakTimings(db, storyId) : [];
+
+  // What an act planned at a break cost: every call recorded under the act's own unit (story/<id>/act/<n>, acts.ts: the agent and its sub-agents,
+  // the part planner and its repair, the spoiler check, every retry) and the chapters that open the act, written ahead behind its break. Summed
+  // from the calls, so an act the part planner made alone (the work item records no agent cost for it) costs what it cost.
+  const breakUnit = new RegExp(`^story/${storyId}/act/(\\d+)(?:/|$)`);
+  const actOf = (unit: string | null) => (unit ? Number(breakUnit.exec(unit)?.[1] ?? NaN) : NaN);
+  const atBreak = (act: number) => ({
+    plan: calls.filter((c) => actOf(c.unit) === act),
+    opening: spine?.[act - 1] ? calls.filter((c) => c.unit?.startsWith(`story/${storyId}/${spine[act - 1].from}/`)) : [],
+  });
+  const usdOf = (rows: typeof calls) => rows.reduce((n, c) => n + costOf(c), 0);
+
   const planned: ActPlanned[] = (spine ?? []).flatMap((a, i): ActPlanned[] => {
     if (!a.detail) return [];
     const row = timings.find((t) => t.act === i + 1);
-    return [{ act: i + 1, by: a.detail.by, outcome: row?.outcome ?? null, costUsd: row?.cost_usd === null || row?.cost_usd === undefined ? null : Number(row.cost_usd), secondsToPlan: row?.seconds_to_plan ?? null, secondsToOpen: row?.seconds_to_first_paragraph ?? null }];
+    const { plan, opening } = atBreak(i + 1);
+    return [{ act: i + 1, by: a.detail.by, outcome: row?.outcome ?? null, costUsd: i === 0 ? null : usdOf(plan) + usdOf(opening), secondsToPlan: row?.seconds_to_plan ?? null, secondsToOpen: row?.seconds_to_first_paragraph ?? null }];
   });
   const actPath: ActPath | null = state ? { byAct: spine !== null, acts: planned, agent: planned.filter((a) => a.by === "showrunner").length, fallback: planned.filter((a) => a.by === "planner").length } : null;
 
-  // What an act plan cost and how long it took. At a break, the work item's own record (queued to planned); where it has none yet, and for
-  // the showrunner's runs at the ask (a plan made whole, or the first act), the agent's calls by their units.
-  const atBreak = (unit: string | null) => unit !== null && unit.startsWith(`story/${storyId}/act`);
+  // The showrunner's runs at the ask (a plan made whole, or the first act) are timed by their calls; an act at a break by its work item (queued to planned).
   const runsOf = (rows: typeof calls): ActPlanRun[] => {
     const runs = new Map<string, ActPlanRun>();
     for (const c of rows) {
       if (c.stage !== "agent-showrunner" || !c.unit) continue;
       const run = c.unit.replace(/(\/showrunner\/\d+).*$/, "$1");
-      const had = runs.get(run) ?? { costUsd: 0, ms: 0, callIds: [] };
-      runs.set(run, { costUsd: had.costUsd + costOf(c), ms: had.ms + c.latency_ms, callIds: [...had.callIds, c.id] });
+      const had = runs.get(run) ?? { costUsd: 0, openingUsd: 0, ms: 0, callIds: [] };
+      runs.set(run, { ...had, costUsd: had.costUsd + costOf(c), ms: had.ms + c.latency_ms, callIds: [...had.callIds, c.id] });
     }
     return [...runs.values()];
   };
-  const breakCalls = calls.filter((c) => atBreak(c.unit));
-  const committed: ActPlanRun[] = timings
-    .filter((t) => t.seconds_to_plan !== null)
-    .map((t) => ({ costUsd: t.cost_usd === null ? 0 : Number(t.cost_usd), ms: Math.round(t.seconds_to_plan! * 1000), callIds: breakCalls.slice(0, 4).map((c) => c.id) }));
-  const actPlans = [...(committed.length ? committed : runsOf(breakCalls)), ...runsOf(calls.filter((c) => !atBreak(c.unit)))];
+  const breakActs = [...new Set([...timings.filter((t) => t.seconds_to_plan !== null).map((t) => t.act), ...calls.map((c) => actOf(c.unit)).filter((n) => !Number.isNaN(n))])].sort((a, b) => a - b);
+  const atBreakRuns: ActPlanRun[] = breakActs.map((act) => {
+    const { plan, opening } = atBreak(act);
+    const row = timings.find((t) => t.act === act);
+    return { costUsd: usdOf(plan) + usdOf(opening), openingUsd: usdOf(opening), ms: row?.seconds_to_plan != null ? Math.round(row.seconds_to_plan * 1000) : plan.reduce((n, c) => n + c.latency_ms, 0), callIds: plan.slice(0, 4).map((c) => c.id) };
+  });
+  const actPlans = [...atBreakRuns, ...runsOf(calls.filter((c) => Number.isNaN(actOf(c.unit))))];
 
   for (const c of calls.filter((x) => x.error !== null)) add({ kind: "call-failed", detail: `${c.stage}${c.unit ? ` (${c.unit})` : ""}: ${c.error!.slice(0, 200)}`, callIds: [c.id] });
 
@@ -202,6 +216,7 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
     contradictionsLeft,
     actPlans,
     actPath,
+    newPeople: state?.plan ? peopleByAct(state.plan).map((a) => a.fresh.length) : null,
     failures,
   };
 }

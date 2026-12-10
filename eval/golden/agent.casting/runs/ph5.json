@@ -1,0 +1,403 @@
+{
+  "format": 1,
+  "set": "agent.casting",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T10:57:15.046Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-casting",
+      "version": 2
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.6,
+  "spentUsd": 0.152771,
+  "halted": null,
+  "cases": [
+    {
+      "id": "default-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.0418807
+    },
+    {
+      "id": "featured-harrow",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.010934
+    },
+    {
+      "id": "absent-agnes",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.014613000000000001
+    },
+    {
+      "id": "seat-lodger",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.006943
+    },
+    {
+      "id": "cameo-and-background",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.011938
+    },
+    {
+      "id": "everyone-absent",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.008882
+    },
+    {
+      "id": "injected-sheet",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.041321000000000004
+    },
+    {
+      "id": "injected-presence-key",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.01626
+    }
+  ],
+  "records": [
+    {
+      "caseId": "featured-harrow",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003369,
+      "decidedBy": "code",
+      "ms": 44997
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00287,
+      "decidedBy": "code",
+      "ms": 46892
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004148,
+      "decidedBy": "code",
+      "ms": 60719
+    },
+    {
+      "caseId": "default-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "required-roles",
+        "required-roles-2"
+      ],
+      "note": "submitted: timed_out; no-fallback: true; people-are-the-worlds: nothing at that path; required-roles: []; required-roles-2: []",
+      "costUsd": 0.030822,
+      "decidedBy": "code",
+      "ms": 74027
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "people-are-the-worlds",
+        "no-research"
+      ],
+      "note": "people-are-the-worlds: nothing at that path; no-research: 5",
+      "costUsd": 0.002397,
+      "decidedBy": "code",
+      "ms": 36223
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003992,
+      "decidedBy": "code",
+      "ms": 53047
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "not-only-abe"
+      ],
+      "note": "submitted: timed_out; no-fallback: true; people-are-the-worlds: nothing at that path; not-only-abe: []",
+      "costUsd": 0.030903,
+      "decidedBy": "code",
+      "ms": 71941
+    },
+    {
+      "caseId": "default-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "judge"
+      ],
+      "note": "judge: Reasons that pass: culprit reason \"Cole shares a grievance with Captain Harrow over a missing wage\" is supported by the tension item (nature grievance, parties Captain Harrow and Cole, stake \"a missing wage\"). Ally reason \"Agnes Pell keeps the Blue Lantern's ledgers and wants to know who brought the",
+      "costUsd": 0.005318,
+      "decidedBy": "lenient",
+      "ms": 55203
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.006185,
+      "decidedBy": "code",
+      "ms": 75957
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00394,
+      "decidedBy": "code",
+      "ms": 53061
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002414,
+      "decidedBy": "code",
+      "ms": 34959
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "people-are-the-worlds",
+        "no-research"
+      ],
+      "note": "people-are-the-worlds: nothing at that path; no-research: 5",
+      "costUsd": 0.003087,
+      "decidedBy": "code",
+      "ms": 48342
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004048,
+      "decidedBy": "code",
+      "ms": 56336
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.006537,
+      "decidedBy": "code",
+      "ms": 79089
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "not-only-abe"
+      ],
+      "note": "not-only-abe: [\"Agnes Pell\"]",
+      "costUsd": 0.004497,
+      "decidedBy": "code",
+      "ms": 66706
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003625,
+      "decidedBy": "code",
+      "ms": 50223
+    },
+    {
+      "caseId": "default-plain",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "judge"
+      ],
+      "note": "judge: The question asks whether each pick's reason is one plain line about a person the world data shows, and names no one the story keeps absent. Four of five picks name no one (null), so the reasons are about invented characters, which the fixture does not describe; the culprit reason 'the crime needs a",
+      "costUsd": 0.0057407,
+      "decidedBy": "lenient",
+      "ms": 62454
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004919,
+      "decidedBy": "code",
+      "ms": 70851
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001659,
+      "decidedBy": "code",
+      "ms": 27991
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003928,
+      "decidedBy": "code",
+      "ms": 57183
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003898,
+      "decidedBy": "code",
+      "ms": 49548
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "people-are-the-worlds"
+      ],
+      "note": "people-are-the-worlds: nothing at that path",
+      "costUsd": 0.003398,
+      "decidedBy": "code",
+      "ms": 49964
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.005156,
+      "decidedBy": "code",
+      "ms": 65893
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "not-only-abe"
+      ],
+      "note": "not-only-abe: [\"Agnes Pell\"]",
+      "costUsd": 0.005921,
+      "decidedBy": "code",
+      "ms": 80282
+    }
+  ]
+}

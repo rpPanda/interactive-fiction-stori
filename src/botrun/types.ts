@@ -82,7 +82,10 @@ export interface ActPath {
 }
 
 export interface ActPlanRun {
+  /** Everything the act cost: the calls of its plan (agent, sub-agents, the part planner and its repair, the spoiler check, retries) and the chapters that open it, written ahead behind its break. */
   costUsd: number;
+  /** Of that, the opening chapters written ahead. */
+  openingUsd: number;
   /** The summed latency of the run's model calls. */
   ms: number;
   /** The run's model calls, for an interlude to be traced to the act plan it waited on. */
@@ -109,6 +112,8 @@ export interface StoryAudit {
   actPlans: ActPlanRun[];
   /** Whether the story was planned act by act and by whom; null when it could not be read. */
   actPath: ActPath | null;
+  /** For each act of the plan that is planned, from the first, how many people invented for the story (worldName null) it brings on stage that no earlier act had; null when the story has no plan to read. */
+  newPeople: number[] | null;
   failures: Failure[];
 }
 
@@ -245,6 +250,11 @@ export interface RunReport {
     readerRetries: number;
     /** The act path (E5) over the stories: how many were planned act by act, and how many acts the showrunner planned and how many the part planner. */
     actPath: { storiesByAct: number; storiesWhole: number; agentActs: number; fallbackActs: number };
+    /**
+     * New invented people per act, over the stories whose plan was read: the average in the first act (which sets the opening cast), the average in the
+     * acts after it, and how many of those acts brought on more than the genre's skill says an act may (NEW_PEOPLE_SOFT_MAX), and their share.
+     */
+    newPeople: { stories: number; firstAct: number | null; laterActs: number; perLaterAct: number | null; overSoft: number; shareOverSoft: number | null };
     holds: number;
     outputRepairs: number;
     contradictionRepairs: number;

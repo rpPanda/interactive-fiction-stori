@@ -95,8 +95,9 @@ describe("the gates, from model_call rows", () => {
     expect(m.chapterCostUsd.p95).toBeCloseTo(0.86, 6);
     // An act break is the agents' calls under one act.
     expect(m.actBreakCostUsd).toMatchObject({ n: 3, max: expect.closeTo(0.12, 6) });
-    // The write that came out whole is what a reader waited for.
-    expect(m.firstParagraphMs).toMatchObject({ n: 6, p95: 20_000, max: 20_000 });
+    // The model's first text of the write that came out whole (what the writer costs in latency; what a reader waits is measured from the chapter's own stamp).
+    expect(m.firstTextMs).toMatchObject({ n: 6, p95: 20_000, max: 20_000 });
+    expect(m.firstParagraphMs.n).toBe(0);
     // From the first call sent to the last one ended: act 3 starts at 3,000 s, ends 60 s + 150 s later.
     expect(m.actPlanMs).toMatchObject({ n: 3, max: 210_000 });
     expect(m.retryRate["story-memory"]).toMatchObject({ calls: 6, retries: 1 });
@@ -107,7 +108,9 @@ describe("the gates, from model_call rows", () => {
 
   it("is judged against the limits: over fails, under passes, too few samples is no data and not a pass", async () => {
     await seed();
-    const m = measure(await loadGateRows(db, SINCE));
+    // Six chapters the reader chose into, each with its first paragraph readable some seconds after the choice.
+    const waits = [5_000, 5_000, 5_000, 5_000, 5_000, 20_000].map((ms, i) => ({ storyId: "abc", number: i + 2, chosenAt: at(0), visibleAt: at(ms) }));
+    const m = measure(await loadGateRows(db, SINCE), [], waits);
     const limits = Thresholds.parse({
       windowDays: 7,
       minSamples: 4,
@@ -144,7 +147,7 @@ describe("the gates, from model_call rows", () => {
     expect(ok.stdout).toContain("PASS    cost per chapter");
   }, 60_000);
 
-  it("reads the time to the first paragraph from what the prose call recorded", async () => {
+  it("reads the model's time to its first text from what the prose call recorded", async () => {
     const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 2, text: 2, reasoning: 0 } };
     const languageModel = new MockLanguageModelV4({
       doStream: async () => ({
@@ -164,7 +167,7 @@ describe("the gates, from model_call rows", () => {
     expect(done).toMatchObject({ error: null, text: "Once upon a time." });
     const [row] = await loadGateRows(db, SINCE);
     expect(row).toMatchObject({ stage: "story-chapter", firstTextMs: expect.any(Number) });
-    expect(measure([row]).firstParagraphMs.n).toBe(1);
+    expect(measure([row]).firstTextMs.n).toBe(1);
   });
 
   it("keeps the limits the repository ships well-formed", () => {

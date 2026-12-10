@@ -37,6 +37,7 @@ import { approvedSeeds, approvedSituations } from "@/src/world/material";
 import { standingKey, type OperationBody } from "@/src/world/operations";
 import { snapshotToken } from "@/src/world/reducer";
 import { pinFor, snapshotAt } from "@/src/world/snapshot";
+import { unframedClaims } from "@/eval/golden/builder.seeds/target";
 import { makeTargets } from "@/eval/runner/targets";
 import { runChecks } from "@/eval/runner/checks";
 import { loadGoldenSet } from "@/eval/runner/golden";
@@ -624,6 +625,10 @@ describe("the golden sets of the builder's stages", () => {
       };
     };
     expect(await grade("builder.seeds", "debt-secret-rival")).toMatchObject({ failed: [], output: { patterns: ["debt-secret-rival"] } });
+    // A claim told as so is what the claim check catches; the same words as someone's word are not.
+    const claims = [{ says: "Sarah Coyle", phrases: "\\bown(s|ed)?\\b.*\\bmill|\\bwon\\b.*\\bmill|\\bat cards\\b" }];
+    expect(unframedClaims(["Tobias Ware owns the old mill, and Nell Rudd wants it back. Who will say so first?"], claims)).toEqual(["Tobias Ware owns the old mill, and Nell Rudd wants it back."]);
+    expect(unframedClaims(["Sarah Coyle says Tobias Ware won the mill at cards. Nell Rudd wants it back.", "The landing whispers that Tobias owns the mill."], claims)).toEqual([]);
     // A world with one record is never sifted.
     mocked.answer = () => {
       throw new Error("no model call should be made");

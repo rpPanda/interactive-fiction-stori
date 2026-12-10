@@ -39,7 +39,7 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   await connection();
   const { slug } = await params;
   const db = storyDb();
-  const title = await titleBySlug(db, slug);
+  const title = await titleBySlug(db, slug, { readerId: (await currentViewer()).readerId });
   // A title in a world this viewer may not open is as good as gone from the shelf: nothing of its world is read.
   const found = title && worldAccess(await currentViewer(), title.world.gate) ? title : null;
   const kit = found ? await currentKitForWorld(found.world.id) : kitWorn(Object.values(PUBLISHED)[0]);

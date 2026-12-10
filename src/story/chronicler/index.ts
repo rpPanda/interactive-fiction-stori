@@ -3,6 +3,7 @@
 import type { Db } from "@/src/db";
 import { loadStory } from "@/src/story/store";
 import { StoryClosed, type StoryState } from "@/src/story/state";
+import { getReaderWorld } from "@/src/world/reader-world";
 import { boundaryOf, chronicleStory } from "./chronicle";
 import { reflectOnBegin } from "./reflect";
 import { suggestNextRead } from "./next-read";
@@ -15,6 +16,8 @@ export { suggestNextRead, NEXT_CAPS } from "./next-read";
 export async function worldWorkDue(db: Db, storyId: string, known?: StoryState): Promise<boolean> {
   const row = await db.selectFrom("story").select(["reader_world_id", "chronicled_through", "reflected_at"]).where("id", "=", storyId).executeTakeFirst();
   if (!row?.reader_world_id) return false;
+  // A story whose reader's world has been started fresh writes to it no more, and the work it left undone is not waited for.
+  if ((await getReaderWorld(db, row.reader_world_id))?.endedAt) return false;
   if (!row.reflected_at) return true;
   const state =
     known ??

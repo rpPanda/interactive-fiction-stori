@@ -13,6 +13,7 @@ import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
+import { visibleTo, type TitleAccess } from "./title-access";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
@@ -255,6 +256,7 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders =
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
     .where("world_id", "in", worlds.map((w) => w.id))
     .where("taken_at", "is", null)
+    .where("reader_world_id", "is", null)
     .where(titled)
     .$if(Boolean(slot), (q) => q.where(inSlot(slot!)))
     .orderBy("created_at")
@@ -339,6 +341,7 @@ export async function deskTitles(db: Db, worldId: string): Promise<DeskRow[]> {
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
     .where("world_id", "=", worldId)
     .where("taken_at", "is", null)
+    .where("reader_world_id", "is", null)
     .where(titled)
     .orderBy("created_at")
     .orderBy("id")
@@ -366,14 +369,16 @@ export type Found = { ok: true; title: Title } | { ok: false; reason: "no-title"
  * The title a slug names, resolved by the id part. A slug whose words no longer match the title (it was renamed), a
  * title taken off the shelf and an unknown id are all "no-title"; a title in a world that is not ready is "not-ready".
  */
-export async function findTitle(db: Db, slug: string): Promise<Found> {
+export async function findTitle(db: Db, slug: string, access: TitleAccess = { readerId: null }): Promise<Found> {
   const id = /-([0-9a-f]{8})$/.exec(slug)?.[1];
   if (!id) return { ok: false, reason: "no-title" };
+  // A title planned from a reader's own world is found by that reader alone: for anyone else it is as good as missing.
   const found = await db
     .selectFrom("story_plan_pool")
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id", "taken_at"])
     .where((eb) => eb(eb.cast<string>("id", "text"), "like", `${id}%`))
     .where(openable)
+    .$if(access !== "engine", (q) => q.where(visibleTo((access as { readerId: string | null }).readerId)))
     .execute();
   const fits = publicationCheck(db);
   // A title on the shelf that is stale is not found, even before it is retired; one asked for by a reader is looked at as before.
@@ -392,8 +397,8 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
   return { ok: false, reason: notReady ? "not-ready" : "no-title" };
 }
 
-export async function titleBySlug(db: Db, slug: string): Promise<Title | null> {
-  const found = await findTitle(db, slug);
+export async function titleBySlug(db: Db, slug: string, access?: TitleAccess): Promise<Title | null> {
+  const found = await findTitle(db, slug, access);
   return found.ok ? found.title : null;
 }
 

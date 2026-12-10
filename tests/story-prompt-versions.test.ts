@@ -186,7 +186,7 @@ describe("the version of a prompt made of a genre pack", () => {
     expect(titlePrompt("mystery").version).toBe(1);
     expect(coverPromptFor(mystery).version).toBe(1);
     // The spoiler check was 7 until its chapter 1 rule was reworded (leaks.ts); 8 stays the tellings variant's first text.
-    expect(leakPrompt.version).toBe(9);
+    expect(leakPrompt.version).toBe(10);
     for (const pack of genres()) for (const p of [choicesPromptFor(pack.noun, namesPeople(pack)), titlePrompt(pack.noun), coverPromptFor(pack)]) expect(p.version).toBeGreaterThanOrEqual(DERIVED_FROM);
   });
 });

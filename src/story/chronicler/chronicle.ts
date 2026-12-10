@@ -40,7 +40,7 @@ import { sameName } from "@/src/story/plan-telling";
 import { finishedThrough, locateQuote, routeChapters } from "./route";
 
 export const CHRONICLER_STAGE = "agent-chronicler";
-export const CHRONICLER_VERSION = 2;
+export const CHRONICLER_VERSION = 3;
 export const CHRONICLER_CAPS = { maxOutputTokens: 6_000, maxInputTokens: 40_000 } as const;
 /** The longest a chronicle's model call may take as a whole: a call that hangs is cut off and counts as a failure. */
 export const CHRONICLER_TIMEOUT_MS = 120_000;
@@ -129,7 +129,7 @@ export const chroniclerPrompt: PromptModule<ChronicleInput, ChroniclerAnswer> = 
 
 How to work:
 - Propose only what the ledger shows. Every proposal cites the ledger entries it rests on (at least one) and quotes the chapter's own words, copied exactly: the quote of a ledger entry is already such words. Code checks the words are in the chapters the reader finished, and a proposal whose words are not there is thrown away.
-- Where a field takes a person or a place, give it by the ref in the task, and a link only from the task's list. A story invents people; they are in the list as such, and may be named. Every plain line (a summary, a note, what is learned, how someone stands) is read by people, not by code: write it with the names of the people and places, as the story does, never with their refs ("Agnes Pell would not look at Captain Harrow", not "p3 would not look at p2").
+- Where a field takes a person or a place, give it by the ref in the task, and a link only from the task's list. A story invents people; they are in the list as such, and may be named. Every plain line (a summary, a note, what is learned, how someone stands) is read by people, not by code: write it with the names of the people and places, as the story does, never with their refs ("Mara Quill would not look at Captain Tolliver", not "p3 would not look at p2").
 - A claim is what someone says, not what happened. Where a ledger entry is a claim, you may propose it as a fact; code then records it as that person's claim, never as true. Never propose an event, a bond, a thing known or a status from a claim: the story has not settled it.
 - Record what the story says happened, and no more. Never decide that something that happened to one person changes another's feelings, sheet or circumstances unless the ledger says so: no inferences about people the story did not show.
 - Be selective. A later story needs the turns of the plot, the standing of people toward each other at the end of it, who knows the secret, who is gone, hurt or wed. It does not need colour, weather or what a room looked like. Fewer, sound records beat many.

@@ -1,7 +1,7 @@
 // The planners' and checkers' prompts are what they were before the port: the same id, version and text for the mystery
 // genre, now built from packs/genre/mystery@1. Each hash is of a prompt as the old engine (a08986a) wrote it: the system
 // text, and a render over the sample input below. A change to any of them is a prompt change, which bumps its version.
-// The spoiler check's two (leaks, leaksLong) are the exception: their text was changed on 10 December 2026 (versions 9 and 3, from
+// The spoiler check's two (leaks, leaksLong) are the exception: their text was changed on 10 December 2026 (versions 10 and 4, from
 // 7 and 1), and the hashes are of that text.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -74,14 +74,14 @@ const expected: Record<string, unknown[]> = {
   ],
   "leaks": [
     "9977cd7833396279",
-    9,
-    "a1c2fcea5fac7b4a",
+    10,
+    "99c4d539c13a2396",
     "1d19016505d76629"
   ],
   "leaksLong": [
     "8299a637bb48bd7e",
-    3,
-    "b8c19b3195691905"
+    4,
+    "5c408a1de3adafd9"
   ],
   "choices": [
     "f0ee4bca9378c6c4",

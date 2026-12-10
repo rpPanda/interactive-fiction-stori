@@ -248,7 +248,7 @@ describe("a reader's world after a story", () => {
     // What the model read: the ledger and the people as data, with the claim marked, and no belief of the story's own.
     expect(model.seen[0]).toContain("a claim by");
     expect(model.seen[0]).not.toContain("He cannot be trusted");
-    expect((await db.selectFrom("model_call").select(["stage", "prompt_id", "prompt_version"]).where("unit", "like", `chronicle/${story.storyId}/%`).executeTakeFirstOrThrow())).toEqual({ stage: "agent-chronicler", prompt_id: "agent.agent-chronicler", prompt_version: 2 });
+    expect((await db.selectFrom("model_call").select(["stage", "prompt_id", "prompt_version"]).where("unit", "like", `chronicle/${story.storyId}/%`).executeTakeFirstOrThrow())).toEqual({ stage: "agent-chronicler", prompt_id: "agent.agent-chronicler", prompt_version: 3 });
 
     const ops = await loadReaderOperations(db, rw.id);
     expect(ops.every((o) => o.storyId === story.storyId)).toBe(true);

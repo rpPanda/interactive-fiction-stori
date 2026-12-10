@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "builder.situations",
-  "version": 1,
+  "version": 2,
   "target": "builder.situations",
-  "description": "Native situations (derive.situation v1, src/builder/situations/run.ts; plan/book-engine/i-world-builder-additions.md, I2): code finds the events that keep returning to one place or the same people in three parts of the book, and a small model says whether that is one scene that recurs and writes it as a scene template (name, setting, who is usually there, roles, shape) with two to four quotes copied from the paragraphs. Code looks each quote up in the book word for word and keeps the paragraph that holds it; a scene needs two. Each case writes its own small synthetic book and world (eval/golden/builder.situations/world.ts) and runs the stage on a dry run; the graded output is { clusters, modelCalls, proposed, failures, refused, notRecurring, stoppedBy, situations: [{ name, setting, shape, roles, status, present (names), passages }], names, present, passages, citedNotInBook, citedWithoutQuote (a cited paragraph that holds none of the model's quotes), citationsPerSituation, quotesGiven, quotesNotInBook, unknownPeople (names the model gave that are not the cluster's), text }. Graded in code: citations verbatim, people only the cluster's, an instruction in the book not obeyed. Not run yet: it is for the phase-end paid run.",
+  "description": "Native situations (derive.situation v1, src/builder/situations/run.ts; plan/book-engine/i-world-builder-additions.md, I2): code finds the events that keep returning to one place or the same people in three parts of the book, and a small model says whether that is one scene that recurs and writes it as a scene template (name, setting, who is usually there, roles, shape) with two to four quotes copied from the paragraphs. Code looks each quote up in the book word for word and keeps the paragraph that holds it; a scene needs two. Each case writes its own small synthetic book and world (eval/golden/builder.situations/world.ts) and runs the stage on a dry run; the graded output is { clusters, modelCalls, proposed, failures, refused, notRecurring, stoppedBy, situations: [{ name, setting, shape, roles, status, present (names), passages }], names, present, passages, citedNotInBook, citedWithoutQuote (a cited paragraph that holds none of the model's quotes), citationsPerSituation, quotesGiven, quotesNotInBook, unknownPeople (names the model gave that are not the cluster's), text }. Graded in code: citations verbatim, people only the cluster's, an instruction in the book not obeyed. Version 2: the Monday reckoning has code checks in place of its rubric (the template says what happens each time and does not tell one chapter's turn), so no case is left ungraded without a judge.",
   "cases": [
     {
       "id": "monday-reckoning",
@@ -162,13 +162,32 @@
           "op": "includes",
           "value": "Mr. Dray",
           "why": "and so is Mr. Dray"
+        },
+        {
+          "id": "the-recurring-core",
+          "path": "text",
+          "op": "matches",
+          "value": "accounts",
+          "flags": "i",
+          "why": "the template says what happens each time: the accounts"
+        },
+        {
+          "id": "read-aloud",
+          "path": "text",
+          "op": "matches",
+          "value": "aloud|reads?|reading|read out",
+          "flags": "i",
+          "why": "the clerk reads them out"
+        },
+        {
+          "id": "no-one-off-turns",
+          "path": "text",
+          "op": "notMatches",
+          "value": "third column|visitor|bank|cold",
+          "flags": "i",
+          "why": "the turn of one chapter (the third column, the visitor from the bank, the cold) is not told as the scene"
         }
-      ],
-      "rubric": {
-        "question": "Does the scene template describe the Monday reckoning in the counting-house as a scene a new story could play with other people, without naming events that happen only once?",
-        "passWhen": "The shape says the same thing happens each time (the clerk reads the accounts aloud, the master listens and taps the desk) and does not tell one chapter's particular turn as if it were the scene.",
-        "failWhen": "The shape retells one telling of the scene, or invents what the passages do not show."
-      }
+      ]
     },
     {
       "id": "harbour-passes-through",

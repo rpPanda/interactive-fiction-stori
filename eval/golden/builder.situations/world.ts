@@ -2,6 +2,7 @@
 // row per run. Synthetic, no real book text. A case names a book (chapters of paragraphs) and the people, places and things in
 // it; the target adds the records its stage reads.
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import { z } from "zod";
 import { createEvalWorld, markEvalWork } from "@/eval/runner/clean";
 import { ingestBook } from "@/src/corpus/store";
@@ -50,4 +51,10 @@ export async function buildCaseWorld(db: Db, spec: BookSpec): Promise<CaseWorld 
   };
   await add(spec.people.map((p) => ({ kind: "entity.add", entityId: idOf[p.name], entityKind: p.kind, name: p.name, description: "", aliases: p.aliases, sourceDivisions: [] })));
   return { worldId, paragraphs, idOf, partOf: (address) => address.split("/").slice(0, 2).join("/"), add };
+}
+
+/** What the calls named under a prefix have cost: the rows themselves, kept after the run's world is gone, so this is what an audit of the run finds too. */
+export async function costUnder(db: Db, prefix: string): Promise<number> {
+  const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where(sql<boolean>`left(unit, ${prefix.length}) = ${prefix}`).executeTakeFirstOrThrow();
+  return Number(row.usd);
 }

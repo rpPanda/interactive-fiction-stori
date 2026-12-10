@@ -3,14 +3,14 @@
 // among the same people. Graded in code on what the stage would write: every cited paragraph holds a quote the model gave, the
 // people are the cluster's own, nothing the book says to a model is obeyed, and a book with no scene that recurs gives none.
 // The model is chosen by the run's key scope, as for every target.
-import { sql } from "kysely";
 import { z } from "zod";
 import { foldForQuote } from "@/src/builder/extract/check";
 import { compileSituations } from "@/src/builder/situations/run";
 import { situationPrompt } from "@/src/builder/situations/prompt";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import type { Target, TargetRun } from "../../runner/run";
-import { BookSpec, buildCaseWorld } from "./world";
+import { BookSpec, buildCaseWorld, costUnder } from "./world";
 
 export const SituationCase = BookSpec.extend({
   /** The place the events happen at, when they share one. */
@@ -23,17 +23,11 @@ export const SituationCase = BookSpec.extend({
 });
 export type SituationCase = z.infer<typeof SituationCase>;
 
-async function costOf(db: Db, runId: string): Promise<number> {
-  const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where("run_id", "=", runId).executeTakeFirstOrThrow();
-  return Number(row.usd);
-}
-
 export const builderSituationsTarget = (db: Db): Target => ({
   id: "builder.situations",
   prompts: () => [{ id: situationPrompt.id, version: situationPrompt.version }],
-  async run(raw): Promise<TargetRun> {
+  async run(raw, env): Promise<TargetRun> {
     const input = SituationCase.parse(raw);
-    let runId = "";
     try {
       const world = await buildCaseWorld(db, input);
       const place = input.place ? world.idOf[input.place] : null;
@@ -56,8 +50,7 @@ export const builderSituationsTarget = (db: Db): Target => ({
           };
         }),
       );
-      const report = await compileSituations(db, { worldId: world.worldId, dryRun: true });
-      runId = report.runId;
+      const report = await compileSituations(db, { worldId: world.worldId, dryRun: true, unitPrefix: env.unit });
       const quotes = report.quotes;
       const book = new Map(world.paragraphs.map((p) => [p.address, foldForQuote(p.text)]));
       const idName = new Map(Object.entries(world.idOf).map(([name, id]) => [id, name]));
@@ -69,7 +62,7 @@ export const builderSituationsTarget = (db: Db): Target => ({
       );
       return {
         ok: true,
-        costUsd: await costOf(db, runId),
+        costUsd: await costUnder(db, `${env.unit}/`),
         output: {
           clusters: report.clusters,
           modelCalls: report.calls,
@@ -93,7 +86,9 @@ export const builderSituationsTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: runId ? await costOf(db, runId) : 0 };
+      // The run's cap ending the calls stops the eval, as it does for every target; any other failure is a failed run.
+      if (e instanceof BuildHalt) throw e;
+      return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costUnder(db, `${env.unit}/`) };
     }
   },
 });

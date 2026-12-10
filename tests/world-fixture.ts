@@ -137,7 +137,7 @@ export async function buildWorld(db: Db) {
     moment(id.i4, id.agnes, id.harrow, 3, [{ axis: "trust", word: "trusts" }], "She sees him off", [3, 2], ""),
     { kind: "tension.set", tensionId: randomUUID(), nature: "secret", parties: [id.agnes, id.harrow], stake: "who left the ledger", trigger: "Harrow asks", from: part(2), passages: [] },
     { kind: "tension.set", tensionId: randomUUID(), nature: "grievance", parties: [id.harrow, id.cole], stake: "a missing wage", trigger: "the Gull sails", from: part(3), passages: [] },
-    { kind: "seat.set", seatId: randomUUID(), role: "lodger", at: part(1), text: "A room is wanted for a night", meets: [id.agnes], passages: [] },
+    { kind: "seat.set", seatId: randomUUID(), role: "lodger", at: part(1), text: "A room is wanted for a night", meets: [id.agnes], passages: [para(1, 1)] },
     { kind: "world.rule.set", ruleId: randomUUID(), text: "Nobody answers a knock after dark", binding: "lore", passages: [para(1, 1)] },
     { kind: "world.invariant.set", invariantId: randomUUID(), text: "Agnes Pell keeps the lamps", confirmed: true, passages: [para(1, 1)] },
   ];

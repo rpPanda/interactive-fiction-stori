@@ -205,10 +205,14 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   const interactions = await interactionsAt(db, snapshot);
   return {
     rows,
-    // A tension says what the book shows through the passages it cites: one that cites a passage after the cutoff is withheld.
-    tensions: Object.values(state.tensions).filter((t) => !lens || (lens.see({ at: t.from, passages: t.passages, quote: "" }) !== null && (!t.passages.length || lens.wholly(t.passages)))),
+    // A tension stands from its part: its nature and parties are there once the part has begun. Its stake and trigger are the
+    // model's words about the book, and show only where the tension cites passages and every one is at or before the cutoff.
+    tensions: Object.values(state.tensions)
+      .filter((t) => !lens || lens.started(t.from))
+      .map((t) => (lens ? { ...t, stake: lens.words(t.passages, t.stake), trigger: lens.words(t.passages, t.trigger) } : t)),
     nameOf: (id) => state.entities[id]?.name,
-    interactions: interactions.filter((i) => !lens || lens.see(i) !== null),
+    // A moment's summary and the standings it leaves are the world's words about it: with a citation after the cutoff, or none, neither reaches a bond.
+    interactions: interactions.filter((i) => !lens || (lens.see(i) !== null && lens.wholly(i.passages))),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
     ...(lens ? { later: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character" && !lens.met(e.id)).map((e) => e.name) } : {}),
   };
@@ -375,7 +379,7 @@ function signalsOf(c: CastingCandidate, bonds: WorldBond[], mostMentions: number
   const toward = bonds.filter((b) => b.toward === c.name);
   const from = bonds.filter((b) => b.from === c.name);
   const tensionReason = (t: CastingCandidate["tensions"][number]) =>
-    `party to ${article(t.nature)} ${t.nature}${t.with.length ? ` with ${t.with.join(" and ")}` : ""}: ${clip(t.stake, STAKE_MAX)}`;
+    `party to ${article(t.nature)} ${t.nature}${t.with.length ? ` with ${t.with.join(" and ")}` : ""}${t.stake ? `: ${clip(t.stake, STAKE_MAX)}` : ""}`;
   const tensionSignal = (match: (nature: string) => boolean): Scored => {
     const own = c.tensions.filter((t) => match(t.nature));
     return { value: Math.min(own.length, SIGNAL_CAP), reason: own.length ? tensionReason(own[0]) : null };
@@ -472,12 +476,23 @@ export function atSeat(plan: StoryPlan, entry: Pick<EntryPoint, "role">): StoryP
   return { ...plan, telling: { ...plan.telling, viewpoints: plan.telling.viewpoints.map((v, i) => (i === 0 ? { ...v, about: about.length <= 400 ? about : `${about.slice(0, 399).trimEnd()}…` } : v)) } };
 }
 
-/** The world's entry seats as it stood at `seq`, in book order. */
+/**
+ * The world's entry seats as it stood at `seq`, in book order. A seat is drafted by the model from the book, and its `at` is
+ * the story's cutoff: its text is shown only if it cites passages and every one lies at or before that part. A seat that
+ * cites a later passage, cites nothing, or whose part cannot be read is its role, its part and the people it meets, with no text.
+ */
 export async function entryPointsOf(db: Db, worldId: string, seq: number | string): Promise<EntryPoint[]> {
   const { state } = await snapshotAt(db, worldId, Number(seq));
-  return Object.entries(state.seats)
-    .map(([id, s]) => ({ id, role: s.role, at: s.at, text: s.text, meets: s.meets.map((m) => state.entities[m]?.name).filter((n): n is string => Boolean(n)) }))
-    .sort((a, b) => a.at.localeCompare(b.at, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+  const seats = await Promise.all(
+    Object.entries(state.seats).map(async ([id, s]): Promise<EntryPoint> => {
+      const reads = await worldLens(db, { worldId, seq: Number(seq), asOf: s.at }).then(
+        (lens) => lens.wholly(s.passages),
+        () => false,
+      );
+      return { id, role: s.role, at: s.at, text: reads ? s.text : "", meets: s.meets.map((m) => state.entities[m]?.name).filter((n): n is string => Boolean(n)) };
+    }),
+  );
+  return seats.sort((a, b) => a.at.localeCompare(b.at, undefined, { numeric: true }) || a.id.localeCompare(b.id));
 }
 
 export interface RolePick {
@@ -601,7 +616,7 @@ export function choicesText(material: CastingMaterial, cast: CastSettings): stri
 /** The seat a story begins from, as a prompt reads it: the protagonist's part, the part of the book it stands at, and whom they meet. */
 export function entryText(entry: EntryPoint): string {
   const sentence = (text: string) => (/[.!?…]["”’)]?$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
-  return `The protagonist enters the story as ${asData(entry.role)}. ${asData(sentence(entry.text))}${entry.meets.length ? ` There they meet ${entry.meets.map(asData).join(" and ")}.` : ""} The story is set at this point in the book: nothing the book tells after it has happened yet, and no one may know it.`;
+  return `The protagonist enters the story as ${asData(entry.role)}.${entry.text.trim() ? ` ${asData(sentence(entry.text))}` : ""}${entry.meets.length ? ` There they meet ${entry.meets.map(asData).join(" and ")}.` : ""} The story is set at this point in the book: nothing the book tells after it has happened yet, and no one may know it.`;
 }
 
 /** A casting the planner is given: who the agent chose for which role, from the book, checked by code. */

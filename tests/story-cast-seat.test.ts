@@ -107,8 +107,8 @@ describe("a world read as of a seat", () => {
     const agnes = (await loadCastingMaterial(db, worldId, pin, { asOf: at })).candidates.find((c) => c.name === "Agnes Pell")!;
     expect(agnes).toMatchObject({ traits: "Watchful; keeps a book of who comes in.", wants: "", fears: "" });
     expect((await loadCastingMaterial(db, worldId, pin)).candidates.find((c) => c.name === "Agnes Pell")).toMatchObject({ wants: "to learn who brought the ledger, and to see him sail", fears: "the lamps going out" });
-    // The tension citing a late passage as well is not in the material; the one citing only early passages, and standing from the seat's part, is.
-    expect(agnes.tensions.map((t) => t.nature)).toEqual(["danger"]);
+    // Both tensions stand from the seat's part, as nature and parties; the stake of the one citing a late passage as well is not in the material.
+    expect(agnes.tensions.map((t) => [t.nature, t.stake]).sort()).toEqual([["danger", "a knock after dark"], ["debt", ""]]);
 
     // The world tools: the sheet, the rules, the fixed facts, the tensions.
     const sheet = ((await worldEntity(db, view, "Agnes Pell")) as { sheet: Record<string, string> }).sheet;
@@ -116,7 +116,7 @@ describe("a world read as of a seat", () => {
     const material = await worldMaterial(db, view);
     expect(material.rules.items.map((r) => r.text)).toEqual(["Nobody answers a knock after dark"]);
     expect(material.fixedFacts.items.map((f) => f.text)).toEqual(["Agnes Pell keeps the lamps"]);
-    expect(material.tensions.items.map((t) => t.nature)).toEqual(["danger"]);
+    expect(material.tensions.items.map((t) => [t.nature, t.stake, t.trigger]).sort()).toEqual([["danger", "a knock after dark", "Harrow knocks"], ["debt", "", ""]]);
     // Without a cut, all of it is shown.
     const whole = await worldMaterial(db, { worldId, seq: pin });
     expect(whole.rules.items).toHaveLength(3);

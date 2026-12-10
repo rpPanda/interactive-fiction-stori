@@ -40,7 +40,9 @@ export async function playStory(
 ): Promise<Played> {
   const settings: Settings = extra.hero ? { ...SETTINGS, protagonist: { ...SETTINGS.protagonist, name: extra.hero } } : SETTINGS;
   const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings }, "reader");
-  await db.updateTable("story").set({ reader_id: own.readerId, reader_world_id: own.readerWorldId }).where("id", "=", storyId).execute();
+  // As a begin leaves it: the world it writes to, and the world it reads as it then stood.
+  const ops = (await db.selectFrom("reader_world_operation").select((eb) => eb.fn.max("seq").as("seq")).where("reader_world_id", "=", own.readerWorldId).executeTakeFirst())?.seq;
+  await db.updateTable("story").set({ reader_id: own.readerId, reader_world_id: own.readerWorldId, read_world_id: own.readerWorldId, read_world_ops: Number(ops ?? 0) }).where("id", "=", storyId).execute();
   const write = async (number: number, branch: string, paragraphs: string[]) => {
     await db.insertInto("story_chapter").values({ story_id: storyId, number, branch, brief: JSON.stringify({}), title: `Chapter ${number}`, paragraphs: JSON.stringify(paragraphs), complete: true }).execute();
   };

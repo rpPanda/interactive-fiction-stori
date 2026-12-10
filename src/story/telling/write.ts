@@ -172,11 +172,11 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     .where("branch", "=", k.branch)
     .executeTakeFirstOrThrow();
   const brief = Brief.parse(current.brief);
-  const story = await db.selectFrom("story").select(["world_id", "world_seq", "reader_world_id"]).where("id", "=", k.storyId).executeTakeFirstOrThrow();
+  const story = await db.selectFrom("story").select(["world_id", "world_seq", "read_world_id", "read_world_ops"]).where("id", "=", k.storyId).executeTakeFirstOrThrow();
   // A story that begins at an entry seat reads the book only up to the seat's part: its voice passages and anchor too.
-  // A story begun in a reader's world reads it at the story's pin, as its plan and casting did.
-  const readerWorldId = await readerWorldAtPin(db, story.reader_world_id, story.world_id, story.world_seq);
-  const world = await loadWorldMaterial(db, story.world_id, story.world_seq, { asOf: state.plan?.asOf, ...(readerWorldId ? { readerWorldId, forStory: k.storyId } : {}) });
+  // A story begun in a reader's world reads it at the story's pin, as its plan and casting did, and as it stood when the story began (an update of the reader's world later does not change it).
+  const readerWorldId = await readerWorldAtPin(db, story.read_world_id, story.world_id, story.world_seq);
+  const world = await loadWorldMaterial(db, story.world_id, story.world_seq, { asOf: state.plan?.asOf, ...(readerWorldId ? { readerWorldId, readerWorldOps: story.read_world_ops, forStory: k.storyId } : {}) });
   const passages = await passageTexts(db, voicePassageAddresses(world));
   const anchor = await passageTexts(db, world.anchor?.passages ?? []);
   let written = current.paragraphs as string[];

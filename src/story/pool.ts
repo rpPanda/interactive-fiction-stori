@@ -23,7 +23,7 @@ import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls"
 import { controlsAt } from "@/src/world/controls-read";
 import { readyWorlds } from "@/src/world/ready";
 import { visibleTo } from "./title-access";
-import { ensureReaderWorld, getReaderWorld, readsCurrentEdition } from "@/src/world/reader-world";
+import { currentReaderWorld, ensureReaderWorld, getReaderWorld, readerOpsNow, readsCurrentEdition } from "@/src/world/reader-world";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
@@ -141,7 +141,9 @@ export interface CastTerms {
  * older edition is not read (the plan would be made against a world the shelf no longer has); updating it is the reader's choice.
  */
 async function readableWorld(db: Db, worldId: string, readerWorldId: string | null | undefined): Promise<string | null> {
-  const rw = readerWorldId ? await getReaderWorld(db, readerWorldId) : null;
+  const asked = readerWorldId ? await getReaderWorld(db, readerWorldId) : null;
+  // A world updated or started fresh since the ask was made is the reader's world still: the plan reads the one they have now, as the story they begin from it will.
+  const rw = asked?.endedAt ? await currentReaderWorld(db, asked.readerId, asked.worldId) : asked;
   return rw && !rw.endedAt && rw.worldId === worldId && (await readsCurrentEdition(db, rw)) ? rw.id : null;
 }
 
@@ -389,7 +391,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     if (who.readerId) {
       // The story belongs to the reader's world in this world, begun now if this is their first story here: what it establishes is written there.
       const own = await ensureReaderWorld(trx, who.readerId, row.world_id);
-      await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId, reader_world_id: own.id }).where("id", "=", storyId).execute();
+      // It reads that world as it stands now, however it is later updated; its chronicle goes to the reader's world as it then is.
+      await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId, reader_world_id: own.id, read_world_id: own.id, read_world_ops: await readerOpsNow(trx, own.id) }).where("id", "=", storyId).execute();
     }
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.

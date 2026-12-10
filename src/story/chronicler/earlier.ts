@@ -10,12 +10,13 @@ export const EARLIER_LINES = 6;
 
 /**
  * The lines of a reader's world about each person, by every name the person has, from the changes made by stories other than
- * `forStory`. Empty for a world no earlier story has changed.
+ * `forStory`, and, with `upTo`, only the first that many (the world as the story that reads it began in it). Empty for a world
+ * no earlier story has changed.
  */
-export async function earlierLines(db: Db, readerWorldId: string, forStory: string): Promise<Record<string, string[]>> {
-  const ops = (await loadReaderOperations(db, readerWorldId)).filter((o) => o.storyId !== forStory);
+export async function earlierLines(db: Db, readerWorldId: string, forStory: string, upTo?: number): Promise<Record<string, string[]>> {
+  const ops = (await loadReaderOperations(db, readerWorldId)).filter((o) => o.storyId !== forStory && (upTo === undefined || o.seq <= upTo));
   if (!ops.length) return {};
-  const { state } = await readerSnapshot(db, readerWorldId);
+  const { state } = await readerSnapshot(db, readerWorldId, upTo);
   const lines = new Map<string, string[]>();
   const put = (id: string, line: string) => lines.set(id, [...(lines.get(id) ?? []), line]);
   for (const op of ops) {

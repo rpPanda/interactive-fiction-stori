@@ -78,11 +78,11 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
  * people and places the book has met and named by then, each under the name the book has used by then and described by its
  * sheet's summary on the same terms, never by the whole-book description.
  */
-async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string, readerWorldId?: string): Promise<Source> {
-  const own = readerWorldId ? await readerSnapshot(db, readerWorldId) : null;
+async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string, readerWorldId?: string, readerWorldOps?: number): Promise<Source> {
+  const own = readerWorldId ? await readerSnapshot(db, readerWorldId, readerWorldOps) : null;
   const { state, mentions } = own ?? (await snapshotAt(db, worldId, seq));
   const invented = own?.invented ?? [];
-  const lens = asOf ? await worldLens(db, { worldId, seq, asOf, ...(readerWorldId ? { readerWorldId } : {}) }) : null;
+  const lens = asOf ? await worldLens(db, { worldId, seq, asOf, ...(readerWorldId ? { readerWorldId, ...(readerWorldOps === undefined ? {} : { readerWorldOps }) } : {}) }) : null;
   const cut = (record: unknown) =>
     !lens
       ? record
@@ -111,15 +111,15 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
  * A world's material at the seq a story pinned, or from the live projection for a story that pinned none. For a story that
  * begins at an entry seat, `asOf` is that seat's part of the book: nothing the book tells later is in the material.
  */
-export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string | null; readerWorldId?: string | null; forStory?: string } = {}): Promise<WorldMaterial> {
+export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string | null; readerWorldId?: string | null; readerWorldOps?: number | null; forStory?: string } = {}): Promise<WorldMaterial> {
   if (opts.asOf && seq == null) throw new Error("a world read as of a part of the book needs the pinned version of the world");
   if (opts.readerWorldId && seq == null) throw new Error("a reader's world is read on a pinned version of the world");
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
-  const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf ?? undefined, opts.readerWorldId ?? undefined);
+  const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf ?? undefined, opts.readerWorldId ?? undefined, opts.readerWorldOps ?? undefined);
   // The people the author keeps out of every story (Engine H4) are not offered to the planner.
   const kept = neverAppear(await namedLimits(db, worldId, seq));
   // The chapter writer of a story in a reader's world is also told what that reader's earlier stories left true of the people on stage.
-  const earlier = opts.readerWorldId && opts.forStory && !opts.asOf ? await earlierLines(db, opts.readerWorldId, opts.forStory) : {};
+  const earlier = opts.readerWorldId && opts.forStory && !opts.asOf ? await earlierLines(db, opts.readerWorldId, opts.forStory, opts.readerWorldOps ?? undefined) : {};
   const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
   const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>

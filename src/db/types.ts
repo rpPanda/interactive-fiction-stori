@@ -332,12 +332,15 @@ export interface SpendReservation {
 
 export interface Story {
   art_token: string | null;
+  chronicle_done: Generated<boolean>;
   chronicle_failures: Generated<number>;
   chronicled_through: Generated<number>;
   created_at: Generated<Timestamp>;
   id: string;
   key_owner: string | null;
   reader_id: string | null;
+  read_world_id: string | null;
+  read_world_ops: number | null;
   reader_world_id: string | null;
   reflected_at: Timestamp | null;
   public_id: string | null;

@@ -16,6 +16,7 @@ import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, vali
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
+import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
 import { DIRECTOR_VERSION, type Settings } from "./state";
@@ -354,9 +355,9 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  * a failed response and a failed check: the second is either the same request again or a repair with the problems listed.
  * A medium or novel story is planned in parts (planner-long.ts).
  */
-export async function planStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
+export async function planStory(db: Db, given: PlannerInput, unit: string, long?: LongDeps): Promise<PlanResult> {
   // Imported when needed: planner-long.ts and planner-generic.ts read this module's rules as they load.
-  if (given.length) return (await import("./planner-long")).planLongStory(db, given, unit);
+  if (given.length) return (await import("./planner-long")).planLongStory(db, given, unit, long);
   if (given.genre && given.genre !== PACK.id) return (await import("./planner-generic")).planGenericStory(db, given, unit);
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };

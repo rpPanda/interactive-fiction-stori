@@ -287,7 +287,7 @@ function contextOf(plan: StoryPlan, taken: Action[], reveals: string[], flags: s
   return { threads, flags, costs: costsPaid(taken).length, standings, roles };
 }
 
-const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
+export const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
 
 /** The effects of an action once the genre's rules have had their say, or the reason they stopped it. */
 function resolved(state: StoryState, ctx: RuleContext, action: Action): ReturnType<typeof resolve> {

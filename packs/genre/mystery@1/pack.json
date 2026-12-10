@@ -260,5 +260,15 @@
     "course": ["Follow Tench to the docks", "Go to the chambers in the Temple at dawn", "Follow the junior clerk"],
     "naming": ["Hester names Mr. Hurd to Mr. Farrant", "Hester confronts Mr. Hurd"]
   },
-  "hope": { "routes": 3, "openings": 2 }
+  "hope": { "routes": 3, "openings": 2 },
+  "beats": [
+    {"key": "witness-wavers", "hint": "A witness who spoke with confidence earlier is asked again and changes one detail of their account without saying why. It unsettles, and it may mislead.", "effects": {"reveal": "other"}},
+    {"key": "suspect-in-a-corner", "hint": "The false suspect is pushed into a corner by someone else's suspicion and behaves like a guilty person for an innocent reason the story keeps back.", "conditions": {"kind": "not", "rule": {"kind": "revealed", "thread": "whodunit", "atLeast": "proof"}}, "effects": {"reveal": "other"}},
+    {"key": "help-with-a-price", "hint": "Someone who can help does so on terms: a favour owed, a secret kept, a door opened that cannot be shut again.", "effects": {"cost": true}},
+    {"key": "a-door-that-should-be-shut", "hint": "A place that ought to be locked, empty or unused is not, and what is there is described plainly, not explained.", "effects": {"reveal": "proof"}},
+    {"key": "told-to-leave-it-alone", "hint": "Someone with standing in the story courteously tells the protagonist to leave it alone, and offers a reason that is almost enough.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 1}, "effects": {"standings": [{"from": "protagonist", "toward": "pressure", "axis": "trust", "word": "doubts"}]}},
+    {"key": "kindness-from-the-wrong-person", "hint": "The person the protagonist has most reason to suspect is kind to them at a bad moment, and the kindness is real.", "effects": {"reveal": "other", "standings": [{"from": "protagonist", "toward": "false-suspect", "axis": "affection", "word": "fond"}]}},
+    {"key": "the-means-in-plain-sight", "hint": "Something the protagonist has seen many times, an ordinary object or habit, is seen again and, without comment, shows how the thing was done.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 1}, "effects": {"reveal": "proof"}},
+    {"key": "what-was-sure-is-not", "hint": "Something the protagonist took for certain turns out to have been said by someone with a reason to say it. A part may close on it.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 2}, "effects": {"reveal": "proof"}}
+  ]
 }

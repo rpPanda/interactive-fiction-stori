@@ -131,8 +131,8 @@ export function embeddingModel() {
   };
 }
 
-/** Whether the site has a fallback provider set, so a chapter on the site's keys has a third attempt: for a reservation made before any key is read. */
-export const siteFallbackConfigured = (): boolean => readProvider("LLM_FALLBACK") !== null;
+/** The model the site's fallback provider runs a tier on, by name, or null when it has none: for a reservation made before any key is read. It may cost more than the site's own. */
+export const siteFallbackModelFor = (tier: Tier): string | null => readProvider("LLM_FALLBACK")?.models[tier] ?? null;
 
 /** The site's fallback model for a tier, when one is configured. A reader's key has none: it pays for its own provider only. */
 export function siteFallback(tier: Tier): ModelChoice | null {

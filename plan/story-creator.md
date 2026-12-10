@@ -1,5 +1,7 @@
 # Part 2: Story creator
 
+Spec. The build-step table at the end is the plan; what is built, and the status of each step, is in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and [docs/REVIEW.md](../docs/REVIEW.md) (status note), and in [plan/book-engine/00-overview.md](book-engine/00-overview.md).
+
 A published world goes in, with a reader's settings. A finished story comes out, chapter by chapter.
 
 It has two layers that are built and tested separately:

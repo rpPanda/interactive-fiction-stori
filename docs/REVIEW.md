@@ -4,6 +4,20 @@ For the owner. What is built, which ideas from other games the plan borrows and 
 
 Written 9 December 2026 against `main` at `4f6d628`. Nothing is pushed. The engineering detail, with the diagrams, is in [ARCHITECTURE.md](ARCHITECTURE.md); this page points into it and does not repeat it.
 
+## Status note, 10 December 2026
+
+This page is the 9 December snapshot. Sections A and C describe that day; where they differ from the code they are out of date. The current state is in [plan/book-engine/00-overview.md](../plan/book-engine/00-overview.md) and in [ARCHITECTURE.md](ARCHITECTURE.md), under "The book engine". As of `main` at `6514d80`, with book-engine phases 1 to 5 deployed at `c94ad91`:
+
+- **S1:** built. Short stories now have four chapters, three or four scenes each.
+- **S2:** on main. Its bar, a 100-chapter run with no real slip, is not met. The owner's decision on the bar is still open (section C).
+- **S3:** built through the book engine: three lengths, casting from sheets, callbacks, act plans at each break, endings from state.
+- **S4:** in part. Accounts, keys, the monthly and per-reader limits, the output check and visibility are built. Opening the beta is the owner's call; the site is deployed with sign-up open.
+- **S5:** in part. Type and colour, the journal and cast panel, and pictures of places are built.
+- **S6:** publishing of versions and rollback are built. Typed actions are not.
+- **S7:** the romance pack is built (version 2). Blending two genres is not built.
+- **W4:** not started beyond developer scripts. **W5:** not started.
+- **In progress, not merged:** `build/ph6-romance`, `build/ph6-showrunner` and `build/ph6-small`. See the book-engine status.
+
 ## Direction change, 9 Dec
 
 You set a new direction: a novel with choices, not a game. The plan documents now say so; the rest of this page was written before it and still describes the old plan where it differs.
@@ -28,7 +42,7 @@ How to read the status words:
 
 A file path in brackets is where to look. Numbers marked "database" were read from the shared database on 9 December 2026.
 
-## A. What is built, against the plan's build order
+## A. What was built on 9 December, against the plan's build order
 
 PLAN.md listed eleven steps when this was written; since 9 December it lists twelve, with S7 (more genres) after S4. Here is each of the eleven, with S3's "done when" updated.
 
@@ -171,7 +185,7 @@ Every idea PLAN.md's "Borrowed ideas" lists, with the source as the plan names i
 | Public domain 2026, Character.AI removing Harry Potter characters, Authors Guild v. OpenAI | Legal background for what books can be used | Background only; nothing in code | |
 | The plan's "Later, maybe" list (a tuned voice, reader profile, second character, typed actions with a map to the nearest legal action and a long-window classifier for slow attacks (Promptfoo, Garak, PyRIT, unverified), voice narration, generative music) | Ideas parked until after the beta | **Not used yet**, by design | |
 
-## C. Open decisions and held work
+## C. Open decisions and held work (9 December)
 
 You asked for a review before more is built. These are the pauses, what each is, and what I would need from you.
 

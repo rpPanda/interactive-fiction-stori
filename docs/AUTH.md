@@ -1,6 +1,6 @@
 # Accounts and access: security design
 
-Status: design for `build/auth`, 9 December 2026. Better Auth 1.7.x on the Kysely/pg adapter, tables `auth_user`,
+Status: built on main (sign-in, sessions, roles, invitations and the anonymous-to-account merge; migrations 0012 to 0018). Email verification and reset by email are not built ("Next step: email"). Where this 9 December design differs from the code, the code is right. Better Auth 1.7.x on the Kysely/pg adapter, tables `auth_user`,
 `auth_session`, `auth_account`, `auth_verification`, `auth_rate_limit`. Email and password; Google wired but off; no email
 is sent. Reading stays anonymous. Runs on Cloudflare Workers (Hyperdrive) and locally. Line numbers are from `e0dc516`.
 

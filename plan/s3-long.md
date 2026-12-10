@@ -1,6 +1,6 @@
 # S3 long: medium (about 10 chapters) and novel (about 20 chapters)
 
-Written 10 December 2026. Builds on `plan/s3-build.md` (landed `83c8ed8`). Branch `build/s3-long`. OpenAI cap $7 for the whole job (report at $4, ask before $7).
+Written 10 December 2026. Builds on `plan/s3-build.md` (landed `83c8ed8`). Branch `build/s3-long`, merged into main. For the chapter counts now in force, see docs/ARCHITECTURE.md. OpenAI cap $7 for the whole job (report at $4, ask before $7).
 
 ## What a longer story is
 

@@ -1,6 +1,6 @@
 # Interactive fiction platform: plan
 
-Written 8 December 2026 and revised the same day. Revised again on 9 December, when the owner set the direction: a novel with choices, not a game. This is the direction and build order, not a spec. What is built is in [docs/REVIEW.md](docs/REVIEW.md).
+Written 8 December 2026 and revised the same day. Revised again on 9 December, when the owner set the direction: a novel with choices, not a game. This is the direction and build order, not a spec. What is built is in [docs/REVIEW.md](docs/REVIEW.md) (its status note is current) and [plan/book-engine/00-overview.md](plan/book-engine/00-overview.md).
 
 The plan is in three files:
 
@@ -31,7 +31,7 @@ Worlds come from three places, all built into the same format:
 | Genre | The world supplies the setting. The reader chooses the plot genre separately, and from S7 can blend two |
 | Plot and telling | Separate layers. Plot produces data, telling produces prose |
 | Reader freedom at first | Choices only. Typed actions come last |
-| Story length | Short story (about 3 chapters), medium (about 10) or novel (about 20). Targets; the director decides the exact end |
+| Story length | Short story (4 chapters), medium (6 to 8) or novel (11 to 14), for new plans from 10 December 2026; a story begun before keeps its count. The director decides the exact end |
 | Endings | Every story ends. The world carries on |
 | What it feels like (9 Dec) | Reading a novel, a journey, not playing a game. Not too much gamification. Replaces the earlier framing of a reader as a player who can lose |
 | Losing (9 Dec) | Every ending is a real ending. No losing, no game over, no early end. Endings differ (hopeful, bittersweet, dark), and each one closes the story properly. Replaces "Early failure: possible at any point" |
@@ -42,6 +42,8 @@ Worlds come from three places, all built into the same format:
 | Packs as skills (10 Dec) | A genre, a writing style or an art look is a pack (`packs/<kind>/<id>@<version>`): `pack.json` holds the rules code enforces, `SKILL.md` the guidance an agent loads when it needs it. First-party packs are trusted instructions; anyone else's reach a model only as data until reviewed |
 | Pinned world versions (10 Dec) | A story pins its world to one point of the world's log (the latest published version, else its current seq), and everything that reads the world for the story, prompts and agents alike, reads that snapshot, never the live projection |
 | A novel, not a game, unchanged (10 Dec) | Agents and packs change how a book is made, not what it is: every route is a whole story, no losing, no early end, choices felt and not shown, and a reader's choices are still made only among legal actions |
+| Site spend limits (10 Dec) | The site's keys are held to $20 a UTC month and $2 a reader a day (`wrangler.jsonc`). A reader's own key is held only to that reader's cap |
+| Site models (10 Dec) | On the site's keys, prose and small calls run on gpt-6-luna at xhigh, and the director (planning, act breaks) on gpt-6.1-terra at high. A reader's own key uses the model the reader chose |
 | Evals before wording (10 Dec) | A change to a prompt, model or loop is measured on its golden set before and after (`eval/golden`, `npm run eval`), several runs a case, with a dollar cap set before it starts. A prompt that ships has been through the review of `plan/book-engine`, J9 |
 | First audience | Private beta within a few months |
 | Stack | TypeScript end to end |
@@ -124,9 +126,15 @@ The first three steps build no prose, and prose quality is the biggest unknown. 
 
 S7 was split out of S3 on 9 December, when the owner chose to make mystery read like a novel before adding genres. It comes after S4, so the beta tests the reading on one genre first. It is numbered S7 so the other steps keep their names.
 
+**Status (10 December 2026).** Built and deployed: W1 to W3; S1; S2 on main, with its 100-chapter bar not met; S3, through the book engine's phases 1 to 5; S7 for romance (the pack at version 2); S4 and S5 in part; S6 for publishing of versions only. Not started: W4 beyond developer scripts, and W5.
+
+**In progress, not merged:** `build/ph6-romance` (the romance planner), `build/ph6-showrunner` (agent budgets by step cost) and `build/ph6-small` (small-model checks on luna). Their results are recorded as baselines in [ARCHITECTURE.md](docs/ARCHITECTURE.md#evals-and-the-prompt-audit) and not as merged work. When one merges, update the status here, in [plan/book-engine/00-overview.md](plan/book-engine/00-overview.md) and in ARCHITECTURE.
+
 S3 also widens how a story is told (owner, 9 December). Narration is a property of each story's plan, not a fixed protagonist: close on one character, alternating voices, an omniscient narrator, letters, time jumps. The back cover and the edition page already show it from the plan's data; the writer supports only what it does today, and teaching it the other modes is S3 engine work.
 
 ## Later, maybe
+
+The book engine's deferred items (model pickers, subscription logins and others) are listed in [plan/book-engine/00-overview.md](plan/book-engine/00-overview.md#later).
 
 - **A tuned voice.** Fine-tune a small model on a book's prose, or on collected stories for the recording step. Needs a provider that allows fine-tuning.
 - **Reader profile.** Track how a reader tends to choose, so the director and the antagonists can adapt.

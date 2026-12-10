@@ -10,7 +10,7 @@ web
 
 delegated: Next.js with React, TypeScript throughout. The owner asked for a recommendation and this is it: one codebase serves the pages and the API, and the plan's LLM library (Vercel AI SDK) is commonly used with React. Book extraction runs as a separate long-running worker, not inside a page request.
 
-Also fixed by the plan: any OpenAI-compatible model provider, Postgres with pgvector. Hosting is undecided. Library versions are not verified yet.
+Also fixed by the plan: any OpenAI-compatible model provider, Postgres with pgvector. Hosting is Cloudflare Workers with Neon Postgres (`docs/DEPLOY.md`).
 
 ## Users
 
@@ -34,7 +34,7 @@ Success, as the plan defines it: a reader finishes a short story and wants to st
 
 ## Positioning
 
-Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
+The mechanisms below are built as the plan describes them, except where [ARCHITECTURE.md](docs/ARCHITECTURE.md) says otherwise. The plan is `PLAN.md`.
 
 - **Worlds are built from books and checked against them.** Every fact in a world traces to a passage, the world can be viewed at any point in the book, and it changes only through logged operations.
 - **The setting and the plot are chosen separately.** A world built from detective stories can carry a romance.
@@ -43,7 +43,7 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 ## Operating Context
 
-- **Reading:** a chapter, then three or four choices. Some are what the protagonist does or says ("Agnes keeps the letter to herself"), some are where the story goes ("Follow Tench to the docks"). No choice is labelled with a risk or a cost. Lengths are short story (about 3 chapters), medium (about 10) and novel (about 20). Chapters are generated, so the reader sometimes waits for one.
+- **Reading:** a chapter, then three or four choices. Some are what the protagonist does or says ("Agnes keeps the letter to herself"), some are where the story goes ("Follow Tench to the docks"). No choice is labelled with a risk or a cost. Lengths are short story (4 chapters), medium (6 to 8) and novel (11 to 14); a story begun before 10 December 2026 keeps its own count. Chapters are generated, so the reader sometimes waits for one.
 - **Starting a story:** settings for world, plot genre, tone, length and protagonist, then a premise picked from three.
 - **Building a world:** feed in one or more books, work through a review queue, publish a version. The builder browses a world by cast, places and timeline, and opens the source passage behind any fact.
 - **Text only.** No voice. Sound, if added, is off until the reader turns it on.
@@ -51,7 +51,7 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 ## Capabilities and Constraints
 
-**State:** planning only, as of 8 December 2026. No code, no screens, no users.
+**State:** built and deployed at ifstori.website (book engine phases 1 to 5, commit `c94ad91`, 10 December 2026). What is built is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **Constraints the plan fixes:**
 
@@ -65,7 +65,6 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 **Undecided:**
 
-- hosting
 - whether a reader can go back to an earlier choice (no story fails, so this would be for curiosity, not a second try)
 - the range around each story length
 - an accessibility standard
@@ -89,7 +88,7 @@ Nothing below is built yet. This is the planned mechanism, from `PLAN.md`.
 
 - **The plan:** `PLAN.md` and the two files under `plan/`, with the research and sources behind them.
 - **Test books:** the Sherlock Holmes books, which are public domain, and Pride and Prejudice as a proposed second. Passages from these are real content that design work can use.
-- **Absent, and not to be invented:** generated chapters, built worlds, screenshots, readers, testimonials, usage numbers, pricing. Any sample chapter or world shown in design work is synthetic and must be labelled as such.
+- **Absent, and not to be invented:** readers, testimonials, screenshots, usage numbers, pricing. Generated chapters and built worlds exist (see [ARCHITECTURE.md](docs/ARCHITECTURE.md), "Stories to vet"); any sample chapter or world shown in design work is synthetic and must be labelled as such.
 
 ## Product Principles
 

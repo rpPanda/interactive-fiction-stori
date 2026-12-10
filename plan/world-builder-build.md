@@ -1,6 +1,6 @@
 # World creator: how W1 and W2 get built
 
-Written 8 December 2026. This is the build plan for steps W1 and W2 of [Part 1](world-creator.md). The spec says what the builder does; this file says how, in what order, and how each step is checked. W3 is outlined at the end. Nothing is built yet.
+Written 8 December 2026. This is the build plan for steps W1 and W2 of [Part 1](world-creator.md). The spec says what the builder does; this file says how, in what order, and how each step is checked. W3 is outlined at the end. W1, W2 and W3 are built on main (see [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and the status note in [docs/REVIEW.md](../docs/REVIEW.md)); this file is the plan as it was written.
 
 ## Decisions for this build
 

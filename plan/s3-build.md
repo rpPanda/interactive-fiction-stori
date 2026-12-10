@@ -1,6 +1,6 @@
 # S3 build: casting, ways of telling, the reader's terms, polish, the second check
 
-Written 9 December 2026 for the S3 landing. Step S3 is in [story-creator.md](story-creator.md); this note says what this landing builds of it, how, and in what order. Branch `build/s3`.
+Written 9 December 2026 for the S3 landing. Status: landed on main; the chapter counts it describes were changed on 10 December 2026 (see docs/ARCHITECTURE.md). Step S3 is in [story-creator.md](story-creator.md); this note says what this landing builds of it, how, and in what order. Branch `build/s3`.
 
 ## What lands
 

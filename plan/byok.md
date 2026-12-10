@@ -1,5 +1,7 @@
 # Bring your own keys, model choice, monthly budget (design, 9 December 2026)
 
+Status: built on main. The keys, presets, limits and reader keys for covers and embeddings are as [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) describes under "Providers, models, keys and the budget". Not built: the items under "Later" in [plan/book-engine/00-overview.md](book-engine/00-overview.md#later).
+
 Owner's request: "post deploy make it $10 a month, also add option to bring your own keys, and choose the model as well,
 support openai and anthropic and opencode! dropdown for keys maybe! ... For image generation too".
 

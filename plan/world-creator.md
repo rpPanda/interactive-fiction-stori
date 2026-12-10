@@ -1,5 +1,7 @@
 # Part 1: World creator
 
+Spec. The build-step table near the end is the plan; what is built, and the status of each step, is in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and [docs/REVIEW.md](../docs/REVIEW.md) (status note).
+
 Books go in, a world comes out. The world is a typed, versioned data set that can be viewed, checked against the text it came from, and changed only through logged operations.
 
 **A world holds no decision about what story will be told in it.** It records the setting, the people, what happened in the books and how the books sound. Genre, tone, length and plot belong to [Part 2](story-creator.md). That separation is what lets one world carry a mystery, a romance or both.

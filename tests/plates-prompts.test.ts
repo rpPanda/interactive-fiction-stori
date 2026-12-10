@@ -115,7 +115,7 @@ describe("what each kind costs and is cached by", () => {
     const lookKey = lookKeyOf(look);
     expect(lookKeyOf({ ...look, plate: { ...look.plate, direction: `${look.plate.direction} Chalk.` } })).not.toBe(lookKey);
     expect(lookKeyOf({ ...look, name: "Other" })).not.toBe(lookKey);
-    expect(lookKeyOf({ ...look, colors: { ...look.colors, ink: "#000000" } })).toBe(lookKey);
+    expect(lookKeyOf({ ...look, heading: { ...look.heading, tracking: 0.05 } } as typeof look)).toBe(lookKey);
   });
 });
 

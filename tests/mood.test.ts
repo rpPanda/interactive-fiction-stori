@@ -67,7 +67,7 @@ describe("a mood moves only what the kit leaves open", () => {
 
   it("trusts nothing it is given: a locked variable, a value out of range or off the list, an unknown path and a look with no kit are left as they are", () => {
     const worn = kit;
-    for (const set of [{ "motion.reveal": "bleed" }, { "paper.vignette": 0.9 }, { "breaks.scene": "asterism" }, { "colors.ink": "#000000" }, { "nothing.here": "x" }, { "paper.vignette": "dark" }]) {
+    for (const set of [{ "motion.reveal": "bleed" }, { "paper.vignette": 0.9 }, { "breaks.scene": "asterism" }, { "colors.ink": "#000000" }, { "nothing.here": "x" }, { "paper.vignette": "dark" }] as Mood["set"][]) {
       expect(applyMood(worn, { id: "x", set }), JSON.stringify(set)).toBe(worn);
     }
     expect(applyMood(worn, null)).toBe(worn);

@@ -197,8 +197,8 @@ export function planOperations(given: ChroniclerAnswer, ctx: Context): Planned {
   const joined = new Map<string, { person: Person; chapter: number }>();
   const byRef = new Map<string, Person | Place>([...ctx.input.people, ...ctx.input.places].map((x) => [x.ref, x] as const));
   // The refs are for the fields that take one. A plain line that has a ref in it ("p3 would not look at p2": 6 of 27 runs of the first
-  // paid eval, on luna) is what the reader's world would keep and a later story would read, so each ref the task gave is the name it stands for.
-  const spoken = (text: string) => text.replace(/\b[pl]\d+\b/g, (ref) => byRef.get(ref)?.name ?? ref);
+  // paid eval, on luna) is what the reader's world would keep and a later story would read, so each ref the task gave is the name it stands for. A ref is a whole token: a letter, digit or underscore beside it makes another word.
+  const spoken = (text: string) => text.replace(/(?<![\p{L}\p{N}_])[pl]\d+(?![\p{L}\p{N}_])/gu, (ref) => byRef.get(ref)?.name ?? ref);
   const answer: ChroniclerAnswer = {
     ...given,
     facts: given.facts.map((f) => ({ ...f, note: spoken(f.note) })),

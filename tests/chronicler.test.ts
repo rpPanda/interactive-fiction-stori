@@ -107,6 +107,16 @@ describe("the checks on what the chronicler proposes", () => {
     expect(ops.flatMap((o) => (o.body.kind === "sheet.set" ? [o.body.text] : []))).toEqual([`${C.name}'s hand is known`]);
   });
 
+  it("replaces a ref only as a whole token: one with a letter, digit or underscore beside it is another word, and is left as it is", () => {
+    const { ops } = planOperations(
+      answer({
+        events: [{ cites: ["f4"], summary: "p2 would not look at p3, and p2é, ap2, p22 and p2p are no one.", participants: ["p3"], place: null, quote: `${B.name} would not look at ${A.name}.` }],
+      }),
+      ctx(),
+    );
+    expect(ops.flatMap((o) => (o.body.kind === "event.add" ? [o.body.summary] : []))).toEqual([`${A.name} would not look at ${B.name}, and p2é, ap2, p22 and p2p are no one.`]);
+  });
+
   it("makes a claim a fact only when the story confirmed it, in the record the claim already has", () => {
     const first = planOperations(answer({ facts: [claimFact] }), ctx());
     const claim = first.ops.find((o) => o.body.kind === "fact.state")!.body as Extract<(typeof first.ops)[number]["body"], { kind: "fact.state" }>;

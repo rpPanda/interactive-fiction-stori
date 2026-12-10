@@ -72,6 +72,47 @@ describe("the SVG sanitiser", () => {
     expect(sanitizeSvg(svg('<path d="M0 0"/>'.repeat(MAX_ELEMENTS + 1)), 20_000)).toEqual({ ok: false, problems: [`the SVG has more than ${MAX_ELEMENTS} elements`] });
   });
 
+  it("knows only the names it lists: an inherited one (constructor, toString, __proto__) is neither an element nor an attribute, and is refused, never passed or thrown", () => {
+    const inherited = ["constructor", "toString", "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "__proto__", "__defineGetter__"];
+    for (const name of inherited) {
+      // As an attribute, on the root and on a shape.
+      expect(refused(svg(`<path d="M0 0" ${name}="x"/>`)), `${name} on a path`).toMatch(new RegExp(`<path> has the attribute ${name}, which is not allowed`));
+      expect(refused(`<svg ${NS} viewBox="0 0 24 24" ${name}="1"/>`), `${name} on the root`).toMatch(new RegExp(`has the attribute ${name}`));
+      // As an element, open, empty, closing and as the root.
+      if (!name.startsWith("__")) {
+        expect(refused(svg(`<${name}/>`)), `<${name}>`).toMatch(new RegExp(`<${name}> is not an allowed element`));
+        expect(refused(svg(`<g></${name}></g>`)), `</${name}>`).toMatch(/is not an allowed element/);
+        expect(refused(`<${name} ${NS}/>`), `root ${name}`).toMatch(/is not an allowed element/);
+      } else {
+        expect(refused(svg(`<${name}/>`)), `<${name}>`).toMatch(/not a plain tag/);
+      }
+    }
+    // The ones that are listed still pass, and an attribute of another element is not borrowed.
+    expect(sanitizeSvg(svg('<path d="M0 0" fill="none"/>')).ok).toBe(true);
+    expect(refused(svg('<path d="M0 0" cx="1"/>'))).toMatch(/<path> has the attribute cx/);
+    expect(refused(svg('<circle cx="1" cy="1" r="1" d="M0 0"/>'))).toMatch(/<circle> has the attribute d/);
+  });
+
+  it("refuses a closing tag that carries anything, and an empty one", () => {
+    expect(refused(svg('<g></g onload="alert(1)">'))).toMatch(/<\/g> carries attributes or ends as an empty tag/);
+    expect(refused(svg('<g></g fill="none">'))).toMatch(/carries attributes/);
+    expect(refused(`<svg ${NS} viewBox="0 0 24 24"></svg href="x">`)).toMatch(/carries attributes/);
+    expect(refused(svg("<g></g/>"))).toMatch(/carries attributes or ends as an empty tag/);
+    expect(sanitizeSvg(svg("<g></g >")).ok).toBe(true);
+  });
+
+  it("answers any input with a verdict and never throws, whatever it is given", () => {
+    const hostile: unknown[] = [null, undefined, 42, true, {}, [], ["<svg/>"], Symbol.iterator.toString(), { toString: () => "<svg/>" }, "", " ", "<", "<>", "</>", "<svg", "<svg ", `<svg ${NS}`, "\u0000", "<svg\u0000/>", "<".repeat(5000), "&".repeat(5000), `<svg ${NS} ${"a".repeat(3000)}="1"/>`, `<svg ${NS}>${"<g>".repeat(200)}`];
+    for (const input of hostile) {
+      expect(() => sanitizeSvg(input as string), String(input).slice(0, 30)).not.toThrow();
+      const out = sanitizeSvg(input as string);
+      expect(out.ok === false || typeof out.svg === "string").toBe(true);
+    }
+    expect(sanitizeSvg(null as never)).toEqual({ ok: false, problems: ["the SVG is not text"] });
+    // A size cap that is not a number is a refusal too.
+    expect(() => sanitizeSvg(svg(""), Number.NaN)).not.toThrow();
+  });
+
   it("never lets anything it did not understand through: the output is built from the tree", () => {
     const out = sanitizeSvg(svg('<path d="M0 0L5 5" fill="currentColor"/>  \n  '));
     expect(out.ok && out.svg).toBe(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0L5 5" fill="currentColor"/></svg>`);

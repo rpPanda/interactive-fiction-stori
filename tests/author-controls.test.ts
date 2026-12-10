@@ -2,9 +2,7 @@
 // and the actions' authorization. Models are mocked; what is tested is where each control lands: the plan's settings, the
 // cast the planner may use, the shelf a reader sees, and who may do what.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
@@ -25,7 +23,7 @@ import { loadWorldMaterial } from "@/src/story/world";
 import { voiceProfile } from "@/src/story/telling/context";
 import { controlsAt, controlsFor, deskOf } from "@/src/world/controls-read";
 import { applyEdits } from "@/src/world/edits";
-import type { OperationBody, WorldControls } from "@/src/world/operations";
+import type { WorldControls } from "@/src/world/operations";
 import { markReady, setRating } from "@/src/world/ready";
 import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";

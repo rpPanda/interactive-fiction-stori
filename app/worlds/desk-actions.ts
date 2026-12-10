@@ -18,7 +18,7 @@ const ACTOR = "builder:form";
 const ids = z.object({ worldId: z.uuid(), planId: z.uuid() });
 
 /** Checks the form's world is the reader's to use in this way, then does the work as whoever pays for it. */
-async function run(form: FormData, need: Exclude<Need, "view">, work: (worldId: string, readerId: string) => Promise<DeskResult>): Promise<DeskForm> {
+async function authorizedRun(form: FormData, need: Exclude<Need, "view">, work: (worldId: string, readerId: string) => Promise<DeskResult>): Promise<DeskForm> {
   let result: DeskResult;
   try {
     assertEditing();
@@ -40,7 +40,7 @@ async function run(form: FormData, need: Exclude<Need, "view">, work: (worldId: 
 
 /** Approves a title, takes it off the shelf, or puts it back as the world has it ("status" empty). */
 export async function decideTitle(_: DeskForm, form: FormData): Promise<DeskForm> {
-  return run(form, "edit", async (worldId) => {
+  return authorizedRun(form, "edit", async (worldId) => {
     const { planId } = ids.parse({ worldId, planId: form.get("planId") });
     const status = z.enum(["approved", "unlisted", ""]).parse(String(form.get("status") ?? ""));
     return setTitleStatus(viewerDb(), worldId, planId, status || null, ACTOR);
@@ -49,7 +49,7 @@ export async function decideTitle(_: DeskForm, form: FormData): Promise<DeskForm
 
 /** The author's own words for a title's back cover, held to the spoiler checks; or "restore" for the words the plan was written with. */
 export async function changeBackCover(_: DeskForm, form: FormData): Promise<DeskForm> {
-  return run(form, "spend", async (worldId) => {
+  return authorizedRun(form, "spend", async (worldId) => {
     const { planId } = ids.parse({ worldId, planId: form.get("planId") });
     if (form.get("restore")) return setTitleCopy(viewerDb(), worldId, planId, null, ACTOR, `desk/${worldId}/${planId}`);
     const parsed = TitleDesk.shape.copy.unwrap().safeParse({ blurb: form.get("blurb"), stakes: form.get("stakes") });
@@ -60,5 +60,5 @@ export async function changeBackCover(_: DeskForm, form: FormData): Promise<Desk
 
 /** Puts one of the author's own stories in this world on its shelf as a title. A cover is written for it, so it is paid work. */
 export async function shelveMine(_: DeskForm, form: FormData): Promise<DeskForm> {
-  return run(form, "spend", async (worldId, readerId) => shelveOwn(viewerDb(), worldId, readerId, z.uuid().parse(form.get("storyId"))));
+  return authorizedRun(form, "spend", async (worldId, readerId) => shelveOwn(viewerDb(), worldId, readerId, z.uuid().parse(form.get("storyId"))));
 }

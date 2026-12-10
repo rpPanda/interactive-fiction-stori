@@ -109,20 +109,21 @@ export function openingLines(brief: Brief, number: number): string[] {
   return number === 1 ? (heading ? [heading] : []) : [heading ?? "@break"];
 }
 
-const isBoundary = (p: string) => {
-  const mark = parseMark(p)?.mark;
-  return mark === "break" || mark === "heading";
-};
-
-/** Stored paragraphs as the scenes they make: a scene break or a heading opens the next one, unless it follows another. */
-export function storedScenes(paragraphs: string[]): string[][] {
-  const scenes: string[][] = [];
-  paragraphs.forEach((p, i) => {
-    if (!scenes.length || (isBoundary(p) && i > 0 && !isBoundary(paragraphs[i - 1]))) scenes.push([]);
-    scenes.at(-1)!.push(p);
-  });
-  return scenes;
+/**
+ * Where each scene of a stored chapter begins, as the index of its first paragraph. The writer keeps them beside the paragraphs
+ * (story_chapter.scene_starts, set in the one fenced write that stores the text), so that where a scene begins is code's and
+ * never read from the writer's text, whose headings and marks are its own. A chapter stored before they were kept has none: its
+ * scenes begin where the scene breaks that code set are (the writer's own are never stored), the first at the start.
+ */
+export function sceneStartsOf(paragraphs: string[], kept: unknown): number[] {
+  if (!paragraphs.length) return [];
+  if (Array.isArray(kept) && kept.length && kept.every((n, i) => Number.isInteger(n) && n < paragraphs.length && (i === 0 ? n === 0 : n > kept[i - 1]))) return kept as number[];
+  const isBreak = (p: string | undefined) => p !== undefined && parseMark(p)?.mark === "break";
+  return [0, ...paragraphs.flatMap((p, i) => (i > 0 && isBreak(p) && !isBreak(paragraphs[i - 1]) ? [i] : []))];
 }
+
+/** The scenes the starts make of the paragraphs: every paragraph is in one, in order, so what is joined again is what was split. */
+export const scenesByStarts = (paragraphs: string[], starts: number[]): string[][] => starts.map((from, i) => paragraphs.slice(from, starts[i + 1] ?? paragraphs.length));
 
 /** The words of stored paragraphs, the marks not counted. */
 export const wordsOf = (paragraphs: string[]) => paragraphs.filter((p) => !parseMark(p)).join(" ").split(/\s+/).filter(Boolean).length;
@@ -134,8 +135,8 @@ const WHOLE_SHARE = 0.75;
  * How many of a brief's scenes the stored paragraphs hold whole. The last one stored is whole once it has most of the words a scene
  * has: a writer cut off before that resumes it, and one cut off after it goes on to the next, since text once stored is never changed.
  */
-export function scenesWhole(brief: Brief, paragraphs: string[]): number {
-  const held = storedScenes(paragraphs);
+export function scenesWhole(brief: Brief, paragraphs: string[], starts: number[]): number {
+  const held = scenesByStarts(paragraphs, starts);
   const scenes = brief.scenes!;
   const last = Math.min(held.length, scenes.length);
   if (!last) return 0;

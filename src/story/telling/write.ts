@@ -35,7 +35,7 @@ import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
-import { inScenes, openingLines, scenesWhole, storedScenes } from "@/src/story/scenes";
+import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
@@ -136,11 +136,12 @@ export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
 }
 
 /** A fenced update: applies only while this writer still holds the lease. Returns the new token, or null if lost. */
-export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; complete?: boolean; error?: string; gate?: "held" | "released" }) {
+export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; sceneStarts?: number[]; complete?: boolean; error?: string; gate?: "held" | "released" }) {
   const done = changes.complete || changes.error !== undefined;
   const updated = await row(db, k)
     .set({
       ...(changes.paragraphs ? { paragraphs: JSON.stringify(changes.paragraphs) } : {}),
+      ...(changes.sceneStarts ? { scene_starts: JSON.stringify(changes.sceneStarts) } : {}),
       ...(changes.complete ? { complete: true } : {}),
       ...(changes.error !== undefined ? { error: changes.error } : {}),
       ...(changes.gate ? { gate: changes.gate } : {}),
@@ -193,7 +194,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
 
   const current = await db
     .selectFrom("story_chapter")
-    .select(["brief", "paragraphs", "gate"])
+    .select(["brief", "paragraphs", "gate", "scene_starts"])
     .where("story_id", "=", k.storyId)
     .where("number", "=", k.number)
     .where("branch", "=", k.branch)
@@ -285,6 +286,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
     const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
     const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
+    // The paragraph each scene begins at, for a chapter in scenes: code's own, kept beside the text and never read back from it.
+    let starts: number[] | undefined;
     /** What follows a chapter's text, however it was written: the gate for a held chapter, the one fenced write, the output check of a live one. */
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
@@ -305,7 +308,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         }
         written = released.paragraphs;
       }
-      const done = await write({ paragraphs: written, complete: true, ...(holding ? { gate: "released" as const } : {}) });
+      const done = await write({ paragraphs: written, ...(starts ? { sceneStarts: starts } : {}), complete: true, ...(holding ? { gate: "released" as const } : {}) });
       // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
       // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
       if (done && !holding) {
@@ -316,20 +319,24 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       }
     };
 
-    // A chapter in scenes: each scene is a call of its own, from the first scene not yet written.
+    // A chapter in scenes: each scene is a call of its own, from the first scene not yet written. Every paragraph stored is kept: a resumed
+    // writer adds after them and changes none, and where a scene begins is read from `starts`, never from the text, whose marks and headings are the model's.
     if (brief.scenes) {
       const scenes = brief.scenes;
       let failures = 0;
       // The cap of the scene being written: the scene cap, and once raised the one retry a cut-off scene is given (a scene after it starts again at the scene cap).
       let sceneCap = SCENE_OUTPUT_CAP;
-      // The scenes whole: for a live chapter those its stored paragraphs hold, for a held one those written so far in this run.
-      let whole = scenesWhole(brief, written);
+      // The scenes with text in `written`, and of those the whole ones: for a live chapter what its stored paragraphs hold, for a held one what this run has written.
+      let ledger = sceneStartsOf(written, current.scene_starts);
+      let whole = scenesWhole(brief, written, ledger);
       while (whole < scenes.length && held) {
-        const stored = storedScenes(written);
+        const stored = scenesByStarts(written, ledger);
         const before = stored.slice(0, whole);
+        // A scene begun and cut off goes on after its stored paragraphs, which all stay.
         const partial = stored[whole] ?? [];
-        const head = [...before.flat(), ...partial];
+        const head = written;
         const lead = partial.length ? [] : openingLines(brief, whole + 1);
+        const startsNow = partial.length ? ledger : [...ledger, head.length];
         const attempt = failures + 1;
         const onFallback = attempt > ATTEMPTS;
         const last = whole + 1 === scenes.length;
@@ -351,7 +358,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
             if (fresh.length === seen.length || !held) return;
             seen = fresh;
             // The scene break goes with the scene's first paragraph, so a break is never stored with nothing after it.
-            if (!holding) await write({ paragraphs: [...head, ...lead, ...seen] });
+            if (!holding) await write({ paragraphs: [...head, ...lead, ...seen], sceneStarts: startsNow });
           },
         }).finally(() => clearTimeout(deadline));
         if (!held) return;
@@ -360,18 +367,22 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
           failures++;
           if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
           // A held chapter stores nothing: the scene that failed is discarded and written again, and the scenes before it stand. A live one keeps whatever it stored.
-          written = holding ? before.flat() : [...head, ...(seen.length ? lead : []), ...seen];
-          if (!holding && !(await write({ paragraphs: written }))) return;
+          if (!holding) {
+            written = [...head, ...(seen.length ? lead : []), ...seen];
+            if (seen.length) ledger = startsNow;
+            if (!(await write({ paragraphs: written, sceneStarts: ledger }))) return;
+          }
           if (failures >= attempts) break;
           continue;
         }
         const drafted = [...seen, ...ownParagraphs(wholeParagraphs(result.text, true)).slice(seen.length)];
         written = [...head, ...lead, ...drafted];
+        ledger = startsNow;
         // A live chapter's scene is polished as it ends and stored at once; a held chapter is polished whole, below, with the gate.
         if (!holding) {
           written = await polishChapter(db, ctx, `${unit}/polish/${whole + 1}`, written, head.length + lead.length + seen.length, abort.signal, last);
           if (!held) return;
-          if (!last && !(await write({ paragraphs: written }))) return;
+          if (!last && !(await write({ paragraphs: written, sceneStarts: ledger }))) return;
         }
         whole++;
         sceneCap = SCENE_OUTPUT_CAP;
@@ -385,6 +396,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         written = await polishChapter(db, ctx, `${unit}/polish`, written, 0, abort.signal);
         if (!held) return;
       }
+      starts = ledger;
       await release();
       return;
     }

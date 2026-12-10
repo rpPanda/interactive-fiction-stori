@@ -131,8 +131,10 @@ export async function makeChoice(db: Db, storyId: string, action: string, opts: 
  * Writes what the reader needs next: the current chapter, then every chapter that could follow it. Safe to call
  * again at any time (after a restart, from a second tab): chapters already written or being written are left alone.
  * `stopAt` is for scripted runs: at that chapter the current one is written and remembered and nothing is written ahead.
+ * `admit` is for a run that pays: each chapter written ahead is speculative (the reader may choose another), so it asks to be admitted on
+ * its own, a reservation of its own, and is left unwritten when that is refused: it is written when the reader reaches it. Without it every branch is written.
  */
-export async function keepWriting(db: Db, storyId: string, { stopAt }: { stopAt?: number } = {}): Promise<void> {
+export async function keepWriting(db: Db, storyId: string, { stopAt, admit }: { stopAt?: number; admit?: (work: () => Promise<void>) => Promise<boolean> } = {}): Promise<void> {
   const state = await prepare(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
   const current = { storyId, number: state.chapter, branch };
@@ -148,8 +150,13 @@ export async function keepWriting(db: Db, storyId: string, { stopAt }: { stopAt?
   await rememberRead(db, storyId, state);
   // A scripted run that stops at a chapter (a long story read in part) writes nothing ahead of it.
   if (stopAt !== undefined && state.chapter >= stopAt) return;
-  // Every branch settles before this returns, so the caller's budget reservation covers all of them.
-  const results = await Promise.allSettled(offered.map((c) => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action })));
+  // Every branch settles before this returns, so the caller's budget reservations cover all of them.
+  const results = await Promise.allSettled(
+    offered.map((c) => {
+      const write = () => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action });
+      return admit ? admit(write) : write();
+    }),
+  );
   const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed.length) throw new AggregateError(failed.map((f) => f.reason), `${failed.length} chapter(s) written ahead failed`);
 }

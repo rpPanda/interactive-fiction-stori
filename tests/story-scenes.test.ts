@@ -21,7 +21,7 @@ import { Brief } from "@/src/story/brief";
 import { briefFor } from "@/src/story/director";
 import { codeGrade } from "@/src/story/grade";
 import { COST, RESERVE_PARTS } from "@/src/story/service";
-import { chapterWords, DEFAULT_PACING, openingLines, scenesWhole, splitScenes, storedScenes } from "@/src/story/scenes";
+import { chapterWords, DEFAULT_PACING, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, splitScenes } from "@/src/story/scenes";
 import { emptyStory, takeAction, type Settings, type StoryState } from "@/src/story/state";
 import { createStory, loadStory } from "@/src/story/store";
 import { chapterContext } from "@/src/story/telling/context";
@@ -129,15 +129,23 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(splitScenes({ ...base, sections: base.sections!.slice(0, 1) }, mystery, "short")).toEqual([]);
   });
 
-  it("reads where the stored paragraphs are in the scenes, and takes a scene cut off before most of its words as unwritten", () => {
+  it("reads where scenes begin from the starts code kept, never from the text, and takes a scene cut off before most of its words as unwritten", () => {
     const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
-    const stored = [words(900), words(10), "@break", words(300)];
-    expect(storedScenes(stored)).toEqual([[words(900), words(10)], ["@break", words(300)]]);
+    // Two headings of a form in the first scene are not scene starts, and a break the writer wrote anywhere is not one either.
+    const stored = [words(900), "@heading A statement", words(10), "@heading Another", words(10), "@break", words(300)];
+    expect(scenesByStarts(stored, [0, 5])).toEqual([stored.slice(0, 5), stored.slice(5)]);
+    expect(scenesByStarts(stored, [0, 5]).flat()).toEqual(stored);
     const wide = { ...brief, scenes: scenes.slice(0, 3).map((s) => ({ ...s, wordRange: { min: 1000, max: 1250 } })) };
-    expect(scenesWhole(wide, stored)).toBe(1);
-    expect(scenesWhole(wide, [...stored, words(800)])).toBe(2);
-    expect(scenesWhole(wide, [...stored, words(800), "@break", words(100)])).toBe(2);
-    expect(scenesWhole(wide, [])).toBe(0);
+    expect(scenesWhole(wide, stored, [0, 5])).toBe(1);
+    expect(scenesWhole(wide, [...stored, words(800)], [0, 5])).toBe(2);
+    expect(scenesWhole(wide, [...stored, "@break", words(100)], [0, 5, 8])).toBe(2);
+    expect(scenesWhole(wide, [], [])).toBe(0);
+    // Starts that are kept are used; ones that cannot be this chapter's are not, and a chapter stored before any were kept has its scenes where code's scene breaks are.
+    expect(sceneStartsOf(stored, [0, 5])).toEqual([0, 5]);
+    expect(sceneStartsOf(stored, [0, 5, 5])).toEqual([0, 5]);
+    expect(sceneStartsOf(stored, null)).toEqual([0, 5]);
+    expect(sceneStartsOf(stored, [3, 9])).toEqual([0, 5]);
+    expect(sceneStartsOf([], [0])).toEqual([]);
   });
 
   it("grades a chapter against the pack's length, with the scene breaks not counted as words", () => {
@@ -177,11 +185,13 @@ describe("what a chapter in scenes reserves", () => {
     expect(SCENE_INPUT_CAP).toBeGreaterThan(CHAPTER_INPUT_CAP);
     expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThanOrEqual((RESERVE_PARTS.scenesAtMost + RESERVE_PARTS.writerAttempts - 1) * RESERVE_PARTS.sceneWriter);
     expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThan(RESERVE_PARTS.chapterWrite);
-    expect(COST.writeScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.writeScenes).toBeGreaterThan(COST.aheadScenes);
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.reading);
     // A story begun before scenes reserves what it did.
-    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.write).toBeLessThan(COST.writeScenes);
+    expect(COST.ahead).toBeLessThan(COST.aheadScenes);
   });
 });
 
@@ -365,6 +375,53 @@ describe("a live chapter, read as it is written", () => {
     await write(storyId);
     expect(calls.prompts[0]).toContain("Write scene 2 of 3");
     expect((await chapter(storyId)).paragraphs).toEqual([words, "@break", ...TWO, "@break", ...THREE]);
+  });
+});
+
+describe("where a scene begins is code's, never read back from the writer's text", () => {
+  const BODY = Array.from({ length: 1000 }, () => "word").join(" ");
+  const starts = async (storyId: string) => (await db.selectFrom("story_chapter").select("scene_starts").where("story_id", "=", storyId).executeTakeFirstOrThrow()).scene_starts;
+
+  it("keeps every paragraph a cut-off chapter stored when its first scene holds form headings, and goes on after them", async () => {
+    // Scene one is a statement with two heads of its own; scene two is cut off after one paragraph, then again with none, and the run gives up.
+    const first = [BODY, "@heading Statement of Mrs. Hudson", ONE[0], "@heading Statement of Dr. Watson", ONE[1]];
+    calls.script = [...scripted([first]), { text: `${TWO[0]}\n\nHalf a paragraph, then`, ends: "error" }, { text: "Half", ends: "error" }];
+    const storyId = await planned({});
+    await write(storyId);
+    const stored = [...first, "@break", TWO[0]];
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("overloaded"), paragraphs: stored });
+    expect(await starts(storyId)).toEqual([0, 5]);
+
+    // The reader asks again: nothing stored is taken back, and the second scene goes on from its own paragraph.
+    await db.updateTable("story_chapter").set({ error: null }).where("story_id", "=", storyId).execute();
+    calls.prompts = [];
+    calls.script = scripted([[TWO[1]], THREE]);
+    await write(storyId);
+    expect(calls.prompts[0]).toContain("already_written");
+    expect(calls.prompts[0]).toContain(TWO[0]);
+    expect(calls.prompts[0]).not.toContain("Write scene 2 of 3");
+    expect(calls.prompts[1]).toContain("Write scene 3 of 3");
+    expect(calls.prompts[1]).toContain(TWO[1]);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: [...stored, TWO[1], "@break", ...THREE] });
+    expect(await starts(storyId)).toEqual([0, 5, 8]);
+  });
+
+  it("never lets the writer's own marks make a scene boundary: a break it writes is dropped, and a stored one is no start", async () => {
+    calls.script = scripted([[ONE[0], "@break", ONE[1], "@break extra", "A third paragraph."], TWO, THREE]);
+    const storyId = await planned({});
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, paragraphs: [ONE[0], ONE[1], "A third paragraph.", "@break", ...TWO, "@break", ...THREE] });
+    expect(await starts(storyId)).toEqual([0, 3, 6]);
+
+    // A break inside scene one that an earlier writer stored is only text: with the starts kept, scene one is still whole and scene two follows it.
+    const again = await planned({});
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify([BODY, "@break", ONE[0]]), scene_starts: JSON.stringify([0]) }).where("story_id", "=", again).execute();
+    calls.prompts = [];
+    calls.script = scripted([TWO, THREE]);
+    await write(again);
+    expect(calls.prompts[0]).toContain("Write scene 2 of 3");
+    expect(await chapter(again)).toMatchObject({ complete: true, paragraphs: [BODY, "@break", ONE[0], "@break", ...TWO, "@break", ...THREE] });
+    expect(await starts(again)).toEqual([0, 3, 6]);
   });
 });
 

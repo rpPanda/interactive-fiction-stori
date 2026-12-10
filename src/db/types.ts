@@ -398,6 +398,7 @@ export interface StoryChapter {
   paragraphs: Generated<Json>;
   retried_at: Timestamp | null;
   retries: Generated<number>;
+  scene_starts: Json | null;
   story_id: string;
   title: string;
 }

@@ -390,6 +390,8 @@ export interface ChronicleResult {
 export interface ChronicleOptions {
   choice?: ModelChoice;
   signal?: AbortSignal;
+  /** What the call is recorded under, for a run (an eval) that counts its own spend; the story's own name for it by default. */
+  unit?: string;
 }
 
 /**
@@ -433,7 +435,7 @@ async function chronicle(db: Db, storyId: string, opts: ChronicleOptions): Promi
   let planned: Planned = { ops: [], refused: [] };
   const callIds: string[] = [];
   if (ledger.length) {
-    const unit = `chronicle/${storyId}/${through}`;
+    const unit = opts.unit ?? `chronicle/${storyId}/${through}`;
     const result = await callStructured({ db, stage: CHRONICLER_STAGE, tier: "small", unit, choice: opts.choice ?? roleChoice("small", "medium"), ...CHRONICLER_CAPS, signal: opts.signal }, chroniclerPrompt, input);
     callIds.push(result.callId);
     if (!result.ok) {

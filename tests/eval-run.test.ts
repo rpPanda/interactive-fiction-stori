@@ -272,7 +272,7 @@ describe("the seed sets", () => {
 
   it("are well-formed, each has 10 to 20 cases with a held-out slice, and every input parses for its target", async () => {
     const ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
-    expect(ids.sort()).toEqual(["agent.casting", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
+    expect(ids.sort()).toEqual(["agent.casting", "agent.chronicler", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
     for (const id of ids) {
       const s = await loadGoldenSet(root, id);
       expect(s.cases.length, id).toBeGreaterThanOrEqual(10);

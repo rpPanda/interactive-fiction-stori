@@ -382,7 +382,7 @@ export async function needsWriting(storyId: string): Promise<boolean> {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
   });
-  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId)) || (await worldWorkDue(db, storyId));
+  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId)) || (await worldWorkDue(db, storyId, state));
 }
 
 /**

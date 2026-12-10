@@ -2,7 +2,7 @@
 // at part boundaries and the end; the characters' reflection when another story begins; the next story the world suggests.
 import type { Db } from "@/src/db";
 import { loadStory } from "@/src/story/store";
-import { StoryClosed } from "@/src/story/state";
+import { StoryClosed, type StoryState } from "@/src/story/state";
 import { boundaryOf, chronicleStory } from "./chronicle";
 import { reflectOnBegin } from "./reflect";
 import { suggestNextRead } from "./next-read";
@@ -11,15 +11,17 @@ export { boundaryOf, chronicleStory, CHRONICLER_STAGE, CHRONICLER_VERSION, CHRON
 export { reflectOnBegin, REFLECT_CAPS } from "./reflect";
 export { suggestNextRead, NEXT_CAPS } from "./next-read";
 
-/** Whether the reader's world has something to do for a story that no one has done: a reflection on its beginning, or a part or an ending to chronicle. */
-export async function worldWorkDue(db: Db, storyId: string): Promise<boolean> {
+/** Whether the reader's world has something to do for a story that no one has done: a reflection on its beginning, or a part or an ending to chronicle. `known` is the story's state, for a caller that has it. */
+export async function worldWorkDue(db: Db, storyId: string, known?: StoryState): Promise<boolean> {
   const row = await db.selectFrom("story").select(["reader_world_id", "chronicled_through", "reflected_at"]).where("id", "=", storyId).executeTakeFirst();
   if (!row?.reader_world_id) return false;
   if (!row.reflected_at) return true;
-  const state = await loadStory(db, storyId).catch((e: unknown) => {
-    if (e instanceof StoryClosed) return null;
-    throw e;
-  });
+  const state =
+    known ??
+    (await loadStory(db, storyId).catch((e: unknown) => {
+      if (e instanceof StoryClosed) return null;
+      throw e;
+    }));
   if (!state) return false;
   const through = boundaryOf(state);
   if (through <= row.chronicled_through) return false;

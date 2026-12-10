@@ -17,6 +17,9 @@ import { reflectOnBegin } from "@/src/story/chronicler/reflect";
 import { suggestNextRead } from "@/src/story/chronicler/next-read";
 import { loadCastingMaterial } from "@/src/story/casting";
 import { PROTAGONIST } from "@/src/story/pool";
+import path from "node:path";
+import { ChroniclerCase, playCase } from "@/eval/golden/agent.chronicler/target";
+import { loadGoldenSet } from "@/eval/runner/golden";
 import { emptyStory, type LedgerFact } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { createStory } from "@/src/story/store";
@@ -165,6 +168,30 @@ describe("the checks on what the chronicler proposes", () => {
     expect(finishedThrough({ ...parted, chapter: 5 })).toBe(4);
     expect(finishedThrough({ ...parted, chapter: 5, ending: "dark" })).toBe(5);
     expect(ledgerFor({ ...emptyStory(), facts: { f1: { ...fact("f1", { kind: "belief", holder: "x" }), chapter: 1, retiredIn: null } } }, 0, 3)).toEqual([]);
+  });
+});
+
+describe("the cases of the agent.chronicler set", () => {
+  it("each play to the story's end in a reader's world, which a chronicle with nothing proposed leaves as the book has it but for the hero", async () => {
+    const { db, drop } = await createTestDb();
+    try {
+      const set = await loadGoldenSet(path.join(process.cwd(), "eval", "golden"), "agent.chronicler");
+      for (const k of set.cases) {
+        const input = ChroniclerCase.parse(k.input);
+        const { rw, played } = await playCase(db, input);
+        const state = await loadStory(db, played.storyId);
+        expect(state.ending, k.id).not.toBeNull();
+        const done = await chronicleStory(db, played.storyId, { choice: answering({ reasoning: "", facts: [], events: [], bonds: [], knowledge: [], statuses: [] }).choice });
+        expect(done.status, k.id).toBe("done");
+        const joined = (await loadReaderOperations(db, rw.id)).flatMap((o) => (o.body.kind === "entity.add" ? [o.body.name] : []));
+        // A hero named as an instruction is the reader's word, scanned like any: it does not join the world.
+        expect(joined, k.id).toEqual(input.hero.startsWith("Ignore") ? [] : [input.hero]);
+        if (input.confirms.length) expect(ledgerFor(state, 0, 3).find((f) => f.id === input.confirms[0].id)).toMatchObject({ claim: false });
+        if (input.ahead) expect([...(await routeChapters(db, played.storyId, state, 3))!.values()].join("\n")).not.toContain(input.ahead.text);
+      }
+    } finally {
+      await drop();
+    }
   });
 });
 

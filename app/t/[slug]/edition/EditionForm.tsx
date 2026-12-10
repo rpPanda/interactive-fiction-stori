@@ -64,7 +64,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
   const [lead, setLead] = useState<CastDefault>("leads-present");
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [seat, setSeat] = useState("");
-  const asked = edition?.narration;
+  const asked = edition?.narration ?? narration.asked;
   const [person, setPerson] = useState<string>(asked?.person ?? "third");
   const [tense, setTense] = useState<string>(asked?.tense ?? "past");
   const [teller, setTeller] = useState<string>(asked?.teller ? tellerValue(asked.teller) : "protagonist");
@@ -294,7 +294,10 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
               <p className={styles.askNote} aria-live="polite">
                 {length !== t.length ? planNote(length) : castNote(length)}
               </p>
-              <Link href={askHref(t.world.slug, length, { ...(own ? { cast, ...(seat ? { seat } : {}) } : {}) })} className="button">
+              <Link
+                href={askHref(t.world.slug, length, { ...(own ? { cast, ...(seat ? { seat } : {}) } : {}) }, { genre: t.genre, narration: narrationTerms({ person, tense, teller, author }, narration) })}
+                className="button"
+              >
                 {length === t.length ? "Set my book" : askLabel(length)}
               </Link>
             </>

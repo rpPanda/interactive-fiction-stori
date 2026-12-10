@@ -11,12 +11,25 @@ import { plateFor, type Plate } from "@/src/plates";
 import { askedTitle } from "@/src/story/ask";
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
+import { NarrationTerms } from "@/src/story/terms";
 import type { AskStatus } from "@/src/story/ask";
 import { publicTitle, worldBySlug, type PublicTitle } from "@/src/story/titles";
 import { later } from "@/src/work";
 
 const AskKey = z.uuid();
-const AskTerms = z.object({ canon: z.literal("after").optional(), length: z.enum(["medium", "novel"]).optional(), cast: CastSettings.optional(), seat: SeatId.optional() }).strict();
+const AskTerms = z
+  .object({
+    canon: z.literal("after").optional(),
+    length: z.enum(["medium", "novel"]).optional(),
+    cast: CastSettings.optional(),
+    seat: SeatId.optional(),
+    genre: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional(),
+    narration: NarrationTerms.optional(),
+  })
+  .strict();
+
+/** What an ask may want that changes what is planned: after the book, or a longer story, its genre and its own cast and way in; and how it is told, which goes with it to the begin. */
+type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
 
 export type AskResult = { status: AskStatus; title?: PublicTitle; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
 
@@ -24,7 +37,7 @@ export type AskResult = { status: AskStatus; title?: PublicTitle; picture?: Plat
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
  * with it is the same request. A request may ask for a story that begins after the book ends, or for a medium story or a novel (not both), and for its own cast or way in. Planning runs after the response and takes a few minutes.
  */
-export async function askForAnother(worldSlugOrId: string, askKey: string, terms?: { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string }): Promise<AskResult> {
+export async function askForAnother(worldSlugOrId: string, askKey: string, terms?: Terms): Promise<AskResult> {
   const wanted = AskTerms.safeParse(terms ?? {});
   if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120 || !wanted.success) return { error: "That request is not valid." };
   const db = storyDb();
@@ -35,7 +48,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, terms
   const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
   if (!worldId) return { error: NOT_READY_FOR_STORY };
   const asked = await ask(worldId, askKey, await whoNow(db, { create: true }), viewer, wanted.data);
-  if (!asked.ok) return asked.reason === "busy" ? { busy: true } : { error: NOT_READY_FOR_STORY };
+  if (!asked.ok) return asked.reason === "busy" ? { busy: true } : asked.reason === "genre" ? { error: "This world does not offer that kind of story." } : { error: NOT_READY_FOR_STORY };
   later({ kind: "ask", askKey });
   return (await askedStatus(askKey)) ?? { error: "That request is not valid." };
 }

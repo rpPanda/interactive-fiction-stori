@@ -1,7 +1,7 @@
 // What the world page decides from data, apart from drawing it.
 
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
-import type { Length } from "@/src/story/terms";
+import { NarrationTerms, type Length } from "@/src/story/terms";
 
 /** A planned title is said to be "taking longer" once it has run this long past the "about three minutes" the page promises; a medium or novel story is promised more. */
 export const SLOW_AFTER_MS = 5 * 60 * 1000;
@@ -26,6 +26,15 @@ export function startCastOf(cast: string | string[] | undefined, seat: string | 
   } catch {}
   const place = SeatId.safeParse(seat);
   return { ...(parsed?.success ? { cast: parsed.data } : {}), ...(place.success ? { seat: place.data } : {}) };
+}
+
+/** The genre and the way of telling a link to a world page asks for on opening (`?genre=`, `?narration=` as JSON): a damaged link asks for the plain title. The engine checks the genre against what the world offers. */
+export function startExtrasOf(genre: string | string[] | undefined, narration: string | string[] | undefined): { genre?: string; narration?: NarrationTerms } {
+  let parsed: ReturnType<typeof NarrationTerms.safeParse> | null = null;
+  try {
+    parsed = typeof narration === "string" ? NarrationTerms.safeParse(JSON.parse(narration)) : null;
+  } catch {}
+  return { ...(typeof genre === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(genre) ? { genre } : {}), ...(parsed?.success && Object.keys(parsed.data).length ? { narration: parsed.data } : {}) };
 }
 
 /** What the ask slot says, from what the engine reports and when the title was asked for. */

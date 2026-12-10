@@ -2,7 +2,7 @@
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
 import { closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
 import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
-import { CANONS, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
+import { CANONS, DEFAULT_GENRE, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
 
 /** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
 export const OFFERED_CANONS = CANONS.filter((c) => c !== "after");
@@ -27,9 +27,12 @@ export const planNote = (length: Length) => `${lengthKind(length)} is planned fo
 /** The button that asks for it. */
 export const askLabel = (length: Length) => `Ask for ${lengthKind(length).toLowerCase()}`;
 
-/** Where it is asked: the world's page starts the ask once on opening (app/w/[world]/Another.tsx), with the cast and way in the reader set. */
-export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSettings; seat?: string } = {}) =>
-  `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}`;
+/**
+ * Where it is asked: the world's page starts the ask once on opening (app/w/[world]/Another.tsx), with the cast and way in the
+ * reader set, the genre the title is in (the mystery is left out: it is the plain ask) and how they asked to have it told.
+ */
+export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSettings; seat?: string } = {}, kind: { genre?: string; narration?: NarrationTerms } = {}) =>
+  `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}${kind.genre && kind.genre !== DEFAULT_GENRE ? `&genre=${encodeURIComponent(kind.genre)}` : ""}${kind.narration && Object.keys(kind.narration).length ? `&narration=${encodeURIComponent(JSON.stringify(kind.narration))}` : ""}`;
 
 /** A cast or way in other than the title's own is planned for this reader alone, on the world's page: the note that says so. */
 export const castNote = (length: Length) => `This cast and way in are set for you alone, in ${planningTime(length)}, and then wait on your shelf.`;
@@ -111,6 +114,8 @@ export interface NarrationChoices {
   tellers: { kind: "protagonist" | "chronicler" | "third-party"; name: string | null }[];
   /** The author packs a story may be written in; the world's own voice first. */
   authors: { id: string; label: string }[];
+  /** How the reader asked to have this title told when they asked for it (the plan keeps it): what the page starts from, in place of the defaults. */
+  asked?: NarrationTerms;
 }
 
 /** The value a teller option carries in the form. */
@@ -131,11 +136,12 @@ export function narrationTerms(picked: { person: string; tense: string; teller: 
     ...(teller && teller.kind !== "protagonist" ? { teller } : {}),
     ...(picked.author && picked.author !== "world-voice" && choices.authors.some((a) => a.id === picked.author) ? { author: picked.author } : {}),
   };
-  return Object.keys(terms).length ? terms : undefined;
+  // A title asked for with a way of telling keeps it unless the reader says otherwise: choosing the defaults says so, as an empty answer.
+  return Object.keys(terms).length ? terms : choices.asked ? {} : undefined;
 }
 
 /** What the page offers for a title: who may tell it, as its plan allows, and the author packs, the world's own voice first. */
-export function narrationChoices(tellers: NarrationChoices["tellers"], authors: { id: string; label: string }[]): NarrationChoices {
+export function narrationChoices(tellers: NarrationChoices["tellers"], authors: { id: string; label: string }[], asked?: NarrationTerms): NarrationChoices {
   const own = authors.filter((a) => a.id === "world-voice").map((a) => ({ id: a.id, label: "The book’s own voice" }));
-  return { tellers, authors: [...own, ...authors.filter((a) => a.id !== "world-voice")] };
+  return { tellers, authors: [...own, ...authors.filter((a) => a.id !== "world-voice")], ...(asked && Object.keys(asked).length ? { asked } : {}) };
 }

@@ -8,7 +8,9 @@ import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import type { Rating } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
-import { openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
+import type { Genre } from "@/lib/catalogue";
+import type { ShelfSlot } from "./genres";
+import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
@@ -42,7 +44,8 @@ export interface Title {
   firstSentence: string | null;
   /** What opening the book without choosing anything gives: its first chapter is ready for this. */
   defaults: { tone: string; canon: Canon };
-  genre: "mystery";
+  /** The genre pack the plan was made in (its id), which sets the cover's band and the word the shelf prints. */
+  genre: Genre;
   rating: Rating;
   /** The length the plan was made for, and its chapters. */
   length: Length;
@@ -198,7 +201,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     tellingLine: line,
     firstSentence: opening.sentence,
     defaults: { tone: opening.tone, canon: plan.canon === "after" ? "after" : DEFAULT_CANON },
-    genre: plan.genre.id as Title["genre"],
+    genre: plan.genre.id as Genre,
     rating: world.rating,
     length: plan.length ?? "short",
     chapters: plan.acts.length,
@@ -207,8 +210,8 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   };
 }
 
-/** Free, listed titles in the given ready worlds, oldest first. */
-async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
+/** Free, listed titles in the given ready worlds (in one slot, when given), oldest first. */
+async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot): Promise<Title[]> {
   if (!worlds.length) return [];
   const all = await db
     .selectFrom("story_plan_pool")
@@ -216,6 +219,7 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
     .where("world_id", "in", worlds.map((w) => w.id))
     .where("taken_at", "is", null)
     .where(titled)
+    .$if(Boolean(slot), (q) => q.where(inSlot(slot!)))
     .orderBy("created_at")
     .orderBy("id")
     .execute();
@@ -229,16 +233,17 @@ async function shelf(db: Db, worlds: ReadyWorld[]): Promise<Title[]> {
 }
 
 /**
- * How many titles a world has or is about to have: those listed, and those planned whose first chapter and offer are
- * still to be written and have not failed. A title that failed, or may not be shown, does not count, so it cannot hold
- * the shelf below its target. Also for a world not yet marked ready, which a seed run fills before its author does.
+ * How many titles a world has or is about to have, in one slot (a genre and a length, in the default cast policy) when
+ * given, else of every kind: those listed, and those planned whose first chapter and offer are still to be written and
+ * have not failed. A title that failed, or may not be shown, does not count, so it cannot hold the shelf below its target.
+ * Also for a world not yet marked ready, which a seed run fills before its author does.
  */
-export async function eligibleTitles(db: Db, worldId: string): Promise<number> {
+export async function eligibleTitles(db: Db, worldId: string, slot?: ShelfSlot): Promise<number> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
-  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }]);
-  return listed.length + (await titlesAwaitingFirstChapter(db, worldId)).length;
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot);
+  return listed.length + (await titlesAwaitingFirstChapter(db, worldId, slot)).length;
 }
 
 export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {

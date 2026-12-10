@@ -1,7 +1,7 @@
 // Your books: the editions in this browser, sorted into what the reader is reading, has finished and has asked for.
 // Pure: the browser's records go in, so the rules can be tested without a browser.
 
-import { getTitle } from "./catalogue";
+import { getTitle, knownGenre } from "./catalogue";
 import { readProgress, splitKey, type Edition } from "./edition";
 
 export type Book = {
@@ -60,7 +60,7 @@ export function sortBooks(records: readonly [string, Edition][]): Shelf {
       title: edition.title ?? known?.title ?? "Untitled edition",
       hook: edition.hook ?? known?.hook ?? "",
       question: edition.question ?? known?.question ?? "",
-      genre: known?.genre ?? "mystery",
+      genre: known?.genre ?? knownGenre(edition.genre),
       world: edition.world ?? null,
       telling: edition.telling ?? null,
       number: edition.number ?? null,

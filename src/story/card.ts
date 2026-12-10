@@ -21,6 +21,7 @@ export function cardOf(t: Title, picture: TitleCard["picture"] = null): TitleCar
     book: t.book,
     author: t.author,
     rating: t.rating,
+    genre: t.genre,
     tone: (TONES as readonly string[]).includes(t.defaults.tone) ? (t.defaults.tone as Tone) : "tense",
     canon: t.defaults.canon,
     length: t.length,

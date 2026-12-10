@@ -1,6 +1,7 @@
 // What the signed-out front page reads: the same three titles as the shelf, with their pictures, and up to three of the
 // listed worlds, each with a picture from one of its own titles when it has one. Server only; no model is called.
 import type { Db } from "@/src/db";
+import { GENRES } from "@/lib/catalogue";
 import { coverOf, sourceLine } from "@/lib/titles";
 import type { LandingCover, LandingWorld } from "@/components/Landing";
 import { platesFor } from "@/src/plates";
@@ -14,7 +15,7 @@ export async function landingData(db: Db, now: Date): Promise<{ covers: LandingC
   const plates = await platesFor(db, tonight);
   const covers = tonight.map((t) => {
     const card = cardOf(t, plates[t.slug]);
-    return { title: coverOf(card), href: `/t/${card.slug}`, kind: `Mystery · ${card.world.name}` };
+    return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}` };
   });
 
   const worlds: LandingWorld[] = [];

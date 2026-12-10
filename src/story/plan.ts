@@ -27,7 +27,7 @@ import {
 import { CastSettings, SeatId } from "./cast-policy";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
 import { ChapterTelling, Misreading, tellingProfileProblems } from "./plan-telling";
-import { CANONS, LENGTHS } from "./terms";
+import { CANONS, LENGTHS, NarrationTerms } from "./terms";
 
 export {
   ACTION_KINDS,
@@ -178,6 +178,8 @@ export const StoryPlanV3 = z.object({
   canon: z.enum(CANONS).optional(),
   /** What the reader asked of the cast when the plan was made (cast-policy.ts); absent on plans made for the default cast, and on plans made before it was asked. */
   castPolicy: CastSettings.optional(),
+  /** How the reader asked to have it told when they asked for this title (ask.ts), as far as its cast allows; a begin uses it when the reader sets nothing else. */
+  narrationAsked: NarrationTerms.optional(),
   /** The entry point (a seat of the world) the plan begins from; absent for the story's own opening. */
   seat: SeatId.nullable().optional(),
 });

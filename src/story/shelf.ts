@@ -9,7 +9,8 @@ import { sql } from "kysely";
 import { validatePlan } from "./headless";
 import { planningProblems } from "./planner";
 import { DEFAULT_NARRATION, type StoryPlan } from "./plan";
-import { openable, personalise, planFitsPublication, protagonistOf, publicationCheck, titled } from "./pool";
+import type { ShelfSlot } from "./genres";
+import { inSlot, openable, personalise, planFitsPublication, protagonistOf, publicationCheck, titled } from "./pool";
 import { DEFAULT_TONE } from "./terms";
 import { StoryClosed } from "./state";
 import { StoryPlan as PlanSchema } from "./plan";
@@ -80,8 +81,8 @@ export async function shelveStory(db: Db, storyId: string): Promise<Shelved> {
   return { ok: true, planId, fresh: true };
 }
 
-/** Titles on a world's shelf whose first chapter or the offer after it is not written, and whose chapter has not already failed (a failure waits for a person). */
-export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promise<string[]> {
+/** Titles on a world's shelf (in one slot, when given) whose first chapter or the offer after it is not written, and whose chapter has not already failed (a failure waits for a person). */
+export async function titlesAwaitingFirstChapter(db: Db, worldId: string, slot?: ShelfSlot): Promise<string[]> {
   const all = await db
     .selectFrom("story_plan_pool as p")
     .leftJoin("story_chapter as c", (join) => join.onRef("c.story_id", "=", "p.story_id").on("c.number", "=", 1).on("c.branch", "=", ""))
@@ -89,6 +90,7 @@ export async function titlesAwaitingFirstChapter(db: Db, worldId: string): Promi
     .where("p.world_id", "=", worldId)
     .where("p.taken_at", "is", null)
     .where(titled)
+    .$if(Boolean(slot), (q) => q.where(inSlot(slot!)))
     .orderBy("p.created_at")
     .orderBy("p.id")
     .execute();

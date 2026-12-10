@@ -11,18 +11,27 @@ import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { ASK_PREFIX, lockReadyWorld, planAsked, titled, type CastTerms } from "./pool";
 import { CastSettings, isCustomCast, SeatId } from "./cast-policy";
-import type { Canon, Length } from "./terms";
+import { DEFAULT_GENRE, offersGenre } from "./genres";
+import { NarrationTerms, type Canon, type Length } from "./terms";
 import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
 
 const keyOf = (askKey: string) => `${ASK_PREFIX}${askKey}`;
-const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}) => ({
+/** What an ask wants besides its canon and length and the cast: a genre other than the default, and how it is told. */
+export interface AskExtras {
+  genre?: string;
+  narration?: NarrationTerms;
+}
+
+const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}, extras: AskExtras = {}) => ({
   ask: "planning",
   ...(canon ? { canon } : {}),
   ...(length ? { length } : {}),
   ...(cast.cast ? { cast: cast.cast } : {}),
   ...(cast.seat ? { seat: cast.seat } : {}),
+  ...(extras.genre && extras.genre !== DEFAULT_GENRE ? { genre: extras.genre } : {}),
+  ...(extras.narration && Object.keys(extras.narration).length ? { narration: extras.narration } : {}),
 });
 
 /** What a stored request holds of the reader's cast and seat, read as the settings read them: anything that does not fit is dropped, so a damaged request plans as the plain one. */
@@ -31,6 +40,13 @@ const castTermsOf = (plan: unknown): CastTerms => {
   const cast = CastSettings.safeParse(raw.cast);
   const seat = SeatId.safeParse(raw.seat);
   return { ...(cast.success ? { cast: cast.data } : {}), ...(seat.success ? { seat: seat.data } : {}) };
+};
+
+/** What a stored request holds of the genre and the narration asked for, read as the terms read them: a damaged request plans as the plain one. */
+const extrasOf = (plan: unknown): AskExtras => {
+  const raw = (plan && typeof plan === "object" ? plan : {}) as { genre?: unknown; narration?: unknown };
+  const narration = NarrationTerms.safeParse(raw.narration);
+  return { ...(typeof raw.genre === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(raw.genre) ? { genre: raw.genre } : {}), ...(narration.success ? { narration: narration.data } : {}) };
 };
 
 /** Whether a world is ready for a story and not archived: asked of every paid step, since a world may be taken back after the ask. */
@@ -48,14 +64,19 @@ export async function askForTitle(
   perHour = Infinity,
   who: Who = NOBODY,
   viewer?: Viewer,
-  /** What the reader wants that changes what is planned: "begins after they end", a medium or novel length, who is in the cast and where the story begins. The others are applied when the story begins. */
-  terms: { canon?: Canon; length?: Length } & CastTerms = {},
-): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" }> {
+  /**
+   * What the reader wants that changes what is planned: "begins after they end", a medium or novel length, a genre the world
+   * offers, who is in the cast and where the story begins; and how it is told, which goes with the plan to the begin. The
+   * others are applied when the story begins.
+   */
+  terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {},
+): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" | "genre" }> {
   return db.transaction().execute(async (trx) => {
     // The same lock as begins, so the hourly limit holds across both.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     if (await trx.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) return { ok: true as const, fresh: false };
     if (!(await lockReadyWorld(trx, worldId, viewer))) return { ok: false as const, reason: "not-ready" as const };
+    if (terms.genre && !(await offersGenre(trx, worldId, terms.genre))) return { ok: false as const, reason: "genre" as const };
     const lastHour = await trx
       .selectFrom("story_plan_pool")
       .select((eb) => eb.fn.countAll<string>().as("n"))
@@ -64,7 +85,7 @@ export async function askForTitle(
     if (Number(lastHour.n) >= perHour) return { ok: false as const, reason: "busy" as const };
     await trx
       .insertInto("story_plan_pool")
-      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, isCustomCast(terms) ? terms : {})), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
+      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, isCustomCast(terms) ? terms : {}, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
       .execute();
     return { ok: true as const, fresh: true };
   });
@@ -93,10 +114,10 @@ export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskS
  * What a request is waiting for, or null when nothing is: "plan" (not yet planned) or "write" (planned, its first
  * chapter and offer not yet written and not failed).
  */
-export async function waitingRequest(db: Db, askKey: string): Promise<({ id: string; worldId: string; stage: "plan" | "write"; canon?: Canon; length?: Length; keyOwner: string | null; readerId: string | null } & CastTerms) | null> {
+export async function waitingRequest(db: Db, askKey: string): Promise<({ id: string; worldId: string; stage: "plan" | "write"; canon?: Canon; length?: Length; keyOwner: string | null; readerId: string | null } & CastTerms & AskExtras) | null> {
   const row = await requestRow(db, askKey);
   if (!row) return null;
-  if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan", canon: stateOf(row.plan).canon, length: stateOf(row.plan).length, ...castTermsOf(row.plan), keyOwner: row.key_owner, readerId: row.reader_id };
+  if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan", canon: stateOf(row.plan).canon, length: stateOf(row.plan).length, ...castTermsOf(row.plan), ...extrasOf(row.plan), keyOwner: row.key_owner, readerId: row.reader_id };
   if (stateOf(row.plan).ask === "failed") return null;
   const listed = await listing(db, row);
   return "not" in listed && listed.not === "writing" ? { id: row.id, worldId: row.world_id, stage: "write", keyOwner: row.key_owner, readerId: row.reader_id } : null;
@@ -108,8 +129,8 @@ export async function failRequest(db: Db, rowId: string, problems: string[]): Pr
 }
 
 /** Plans a waiting request (paid: the caller holds the budget). Returns the row's id when it is now a title. */
-export async function planRequest(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}): Promise<string | null> {
-  const planned = await planAsked(db, rowId, worldId, canon, length, terms);
+export async function planRequest(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, extras: AskExtras = {}): Promise<string | null> {
+  const planned = await planAsked(db, rowId, worldId, canon, length, terms, extras.genre, extras.narration);
   if (!planned.ok) {
     await failRequest(db, rowId, planned.problems);
     return null;

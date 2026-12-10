@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { askHref, askLabel, canonHint, canonLabel, isCanon, isLength, isTone, LENGTH_DETAIL, OFFERED_CANONS, planNote, termsLine } from "@/app/t/[slug]/edition/terms";
+import { startExtrasOf } from "@/app/w/[world]/rules";
+import { askHref, askLabel, canonHint, canonLabel, isCanon, isLength, isTone, LENGTH_DETAIL, narrationChoices, narrationTerms, OFFERED_CANONS, planNote, termsLine } from "@/app/t/[slug]/edition/terms";
+import { genresOffered, knownGenre } from "@/lib/catalogue";
+import { coverOf } from "@/lib/titles";
 
 describe("the terms Your edition offers", () => {
   it("offers only the two closeness options the engine plans today, and refuses the third", () => {
@@ -46,5 +49,43 @@ describe("the edition's printed terms", () => {
     expect(isTone("tense")).toBe(true);
     expect(isTone("<script>")).toBe(false);
     expect(isCanon("canon")).toBe(false);
+  });
+});
+
+describe("what the custom-edition redirect carries to the world's page", () => {
+  const narration = { tense: "present" as const, author: "gothic", teller: { kind: "chronicler" as const, name: "Dr. Watson" } };
+
+  it("carries the title's genre and the reader's narration beside the cast, leaving out the mystery and the defaults", () => {
+    expect(askHref("austen", "medium", {}, { genre: "romance", narration })).toBe(`/w/austen?ask=medium&genre=romance&narration=${encodeURIComponent(JSON.stringify(narration))}`);
+    expect(askHref("austen", "medium", {}, { genre: "mystery", narration: {} })).toBe("/w/austen?ask=medium");
+    expect(askHref("austen", "novel", { seat: "s1" }, { genre: "romance" })).toBe("/w/austen?ask=novel&seat=s1&genre=romance");
+  });
+
+  it("is read back from the link by the world's page, and a damaged link asks for the plain title", () => {
+    const link = new URL(askHref("austen", "medium", {}, { genre: "romance", narration }), "http://x").searchParams;
+    expect(startExtrasOf(link.get("genre") ?? undefined, link.get("narration") ?? undefined)).toEqual({ genre: "romance", narration });
+    expect(startExtrasOf("Not A Genre!", "{not json")).toEqual({});
+    expect(startExtrasOf(undefined, JSON.stringify({ tense: "future" }))).toEqual({});
+    expect(startExtrasOf(["romance"], undefined)).toEqual({});
+  });
+
+  it("asks for the defaults, as an empty answer, when a title was asked for with a way of telling and the reader sets none", () => {
+    const choices = narrationChoices([{ kind: "protagonist", name: null }], [{ id: "world-voice", label: "x" }]);
+    const picked = { person: "third", tense: "past", teller: "protagonist", author: "world-voice" };
+    expect(narrationTerms(picked, choices)).toBeUndefined();
+    expect(narrationTerms(picked, { ...choices, asked: { tense: "present" } })).toEqual({});
+    expect(narrationChoices([], [], {})).not.toHaveProperty("asked");
+  });
+});
+
+describe("the genre a page prints", () => {
+  it("is the one the pack declares, the mystery for any other, and lists only the genres a world offers", () => {
+    expect(knownGenre("romance")).toBe("romance");
+    expect(knownGenre("western")).toBe("mystery");
+    expect(knownGenre(undefined)).toBe("mystery");
+    expect(genresOffered(["romance"])).toBe("Romances");
+    expect(genresOffered(["mystery", "romance"])).toBe("Mysteries, Romances");
+    expect(coverOf({ slug: "s", title: "T", hook: "h", question: "q", genre: "romance" }).genre).toBe("romance");
+    expect(coverOf({ slug: "s", title: "T", hook: "h", question: "q" }).genre).toBe("mystery");
   });
 });

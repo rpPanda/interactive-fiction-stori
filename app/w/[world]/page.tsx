@@ -9,6 +9,7 @@ import { Cover } from "@/components/Cover";
 import fm from "@/components/FrontMatter.module.css";
 import { Masthead } from "@/components/Masthead";
 import { genresOffered, GENRES } from "@/lib/catalogue";
+import { allowedGenres } from "@/src/story/genres";
 import { currentViewer } from "@/src/auth/access";
 import { worldAccess, worldListed } from "@/src/publishing/visibility";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
@@ -18,7 +19,7 @@ import { AGES, lengthNote, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
-import { excerpt, startAskOf, startCastOf, type StartAsk } from "./rules";
+import { excerpt, startAskOf, startCastOf, startExtrasOf, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 import "@/lib/font-faces.css";
 
@@ -60,20 +61,21 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
   const { world: slug } = await params;
   const query = await searchParams;
   const start = startAskOf(query.ask);
-  const startCast = startCastOf(query.cast, query.seat);
+  const startTerms = { ...startCastOf(query.cast, query.seat), ...startExtrasOf(query.genre, query.narration) };
   const db = viewerDb();
   const found = await worldBySlug(db, slug);
   if (!found || !worldAccess(await currentViewer(), found.gate)) notFound();
   const [page, look, facts] = await Promise.all([worldPage(db, found.id), worldLook(db, found.id), bookFacts(db, found.id)]);
   if (!page) notFound();
+  const genres = await allowedGenres(db, found.id);
   const plates = await platesFor(db, page.titles);
   if (look) for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
     <Frame>
       {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
-      <Hero page={page} look={look} facts={facts} />
-      <ReadyToRead page={page} slug={slug} plates={plates} start={start} startCast={startCast} />
+      <Hero page={page} look={look} facts={facts} genres={genres} />
+      <ReadyToRead page={page} slug={slug} plates={plates} start={start} startTerms={startTerms} genres={genres} />
       {page.people.length ? (
         <section className={styles.block} aria-labelledby="people">
           <div className={styles.blockHead}>
@@ -114,7 +116,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
   );
 }
 
-function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts: { publicDomain: boolean; passage: string | null } }) {
+function Hero({ page, look, facts, genres }: { page: WorldPage; look: Look | null; facts: { publicDomain: boolean; passage: string | null }; genres: string[] }) {
   const lead = page.titles.find((t) => t.firstSentence);
   const proof = !look
     ? null
@@ -141,7 +143,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
         <dl className={styles.facts}>
           <div>
             <dt>Stories here</dt>
-            <dd>{genresOffered()}</dd>
+            <dd>{genresOffered(genres)}</dd>
           </div>
           <div>
             <dt>For</dt>
@@ -176,7 +178,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
   );
 }
 
-function ReadyToRead({ page, slug, plates, start, startCast }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startCast: ReturnType<typeof startCastOf> }) {
+function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startTerms: ReturnType<typeof startCastOf> & ReturnType<typeof startExtrasOf>; genres: string[] }) {
   return (
     <section className={styles.block} aria-labelledby="ready">
       <div className={styles.blockHead}>
@@ -204,7 +206,7 @@ function ReadyToRead({ page, slug, plates, start, startCast }: { page: WorldPage
           </li>
         ))}
         <li>
-          <Another world={slug} worldName={page.name} startWith={start} startCast={startCast} />
+          <Another world={slug} worldName={page.name} startWith={start} startTerms={startTerms} genres={genres} />
         </li>
       </ol>
     </section>

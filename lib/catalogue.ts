@@ -48,9 +48,14 @@ export const GENRES: Record<Genre, { label: string }> = {
   adventure: { label: "Adventure" },
 };
 
-/** The genres a world offers its readers, in the plural ("Mysteries, Romances"): its allowed genre packs, which is every built genre pack for now. */
-export function genresOffered(): string {
-  return GENRE_BANDS.map((g) => g.plural).join(", ");
+/** A genre id as the page prints it: one a genre pack declares, else the mystery (a record kept by an older build, or a link that names none). */
+export const knownGenre = (id: string | undefined | null): Genre => (GENRE_BANDS.some((g) => g.id === id) ? (id as Genre) : "mystery");
+
+/** The genres a world offers its readers, in the plural ("Mysteries, Romances"): the ids it allows (src/story/genres.ts), or every built genre pack when none are given. */
+export function genresOffered(allowed?: readonly string[]): string {
+  return GENRE_BANDS.filter((g) => !allowed || allowed.includes(g.id))
+    .map((g) => g.plural)
+    .join(", ");
 }
 
 export const WORLDS: Record<WorldId, { name: string; source: string }> = {

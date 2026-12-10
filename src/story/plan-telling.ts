@@ -121,7 +121,7 @@ const lower = (s: string) => s.trim().toLowerCase();
 /** Whether two names are one person's: equal, or one the other with a title or a first name left out. */
 export const sameName = (a: string, b: string) => {
   const [x, y] = [lower(a), lower(b)];
-  return x === y || x.includes(y) || y.includes(x);
+  return x !== "" && y !== "" && (x === y || x.includes(y) || y.includes(x));
 };
 
 /**

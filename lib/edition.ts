@@ -5,10 +5,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, TEXT_STEP_KEY } from "@/src/library/keys";
+import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, PLACE_PREFIX, TEXT_STEP_KEY } from "@/src/library/keys";
 import type { CastSettings } from "@/src/story/cast-policy";
 import type { NarrationTerms } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
+import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "./comfort-cookie";
 import type { TextStep } from "./reading-kit";
 
 export type Edition = {
@@ -141,6 +142,40 @@ export function readEdition(slug: string) {
   return parse(read(PREFIX + slug));
 }
 
+/**
+ * Where the reader last was in an edition: the paragraph of the chapter they had in view (its id, "6.14"), against the
+ * story it belongs to, so a new edition of the same title never opens on an old place. It is a record of its own, beside
+ * the edition's, so that a signed-in reader's other devices open the book where this one left it (the newest write wins,
+ * src/library/keys.ts) and nothing else the edition keeps is rewritten by it.
+ */
+export type Place = { storyId: string; at: string; readAt: number };
+
+function parsePlace(raw: string | null): Place | null {
+  if (!raw) return null;
+  try {
+    const place = JSON.parse(raw) as Partial<Place> | null;
+    return place && typeof place.storyId === "string" && typeof place.at === "string" ? { storyId: place.storyId, at: place.at, readAt: Number(place.readAt) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const readPlace = (slug: string) => parsePlace(read(PLACE_PREFIX + slug));
+
+export function savePlace(slug: string, storyId: string, at: string) {
+  write(PLACE_PREFIX + slug, JSON.stringify({ storyId, at, readAt: Date.now() }));
+}
+
+/** Undefined until the browser has been read, so the page can tell "not loaded" from "none". */
+export function usePlace(slug: string): Place | null | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(PLACE_PREFIX + slug) ?? "",
+    () => undefined,
+  );
+  return useMemo(() => (raw === undefined ? undefined : parsePlace(raw)), [raw]);
+}
+
 /** The record key of a title asked for and not yet planned; see Edition.ask. */
 export const askSlug = (askKey: string) => `ask:${askKey}`;
 
@@ -160,6 +195,12 @@ export function removeEdition(slug: string) {
   if (owner && isSyncedKey(PREFIX + slug)) {
     dropDirty([PREFIX + slug]);
     forgetLibraryKey(owner, PREFIX + slug).catch(() => {});
+  }
+  if (read(PLACE_PREFIX + slug) === null) return;
+  removeLocal(PLACE_PREFIX + slug);
+  if (owner && isSyncedKey(PLACE_PREFIX + slug)) {
+    dropDirty([PLACE_PREFIX + slug]);
+    forgetLibraryKey(owner, PLACE_PREFIX + slug).catch(() => {});
   }
 }
 
@@ -352,6 +393,7 @@ export type NightChoice = "auto" | "day" | "night";
 
 export function setNightChoice(choice: NightChoice) {
   write(NIGHT_KEY, choice === "auto" ? "" : choice);
+  writeComfortCookie(NIGHT_COOKIE, choice);
 }
 
 export function useNightChoice(): NightChoice | undefined {
@@ -365,6 +407,7 @@ export function useNightChoice(): NightChoice | undefined {
 
 export function setTextStep(step: TextStep) {
   write(TEXT_STEP_KEY, step === "standard" ? "" : step);
+  writeComfortCookie(TEXT_COOKIE, step);
 }
 
 /** The reader's text size, a step from the look's own; "standard" is the look's own size. */

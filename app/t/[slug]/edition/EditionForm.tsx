@@ -15,6 +15,7 @@ import {
   askHref,
   askLabel,
   castLine,
+  seatLabels,
   castNote,
   canonHint,
   canonLabel,
@@ -83,6 +84,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
   const cast: CastSettings = { default: lead, presence };
   const own = isCustomCast({ cast, seat });
   const castPrinted = own ? castLine({ cast, seat, picker }) : null;
+  const seatNames = seatLabels(picker.seats);
 
   useEffect(() => {
     if (changing) termsRef.current?.querySelector("input")?.focus();
@@ -237,7 +239,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
                 name="seat"
                 legend="Where you come in"
                 hint="The story can begin from one of the ways into the book, and knows no more than the book has told by then."
-                options={[{ value: "", label: "As the story opens" }, ...picker.seats.map((x) => ({ value: x.id, label: x.role.replace(/^./, (c) => c.toUpperCase()), detail: x.text }))]}
+                options={[{ value: "", label: "As the story opens" }, ...picker.seats.map((x) => ({ value: x.id, label: (seatNames.get(x.id) ?? x.role).replace(/^./, (c) => c.toUpperCase()), detail: x.text }))]}
                 defaultValue={seat}
               />
             ) : null}

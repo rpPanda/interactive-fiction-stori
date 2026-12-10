@@ -657,6 +657,6 @@ export async function castPickerOf(db: Db, worldId: string): Promise<CastPicker>
       .filter((c) => c.id && !c.dead)
       .slice(0, PICKER_PEOPLE)
       .map((c) => ({ id: c.id!, name: c.name, line: first(c.summary || c.description) })),
-    seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE) })),
+    seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE), meets: s.meets })),
   };
 }

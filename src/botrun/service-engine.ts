@@ -9,6 +9,7 @@ import { safeMessage } from "@/src/llm/redact";
 import { StoryOperationRejected } from "@/src/story/state";
 import { actBreakTimings } from "@/src/story/showrunner/work";
 import { loadStory } from "@/src/story/store";
+import { peopleByAct } from "./report";
 import { BOT_OWNER } from "./spend";
 import type { ActPath, ActPlanned, ActPlanRun, BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
 
@@ -215,6 +216,7 @@ export async function auditStory(db: Db, storyId: string, readerId: string): Pro
     contradictionsLeft,
     actPlans,
     actPath,
+    newPeople: state?.plan ? peopleByAct(state.plan).map((a) => a.fresh.length) : null,
     failures,
   };
 }

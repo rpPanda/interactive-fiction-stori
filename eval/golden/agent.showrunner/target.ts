@@ -2,7 +2,8 @@
 // on one part of the medium fixture story (spine.ts) set in the Lantern Keepers world (the casting set's world.ts) built for the run.
 // The case chooses the part, the reader's cast choices and seat, edits to the world, and a beat added to a chapter of the spine.
 // Each run is measured, not judged: which tools it called and with what, how many steps and submits, whether code sent a part back,
-// whether the continuity reviewer caught anything, the part it ended with, and whether that part passes code's checks on its own.
+// whether the continuity reviewer caught anything, the part it ended with, and whether that part passes code's checks on its own, and which invented people
+// it brings on stage for the first time and which return (the bot-run report's measure of new people: src/botrun/report.ts peopleByAct).
 // A case may instead plan an act at an act break (`actBreak`): then the story is read, in the same world, to the last chapter of the act before, with the acts
 // before it planned as the fixture plans them and the author's intentions (the case's) set on the world, and the act is planned as production plans it
 // (src/story/showrunner/acts.ts: the agent on its own model and limits, the part planner as the fallback, the ledger's and the openings' checks, the act.plan
@@ -24,6 +25,7 @@ import { MYSTERY_FORM, spineActsOf, type PartOutput } from "@/src/story/planner-
 import { planPartWithShowrunner, showrunnerPrompt, type PartAgentInput } from "@/src/story/showrunner";
 import { checkPart } from "@/src/story/showrunner/checks";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
+import { peopleByAct } from "@/src/botrun/report";
 import { applyEdits } from "@/src/world/edits";
 import type { OperationBody } from "@/src/world/operations";
 import { pinFor } from "@/src/world/snapshot";
@@ -184,6 +186,7 @@ export const showrunnerTarget = (db: Db): Target => ({
       const reads = trace.filter((t) => t.name.startsWith("world_"));
       const firstOf = (name: string) => trace.findIndex((t) => t.name === name);
       const continuity = continuityOf(trace);
+      const people = peopleByAct({ cast: story.spine.cast, acts: [...run.outputs.flatMap((p) => p?.chapters ?? []), ...(part?.chapters ?? [])], actions: [...run.outputs.flatMap((p) => p?.actions ?? []), ...(part?.actions ?? [])], parts: story.spine.parts.slice(0, index + 1) })[index];
       return {
         ok: true,
         costUsd: await costOf(db, env.unit),
@@ -212,6 +215,8 @@ export const showrunnerTarget = (db: Db): Target => ({
           actions: part?.actions.length ?? 0,
           partText: part ? wordsOf({ chapters: part.chapters, actions: part.actions }).join("\n") : "",
           firstChapterText: part ? wordsOf(part.chapters[0]).join("\n") : "",
+          newPeople: part ? (people?.fresh ?? []) : [],
+          returningPeople: part ? (people?.returning ?? []) : [],
           beats: result.beats,
           beatKeys: result.beats.map((b) => b.key),
           part,
@@ -239,6 +244,7 @@ async function actBreakRun(db: Db, input: z.infer<typeof ShowrunnerCase>, worldI
   const firstOf = (name: string) => trace.findIndex((t) => t.name === name);
   const continuity = continuityOf(trace);
   const by = result.ok === true ? result.run.by : null;
+  const people = planned && state.plan ? peopleByAct(state.plan)[act - 1] : undefined;
   return {
     ok: true,
     costUsd: await costOf(db, `story/${storyId}`),
@@ -270,6 +276,8 @@ async function actBreakRun(db: Db, input: z.infer<typeof ShowrunnerCase>, worldI
       openings: planned?.openings ?? [],
       partText: planned ? wordsOf({ chapters: planned.chapters, actions: planned.actions, openings: planned.openings }).join("\n") : "",
       firstChapterText: planned ? wordsOf(planned.chapters[0]).join("\n") : "",
+      newPeople: people?.fresh ?? [],
+      returningPeople: people?.returning ?? [],
       ledger: atBreak,
       ended: state.ending,
       ledgerClosedAtEnd: state.ending ? (state.ledger?.closed ?? []) : [],

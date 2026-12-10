@@ -156,6 +156,8 @@ describe("a bot reading through the real service", () => {
     expect(run.openingUsd).toBeCloseTo(0.22, 6);
     expect(run.ms).toBe(140_000);
     expect(run.callIds).toHaveLength(3);
+    // The first act brings on stage the four people the fixture's chapters 1 to 3 hold (it invents them all): the report's count of new people, read from the plan.
+    expect(audit.newPeople).toEqual([4]);
   });
 
   it("audits what a story cost and what its checks did from the calls recorded under the bot's reader id", async () => {

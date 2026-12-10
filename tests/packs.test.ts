@@ -5,6 +5,7 @@ import { GENERATED_FILE, GENRES_FILE, GLOBALS_FILE, parseSkill, readPacks, rende
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { genresOffered } from "@/lib/catalogue";
 import { BANDS, contrast, MIN_CONTRAST } from "@/lib/look";
+import { NEW_PEOPLE_SOFT_MAX } from "@/src/botrun/report";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
@@ -49,6 +50,25 @@ describe("the pack build", () => {
       expect(pack.skill.length, pack.id).toBeLessThanOrEqual(SKILL_MAX);
       expect(pack.description, pack.id).toMatch(/^Load when /);
     }
+  });
+});
+
+describe("the genre skills' Characters section", () => {
+  const WORDS: Record<number, string> = { 1: "one", 2: "two" };
+
+  it("is in the packs of version 2, in each genre's own words, with the soft number of new people the bot-run report measures, and not in the version stored stories keep", () => {
+    for (const [id, soft] of Object.entries(NEW_PEOPLE_SOFT_MAX)) {
+      const section = /\n## Characters\n([\s\S]*?)\n## /.exec(getPack("genre", id, 2)!.skill)?.[1];
+      expect(section, id).toBeDefined();
+      expect(section!.split("\n").length, id).toBeLessThanOrEqual(40);
+      for (const part of ["New people:", "Who comes back:", "Who tells it:", "Never:"]) expect(section, `${id} ${part}`).toContain(part);
+      expect(section, id).toContain(`At most ${WORDS[soft]} new named ${soft === 1 ? "person" : "people"} in an act`);
+      expect(getPack("genre", id, 1)!.skill, id).not.toContain("## Characters");
+    }
+    const mystery = getPack("genre", "mystery", 2)!.skill;
+    expect(mystery).toContain("The culprit is introduced early and met at least twice");
+    expect(getPack("genre", "romance", 2)!.skill).toContain("The rival and the confidant return");
+    expect(getPack("genre", "romance", 2)!.skill).toContain("Make a minor, or anyone whose age the book does not give, a romantic party");
   });
 });
 

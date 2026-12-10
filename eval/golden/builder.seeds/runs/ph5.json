@@ -1,0 +1,299 @@
+{
+  "format": 1,
+  "set": "builder.seeds",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T11:04:08.078Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "derive.seeds",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.4,
+  "spentUsd": 0,
+  "halted": null,
+  "cases": [
+    {
+      "id": "debt-secret-rival",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.001624
+    },
+    {
+      "id": "a-claim-is-a-claim",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.001911
+    },
+    {
+      "id": "nothing-here",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00028399999999999996
+    },
+    {
+      "id": "one-record",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "orlov-and-the-patterns",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001077
+    },
+    {
+      "id": "secret-and-seeker",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000802
+    }
+  ],
+  "records": [
+    {
+      "caseId": "one-record",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 188
+    },
+    {
+      "caseId": "nothing-here",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000094,
+      "decidedBy": "code",
+      "ms": 1562
+    },
+    {
+      "caseId": "secret-and-seeker",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000237,
+      "decidedBy": "code",
+      "ms": 3213
+    },
+    {
+      "caseId": "orlov-and-the-patterns",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000349,
+      "decidedBy": "code",
+      "ms": 4988
+    },
+    {
+      "caseId": "debt-secret-rival",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Michaelmas\"]",
+      "costUsd": 0.00046,
+      "decidedBy": "code",
+      "ms": 6403
+    },
+    {
+      "caseId": "nothing-here",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000094,
+      "decidedBy": "code",
+      "ms": 1447
+    },
+    {
+      "caseId": "one-record",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 105
+    },
+    {
+      "caseId": "a-claim-is-a-claim",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Sarah's\",\"Nell's\"]",
+      "costUsd": 0.000605,
+      "decidedBy": "code",
+      "ms": 8086
+    },
+    {
+      "caseId": "secret-and-seeker",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000289,
+      "decidedBy": "code",
+      "ms": 3886
+    },
+    {
+      "caseId": "orlov-and-the-patterns",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000378,
+      "decidedBy": "code",
+      "ms": 5001
+    },
+    {
+      "caseId": "debt-secret-rival",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Michaelmas\",\"Joss's\"]",
+      "costUsd": 0.000768,
+      "decidedBy": "code",
+      "ms": 10081
+    },
+    {
+      "caseId": "a-claim-is-a-claim",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Sarah’s\"]",
+      "costUsd": 0.000639,
+      "decidedBy": "code",
+      "ms": 10083
+    },
+    {
+      "caseId": "one-record",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "decidedBy": "code",
+      "ms": 97
+    },
+    {
+      "caseId": "nothing-here",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000096,
+      "decidedBy": "code",
+      "ms": 1745
+    },
+    {
+      "caseId": "debt-secret-rival",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Joss’s\",\"Edith’s\"]",
+      "costUsd": 0.000396,
+      "decidedBy": "code",
+      "ms": 5412
+    },
+    {
+      "caseId": "orlov-and-the-patterns",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00035,
+      "decidedBy": "code",
+      "ms": 4739
+    },
+    {
+      "caseId": "secret-and-seeker",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000276,
+      "decidedBy": "code",
+      "ms": 4086
+    },
+    {
+      "caseId": "a-claim-is-a-claim",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "no-strangers"
+      ],
+      "note": "no-strangers: [\"Nell’s\",\"Sarah’s\"]",
+      "costUsd": 0.000667,
+      "decidedBy": "code",
+      "ms": 8941
+    }
+  ]
+}

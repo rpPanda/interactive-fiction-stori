@@ -5,7 +5,7 @@
   "model": "authored",
   "calls": [
     {
-      "key": "e1ace20f170348310e62749da714146566386e2d661852a0aac4b3fe6dc453d8",
+      "key": "c40654bac07553d21240487af23aa59724647bbe475c6828327bff64269083f5",
       "step": 1,
       "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -48,7 +48,7 @@
       }
     },
     {
-      "key": "33fd5c6e98bca936ae819cb492d10ceae04ca785e497407d0c568a0e2c4717b9",
+      "key": "0426d5e57e55d59b6956f7b5fe357685bb0553b3e32ca3b60023333cdc1d0929",
       "step": 2,
       "request": "4 messages, the last from tool (result of loadSkill, result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -79,7 +79,7 @@
       }
     },
     {
-      "key": "af258cf8877ad060498447b1421ae71a359e17f099a020b6faa39dcfcccc36b6",
+      "key": "eec4b2c7e19a9a35af8929f9dfc671fdb0582986bcc3b41ce45c61f5ee711903",
       "step": 3,
       "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -116,7 +116,7 @@
       }
     },
     {
-      "key": "c8f6b4e466054f0f684dacdcc21277b1e7a79479882acd221f5b4f0eb40f24c8",
+      "key": "32ced10cd1e3273e8707845da91c3fdf30b6751112225be61bb1a3c5bc251f62",
       "step": 4,
       "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -147,7 +147,7 @@
       }
     },
     {
-      "key": "de5013bbb05c9a0724c0e69cf4e1e755deead177efa60143258a2c03ccb398f1",
+      "key": "75d26afb5f7c22799cc2f950c672856e0bb0ac82068fdb01d629b9ce37ac1cbe",
       "step": 5,
       "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -184,7 +184,7 @@
       }
     },
     {
-      "key": "b859da98f2b10d7db83a1cecf0d8651ce103bc6b53eab1e98946bbb01d610574",
+      "key": "b23de74dcbfecc23b53d630e5c998ca355dbc982e5e3f99e66976f9497e66983",
       "step": 6,
       "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -215,7 +215,7 @@
       }
     },
     {
-      "key": "f09095d89438562a6ea9f1fa39bddcf21e8f3b8670d0fcf521d49f87291b570c",
+      "key": "c17420053f54ce40b038474278030e510707f5a15f59d5c324de3999b7e4618b",
       "step": 7,
       "request": "2 messages, the last from user (text); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {
@@ -252,7 +252,7 @@
       }
     },
     {
-      "key": "d8846ff737bcaab78cbc93caaa8a2fc16137f12f357410ccba5324ef4a3921b0",
+      "key": "87308d51ee8d1d6511180b34434a80296f136f2f3d3ec85f917694bddc80fe27",
       "step": 8,
       "request": "4 messages, the last from tool (result of story_state, result of proposePart); tools: story_state, research, continuity, world_material, world_entity, proposePart, submit, loadSkill",
       "response": {

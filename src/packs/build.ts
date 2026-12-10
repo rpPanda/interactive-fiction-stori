@@ -10,8 +10,8 @@ export const GENRES_FILE = path.join(process.cwd(), "src", "packs", "genres.gene
 export const GLOBALS_FILE = path.join(process.cwd(), "app", "globals.css");
 
 const DESCRIPTION_MAX = 400;
-/** A skill's prose is read into an agent's context when it loads, so it stays short: about 2,500 tokens. */
-export const SKILL_MAX = 10_000;
+/** A skill's prose is read into an agent's context when it loads, so it stays short: at most the 12,000 characters loadSkill returns (src/agents/skills.ts), about 3,000 tokens. */
+export const SKILL_MAX = 12_000;
 const FOLDER = /^([a-z][a-z0-9-]{0,39})@([1-9]\d*)$/;
 
 const unquote = (value: string) => {

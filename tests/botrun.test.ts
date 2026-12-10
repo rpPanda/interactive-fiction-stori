@@ -5,12 +5,13 @@ import { runBot, type BotDeps } from "@/src/botrun/bot";
 import { pick, seeded } from "@/src/botrun/choose";
 import { realClock, VirtualClock } from "@/src/botrun/clock";
 import { DEFAULT_WPM, readingMs } from "@/src/botrun/pace";
-import { percentile, renderReport, stat } from "@/src/botrun/report";
+import { NEW_PEOPLE_SOFT_MAX, peopleByAct, percentile, renderReport, stat, summarize } from "@/src/botrun/report";
 import { runBots } from "@/src/botrun/run";
 import { BotBudget, botScope } from "@/src/botrun/spend";
 import { StubEngine, type StubOptions } from "@/src/botrun/stub";
 import { SITE_EFFORTS, siteModelFor } from "@/src/llm/providers";
 import type { BeginSpec, Clock, RunConfig } from "@/src/botrun/types";
+import { startPlan, wholePlan } from "./story-acts-fixture";
 
 // No model, database or network anywhere: the stub engine stands in for the story service, on a virtual clock.
 const run = promisify(execFile);
@@ -178,6 +179,41 @@ describe("report statistics", () => {
     expect(percentile([5], 95)).toBe(5);
     expect(percentile(Array.from({ length: 20 }, (_, i) => i + 1), 95)).toBe(19);
     expect(stat([3, 1, 2])).toEqual({ n: 3, p50: 2, p95: 3, max: 3 });
+  });
+});
+
+describe("new people per act", () => {
+  it("names the invented people each act brings on stage that no earlier act did, and those who return", () => {
+    // The medium fixture invents everyone: four people open act 1, and each later act brings on one more (Roylott, Hurd, Farrant) while earlier ones return.
+    const acts = peopleByAct(wholePlan());
+    expect(acts.map((a) => a.fresh)).toEqual([["holmes", "watson", "ned", "lisle"], ["roylott"], ["hurd"], ["farrant"]]);
+    expect(acts[2].returning).toEqual(["ned"]);
+    expect(acts[3].returning).toEqual(expect.arrayContaining(["hurd", "lisle"]));
+    // Only the acts planned in detail count: a story at its start has its first act.
+    expect(peopleByAct(startPlan()).map((a) => a.fresh.length)).toEqual([4]);
+    // The world's own people are no one's invention.
+    const plan = wholePlan();
+    expect(peopleByAct({ ...plan, cast: plan.cast.map((c) => ({ ...c, worldName: c.key === "roylott" ? "Dr. Grimesby Roylott" : c.worldName })) }).map((a) => a.fresh.length)).toEqual([4, 0, 1, 1]);
+    // A plan of no parts is one act.
+    expect(peopleByAct({ ...plan, parts: undefined }).map((a) => a.fresh.length)).toEqual([7]);
+  });
+
+  it("reports them per story and over the run, and the share of acts after the first that bring on more than the genre's skill says", async () => {
+    const run = await setup({ length: "medium", cast: "leads-central", stories: 2, concurrency: 2 }).go();
+    // The stub has no plan to read.
+    expect(run.stories.every((s) => s.audit!.newPeople === null)).toBe(true);
+    expect(run.totals.newPeople).toEqual({ stories: 0, firstAct: null, laterActs: 0, perLaterAct: null, overSoft: 0, shareOverSoft: null });
+    expect(renderReport(run)).toMatch(/new people: not known/);
+    // A mystery that brings on 3, 2, 3 and a romance that brings on 2, 1, 2: the mystery's second act is at its soft number of two, its third over it; the romance's first later act is at its one, the second over it.
+    const [mystery, romance] = run.stories.map((s, i) => ({ ...s, genre: i ? "romance" : "mystery", audit: { ...s.audit!, newPeople: i ? [2, 1, 2] : [3, 2, 3] } }));
+    expect(NEW_PEOPLE_SOFT_MAX).toEqual({ mystery: 2, romance: 1 });
+    const report = summarize(run.config, [mystery, romance], run.spentUsd, null);
+    expect(report.totals.newPeople).toEqual({ stories: 2, firstAct: 2.5, laterActs: 4, perLaterAct: 2, overSoft: 2, shareOverSoft: 0.5 });
+    expect(renderReport(report)).toMatch(/new people: 2\.5 in the first act on average; 2 an act after the first; 2 of 4 acts \(50%\) brought on more than the genre's skill says/);
+    expect(renderReport(report)).toMatch(/3\/2\/3\s/);
+    // A short story has one act: no act after the first.
+    const short = summarize(run.config, [{ ...mystery, audit: { ...mystery.audit, newPeople: [4] } }], 0, null);
+    expect(short.totals.newPeople).toMatchObject({ stories: 1, firstAct: 4, laterActs: 0, perLaterAct: null, shareOverSoft: null });
   });
 });
 

@@ -173,11 +173,14 @@ export interface ActRecord {
  * was not (its lease ran out and another run took the act) stops silently and never touches the row, whatever it was about to write.
  */
 
-/** The act is planned: its row is done, with the run's record and the time it landed. */
+/**
+ * The act is planned: its row is done, with the run's record and the time it landed, and the hold is let go (the token with it). Called in the transaction that appends the act's
+ * plan (acts.ts), so the two commit together; a caller that finds it false was not the holder, and writes nothing.
+ */
 export async function finishAct(db: Db, storyId: string, act: number, token: string, record: ActRecord): Promise<boolean> {
   const row = await db
     .updateTable("story_act_plan")
-    .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null, error: null, by: record.by, role: record.role, effort: record.effort, model: record.model, outcome: record.outcome, steps: record.steps, cost_usd: record.costUsd })
+    .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null, lease_token: null, deadline_at: null, error: null, by: record.by, role: record.role, effort: record.effort, model: record.model, outcome: record.outcome, steps: record.steps, cost_usd: record.costUsd })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
     .where(held(token))
@@ -216,13 +219,34 @@ export async function releaseAct(db: Db, storyId: string, act: number, token: st
 export async function settleAct(db: Db, storyId: string, act: number, token: string): Promise<boolean> {
   const row = await db
     .updateTable("story_act_plan")
-    .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null })
+    .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null, lease_token: null, deadline_at: null })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
     .where(held(token))
     .returning("act")
     .executeTakeFirst();
   return Boolean(row);
+}
+
+/**
+ * Makes every act row of a story say what its log says: an act whose `act.plan` operation is in the log is done, whatever its row was left as. Plans and their rows are finished in
+ * one transaction (finishAct), so a row left running or failed for a planned act is one from before that (or from a plan appended outside a work item); the page would read it as an act
+ * given up on, and a retry could not mend it. Quiet and idempotent: run where the rows are read (the story's view, its next due act, a retry). The time it was planned is the operation's.
+ * Returns the acts it mended.
+ */
+export async function reconcileActs(db: Db, storyId: string): Promise<number[]> {
+  const rows = await db
+    .updateTable("story_act_plan as p")
+    .from("story_operation as o")
+    .set({ status: "done", planned_at: sql<Date>`coalesce(p.planned_at, o.created_at)`, lease_until: null, lease_token: null, deadline_at: null, error: null })
+    .where("p.story_id", "=", storyId)
+    .where("p.status", "<>", "done")
+    .whereRef("o.story_id", "=", "p.story_id")
+    .where("o.kind", "=", "act.plan")
+    .where(sql<boolean>`(o.payload->>'act')::int = p.act`)
+    .returning("p.act")
+    .execute();
+  return rows.map((r) => r.act);
 }
 
 /** Whether an act's plan has been given up on: failed, or a run that died on its last try. */

@@ -66,7 +66,7 @@ export async function appendStoryOperations(
   storyId: string,
   ops: StoryOperationBody[],
   actor: string,
-  /** Checked under the story's lock before anything is appended; throw StoryOperationRejected to refuse. */
+  /** Run under the story's lock, in the append's own transaction, before anything is appended: throw to refuse. What it writes commits with the operations or is rolled back with them. */
   precondition?: (trx: Db, state: StoryState) => Promise<void>,
 ): Promise<StoryState> {
   return db.transaction().execute((trx) => appendInTransaction(trx, storyId, ops, actor, precondition));

@@ -13,7 +13,7 @@ import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
 import { actorOf, readerHiddenTexts } from "./plan";
 import { awaitsAct, breakOf } from "./plan-acts";
-import { actRow, gaveUp, markOpened } from "./showrunner/work";
+import { actRow, gaveUp, markOpened, reconcileActs } from "./showrunner/work";
 import { replayStory } from "./state";
 import { interludeArt } from "./interlude";
 import { worldWho, type WhoLine } from "./whos-who";
@@ -277,6 +277,8 @@ export async function storyView(db: Db, storyId: string, { world = false }: { wo
   const { waiting, atBreak: landed, opening } = state.breaks;
   if (here && !closed) {
     const awaited = waiting ?? landed;
+    // An act whose plan is in the log is done, whatever its row was left as (a run that died between the two): never read as given up on.
+    if (landed !== null || opening !== null) await reconcileActs(db, storyId);
     const row = awaited !== null ? await actRow(db, storyId, awaited) : null;
     if (gaveUp(row)) failed = true;
     else if (waiting !== null && here.complete) actBreak = { stage: "planning", since: since(row?.started_at, row?.queued_at) };

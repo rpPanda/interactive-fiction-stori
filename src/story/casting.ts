@@ -287,7 +287,8 @@ export async function loadCastingMaterial(db: Db, worldId: string, seq?: number 
       from: ids.get(fromId)!,
       toward: ids.get(towardId)!,
       standings: verdict ? verdict.standings.map((s) => ({ axis: s.axis, word: s.word })) : AXES.flatMap((axis) => (now[axis] ? [{ axis, word: now[axis] }] : [])),
-      moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
+      // A judgement is shown with its own arc: the latest moment can be the passing reaction it does not stand on.
+      moment: (verdict ? verdict.arc : pair[pair.length - 1].summary).slice(0, MOMENT_MAX),
       ...(verdict ? { judged: true as const } : {}),
     };
   });
@@ -627,7 +628,7 @@ export function castingText(list: Shortlist): string {
   return render(REASON_CAPS[REASON_CAPS.length - 1]);
 }
 
-/** The bonds as a planner prompt reads them: who stands how toward whom, and the latest moment that showed it. */
+/** The bonds as a planner prompt reads them: who stands how toward whom, and the latest moment that showed it (for a judged standing, how it moved). */
 export function bondsText(bonds: WorldBond[]): string {
   return bonds
     .map((b) => {

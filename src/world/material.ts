@@ -23,7 +23,7 @@ export function approvedSeeds(state: Pick<WorldState, "seeds" | "entities" | "fa
 
 /**
  * The approved judged standings, by the active characters they stand for now (so a merge since does not lose one): "from>toward"
- * of resolved ids. Where two standings come to one pair, the one set last wins.
+ * of resolved ids. Where two standings come to one pair (a merge brought them together), the later one in the record is the one read.
  */
 export function judgedStandings(state: Pick<WorldState, "standings" | "entities">): Map<string, PairStanding> {
   const out = new Map<string, PairStanding>();

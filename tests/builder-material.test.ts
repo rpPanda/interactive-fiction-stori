@@ -557,7 +557,7 @@ describe("what casting reads of a pair's standing", () => {
     const after = await bond();
     expect(after.standings).toEqual([{ axis: "trust", word: "doubts" }]);
     expect(after.judged).toBe(true);
-    expect(after.moment).toBe(latest.moment);
+    expect(after.moment).toBe(judged.arc);
   });
 
   it("is kept out of a view cut at a part of the book, which the whole run would give away", async () => {

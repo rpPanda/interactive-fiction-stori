@@ -39,7 +39,7 @@ import { polishPrompt, rewritePrompt, rewriteTellingPrompt, writerPrompt } from 
 import { markedParagraph, parseMark, plainChapter, sectionIndexes, separateMarks } from "@/src/story/telling/typeset";
 import { wholeParagraphs } from "@/src/story/telling/write";
 import { Terms } from "@/src/story/terms";
-import { wholeTeller, type CoverRef, type PlanDocument } from "@/src/story/plan";
+import { wholeTeller, type BriefSection, type CoverRef, type PlanDocument } from "@/src/story/plan";
 
 const hero = SETTINGS.protagonist.name;
 const mystery = getPack("genre", "mystery", 1)!;
@@ -593,8 +593,37 @@ describe("accounts are claims, until narration or a second teller confirms them"
     expect(claimOutcomes({ verdicts: [{ reasoning: "r", claimId: "f1", verdict: "confirms", evidenceQuote: claimed }], ledger, shown: new Set(["f1"]), chapter: seen.text, told: seen.told, people: names, number: 3 }).confirms[0]).toMatchObject({ by: "Mrs. Hudson" });
   });
 
+  it("keeps whom a frame voice had it from: a chapter of frame narration that retells the claimant's account confirms nothing, plain frame narration does", () => {
+    const brief = briefFor(at(told()));
+    const claimed = "Mr. Hurd left by the side door at nine";
+    const ledger = { f1: { subject: "Mr. Josiah Hurd", holder: null, text: `${claimed}.`, says: "Dr. Watson", retiredIn: null } };
+    const names = [hero, "Mr. Josiah Hurd", "Dr. Watson"];
+    const frame = (howTheyKnow: "told-by" | "omniscient", source: string | null): { sections: BriefSection[] } => ({
+      sections: [{ ...brief.sections![2], telling: profile({ teller: { kind: "frame", name: null, howTheyKnow, source }, person: 1, form: "prose" }) }],
+    });
+    const paragraphs = [`${claimed}, and the porter saw him go.`];
+    const judge = (read: ReturnType<typeof toldIn>) =>
+      claimOutcomes({ verdicts: [{ reasoning: "r", claimId: "f1", verdict: "confirms", evidenceQuote: claimed }], ledger, shown: new Set(["f1"]), chapter: read.text, told: read.told, people: names, number: 3 });
+    // A frame voice that had it from the claimant keeps who, though no one is named as its teller and all of it is narration.
+    const retold = toldIn(paragraphs, frame("told-by", "Dr. Watson"), hero);
+    expect(retold.told).toMatchObject({ tellers: [null], sources: ["Dr. Watson"], aligned: true });
+    expect(retold.told!.marked).toContain("narration, had from Dr. Watson");
+    expect(spanOf(retold.text, claimed, retold.told)).toEqual({ teller: null, source: "Dr. Watson" });
+    expect(judge(retold).confirms).toEqual([]);
+    expect(judge(retold).refused[0].why).toContain("told by Dr. Watson");
+    // Frame narration that had it from no one is plain narration, and confirms.
+    const plain = toldIn(paragraphs, frame("omniscient", null), hero);
+    expect(plain.told).toBeNull();
+    expect(judge(plain).confirms).toHaveLength(1);
+    // A frame voice that was told by someone else is an independent word on it.
+    expect(judge(toldIn(paragraphs, frame("told-by", "Mrs. Hudson"), hero)).confirms).toHaveLength(1);
+    // The same for the teller a reader chose for the whole story, who has it from the protagonist or from no one.
+    expect(judge(toldIn(paragraphs, undefined, hero, { name: "Mr. Farrant", source: "Dr. Watson" })).confirms).toEqual([]);
+    expect(judge(toldIn(paragraphs, undefined, hero, { name: "Mr. Farrant", source: null })).confirms[0]).toMatchObject({ by: "Mr. Farrant" });
+  });
+
   it("asks the recorder, in a version of its own, for a verdict on each claim, and shows it the cases that look like a confirmation and are not", () => {
-    expect([recordClaimsPrompt.id, recordClaimsPrompt.version]).toEqual(["story.memory.record", 6]);
+    expect([recordClaimsPrompt.id, recordClaimsPrompt.version]).toEqual(["story.memory.record", 7]);
     const system = recordClaimsPrompt.system;
     // The verdict is typed, with the reasoning first.
     const schema = JSON.stringify(z.toJSONSchema(recordClaimsPrompt.schema));

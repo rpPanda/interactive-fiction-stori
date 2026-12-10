@@ -11,7 +11,7 @@ export interface ChapterTold {
   sectionOf: number[];
   /** For each section, the teller whose account it is, or null where it is narration. */
   tellers: (string | null)[];
-  /** For each section, the person its teller was told it by, or null: what such a teller says is not an independent word on what that person says. */
+  /** For each section, the person its teller was told it by, or null: what such a teller says (a frame voice that was told included) is not an independent word on what that person says. */
   sources: (string | null)[];
   /**
    * Whether the chapter has the sections its brief asked for. Where it does not (a writer left a mark out), which teller
@@ -39,7 +39,8 @@ export function toldIn(
   // The chapter's own sections are its telling; with none, the whole chapter is one teller's.
   const tellers = sections ? sections.map((s) => (isAccount(s.telling) ? (s.telling.narrator.teller.name ?? protagonist) : null)) : whole ? [whole.name] : [];
   const sources = sections ? sections.map((s) => (s.telling.narrator.teller.howTheyKnow === "told-by" ? s.telling.narrator.teller.source : null)) : whole ? [whole.source] : [];
-  if (!tellers.some(Boolean)) return { text, told: null };
+  // A chapter is plain narration only where no one tells it and none of it came from someone: a section that had it from a person (a frame voice that was told, a chronicler) keeps who, whatever it is called.
+  if (!tellers.some(Boolean) && !sources.some(Boolean)) return { text, told: null };
   const found = sections ? (sectionOf.at(-1) ?? 0) + 1 : 1;
   const aligned = found === tellers.length;
   const owners = sections ? sectionOf : sectionOf.map(() => 0);
@@ -47,8 +48,10 @@ export function toldIn(
   const marked = parts
     .map((p, i) => {
       const first = i === 0 || owners[i - 1] !== owners[i];
-      const who = tellers[Math.min(owners[i] ?? 0, tellers.length - 1)];
-      return first ? `[Section ${(owners[i] ?? 0) + 1}: ${who ? `told by ${who}, an account` : "narration"}]\n${p}` : p;
+      const at = Math.min(owners[i] ?? 0, tellers.length - 1);
+      const [who, from] = [tellers[at], sources[at]];
+      const how = who ? `told by ${who}, an account${from ? `, had from ${from}` : ""}` : from ? `narration, had from ${from}` : "narration";
+      return first ? `[Section ${(owners[i] ?? 0) + 1}: ${how}]\n${p}` : p;
     })
     .join("\n\n");
   return { text, told: { sectionOf: owners, tellers, sources, aligned, marked } };

@@ -14,10 +14,10 @@ import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
 // The recorder answers what a test sets; recall shows it every fact true now, as the ledger holds them.
-const model = vi.hoisted(() => ({ verdicts: [] as { reasoning: string; claimId: string; verdict: string; evidenceQuote: string }[] }));
+const model = vi.hoisted(() => ({ verdicts: [] as { reasoning: string; claimId: string; verdict: string; evidenceQuote: string }[], retire: [] as { id: string; quote: string; reason: string }[] }));
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: [], verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
+  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: model.retire, verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
 }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/memory/recall", async (original) => ({
@@ -105,6 +105,27 @@ describe("the who's who and claims", () => {
       const unrelated = await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "", null, "unrelated");
       expect(unrelated.says).toBe("Dr. Watson");
       expect(unrelated.confirmed ?? unrelated.disputed).toBeUndefined();
+    });
+
+    it("never retires an open claim: a response that retires it and disputes it records the dispute and keeps the claim, and an established fact is still retired", async () => {
+      const denied = "Mr. Hurd did not leave by the side door at nine; he was at his desk till ten.";
+      const id = await story(1, { 1: [`Dr. Watson said: ${said}`, "Ned Kettle kept the shop's keys in a tin."], 2: [denied, "Ned Kettle gave the keys to Mr. Hurd."] });
+      await appendStoryOperations(db, id, [{ kind: "fact.record", chapter: 1, facts: [fact("f1", { says: "Dr. Watson", text: said, quote: `Dr. Watson said: ${said}` }), fact("f2", { subject: "Ned Kettle", text: "Ned kept the shop's keys in a tin.", quote: "Ned Kettle kept the shop's keys in a tin." })] }], "test");
+      model.verdicts = [{ reasoning: "ok", claimId: "f1", verdict: "contradicts", evidenceQuote: "Mr. Hurd did not leave by the side door at nine" }];
+      model.retire = [
+        { id: "f1", quote: "Mr. Hurd did not leave by the side door at nine", reason: "the chapter says otherwise" },
+        { id: "f2", quote: "Ned Kettle gave the keys to Mr. Hurd", reason: "he no longer has them" },
+      ];
+      try {
+        await remember(db, id, 2, [denied, "Ned Kettle gave the keys to Mr. Hurd."].join("\n\n"), { checked: [], told: null });
+      } finally {
+        model.retire = [];
+      }
+      const facts = (await loadStory(db, id)).facts;
+      expect(facts.f1.retiredIn).toBeNull();
+      expect(facts.f1.says).toBe("Dr. Watson");
+      expect(facts.f1.disputed).toEqual([{ chapter: 2, by: null, evidence: denied }]);
+      expect(facts.f2.retiredIn).toBe(2);
     });
 
     it("refuses a verdict whose words are not the chapter's, are the claimant's own, are told by the claimant, span two sections or name another", async () => {

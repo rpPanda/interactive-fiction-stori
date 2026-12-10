@@ -1,11 +1,14 @@
 // Usage: npm run relationships -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--force] [--concurrency 6]
 // Extracts how characters regard each other, part by part, checks the evidence, and applies what passes.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { extractRelationships } from "@/src/builder/relationships/run";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-relationships");
   const { values } = parseArgs({
     options: {

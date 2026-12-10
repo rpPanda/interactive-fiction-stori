@@ -1,5 +1,6 @@
 // Usage: npm run survey -- --work <slug> [--name <world name>] [--reuse-run <run id>] [--budget 16000] [--concurrency 6] [--out report.json]
 // Creates a new world from one ingested work and runs the survey into it.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -8,6 +9,8 @@ import { startTelemetry } from "@/src/telemetry";
 import { runSurvey } from "@/src/builder/survey/run";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-survey");
   const { values } = parseArgs({
     options: {

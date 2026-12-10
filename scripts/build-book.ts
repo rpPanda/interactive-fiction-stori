@@ -3,6 +3,7 @@
 // Brings a book in, then builds its world in one run: survey, profile, relationships, frame, facts, chronology, derive,
 // look drafts. With --job it resumes a build that stopped; --more raises the cap of a paused or stopped one by that much,
 // --retry gives a failed one another go. Spends on models: it needs the provider keys and keeps to the cap.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,6 +12,8 @@ import { carryOn, estimateForWork, ingestUpload, isRightsAnswer, jobProgress, ru
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-build-book");
   const { values } = parseArgs({
     options: {

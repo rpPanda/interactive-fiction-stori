@@ -1,5 +1,6 @@
 // Plans one story with the planner and prints it with its checks. Makes model calls (about $0.03 to $0.08).
 // npm run plan-story -- --world "<world name>" --name "<protagonist>" [--about "<one line>"] [--tone tense] [--person third] [--mode close|alternating|narrator|time-jumps] [--canon keep|depart|after] [--length medium|novel] [--out file.json]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -12,6 +13,8 @@ import { loadWorldMaterial } from "@/src/story/world";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       world: { type: "string" },

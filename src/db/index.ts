@@ -9,7 +9,7 @@ export type Db = Kysely<DB>;
 
 export function createDb(url = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL, pool: Omit<pg.PoolConfig, "connectionString"> = {}): Db {
   // A developer tool that locked the process to the local database (local-only.ts) opens no other, whichever module opens it.
-  if (process.env[LOCK_ENV] === "1") assertLocalDatabase(url);
+  if (process.env[LOCK_ENV] === "1") assertLocalDatabase(url, process.env.CLOUD_DATABASE_URL, { pool });
   // A Worker may not reuse an I/O object created in another request, so there a connection serves one use (Hyperdrive pools).
   const workerd = typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
   const connections = new pg.Pool({ connectionString: url, max: 10, ...(workerd ? { maxUses: 1 } : {}), ...pool });

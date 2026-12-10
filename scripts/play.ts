@@ -1,6 +1,7 @@
 // Plays a story in the terminal, with real prose: start, read as it is written, choose, to the end.
 // Makes model calls (about $0.25 a story). Uses the fixture plan unless --plan names a JSON file from plan-story.
 // npm run play -- [--plan file.json] [--world "<world name>"] [--choose action,action] [--stop-at <chapter>]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -13,6 +14,8 @@ import { startTelemetry } from "@/src/telemetry";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       plan: { type: "string" },

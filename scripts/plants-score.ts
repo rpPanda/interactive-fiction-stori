@@ -1,6 +1,7 @@
 // Scores fixed plant sets with the current checks, without a stress run. Makes model calls (Luna; a few cents a set).
 // npm run -s plants-score -- [--out <report.json>] [--narrow-only] <set.json> [<set.json> ...]
 // Each plant is shown with the checks that caught it: the general checks in turn, then the narrow one.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -8,6 +9,8 @@ import { checkPlants, PlantSet } from "@/eval/stress/run";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values, positionals } = parseArgs({ options: { out: { type: "string" }, "narrow-only": { type: "boolean", default: false } }, allowPositionals: true });
   const stopTelemetry = startTelemetry("edition-of-one-plants-score");
   const db = createDb();

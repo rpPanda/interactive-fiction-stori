@@ -1,5 +1,6 @@
 // Puts a finished story on the shelf as a title (src/story/shelf.ts). One small model call for its cover, and its spoiler check.
 // npm run shelve -- --story <story id>
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { shelveStory } from "@/src/story/shelf";
@@ -7,6 +8,8 @@ import { titlesInWorld } from "@/src/story/titles";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { story: { type: "string" } } });
   if (!values.story) throw new Error("--story is required");
   const stopTelemetry = startTelemetry("edition-of-one-shelve");

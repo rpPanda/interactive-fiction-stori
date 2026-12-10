@@ -1,5 +1,6 @@
 // Usage: npm run key-recall -- --world <world id>
 // Compares a world's entities with the answer key for its work.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -8,6 +9,8 @@ import { loadInteractions } from "@/src/viewer/relationships";
 import { createDb } from "@/src/db";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { world: { type: "string" } } });
   if (!values.world) throw new Error("--world <id> is required");
   const db = createDb();

@@ -3,6 +3,7 @@
 // clean, except the chapters named in the run's report, so what it flags elsewhere is for a person to judge.
 // Makes model calls (Luna; under a cent a chapter).
 // npm run -s narrow-guard -- --report eval/stress/runs/<run>.json --out <file.json>
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -13,6 +14,8 @@ import { startTelemetry } from "@/src/telemetry";
 const AT_ONCE = 5;
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { report: { type: "string" }, out: { type: "string" } } });
   const run = JSON.parse(await readFile(values.report!, "utf8")) as { storyId: string; chapters: number; contradictions: { chapter: number }[] };
   const stopTelemetry = startTelemetry("edition-of-one-narrow-guard");

@@ -1,5 +1,6 @@
 // Usage: npm run curate -- --world <world id> --file curation/<work>.json
 // Applies a reviewer's decisions to a world as curator-layer operations, then rewrites its projections.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -9,6 +10,8 @@ import { applyEditsInTransaction } from "@/src/world/edits";
 import { apply, replay, stateHash } from "@/src/world/reducer";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { world: { type: "string" }, file: { type: "string" } } });
   if (!values.world || !values.file) throw new Error("--world <id> and --file <path> are required");
   const file = CurationFile.parse(JSON.parse(await readFile(values.file, "utf8")));

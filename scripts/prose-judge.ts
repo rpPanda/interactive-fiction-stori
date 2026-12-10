@@ -2,6 +2,7 @@
 // Makes model calls (about $0.05 a pair), on the model family that did not write the chapters (src/quality/cascade.ts: Anthropic
 // where production runs on OpenAI; QUALITY_GRADER=provider/model names one). Each --pair is "<world name>|<old story .md>|<new story .md>".
 // npm run prose-judge -- --pair "Pride and Prejudice|docs/stories-to-vet/old.md|docs/stories-to-vet/quality/new.md" [--out report.md]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -15,6 +16,8 @@ import { chaptersOf } from "./prose-stats";
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { pair: { type: "string", multiple: true }, out: { type: "string" }, seed: { type: "string", default: "7" } } });
   if (!values.pair?.length) throw new Error('--pair "<world>|<old.md>|<new.md>" is required');
   const db = createDb();

@@ -1,11 +1,14 @@
 // Usage: npm run profile -- --world <world id> [--force] [--budget 16000] [--concurrency 6]
 // Drafts the world's profile, voice and devices from its books, each line with the passages behind it.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { draftProfile } from "@/src/builder/profile/run";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-profile");
   const { values } = parseArgs({
     options: { world: { type: "string" }, force: { type: "boolean" }, budget: { type: "string" }, concurrency: { type: "string" } },

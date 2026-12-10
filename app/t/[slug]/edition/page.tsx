@@ -8,6 +8,8 @@ import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
+import { NO_PICKER } from "@/src/story/cast-policy";
+import { castPickerOf } from "@/src/story/casting";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
 import { EditionForm } from "./EditionForm";
@@ -24,13 +26,16 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
   const t = await titleBySlug(db, (await params).slug);
   if (!t || !worldAccess(await currentViewer(), t.world.gate)) notFound();
 
+  // What the reader may choose of the cast and the way in; a world that cannot offer it offers none.
+  const picker = await castPickerOf(db, t.world.id).catch(() => NO_PICKER);
+
   return (
     <>
       <Masthead band={bandStyle({ genre: "mystery" })} aside={<YourBooksLink />}>
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>
-      <EditionForm title={cardOf(t, await plateFor(db, t))} />
+      <EditionForm title={cardOf(t, await plateFor(db, t))} picker={picker} />
     </>
   );
 }

@@ -18,7 +18,7 @@ import { AGES, lengthNote, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
-import { excerpt, startAskOf, type StartAsk } from "./rules";
+import { excerpt, startAskOf, startCastOf, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 import "@/lib/font-faces.css";
 
@@ -58,7 +58,9 @@ function Frame({ children }: { children: React.ReactNode }) {
 async function World({ params, searchParams }: { params: PageProps<"/w/[world]">["params"]; searchParams: PageProps<"/w/[world]">["searchParams"] }) {
   await connection();
   const { world: slug } = await params;
-  const start = startAskOf((await searchParams).ask);
+  const query = await searchParams;
+  const start = startAskOf(query.ask);
+  const startCast = startCastOf(query.cast, query.seat);
   const db = viewerDb();
   const found = await worldBySlug(db, slug);
   if (!found || !worldAccess(await currentViewer(), found.gate)) notFound();
@@ -71,7 +73,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
     <Frame>
       {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
       <Hero page={page} look={look} facts={facts} />
-      <ReadyToRead page={page} slug={slug} plates={plates} start={start} />
+      <ReadyToRead page={page} slug={slug} plates={plates} start={start} startCast={startCast} />
       {page.people.length ? (
         <section className={styles.block} aria-labelledby="people">
           <div className={styles.blockHead}>
@@ -174,7 +176,7 @@ function Hero({ page, look, facts }: { page: WorldPage; look: Look | null; facts
   );
 }
 
-function ReadyToRead({ page, slug, plates, start }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null }) {
+function ReadyToRead({ page, slug, plates, start, startCast }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startCast: ReturnType<typeof startCastOf> }) {
   return (
     <section className={styles.block} aria-labelledby="ready">
       <div className={styles.blockHead}>
@@ -202,7 +204,7 @@ function ReadyToRead({ page, slug, plates, start }: { page: WorldPage; slug: str
           </li>
         ))}
         <li>
-          <Another world={slug} worldName={page.name} startWith={start} />
+          <Another world={slug} worldName={page.name} startWith={start} startCast={startCast} />
         </li>
       </ol>
     </section>

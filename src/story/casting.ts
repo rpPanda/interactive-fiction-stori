@@ -599,13 +599,12 @@ const PICKER_LINE = 140;
 export async function castPickerOf(db: Db, worldId: string): Promise<CastPicker> {
   const pin = await pinFor(db, worldId);
   const material = await loadCastingMaterial(db, worldId, pin);
-  const leads = leadsOf(material);
   const first = (text: string) => clip(text.split(/(?<=[.!?])\s/)[0] ?? text, PICKER_LINE);
   return {
     people: material.candidates
       .filter((c) => c.id && !c.dead)
       .slice(0, PICKER_PEOPLE)
-      .map((c) => ({ id: c.id!, name: c.name, line: first(c.summary || c.description), lead: leads.has(c.name) })),
+      .map((c) => ({ id: c.id!, name: c.name, line: first(c.summary || c.description) })),
     seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE) })),
   };
 }

@@ -153,9 +153,10 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
   );
+  if (!custom) return { ...result, pin };
   const callIds = [...(agent?.callIds ?? []), ...result.callIds];
   // What was asked is kept on the plan, so the story that begins from it is under the same cast policy and seat.
-  if (result.ok && custom) return { ...result, callIds, plan: { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id } : {}) }, pin };
+  if (result.ok) return { ...result, callIds, plan: { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id } : {}) }, pin };
   return { ...result, callIds, pin };
 }
 

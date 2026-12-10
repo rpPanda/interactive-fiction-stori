@@ -1,6 +1,7 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
 import { closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
+import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { CANONS, LENGTHS, TONE_LABEL, TONES, type Canon, type Length, type Tone } from "@/src/story/terms";
 
 /** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
@@ -26,8 +27,20 @@ export const planNote = (length: Length) => `${lengthKind(length)} is planned fo
 /** The button that asks for it. */
 export const askLabel = (length: Length) => `Ask for ${lengthKind(length).toLowerCase()}`;
 
-/** Where it is asked: the world's page starts the ask once on opening (app/w/[world]/Another.tsx). */
-export const askHref = (worldSlug: string, length: Length) => `/w/${worldSlug}?ask=${length}`;
+/** Where it is asked: the world's page starts the ask once on opening (app/w/[world]/Another.tsx), with the cast and way in the reader set. */
+export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSettings; seat?: string } = {}) =>
+  `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}`;
+
+/** A cast or way in other than the title's own is planned for this reader alone, on the world's page: the note that says so. */
+export const castNote = (length: Length) => `This cast and way in are set for you alone, in ${planningTime(length)}, and then wait on your shelf.`;
+
+export function isPresence(value: string): value is Presence {
+  return (PRESENCES as readonly string[]).includes(value);
+}
+
+export function isCastDefault(value: string): value is CastDefault {
+  return (CAST_DEFAULTS as readonly string[]).includes(value);
+}
 
 export const toneLabel = (tone: Tone) => TONE_LABEL[tone];
 
@@ -58,4 +71,25 @@ const CANON_IN_LINE: Record<Canon, (author: string | null) => string> = {
 /** "A short story of about 20 minutes, close to Doyle’s book, and tense." */
 export function termsLine({ length = "short", canon, tone, author }: { length?: Length; canon: Canon; tone: Tone; author: string | null }) {
   return `${lengthLine(length)}, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
+}
+
+const LEAD_LINE: Record<CastDefault, string | null> = { "leads-present": null, "leads-central": "The leading people at the centre", "leads-absent": "Without the leading people" };
+
+const list = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+
+/** What the reader chose of the cast and the way in, as one printed line under the terms ("Holmes featured. Coming in as a lodger."); null when nothing is chosen. */
+export function castLine({ cast, seat, picker }: { cast: CastSettings; seat: string; picker: CastPicker }): string | null {
+  const named = (presence: Presence) => picker.people.filter((p) => cast.presence[p.id] === presence).map((p) => p.name);
+  const featured = named("featured");
+  const absent = named("absent");
+  const cameo = named("cameo");
+  const place = picker.seats.find((s) => s.id === seat);
+  const parts = [
+    LEAD_LINE[cast.default],
+    featured.length ? `${list(featured)} featured` : null,
+    cameo.length ? `${list(cameo)} in a cameo` : null,
+    absent.length ? `Without ${list(absent)}` : null,
+    place ? `Coming in as ${place.role}` : null,
+  ].filter((x): x is string => x !== null);
+  return parts.length ? `${parts.join(". ")}.` : null;
 }

@@ -63,8 +63,8 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
  * The world as a story that begins at a part of the book may read it (`asOf`): a line of the profile, the voice or a device
  * (and the cadence anchor) only where it cites passages and every one of them lies at or before that part (a line that also
  * cites a later passage may say what the later one shows, and a line that cites nothing has nothing to show it by); only the
- * people and places the book has met by then, each described by its sheet's summary on the same terms, never by the
- * whole-book description.
+ * people and places the book has met and named by then, each under the name the book has used by then and described by its
+ * sheet's summary on the same terms, never by the whole-book description.
  */
 async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string): Promise<Source> {
   const { state, mentions } = await snapshotAt(db, worldId, seq);
@@ -80,12 +80,14 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     const line = state.sheets[id]?.summary;
     return line && lens.wholly(line.passages) ? line.text : "";
   };
+  // A story that begins at a seat calls each person and place by the name the book has used by then: its own name if a paragraph
+  // at or before the cutoff uses it, else the alias used first; one the book has named in no form yet is not listed.
   const top = async (kind: string, limit: number) =>
     Object.values(state.entities)
-      .filter((e) => e.status === "active" && e.kind === kind && (!lens || lens.met(e.id)))
+      .filter((e) => e.status === "active" && e.kind === kind && (!lens || (lens.met(e.id) && lens.names(e).length > 0)))
       .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
-      .map((e) => ({ name: e.name, description: described(e.id, e.description) }));
+      .map((e) => ({ name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
   return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), top };
 }
 

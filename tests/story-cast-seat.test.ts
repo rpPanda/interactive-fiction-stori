@@ -49,6 +49,7 @@ describe("a world read as of a seat", () => {
         { kind: "sheet.set", entityId: ids.agnes, field: "traits", text: "Watchful; keeps a book of who comes in.", passages: early },
         { kind: "sheet.set", entityId: ids.agnes, field: "wants", text: "to learn who brought the ledger, and to see him sail", passages: mixed },
         { kind: "sheet.set", entityId: ids.agnes, field: "fears", text: "the lamps going out", passages: [] },
+        { kind: "sheet.set", entityId: ids.agnes, field: "summary", text: "Keeper, and more than she says.", passages: [] },
         { kind: "sheet.set", entityId: ids.abe, field: "summary", text: "Tall and quiet, and more than he seems.", passages: [] },
         // Rules and fixed facts: one cited early (the fixture's own), one early and late, one not at all.
         { kind: "world.rule.set", ruleId: randomUUID(), text: "A knock after dark is answered by the one who sails.", binding: "lore", passages: mixed },
@@ -75,11 +76,15 @@ describe("a world read as of a seat", () => {
     expect(whole.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("A captain who comes ashore at dusk.");
     expect(cut.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("A captain home from the sea.");
     // A summary that cites nothing is withheld.
+    expect(whole.characters.find((c) => c.name === "Agnes Pell")?.description).toBe("Keeper of the Blue Lantern.");
+    expect(cut.characters.find((c) => c.name === "Agnes Pell")?.description).toBe("");
     expect(whole.characters.find((c) => c.name === "Abe")?.description).toBe("<b>Tall</b> and <script>quiet</script>");
-    expect(cut.characters.find((c) => c.name === "Abe")?.description).toBe("");
+    // Abe, whom the book names nowhere by the seat, is not listed under a name the story could not use.
+    expect(cut.characters.find((c) => c.name === "Abe")).toBeUndefined();
+    expect(cut.characters.map((c) => c.name).sort()).toEqual(["Agnes Pell", "Captain Harrow"]);
     // Places: described by the summary line if all of it is told by the seat.
     expect(whole.places.find((p) => p.name === "Quell")?.description).toBe("The port the Gull sails from.");
-    expect(cut.places.find((p) => p.name === "Quell")?.description).toBe("");
+    expect(cut.places.find((p) => p.name === "Quell")).toBeUndefined();
     expect(cut.places.find((p) => p.name === "Blue Lantern")?.description).toBe("An inn on the steps.");
 
     // Profile and voice: a line is shown only where every passage it cites is early.
@@ -121,11 +126,11 @@ describe("a world read as of a seat", () => {
     const whole = await worldMaterial(db, { worldId, seq: pin });
     expect(whole.rules.items).toHaveLength(3);
     expect(whole.fixedFacts.items).toHaveLength(2);
-    expect(Object.keys(((await worldEntity(db, { worldId, seq: pin }, "Agnes Pell")) as { sheet: Record<string, string> }).sheet).sort()).toEqual(["fears", "traits", "wants"]);
+    expect(Object.keys(((await worldEntity(db, { worldId, seq: pin }, "Agnes Pell")) as { sheet: Record<string, string> }).sheet).sort()).toEqual(["fears", "summary", "traits", "wants"]);
   });
 
   it("lists, for a story at a seat, the people the book has not yet met, and needs the pinned version to cut at all", async () => {
-    expect((await loadCastingMaterial(db, worldId, pin, { asOf: at })).later).toEqual(["Cole"]);
+    expect((await loadCastingMaterial(db, worldId, pin, { asOf: at })).later?.sort()).toEqual(["Abe", "Cole"]);
     expect((await loadCastingMaterial(db, worldId, pin)).later).toBeUndefined();
     await expect(loadWorldMaterial(db, worldId, null, { asOf: at })).rejects.toThrow(/pinned version/);
   });

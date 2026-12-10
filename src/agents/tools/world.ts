@@ -60,6 +60,9 @@ export interface WorldView {
   allowBookText?: boolean;
 }
 
+/** What an entry point is called when the world's words for its role cannot be shown to a story that begins at it. */
+export const NEWCOMER = "a newcomer";
+
 /** Characters one tool call may return. */
 export const MAX_CHARS = 8000;
 const PASSAGE_CHARS = 1500;
@@ -221,6 +224,14 @@ interface Lens {
   names: (entity: EntityState) => string[];
   /** What the view calls an entity: a name it shows, else a neutral label. Already wrapped as data. */
   label: (entity: EntityState) => string;
+  /**
+   * What a prompt built from this view may call an entity, unwrapped (the caller wraps it): its own name if a paragraph at or
+   * before the cutoff uses it, else the alias the book used first, else a neutral "an unnamed person". The entity's ID stays
+   * its identity; the name the book only uses later is never what a story that begins earlier calls it.
+   */
+  shown: (entity: EntityState) => string;
+  /** Whether the entity's own name is not yet used by the book at the cutoff, so a story that begins there may not use it. Never for a view that is not cut. */
+  nameHidden: (entity: EntityState) => boolean;
   /** Whether a rule or fixed fact that cites passages, or none, may be shown: one that cites none, only to a view that is neither cut nor a knower's. */
   grounded: (passages: string[]) => boolean;
   /** Where a record lies in the book, for a range. */
@@ -295,17 +306,22 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     const own = e.sourceDivisions.filter((part) => !taken.get(id)?.divisions.has(part));
     if (own.length) return own.some(started);
     if (!e.sourceDivisions.length) return true;
-    return (forms!.get(formKey(id, e.name)) ?? Infinity) <= cutoff;
+    // Met once the book uses any name of its own for them: the name they have now, or one they went by before.
+    return [e.name, ...e.aliases.filter((a) => !taken.get(id)?.forms.has(a))].some((form) => (forms!.get(formKey(id, form)) ?? Infinity) <= cutoff);
   };
   const named = (e: EntityState, form: string) => (forms!.get(formKey(e.id, form)) ?? Infinity) <= cutoff;
   const aliases = (e: EntityState) => (scoped ? e.aliases.filter((a) => !taken.get(e.id)?.forms.has(a) && named(e, a)) : e.aliases);
   const names = (e: EntityState) => (scoped ? [...(named(e, e.name) ? [e.name] : []), ...aliases(e)] : [e.name, ...e.aliases]);
+  const earliestAlias = (e: EntityState) => {
+    const first = (a: string) => forms!.get(formKey(e.id, a))!;
+    return aliases(e).sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1))[0];
+  };
   const label = (e: EntityState) => {
     if (!scoped || named(e, e.name)) return d(e.name);
-    const first = (a: string) => forms!.get(formKey(e.id, a))!;
-    const earliest = aliases(e).sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1))[0];
-    return d(earliest ?? `an unnamed ${UNNAMED[e.kind] ?? "thing"} (${e.id})`);
+    return d(earliestAlias(e) ?? `an unnamed ${UNNAMED[e.kind] ?? "thing"} (${e.id})`);
   };
+  const shown = (e: EntityState) => (!scoped || named(e, e.name) ? e.name : (earliestAlias(e) ?? `an unnamed ${UNNAMED[e.kind] ?? "thing"}`));
+  const nameHidden = (e: EntityState) => scoped && !named(e, e.name);
   const known = () => Object.values(state.entities).filter((e) => (scoped ? e.status !== "retired" : e.status === "active") && met(e.id));
   const name = (id: string | null) => {
     const e = id ? state.entities[identity(id) ?? id] : undefined;
@@ -346,6 +362,8 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     aliases,
     names,
     label,
+    shown,
+    nameHidden,
     grounded: (passages) => passages.length > 0 || !(scoped || knows),
     position: (r) => book.order.get(r.passages[0]) ?? book.spans.get(r.at)?.start ?? Infinity,
     limit: cutoff === Infinity ? null : book.paragraphs[cutoff],
@@ -580,7 +598,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
       // An entry point whose part has begun is its role and the people it meets; its text only where it cites passages and every one is early.
       inOrder(
         Object.entries(l.state.seats).flatMap(([id, s]) =>
-          l.started(s.at) ? [{ id, at: s.at, role: d(s.role), text: d(l.words(s.passages, s.text)), meets: s.meets.map((m) => l.name(m)), passages: l.evidence(s.passages) ?? [] }] : [],
+          l.started(s.at) ? [{ id, at: s.at, role: d(l.words(s.passages, s.role) || NEWCOMER), text: d(l.words(s.passages, s.text)), meets: s.meets.map((m) => l.name(m)), passages: l.evidence(s.passages) ?? [] }] : [],
         ),
       ),
       share,

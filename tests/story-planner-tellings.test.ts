@@ -47,7 +47,7 @@ const MYSTERY_TELLINGS: PlannedTellings = {
           reliability: "reliable",
           author: "hardboiled",
           hand: "plain and hurried, in pencil",
-          covers: [{ kind: "beat", index: 0, reveal: null }, { kind: "beat", index: 1, reveal: null }],
+          covers: [{ kind: "beat", index: 0, reveal: null, action: null }, { kind: "beat", index: 1, reveal: null, action: null }],
           mark: { kind: "form", text: null },
           foreshadow: [],
         },
@@ -59,7 +59,7 @@ const MYSTERY_TELLINGS: PlannedTellings = {
           reliability: "partial",
           author: null,
           hand: null,
-          covers: [{ kind: "beat", index: 2, reveal: null }, { kind: "beat", index: 3, reveal: null }, { kind: "beat", index: 4, reveal: null }],
+          covers: [{ kind: "beat", index: 2, reveal: null, action: null }, { kind: "beat", index: 3, reveal: null, action: null }, { kind: "beat", index: 4, reveal: null, action: null }],
           mark: { kind: "heading", text: "Dr. Watson" },
           foreshadow: [],
         },
@@ -81,17 +81,17 @@ const leaksAnswer = (given: unknown) => ({
 });
 
 describe("the mystery planner that may write sections", () => {
-  it("is a variant of its own, version 13, and leaves the planner everyone else is asked as it was", () => {
+  it("is a variant of its own, version 15, and leaves the planner everyone else is asked as it was", () => {
     expect([plannerPrompt.id, plannerPrompt.version, repairPrompt.id, repairPrompt.version]).toEqual(["story.plan", 9, "story.plan.repair", 9]);
-    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 13, "story.plan.repair", 13]);
+    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 15, "story.plan.repair", 15]);
     expect(plannerPrompt.system).not.toContain("tellings and misreadings");
     expect(plannerTellingsPrompt.system).toContain("- tellings and misreadings:");
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
-    // The reader's cast choices make a version of each: 10 for the planner, 14 for the one that asks for tellings.
+    // The reader's cast choices make a version of each: 10 for the planner, 16 for the one that asks for tellings.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
-    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 14]);
+    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 16]);
   });
 
   it("is a strict schema, and its answer makes a plan the engine accepts, kept whole through the plan's own parse", () => {
@@ -130,14 +130,14 @@ describe("the mystery planner that may write sections", () => {
         {
           chapter: 2,
           sections: [
-            { ...MYSTERY_TELLINGS.chapters[0].sections[0], covers: [{ kind: "beat", index: 0, reveal: null }] },
-            { teller: { kind: "frame", name: null, howTheyKnow: "read", source: "draft" }, form: "document", person: "first", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 1, reveal: null }], mark: { kind: "break", text: null }, foreshadow: [] },
+            { ...MYSTERY_TELLINGS.chapters[0].sections[0], covers: [{ kind: "beat", index: 0, reveal: null, action: null }] },
+            { teller: { kind: "frame", name: null, howTheyKnow: "read", source: "draft" }, form: "document", person: "first", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 1, reveal: null, action: null }], mark: { kind: "break", text: null }, foreshadow: [] },
           ],
           closed: [],
         },
       ],
       misreadings: [],
-      documents: [{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1, reveal: null } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }],
+      documents: [{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1, reveal: null, action: null } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }],
     };
     expect(PlannedTellings.parse(planned)).toEqual(planned);
     const made = withTellings(INVENTED, planned);
@@ -169,7 +169,7 @@ describe("the mystery planner that may write sections", () => {
     expect(asked.ok).toBe(true);
     if (asked.ok) expect(asked.plan.tellings).toEqual(tellingsFrom(MYSTERY_TELLINGS).tellings);
     // The plan's tellings are in the spoiler check's own variant, which allows a misreading and never the answer.
-    expect(model.calls).toEqual([{ id: "story.plan", version: 13 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
+    expect(model.calls).toEqual([{ id: "story.plan", version: 15 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
 
     model.calls = [];
     model.answer = (id, given) => (id === "story.plan" ? { reasoning: "ok", plan: INVENTED_V2 } : id === "story.plan.leaks" ? leaksAnswer(given) : null);
@@ -193,7 +193,7 @@ describe("the mystery planner that may write sections", () => {
     const result = await planStory({} as Db, { ...(MYSTERY_INPUT as object), tellings: true } as never, "u");
     expect(problems.join("\n")).toMatch(/Mr\. Josiah Hurd.*answer to the story's question/);
     expect(result.ok).toBe(true);
-    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 13 }]);
+    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 15 }]);
   });
 });
 
@@ -207,8 +207,8 @@ describe("the generic planner that may write sections", () => {
       {
         chapter: 1,
         sections: [
-          { teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null }, form: "prose", person: "third", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 0, reveal: null }, { kind: "beat", index: 1, reveal: null }], mark: { kind: "form", text: null }, foreshadow: [] },
-          { teller: { kind: "cast", name: "Charlotte Lucas", howTheyKnow: "witnessed", source: null }, form: "letter", person: "first", vantage: "immediate", reliability: "partial", author: null, hand: null, covers: [{ kind: "beat", index: 2, reveal: null }], mark: { kind: "form", text: null }, foreshadow: [] },
+          { teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null }, form: "prose", person: "third", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 0, reveal: null, action: null }, { kind: "beat", index: 1, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
+          { teller: { kind: "cast", name: "Charlotte Lucas", howTheyKnow: "witnessed", source: null }, form: "letter", person: "first", vantage: "immediate", reliability: "partial", author: null, hand: null, covers: [{ kind: "beat", index: 2, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
         ],
         closed: [],
       },

@@ -14,10 +14,10 @@ import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
 // The recorder answers what a test sets; recall shows it every fact true now, as the ledger holds them.
-const model = vi.hoisted(() => ({ confirms: [] as { id: string; quote: string }[] }));
+const model = vi.hoisted(() => ({ verdicts: [] as { reasoning: string; claimId: string; verdict: string; evidenceQuote: string }[] }));
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: [], confirms: model.confirms }, callId: "c", costUsd: null, attemptIds: [] })),
+  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: [], verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
 }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/memory/recall", async (original) => ({
@@ -81,46 +81,51 @@ describe("the who's who and claims", () => {
 
   describe("confirming a claim as a chapter is remembered", () => {
     const said = "Mr. Hurd left by the side door at nine.";
-    /** A story in chapter 2 whose ledger holds Dr. Watson's claim, and what remembering chapter 2 as `paragraphs` does with it when the recorder says `quote` confirms it. */
-    async function confirm(paragraphs: string[], quote: string, told: ChapterTold | null = null) {
+    /** A story in chapter 2 whose ledger holds Dr. Watson's claim, and what remembering chapter 2 as `paragraphs` does with it when the recorder gives `verdict` with `quote`. */
+    async function judged(paragraphs: string[], quote: string, told: ChapterTold | null = null, verdict = "confirms") {
       const id = await story(1, { 1: [`Dr. Watson said: ${said}`], 2: paragraphs });
       await appendStoryOperations(db, id, [{ kind: "fact.record", chapter: 1, facts: [fact("f1", { says: "Dr. Watson", text: said, quote: `Dr. Watson said: ${said}` })] }], "test");
-      model.confirms = [{ id: "f1", quote }];
+      model.verdicts = [{ reasoning: "ok", claimId: "f1", verdict, evidenceQuote: quote }];
       await remember(db, id, 2, paragraphs.join("\n\n"), { checked: [], told });
       return (await loadStory(db, id)).facts.f1;
     }
     const sections = (tellers: (string | null)[], sources: (string | null)[] = tellers.map(() => null)): ChapterTold => ({ sectionOf: tellers.map((_, i) => i), tellers, sources, aligned: true, marked: "" });
 
-    it("confirms it on narration that says the same: the evidence is kept with the confirmation, and recall reads the evidence", async () => {
-      const claimed = await confirm(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "Mr. Hurd left by the side door at nine");
+    it("confirms it on the recorder's verdict, on narration's own words: the evidence is kept with the confirmation", async () => {
+      const claimed = await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "Mr. Hurd left by the side door at nine");
       expect(claimed.says).toBeNull();
       expect(claimed.confirmed).toEqual({ chapter: 2, by: null, evidence: "Mr. Hurd left by the side door at nine, and the porter saw him go.", claimedBy: "Dr. Watson" });
     });
 
-    it("does not confirm it on words that change the verb, deny it, name another or leave the subject out: it stays a claim", async () => {
-      for (const narration of [
-        "Mr. Hurd walked out by the side door at nine.",
-        "Mr. Hurd did not leave by the side door at nine.",
-        "Mr. Lisle left by the side door at nine.",
-        "He left by the side door at nine.",
-        "Mr. Hurd left by the side door at ten.",
-      ]) {
-        const claimed = await confirm([narration], narration.slice(0, 28));
-        expect([narration, claimed.says]).toEqual([narration, "Dr. Watson"]);
-        expect(claimed.confirmed).toBeUndefined();
-      }
+    it("records a contradiction as one, and leaves the claim a claim; and a verdict of unrelated changes nothing", async () => {
+      const denied = await judged(["Mr. Hurd did not leave by the side door at nine; he was at his desk till ten."], "Mr. Hurd did not leave by the side door at nine", null, "contradicts");
+      expect(denied.says).toBe("Dr. Watson");
+      expect(denied.confirmed).toBeUndefined();
+      expect(denied.disputed).toEqual([{ chapter: 2, by: null, evidence: "Mr. Hurd did not leave by the side door at nine; he was at his desk till ten." }]);
+      const unrelated = await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "", null, "unrelated");
+      expect(unrelated.says).toBe("Dr. Watson");
+      expect(unrelated.confirmed ?? unrelated.disputed).toBeUndefined();
     });
 
-    it("does not confirm it by the one who made it, by one who had it from him, or on a passage two sections share", async () => {
+    it("refuses a verdict whose words are not the chapter's, are the claimant's own, are told by the claimant, span two sections or name another", async () => {
+      // Not verbatim: a paraphrase of the chapter's words, or words the chapter lacks.
+      expect((await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "Hurd went out the side door at nine")).says).toBe("Dr. Watson");
+      // The claimant's own section says it again; a teller who had it from the claimant says it; and a quote that runs over two sections.
       const own = ["The sky was low.", `${said} I saw it.`];
-      expect((await confirm(own, "left by the side door at nine", sections([null, "Dr. Watson"]))).says).toBe("Dr. Watson");
+      expect((await judged(own, "left by the side door at nine", sections([null, "Dr. Watson"]))).says).toBe("Dr. Watson");
       const heard = ["The sky was low.", `${said} so he tells me.`];
-      expect((await confirm(heard, "left by the side door at nine", sections([null, "Mr. Farrant"], [null, "Dr. Watson"]))).says).toBe("Dr. Watson");
+      expect((await judged(heard, "left by the side door at nine", sections([null, "Mr. Farrant"], [null, "Dr. Watson"]))).says).toBe("Dr. Watson");
+      const across = ["The sky was low, and Mr. Hurd", "left by the side door at nine, I saw it."];
+      expect((await judged(across, "Mr. Hurd\n\nleft by the side door", sections([null, "Mr. Farrant"]))).says).toBe("Dr. Watson");
       const twice = [`${said} The cook said so.`, `${said} I saw it.`];
-      expect((await confirm(twice, "left by the side door at nine", sections(["Mr. Farrant", "Dr. Watson"]))).says).toBe("Dr. Watson");
-      // A second teller who is independent of him does confirm it.
+      expect((await judged(twice, "left by the side door at nine", sections(["Mr. Farrant", "Dr. Watson"]))).says).toBe("Dr. Watson");
+      // Words about another person, though the recorder says they confirm it: the cheap check rules it out.
+      expect((await judged(["Mr. Lisle left by the side door at nine."], "Mr. Lisle left by the side door at nine")).says).toBe("Dr. Watson");
+    });
+
+    it("confirms it by an independent second teller, and by one who is not the claimant's, with a verdict from the recorder", async () => {
       const second = ["The sky was low.", `${said} I saw it too.`];
-      expect((await confirm(second, "left by the side door at nine", sections([null, "Mr. Farrant"]))).confirmed?.by).toBe("Mr. Farrant");
+      expect((await judged(second, "left by the side door at nine", sections([null, "Mr. Farrant"]))).confirmed?.by).toBe("Mr. Farrant");
     });
   });
 });

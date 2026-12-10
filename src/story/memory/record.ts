@@ -15,6 +15,8 @@ import { narrowPrompt, type NarrowFinding } from "./narrow";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
 
 const SMALL = () => roleChoice("small", "medium");
+/** The model a remember step calls: the small one at medium effort. */
+export const memoryChoice = SMALL;
 export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
 /** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
 export const CHECKS = 2;
@@ -96,10 +98,21 @@ ${asData(chapter)}
 Record what the chapter establishes.`,
 };
 
+/**
+ * What the recorder says of a claim in the ledger that the chapter bears on: a typed verdict, reasoning first. Whether a
+ * chapter asserts what a claim says is a judgment of language, which is the model's; that its words are the chapter's, in one
+ * section, from a teller who is no party to the claim, is exactness, which is code's (claimOutcomes).
+ */
+export const ClaimVerdict = z.object({
+  reasoning: z.string().describe("In a sentence or two: what the chapter says that bears on the claim, who says it, and whether it asserts the same thing of the same person"),
+  claimId: z.string().describe("The id of the claim in the ledger"),
+  verdict: z.enum(["confirms", "contradicts", "unrelated"]),
+  evidenceQuote: z.string().describe("The chapter's own words that make the verdict, copied exactly, from one section; an empty string for unrelated"),
+});
+export type ClaimVerdict = z.infer<typeof ClaimVerdict>;
+
 const RecordClaimsOutput = RecordOutput.extend({
-  confirms: z
-    .array(z.object({ id: z.string(), quote: z.string().describe("The chapter's words that state it again as true, copied exactly") }))
-    .describe("Claims in the ledger that this chapter states again as true, in its own narration or in the account of a second teller"),
+  verdicts: z.array(ClaimVerdict).describe("One for each claim in the ledger that this chapter bears on; none for a claim it does not touch"),
 });
 
 interface ClaimsInput extends StepInput {
@@ -109,17 +122,31 @@ interface ClaimsInput extends StepInput {
 
 /**
  * The recorder for a story that keeps claims (C4): the same ledger, with accounts told by someone in the story kept as
- * their claims, and a claim confirmed when narration or a second teller states it again. Used only when the chapter
- * holds an account or the ledger holds a claim; every other chapter is recorded by recordPrompt, as before.
+ * their claims, and a verdict on each claim the chapter bears on. Used only when the chapter holds an account or the ledger
+ * holds a claim; every other chapter is recorded by recordPrompt, as before. Version 6: the verdict replaces the earlier
+ * list of confirmations (5), which code judged by the words.
  */
-const recordClaimsPrompt: PromptModule<ClaimsInput, z.infer<typeof RecordClaimsOutput>> = {
+export const recordClaimsPrompt: PromptModule<ClaimsInput, z.infer<typeof RecordClaimsOutput>> = {
   id: "story.memory.record",
-  version: 5,
+  version: 6,
   system: `${recordPrompt.system}
 
-Some of the ledger's entries are claims, written "X says: ...": what someone in the story states in an account of their own, not yet taken as true. The chapter may be told in sections, each marked in square brackets with who tells it. Record what a section establishes in the usual way; code notes whose account it is, so a witness's account is kept as their claim and never as fact, and two accounts that differ are both kept. The marks are not part of the chapter: never quote them.
+Some of the ledger's entries are claims, written "X says: ... (a claim, not yet confirmed)": what someone in the story states in an account of their own, not yet taken as true. The chapter may be told in sections, each marked in square brackets with who tells it. Record what a section establishes in the usual way; code notes whose account it is, so a witness's account is kept as their claim and never as fact, and two accounts that differ are both kept. The marks are not part of the chapter: never quote them.
 
-Also list under "confirms" each claim in the ledger that this chapter states again as true: in narration, or in the account of a second teller who is not the one who made the claim, with the chapter's exact words. A claim the chapter only repeats in its own teller's account is not confirmed, and neither is one the chapter doubts or contradicts.`,
+For every claim in the ledger that this chapter bears on, give a verdict under "verdicts": the claim's id, your reasoning first, then one of:
+- confirms: the chapter itself asserts, plainly and as fact, that the same person did the same thing the claim says: the same actor, the same action, the same object, in its narration or in a teller's account. An unambiguous affirmative statement, and nothing less.
+- contradicts: the chapter itself asserts the opposite: that it did not happen, or that the person did not do it.
+- unrelated: anything else. When in doubt, unrelated.
+evidenceQuote is the chapter's own words that make a confirms or contradicts verdict, copied exactly, from one section; leave it empty for unrelated. Code checks that the words are the chapter's, that they lie in one section, and that their teller is no party to the claim, so give the words and the verdict you believe.
+
+These are not confirmations, though they share the claim's words. Claim: "Mara hid the ledger under the floorboards."
+- "Mara imagined she hid the ledger under the floorboards." is imagined, not asserted: unrelated. So are a dream, a wish, a rehearsal, "if Mara had hidden it" and "Mara could have hidden it".
+- "Mara watched Eli as he hid the ledger under the floorboards." is another person's act: unrelated (it contradicts only where the chapter says Mara did not).
+- "Mara found the ledger under the floorboards." is another action: unrelated.
+- "The cook said Mara hid the ledger under the floorboards." and "Mara claimed to have hidden it" are reported or attributed statements: unrelated. A second account is a confirmation only where it asserts the thing as what the teller knows or saw ("I saw Mara hide it").
+- "Eli hid the ledger under the floorboards." is another actor: unrelated.
+- "Mara did not hide the ledger under the floorboards." denies it: contradicts.
+- "Mara hid the ledger under the floorboards before the constable came." asserts it as fact in narration: confirms.`,
   schemaName: "chapter_record",
   schema: RecordClaimsOutput,
   render: ({ hero, names, facts, marked }) => `Protagonist: ${asData(hero)}. People in the story: ${asData(names.join(", "))}.
@@ -132,7 +159,7 @@ ${factsBlock(facts)}
 ${asData(marked)}
 </chapter>
 
-Record what the chapter establishes.`,
+Record what the chapter establishes, and give a verdict on each claim it bears on.`,
 };
 
 const checkPrompt: PromptModule<StepInput, z.infer<typeof CheckOutput>> = {
@@ -321,41 +348,86 @@ export function acceptFact(
   return parsed;
 }
 
-const FILLER = new Set("the a an of in at by to on for from with and that which this these those as be is are was were been had has have it he she they him her them his their its into onto".split(" "));
-
-/** A word as the comparison reads it: lower-cased, a plural, "-ed" or "-ing" taken off. "hid" and "hidden" are not "hide": a changed verb is a changed action. */
-const stem = (w: string) => (w.length > 5 && w.endsWith("ing") ? w.slice(0, -3) : w.length > 4 && w.endsWith("ed") ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
-
-/** What a text says, as a comparison reads it: its words in order, without the filler between them and without titles. */
-const gist = (text: string) => words(text).filter((w) => !FILLER.has(w) && !TITLES.has(w)).map(stem);
+/** Where one sentence ends and the next begins, not fooled by "Mr." or "Dr.". */
+const SENTENCES = /(?<=(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mme|Messrs|Capt|Col|Rev|Sir))[.!?])\s+(?=[A-Z“"‘'])/;
 
 /**
- * Whether the words of a chapter state the same thing as a claim, and not merely something like it. In one sentence of
- * them, the claim's subject is named, and the claim's own words follow in the claim's own order (so its action and its
- * object are the same ones, a changed verb or another subject is not), it is negated or not as the claim is, and every
- * number, colour and name the claim asserts is there. Anything short of that, such as a pronoun for the subject, a
- * synonym or a passive, is not the same assertion, and the claim stays a claim.
+ * A cheap check that may say a verdict cannot stand, never that it does: why the chapter's words cannot be a confirmation of
+ * the claim, or null when this check cannot tell (which is most of the time, and the model's verdict stands as far as it goes).
+ * The words name someone else where they name the claim's subject nowhere, or lack a number, a colour or a name the claim asserts.
  */
-export function supportsClaim(claim: Pick<Fact, "text" | "subject" | "holder">, evidence: string): boolean {
-  const claimed = gist(claim.text);
-  const subject = gist(claim.subject);
-  if (claimed.length < 2 || !subject.length) return false;
-  const sentences = evidence.split(/(?<=[.!?;])\s+/).filter((x) => x.trim());
-  return sentences.some((sentence) => {
-    if (negated(claim.text) !== negated(sentence) || unsupported(claim.text, sentence, [claim.subject, claim.holder ?? ""]).length) return false;
-    const heard = gist(sentence);
-    // The subject is named before the claim's words begin, and the claim's words are all there, in the claim's order.
-    const named = heard.findIndex((w) => subject.includes(w));
-    if (named < 0) return false;
-    let at = named;
-    return claimed.every((w) => {
-      if (subject.includes(w) && !heard.slice(named).includes(w)) return false;
-      const found = heard.indexOf(w, subject.includes(w) ? named : at + 1);
-      if (found < 0) return false;
-      at = Math.max(at, found);
-      return true;
-    });
-  });
+export function cannotConfirm(claim: Pick<Fact, "text" | "subject" | "holder">, evidence: string, people: string[]): string | null {
+  const subject = words(claim.subject).filter((w) => w.length >= 3 && !TITLES.has(w));
+  const heard = new Set(words(evidence));
+  const sentence = evidence.split(SENTENCES).find((x) => subject.some((w) => words(x).includes(w))) ?? evidence;
+  if (!subject.some((w) => heard.has(w))) {
+    const other = people.find((p) => !words(p).some((w) => subject.includes(w)) && words(p).filter((w) => w.length >= 3 && !TITLES.has(w)).some((w) => heard.has(w)));
+    if (other) return `the words name ${other}, not ${claim.subject}`;
+  }
+  const missing = unsupported(claim.text, sentence, [claim.subject, claim.holder ?? ""]);
+  return missing.length ? `the words lack ${missing.join(", ")}, which the claim asserts` : null;
+}
+
+/** What code made of the recorder's verdicts on the claims of the ledger. */
+export interface ClaimOutcomes {
+  confirms: { kind: "fact.confirm"; chapter: number; id: string; by: string | null; evidence: string }[];
+  disputes: { kind: "fact.dispute"; chapter: number; id: string; by: string | null; evidence: string }[];
+  /** Verdicts code refused, with why: the claim stays as it was. */
+  refused: { claimId: string; verdict: ClaimVerdict["verdict"]; why: string }[];
+}
+
+/**
+ * The hard constraints on a verdict that confirms or contradicts, which only code can hold (the language of it is the
+ * model's): the claim is open (in the ledger, a claim, current, one the recorder was shown); the evidence is the chapter's own
+ * words, verbatim, whole in one section and in one paragraph; its section is narration, or a teller who is no party to the
+ * claim (not the one who made it, not one who had it from them); and, for a confirmation, the cheap check does not rule it out.
+ * One verdict to a claim, the first. A verdict that passes is a confirmation or a contradiction; nothing else changes a claim.
+ */
+export function claimOutcomes(input: {
+  verdicts: ClaimVerdict[];
+  ledger: Record<string, Pick<Fact, "text" | "subject" | "holder" | "says"> & { retiredIn: number | null }>;
+  shown: Set<string>;
+  chapter: string;
+  told: ChapterTold | null | undefined;
+  people: string[];
+  number: number;
+}): ClaimOutcomes {
+  const out: ClaimOutcomes = { confirms: [], disputes: [], refused: [] };
+  const seen = new Set<string>();
+  for (const v of input.verdicts) {
+    if (v.verdict === "unrelated" || seen.has(v.claimId)) continue;
+    seen.add(v.claimId);
+    const refuse = (why: string) => out.refused.push({ claimId: v.claimId, verdict: v.verdict, why });
+    const claim = input.ledger[v.claimId];
+    const quote = cleanQuote(v.evidenceQuote);
+    if (!input.shown.has(v.claimId) || !claim || claim.retiredIn !== null || !claim.says) {
+      refuse("it is not an open claim the recorder was shown");
+      continue;
+    }
+    if (quote.length < 8 || !input.chapter.includes(quote)) {
+      refuse("its words are not in the chapter");
+      continue;
+    }
+    const evidence = sourceExcerpt(input.chapter, quote);
+    const span = spanOf(input.chapter, quote, input.told);
+    if (!evidence || !span) {
+      refuse("its words are not whole in one section of one paragraph");
+      continue;
+    }
+    if ((span.teller !== null && sameName(span.teller, claim.says)) || (span.source !== null && sameName(span.source, claim.says))) {
+      refuse(`its words are ${claim.says}'s own, or told by ${claim.says}`);
+      continue;
+    }
+    const ruled = v.verdict === "confirms" ? cannotConfirm(claim, evidence, input.people) : null;
+    if (ruled) {
+      refuse(ruled);
+      continue;
+    }
+    const op = { chapter: input.number, id: v.claimId, by: span.teller, evidence };
+    if (v.verdict === "confirms") out.confirms.push({ kind: "fact.confirm", ...op });
+    else out.disputes.push({ kind: "fact.dispute", ...op });
+  }
+  return out;
 }
 
 /**
@@ -572,7 +644,7 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
     ? await callStructured(call, recordClaimsPrompt, { ...input, marked: told?.marked ?? chapter })
     : await callStructured(call, recordPrompt, input);
   if (!result.ok) return { done: false, findings, facts: [] };
-  const output: z.infer<typeof RecordOutput> & { confirms?: z.infer<typeof RecordClaimsOutput>["confirms"] } = result.output;
+  const output: z.infer<typeof RecordOutput> & { verdicts?: ClaimVerdict[] } = result.output;
   const known = new Set(Object.keys(state.facts));
   // Before the last chapter, a fact that repeats a fixed secret is refused: the writer would be handed it.
   const plan = state.plan!;
@@ -591,23 +663,14 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const retireIds = [
     ...new Set(output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
   ].filter((id) => state.facts[id]?.retiredIn === null);
-  // A claim is confirmed only by narration, or by a second teller who is an independent word on it (not the one who made it,
-  // and not one who had it from them), on the chapter's own words for the same assertion (supportsClaim), in words that
-  // are in one section alone; and the words are kept with the confirmation. Anything less leaves it a claim.
-  const confirms = (output.confirms ?? []).flatMap((c) => {
-    const claim = state.facts[c.id];
-    const quote = cleanQuote(c.quote);
-    if (!shown.has(c.id) || !claim?.says || claim.retiredIn !== null || quote.length < 8) return [];
-    const evidence = sourceExcerpt(chapter, quote);
-    const span = spanOf(chapter, quote, told);
-    if (!evidence || !span || (span.teller !== null && sameName(span.teller, claim.says)) || (span.source !== null && sameName(span.source, claim.says)) || !supportsClaim(claim, evidence)) return [];
-    return [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by: span.teller, evidence }];
-  });
-  const confirmed = [...new Map(confirms.map((c) => [c.id, c])).values()];
+  // A claim is confirmed (or contradicted) only on the recorder's verdict, and only where code holds it to what it can hold
+  // (claimOutcomes): the words are the chapter's, in one section, from narration or a teller who is no party to the claim.
+  const { confirms: confirmed, disputes } = claimOutcomes({ verdicts: output.verdicts ?? [], ledger: state.facts, shown: new Set(context.map((f) => f.id)), chapter, told, people: names, number });
   await append(db, storyId, [
     { kind: "fact.record", chapter: number, facts },
     ...retireIds.map((id) => ({ kind: "fact.retire" as const, chapter: number, id, by: null })),
     ...confirmed.filter((c) => !retireIds.includes(c.id)),
+    ...disputes.filter((c) => !retireIds.includes(c.id)),
   ]);
   const after = await loadStory(db, storyId);
   const committed = Object.values(after.facts).filter((f) => f.chapter === number);

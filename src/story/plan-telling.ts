@@ -55,9 +55,13 @@ export type TellingProfile = z.infer<typeof TellingProfile>;
 export const Mark = z.object({ kind: z.enum(["break", "heading", "form"]), text: line.nullable() });
 export type Mark = z.infer<typeof Mark>;
 
-/** One thing of a chapter a section lands: the action's outcome, a beat (by its place in the act's beats), or a reveal. */
+/**
+ * One thing of a chapter a section lands: the outcome of an action (what the reader's choice brought about: each action's
+ * is its own, so `action` names it; left out, the outcome of whichever action was taken), a beat (by its place in the
+ * act's beats), or a reveal.
+ */
 export const CoverRef = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("outcome") }),
+  z.object({ kind: z.literal("outcome"), action: key.optional() }),
   z.object({ kind: z.literal("beat"), index: z.number().int().min(0).max(30) }),
   z.object({ kind: z.literal("reveal"), key }),
 ]);
@@ -253,8 +257,13 @@ function scene(plan: StoryPlan, protagonist: string, chapter: number): Scene {
   return { certain: new Set([protagonist, ...actor, ...named(every)]) };
 }
 
-const sameRef = (a: CoverRef, b: CoverRef) => JSON.stringify(a) === JSON.stringify(b);
-const refName = (ref: CoverRef) => (ref.kind === "outcome" ? "the chapter's opening outcome" : ref.kind === "beat" ? `beat ${ref.index + 1}` : `the reveal "${ref.key}"`);
+/** Whether a plan's reference to an item (a closed list's) is to this item of a brief: an outcome is the action's own, so one that names an action is not another branch's. */
+function refMatches(spec: CoverRef, item: ItemRef): boolean {
+  if (spec.kind !== item.kind) return false;
+  if (spec.kind === "outcome") return !spec.action || !(item as { action?: string }).action || spec.action === (item as { action?: string }).action;
+  return spec.kind === "beat" ? spec.index === (item as { index: number }).index : spec.key === (item as { key: string }).key;
+}
+const refName = (ref: CoverRef) => (ref.kind === "outcome" ? (ref.action ? `the outcome of "${ref.action}"` : "the chapter's opening outcome") : ref.kind === "beat" ? `beat ${ref.index + 1}` : `the reveal "${ref.key}"`);
 
 /** The key a person goes by in a plan's closed lists: "protagonist" for the protagonist, else their cast key, else "". */
 const keyIn = (plan: Pick<StoryPlan, "cast">, protagonist: string, name: string | null) => (name === null ? "" : sameName(name, protagonist) ? "protagonist" : (plan.cast.find((c) => sameName(c.name, name))?.key ?? ""));
@@ -282,11 +291,13 @@ export function cannotTell(plan: Pick<StoryPlan, "cast" | "documents">, protagon
   if (teller.howTheyKnow === "read") {
     const doc = plan.documents?.find((d) => d.key === teller.source);
     if (!doc) return `the document "${teller.source}" is not one the plan has`;
-    return item.kind !== "other" && item.kind !== "cost" && doc.holds.some((h) => h.chapter === chapter && sameRef(h.item, item)) ? null : `it is not among what ${doc.title} holds`;
+    // An outcome is held as the action's own: a document that holds the outcome of one branch holds no other's.
+    const holds = (h: CoverRef) => (h.kind === "outcome" ? item.kind === "outcome" && Boolean(h.action) && h.action === item.action : refMatches(h, item));
+    return item.kind !== "other" && item.kind !== "cost" && doc.holds.some((h) => h.chapter === chapter && holds(h.item)) ? null : `it is not among what ${doc.title} holds`;
   }
   if (item.kind === "cost") return null;
   if (item.kind === "other") return teller.kind === "protagonist" ? null : "it is about how the story goes on, which only the protagonist or an all-knowing voice could tell";
-  const closed = ct?.closed.find((c) => sameRef(c.item, item as CoverRef));
+  const closed = ct?.closed.find((c) => refMatches(c.item, item));
   if (closed) {
     const speaker = teller.howTheyKnow === "told-by" ? keyIn(plan, protagonist, teller.source) : teller.kind === "protagonist" ? "protagonist" : keyIn(plan, protagonist, teller.name);
     if (!closed.knownTo.includes(speaker)) return `it happened where only ${closed.knownTo.join(", ")} could know it${teller.howTheyKnow === "told-by" ? `, and ${teller.source} was not among them` : ""}`;
@@ -326,6 +337,7 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
     for (const ref of [...ct.sections.flatMap((s) => s.covers), ...ct.closed.map((c) => c.item)]) {
       if (ref.kind === "beat" && ref.index >= beats.length) problems.push(`${here}: ${refName(ref)} does not exist; the chapter has ${beats.length}`);
       if (ref.kind === "reveal" && !plan.threads.some((t) => t.reveals.some((r) => r.key === ref.key))) problems.push(`${here}: ${refName(ref)} does not exist`);
+      if (ref.kind === "outcome" && ref.action && !plan.actions.some((a) => a.key === ref.action && a.after === ct.chapter - 1)) problems.push(`${here}: ${refName(ref)}: no action of that key leads to chapter ${ct.chapter}`);
     }
     for (const c of ct.closed) for (const who of c.knownTo) if (who !== "protagonist" && !plan.cast.some((m) => m.key === who)) problems.push(`${here}: ${refName(c.item)} is known to "${who}", who is not in the cast`);
 
@@ -371,6 +383,8 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
       // What they could know of what happened out of their sight: each item the section lands (what the route's brief adds is checked by routeSectionProblems).
       const section_ = ct.sections[i];
       for (const ref of section_?.covers ?? []) {
+        // What a document holds of a chapter's outcome is the action's own: a cover that names no action is checked on each route.
+        if (teller.howTheyKnow === "read" && ref.kind === "outcome" && !ref.action) continue;
         const why = cannotTell(plan, protagonist, ct, ct.chapter, teller, ref);
         if (why) problems.push(`${n}: ${teller.name ?? "the protagonist"} could not have known ${refName(ref)}: ${why}`);
       }
@@ -403,6 +417,11 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
       if (h.chapter > chapters) problems.push(`${here} holds an item of chapter ${h.chapter}, which the story does not have`);
       else if (h.item.kind === "beat" && h.item.index >= plan.acts[h.chapter - 1].beats.length) problems.push(`${here} holds ${refName(h.item)} of chapter ${h.chapter}, which has ${plan.acts[h.chapter - 1].beats.length}`);
       else if (h.item.kind === "reveal" && !plan.threads.some((t) => t.reveals.some((r) => r.key === (h.item as { key: string }).key))) problems.push(`${here} holds ${refName(h.item)}, which the plan does not have`);
+      else if (h.item.kind === "outcome") {
+        const action = h.item.action;
+        if (!action) problems.push(`${here} holds an outcome of chapter ${h.chapter} without saying whose: each action's is its own, so it names the action`);
+        else if (!plan.actions.some((a) => a.key === action && a.after === h.chapter - 1)) problems.push(`${here} holds the outcome of "${action}", which no action leading to chapter ${h.chapter} has`);
+      }
     }
   });
 

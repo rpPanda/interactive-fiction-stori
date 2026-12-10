@@ -117,6 +117,15 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
     /** The confirming chapter's own words, a sentence or more, that state the same thing as the claim. */
     evidence: z.string().trim().min(8).max(400),
   }),
+  /** A claim contradicted: narration (by null) or a second teller (by their name) states the opposite, or that it did not happen. It stays a claim, with the contradiction noted. */
+  z.object({
+    kind: z.literal("fact.dispute"),
+    chapter: z.number().int().positive(),
+    id: z.string(),
+    by: z.string().nullable(),
+    /** The disputing chapter's own words. */
+    evidence: z.string().trim().min(8).max(400),
+  }),
   /** What the checks found in a chapter. Recorded once per chapter, even when empty, so a checked chapter is known. */
   z.object({ kind: z.literal("finding.record"), chapter: z.number().int().positive(), findings: z.array(Finding).max(40) }),
 ]);
@@ -128,6 +137,14 @@ export interface StoryOperation {
   body: StoryOperationBody;
   actor: string;
 }
+
+/** A fact in the ledger: when it was recorded and retired, and, for a claim, who confirmed it and on what words, and where it has been contradicted. */
+export type LedgerFact = Fact & {
+  chapter: number;
+  retiredIn: number | null;
+  confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string };
+  disputed?: { chapter: number; by: string | null; evidence: string }[];
+};
 
 export interface StoryState {
   seq: number;
@@ -150,7 +167,7 @@ export interface StoryState {
    * The ledger: every fact recorded, by id, with the chapter it was recorded in and the chapter it was retired in. A claim
    * that has been confirmed carries when, by whom (null for narration) and on what words, and who first claimed it.
    */
-  facts: Record<string, Fact & { chapter: number; retiredIn: number | null; confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string } }>;
+  facts: Record<string, LedgerFact>;
   /** Chapters whose facts have been recorded. */
   recorded: number[];
   /** Findings by chapter; a chapter is here once it has been checked. */
@@ -615,6 +632,13 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`claim ${body.id} cannot be confirmed in chapter ${body.chapter}`);
       if (body.by !== null && sameName(body.by, fact.says)) throw new StoryOperationRejected(`${fact.says} cannot confirm their own account`);
       return next({ facts: { ...state.facts, [body.id]: { ...fact, says: null, confirmed: { chapter: body.chapter, by: body.by, evidence: body.evidence, claimedBy: fact.says } } } });
+    }
+    case "fact.dispute": {
+      const fact = state.facts[body.id];
+      if (!fact || fact.retiredIn !== null || !fact.says) throw new StoryOperationRejected(`fact ${body.id} is not a claim`);
+      if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`claim ${body.id} cannot be contradicted in chapter ${body.chapter}`);
+      if (body.by !== null && sameName(body.by, fact.says)) throw new StoryOperationRejected(`${fact.says} cannot contradict their own account`);
+      return next({ facts: { ...state.facts, [body.id]: { ...fact, disputed: [...(fact.disputed ?? []), { chapter: body.chapter, by: body.by, evidence: body.evidence }] } } });
     }
     case "finding.record": {
       if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);

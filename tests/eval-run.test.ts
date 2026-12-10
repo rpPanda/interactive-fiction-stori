@@ -15,6 +15,7 @@ import { callStructured } from "@/src/llm/call";
 import { presetModels } from "@/src/llm/catalog";
 import { currentKeyScope } from "@/src/llm/scope";
 import { admitCall } from "@/src/llm/meter";
+import { getPack } from "@/src/packs";
 import { legalActions } from "@/src/story/state";
 
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
@@ -281,6 +282,17 @@ describe("the seed sets", () => {
       expect(s.cases.length, id).toBeLessThanOrEqual(most);
       expect(s.cases.some((k) => k.heldOut), id).toBe(true);
       for (const k of s.cases) expect(() => TARGET_INPUTS[k.target ?? s.target].parse(k.input), `${id}/${k.id}`).not.toThrow();
+    }
+  });
+
+  it("holds the romance planner's plans to the chapters of the pack new stories are planned in, not to those of the version before", async () => {
+    const pack = getPack("genre", "romance")!;
+    const romance = await loadGoldenSet(root, "story.plan.romance");
+    const chapters = romance.cases.flatMap((k) => k.checks.filter((c) => c.path === "chapters").map((c) => ({ case: k.id, length: (k.input as { length: "short" | "medium" }).length, op: c.op, value: c.value })));
+    expect(chapters.length).toBeGreaterThan(0);
+    for (const c of chapters) {
+      const { min, max } = pack.lengths[c.length].chapters;
+      expect(c.op === "equals" ? [c.value, c.value] : [c.value, max], c.case).toEqual([min, max]);
     }
   });
 

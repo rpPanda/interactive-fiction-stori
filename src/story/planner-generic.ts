@@ -351,6 +351,45 @@ export function toneText(pack: GenrePack, length: Length | "long"): string {
   return `- How the story ends is worked out by code, not by you. Every route reads every chapter and the central question is answered in the last. The ending's tone darkens by a shade for each of these that holds once the last choice is made: ${reads.join("; ")}. Then, by shades: ${bands.join("; ")}. Flags are only for requirements: set one only if a later action requires it.`;
 }
 
+/** A standing the best ending needs: how `a` must stand toward `b` on an axis, at the word `atLeast` or higher. */
+export interface NeededStanding {
+  a: string;
+  b: string;
+  axis: (typeof AXES)[number];
+  atLeast: string;
+}
+
+/**
+ * The standings the tone rules need set for the best tone: the rules that darken an ending by more shades than the best tone
+ * allows when a standing is not at a word. A standing no action has set is at no word, so each of these must be set by an
+ * action on a route, or no route reaches the best tone.
+ */
+export function neededStandings(pack: Pick<GenrePack, "toneRules">): NeededStanding[] {
+  const allowed = pack.toneRules.tones[0].upTo ?? 0;
+  return pack.toneRules.darken.flatMap((d) => (d.shades > allowed && d.when.kind === "not" && d.when.rule.kind === "standing" ? [{ a: d.when.rule.a, b: d.when.rule.b, axis: d.when.rule.axis, atLeast: d.when.rule.atLeast }] : []));
+}
+
+/**
+ * What the planner must know of the standings that decide the ending, from the pack's tone rules (nothing for a genre whose
+ * rules read none). A part is planned on its own, in parallel with the others, so it is told to leave every needed standing
+ * at its word by its own last choice, and a whole story to spread them over its routes.
+ */
+const standingsNeedText = (pack: GenrePack, scope: "story" | "part") => {
+  const needs = neededStandings(pack);
+  if (!needs.length) return "";
+  const best = pack.toneRules.tones[0].key;
+  const list = needs.map((n) => `${n.a} toward ${n.b}, ${n.axis}: ${n.atLeast}`).join("; ");
+  const rule = `- Only what actions set counts for how people stand: it is never assumed from the book or from how the story opens, and a standing no action has set does not hold. So a route reaches the ${best} ending only if its actions set, in effects.standings, each of these at the word given or higher: ${list} (a role is whoever has it in the cast: use their cast key). The latest word set counts, so an action that sets one lower undoes an earlier one on its route.`;
+  if (scope === "part") {
+    return `${rule} The parts are planned separately, so in this part the actions that draw the two together leave every one of these at its word or higher by the part's last choice, and after every chapter at least two actions set none of them lower, so that hope stays open. Some actions set one lower or leave it unset, so that the other tones stay reachable.`;
+  }
+  const routes = pack.hope ? `at least ${pack.hope.routes} routes set all of them` : "some routes set all of them";
+  return `${rule} Plan these first: decide which actions set each, so that ${routes} and still meet what the ending needs of costs and of moments found, while other routes set one lower or leave one unset, so that the other tones stay reachable.`;
+};
+
+/** How the ending is read, then which standings it needs set (a genre whose tone rules read no standing has only the first). */
+const toneAndStandings = (pack: GenrePack, length: Length | "long", scope: "story" | "part") => [toneText(pack, length), standingsNeedText(pack, scope)].filter(Boolean).join("\n");
+
 /** What a standing's words are, as the ladders STANDINGS gives them. */
 const ladders = () => AXES.map((axis) => `${axis}: ${STANDINGS[axis].join(", ")}`).join("; ");
 
@@ -412,6 +451,7 @@ function shortSystem(pack: GenrePack): string {
   const last = n - 1;
   const inquiry = last === 2 ? "after = 1 offers" : `after = 1 to after = ${last - 1} each offer`;
   const early = last === 2 ? "chapter 1" : `chapters 1 to ${last - 1}`;
+  const moment = reveals(pack);
   return `You plan one short ${pack.noun} set in an existing story world, to be read like a novel with choices: ${word} chapters, with a choice at the end of chapters ${upTo(last)}. It is a story, not a game: there is no losing and no early end; every route reads all ${word} chapters, the central question is always answered in the last one, and what differs is how it ends and what it cost. You decide what is true and what can happen; another model writes the prose later, from briefs made out of your plan, and never sees the secrets until the last chapter.
 
 ${DATA_NOTE}
@@ -425,12 +465,14 @@ ${castRule(pack)}
 ${genreRules(pack)}
 - acts: exactly ${word}, numbered 1 to ${n}. ${ACT_FIELDS} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}
 - actions: ${inquiry} 3 actions; after = ${last} (the last choice) offers 3 to 6 actions. ${OPEN_ACTIONS}
+- Only ${moment}s found by the actions after ${early} count: the actions after chapter ${last}, the last choice, find none (their effects.reveals is empty). They leave the two of them somewhere different by how they stand and what the choice costs.
+- requires: an action may require only a ${moment} or a flag that an action after an earlier chapter finds or sets, never its own; most actions require nothing.
 ${kindRule(pack)}
 ${distinctRule}
 ${RULES.cost} Most actions after ${early} cost something different; some cost nothing. ${RULES.costTold}
 ${standingsRule}
 ${RULES.outcome}
-${toneText(pack, "short")}
+${toneAndStandings(pack, "short", "story")}
 ${hopeText(pack)}
 ${RULES.endings.replace("once the truth is out", "once the question is answered")}
 - The beats of chapter ${n} happen in every ending, so they must fit all three tones.
@@ -660,6 +702,7 @@ ${distinctRule}
 ${RULES.cost} About a third of the actions cost something, each a different cost; the rest cost null. After every chapter at least one action costs nothing, so that a reader who wants to can keep clear of heavy costs. ${RULES.costTold}
 ${standingsRule} Standings are the story's heart: across the part, its actions move how the people stand a real step at a time, in different directions on different routes.
 ${RULES.outcome}
+${toneAndStandings(pack, "long", "part")}
 - Hope is found more than one way, and no one choice decides it: after every chapter, at least two actions leave the ${pack.toneRules.tones[0].key} ending reachable by more than one route. In the first part, the actions after chapter 1 include at least two that each find a ${word} that points toward the truth, by different means. The other tones stay reachable.
 - The telling is in the spine. In an alternating story the actions after an odd chapter are the second viewpoint's and those after an even chapter the protagonist's; a deed's label names whoever acts in the chapter it leads to.
 

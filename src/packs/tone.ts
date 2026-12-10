@@ -3,9 +3,14 @@ import { evaluate, type Rule, type RuleContext } from "@/src/story/rules";
 import type { Length } from "@/src/story/terms";
 import type { GenrePack, ToneRules } from "./schema";
 
+/** The tone rules that darken an ending of a story of this length, as the story stands: why it is not the best tone. */
+export function darkenedBy(rules: ToneRules, ctx: RuleContext, length: Length): ToneRules["darken"] {
+  return rules.darken.filter((d) => (!d.lengths || d.lengths.includes(length)) && evaluate(d.when, ctx));
+}
+
 /** The shades the rules that apply to a story of this length add up to. */
 export function shadesOf(rules: ToneRules, ctx: RuleContext, length: Length): number {
-  return rules.darken.filter((d) => (!d.lengths || d.lengths.includes(length)) && evaluate(d.when, ctx)).reduce((sum, d) => sum + d.shades, 0);
+  return darkenedBy(rules, ctx, length).reduce((sum, d) => sum + d.shades, 0);
 }
 
 /** The tone of the ending: the first tone whose upTo the shades do not pass, or the last. */

@@ -297,7 +297,9 @@ describe("the versions of the mystery's planner prompts", () => {
 describe("the eval targets", () => {
   it("name the prompts they call, as the prompt modules have them", () => {
     const targets = makeTargets({} as Db);
-    const romance = listPacks("genre").find((p) => p.id === "romance")!;
+    // The pack new stories are planned in: the latest version, not the first (the eval once pinned romance@1 and graded plans production no longer makes).
+    const romance = getPack("genre", "romance")!;
+    expect(romance.version).toBe(Math.max(...listPacks("genre").filter((p) => p.id === "romance").map((p) => p.version)));
     const long = genericLongForm(romance);
     const named = (...ps: { id: string; version: number }[]) => ps.map(({ id, version }) => ({ id, version }));
     expect(targets["story.plan.romance"].prompts()).toEqual(named(genericPrompts(romance).plan, long.spinePrompt, long.partPrompt, long.partRepairPrompt, ...leakPromptsFor(romance)));

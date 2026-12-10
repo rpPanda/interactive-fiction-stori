@@ -4,7 +4,9 @@ import { ROMANCE_MEDIUM, ROMANCE_SETTINGS, ROMANCE_SHORT, romanceCasting, romanc
 import type { Db } from "@/src/db";
 import { getPack } from "@/src/packs";
 import { leakPromptsFor } from "@/src/story/leaks";
+import { closestRouteProblems, validatePlan } from "@/src/story/headless";
 import { checkPlan, namesPeople, type StoryPlan } from "@/src/story/plan";
+import { PLAN as MYSTERY_PLAN, SETTINGS as MYSTERY_SETTINGS } from "@/fixtures/stories/settlement";
 import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor } from "@/src/story/telling/choices";
@@ -12,6 +14,7 @@ import { planStory } from "@/src/story/planner";
 import {
   genericLongForm,
   genericPrompts,
+  neededStandings,
   planFrom,
   plannedFrom,
   plannedStorySchema,
@@ -171,6 +174,41 @@ describe("the romantic role and the world's own characters", () => {
   });
 });
 
+describe("how the ending's tone is read from how people stand", () => {
+  /** The fixture with its standings moved to the rival and nobody's toward the love interest: the planner took the book's word for how the two of them stand. */
+  const aside = <S extends { from: string; toward: string }>(standings: S[]): S[] => standings.map((s) => ({ ...s, from: s.from === "ashby" ? "denny" : s.from, toward: s.toward === "ashby" ? "denny" : s.toward }));
+  const unset = (): StoryPlan => ({ ...ROMANCE_SHORT, actions: ROMANCE_SHORT.actions.map((a) => ({ ...a, effects: { ...a.effects, standings: aside(a.effects.standings ?? []) } })) });
+
+  it("needs, for the best tone, the standings the pack's tone rules ask for, and none where the rules read none", () => {
+    expect(neededStandings(pack)).toEqual([
+      { a: "love-interest", b: "protagonist", axis: "affection", atLeast: "fond" },
+      { a: "love-interest", b: "protagonist", axis: "trust", atLeast: "trusts" },
+      { a: "protagonist", b: "love-interest", axis: "affection", atLeast: "fond" },
+    ]);
+    expect(neededStandings(getPack("genre", "mystery", 1)!)).toEqual([]);
+  });
+
+  it("finds no hopeful route in a plan whose actions never set a standing, and says which standings no action on the closest route sets", () => {
+    const plan = unset();
+    const problems = validatePlan(plan, ROMANCE_SETTINGS);
+    expect(problems).toContain("no route reaches a hopeful ending");
+    const closest = problems.find((p) => p.startsWith("the closest route to a hopeful ending"))!;
+    expect(closest).toMatch(/still has 3 shade\(s\) of darkening, 0 allowed/);
+    expect(closest).toContain("the love interest is not fond of the protagonist (no action on that route sets it)");
+    expect(closest).toContain("the love interest does not trust the protagonist (no action on that route sets it)");
+    expect(closest).toContain("the protagonist is not fond of the love interest: they have held their own heart back (no action on that route sets it)");
+    expect(closest).toContain("effects.standings");
+  });
+
+  it("names the word an action on the closest route did set, when it is too low, and says nothing where hope is reachable or the genre's rules read no standing", () => {
+    const low = unset();
+    low.actions = low.actions.map((a) => (a.key === ROMANCE_SHORT.actions.find((x) => x.after === 1)!.key ? { ...a, effects: { ...a.effects, standings: [{ from: "ashby", toward: "protagonist", axis: "affection" as const, word: "indifferent" }] } } : a));
+    expect(closestRouteProblems(low, ROMANCE_SETTINGS)[0]).toContain('the latest word an action on that route sets is "indifferent"');
+    expect(closestRouteProblems(ROMANCE_SHORT, ROMANCE_SETTINGS)).toEqual([]);
+    expect(closestRouteProblems(MYSTERY_PLAN, MYSTERY_SETTINGS)).toEqual([]);
+  });
+});
+
 describe("planning a short romance with a model that is stubbed", () => {
   it("accepts a good answer after the code's checks and the spoiler check", async () => {
     model.answer = (id, given) => (id === "story.plan.romance" ? answer(ROMANCE_SHORT) : id === "story.plan.leaks.romance" ? leaksAnswer(given) : null);
@@ -196,6 +234,25 @@ describe("planning a short romance with a model that is stubbed", () => {
     const result = await planStory({} as Db, input, "u");
     expect(result.ok).toBe(true);
     expect(repairInput!.problems).toEqual([expect.stringMatching(/"ashby" is a minor/)]);
+    expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, "story.plan.leaks.romance": 1 });
+  });
+
+  it("repairs a plan with no hopeful route, once, with the closest route's reasons listed, and accepts the repair that sets the standings", async () => {
+    const bad = answer(ROMANCE_SHORT);
+    for (const a of bad.plan.actions) a.effects.standings = a.effects.standings.map((st) => ({ ...st, from: st.from === "ashby" ? "denny" : st.from, toward: st.toward === "ashby" ? "denny" : st.toward }));
+    let repairInput: { problems: string[] } | null = null;
+    model.answer = (id, given) => {
+      if (id === "story.plan.romance") return bad;
+      if (id === "story.plan.romance.repair") {
+        repairInput = given as { problems: string[] };
+        return answer(ROMANCE_SHORT);
+      }
+      return id === "story.plan.leaks.romance" ? leaksAnswer(given) : null;
+    };
+    const result = await planStory({} as Db, input, "u");
+    expect(result.ok).toBe(true);
+    expect(repairInput!.problems).toContain("no route reaches a hopeful ending");
+    expect(repairInput!.problems.some((p) => /^the closest route to a hopeful ending .*no action on that route sets it/.test(p))).toBe(true);
     expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, "story.plan.leaks.romance": 1 });
   });
 

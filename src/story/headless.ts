@@ -1,10 +1,12 @@
 // Headless runs: every state a plan can reach, with no prose (plan/story-creator.md, "Checking a plan without writing a word").
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
+import type { ToneRules } from "@/src/packs/schema";
+import { darkenedBy } from "@/src/packs/tone";
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
 import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, isProof, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
 import { plannedThrough, spineActProblems } from "./plan-acts";
-import { evaluate, type Rule } from "./rules";
+import { evaluate, latestStanding, readsOf, type Rule } from "./rules";
 import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, reckoning, stateContext, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
@@ -126,6 +128,68 @@ export function exploreStates(plan: StoryPlan, settings: Settings, maxStates = M
   return out;
 }
 
+/** The route that comes closest to the genre's best tone: the shades the tone rules still add on it, and the rules that add them. */
+interface ClosestRoute {
+  shades: number;
+  actions: string[];
+  held: ToneRules["darken"];
+  end: StoryState;
+}
+
+/** Walks the state graph, one visit per state, for the route whose ending the tone rules darken least (null if none is found within `maxStates`). */
+function closestRoute(plan: StoryPlan, settings: Settings, maxStates = MAX_STATES): ClosestRoute | null {
+  const rules = genreOf(plan).toneRules;
+  const length = plan.length ?? "short";
+  const memo = new Map<string, ClosestRoute | null>();
+  const walk = (state: StoryState): ClosestRoute | null => {
+    const sig = stateSignature(state);
+    if (memo.has(sig)) return memo.get(sig)!;
+    if (memo.size >= maxStates) return null;
+    memo.set(sig, null);
+    let best: ClosestRoute | null = null;
+    for (const a of legalActions(state)) {
+      const next = takeAction(state, a.key);
+      let found: ClosestRoute | null;
+      if (next.ending) {
+        const held = darkenedBy(rules, stateContext(next), length);
+        found = { shades: held.reduce((n, d) => n + d.shades, 0), actions: [a.key], held, end: next };
+      } else {
+        const below = walk(next);
+        found = below && { ...below, actions: [a.key, ...below.actions] };
+      }
+      if (found && (!best || found.shades < best.shades)) best = found;
+    }
+    memo.set(sig, best);
+    return best;
+  };
+  return walk({ ...emptyStory(), plan, settings });
+}
+
+/**
+ * Why the genre's best tone is out of reach, so that a planner can fix it: the route that comes closest, and what still
+ * darkens its ending, in the pack's own reasons. A standing no action on that route sets does not hold (rules.ts), whatever
+ * the book says of how people stand, and a planner that assumes it does plans no hopeful route at all.
+ */
+export function closestRouteProblems(plan: StoryPlan, settings: Settings): string[] {
+  const { tones, darken } = genreOf(plan).toneRules;
+  // Only for a genre whose tone rules read how people stand: its planner writes them as effects.standings, which nothing else in the plan shows reaching an ending.
+  if (!darken.some((d) => readsOf(d.when).standings)) return [];
+  const [best] = tones;
+  const found = closestRoute(plan, settings);
+  if (!found || found.shades <= (best.upTo ?? 0)) return [];
+  const roles = Object.fromEntries(plan.cast.flatMap((c) => (c.role ? [[c.key, c.role]] : [])));
+  let unset = false;
+  const reasons = found.held.map((d) => {
+    const why = d.why.replace(/\.$/, "");
+    if (d.when.kind !== "not" || d.when.rule.kind !== "standing") return why;
+    const latest = latestStanding(found.end.standings, roles, d.when.rule);
+    unset ||= !latest;
+    return `${why} (${latest ? `the latest word an action on that route sets is "${latest}"` : "no action on that route sets it"})`;
+  });
+  const hint = unset ? ". A standing that no action sets does not hold, whatever the book says: set it in the effects.standings of the actions on the routes that should reach it" : "";
+  return [`the closest route to a ${best.key} ending (${found.actions.join(", ")}) still has ${found.shades} shade(s) of darkening, ${best.upTo ?? 0} allowed: ${reasons.join("; ")}${hint}`];
+}
+
 /** Every plan string a brief before the last chapter can carry, in one brief: so a callback to an earlier choice, or a clue recalled, is covered whichever state it comes from. */
 function planStringsBrief(plan: StoryPlan): Brief {
   const last = lastChoice(plan);
@@ -199,6 +263,7 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   // Every route is a whole story: all its chapters, and an ending.
   problems.push(...found.terminalWrongLength);
   for (const kind of ENDING_KINDS) if (!found.tones.has(kind)) problems.push(`no route reaches a ${kind} ending`);
+  if (!found.tones.has(genreOf(plan).toneRules.tones[0].key as EndingKind)) problems.push(...closestRouteProblems(plan, settings));
   return problems;
 }
 

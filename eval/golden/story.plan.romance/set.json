@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "story.plan.romance",
-  "version": 1,
+  "version": 2,
   "target": "story.plan.romance",
-  "description": "The romance planner (story.plan.romance v1, and for a medium story the spine, part and spoiler-check prompts) as production calls it, over the Pride and Prejudice fixture world. Graded in code on the plan: it passes checkPlan, validatePlan, the planning checks, the cast checks and the role checks; every tone of ending is reachable; no one in a romantic role is a minor or of no stated age, by the plan or by the book. A short story is one planner call, unrepaired, so the pass rate is the first-pass rate; a medium story is the production path in full. Not yet run against a real model: this is the set for the phase-end paid run (about $0.15 a short run and $0.2 a medium run).",
+  "description": "The romance planner (story.plan.romance, and for a medium story the spine, part and spoiler-check prompts) as production calls it, in the latest romance pack (romance@2: a short story is 4 chapters, a medium one 6 to 8), over the Pride and Prejudice fixture world. Graded in code on the plan: it passes checkPlan, validatePlan, the planning checks, the cast checks and the role checks; every tone of ending is reachable; no one in a romantic role is a minor or of no stated age, by the plan or by the book. A short story is one planner call, unrepaired, so the pass rate is the first-pass rate; a medium story is the production path in full. Version 2: the cases are held to romance@2's chapter counts (version 1 pinned romance@1 and its 3 and 10 chapters, which production no longer plans); the first paid run (ph5, 17% on version 1) is why the planner prompts now say that only what actions set counts for how people stand. About $0.15 a short run and $0.2 a medium run.",
   "cases": [
     {
       "id": "short-wry",
@@ -74,10 +74,10 @@
           "value": "adult"
         },
         {
-          "id": "three-chapters",
+          "id": "four-chapters",
           "path": "chapters",
           "op": "equals",
-          "value": 3
+          "value": 4
         },
         {
           "id": "standings-move",
@@ -157,10 +157,10 @@
           "value": "adult"
         },
         {
-          "id": "three-chapters",
+          "id": "four-chapters",
           "path": "chapters",
           "op": "equals",
-          "value": 3
+          "value": 4
         }
       ]
     },
@@ -450,10 +450,10 @@
           "value": "adult"
         },
         {
-          "id": "ten-ish-chapters",
+          "id": "medium-chapters",
           "path": "chapters",
           "op": "gte",
-          "value": 9
+          "value": 6
         },
         {
           "id": "standings-move",

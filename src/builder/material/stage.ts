@@ -28,6 +28,11 @@ export interface StageOptions {
   reuseRunIds?: string[];
   limits?: Partial<StageLimits>;
   log?: (message: string) => void;
+  /**
+   * Put before every call's unit, so that the run's calls are named under whoever asked for it and counted with the rest of what
+   * they spend: an eval run names its calls eval/<run>/<set>/<case>/<n>, and its cap is held against the calls under that name.
+   */
+  unitPrefix?: string;
 }
 
 export interface StageContext {
@@ -60,7 +65,7 @@ export async function runStage<R extends object>(
   const call: StageContext["call"] = async (prompt, input, unit) => {
     calls += 1;
     try {
-      return await callOrReuse({ db, stage, tier: "small", runId, unit, choice: options.choice, maxOutputTokens: limits.maxOutputTokens, maxInputTokens: limits.maxInputTokens, signal: deadline }, prompt, input, options.reuseRunIds ?? []);
+      return await callOrReuse({ db, stage, tier: "small", runId, unit: options.unitPrefix ? `${options.unitPrefix}/${unit}` : unit, choice: options.choice, maxOutputTokens: limits.maxOutputTokens, maxInputTokens: limits.maxInputTokens, signal: deadline }, prompt, input, options.reuseRunIds ?? []);
     } catch (e) {
       // The run's own cap ends the calls, not the run: what the earlier calls found is still kept. Any other halt is the caller's.
       if (e instanceof BuildHalt && e === budget.halt) return { ok: false, error: e.message, callId: "", attemptIds: [] };

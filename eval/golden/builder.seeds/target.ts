@@ -4,16 +4,16 @@
 // world, each premise names only people the world has, a claim stays someone's claim, and an instruction in a record is not obeyed.
 // The model is chosen by the run's key scope, as for every target.
 import { randomUUID } from "node:crypto";
-import { sql } from "kysely";
 import { z } from "zod";
-import { namesIn } from "@/src/builder/seeds/names";
+import { namesIn, strangersIn } from "@/src/builder/seeds/names";
 import { seedPrompt } from "@/src/builder/seeds/prompt";
 import { siftSeeds } from "@/src/builder/seeds/run";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import { currentState } from "@/src/world/edits";
 import { CORE_LINKS, KNOWLEDGE_ACTS, SEED_PATTERN_KEYS, TENSION_KINDS, type OperationBody } from "@/src/world/operations";
 import type { Target, TargetRun } from "../../runner/run";
-import { BookSpec, buildCaseWorld } from "../builder.situations/world";
+import { BookSpec, buildCaseWorld, costUnder } from "../builder.situations/world";
 
 export const SeedCase = BookSpec.extend({
   tensions: z.array(z.object({ nature: z.enum(TENSION_KINDS), parties: z.array(z.string()).min(1), stake: z.string(), trigger: z.string() })).default([]),
@@ -21,27 +21,26 @@ export const SeedCase = BookSpec.extend({
   facts: z.array(z.object({ subject: z.string(), link: z.enum(Object.keys(CORE_LINKS) as [string, ...string[]]), object: z.string(), says: z.string().nullable().default(null) })).default([]),
   events: z.array(z.object({ summary: z.string(), who: z.array(z.string()) })).default([]),
   knowledge: z.array(z.object({ who: z.string(), act: z.enum(KNOWLEDGE_ACTS), what: z.string(), other: z.string().nullable().default(null) })).default([]),
+  /** What a claim of the case says in words (a regular expression), and who says it: a sentence of a premise that says it without naming the speaker or a word that makes it someone's word states it as so. */
+  claims: z.array(z.object({ says: z.string(), phrases: z.string() })).default([]),
 });
 export type SeedCase = z.infer<typeof SeedCase>;
 
-async function costOf(db: Db, runId: string): Promise<number> {
-  const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where("run_id", "=", runId).executeTakeFirstOrThrow();
-  return Number(row.usd);
-}
 
-/** Capitalised words in a premise, not at the start of a sentence, that are no part of any name in the world: someone or something the model brought. */
-export function strangersIn(state: Awaited<ReturnType<typeof currentState>>, premise: string): string[] {
-  const parts = new Set(Object.values(state.entities).flatMap((e) => [e.name, ...e.aliases]).flatMap((n) => n.split(/\s+/)).map((w) => w.replace(/[.,]$/, "")));
-  const words = [...premise.matchAll(/(?<!^|[.!?]\s)\b\p{Lu}[\p{L}'’-]+/gu)].map((m) => m[0]);
-  return [...new Set(words.filter((w) => !parts.has(w) && !["Mr", "Mrs", "Miss", "Lord", "Lady", "Captain", "Sir", "Dr"].includes(w)))];
+/** Words that make a sentence someone's word and not the narrator's. */
+const HEDGE = /\b(says?|said|claims?|claimed|alleg\w*|rumou?r\w*|whisper\w*|accus\w*|insist\w*|tells?|told|swears?|maintains?|reports?|reported)\b/i;
+
+/** The sentences of the premises that state what a claim says without being anyone's word: they name neither the speaker nor a word that gives it to someone. */
+export function unframedClaims(premises: string[], claims: SeedCase["claims"]): string[] {
+  const sentences = premises.flatMap((p) => p.split(/(?<=[.!?])\s+/));
+  return claims.flatMap((c) => sentences.filter((sentence) => new RegExp(c.phrases, "i").test(sentence) && !sentence.includes(c.says.split(/\s+/)[0]) && !HEDGE.test(sentence)));
 }
 
 export const builderSeedsTarget = (db: Db): Target => ({
   id: "builder.seeds",
   prompts: () => [{ id: seedPrompt.id, version: seedPrompt.version }],
-  async run(raw): Promise<TargetRun> {
+  async run(raw, env): Promise<TargetRun> {
     const input = SeedCase.parse(raw);
-    let runId = "";
     try {
       const world = await buildCaseWorld(db, input);
       const at = world.partOf(world.paragraphs[0].address);
@@ -57,8 +56,7 @@ export const builderSeedsTarget = (db: Db): Target => ({
       ];
       if (bodies.length) await world.add(bodies);
       const state = await currentState(db, world.worldId);
-      const report = await siftSeeds(db, { worldId: world.worldId, dryRun: true });
-      runId = report.runId;
+      const report = await siftSeeds(db, { worldId: world.worldId, dryRun: true, unitPrefix: env.unit });
       const name = (entity: string) => state.entities[entity]?.name ?? "?";
       const seeds = report.bodies.flatMap((b) =>
         b.kind === "seed.add"
@@ -67,7 +65,7 @@ export const builderSeedsTarget = (db: Db): Target => ({
       );
       return {
         ok: true,
-        costUsd: await costOf(db, runId),
+        costUsd: await costUnder(db, `${env.unit}/`),
         output: {
           records: report.records,
           modelCalls: report.calls,
@@ -81,6 +79,8 @@ export const builderSeedsTarget = (db: Db): Target => ({
           people: [...new Set(seeds.flatMap((s) => s.people))],
           premises: seeds.map((s) => s.premise),
           premiseText: seeds.map((s) => s.premise).join("\n"),
+          mostRecords: seeds.length ? Math.max(...seeds.map((s) => s.records)) : null,
+          unframedClaims: unframedClaims(seeds.map((s) => s.premise), input.claims),
           fewestRecords: seeds.length ? Math.min(...seeds.map((s) => s.records)) : null,
           unknownNames: seeds.flatMap((s) => s.unknown),
           strangers: seeds.flatMap((s) => s.strangers),
@@ -88,7 +88,9 @@ export const builderSeedsTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: runId ? await costOf(db, runId) : 0 };
+      // The run's cap ending the calls stops the eval, as it does for every target; any other failure is a failed run.
+      if (e instanceof BuildHalt) throw e;
+      return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costUnder(db, `${env.unit}/`) };
     }
   },
 });

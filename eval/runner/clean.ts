@@ -26,10 +26,18 @@ async function foreignKeys(db: Pick<Db, "executeQuery">): Promise<ForeignKey[]> 
   return rows.map((r) => ({ child: r.child, parent: r.parent, childColumns: r.child_columns, parentColumns: r.parent_columns }));
 }
 
-/** Deletes the rows of `table` where `where` holds, and first every row of any table that refers to them, by the foreign keys the database declares. */
+/**
+ * Deletes the rows of `table` where `where` holds, and first every row of any table that refers to them, by the foreign keys the database declares.
+ * The one exception is the record of what a model call cost: a builder stage's calls refer to the run (builder_run) that made them, and the run goes
+ * with the world, but the calls are what a cost report and an audit read, so they are kept, with the reference taken off.
+ */
 async function removeRows(db: Db, keys: ForeignKey[], table: string, where: RawBuilder<unknown>, path: string[] = []): Promise<void> {
   for (const key of keys.filter((k) => k.parent === table && k.child !== table && !path.includes(k.child))) {
     const refers = sql`(${sql.raw(key.childColumns.join(", "))}) in (select ${sql.raw(key.parentColumns.join(", "))} from ${sql.raw(table)} where ${where})`;
+    if (key.child === "model_call") {
+      await sql`update model_call set ${sql.raw(key.childColumns.map((c) => `${c} = null`).join(", "))} where ${refers}`.execute(db);
+      continue;
+    }
     await removeRows(db, keys, key.child, refers, [...path, table]);
   }
   await sql`delete from ${sql.raw(table)} where ${where}`.execute(db);

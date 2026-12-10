@@ -3,6 +3,7 @@
 // any with the hash it had, and the readers give stories and agents only what the author approved. No database, no model.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { namesIn, strangersIn } from "@/src/builder/seeds/names";
 import { offeredSeeds } from "@/src/story/chronicler/next-read";
 import { describeOperation } from "@/src/world/describe";
 import { approvedSeeds, approvedSituations, changesReviewedMaterial, judgedStandings } from "@/src/world/material";
@@ -198,5 +199,32 @@ describe("describing and guarding them", () => {
     expect(changesReviewedMaterial({ kind: "batch", bodies: [{ kind: "entity.check" }, { kind: "standing.remove" }] })).toBe(true);
     expect(changesReviewedMaterial({ kind: "undo", changes: [{ part: "tension" }] })).toBe(false);
     expect(changesReviewedMaterial({ kind: "tension.set" })).toBe(false);
+  });
+});
+
+describe("the names a premise uses", () => {
+  const [joss, sarah, vane] = [randomUUID(), randomUUID(), randomUUID()];
+  const named = (id: string, name: string, aliases: string[]): Body => ({ ...entity(id, "character", name), aliases }) as Body;
+  const people = [named(joss, "Joss Harker", ["Joss"]), named(sarah, "Sarah Coyle", ["Sarah"]), named(vane, "Mr. Vane", ["Vane"])].reduce(step, emptyWorld());
+
+  it("reads a possessive as the person, and a feast day, a day, a month or a title on its own as no one", () => {
+    const fine = [
+      "Joss's debt to Mr. Vane falls due at Michaelmas, and Sarah’s word is the only thing that could stop it.",
+      "Mr. Vane’s ledger and Joss' ferry: who will give way by Lady Day?",
+      "On Monday in March, Father Christmas is not coming to the landing, and Captain is a rank.",
+    ];
+    for (const text of fine) {
+      expect(namesIn(people, text).unknown, text).toEqual([]);
+      expect(strangersIn(people, text), text).toEqual([]);
+    }
+    expect([...namesIn(people, fine[0]).known].sort()).toEqual([joss, sarah, vane].sort());
+  });
+
+  it("still refuses a person the world does not have, with or without a title and a possessive", () => {
+    expect(namesIn(people, "Mr. Quillfeather’s debt is Joss's worry.").unknown).toEqual(["Mr. Quillfeather"]);
+    expect(namesIn(people, "Miss Fairweather watches Sarah.").unknown).toEqual(["Miss Fairweather"]);
+    expect(namesIn(people, "Joss owes Captain Varnish's steward forty pounds.").unknown).toEqual(["Captain Varnish"]);
+    expect(strangersIn(people, "Joss owes Margaret Holt’s brother forty pounds at Michaelmas.")).toEqual(["Margaret", "Holt"]);
+    expect(strangersIn(people, "Sarah says President Orlov's men took it.")).toEqual(["President", "Orlov"]);
   });
 });

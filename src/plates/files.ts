@@ -2,12 +2,16 @@
 // public/ only as it was at build time. Not in git. On Cloudflare there is no disk: the same layout lives in the PLATES
 // R2 bucket. A picture's key and address name the style it was drawn in (a pack's id@version), so two styles of one place
 // sit side by side and an address keeps serving the picture it named. The default style, plate-landscape@1, which every
-// picture drawn before styles was, keeps the bare `<world>/<place>.webp`. Server code only.
+// picture drawn before styles was, keeps the bare `<world>/<place>.webp`. Every other kind of picture (headpiece, cameo,
+// map, initial, frontispiece) has its kind in the name, `<world>/<piece>.<kind>.<style id>.<version>.webp`, where the
+// piece is an id (a story's, for a frontispiece) or a digest of what it depends on (kinds.ts). Server code only.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_IMAGE_STYLE } from "@/lib/kit-vocab";
+import { PIECE_KINDS } from "@/lib/plate-prompt";
 import { cloudflareEnv, type R2Bucket } from "@/src/cloudflare/env";
+import type { PictureKind } from "@/src/packs/image";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -19,15 +23,20 @@ export const LEGACY_STYLE = `${DEFAULT_IMAGE_STYLE}@1`;
 
 const STYLE = /^([a-z][a-z0-9-]{0,39})@([1-9]\d*)$/;
 
-/** A picture's file name in the store, as a draw writes it and an address names it: `<place>.webp`, or `<place>.<style id>.<style version>.webp` for any style but the legacy one. */
-const NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.([a-z][a-z0-9-]{0,39})\.([1-9]\d*))?\.(webp|json)$/;
+/**
+ * A picture's file name in the store, as a draw writes it and an address names it: a place's is `<place>.webp`, or
+ * `<place>.<style id>.<style version>.webp` for any style but the legacy one; another kind's is
+ * `<piece>.<kind>.<style id>.<style version>.webp`, always with its style.
+ */
+const NAME = new RegExp(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\\.(?:(${PIECE_KINDS.join("|")})\\.)?([a-z][a-z0-9-]{0,39})\\.([1-9]\\d*))?\\.(webp|json)$`);
 
-/** The place, style (id@version; the legacy one when the name has no style) and type of a file name in the store, or null if it is not one. */
-export function parsePlateName(name: string): { place: string; style: string; ext: "webp" | "json" } | null {
+/** The place (or piece), kind, style (id@version; the legacy one when the name has no style) and type of a file name in the store, or null if it is not one. */
+export function parsePlateName(name: string): { place: string; kind: PictureKind; style: string; ext: "webp" | "json" } | null {
   const found = NAME.exec(name);
   if (!found) return null;
-  const style = found[2] ? `${found[2]}@${found[3]}` : LEGACY_STYLE;
-  return style === LEGACY_STYLE && found[2] ? null : { place: found[1], style, ext: found[4] as "webp" | "json" };
+  const kind = (found[2] ?? "place") as PictureKind;
+  const style = found[3] ? `${found[3]}@${found[4]}` : LEGACY_STYLE;
+  return style === LEGACY_STYLE && found[3] && kind === "place" ? null : { place: found[1], kind, style, ext: found[5] as "webp" | "json" };
 }
 
 /** The directory pictures are kept in: PLATES_DIR, else .data/plates under the working directory. */
@@ -38,21 +47,24 @@ export const platesDir = () => process.env.PLATES_DIR ?? path.join(process.cwd()
  * `<world>/<place>.<style id>.<version>.webp` for another. Null when the world or place is not an ID or the style is not
  * a pack's id@version, so nothing outside the directory is ever named.
  */
-function keyOf(worldId: string, placeKey: string, style: string = LEGACY_STYLE): string | null {
-  const name = isPlateId(placeKey) ? fileName(placeKey, style) : null;
+function keyOf(worldId: string, placeKey: string, style: string = LEGACY_STYLE, kind: PictureKind = "place"): string | null {
+  const name = isPlateId(placeKey) ? fileName(placeKey, style, kind) : null;
   return isPlateId(worldId) && name ? `${worldId}/${name}` : null;
 }
 
-function fileName(placeKey: string, style: string): string | null {
+function fileName(placeKey: string, style: string, kind: PictureKind = "place"): string | null {
   const named = STYLE.exec(style);
-  return named ? `${placeKey}${style === LEGACY_STYLE ? "" : `.${named[1]}.${named[2]}`}.webp` : null;
+  if (!named) return null;
+  const tail = `.${named[1]}.${named[2]}`;
+  if (kind !== "place") return `${placeKey}.${kind}${tail}.webp`;
+  return `${placeKey}${style === LEGACY_STYLE ? "" : tail}.webp`;
 }
 
 const sidecarKey = (key: string) => key.replace(/\.webp$/, ".json");
 
 /** The file for a place in a style, or null when it names none. */
-export function plateFile(worldId: string, placeKey: string, dir = platesDir(), style?: string): string | null {
-  const key = keyOf(worldId, placeKey, style);
+export function plateFile(worldId: string, placeKey: string, dir = platesDir(), style?: string, kind?: PictureKind): string | null {
+  const key = keyOf(worldId, placeKey, style, kind);
   return key ? path.join(dir, key) : null;
 }
 
@@ -134,11 +146,11 @@ const storeFor = (dir?: string): Store => {
  * style; the version names this picture (a hash of its write time and size) and the rating it was drawn under, so a
  * redrawn or re-rated picture is a new image address and never a cached old one.
  */
-export const plateSrc = (worldId: string, placeKey: string, version: string, style: string = LEGACY_STYLE) => `/plates/${worldId}/${fileName(placeKey, style)}?v=${version}`;
+export const plateSrc = (worldId: string, placeKey: string, version: string, style: string = LEGACY_STYLE, kind: PictureKind = "place") => `/plates/${worldId}/${fileName(placeKey, style, kind)}?v=${version}`;
 
 /** The version for a drawn picture's address, or null if there is no picture. A stat, no read of the picture. */
-export async function plateVersion(worldId: string, placeKey: string, drawnUnder: Rating, dir?: string, style?: string): Promise<string | null> {
-  const key = keyOf(worldId, placeKey, style);
+export async function plateVersion(worldId: string, placeKey: string, drawnUnder: Rating, dir?: string, style?: string, kind?: PictureKind): Promise<string | null> {
+  const key = keyOf(worldId, placeKey, style, kind);
   if (!key) return null;
   try {
     const found = await storeFor(dir).head(key);
@@ -148,32 +160,38 @@ export async function plateVersion(worldId: string, placeKey: string, drawnUnder
   }
 }
 
-export async function isDrawn(worldId: string, placeKey: string, dir?: string, style?: string): Promise<boolean> {
-  const key = keyOf(worldId, placeKey, style);
+export async function isDrawn(worldId: string, placeKey: string, dir?: string, style?: string, kind?: PictureKind): Promise<boolean> {
+  const key = keyOf(worldId, placeKey, style, kind);
   const found = key ? await storeFor(dir).head(key) : null;
   return found !== null && found.size > 0;
 }
 
 /** The picture's bytes, or null if there is none (or either part is not an ID). */
-export async function readPlate(worldId: string, placeKey: string, dir?: string, style?: string): Promise<Uint8Array | null> {
-  const key = keyOf(worldId, placeKey, style);
+export async function readPlate(worldId: string, placeKey: string, dir?: string, style?: string, kind?: PictureKind): Promise<Uint8Array | null> {
+  const key = keyOf(worldId, placeKey, style, kind);
   return key ? storeFor(dir).get(key) : null;
 }
 
 /** How permissive each rating is: a picture drawn under one is fit for a world rated that or looser. */
 const LOOSENESS: Record<Rating, number> = { everyone: 0, teens: 1, adults: 2 };
 
-/** The rating a picture was drawn under, from its sidecar; null if there is no sidecar or it cannot be read. */
-export async function plateRating(worldId: string, placeKey: string, dir?: string, style?: string): Promise<Rating | null> {
-  const key = keyOf(worldId, placeKey, style);
+/** What a picture's sidecar records (its rating and style, and for some kinds more: a frontispiece's description, a map's labels), or null if there is none or it cannot be read. */
+export async function plateRecord(worldId: string, placeKey: string, dir?: string, style?: string, kind?: PictureKind): Promise<Record<string, unknown> | null> {
+  const key = keyOf(worldId, placeKey, style, kind);
   if (!key) return null;
   try {
     const bytes = await storeFor(dir).get(sidecarKey(key));
-    const drawn = (JSON.parse(new TextDecoder().decode(bytes ?? undefined)) as { rating?: unknown }).rating;
-    return RATINGS.includes(drawn as Rating) ? (drawn as Rating) : null;
+    const record: unknown = JSON.parse(new TextDecoder().decode(bytes ?? undefined));
+    return typeof record === "object" && record !== null ? (record as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+/** The rating a picture was drawn under, from its sidecar; null if there is no sidecar or it cannot be read. */
+export async function plateRating(worldId: string, placeKey: string, dir?: string, style?: string, kind?: PictureKind): Promise<Rating | null> {
+  const drawn = (await plateRecord(worldId, placeKey, dir, style, kind))?.rating;
+  return RATINGS.includes(drawn as Rating) ? (drawn as Rating) : null;
 }
 
 /**
@@ -181,8 +199,8 @@ export async function plateRating(worldId: string, placeKey: string, dir?: strin
  * was drawn, and then the picture is not shown (type only). A picture with no readable rating record is not shown
  * either (`backfillRatings` writes records for older ones).
  */
-export async function plateFitsRating(worldId: string, placeKey: string, current: Rating, dir?: string, style?: string): Promise<boolean> {
-  const drawn = await plateRating(worldId, placeKey, dir, style);
+export async function plateFitsRating(worldId: string, placeKey: string, current: Rating, dir?: string, style?: string, kind?: PictureKind): Promise<boolean> {
+  const drawn = await plateRating(worldId, placeKey, dir, style, kind);
   return drawn !== null && fitsRating(drawn, current);
 }
 
@@ -190,8 +208,8 @@ export async function plateFitsRating(worldId: string, placeKey: string, current
 export const fitsRating = (drawn: Rating, current: Rating) => LOOSENESS[current] >= LOOSENESS[drawn];
 
 /** Records the rating a picture was drawn under, if it has no record yet. Returns whether it wrote one. */
-export async function keepRating(worldId: string, placeKey: string, rating: Rating, dir?: string, note?: string, style?: string): Promise<boolean> {
-  const key = keyOf(worldId, placeKey, style);
+export async function keepRating(worldId: string, placeKey: string, rating: Rating, dir?: string, note?: string, style?: string, kind?: PictureKind): Promise<boolean> {
+  const key = keyOf(worldId, placeKey, style, kind);
   if (!key) throw new Error("not a place picture address");
   const store = storeFor(dir);
   if (await store.head(sidecarKey(key))) return false;
@@ -200,14 +218,14 @@ export async function keepRating(worldId: string, placeKey: string, rating: Rati
 }
 
 /**
- * Writes a picture in a style, with the rating and the style it was drawn under, at that style's own key, so no picture of
- * another style of the place is touched; returns the file, or on Cloudflare the bucket key. On disk both
+ * Writes a picture in a style, with the rating and the style it was drawn under (and, for a kind that has more to keep, its
+ * record), at that style's own key, so no picture of another style of the place is touched; returns the file, or on Cloudflare the bucket key. On disk both
  * are written to temporary files first, so if either write fails an earlier picture of the place is untouched; then
  * the rating is put in place, then the picture (a record with no picture does no harm, a picture with no record is
  * not shown). The bucket takes the rating, then the picture, in the same order.
  */
-export async function writePlate(worldId: string, placeKey: string, bytes: Buffer, rating: Rating, dir?: string, style?: string): Promise<string> {
-  const key = keyOf(worldId, placeKey, style);
+export async function writePlate(worldId: string, placeKey: string, bytes: Buffer, rating: Rating, dir?: string, style?: string, kind?: PictureKind, record?: Record<string, unknown>): Promise<string> {
+  const key = keyOf(worldId, placeKey, style, kind);
   if (!key) throw new Error("not a place picture address");
-  return storeFor(dir).putPlate(key, bytes, JSON.stringify({ rating, ...(style ? { style } : {}) }));
+  return storeFor(dir).putPlate(key, bytes, JSON.stringify({ rating, ...(style ? { style } : {}), ...(kind && kind !== "place" ? { kind } : {}), ...record }));
 }

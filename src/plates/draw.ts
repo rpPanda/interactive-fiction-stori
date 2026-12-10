@@ -1,5 +1,6 @@
-// Drawing place pictures: the one paid step. A picture is drawn once per world, place and image style, for places that open a cover;
-// image spend is counted from model_call (stage "plate") against its own cap. Server code only.
+// Drawing pictures: the one paid step. A place's picture is drawn once per world, place and image style, for places that open a
+// cover; the other kinds (headpiece, cameo, map, initial, frontispiece; pieces.ts) are drawn once per what they depend on.
+// Image spend is counted from model_call (stage "plate"), each kind against its own cap (kinds.ts). Server code only.
 import { createHash, randomUUID } from "node:crypto";
 import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, generateImage } from "ai";
@@ -14,7 +15,7 @@ import { imageCostOf } from "@/src/llm/prices";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope, currentReaderId } from "@/src/llm/scope";
 import { limitFromEnv, readerMonthSpend, readerSiteSpend24h, reservedSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
-import type { ImagePack } from "@/src/packs/image";
+import type { ImagePack, PictureKind } from "@/src/packs/image";
 import { askedTitle } from "@/src/story/ask";
 import { ASK_PREFIX, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
@@ -26,9 +27,10 @@ import { plateWorld, subjectOf } from "./context";
 import { isDrawn, writePlate } from "./files";
 import { planOpenings } from "./index";
 import { matchPlace, type WorldPlace } from "./resolve";
+import { ceilingOfKind, KIND_CAP_USD, promptIdOf, shapeOf } from "./kinds";
 import { ceilingOf, defaultImageStyle, imagePackOf, imageStyleOf, storedLook, styleRef, styledLook } from "./style";
 
-export const PLATE_CAP_USD = 2;
+export const PLATE_CAP_USD = KIND_CAP_USD.place;
 const BASE_URL = "https://api.openai.com/v1";
 /**
  * The most one picture request of the default image style can cost, reserved before it is sent (the reasoning is in
@@ -41,7 +43,12 @@ const STOP_AFTER_FAILURES = 2;
 
 export interface Wanted {
   worldId: string;
+  /** The picture's key in the world: a place's id, or for another kind the piece's key (kinds.ts, pieceId; a frontispiece's is its story's id). */
   placeKey: string;
+  /** What the picture is; absent for a place's. Its cap, shape, reservation ceiling and cache key are the kind's. */
+  kind?: PictureKind;
+  /** What the picture's record keeps beside its rating and style: a frontispiece's description, a map's labels. */
+  record?: Record<string, unknown>;
   placeName: string;
   prompt: string;
   rating: Rating;
@@ -50,6 +57,8 @@ export interface Wanted {
   /** Draw again over an existing picture (the old one stays until the new one is written). */
   replace?: boolean;
 }
+
+const kindOf = (want: Pick<Wanted, "kind">): PictureKind => want.kind ?? "place";
 
 export interface DrawnPlate extends Wanted {
   costUsd: number | null;
@@ -75,6 +84,7 @@ export interface DrawOptions {
   worldId?: string;
   /** The most pictures to ask for in this run. */
   limit: number;
+  /** The most the site's keys may spend on the kind of picture drawn; absent, the kind's own (kinds.ts). */
   capUsd?: number;
   dryRun?: boolean;
   dir?: string;
@@ -92,13 +102,14 @@ export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot 
  * not counted). When SPEND_SITE is set (read per call) only rows from that site count, so rows copied from another
  * database (site null) or made by another deployment never do, as in siteSpend; unset, no filter. A request is recorded before it is sent at its ceiling, so one in flight or lost to a crash still
  * counts; it is settled to the measured cost afterwards. A row from before reservations with no cost counts at the
- * ceiling unless the API refused it.
+ * ceiling unless the API refused it. With a kind, only that kind's spend (each has its own cap); without, all of it.
  */
-async function spend(db: Db): Promise<number> {
+export async function spend(db: Db, kind?: PictureKind): Promise<number> {
   const site = process.env.SPEND_SITE;
+  const ceiling = kind ? ceilingOfKind(kind, defaultImageStyle()) : PLATE_CEILING_USD;
   const { rows } = await sql<{ spent: string }>`
-    select coalesce(sum(coalesce(cost_usd, case when error is null or error not like 'HTTP %' then ${PLATE_CEILING_USD}::numeric else 0 end)), 0)::text as spent
-    from model_call where stage = 'plate' and key_owner is null ${site ? sql`and site = ${site}` : sql``}`.execute(db);
+    select coalesce(sum(coalesce(cost_usd, case when error is null or error not like 'HTTP %' then ${ceiling}::numeric else 0 end)), 0)::text as spent
+    from model_call where stage = 'plate' and key_owner is null ${kind ? sql`and prompt_id = ${promptIdOf(kind)}` : sql``} ${site ? sql`and site = ${site}` : sql``}`.execute(db);
   return Number(rows[0].spent);
 }
 
@@ -125,7 +136,7 @@ async function coverTitles(db: Db, worldId: string): Promise<Title[]> {
 }
 
 /** What a prompt for a place of this world is made from, as the world stood at `seq`, or null if the world has no readable look then. */
-async function worldContext(db: Db, worldId: string, seq?: number | null) {
+export async function worldContext(db: Db, worldId: string, seq?: number | null) {
   const found = await worldLook(db, worldId, seq);
   if (!found) return null;
   return { ...found, ...(await plateWorld(db, worldId, seq)) };
@@ -168,7 +179,7 @@ interface Generated {
   latencyMs: number;
 }
 
-async function generate(prompt: string, key: string, doFetch: typeof fetch, style: ImagePack): Promise<Generated> {
+async function generate(prompt: string, key: string, doFetch: typeof fetch, style: ImagePack, shape: { size: string; quality: string }): Promise<Generated> {
   const started = performance.now();
   const took = () => Math.round(performance.now() - started);
   const failed = (error: string, refused = false): Generated => ({ bytes: null, usage: null, error: redactSecrets(error, key).slice(0, 500), refused, latencyMs: took() });
@@ -177,11 +188,11 @@ async function generate(prompt: string, key: string, doFetch: typeof fetch, styl
     const result = await generateImage({
       model: openai.image(style.model),
       prompt,
-      size: style.size as `${number}x${number}`,
+      size: shape.size as `${number}x${number}`,
       n: 1,
       maxRetries: 0,
       abortSignal: AbortSignal.timeout(180_000),
-      providerOptions: { openai: { quality: style.quality, outputFormat: "webp" } },
+      providerOptions: { openai: { quality: shape.quality, outputFormat: "webp" } },
     });
     const details = (result.providerMetadata.openai?.images?.[0] ?? {}) as { textTokens?: number; imageTokens?: number };
     const { inputTokens, outputTokens } = result.usage;
@@ -201,7 +212,13 @@ async function generate(prompt: string, key: string, doFetch: typeof fetch, styl
   }
 }
 
-const requestOf = (want: Wanted, style: ImagePack) => ({ model: style.model, prompt: want.prompt, size: style.size, quality: style.quality, output_format: "webp" });
+const requestOf = (want: Wanted, style: ImagePack) => {
+  const { size, quality } = shapeOf(kindOf(want), style);
+  return { model: style.model, prompt: want.prompt, size, quality, output_format: "webp" };
+};
+
+/** The ceiling one request of this kind in this style reserves. A place's is the style's own (ceilingOf). */
+const ceilingFor = (kind: PictureKind, style: ImagePack) => (kind === "place" ? ceilingOf(style) : ceilingOfKind(kind, style));
 
 /**
  * Who pays for a draw, fixed when it is asked for: a reader's own OpenAI key when the work runs in one's scope (their
@@ -225,9 +242,9 @@ async function paymentFor(db: Db, apiKey: string | undefined): Promise<Payment> 
 }
 
 /** True when the draw would pass a limit that applies to its payer. */
-async function overLimit(db: Db, pay: Payment, capUsd: number, ceilingUsd: number): Promise<boolean> {
+async function overLimit(db: Db, pay: Payment, capUsd: number, ceilingUsd: number, kind: PictureKind): Promise<boolean> {
   if (pay.owner) return pay.monthlyCapUsd !== null && (await readerMonthSpend(db, pay.owner)) + ceilingUsd > pay.monthlyCapUsd;
-  if ((await spend(db)) + ceilingUsd > capUsd) return true;
+  if ((await spend(db, kind)) + ceilingUsd > capUsd) return true;
   const month = limitFromEnv("STORY_MONTHLY_USD");
   if (month !== null && (await siteSpend(db, "month")) + (await reservedSpend(db)) + ceilingUsd > month) return true;
   const share = siteUserDailyUsd();
@@ -239,20 +256,21 @@ async function overLimit(db: Db, pay: Payment, capUsd: number, ceilingUsd: numbe
 async function reserve(db: Db, want: Wanted, pay: Payment, style: ImagePack): Promise<string> {
   const id = randomUUID();
   const request = requestOf(want, style);
+  const kind = kindOf(want);
   await db
     .insertInto("model_call")
     .values({
       id,
       stage: "plate",
-      unit: `plate/${want.worldId}/${want.placeKey}`,
-      prompt_id: "plate",
-      prompt_version: 4,
+      unit: kind === "place" ? `plate/${want.worldId}/${want.placeKey}` : `plate/${want.worldId}/${kind}/${want.placeKey}`,
+      prompt_id: promptIdOf(kind),
+      prompt_version: kind === "place" ? 4 : 1,
       provider: style.provider,
       model: style.model,
-      settings: JSON.stringify({ size: style.size, quality: style.quality, style: styleRef(style) }),
+      settings: JSON.stringify({ size: request.size, quality: request.quality, style: styleRef(style), ...(kind === "place" ? {} : { kind }) }),
       request_sha256: createHash("sha256").update(JSON.stringify(request)).digest("hex"),
       request: JSON.stringify(request),
-      cost_usd: ceilingOf(style).toFixed(6),
+      cost_usd: ceilingFor(kind, style).toFixed(6),
       latency_ms: 0,
       attempt: 1,
       fallback_used: false,
@@ -295,24 +313,25 @@ let turn: Promise<unknown> = Promise.resolve();
  * itself runs on the ordinary db, so its records commit at once and a crash keeps the reservation.
  */
 function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: Payment & { key: string }; fetch: typeof fetch; style: ImagePack }) {
+  const kind = kindOf(want);
   const run = () =>
     withAdvisoryLock(db, "edition-of-one:plates", { wait: true }, async () => {
-      if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir, want.style))) return { kind: "have" as const };
+      if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir, want.style, kind))) return { kind: "have" as const };
       if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
-      if (await overLimit(db, o.pay, o.capUsd, ceilingOf(o.style))) return { kind: "cap" as const };
+      if (await overLimit(db, o.pay, o.capUsd, ceilingFor(kind, o.style), kind)) return { kind: "cap" as const };
       const reservation = await reserve(db, want, o.pay, o.style);
-      const made = await generate(want.prompt, o.pay.key, o.fetch, o.style);
+      const made = await generate(want.prompt, o.pay.key, o.fetch, o.style, shapeOf(kind, o.style));
       const costUsd = made.usage ? imageCostOf(o.style.model, { textInputTokens: made.usage.text, imageInputTokens: made.usage.image, outputTokens: made.usage.output }) : null;
       let error = made.error;
       let file = "";
       if (made.bytes) {
         try {
-          file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir, want.style);
+          file = await writePlate(want.worldId, want.placeKey, made.bytes, want.rating, o.dir, want.style, kind, want.record);
         } catch (e) {
           error = `could not keep the picture: ${e instanceof Error ? e.message : String(e)}`;
         }
       }
-      await settle(db, reservation, made, costUsd, error, ceilingOf(o.style));
+      await settle(db, reservation, made, costUsd, error, ceilingFor(kind, o.style));
       return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
     });
   const mine = turn.then(run, run);
@@ -320,8 +339,8 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: P
   return mine;
 }
 
-async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {
-  const { limit, capUsd = PLATE_CAP_USD, dryRun = false, dir } = options;
+export async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {
+  const { limit, dryRun = false, dir } = options;
   const pay = await paymentFor(db, options.apiKey);
   if (!dryRun && !pay.key) throw new Error("OPENAI_API_KEY is not set");
   report.spentUsd = await spend(db);
@@ -338,7 +357,7 @@ async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report
       report.stoppedBy = "limit";
       break;
     }
-    const step = await drawOne(db, want, { capUsd, dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch, style: imagePackOf(want.style) });
+    const step = await drawOne(db, want, { capUsd: options.capUsd ?? KIND_CAP_USD[kindOf(want)], dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch, style: imagePackOf(want.style) });
     if (step.kind === "have") continue;
     if (step.kind === "cap") {
       report.stoppedBy = "cap";
@@ -360,7 +379,7 @@ async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report
   return report;
 }
 
-const emptyReport = (): DrawReport => ({ drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null });
+export const emptyReport = (): DrawReport => ({ drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null });
 
 /**
  * Draws the missing pictures for places that open a cover, on the shelf and for asked titles, one at a time. A picture

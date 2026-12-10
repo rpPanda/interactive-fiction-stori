@@ -48,6 +48,8 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   const view = await read(storyId);
   // A story begun under the old rules is read as written and never continued.
   if (view && !view.closed && (await needsWriting(storyId))) later({ kind: "write", storyId });
+  // Once the story has ended, its frontispiece is drawn (once, under its cap, as a cover is) for the bound page to show.
+  if (view?.ending && view.frontispiecePending) later({ kind: "frontispiece", storyId });
   return view;
 }
 

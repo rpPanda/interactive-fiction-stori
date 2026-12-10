@@ -5,7 +5,9 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
 import { typeParagraphs, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
+import type { Mood } from "@/lib/kit-mood";
 import { nameIn } from "@/lib/reading-text";
+import { frontispieceFor, type Frontispiece } from "@/src/art/frontispiece";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
 import { actorOf, readerHiddenTexts } from "./plan";
@@ -24,6 +26,12 @@ export interface ReaderStory extends StoryView {
   printedFor: string | null;
   /** Whose choice the next one is: whoever acts in the chapter it leads to (the protagonist, or the second viewpoint of an alternating story); null for a story under the old rules. */
   viewpoint: string | null;
+  /** The mood the director picked at story start, which the page applies to its kit through the kit's own variables (lib/kit-mood.ts); absent for a story begun without one. */
+  mood?: Mood | null;
+  /** The frontispiece of the bound edition, once the story has ended and it has been drawn; the bound page shows it. */
+  frontispiece?: Frontispiece | null;
+  /** The ending has come and the frontispiece is on its way: the page reads the story again for a while. */
+  frontispiecePending?: boolean;
 }
 
 /** What the view needs of a story, from its log under either set of rules. */
@@ -38,6 +46,7 @@ interface Shape {
   target: number;
   printedFor: string | null;
   viewpoint: string | null;
+  mood: Mood | null;
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -91,6 +100,7 @@ function current(ops: StoredOperation[]): Shape {
     known,
     target: plan.acts.length,
     printedFor: state.settings?.printedFor ?? null,
+    mood: state.settings?.mood ?? null,
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
   };
 }
@@ -139,6 +149,7 @@ function legacy(ops: StoredOperation[]): Shape {
     target: plan.acts.length,
     printedFor: null,
     viewpoint: null,
+    mood: null,
   };
 }
 
@@ -214,7 +225,8 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
   const people = Object.fromEntries(state.cast.filter((c) => metIn(shown, c, state.cast)).map((c) => [c.name, c.part]));
   const finished = chapters.filter((c) => c.complete && c.number < state.chapter);
-  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint };
+  const art = ending ? await frontispieceFor(db, storyId) : null;
+  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: art?.shown ?? null, ...(art?.pending ? { frontispiecePending: true } : {}) };
 }
 
 type Cast = Shape["cast"][number];

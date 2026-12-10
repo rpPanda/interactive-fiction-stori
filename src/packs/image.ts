@@ -2,12 +2,25 @@
 // model is pinned and priced (src/llm/catalog.ts, prices.ts) and the request has a reserved ceiling, so a pack can only
 // name a request the spend caps can hold. A world's kit names its pack (kit.pictures.style); src/plates/draw.ts reads it.
 import { z } from "zod";
+import { PIECE_KINDS, type PieceKind } from "@/lib/plate-prompt";
 import { isOfferedImageModel } from "@/src/llm/catalog";
 import { imageCeilingUsd } from "@/src/llm/prices";
 
-/** The kinds of picture a style can draw. Only "place" is drawn today; the others arrive with G4. */
-export const PICTURE_KINDS = ["place", "headpiece", "cameo", "map", "initial"] as const;
+/** The kinds of picture a style can draw: a place's, which every style may draw, and the pieces of G4 (headpiece, cameo, map, initial, and the bound edition's frontispiece). */
+export const PICTURE_KINDS = ["place", ...PIECE_KINDS] as const;
 export type PictureKind = (typeof PICTURE_KINDS)[number];
+
+/**
+ * The size and quality each piece is drawn at, whatever the style: a kind's composition depends on its shape, and its
+ * reserved ceiling (src/llm/prices.ts) on the size and quality. A place is drawn at the style's own.
+ */
+export const PIECE_SHAPES: Record<PieceKind, { size: string; quality: "low" | "medium" | "high" }> = {
+  headpiece: { size: "1536x1024", quality: "low" }, // a band cut from the middle third
+  cameo: { size: "1024x1024", quality: "low" },
+  map: { size: "1536x1024", quality: "medium" },
+  initial: { size: "1024x1024", quality: "low" },
+  frontispiece: { size: "1024x1536", quality: "medium" }, // portrait: a tall page
+};
 
 export const ImagePack = z
   .strictObject({
@@ -33,5 +46,10 @@ export const ImagePack = z
     if (!isOfferedImageModel(p.provider, p.model)) ctx.addIssue({ code: "custom", path: ["model"], message: `${p.model} is not an image model pinned and priced for ${p.provider} in src/llm/catalog.ts and prices.ts` });
     else if (imageCeilingUsd(p.model, p.size, p.quality) === null) ctx.addIssue({ code: "custom", path: ["size"], message: `${p.model} has no reserved ceiling for ${p.size} at ${p.quality} quality in src/llm/prices.ts` });
     if (new Set(p.kinds).size !== p.kinds.length) ctx.addIssue({ code: "custom", path: ["kinds"], message: "a kind is listed twice" });
+    for (const kind of p.kinds) {
+      if (kind === "place") continue;
+      const { size, quality } = PIECE_SHAPES[kind];
+      if (imageCeilingUsd(p.model, size, quality) === null) ctx.addIssue({ code: "custom", path: ["kinds"], message: `${p.model} has no reserved ceiling for a ${kind} (${size} at ${quality} quality) in src/llm/prices.ts` });
+    }
   });
 export type ImagePack = z.infer<typeof ImagePack>;

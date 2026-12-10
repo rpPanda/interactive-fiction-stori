@@ -9,7 +9,7 @@ import { buildIsIdle, resumeIfIdle, runJob } from "@/src/builder/job";
 import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
-import { drawAskedCover, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
+import { drawAskedCover, drawEditionFrontispiece, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
@@ -17,6 +17,7 @@ export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("refill"), worldId: z.uuid() }),
   z.object({ kind: z.literal("ask"), askKey: z.uuid() }),
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
+  z.object({ kind: z.literal("frontispiece"), storyId: z.uuid() }),
 ]);
 export type Work = z.infer<typeof Work>;
 
@@ -32,6 +33,8 @@ export async function runWork(work: Work): Promise<void> {
       return refillPool(work.worldId);
     case "ask":
       return plan(work.askKey);
+    case "frontispiece":
+      return drawEditionFrontispiece(work.storyId);
     case "build":
       return runJob(storyDb(), work.jobId).catch((e: unknown) => console.error(`build ${work.jobId} failed`, safeMessage(e)));
   }

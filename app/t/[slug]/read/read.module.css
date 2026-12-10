@@ -1167,6 +1167,24 @@
   height: auto;
 }
 
+/* The frontispiece: the protagonist as a silhouette in the look's medium, set like a plate (laid onto the paper, dimmed on a dark page) above the bound title. */
+.frontispiece {
+  width: min(70%, 14rem);
+  margin: 0 auto 1.75rem;
+}
+
+.frontispiece img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: var(--plate-blend);
+}
+
+.page[data-dark] .frontispiece img {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
 .boundTitle {
   font-family: var(--head);
   font-weight: var(--head-weight);

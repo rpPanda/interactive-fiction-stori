@@ -16,6 +16,7 @@ import { readerFlags } from "@/src/identity/reader";
 import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
 import { safeMessage } from "@/src/llm/redact";
 import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
+import { drawFrontispiece } from "@/src/art/frontispiece";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
@@ -303,6 +304,17 @@ export async function drawAskedCover(askKey: string) {
   const { slug } = asked.title;
   const row = await db.selectFrom("story_plan_pool").select(["key_owner", "reader_id"]).where("begin_key", "=", `${ASK_PREFIX}${askKey}`).executeTakeFirst();
   await asOwner(db, row?.key_owner ?? null, () => drawPlatesForTitle(db, slug), row?.reader_id ?? null).catch((e: unknown) => console.error(`cover picture for ${slug} failed`, safeMessage(e)));
+}
+
+/**
+ * Draws the frontispiece of a finished story, as the story's reader: on their own OpenAI key when they have one, else on the
+ * site's, under the site's frontispiece cap and limits for that reader, as a cover is. A no-op for a story still being read, one whose
+ * world's style draws none, or one already drawn. Failures are logged; a bound edition without a frontispiece is still bound.
+ */
+export async function drawEditionFrontispiece(storyId: string) {
+  const db = storyDb();
+  const who = await storyWho(db, storyId);
+  await asOwner(db, who.keyOwner, () => drawFrontispiece(db, storyId), who.readerId).catch((e: unknown) => console.error(`frontispiece for story ${storyId} failed`, safeMessage(e)));
 }
 
 const askWho = async (db: Db, askKey: string): Promise<Who> => {

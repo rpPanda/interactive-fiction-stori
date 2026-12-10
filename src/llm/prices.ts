@@ -74,7 +74,16 @@ const IMAGE_PRICES: Record<string, { textInput: number; imageInput: number; imag
  * per million. Together $0.051, rounded up.
  */
 const IMAGE_CEILINGS: Record<string, Record<string, number>> = {
-  "gpt-image-2.5-flare": { "1536x1024/medium": 0.06 },
+  "gpt-image-2.5-flare": {
+    "1536x1024/medium": 0.06,
+    // The pieces of G4 (src/packs/image.ts, PIECE_SHAPES). A portrait has as many pixels as a landscape, so the same
+    // ceiling. A picture at low quality has fewer image tokens than at medium: allowing it 500 output tokens, $0.015
+    // at $30 per million, with the same prompt bound of $0.021, makes $0.036, rounded up. Estimates, not yet
+    // measured: the first piece drawn records the real count.
+    "1024x1536/medium": 0.06,
+    "1536x1024/low": 0.04,
+    "1024x1024/low": 0.04,
+  },
 };
 
 /** The reserved ceiling of one request of this image model, size and quality, or null when it is not one that may be drawn. */

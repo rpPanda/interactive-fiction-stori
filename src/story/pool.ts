@@ -14,6 +14,7 @@ import { PACK, planStory } from "./planner";
 import { repeatNames } from "./planner-generic";
 import { DEFAULT_GENRE, type ShelfSlot } from "./genres";
 import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
+import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms } from "./terms";
@@ -323,9 +324,13 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     // changed is recorded, and only such a story is written under the telling profile.
     const told = narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked));
     if (!told) return { none: "terms" as const };
+    // The mood: the director's pick from the tone and genre, inside what the world's kit at the pinned version leaves open.
+    const pin = (await publishedPin(trx, row.world_id)) ?? row.world_seq;
+    const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id });
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },
       tone,
+      ...(mood ? { mood } : {}),
       person: told.person,
       ...(told.narration ? { narration: told.narration } : {}),
       canon,
@@ -336,7 +341,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.
-    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", (await publishedPin(trx, row.world_id)) ?? row.world_seq);
+    const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", pin);
     // The reader who began it, and whose own key pays for it if they have one.
     if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the

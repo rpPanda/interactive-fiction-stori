@@ -18,7 +18,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/romance@1", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/romance@1", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -172,10 +172,10 @@ describe("romance@1", () => {
 describe("look and image packs", () => {
   it("hold the two published looks and today's plate style, each with its prose", () => {
     expect(listPacks("look").map((p) => [p.id, p.kit.name])).toEqual([["fog-proof", "Fog proof"], ["silhouette", "Silhouette"]]);
-    expect(listPacks("image").map((p) => [p.id, p.model, p.size, p.quality])).toEqual([["plate-landscape", "gpt-image-2.5-flare", "1536x1024", "medium"]]);
+    expect(listPacks("image").map((p) => [p.id, p.model, p.size, p.quality])).toEqual([["plate-landscape", "gpt-image-2.5-flare", "1536x1024", "medium"], ["plate-pieces", "gpt-image-2.5-flare", "1536x1024", "medium"]]);
     for (const look of listPacks("look")) expect(getPack("image", look.kit.pictures.style), look.id).toBeDefined();
     expect(getPack("look", "fog-proof")!.skill).toMatch(/^# Fog proof/);
-    expect(skillSource(["look", "image"]).list().map((s) => s.name)).toEqual(["fog-proof", "plate-landscape", "silhouette"]);
+    expect(skillSource(["look", "image"]).list().map((s) => s.name)).toEqual(["fog-proof", "plate-landscape", "plate-pieces", "silhouette"]);
   });
 
   it("refuses a look pack whose kit breaks the floor, naming the field", () => {

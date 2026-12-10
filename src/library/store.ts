@@ -30,7 +30,7 @@ export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[
     const bytesAfter = Number(other.bytes) + entries.reduce((sum, entry) => sum + byteLength(entry.value), 0);
     if (keysAfter > MAX_KEYS_PER_USER || bytesAfter > MAX_BYTES_PER_USER) return { ok: false as const, error: OVER_CAP_MESSAGE };
 
-    for (const kind of ["edition", "counter", "current", "wholeChapter"] as const satisfies KeyKind[]) {
+    for (const kind of ["edition", "counter", "current", "wholeChapter", "comfort"] as const satisfies KeyKind[]) {
       const rows = entries.filter((entry) => entry.kind === kind).map((entry) => ({ user_id: userId, key: entry.key, value: entry.value, read_at: entry.readAt }));
       if (rows.length === 0) continue;
       await trx

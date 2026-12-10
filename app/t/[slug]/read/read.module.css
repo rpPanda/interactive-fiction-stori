@@ -1,5 +1,7 @@
-/* The world's page. Layout and behaviour are fixed here; the look's variables
-   (--ground, --leaf, --ink, --ink-2, --rule, --hair, --head, --body, ...) dress it. */
+/* The world's page. Layout and behaviour are fixed here; the kit's variables (--ground, --leaf, --ink, --ink-2,
+   --rule, --hair, --head, --body, ...) and data attributes (lib/kit-style.ts) dress it. Each variant of a kit
+   variable is a fixed rule below, and its default is the page as it always was: no rule keys on a default value
+   unless it is today's own. Every motion has a reduced form at the foot of the file; every colour, a night form. */
 
 .page {
   --column: 38rem;
@@ -11,6 +13,113 @@
   font-size: var(--body-size);
   line-height: var(--leading);
   font-variant-numeric: oldstyle-nums proportional-nums;
+}
+
+.page[data-figures="lining"] {
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Night. The kit's night inks (or, for a kit without any, ones drawn from its day inks) take the day variables'
+   place. The look sets those variables inline, so only an important declaration outranks them. "auto" follows the
+   device with a media query, so a night page never opens on a day one; the reader's own choice is "night". */
+.page[data-mode="night"] {
+  --ground: var(--night-ground) !important;
+  --leaf: var(--night-leaf) !important;
+  --ink: var(--night-ink) !important;
+  --ink-2: var(--night-ink-2) !important;
+  --rule: var(--night-rule) !important;
+  --hair: var(--night-hair) !important;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .page[data-mode="auto"] {
+    --ground: var(--night-ground) !important;
+    --leaf: var(--night-leaf) !important;
+    --ink: var(--night-ink) !important;
+    --ink-2: var(--night-ink-2) !important;
+    --rule: var(--night-rule) !important;
+    --hair: var(--night-hair) !important;
+    color-scheme: dark;
+  }
+}
+
+/* Paper: a texture and the page's edge shading lie under the text, fixed to the window like the ground. They are the
+   paper's own marks (laid lines, grain, foxing), drawn in the ink at a whisper, so they follow the night page too. */
+.page:is([data-texture]:not([data-texture="none"]), [data-vignette="on"]) {
+  position: relative;
+  isolation: isolate;
+}
+
+.page:is([data-texture]:not([data-texture="none"]))::before,
+.page[data-vignette="on"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease-out);
+}
+
+.page[data-texture="laid"]::before {
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) 4%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 6%, transparent) 0 1px, transparent 1px 2.4rem);
+}
+
+.page[data-texture="wove"]::before {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 0.6px, transparent 0.9px),
+    radial-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 0.6px, transparent 0.9px);
+  background-size: 3px 3px, 5px 5px;
+  background-position: 0 0, 1px 2px;
+}
+
+.page[data-texture="vellum"]::before {
+  background-image:
+    radial-gradient(ellipse at 20% 10%, color-mix(in srgb, var(--ink) 4%, transparent), transparent 55%),
+    radial-gradient(ellipse at 80% 70%, color-mix(in srgb, var(--ink) 5%, transparent), transparent 50%),
+    radial-gradient(ellipse at 40% 95%, color-mix(in srgb, var(--ink) 3%, transparent), transparent 45%);
+}
+
+.page[data-texture="fog-grain"]::before {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 0.7px, transparent 1px),
+    radial-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 0.7px, transparent 1px),
+    radial-gradient(color-mix(in srgb, var(--ink) 6%, transparent) 0.7px, transparent 1px);
+  background-size: 3px 3px, 7px 7px, 11px 11px;
+  background-position: 0 0, 2px 3px, 5px 1px;
+}
+
+.page[data-texture="foxing"]::before {
+  background-image:
+    radial-gradient(circle at 12% 18%, color-mix(in srgb, #8a5a2b 11%, transparent) 0 0.3rem, transparent 0.55rem),
+    radial-gradient(circle at 71% 36%, color-mix(in srgb, #8a5a2b 9%, transparent) 0 0.2rem, transparent 0.45rem),
+    radial-gradient(circle at 38% 82%, color-mix(in srgb, #8a5a2b 12%, transparent) 0 0.4rem, transparent 0.7rem),
+    radial-gradient(circle at 90% 91%, color-mix(in srgb, #8a5a2b 8%, transparent) 0 0.25rem, transparent 0.5rem);
+  background-size: 31rem 27rem, 23rem 29rem, 37rem 25rem, 29rem 33rem;
+}
+
+.page[data-dark]::before {
+  opacity: 0.55;
+}
+
+/* The edge shading darkens the margins in the ink by day and in black at night, by --vignette (0 to 1). */
+.page[data-vignette="on"]::after {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    color-mix(in srgb, var(--shade, var(--ink)) calc(var(--vignette) * 22%), transparent) 100%
+  );
+}
+
+.page[data-dark] {
+  --shade: #000000;
+}
+
+.page[data-arrive]::before,
+.page[data-arrive]::after {
+  opacity: 0;
 }
 
 .page ::selection {
@@ -35,11 +144,13 @@
 }
 
 /* The ground eases across; the ink changes at the midpoint, where the new ink reads best,
-   so text never passes through a colour that matches its ground. */
+   so text never passes through a colour that matches its ground. The times are fractions of the arrival's whole
+   (--arrive-ms, 1900ms at the measured tempo): the flood holds 4/19, eases 15/19, the ink changes at 23/38, and the
+   running head comes in from 13/19 over 9/19. */
 .page[data-arrive="settle"] {
   transition:
-    background-color 1500ms var(--ease-in-out) 400ms,
-    color 0ms linear 1150ms;
+    background-color calc(var(--arrive-ms) * 15 / 19) var(--ease-in-out) calc(var(--arrive-ms) * 4 / 19),
+    color 0ms linear calc(var(--arrive-ms) * 23 / 38);
 }
 
 .page[data-arrive="flood"] :is(.running, .samples, .continue, .band) {
@@ -47,7 +158,24 @@
 }
 
 .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
-  transition: opacity 900ms var(--ease-out) 1300ms;
+  transition: opacity calc(var(--arrive-ms) * 9 / 19) var(--ease-out) calc(var(--arrive-ms) * 13 / 19);
+}
+
+/* Ink wash: the opening is a pale wash of the band, and the ink never changes. Fade from paper: the ground is the
+   page's own from the first moment, and only the column and the running head come in. */
+.page[data-arrival="wash"][data-arrive="flood"] {
+  background: color-mix(in srgb, var(--band) 22%, var(--ground));
+  color: var(--ink);
+}
+
+.page[data-arrival="fade"][data-arrive="flood"] {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.page:is([data-arrival="wash"], [data-arrival="fade"])[data-arrive="flood"] ::selection {
+  background: var(--ink);
+  color: var(--ground);
 }
 
 /* Running head: the way out, the book's title, the journal. */
@@ -56,7 +184,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 1rem;
-  padding: 0.5rem var(--pad);
+  padding: 0.5rem calc(var(--pad) * var(--margin-scale, 1));
   font-size: 0.9375rem;
   line-height: 1.3;
 }
@@ -103,7 +231,7 @@
 .column {
   max-width: var(--column);
   margin: 0 auto;
-  padding: clamp(2.5rem, 12vh, 7rem) var(--pad) 4rem;
+  padding: clamp(2.5rem, 12vh, 7rem) calc(var(--pad) * var(--margin-scale, 1)) 4rem;
   box-sizing: content-box;
   opacity: 0;
 }
@@ -114,7 +242,11 @@
 }
 
 .page[data-ready][data-arrive] .column {
-  animation: arrive 900ms var(--ease-out) 120ms backwards;
+  animation: arrive var(--rise-ms, 900ms) var(--ease-out) 120ms backwards;
+}
+
+.page[data-arrival="fade"][data-ready][data-arrive] .column {
+  animation-name: fade;
 }
 
 @keyframes arrive {
@@ -177,6 +309,102 @@
   letter-spacing: 0;
 }
 
+/* Heading case and alignment (chapter, epilogue and bound title; the chapter's number keeps its own italic). */
+.page[data-heading-case="small-caps"] :is(.heading > span:not(.chapterNo), .epilogueHeading, .boundTitle) {
+  font-variant-caps: small-caps;
+  letter-spacing: calc(var(--head-tracking) + 0.03em);
+}
+
+.page[data-heading-case="capitals"] :is(.heading > span:not(.chapterNo), .epilogueHeading, .boundTitle) {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: calc(var(--head-tracking) + 0.05em);
+}
+
+.page[data-heading-align="centre"] :is(.heading, .epilogueHeading) {
+  text-align: center;
+}
+
+.page[data-heading-align="centre"] .band {
+  margin-inline: auto;
+}
+
+@media (max-width: 1179.98px) {
+  .page[data-heading-align="centre"] .slug {
+    text-align: center;
+  }
+}
+
+/* A chapter's number in the form the kit sets: word, Roman and Arabic differ in their text alone; the ornamental
+   one is a Roman numeral in the heading face between two rules. */
+.page[data-number="ornamental"] .chapterNo {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  font-family: var(--head);
+  font-style: normal;
+  font-weight: var(--head-weight);
+  font-size: 1.5rem;
+  letter-spacing: 0.1em;
+}
+
+.page[data-number="ornamental"] .chapterNo::before,
+.page[data-number="ornamental"] .chapterNo::after {
+  content: "";
+  flex: 0 0 2.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.page[data-number="ornamental"][data-heading-align="centre"] .chapterNo {
+  justify-content: center;
+}
+
+/* The headpiece, above a chapter's heading: a short rule, or the ornament. */
+.headpiece {
+  margin-bottom: 1.5rem;
+  color: var(--ink);
+}
+
+.headpiece[data-kind="rule"] {
+  width: 4rem;
+  border-top: 2px solid var(--rule);
+}
+
+.headpiece svg {
+  display: block;
+  width: 7.5rem;
+  height: auto;
+}
+
+.page[data-heading-align="centre"] .headpiece {
+  margin-inline: auto;
+}
+
+/* The epigraph, set between the heading and the first paragraph, in the body face's italic. */
+.epigraph {
+  max-width: calc(var(--measure) * 0.85);
+  margin: 1.75rem 0 0;
+  font-size: 0.9375em;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.epigraph figcaption {
+  margin-top: 0.4rem;
+  font-style: normal;
+  color: var(--ink-2);
+}
+
+.epigraph figcaption::before {
+  content: "— ";
+}
+
+.page[data-heading-align="centre"] .epigraph {
+  margin-inline: auto;
+  text-align: center;
+}
+
 .beats {
   margin-top: 2.5rem;
 }
@@ -189,6 +417,147 @@
 .prose {
   max-width: var(--measure);
   hyphens: auto;
+}
+
+/* Justification: justified text hyphenates, as ragged does; the told line sets the same as the prose beside it. */
+.page[data-justify="justified"] :is(.prose, .told) {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 3 3;
+}
+
+/* Paragraphs: spaced (today's) or indented, the first after a heading, a plate or a break flush. */
+.page[data-paragraph="indented"] .beats > div + div {
+  margin-top: 0;
+}
+
+.page[data-paragraph="indented"] .prose {
+  text-indent: 1.5em;
+}
+
+.page[data-paragraph="indented"] :is(.beats > div:first-child .prose, .plate + .prose, .sceneBreak + .prose) {
+  text-indent: 0;
+}
+
+/* The first line of a chapter: small capitals, or letter-spaced capitals. */
+.page[data-first-line="small-caps"] .chapter > .beats > div:first-child .prose::first-line {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.page[data-first-line="spaced-capitals"] .chapter > .beats > div:first-child .prose::first-line {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.92em;
+}
+
+/* The initial of a chapter: a raised cap, or a dropped cap of two to four lines (a picture is a dropped cap until
+   pictures can be drawn). */
+.page[data-initial="raised"] .chapter > .beats > div:first-child .prose::first-letter {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.9em;
+  line-height: 0;
+  padding-right: 0.04em;
+}
+
+.page:is([data-initial="dropped"], [data-initial="picture"]) .chapter > .beats > div:first-child .prose::first-letter {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  initial-letter: var(--initial-lines);
+  margin-right: 0.08em;
+}
+
+@supports not (initial-letter: 2) {
+  .page:is([data-initial="dropped"], [data-initial="picture"]) .chapter > .beats > div:first-child .prose::first-letter {
+    float: left;
+    font-size: calc((var(--initial-lines) * var(--leading) - 0.25) / 0.7 * 1em);
+    line-height: 0.8;
+    margin: 0.06em 0.08em 0 0;
+  }
+}
+
+/* A scene break: the paragraph spacing is the blank line when paragraphs are spaced, one line of its own when they
+   are indented; the others are a small ornament, centred. */
+.sceneBreak[data-mark="blank"] {
+  height: 0;
+}
+
+.page[data-paragraph="indented"] .sceneBreak[data-mark="blank"] {
+  height: calc(var(--leading) * 1em);
+}
+
+.sceneBreak:not([data-mark="blank"]) {
+  display: grid;
+  place-items: center;
+  margin: 0.4em 0 1.5em;
+  color: var(--ink-2);
+}
+
+.page[data-paragraph="indented"] .sceneBreak:not([data-mark="blank"]) {
+  margin-top: 1.1em;
+}
+
+.sceneBreak svg {
+  display: block;
+  height: 1.15em;
+  width: auto;
+}
+
+/* Notes in the frame narrator's voice, at the foot of a chapter. */
+.footnotes {
+  max-width: var(--measure);
+  margin-top: 2rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--hair);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.footnotes ol {
+  list-style: none;
+  padding: 0;
+}
+
+.footnotes li + li {
+  margin-top: 0.4rem;
+}
+
+.footnoteMark {
+  font-style: italic;
+  color: var(--ink);
+}
+
+/* Who's who in the margin: from 1180px the people met so far stand under the proof margin's slug, by name and part. The
+   journal keeps their fuller entries. Narrower, the journal alone holds them. */
+.margin {
+  display: none;
+}
+
+@media (min-width: 1180px) {
+  .margin {
+    display: block;
+    position: absolute;
+    top: 4.5rem;
+    right: calc(100% + 2.5rem);
+    width: 9rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--hair);
+    font-size: 0.9375rem;
+    line-height: 1.3;
+    color: var(--ink-2);
+    text-align: right;
+  }
+
+  .margin li + li {
+    margin-top: 0.6rem;
+  }
+
+  .margin strong {
+    color: var(--ink);
+  }
 }
 
 .beat {
@@ -211,13 +580,21 @@
 }
 
 .beat[data-new] {
-  animation: beat 700ms var(--ease-out) both;
+  animation: beat var(--reveal-ms, 700ms) var(--ease-out) both;
 }
 
 @keyframes beat {
   from {
     opacity: 0;
     transform: translateY(0.5rem);
+  }
+}
+
+/* Ink bleed: a passage comes up out of a soft blur. Rise and fade are `beat` and `fade`; the kit's tempo scales all. */
+@keyframes bleed {
+  from {
+    opacity: 0;
+    filter: blur(3px);
   }
 }
 
@@ -231,11 +608,114 @@
   mix-blend-mode: var(--plate-blend);
 }
 
+/* A plate on a dark page takes the kit's night blend and is dimmed: laid as it is, its paper would glow. */
+.page[data-dark] .plate img {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
 .plate figcaption {
   margin-top: 0.6rem;
   font-size: 0.9375rem;
   font-style: italic;
   color: var(--ink-2);
+}
+
+/* Documents: fixed templates for a letter, a diary entry, a telegram, a statement, a cutting and a case file. The kit's
+   tint and rule come from the page's attributes; its template per form from the document's own. Tints are a whisper
+   over the leaf (9%), so the ink floor holds on them. */
+.page[data-doc-tint="warm"] {
+  --doc-tint: #b0813a;
+}
+
+.page[data-doc-tint="cool"] {
+  --doc-tint: #5b7fa6;
+}
+
+.page[data-doc-tint="grey"] {
+  --doc-tint: #8a8a8a;
+}
+
+.page[data-doc-rule="none"] {
+  --doc-rule: 0 none;
+}
+
+.page[data-doc-rule="double"] {
+  --doc-rule: 3px double var(--ink-2);
+}
+
+.document {
+  --doc-paper: color-mix(in srgb, var(--doc-tint, var(--leaf)) 9%, var(--leaf));
+  max-width: var(--measure);
+  margin: 2rem 0;
+  color: var(--ink);
+}
+
+.document[data-template="set"] {
+  padding: 1rem 0;
+  border-block: var(--doc-rule, 1px solid var(--hair));
+}
+
+.document[data-template="boxed"] {
+  padding: 1.5rem 1.75rem;
+  background: var(--doc-paper);
+  border: var(--doc-rule, 1px solid var(--hair));
+}
+
+.documentHead {
+  margin-bottom: 0.75rem;
+  font-size: 0.9375em;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+.documentAddress {
+  margin-bottom: 0.75rem;
+}
+
+.documentBody + .documentBody {
+  margin-top: 0.75em;
+}
+
+.documentSigned {
+  margin-top: 1rem;
+  font-style: italic;
+  text-align: right;
+}
+
+.document[data-form="letter"] .documentHead {
+  text-align: right;
+}
+
+.document[data-form="telegram"] {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.9em;
+}
+
+.document[data-form="testimony"] .documentHead {
+  text-align: center;
+}
+
+.document[data-form="cutting"] {
+  max-width: calc(var(--measure) * 0.8);
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.document[data-form="cutting"] .documentHead {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-variant-caps: normal;
+  font-size: 1.25em;
+  letter-spacing: var(--head-tracking);
+  color: var(--ink);
+}
+
+.document[data-form="caseFile"] .documentHead {
+  padding-bottom: 0.5rem;
+  border-bottom: 3px double var(--ink-2);
 }
 
 .kept {
@@ -293,7 +773,7 @@
   padding: 0;
   border: 0;
   min-width: 0;
-  animation: beat 700ms var(--ease-out) both;
+  animation: beat var(--reveal-ms, 700ms) var(--ease-out) both;
 }
 
 .choicesLegend {
@@ -341,7 +821,7 @@
 }
 
 /* Ledger: a numbered block printed in the second colour, as on a lithographed bill. */
-.page[data-choice="ledger"] .marker {
+.page[data-choice-mark="ledger"] .marker {
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -355,7 +835,7 @@
 }
 
 /* Cameo: a small oval cut from the second colour. */
-.page[data-choice="cameo"] .marker {
+.page[data-choice-mark="cameo"] .marker {
   justify-self: center;
   width: 0.9rem;
   height: 1.3rem;
@@ -364,18 +844,53 @@
   background: var(--band);
 }
 
-.page[data-choice="cameo"] .choiceLabel {
+.page[data-choice-mark="cameo"] .choiceLabel {
   font-style: italic;
 }
 
 /* Rule: no mark, the choices are set off by their rules alone. */
-.page[data-choice="rule"] .choice {
+.page[data-choice-mark="rule"] .choice {
   grid-template-columns: 1fr;
   padding-left: 0;
 }
 
-.page[data-choice="rule"] .marker {
+.page[data-choice-mark="rule"] .marker {
   display: none;
+}
+
+/* Numbered: the number in the heading face, with its stop. */
+.page[data-choice-mark="numbered"] .marker {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.1875rem;
+  font-variant-numeric: lining-nums;
+}
+
+/* Manicule, seal and tab: an ornament inside the marker's column, which keeps its width. The seal and the tab are
+   printed in the second colour, the manicule in ink. */
+.page:is([data-choice-mark="manicule"], [data-choice-mark="seal"], [data-choice-mark="tab"]) .marker {
+  display: flex;
+  align-items: center;
+}
+
+.page:is([data-choice-mark="manicule"], [data-choice-mark="seal"], [data-choice-mark="tab"]) .marker svg {
+  display: block;
+  height: auto;
+}
+
+.page[data-choice-mark="manicule"] .marker svg {
+  width: 2rem;
+  color: var(--ink);
+}
+
+.page[data-choice-mark="seal"] .marker svg {
+  width: 1.75rem;
+  color: var(--band);
+}
+
+.page[data-choice-mark="tab"] .marker svg {
+  width: 0.875rem;
+  color: var(--band);
 }
 
 /* A made choice, as one line of the story: back in the prose, set apart only by italic.
@@ -384,6 +899,10 @@
   max-width: var(--measure);
   margin-top: 1.1em;
   font-style: italic;
+}
+
+.page[data-told="roman"] .told {
+  font-style: normal;
 }
 
 .told:focus {
@@ -404,7 +923,16 @@
 }
 
 .chapter + .chapter {
-  animation: beat 700ms var(--ease-out) both;
+  animation: beat var(--reveal-ms, 700ms) var(--ease-out) both;
+}
+
+/* How a new passage, a chapter and the choices arrive, by the kit's reveal: rise is `beat` above. */
+:where(.page[data-reveal="fade"]) :is(.beat[data-new], .choices, .chapter + .chapter) {
+  animation-name: fade;
+}
+
+:where(.page[data-reveal="bleed"]) :is(.beat[data-new], .choices, .chapter + .chapter) {
+  animation-name: bleed;
 }
 
 .epilogue {
@@ -412,8 +940,8 @@
   padding-top: 2rem;
 }
 
-/* Chapter close and plate frame, as the look sets them. */
-.page[data-close="double-rule"] :is(.chapter + .chapter, .epilogue) {
+/* Chapter close and plate frame, as the kit sets them. */
+.page[data-close-mark="double-rule"] :is(.chapter + .chapter, .epilogue) {
   border-top: 5px double var(--rule);
 }
 
@@ -422,12 +950,12 @@
   border: 2px solid var(--rule);
 }
 
-.page[data-close="oval"] :is(.chapter + .chapter, .epilogue) {
+.page[data-close-mark="oval"] :is(.chapter + .chapter, .epilogue) {
   border-top: 0;
   padding-top: 0;
 }
 
-.page[data-close="oval"] :is(.chapter + .chapter, .epilogue)::before {
+.page[data-close-mark="oval"] :is(.chapter + .chapter, .epilogue)::before {
   content: "";
   display: block;
   width: 0.7rem;
@@ -435,6 +963,24 @@
   margin: 0 auto 3rem;
   border-radius: 50%;
   background: var(--ink);
+}
+
+/* An ornament for a close (a fleuron, an asterism, three dots) takes the oval's place and its room. */
+.page:is([data-close-mark="fleuron"], [data-close-mark="asterism"], [data-close-mark="dots"]) :is(.chapter + .chapter, .epilogue) {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.closeMark {
+  width: fit-content;
+  margin: 0 auto 3rem;
+  color: var(--ink);
+}
+
+.closeMark svg {
+  display: block;
+  height: 1.25rem;
+  width: auto;
 }
 
 .headingRow {
@@ -560,7 +1106,7 @@
   text-align: center;
 }
 
-.page[data-close="double-rule"] .boundPage {
+.page[data-close-mark="double-rule"] .boundPage {
   border-block: 5px double var(--rule);
 }
 
@@ -848,6 +1394,10 @@
   background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
+.page[data-dark] .journal::backdrop {
+  background: color-mix(in srgb, #000000 55%, transparent);
+}
+
 @keyframes sheet {
   from {
     transform: translateY(100%);
@@ -1033,6 +1583,33 @@
   cursor: pointer;
 }
 
+.sizes {
+  min-width: 0;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.sizes legend {
+  padding: 0;
+}
+
+.size {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-right: 1.25rem;
+  cursor: pointer;
+}
+
+.size input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
 .setting input {
   flex: none;
   width: 1.25rem;
@@ -1065,23 +1642,31 @@
   }
 }
 
+/* Reduced motion: every arrival, rise, slide and bleed becomes a plain linear fade (--reduced-ms, 300ms), whatever the
+   kit's arrival, reveal and tempo are; the arrival's settle takes --settle-reduced-ms (450ms), and an arrival of
+   "none" has nothing to reduce. The attribute-only selectors below cover every value of data-arrival and
+   data-reveal, and outrank each variant's own rule. */
 @media (prefers-reduced-motion: reduce) {
-  .page[data-arrive="settle"] {
+  .page[data-arrival][data-arrive="settle"] {
     transition:
-      background-color 450ms linear,
-      color 0ms linear 225ms;
+      background-color var(--settle-reduced-ms, 450ms) linear,
+      color 0ms linear calc(var(--settle-reduced-ms, 450ms) / 2);
   }
 
-  .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
+  .page[data-arrival][data-arrive="settle"] :is(.running, .samples, .continue, .band) {
     transition-delay: 0ms;
   }
 
   .page[data-ready][data-arrive] .column,
-  .beat[data-new],
-  .choices,
-  .chapter + .chapter,
+  .page[data-arrival][data-ready][data-arrive] .column,
+  .page[data-reveal] :is(.beat[data-new], .choices, .chapter + .chapter),
   .journal[open] {
-    animation: fade 300ms linear both;
+    animation: fade var(--reduced-ms, 300ms) linear both;
+  }
+
+  .page::before,
+  .page::after {
+    transition: none;
   }
 
   .bound [style*="--i"] {

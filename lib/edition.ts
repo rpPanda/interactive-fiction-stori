@@ -5,8 +5,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { DIRTY_KEY, editionsView, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
+import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, TEXT_STEP_KEY } from "@/src/library/keys";
 import type { Canon, Length, Tone } from "./catalogue";
+import type { TextStep } from "./reading-kit";
 
 export type Edition = {
   name?: string;
@@ -337,6 +338,36 @@ export function useWholeChapter(): boolean | undefined {
     () => undefined,
   );
   return raw === undefined ? undefined : raw === "1";
+}
+
+/** The page's light: "auto" follows the device until the reader chooses; then it is remembered, per browser and per account. */
+export type NightChoice = "auto" | "day" | "night";
+
+export function setNightChoice(choice: NightChoice) {
+  write(NIGHT_KEY, choice === "auto" ? "" : choice);
+}
+
+export function useNightChoice(): NightChoice | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(NIGHT_KEY) ?? "",
+    () => undefined,
+  );
+  return raw === undefined ? undefined : raw === "day" || raw === "night" ? raw : "auto";
+}
+
+export function setTextStep(step: TextStep) {
+  write(TEXT_STEP_KEY, step === "standard" ? "" : step);
+}
+
+/** The reader's text size, a step from the look's own; "standard" is the look's own size. */
+export function useTextStep(): TextStep | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(TEXT_STEP_KEY) ?? "",
+    () => undefined,
+  );
+  return raw === undefined ? undefined : raw === "small" || raw === "large" ? raw : "standard";
 }
 
 export function useCurrentSlug(): string | null | undefined {

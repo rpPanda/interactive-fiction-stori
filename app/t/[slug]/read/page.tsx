@@ -13,6 +13,7 @@ import { currentLookForWorld } from "@/src/looks/current";
 import { storyDb } from "@/src/story/service";
 import { nextTitle, titleBySlug } from "@/src/story/titles";
 import { Reader, ReaderShell } from "./Reader";
+import { kitWorn } from "./worn-kit";
 import "@/lib/font-faces.css";
 
 export const metadata: Metadata = { title: "Reading" };
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Reading" };
 export default function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
   const look = Object.values(PUBLISHED)[0];
   return (
-    <Suspense fallback={<ReaderShell look={look} />}>
+    <Suspense fallback={<ReaderShell look={kitWorn(look)} />}>
       <Edition params={params} />
     </Suspense>
   );
@@ -43,9 +44,10 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   const next = found ? await nextTitle(db, found.world.id, slug) : null;
   const nextCard = next ? cardOf(next, await plateFor(db, next)) : null;
 
+  const kit = kitWorn(look);
   return (
-    <Suspense fallback={<ReaderShell look={look} />}>
-      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={look} after={afterOf(nextCard)} />
+    <Suspense fallback={<ReaderShell look={kit} />}>
+      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={kit} after={afterOf(nextCard)} />
     </Suspense>
   );
 }

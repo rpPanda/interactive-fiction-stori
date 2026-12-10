@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { NightChoice } from "@/lib/edition";
 import type { ReadTitle } from "@/lib/read-title";
-import { fill, namedIn, numberWord } from "@/lib/reading-text";
+import { TEXT_STEPS, type TextStep } from "@/lib/reading-kit";
+import { fill, numberWord } from "@/lib/reading-text";
 import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { lengthOfChapters, type Length } from "@/src/story/terms";
+import { peopleMet } from "./kit-marks";
 import styles from "./read.module.css";
 
 type Props = {
@@ -20,7 +23,17 @@ type Props = {
   wholeChapter: boolean;
   onWholeChapter: (on: boolean) => void; // samples and previews keep it to themselves
   reduced: boolean;
+  /** The kit's name for the journal. */
+  journalName: string;
+  /** The page is at night, by the reader's choice or the device's; `nightChoice` is the reader's own, "auto" until chosen. */
+  night: boolean;
+  nightChoice: NightChoice;
+  onNight: (choice: NightChoice) => void;
+  textStep: TextStep;
+  onTextStep: (step: TextStep) => void;
 };
+
+const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Standard", large: "Larger" };
 
 // A side leaf beside the column on a wide screen, so reading can go on; a sheet over the
 // page on a phone, where there is no room beside it.
@@ -43,6 +56,12 @@ export function Journal({
   wholeChapter,
   onWholeChapter,
   reduced,
+  journalName,
+  night,
+  nightChoice,
+  onNight,
+  textStep,
+  onTextStep,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const switching = useRef(false);
@@ -97,10 +116,7 @@ export function Journal({
   const target = view?.target ?? 3;
   const known = [...new Set(read.filter((b) => b.learns).map((b) => b.learns as string))];
   // Met: named in a paragraph's `meets`, or in the prose the reader has been shown (a live story marks no one).
-  const readText = read.map((b) => b.text).join("\n");
-  const metNames = new Set([...read.flatMap((b) => b.meets ?? []), ...Object.keys(view?.people ?? {}).filter((n) => namedIn(readText, n))]);
-  const parts = new Map([...t.cast.map((c) => [c.name, c.part] as const), ...Object.entries(view?.people ?? {})]);
-  const people = [...metNames].filter((n) => parts.has(n));
+  const people = peopleMet(read, view, t.cast);
   const sofar = view?.chapters ?? [];
   // Marks for each chapter so far, and the rest of the target left open; the length is a
   // target, so the open marks are only ever "about".
@@ -119,7 +135,7 @@ export function Journal({
       <div className={styles.journalInner}>
         <div className={styles.journalHead}>
           <h2 id="journal-heading" tabIndex={-1}>
-            Journal
+            {journalName}
           </h2>
           <button type="button" className={styles.textControl} onClick={onClose}>
             Close
@@ -183,12 +199,12 @@ export function Journal({
           <h3 id="j-people">People</h3>
           {people.length ? (
             <ul className={styles.journalList}>
-              {people.map((n, i) => {
+              {people.map(({ name: n, part }, i) => {
                 const lines = view?.peopleKnown?.[n] ?? [];
                 if (!lines.length) {
                   return (
                     <li key={n}>
-                      <strong>{n}</strong>, {parts.get(n)}
+                      <strong>{n}</strong>, {part}
                     </li>
                   );
                 }
@@ -203,7 +219,7 @@ export function Journal({
                       onClick={() => setOpened((was) => new Set(open ? [...was].filter((x) => x !== n) : [...was, n]))}
                     >
                       <span>
-                        <strong>{n}</strong>, {parts.get(n)}
+                        <strong>{n}</strong>, {part}
                       </span>
                     </button>
                     <ul id={`j-person-${i}`} className={styles.personKnown} hidden={!open}>
@@ -237,6 +253,26 @@ export function Journal({
               On, because this device asks for reduced motion.
             </p>
           ) : null}
+          <label className={styles.setting}>
+            <input type="checkbox" checked={night} onChange={(e) => onNight(e.target.checked ? "night" : "day")} />
+            <span>Night: light ink on a dark page</span>
+          </label>
+          {nightChoice === "auto" ? (
+            <p className={styles.journalEmpty}>Following this device.</p>
+          ) : (
+            <button type="button" className={styles.textControl} onClick={() => onNight("auto")}>
+              Follow this device
+            </button>
+          )}
+          <fieldset className={styles.sizes}>
+            <legend>Text size</legend>
+            {TEXT_STEPS.map((step) => (
+              <label key={step} className={styles.size}>
+                <input type="radio" name="text-size" checked={textStep === step} onChange={() => onTextStep(step)} />
+                <span>{STEP_LABEL[step]}</span>
+              </label>
+            ))}
+          </fieldset>
         </section>
       </div>
     </dialog>

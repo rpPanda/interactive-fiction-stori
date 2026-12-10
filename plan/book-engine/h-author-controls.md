@@ -24,7 +24,7 @@ Confirmed invariants and hard rules are checked by code on every plan and act (E
 A grader and a pre-release check read the world's rating (Engine J's output check); a chapter over the rating is repaired or held. The plate prompt already reads it.
 
 ## H4 Defaults and limits
-Per world: allowed genre packs, default tone and canon (the Terms plumbing in src/story/terms.ts and pool.ts begin already carries them), canon firmness (fixed backdrop, may be derailed, after the books end), character limits ("Holmes is never the culprit", "Irene Adler never appears"), cast presence defaults (Engine D), allowed author and look packs.
+Per world: allowed genre packs, default tone and canon (the Terms plumbing in src/story/terms.ts and pool.ts begin already carries them), canon firmness (fixed backdrop, may be derailed, after the books end), character limits ("Holmes is never the culprit", "Irene Adler never appears"), cast presence defaults (Engine D), allowed author and look packs, and the author's intentions for a story's course (themes, the arc, where tension builds or eases, what must not be resolved early; a note and a pace for each act), read by the showrunner as data (Engine E).
 
 ## H5 Title desk
 Every title on the shelf as a reader sees it: approve, unlist, edit back-cover copy (re-run through the spoiler check), and see titles that failed and why (today they drop silently, src/story/titles.ts:182). Shelving from the UI, not only scripts/shelf.

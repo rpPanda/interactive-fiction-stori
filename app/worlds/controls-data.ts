@@ -1,17 +1,17 @@
 // The Ready page's defaults and limits form (controls-form.tsx), read back as the world's controls (src/world/operations.ts
 // WorldControls). Not a server-action file: the action (ready-actions.ts saveControls) and the form share these.
 import { z } from "zod";
-import { listPacks } from "@/src/packs";
+import { latestPacks, listPacks } from "@/src/packs";
 import { CAST_DEFAULTS, PRESENCES } from "@/src/story/cast-policy";
 import { CANONS, TONES } from "@/src/story/terms";
-import { CANON_FIRMNESS, LIMIT_RULES, LIMITS_MAX, WorldControls } from "@/src/world/operations";
+import { CANON_FIRMNESS, INTENTION_ACTS_MAX, INTENTION_PACES, LIMIT_RULES, LIMITS_MAX, WorldControls } from "@/src/world/operations";
 
 /** The most rows of "one by one" settings the form shows, which is as many as it reads. */
 export const CONTROL_ROWS = LIMITS_MAX;
 
 /** The packs an author may allow or leave out, by id: genres, the author packs that are a voice of their own, and the looks. */
 export const PACK_CHOICES = {
-  genre: () => listPacks("genre").map((p) => ({ id: p.id, label: p.label })),
+  genre: () => latestPacks("genre").map((p) => ({ id: p.id, label: p.label })),
   author: () => listPacks("author").flatMap((p) => (p.source === "pack" ? [{ id: p.id, label: p.label }] : [])),
   look: () => listPacks("look").map((p) => ({ id: p.id, label: p.label })),
 } as const;
@@ -34,6 +34,14 @@ const rows = <V extends string>(form: FormData, person: string, value: string, a
     who && what ? [{ entityId: who, what: z.enum(allowed).parse(what) }] : [],
   );
 
+/** What the form says of the author's intentions: their words, and a note and a pace for each act the form has a row for; nothing when the words are blank. */
+function intentionsFromForm(form: FormData): WorldControls["intentions"] {
+  const text = String(form.get("intentions") ?? "").trim();
+  if (!text) return undefined;
+  const acts = Array.from({ length: INTENTION_ACTS_MAX }, (_, i) => ({ act: i + 1, note: String(form.get(`intentionNote${i}`) ?? "").trim(), pace: pick(INTENTION_PACES, form, `intentionPace${i}`) })).filter((n) => n.note || n.pace);
+  return { text, ...(acts.length ? { acts } : {}) };
+}
+
 /** What the form says, as the world's controls. Throws a ZodError for a value that is not one of the choices. */
 export function controlsFromForm(form: FormData): WorldControls {
   const limits = rows(form, "limitWho", "limitRule", LIMIT_RULES).map(({ entityId, what }) => ({ entityId, rule: what }));
@@ -49,5 +57,6 @@ export function controlsFromForm(form: FormData): WorldControls {
     authors: checked(form, "author", "author"),
     looks: checked(form, "look", "look"),
     approval: form.get("approval") === "on",
+    intentions: intentionsFromForm(form),
   });
 }

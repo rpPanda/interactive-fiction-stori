@@ -118,7 +118,7 @@ const PROOF: Rule = { kind: "revealed", thread: WHODUNIT, atLeast: "proof" };
  * suspects the thread's, and how the truth comes to light when it is not pieced together an outcome. The actions that
  * end the story name someone (or no one) for the thread; the cast the thread names are given their roles.
  */
-export function fromV2(old: StoryPlanV2): StoryPlan {
+export function fromV2(old: StoryPlanV2, genre: { id: string; version: number } = MYSTERY): StoryPlan {
   const { secrets, suspects, clues, proofNeeded, reveal, actions, cast, ...rest } = old;
   const last = old.acts.length - 1;
   const roleOf = (k: string) => (k === secrets.culprit ? "culprit" : suspects.includes(k) ? "false-suspect" : null);
@@ -145,7 +145,7 @@ export function fromV2(old: StoryPlanV2): StoryPlan {
     ],
   };
   return {
-    genre: MYSTERY,
+    genre,
     ...rest,
     cast: cast.map((c) => ({ ...c, role: roleOf(c.key) })),
     threads: [thread],

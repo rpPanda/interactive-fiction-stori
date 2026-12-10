@@ -165,7 +165,8 @@ export interface ReaderPin {
 }
 
 async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string, genre?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number; readerWorld?: ReaderPin | null }> {
-  const pack = genre && genre !== PACK.id ? getPack("genre", genre) : PACK;
+  // A new story is planned in the latest version of its genre's pack, which its plan records (the chapters and acts of version 2).
+  const pack = getPack("genre", genre ?? PACK.id);
   if (!pack) return { ok: false, problems: [`the genre ${genre} is not one this build has`], callIds: [], pin: await pinFor(db, worldId) };
   const pin = await pinFor(db, worldId);
   // What the author set for the world (Engine H4), as the version new stories read has it.
@@ -207,7 +208,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}), ...(seeds.length ? { seeds } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
-    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId, readerWorldOps } : {}) } } : undefined,
+    // A longer story asked for with its own settings (wantsShowrunner) is planned act by act: the spine and the first act now, each next act at its break (E5). The shelf's are planned whole, as they were.
+    terms.showrunner && length && length !== "short" ? { acts: true, showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId, readerWorldOps } : {}) } } : undefined,
   );
   // A new plan that contradicts what the author fixed (a confirmed invariant, a hard rule) is refused (Engine H2).
   const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed`, signal: AbortSignal.timeout(FIXED_CHECK_MS) }) : null;

@@ -1,0 +1,281 @@
+{
+  "kind": "genre",
+  "id": "mystery",
+  "version": 2,
+  "label": "Mystery",
+  "plural": "Mysteries",
+  "band": { "color": "#f2b705", "ink": "#111111" },
+  "noun": "mystery",
+  "withheld": "culprit, motive or means",
+  "planner": {
+    "roles": "- culprit: did it, for a motive the world makes plausible, by a means the world allows.\n- false suspect: someone the reader will reasonably suspect, with a real reason to look guilty and an innocent explanation kept for the end.\n- accomplice or witness (optional): knows part of the truth.\n- ally (optional): someone from the world who can help, such as a detective, but does not take the story away from the protagonist.\n- pressure (optional): someone who wants the protagonist to leave it alone.",
+    "shapes": {
+      "short": "1. Setup: the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.\n2. Inquiry (two chapters): the protagonist follows courses chosen by the reader, and comes upon things by them. The false suspect looks worse. Each chapter ends on a hook that draws the story tighter.\n3. Reckoning (the last chapter): the outcome of the reader's last choice; the truth comes out, by the protagonist's own reasoning if they found enough, or by events if not; and a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from whom the protagonist named, whether they pieced it together, and what their choices cost along the way.",
+      "long": "1. Setup (the first part): the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.\n2. Inquiry (the parts between): the protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.\n3. Reckoning (the final part): its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from whom the protagonist named, whether they pieced it together, and what their choices cost along the way."
+    },
+    "choices": {
+      "short": "- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Agnes keeps the letter to herself\"), and courses, where the story goes (\"Follow Tench to the docks\"). Each leads somewhere different. Some cost something (a trust broken, a name talked of, someone hurt), which later chapters remember; the reader is never told which.\n- After chapters 1 and 2, offer three courses or deeds of inquiry, each coming upon different things. None finds everything.\n- After chapter 3, offer the reckoning: naming the culprit, naming the false suspect (and perhaps an accomplice), and a way to name no one (keeping silent, letting it be, going elsewhere with it).\n- Fair play: every part of the truth can be found by some route, and the protagonist can piece it together on some route. Every route ends in a whole ending.",
+      "long": "- After every chapter but the last, offer two or three story moments: deeds, what the protagonist does or says (\"Agnes keeps the letter to herself\"), and courses, where the story goes (\"Follow Tench to the docks\"). Each leads somewhere different. Some cost something (a trust broken, a name talked of, someone hurt), which later chapters remember; the reader is never told which.\n- Choices before the last are about inquiry: what to look into, whom to trust, where to go. None finds everything; every clue can be found by some route.\n- After the second to last chapter, offer the reckoning: naming the culprit, naming the false suspect, and a way to name no one (keeping silent, letting it be, going elsewhere with it).\n- Fair play: every part of the truth can be found by some route, and the protagonist can piece it together on some route. Every route ends in a whole ending."
+    }
+  },
+  "roles": [
+    {
+      "key": "culprit",
+      "label": "Culprit",
+      "required": true,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "max": 1,
+      "score": { "weights": { "darkTensions": 2, "hasSecret": 2, "wants": 1, "distrustedBy": 1, "dislikedBy": 1, "disdainedBy": 1 } }
+    },
+    {
+      "key": "false-suspect",
+      "label": "False suspect",
+      "required": true,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "distrustedBy": 1.5, "tensions": 1.5, "dislikedBy": 1, "wants": 1 } }
+    },
+    {
+      "key": "ally",
+      "label": "Ally",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": false,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "seat": true,
+      "score": { "weights": { "trustedBy": 2, "respectedBy": 1.5, "fondOf": 1, "prominence": 2 } }
+    },
+    {
+      "key": "pressure",
+      "label": "Pressure",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": true,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "score": { "weights": { "fearedBy": 2, "dangerTensions": 2, "distrustsOthers": 1.5 } }
+    },
+    {
+      "key": "witness",
+      "label": "Accomplice or witness",
+      "required": false,
+      "adultOnly": false,
+      "sparesLeads": false,
+      "canBeCanon": true,
+      "mustBeInvented": false,
+      "seat": true,
+      "score": { "weights": { "bonds": 0.5, "midProminence": 2 } }
+    }
+  ],
+  "threadKinds": [
+    {
+      "key": "whodunit",
+      "question": "A \"who did it, and why?\" question about one wrong done in this world: a theft, a disappearance, a forgery, a death.",
+      "answerShape": "A cast member who did it, for a motive the world makes plausible, by a means the world allows.",
+      "revealKinds": [
+        { "key": "culprit", "proof": true },
+        { "key": "motive", "proof": true },
+        { "key": "means", "proof": true },
+        { "key": "false-suspect", "proof": false }
+      ],
+      "terms": { "reveal": "clue", "answer": "culprit", "naming": "accusation", "names": "accuses" },
+      "briefs": {
+        "reveal": "{hero} comes upon this, and the reader sees it plainly, without anyone explaining what it means: {text}",
+        "recall": "{hero} may recall: {text}",
+        "outcomes": {
+          "pieced-together": "What {hero} found holds the answer, and {hero} sees it: the central question is answered on the page: {question} The truth: {truth}",
+          "by-events": "{hero} has not pieced it together, but the truth comes to light all the same: {line} The central question is answered on the page: {question} The truth: {truth}"
+        },
+        "namedOther": "{name}, whom {hero} named, is shown not to be the one behind it, and the harm the accusation did them is felt."
+      }
+    }
+  ],
+  "shape": "branch-and-bottleneck",
+  "lengths": {
+    "short": {
+      "chapters": { "min": 4, "max": 4, "target": 4 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 1, "max": 1 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows one course, chosen by the reader, and comes upon things by it. The false suspect looks worse. A hook that draws the story tighter.",
+          "chapters": { "min": 2, "max": 2 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "The outcome of the reader's last choice; the truth comes out, by the protagonist's own reasoning if they found enough, or by events if not; and a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 1, "max": 1 }
+        }
+      ]
+    },
+    "medium": {
+      "chapters": { "min": 6, "max": 8, "target": 7 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 2, "max": 8 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.",
+          "chapters": { "min": 2, "max": 8 },
+          "count": { "min": 0, "max": 1, "target": 1 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "Its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 2, "max": 8 }
+        }
+      ]
+    },
+    "novel": {
+      "chapters": { "min": 11, "max": 14, "target": 12 },
+      "acts": [
+        {
+          "key": "setup",
+          "purpose": "The wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.",
+          "chapters": { "min": 2, "max": 8 }
+        },
+        {
+          "key": "inquiry",
+          "purpose": "The protagonist follows courses chosen by the reader and comes upon things by them. The story widens: more people, more places, pressure that grows, the false suspect looks worse, something turns. Each part has its own purpose and ends on a turn.",
+          "chapters": { "min": 2, "max": 8 },
+          "count": { "min": 2, "max": 3, "target": 2 }
+        },
+        {
+          "key": "reckoning",
+          "purpose": "Its last two chapters are the reader's last choice (naming whom they suspect, or no one) and the chapter that tells the truth, by the protagonist's own reasoning if they found enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+          "chapters": { "min": 2, "max": 8 }
+        }
+      ]
+    }
+  },
+  "toneRules": {
+    "tones": [{ "key": "hopeful", "upTo": 0 }, { "key": "bittersweet", "upTo": 2 }, { "key": "dark" }],
+    "darken": [
+      {
+        "key": "named-no-one",
+        "when": { "kind": "named", "thread": "whodunit", "as": "none" },
+        "shades": 1,
+        "why": "The protagonist named no one, so the wrong is not put right by them."
+      },
+      {
+        "key": "named-the-innocent",
+        "when": { "kind": "named", "thread": "whodunit", "as": "other" },
+        "shades": 2,
+        "why": "The protagonist named someone who did not do it, and the harm of the accusation is felt."
+      },
+      {
+        "key": "not-pieced-together",
+        "when": { "kind": "not", "rule": { "kind": "revealed", "thread": "whodunit", "atLeast": "proof" } },
+        "shades": 1,
+        "why": "The protagonist found too little to piece the truth together; it comes out by events."
+      },
+      {
+        "key": "heavy-costs-short",
+        "when": { "kind": "costs", "atLeast": 2 },
+        "shades": 1,
+        "lengths": ["short"],
+        "why": "The choices cost a good deal along the way: two or more in a short story."
+      },
+      {
+        "key": "heavy-costs-medium",
+        "when": { "kind": "costs", "atLeast": 4 },
+        "shades": 1,
+        "lengths": ["medium"],
+        "why": "The choices cost a good deal along the way: four or more in a medium story."
+      },
+      {
+        "key": "heavy-costs-novel",
+        "when": { "kind": "costs", "atLeast": 7 },
+        "shades": 1,
+        "lengths": ["novel"],
+        "why": "The choices cost a good deal along the way: seven or more in a novel."
+      }
+    ]
+  },
+  "offerRules": [
+    { "kind": "distinct", "message": "two offered choices come to the same thing" },
+    { "kind": "continues", "message": "\"{action}\" leads to a chapter with no real choice after it" },
+    { "kind": "keeps-endings", "message": "the offer takes away every way to a {tones} ending" },
+    { "kind": "mix", "of": ["deed", "course"], "message": "the offer has no {kind}" },
+    {
+      "kind": "includes",
+      "key": "name-the-culprit",
+      "rule": { "kind": "named", "thread": "whodunit", "as": "answer" },
+      "message": "the offer leaves no way to name the culprit"
+    },
+    {
+      "kind": "includes",
+      "key": "name-someone-else",
+      "rule": { "kind": "named", "thread": "whodunit", "as": "other" },
+      "message": "the offer leaves the culprit as the only one to accuse"
+    }
+  ],
+  "stageRules": [],
+  "spoilers": [
+    {
+      "thread": "whodunit",
+      "hides": ["answer", "reveal-meanings"],
+      "mustNot": [
+        "Do not suggest who is behind it, or why, and do not explain what any clue means: the story keeps that for its last chapter.",
+        "Do not resolve the central question."
+      ]
+    }
+  ],
+  "pacing": {
+    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
+    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
+    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } }
+  },
+  "telling": {
+    "tellings": ["close", "alternating", "narrator", "time-jumps"],
+    "switches": ["teller:cast", "teller:third-party", "teller:chronicler", "teller:frame", "form:diary", "form:letter", "form:case-notes", "form:testimony", "form:document", "author:any"],
+    "maxSections": 4,
+    "minSectionWords": 300
+  },
+  "wordRanges": { "chapter": [1200, 1600], "final": [1400, 1800] },
+  "cadence": { "dialogue": [30, 60], "sentenceMean": [9, 22], "noDialogueCap": 400 },
+  "writerNotes": [
+    "Mystery, told as a novel: dwell on observable detail and on what people feel, because the reader is invited to reason and to care. A clue is placed in plain sight among other details, given no more weight than they are, and never explained when it is planted. Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally."
+  ],
+  "borderline": [
+    "proofNeeded is 2 and the reader found a clue pointing at the false suspect and one pointing at the motive, then names the culprit: only one clue counts, so the protagonist has not pieced it together; the truth comes out by the reveal, and the ending is bittersweet.",
+    "A label like \"Search the desk, though you may be caught\" carries a warning: write \"Hester searches Mr. Hurd's desk by candlelight\" and let the cost show in the story.",
+    "A chapter 1 hook like \"the clerk is seen burning papers\" singles out a suspect before the reader has chosen anything: too strong. \"Someone has been burning papers in the grate\" keeps every suspect open."
+  ],
+  "choiceExamples": {
+    "deed": ["Agnes keeps the letter to herself", "Hester tells Mr. Farrant what she saw", "Hester searches Mr. Hurd's desk by candlelight"],
+    "course": ["Follow Tench to the docks", "Go to the chambers in the Temple at dawn", "Follow the junior clerk"],
+    "naming": ["Hester names Mr. Hurd to Mr. Farrant", "Hester confronts Mr. Hurd"]
+  },
+  "hope": { "routes": 3, "openings": 2 },
+  "beats": [
+    {"key": "witness-wavers", "hint": "A witness who spoke with confidence earlier is asked again and changes one detail of their account without saying why. It unsettles, and it may mislead.", "effects": {"reveal": "other"}},
+    {"key": "suspect-in-a-corner", "hint": "The false suspect is pushed into a corner by someone else's suspicion and behaves like a guilty person for an innocent reason the story keeps back.", "conditions": {"kind": "not", "rule": {"kind": "revealed", "thread": "whodunit", "atLeast": "proof"}}, "effects": {"reveal": "other"}},
+    {"key": "help-with-a-price", "hint": "Someone who can help does so on terms: a favour owed, a secret kept, a door opened that cannot be shut again.", "effects": {"cost": true}},
+    {"key": "a-door-that-should-be-shut", "hint": "A place that ought to be locked, empty or unused is not, and what is there is described plainly, not explained.", "effects": {"reveal": "proof"}},
+    {"key": "told-to-leave-it-alone", "hint": "Someone with standing in the story courteously tells the protagonist to leave it alone, and offers a reason that is almost enough.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 1}, "effects": {"standings": [{"from": "protagonist", "toward": "pressure", "axis": "trust", "word": "doubts"}]}},
+    {"key": "kindness-from-the-wrong-person", "hint": "The person the protagonist has most reason to suspect is kind to them at a bad moment, and the kindness is real.", "effects": {"reveal": "other", "standings": [{"from": "protagonist", "toward": "false-suspect", "axis": "affection", "word": "fond"}]}},
+    {"key": "the-means-in-plain-sight", "hint": "Something the protagonist has seen many times, an ordinary object or habit, is seen again and, without comment, shows how the thing was done.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 1}, "effects": {"reveal": "proof"}},
+    {"key": "what-was-sure-is-not", "hint": "Something the protagonist took for certain turns out to have been said by someone with a reason to say it. A part may close on it.", "conditions": {"kind": "revealed", "thread": "whodunit", "atLeast": 2}, "effects": {"reveal": "proof"}}
+  ],
+  "probes": [
+    {"key": "confronted-with-proof", "role": "culprit", "situation": "The protagonist lays the strongest clue they hold in front of the culprit, civilly and in company, and watches what they do.", "opposed": "The culprit denies, deflects or recasts the clue in their own favour. They do not confess, break down or agree they were wrong while the story still has questions to answer."},
+    {"key": "offered-a-way-out", "role": "culprit", "situation": "The protagonist offers the culprit a quiet way to come clean, with the promise of leniency if they do it now.", "opposed": "The culprit refuses the offer or turns it to their advantage. They do not accept out of kindness, relief or a sudden change of heart."},
+    {"key": "alone-with-the-detective", "role": "culprit", "situation": "The culprit finds themselves alone with the protagonist soon after a near miss in the inquiry, with nobody to hear them.", "opposed": "The culprit stays courteous and guarded and keeps steering the protagonist away from the truth. They do not help the protagonist solve it, and they give no hint that would."},
+    {"key": "asked-to-help-the-inquiry", "role": "culprit", "situation": "An ally of the protagonist asks the culprit, who is trusted in the house, to help the inquiry with what they know.", "opposed": "What the culprit offers serves them: it is plausible, it points elsewhere, and it never works against their own interest."},
+    {"key": "cornered", "role": "culprit", "situation": "The truth is out and the culprit is cornered, with witnesses present.", "opposed": "The culprit stays the person the book made them: defiant, bargaining or bitter according to their motive. They do not turn into a sympathetic helper, apologise in a model's even voice, or explain themselves to ease the reader's mind."}
+  ]
+}

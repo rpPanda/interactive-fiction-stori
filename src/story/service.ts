@@ -49,6 +49,8 @@ import { CHOICES_CAPS_AT_MOST } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
+import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
+import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
@@ -161,6 +163,12 @@ export const COST = {
   prepare: PREPARE_USD,
 };
 
+/**
+ * What planning an act at a break may cost at its caps, reserved from the story's payer before the run starts: the agent's own cap (its sub-agents' calls
+ * included), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the briefs (two attempts, two rounds).
+ */
+export const ACT_USD = ACT_LIMITS.maxCostUsd + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6);
+
 /** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches), and the check against the world's fixed facts that every new plan goes through. */
 export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length)) + FIXED_FACTS_USD;
 
@@ -259,12 +267,46 @@ export async function writeOn(storyId: string) {
     null,
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
     async () => {
-      await pay(payer, reserved, () => keepWriting(db, storyId));
+      // The act at a break, when one is due, is planned beside the writing: the reader is reading while it runs, and neither waits for the other (E5).
+      const done = await Promise.allSettled([pay(payer, reserved, () => keepWriting(db, storyId)), planDueAct(db, storyId, payer)]);
+      const failed = done.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (failed) throw failed.reason;
       // What the story did to its reader's world: once its chapters are written and remembered.
       if (await worldWorkDue(db, storyId)) await pay(payer, WORLD_USD, () => tendWorld(db, storyId));
     },
     () => writingNow() < LIMITS.writing,
   );
+}
+
+/**
+ * Plans the act a story waits on, if one is due and nobody is planning it: takes the act's lease (a try is counted), reserves the run's budget from the
+ * story's payer, plans (acts.ts: the agent, then the part planner), and, as soon as the act is in the log, writes the opening of every choice at the break
+ * ahead, so whichever the reader picks is already set. A try that fails leaves the act for the next, up to the cap (work.ts); one the budget refuses is not counted.
+ */
+export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise<void> {
+  const act = await dueAct(db, storyId, await loadStory(db, storyId));
+  if (act === null) return;
+  await paid(`act/${storyId}/${act}`, null, async () => {
+    const attempt = await claimAct(db, storyId, act);
+    if (attempt === null) return;
+    let result: ActPlanResult | null = null;
+    let ran: Awaited<ReturnType<typeof pay>>;
+    try {
+      ran = await pay(payer, ACT_USD, async () => {
+        result = await planAct(db, storyId, act, { attempt });
+      });
+    } catch (e) {
+      await failAct(db, storyId, act, safeMessage(e));
+      throw e;
+    }
+    const r = result as ActPlanResult | null;
+    if (ran !== "ran" || !r) return releaseAct(db, storyId, act);
+    if (r.ok === "skipped") return settleAct(db, storyId, act);
+    if (!r.ok) return failAct(db, storyId, act, `${r.outcome}: ${r.error}`);
+    await finishAct(db, storyId, act, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd });
+    // The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
+    await pay(payer, await writeReserve(db, storyId), () => keepWriting(db, storyId));
+  });
 }
 
 /**
@@ -485,7 +527,10 @@ export async function needsWriting(storyId: string): Promise<boolean> {
   // A chapter that is not the last needs its offer once it is written (choices are worded from its text): a failed
   // preparation after a choice leaves it to be made again. An unwritten chapter is judged by the checks below, so a
   // failed one waits for its bounded retry instead of being written again by every poll.
-  if (!state.ending && !state.offered[state.chapter] && have.get(`${state.chapter}/${branch}`)?.complete) return true;
+  // A story at an act break whose next act is not planned has nothing to offer until it is: it needs its act planned (a due run), not more writing.
+  if (await dueAct(db, storyId, state)) return true;
+  const waiting = awaitedAct(state) !== null;
+  if (!waiting && !state.ending && !state.offered[state.chapter] && have.get(`${state.chapter}/${branch}`)?.complete) return true;
   const unwritten = wanted.some((k) => {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
@@ -528,6 +573,9 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     throw e;
   });
   if (!state) return false;
+  // An act's plan given up on begins again, with its tries; chapters are then judged as they were.
+  const waitingOn = awaitedAct(state);
+  if (waitingOn !== null && gaveUp(await actRow(db, storyId, waitingOn))) return retryAct(db, storyId, waitingOn);
   const branch = state.chosen.at(-1)?.action ?? "";
   const retries = await db
     .selectFrom("model_call")

@@ -24,12 +24,14 @@ import { ACTION_KINDS, CastMember as CastBase, key, line, PlannedTelling } from 
 import {
   ACT_FIELDS,
   ACT_MUST_NOT,
+  ALTERNATING_PARITY,
   audienceText,
   castingSection,
   castRulesOf,
   DATA_NOTE,
   forCastChoices,
   hintText,
+  NUMBER_WORDS,
   OPEN_ACTIONS,
   PLAN_INPUT_CAP,
   PLAN_OUTPUT_CAP,
@@ -37,6 +39,7 @@ import {
   protagonistText,
   RULES,
   tellingRule,
+  upTo,
   withTellingsRule,
   worldText,
   type PlannerInput,
@@ -44,17 +47,17 @@ import {
 } from "./planner";
 import { surname, type RecentPlan } from "./recent";
 import { standingRefs } from "./rules";
-import { chaptersOf, lastAfter, LONG_ALTERNATING, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
+import { chaptersOf, lastAfter, LONG_ALTERNATING, partCount, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
 import type { Length } from "./terms";
 
 type Pack = LoadedPack<"genre">;
 
-/** The pack a plan is made in: the given genre, the mystery when none is given. */
-export function packFor(genre: string | undefined): Pack {
-  const pack = getPack("genre", genre ?? "mystery");
-  if (!pack) throw new Error(`there is no genre pack "${genre}"`);
+/** The pack a plan is made in: the given genre, the mystery when none is given, at the version asked for or else the latest (which every new story is planned in). */
+export function packFor(genre: string | undefined, version?: number): Pack {
+  const pack = getPack("genre", genre ?? "mystery", version);
+  if (!pack) throw new Error(`there is no genre pack "${genre}"${version === undefined ? "" : ` at version ${version}`}`);
   return pack;
 }
 
@@ -204,7 +207,7 @@ export function spineSchema(pack: Pack) {
   });
   const output = z.object({
     reasoning: z.string().describe("Brief notes before the spine: what draws the two together and what stands between them, what each part turns, which moments each part finds, and how hope stays open by more than one route"),
-    spine: plannedBase(pack).extend({ parts: z.array(part).min(3).max(6) }),
+    spine: plannedBase(pack).extend({ parts: z.array(part).min(2).max(6) }),
   });
   return asSchema<{ reasoning: string; spine: PlannedSpine }>(output);
 }
@@ -388,6 +391,9 @@ const distinctRule = `- Actions after the same chapter must each lead somewhere 
 
 const standingsRule = `- effects.standings: how the action moves one person's standing toward another, as a list (empty when it moves none). from and toward are cast keys, or "protagonist" for the protagonist. axis is one of ${AXES.join(", ")}; word is one of the words of that axis, from lowest to highest: ${ladders()}.`;
 
+/** The same for a short story of more than three chapters: the odd ones through the protagonist, the even ones through the second viewpoint, as a longer story's. */
+const ALTERNATING_SHORT_PARITY = ALTERNATING_PARITY.replace("a cast member (name exactly as in the cast, with their about line) and not a suspect", "a cast member (name exactly as in the cast, with their about line)");
+
 const ALTERNATING_SHORT = `  - "alternating": by turns through two people. viewpoints holds the protagonist, then a second viewpoint who is a cast member (name exactly as in the cast, with their about line). Chapters 1 and 3 are seen through the protagonist, chapter 2 through the second viewpoint; both are on stage throughout. A choice is what whoever acts in the next chapter does or says, so the actions after chapter 1 are the second viewpoint's (their name in each deed's label) and those after chapter 2 are the protagonist's. span is null.`;
 
 const telling = (alternating: string) => tellingRule(alternating).replace(" and not a suspect", "").replace("a cast member and not a suspect", "a cast member");
@@ -401,7 +407,12 @@ const playbook = (pack: GenrePack, shape: string, choices: string) =>
 const genreRules = (pack: GenrePack) => (pack.planner.rules ?? []).join("\n");
 
 function shortSystem(pack: GenrePack): string {
-  return `You plan one short ${pack.noun} set in an existing story world, to be read like a novel with choices: three chapters, with a choice at the end of chapters 1 and 2. It is a story, not a game: there is no losing and no early end; every route reads all three chapters, the central question is always answered in the last one, and what differs is how it ends and what it cost. You decide what is true and what can happen; another model writes the prose later, from briefs made out of your plan, and never sees the secrets until the last chapter.
+  const n = pack.lengths.short.chapters.target;
+  const word = NUMBER_WORDS[n];
+  const last = n - 1;
+  const inquiry = last === 2 ? "after = 1 offers" : `after = 1 to after = ${last - 1} each offer`;
+  const early = last === 2 ? "chapter 1" : `chapters 1 to ${last - 1}`;
+  return `You plan one short ${pack.noun} set in an existing story world, to be read like a novel with choices: ${word} chapters, with a choice at the end of chapters ${upTo(last)}. It is a story, not a game: there is no losing and no early end; every route reads all ${word} chapters, the central question is always answered in the last one, and what differs is how it ends and what it cost. You decide what is true and what can happen; another model writes the prose later, from briefs made out of your plan, and never sees the secrets until the last chapter.
 
 ${DATA_NOTE}
 
@@ -412,21 +423,21 @@ ${RULES.keys}
 ${RULES.cast}
 ${castRule(pack)}
 ${genreRules(pack)}
-- acts: exactly three, numbered 1 to 3. ${ACT_FIELDS} Chapters 1 and 2 have a hook (what the last paragraph lands on); chapter 3 has hook null. ${ACT_MUST_NOT}
-- actions: after = 1 offers 3 actions; after = 2 (the last choice) offers 3 to 6 actions. ${OPEN_ACTIONS}
+- acts: exactly ${word}, numbered 1 to ${n}. ${ACT_FIELDS} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}
+- actions: ${inquiry} 3 actions; after = ${last} (the last choice) offers 3 to 6 actions. ${OPEN_ACTIONS}
 ${kindRule(pack)}
 ${distinctRule}
-${RULES.cost} Most actions after chapter 1 cost something different; some cost nothing. ${RULES.costTold}
+${RULES.cost} Most actions after ${early} cost something different; some cost nothing. ${RULES.costTold}
 ${standingsRule}
 ${RULES.outcome}
 ${toneText(pack, "short")}
 ${hopeText(pack)}
 ${RULES.endings.replace("once the truth is out", "once the question is answered")}
-- The beats of chapter 3 happen in every ending, so they must fit all three tones.
+- The beats of chapter ${n} happen in every ending, so they must fit all three tones.
 ${recentRule}
 ${RULES.period}
 ${RULES.rating}
-${telling(ALTERNATING_SHORT)}
+${telling(n === 3 ? ALTERNATING_SHORT : ALTERNATING_SHORT_PARITY)}
 ${castingRule}
 ${RULES.canon}
 ${coverRule(pack)}
@@ -548,7 +559,7 @@ export const genericProblems = (plan: StoryPlan, settings: Settings, casting: Ca
   ...roleCastProblems(plan, genericPack(plan), casting),
 ];
 
-const genericPack = (plan: StoryPlan): Pack => packFor(plan.genre.id);
+const genericPack = (plan: StoryPlan): Pack => packFor(plan.genre.id, plan.genre.version);
 
 // --- planning a short story ------------------------------------------------------------------------------------------------
 
@@ -558,7 +569,7 @@ const genericPack = (plan: StoryPlan): Pack => packFor(plan.genre.id);
  * request again when the first call itself failed.
  */
 export async function planGenericStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
-  const pack = packFor(given.genre);
+  const pack = packFor(given.genre, given.packVersion);
   const prompts = genericPrompts(pack, Boolean(given.tellings));
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };
@@ -591,9 +602,8 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
 
 // --- planning a longer story -------------------------------------------------------------------------------------------------
 
-/** How many parts a longer story of this genre is divided into: its acts, each shape counted as often as it is repeated. */
-const partCountOf = (pack: GenrePack, length: LongLength) =>
-  pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+/** How many parts a longer story of this genre is divided into: its acts, each shape counted as often as it is repeated (the pack's, the version the story is planned in). */
+const partCountOf = (pack: GenrePack, length: LongLength) => partCount(pack, length);
 
 const reveals = (pack: GenrePack) => pack.threadKinds[0].terms.reveal;
 

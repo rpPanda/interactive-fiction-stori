@@ -69,7 +69,7 @@ describe("an ask planned by the showrunner", () => {
     const row = await waiting();
     expect(await planAsked(db, row.id, w.worldId, undefined, "medium", { cast, showrunner: true, readerWorldId: rw.id })).toEqual({ ok: true });
     // The reader's world is read as it stood when planning began (it holds no operation yet).
-    expect(deps()).toEqual({ showrunner: { seq: await pinFor(db, w.worldId), reuse: true, readerWorldId: rw.id, readerWorldOps: 0 } });
+    expect(deps()).toEqual({ acts: true, showrunner: { seq: await pinFor(db, w.worldId), reuse: true, readerWorldId: rw.id, readerWorldOps: 0 } });
 
     // A reader's world of another world is not read, and the showrunner then reads the world as the shelf has it.
     const other = await buildWorld(db);
@@ -77,7 +77,7 @@ describe("an ask planned by the showrunner", () => {
     const again = await waiting();
     // (The plan is the same as the first, so it is refused as too like it; what the planner was given is what is asked here.)
     await planAsked(db, again.id, w.worldId, undefined, "medium", { cast, showrunner: true, readerWorldId: strange.id });
-    expect(deps()).toEqual({ showrunner: { seq: await pinFor(db, w.worldId), reuse: true } });
+    expect(deps()).toEqual({ acts: true, showrunner: { seq: await pinFor(db, w.worldId), reuse: true } });
   });
 
   it("is asked for only by an ask that wants it, and only for a longer story", async () => {

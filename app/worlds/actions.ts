@@ -36,6 +36,7 @@ import { eventCorrection } from "@/src/viewer/story";
 import { notQuiteInstruction, savedLine, sheetLines } from "@/src/viewer/people";
 import { viewerDb } from "@/src/viewer/queries";
 import { authorizeWorld, NEEDS_KEY } from "@/src/auth/access";
+import { authorizeKitWorld, changesLookOrBrief } from "@/src/looks/access";
 import type { Db } from "@/src/db";
 import type { Reader } from "@/src/identity/reader";
 import { whoBuilds } from "@/src/keys/reader";
@@ -406,6 +407,9 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
     if (intent === "look.set") {
+      // The house's own worlds (the catalogue's) keep their look to the superadmin, whoever owns the row.
+      const kitAllowed = await authorizeKitWorld(worldId, "edit");
+      if (!kitAllowed.ok) return { ok: false, error: kitAllowed.message };
       // Read again on the server: the form names a choice, never the look itself.
       const offered = (await looksFor(db, worldId)).choices.find((c) => c.choice === form.get("choice"));
       if (!offered) return { ok: false, error: "That look is no longer on offer; reload." };
@@ -513,6 +517,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     }
     const confirmed = PREVIEWED[intent] ? confirmedBody(intent, form) : null;
     const body = intent === "undo" ? await undoBody(db, worldId, z.coerce.number().int().parse(form.get("seq"))) : (confirmed ?? bodyFor(intent, form, state));
+    // What changes a world's look, kit or brief (the brief form, or an undo of one of those) is held to the same house rule.
+    if (changesLookOrBrief(body)) {
+      const kitAllowed = await authorizeKitWorld(worldId, "edit");
+      if (!kitAllowed.ok) return { ok: false, error: kitAllowed.message };
+    }
     const message = describeOperation(body, names, devices);
 
     // Confirm applies exactly what the preview showed, and only while the world is as it was then.

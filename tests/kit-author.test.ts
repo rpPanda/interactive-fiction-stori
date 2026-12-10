@@ -19,7 +19,7 @@ import { compile } from "@/lib/story";
 import { parseMark, PARAGRAPH_MARKS, sectionIndexes } from "@/src/story/telling/typeset";
 import { GROUP_ORDER, VARIABLE_INFO } from "@/src/looks/variables";
 import { describeOperation } from "@/src/world/describe";
-import { apply, diffStates, emptyWorld, OperationRejected, stateHash, type WorldState } from "@/src/world/reducer";
+import { apply, diffStates, emptyWorld, OperationRejected, snapshotToken, stateHash, type WorldState } from "@/src/world/reducer";
 import type { Operation, OperationBody } from "@/src/world/operations";
 import { candidateOf, faintKit, holmesKit, withPath } from "./kit-author-fixture";
 import { show } from "./show-page";
@@ -43,6 +43,9 @@ const mocked = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
   },
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
@@ -597,6 +600,60 @@ describe("the house's own worlds, by any path", () => {
     as(user(ids.A));
     await expect(show(editor, props(worlds.copy))).resolves.toBeTypeOf("string");
     expect(await saveKitAction(null, form({ worldId: worlds.copy, kit: JSON.stringify(holmesKit()), source: "by hand" }))).toMatchObject({ ok: true });
+  });
+
+  describe("on the Ready page's own forms", () => {
+    const stranger = { ok: false, error: "We can't find this world." };
+    const intent = async (who: TestReader | null, worldId: string, intentName: string, fields: Record<string, string> = {}) => {
+      as(who);
+      const { edit } = await import("@/app/worlds/actions");
+      return edit(null, form({ worldId, intent: intentName, ...fields })).catch((e: Error) => ({ redirected: e.message }));
+    };
+    const brief = { text: "rain on cobbles", warmth: "1" };
+
+    it("refuses the author who owns the house's row the brief, the look and the undoing of either, and lets the superadmin and a copy's author through", async () => {
+      const house = worlds.house;
+      const pick = { choice: snapshotToken(PUBLISHED.holmes) };
+      const before = (await operations(house)).length;
+      expect(await intent(user(ids.A), house, "brief.set", brief)).toMatchObject(stranger);
+      expect(await intent(user(ids.A), house, "look.set", pick)).toMatchObject(stranger);
+      expect((await operations(house)).length).toBe(before);
+
+      // The superadmin may, and what they did is theirs to undo: the author cannot take it back either.
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "brief.set", brief)).toMatchObject({ ok: true, message: expect.stringContaining("Described the feel") });
+      const set = (await operations(house)).length;
+      expect((await operations(house)).at(-1)).toMatchObject({ kind: "kit.brief.set" });
+      expect(await intent(user(ids.A), house, "undo", { seq: String(set) })).toMatchObject(stranger);
+      expect((await operations(house)).length).toBe(set);
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "undo", { seq: String(set) })).toMatchObject({ ok: true });
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "look.set", pick)).toMatchObject({ redirected: expect.stringContaining("NEXT_REDIRECT") });
+      expect((await operations(house)).at(-1)).toMatchObject({ kind: "look.set", source: "published" });
+
+      // An author's own copy of the same book is theirs, every intent.
+      expect(await intent(user(ids.A), worlds.copy, "brief.set", brief)).toMatchObject({ ok: true });
+      const mine = (await operations(worlds.copy)).length;
+      expect(await intent(user(ids.A), worlds.copy, "undo", { seq: String(mine) })).toMatchObject({ ok: true });
+    });
+
+    it("names what changes a look, a kit or a brief: by itself, in a batch, or by an undo of one, and nothing else", async () => {
+      const { changesLookOrBrief } = await import("@/src/looks/access");
+      const kit = holmesKit();
+      for (const body of [
+        { kind: "look.set", look: PUBLISHED.holmes, source: "published" },
+        { kind: "kit.set", kit, source: SOURCE },
+        { kind: "kit.lock", path: "motion.tempo", lock: "fixed" },
+        { kind: "kit.brief.set", brief: null },
+        { kind: "batch", label: "Locks", bodies: [{ kind: "kit.lock", path: "motion.tempo", lock: "fixed" }] },
+        { kind: "undo", seq: 1, changes: [{ part: "look", key: "look", before: null, after: null }] },
+        { kind: "undo", seq: 1, changes: [{ part: "brief", key: "brief", before: null, after: null }] },
+      ] as OperationBody[]) expect(changesLookOrBrief(body), body.kind).toBe(true);
+      for (const body of [
+        { kind: "world.rating.set", rating: "teens" },
+        { kind: "world.profile.set", field: "setting", text: "A town.", passages: [] },
+        { kind: "undo", seq: 1, changes: [{ part: "profile", key: "setting", before: null, after: null }] },
+        { kind: "batch", label: "Names", bodies: [{ kind: "world.profile.set", field: "setting", text: "A town.", passages: [] }] },
+      ] as OperationBody[]) expect(changesLookOrBrief(body), body.kind).toBe(false);
+    });
   });
 });
 

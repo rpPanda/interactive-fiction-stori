@@ -19,6 +19,7 @@ import { checkPlan, genreOf, isProof, type StoryPlan } from "../plan";
 import { attributeProblems, lastAfter, type LongForm, type LongLength } from "../planner-long";
 import { emptyStory, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "../state";
 import { beatProblems, type BeatRef } from "./beats";
+import { withWorldBeats, type WorldBeat } from "./situations";
 
 /** The beats a part names, each on the choice of the part that plays it. */
 export const BeatRefSchema = z.object({
@@ -132,6 +133,8 @@ export interface PartCheckInput<S extends { parts: { from: number; to: number }[
   rules: CastRules;
   /** The plan's checks that walk its routes, for the last part, which completes the plan. */
   routeProblems: (plan: StoryPlan, settings: Settings) => string[];
+  /** The world's own recurring scenes the author approved, which a part may place as it places the genre's beats (Engine I2). */
+  worldBeats?: WorldBeat[];
 }
 
 /** The plan as the part leaves it: the parts before it as planned, this one as proposed, none after it. */
@@ -179,7 +182,7 @@ export function checkPart<S extends { parts: { from: number; to: number }[] }, O
     if (!walk.complete && !last) problems.push("the part's routes are too many to read every one: offer fewer choices that require something from earlier ones");
     for (const route of walk.routes) problems.push(...determinantProblems(plan, route, { material: casting, settings }));
     if (answer.beats.length) {
-      const pack = genreOf(plan);
+      const pack = withWorldBeats(genreOf(plan), input.worldBeats);
       const proofOf = (reveal: string) => plan.threads.some((t) => t.reveals.some((r) => r.key === reveal && isProof(pack, t, r)));
       problems.push(...beatProblems(answer.beats, { pack, plan, partActions: plan.actions.filter((a) => a.after >= span.from && a.after <= span.to), offered: walk.offered, complete: walk.complete, proofOf }));
     }

@@ -272,11 +272,13 @@ describe("the seed sets", () => {
 
   it("are well-formed, each has 10 to 20 cases with a held-out slice, and every input parses for its target", async () => {
     const ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
-    expect(ids.sort()).toEqual(["agent.casting", "agent.chronicler", "agent.showrunner", "check.invariants", "check.rating", "check.villain", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
+    expect(ids.sort()).toEqual(["agent.casting", "agent.chronicler", "agent.showrunner", "builder.seeds", "builder.situations", "check.invariants", "check.rating", "check.villain", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
     for (const id of ids) {
       const s = await loadGoldenSet(root, id);
-      expect(s.cases.length, id).toBeGreaterThanOrEqual(id === "check.villain" ? 6 : 10);
-      expect(s.cases.length, id).toBeLessThanOrEqual(20);
+      // The builder's sets and the villain test are small on purpose: each builder case writes a world of its own.
+      const [fewest, most] = id.startsWith("builder.") ? [6, 8] : id === "check.villain" ? [6, 20] : [10, 20];
+      expect(s.cases.length, id).toBeGreaterThanOrEqual(fewest);
+      expect(s.cases.length, id).toBeLessThanOrEqual(most);
       expect(s.cases.some((k) => k.heldOut), id).toBe(true);
       for (const k of s.cases) expect(() => TARGET_INPUTS[k.target ?? s.target].parse(k.input), `${id}/${k.id}`).not.toThrow();
     }

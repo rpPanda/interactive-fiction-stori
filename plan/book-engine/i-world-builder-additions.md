@@ -1,16 +1,16 @@
 # Engine I: world builder additions
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs Engine A (world tools, snapshots).
+Status: I2, I3 and I5 built with mock models, not yet run on a real book (golden sets builder.situations and builder.seeds registered; docs/ARCHITECTURE.md, "Native situations, story seeds and judged standings"). Part of "Book engine with an agent harness: overview and order". Needs Engine A (world tools, snapshots).
 
 ## Why
 The director needs richer and more reliable material than the world gives today, and the research points at four things the builder can mine offline at no cost to readers.
 
 ## Steps
 - [x] I1 Close stays (departures)
-- [ ] I2 Native situations, compiled offline
-- [ ] I3 Story sifting for seeds
+- [x] I2 Native situations, compiled offline
+- [x] I3 Story sifting for seeds
 - [x] I4 Curated name lists
-- [ ] I5 Structured standings for major pairs
+- [x] I5 Structured standings for major pairs
 
 ## I1 Close stays
 The builder's open item (docs/ARCHITECTURE.md): "is at" and "lives at" facts never end when someone leaves the page, so "where is X now" can't be trusted. The facts prompt proposes the departures it reads; the merge treats a house and the place it is in as one home; an event placing someone elsewhere closes their old stay. Needed by world tools' asOf answers.

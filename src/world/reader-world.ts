@@ -38,6 +38,8 @@ export interface NextRead {
   premise: string;
   /** Characters of the reader's world the story would feature, by entity id. */
   featured: string[];
+  /** The id of the story seed the author approved (Engine I3) that it grows from, when it does. */
+  seedId?: string;
   madeAt: string;
 }
 

@@ -5,10 +5,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireWorld } from "@/src/auth/access";
 import { getDerived } from "@/src/viewer/derived";
+import { getReviewed } from "@/src/viewer/reviewed";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
-import { TENSION_KINDS } from "@/src/world/operations";
+import { AXES, SEED_PATTERNS, STANDINGS, TENSION_KINDS, type MaterialStatus } from "@/src/world/operations";
+import { AXIS_LABEL } from "@/src/world/describe";
 import { snapshotToken } from "@/src/world/reducer";
 import { AskBar } from "../../ask";
 import { ActionForm, Editable } from "../../edit-form";
@@ -43,7 +45,7 @@ async function Material({ params, searchParams }: Props) {
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
-  const [d, labels] = await Promise.all([getDerived(db, worldId), topLabels(db, worldId)]);
+  const [d, labels, reviewed] = await Promise.all([getDerived(db, worldId), topLabels(db, worldId), getReviewed(db, worldId)]);
   const unit = unitWord(labels);
   const editing = editingEnabled();
   const back = `/worlds/${worldId}/material`;
@@ -53,7 +55,7 @@ async function Material({ params, searchParams }: Props) {
       <ol className={s.samples}>
         {addresses.map((a) => (
           <li key={a}>
-            <blockquote>{(d.texts.get(a) ?? "").slice(0, 320)}</blockquote>
+            <blockquote>{(d.texts.get(a) ?? reviewed.texts.get(a) ?? "").slice(0, 320)}</blockquote>
             <Link href={passageHref(a)} className={s.link}>
               {passageLabel(a, unit, false)}
             </Link>
@@ -232,7 +234,197 @@ async function Material({ params, searchParams }: Props) {
             </Editable>
           ) : null}
         </section>
+
+        <section className={s.section} aria-labelledby="situations">
+          <h2 id="situations" className={s.heading}>
+            Recurring scenes
+          </h2>
+          <p className={s.meta}>
+            Scenes the book keeps returning to, as templates a story can play. Stories read only the ones you approve; a hidden one is kept and not
+            read.
+          </p>
+          <ol className={s.lines}>
+            {reviewed.situations.map(([id, sit]) => {
+              const view = (
+                <>
+                  <h3 className={s.lineLabel}>
+                    {sit.name} <span className={s.meta}>· {STATUS_WORD[sit.status]}</span>
+                  </h3>
+                  <p className={s.lineText}>{sit.setting}</p>
+                  <p className={s.lineText}>{sit.shape}</p>
+                  {sit.present.length || sit.roles.length ? <p className={s.meta}>Usually there: {[...sit.present.map(reviewed.name), ...sit.roles].join(", ")}</p> : null}
+                </>
+              );
+              const fields = { worldId, situationId: id, token: token(sit), back };
+              return (
+                <li key={id} className={s.line}>
+                  {editing ? (
+                    <Editable fields={{ worldId, situationId: id, token: token(sit), back }} intent="situation.edit" view={view}>
+                      <label className={s.field}>
+                        <span>Name</span>
+                        <input name="name" defaultValue={sit.name} required maxLength={120} className={s.input} autoComplete="off" />
+                      </label>
+                      <label className={s.field}>
+                        <span>Where and when it happens</span>
+                        <textarea name="setting" defaultValue={sit.setting} required maxLength={800} rows={2} className={s.input} />
+                      </label>
+                      <label className={s.field}>
+                        <span>How it goes</span>
+                        <textarea name="shape" defaultValue={sit.shape} required maxLength={800} rows={3} className={s.input} />
+                      </label>
+                      <label className={s.field}>
+                        <span>Others who are usually there, by kind (separated by commas)</span>
+                        <input name="roles" defaultValue={sit.roles.join(", ")} className={s.input} autoComplete="off" />
+                      </label>
+                    </Editable>
+                  ) : (
+                    view
+                  )}
+                  {passages(sit.passages)}
+                  {editing ? <Review kind="situation" status={sit.status} fields={fields} remove="Remove this scene" /> : null}
+                </li>
+              );
+            })}
+          </ol>
+          {!reviewed.situations.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage situations</code>.</p> : null}
+        </section>
+
+        <section className={s.section} aria-labelledby="seeds">
+          <h2 id="seeds" className={s.heading}>
+            Story seeds
+          </h2>
+          <p className={s.meta}>
+            Premises resting on patterns in the book (a debt, a secret and a rival). Approved ones are offered to the planner of a story, and to the
+            next-read suggestion, as optional premises.
+          </p>
+          <ol className={s.lines}>
+            {reviewed.seeds.map(([id, seed]) => {
+              const view = (
+                <>
+                  <h3 className={s.lineLabel}>
+                    {seed.entities.map(reviewed.name).join(", ")} <span className={s.meta}>· {SEED_PATTERNS[seed.pattern]} · {STATUS_WORD[seed.status]}</span>
+                  </h3>
+                  <p className={s.lineText}>{seed.premise}</p>
+                  {!reviewed.holds(seed) ? <p className={s.meta}>A record it rests on is gone from the world; it is not offered while it is.</p> : null}
+                </>
+              );
+              const fields = { worldId, seedId: id, token: token(seed), back };
+              return (
+                <li key={id} className={s.line}>
+                  {editing ? (
+                    <Editable fields={{ worldId, seedId: id, token: token(seed), back }} intent="seed.edit" view={view}>
+                      <label className={s.field}>
+                        <span>Premise</span>
+                        <textarea name="premise" defaultValue={seed.premise} required maxLength={400} rows={3} className={s.input} />
+                      </label>
+                    </Editable>
+                  ) : (
+                    view
+                  )}
+                  {passages(seed.passages)}
+                  {editing ? <Review kind="seed" status={seed.status} fields={fields} remove="Remove this seed" /> : null}
+                </li>
+              );
+            })}
+          </ol>
+          {!reviewed.seeds.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage seeds</code>.</p> : null}
+        </section>
+
+        <section className={s.section} aria-labelledby="standings">
+          <h2 id="standings" className={s.heading}>
+            Standings of major pairs
+          </h2>
+          <p className={s.meta}>
+            Where one person stands toward another, judged from every moment between them and not only the last. Stories cast from the book read the
+            ones you approve in place of the latest word.
+          </p>
+          <ol className={s.lines}>
+            {reviewed.standings.map(([key, st]) => {
+              const view = (
+                <>
+                  <h3 className={s.lineLabel}>
+                    {reviewed.name(st.fromId)} toward {reviewed.name(st.towardId)} <span className={s.meta}>· {STATUS_WORD[st.status]}</span>
+                  </h3>
+                  <p className={s.lineText}>{st.standings.map((x) => `${AXIS_LABEL[x.axis]}: ${x.word}`).join(" · ")}</p>
+                  <p className={s.lineText}>{st.arc}</p>
+                  <ul className={s.meta}>
+                    {st.moments.map((m) => {
+                      const moment = reviewed.moment(m);
+                      return moment ? (
+                        <li key={m}>
+                          {reviewed.labels.get(moment.at) ?? moment.at}: {moment.summary}
+                        </li>
+                      ) : null;
+                    })}
+                  </ul>
+                </>
+              );
+              const fields = { worldId, fromId: st.fromId, towardId: st.towardId, token: token(st), back };
+              return (
+                <li key={key} className={s.line}>
+                  {editing ? (
+                    <Editable fields={{ worldId, fromId: st.fromId, towardId: st.towardId, token: token(st), back }} intent="standing.edit" view={view}>
+                      {AXES.map((axis) => (
+                        <label key={axis} className={s.field}>
+                          <span>{AXIS_LABEL[axis]}</span>
+                          <select name={axis} defaultValue={st.standings.find((x) => x.axis === axis)?.word ?? ""} className={s.input}>
+                            <option value="">Not judged</option>
+                            {STANDINGS[axis].map((w) => (
+                              <option key={w} value={w}>
+                                {w}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                      <label className={s.field}>
+                        <span>How it moved</span>
+                        <textarea name="arc" defaultValue={st.arc} required maxLength={800} rows={3} className={s.input} />
+                      </label>
+                    </Editable>
+                  ) : (
+                    view
+                  )}
+                  {editing ? <Review kind="standing" status={st.status} fields={fields} remove="Remove this standing" /> : null}
+                </li>
+              );
+            })}
+          </ol>
+          {!reviewed.standings.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage standings</code>.</p> : null}
+        </section>
       </main>
     </>
+  );
+}
+
+const STATUS_WORD: Record<MaterialStatus, string> = { proposed: "Proposed", approved: "Approved", hidden: "Hidden" };
+
+/** Approve, hide or take back, and remove: one form each, so a button carries its own intent. */
+function Review({ kind, status, fields, remove }: { kind: "situation" | "seed" | "standing"; status: MaterialStatus; fields: Record<string, string>; remove: string }) {
+  return (
+    <div className={s.actions}>
+      <ActionForm fields={fields}>
+        {status !== "approved" ? (
+          <button type="submit" name="intent" value={`${kind}.approve`} className={s.textButton}>
+            Approve
+          </button>
+        ) : null}
+        {status !== "hidden" ? (
+          <button type="submit" name="intent" value={`${kind}.hide`} className={s.textButton}>
+            Hide
+          </button>
+        ) : null}
+        {status !== "proposed" ? (
+          <button type="submit" name="intent" value={`${kind}.reset`} className={s.textButton}>
+            Back to proposed
+          </button>
+        ) : null}
+      </ActionForm>
+      <ActionForm fields={fields}>
+        <button type="submit" name="intent" value={`${kind}.remove`} className={s.textButton}>
+          {remove}
+        </button>
+      </ActionForm>
+    </div>
   );
 }

@@ -177,6 +177,22 @@ export function describeOperation(
       return `Set the tension ${opening(body.stake, 50)}`;
     case "tension.remove":
       return "Removed a tension";
+    case "situation.add":
+      return `Proposed the recurring scene ${quote(body.name)}`;
+    case "situation.revise":
+      return `${body.status === "approved" ? "Approved" : body.status === "hidden" ? "Hid" : "Revised"} the recurring scene ${quote(body.name)}`;
+    case "situation.remove":
+      return "Removed a recurring scene";
+    case "seed.add":
+      return `Proposed a story seed: ${opening(body.premise, 50)}`;
+    case "seed.revise":
+      return `${body.status === "approved" ? "Approved" : body.status === "hidden" ? "Hid" : "Revised"} the story seed ${opening(body.premise, 50)}`;
+    case "seed.remove":
+      return "Removed a story seed";
+    case "standing.set":
+      return `${body.status === "approved" ? "Approved" : body.status === "hidden" ? "Hid" : "Judged"} where ${name(body.fromId)} stands toward ${name(body.towardId)}: ${standingWords(body.standings)}`;
+    case "standing.remove":
+      return `Removed the judged standing of ${name(body.fromId)} toward ${name(body.towardId)}`;
     case "event.depend":
       return body.on.length ? `Set what an event depends on (${body.on.length})` : "Cleared what an event depends on";
     case "world.invariant.set":

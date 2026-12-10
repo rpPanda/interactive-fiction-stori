@@ -153,7 +153,7 @@ describe("the showrunner", () => {
     planner.answer = (id, given) => (id === "story.plan.spine" ? { reasoning: "ok", spine } : id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? makeOutput(spine, (given as { index: number }).index) : null);
   });
 
-  const input = { world, settings, casting, recent: [], length: "medium" as const };
+  const input = { world, settings, casting, recent: [], length: "medium" as const, packVersion: 1 };
   const deps = (showrunner: ShowrunnerOptions): LongDeps => ({ briefsOf: () => [], routeProblems: checkPlan, showrunner });
   const options = (model: MockLanguageModelV4, over: Partial<ShowrunnerOptions> = {}): ShowrunnerOptions => ({ seq: w.seq, choice: choiceOf(model), ...over });
   const one = (over: Partial<PartAgentInput<Spine, PartOutput>> = {}): PartAgentInput<Spine, PartOutput> => ({
@@ -541,7 +541,7 @@ describe("the showrunner", () => {
     it("plans a part of a romance through the agent, and the pack's skill and beats are the romance's", async () => {
       const { spine, outputs } = spineAndParts();
       const model = scripted(({ step }) => (step === 0 ? [call("proposePart", { part: outputs[1], beats: [] })] : [call("submit", { part: outputs[1], beats: [] })]));
-      const given = { world: { id: w.worldId, name: "Meryton", rating: null, profile: [], voice: [], characters: [], places: [] }, settings: ROMANCE_SETTINGS, casting, recent: [], length: "medium" as const, genre: "romance" };
+      const given = { world: { id: w.worldId, name: "Meryton", rating: null, profile: [], voice: [], characters: [], places: [] }, settings: ROMANCE_SETTINGS, casting, recent: [], length: "medium" as const, genre: "romance", packVersion: 1 };
       const run = await planPartWithShowrunner({ db, form, spine, index: 1, outputs, given, casting, length: "medium", unit: `romance-test/${unitNo++}`, options: { seq: w.seq, choice: choiceOf(model) }, routeProblems: checkPlan });
       expect(run).toMatchObject({ outcome: "submitted", steps: 2 });
       const first = JSON.stringify(model.doGenerateCalls[0].prompt);

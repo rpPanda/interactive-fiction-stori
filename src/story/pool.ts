@@ -165,7 +165,8 @@ export interface ReaderPin {
 }
 
 async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string, genre?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number; readerWorld?: ReaderPin | null }> {
-  const pack = genre && genre !== PACK.id ? getPack("genre", genre) : PACK;
+  // A new story is planned in the latest version of its genre's pack, which its plan records (the chapters and acts of version 2).
+  const pack = getPack("genre", genre ?? PACK.id);
   if (!pack) return { ok: false, problems: [`the genre ${genre} is not one this build has`], callIds: [], pin: await pinFor(db, worldId) };
   const pin = await pinFor(db, worldId);
   // What the author set for the world (Engine H4), as the version new stories read has it.

@@ -3,7 +3,9 @@ import { ACT_SCHEMA_VERSION, acceptedOffer, legalActions, replayStory, schemaVer
 import { remainingProblems, stripSpine, validatePlan } from "@/src/story/headless";
 import type { StoryPlan } from "@/src/story/plan";
 import { awaitsAct, breakOf, endLedger, openGate, spineActProblems, startLedger, type PlanSpine } from "@/src/story/plan-acts";
-import { chaptersFit, LENGTH_CHAPTERS, lengthOfChapters, LEGACY_LENGTH_CHAPTERS } from "@/src/story/terms";
+import { getPack } from "@/src/packs";
+import { checkPlan } from "@/src/story/plan";
+import { LENGTH_CHAPTERS, LENGTHS, lengthOfChapters, LEGACY_LENGTH_CHAPTERS } from "@/src/story/terms";
 import { actBody, SETTINGS, startPlan, wholePlan } from "./story-acts-fixture";
 
 /** A log built the way the engine builds one: each operation is checked against the state before it. */
@@ -190,15 +192,24 @@ describe("the log of a longer story planned act by act", () => {
 });
 
 describe("the chapters a story of each length has", () => {
-  it("asks new stories for 4, 7 and 12 chapters, and still recognises the counts stored stories have", () => {
-    expect(Object.values(LENGTH_CHAPTERS).map((r) => r.target)).toEqual([4, 7, 12]);
-    expect(LENGTH_CHAPTERS).toMatchObject({ short: { min: 4, max: 4 }, medium: { min: 6, max: 8 }, novel: { min: 11, max: 14 } });
-    for (const [chapters, length] of [[3, "short"], [4, "short"], [6, "medium"], [7, "medium"], [8, "medium"], [9, "medium"], [10, "medium"], [11, "medium"], [12, "novel"], [14, "novel"], [18, "novel"], [20, "novel"], [22, "novel"]] as const) {
-      expect(lengthOfChapters(chapters), `${chapters} chapters`).toBe(length);
-      expect(chaptersFit(length, chapters), `${chapters} chapters fit ${length}`).toBe(true);
-    }
-    expect(chaptersFit("medium", 12)).toBe(false);
-    expect(chaptersFit("novel", 15)).toBe(false);
+  it("asks new stories for 4, 7 and 12 chapters (the genre packs of version 2), keeps stored ones at theirs (version 1), and reads a plan against the version it recorded", () => {
+    expect(LENGTH_CHAPTERS).toMatchObject({ short: { min: 4, max: 4, target: 4 }, medium: { min: 6, max: 8, target: 7 }, novel: { min: 11, max: 14, target: 12 } });
     expect(LEGACY_LENGTH_CHAPTERS).toMatchObject({ short: { min: 3, max: 3 }, medium: { min: 9, max: 11 }, novel: { min: 18, max: 22 } });
+    for (const id of ["mystery", "romance"]) {
+      for (const length of LENGTHS) {
+        expect(getPack("genre", id)!.version).toBe(2);
+        expect(getPack("genre", id)!.lengths[length].chapters, `${id}@2 ${length}`).toEqual(LENGTH_CHAPTERS[length]);
+        expect(getPack("genre", id, 1)!.lengths[length].chapters, `${id}@1 ${length}`).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
+      }
+    }
+    // A plan is held to the pack it records: the whole fixture plan of ten chapters was planned in version 1 and is a medium story there, and in version 2 it is too long.
+    const stored = wholePlan();
+    expect(stored.genre).toEqual({ id: "mystery", version: 1 });
+    expect(checkPlan(stored)).toEqual([]);
+    expect(checkPlan({ ...stored, genre: { id: "mystery", version: 2 } })).toEqual(["a medium story has 6 to 8 chapters, not 10"]);
+    // A count of chapters names a length by the counts stories had first (11 is a medium story stored, though the fewest of a new novel); a plan that records its length is read by that.
+    for (const [chapters, length] of [[3, "short"], [4, "short"], [6, "medium"], [7, "medium"], [8, "medium"], [9, "medium"], [10, "medium"], [11, "medium"], [12, "novel"], [14, "novel"], [18, "novel"], [22, "novel"]] as const) {
+      expect(lengthOfChapters(chapters), `${chapters} chapters`).toBe(length);
+    }
   });
 });

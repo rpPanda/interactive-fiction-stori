@@ -422,10 +422,12 @@ describe("runAgent", () => {
   it("knows a pack skill by one identity, however it is asked for", async () => {
     const load = loadSkillTool(skillSource(["genre"]));
     const ask = async (name: string) => String(await load.execute!({ name }, exec));
-    expect(await ask("mystery@1")).toMatch(/^<skill name="mystery@1">/);
+    expect(await ask("mystery@2")).toMatch(/^<skill name="mystery@2">/);
     expect(await ask("mystery")).toContain("already loaded");
-    expect(await ask("mystery@1")).toContain("already loaded");
-    expect(await ask("mystery@2")).toContain("No skill named");
+    expect(await ask("mystery@2")).toContain("already loaded");
+    // Another version of the pack is another skill, which a story planned in it reads; one there is not is none.
+    expect(await ask("mystery@1")).toMatch(/^<skill name="mystery@1">/);
+    expect(await ask("mystery@3")).toContain("No skill named");
   });
 
   it("gives a tool its view from the run, not from what the model asks for", async () => {

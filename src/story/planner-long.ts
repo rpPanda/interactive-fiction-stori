@@ -7,6 +7,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { GenrePack } from "@/src/packs/schema";
+import { getPack } from "@/src/packs";
 import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
@@ -42,20 +43,21 @@ import { repeatProblems, type RecentPlan } from "./recent";
 import type { ShowrunnerOptions } from "./showrunner";
 import type { Variants } from "./prompt-version";
 import type { Settings } from "./state";
-import { chaptersFit, LENGTH_CHAPTERS, type Length } from "./terms";
+import { LENGTH_CHAPTERS, type Length } from "./terms";
 import { asData } from "./untrusted";
 import type { WorldMaterial } from "./world";
 
 export type LongLength = Exclude<Length, "short">;
 
-/** How many parts a longer story had before the counts changed: from the genre's act shapes (the pack, version 1), each shape counted as often as it is repeated. */
-const partCount = (length: LongLength) =>
-  PACK.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
-export const LEGACY_PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = { medium: partCount("medium"), novel: partCount("novel") };
-/** How many acts a longer story is divided into, from now on: a medium one two or three, a novel four (five at most), as owner decided on 10 December; what the planner is asked for. */
-export const PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = { medium: { min: 2, max: 3, target: 3 }, novel: { min: 4, max: 5, target: 4 } };
-/** The parts a plan may have: what is asked, or what plans were made with before (stored plans and shelf titles planned earlier are not refused). */
-export const partsFit = (length: LongLength, n: number) => [PART_COUNT[length], LEGACY_PART_COUNT[length]].some((r) => n >= r.min && n <= r.max);
+/** How many parts a longer story of a pack is divided into: a target to ask for, and the range code accepts. From the genre's act shapes: the parts are its acts, each shape counted as often as it is repeated. */
+export const partCount = (pack: Pick<GenrePack, "lengths">, length: LongLength) =>
+  pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+/** The acts of a story planned before the counts changed (the mystery pack of version 1): three or four to a medium story, five or six to a novel. */
+export const LEGACY_PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = { medium: partCount(PACK, "medium"), novel: partCount(PACK, "novel") };
+/** The pack new stories are planned in: the latest version of the mystery's (the genres' own are read the same way, planner-generic.ts). */
+const LATEST = getPack("genre", PACK.id)!;
+/** How many acts a longer story is divided into, from now on: a medium one two or three, a novel four (five at most), as owner decided on 10 December; what the planner is asked for. Held to the pack of version 2 by tests/packs.test.ts. */
+export const PART_COUNT: Record<LongLength, { min: number; max: number; target: number }> = { medium: partCount(LATEST, "medium"), novel: partCount(LATEST, "novel") };
 
 const HOPE = PACK.hope!;
 
@@ -125,10 +127,11 @@ ${BORDERLINE}
 
 Write the reasoning first, briefly, then the spine.`;
 
-/** The chapters and parts the request asks for. */
-const askedFor = (length: LongLength) => {
-  const { target, min, max } = LENGTH_CHAPTERS[length];
-  const parts = PART_COUNT[length];
+/** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
+const askedFor = (length: LongLength, packVersion?: number) => {
+  const pack = getPack("genre", PACK.id, packVersion) ?? LATEST;
+  const { target, min, max } = pack.lengths[length].chapters;
+  const parts = partCount(pack, length);
   return `a ${length} story of about ${target} chapters (${min} to ${max}) in ${parts.target} parts (${parts.min} to ${parts.max})`;
 };
 
@@ -142,7 +145,7 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   schemaName: "story_spine",
   schema: SpineOutput,
   render: (input) =>
-    `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
+    `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length, input.packVersion)}.`,
 };
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
@@ -265,14 +268,14 @@ export function planCost(length: Length): number {
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
-export function spineProblems(spine: Spine, length: LongLength): string[] {
+export function spineProblems(spine: Spine, length: LongLength, pack: Pick<GenrePack, "lengths"> = LATEST): string[] {
   const problems: string[] = [];
   const parts = spine.parts;
-  const range = PART_COUNT[length];
-  if (!partsFit(length, parts.length)) problems.push(`a ${length} story has ${range.min} to ${range.max} parts, not ${parts.length}`);
+  const range = partCount(pack, length);
+  if (parts.length < range.min || parts.length > range.max) problems.push(`a ${length} story has ${range.min} to ${range.max} parts, not ${parts.length}`);
   const total = parts.reduce((n, p) => n + p.chapters.length, 0);
-  const chapters = LENGTH_CHAPTERS[length];
-  if (!chaptersFit(length, total)) problems.push(`a ${length} story has ${chapters.min} to ${chapters.max} chapters, not ${total}`);
+  const chapters = pack.lengths[length].chapters;
+  if (total < chapters.min || total > chapters.max) problems.push(`a ${length} story has ${chapters.min} to ${chapters.max} chapters, not ${total}`);
   let next = 1;
   parts.forEach((p, i) => {
     const where = `part ${i + 1} ("${p.title}")`;
@@ -329,21 +332,21 @@ function skeletonV2(spine: Spine, casting: CastingMaterial, settings: Settings, 
   };
 }
 
-const skeleton = (spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan => fromV2(skeletonV2(spine, casting, settings, length));
+const skeleton = (spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan => fromV2(skeletonV2(spine, casting, settings, length), { id: pack.id, version: pack.version });
 
 /**
  * The plan from the spine and what each part returned (null where a part has not): the parts' chapters, numbered from
  * their part's first chapter, and their actions. A part that returned the wrong number of chapters keeps the spine's.
  * The planner's whodunit form is read into the plan the engine checks (fromV2).
  */
-export function assembleLong(spine: Spine, outputs: (PartOutput | null)[], casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan {
+export function assembleLong(spine: Spine, outputs: (PartOutput | null)[], casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan {
   const base = skeletonV2(spine, casting, settings, length);
   const acts = spine.parts.flatMap((p, i) => {
     const refined = outputs[i]?.chapters;
     return (refined?.length === p.chapters.length ? refined : p.chapters).map((c, j) => ({ ...c, number: p.from + j }));
   });
   const actions = outputs.flatMap((o, i) => (o?.actions ?? []).filter((a) => a.after >= spine.parts[i].from && a.after <= lastAfter(spine, i)));
-  return fromV2({ ...base, acts, actions });
+  return fromV2({ ...base, acts, actions }, { id: pack.id, version: pack.version });
 }
 
 /** Problems with one part's output that the part alone decides: what it was asked for, before the plan is checked whole. */
@@ -544,23 +547,39 @@ export interface LongForm<S extends { parts: { from: number; to: number }[] }, O
   repeats(plan: StoryPlan, recent: RecentPlan[]): string[];
   terms: ProblemTerms;
   /** The pack whose roles the cast is held to: the genre's own. */
-  pack: Pick<GenrePack, "roles">;
+  pack: GenrePack;
 }
 
-export const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
-  spinePrompt,
-  partPrompt,
-  partRepairPrompt,
-  spineProblems,
-  skeleton,
-  assemble: assembleLong,
-  partProblems: partOutputProblems,
-  spans: (spine) => spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues })),
-  castProblems: () => [],
-  repeats: repeatProblems,
-  terms: MYSTERY_TERMS,
-  pack: PACK,
-};
+const mysteryForms = new Map<number, LongForm<Spine, PartOutput>>();
+
+/**
+ * The mystery's long form in a version of its pack: the chapters and acts a story is asked for and held to are the pack's, and the plans it assembles record the
+ * version, so a story is read in the pack it was planned in. The first version is what every story stored before the counts changed was planned in.
+ */
+export function mysteryForm(pack: GenrePack): LongForm<Spine, PartOutput> {
+  let form = mysteryForms.get(pack.version);
+  if (!form) {
+    form = {
+      spinePrompt,
+      partPrompt,
+      partRepairPrompt,
+      spineProblems: (spine, length) => spineProblems(spine, length, pack),
+      skeleton: (spine, casting, settings, length) => skeleton(spine, casting, settings, length, pack),
+      assemble: (spine, outputs, casting, settings, length) => assembleLong(spine, outputs, casting, settings, length, pack),
+      partProblems: partOutputProblems,
+      spans: (spine) => spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues })),
+      castProblems: () => [],
+      repeats: repeatProblems,
+      terms: MYSTERY_TERMS,
+      pack,
+    };
+    mysteryForms.set(pack.version, form);
+  }
+  return form;
+}
+
+/** The long form as it was for the chapters stories had before (the first version of the mystery pack): for the plans and tests made under it. */
+export const MYSTERY_FORM = mysteryForm(PACK);
 
 /**
  * Plans a medium or novel story: the spine, then every part at once, then the checks. The parts with problems are
@@ -569,19 +588,19 @@ export const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
  * form its pack gives (planner-generic.ts); the mystery's is as it always was.
  */
 export async function planLongStory(db: Db, given: PlannerInput, unit: string, deps: LongDeps = {}): Promise<PlanResult> {
-  return runLong(await longFormOf(given.genre), db, given, unit, deps);
+  return runLong(await longFormOf(given.genre, given.packVersion), db, given, unit, deps);
 }
 
 /** A long planner's form read for what every form shares: the spine's parts and a part's chapters and choices. */
 export type AnyLongForm = LongForm<{ parts: { from: number; to: number }[] }, { chapters: unknown[]; actions: unknown[] }>;
 
 /** The long planner's form for a genre: the mystery's, or the form its pack gives (planner-generic.ts). */
-export async function longFormOf(genre?: string): Promise<AnyLongForm> {
+export async function longFormOf(genre?: string, packVersion?: number): Promise<AnyLongForm> {
   if (genre && genre !== PACK.id) {
     const { genericLongForm, packFor } = await import("./planner-generic");
-    return genericLongForm(packFor(genre)) as unknown as AnyLongForm;
+    return genericLongForm(packFor(genre, packVersion)) as unknown as AnyLongForm;
   }
-  return MYSTERY_FORM as unknown as AnyLongForm;
+  return mysteryForm(getPack("genre", PACK.id, packVersion)!) as unknown as AnyLongForm;
 }
 
 /**

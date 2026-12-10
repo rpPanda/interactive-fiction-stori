@@ -5,11 +5,11 @@ import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { makeTargets } from "@/eval/runner/targets";
 import type { Db } from "@/src/db";
-import { listPacks, type LoadedPack } from "@/src/packs";
+import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt } from "@/src/story/planner";
+import { forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlannersOf } from "@/src/story/planner";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { spinePrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
@@ -62,7 +62,7 @@ function promptsOf(pack: Pack): Record<string, Made> {
       const plan = forCastChoices(prompts.plan, input);
       const repair = forCastChoices(prompts.repair, input);
       made[`plan:${name}`] = { ...plan, rendered: plan.render(input) };
-      made[`repair:${name}`] = { ...repair, rendered: repair.render({ ...input, previous: ROMANCE_SHORT, problems: [SLOT] }) };
+      made[`repair:${name}`] = { ...repair, rendered: repair.render({ ...input, previous: { ...ROMANCE_SHORT, genre: { id: pack.id, version: pack.version } }, problems: [SLOT] }) };
     }
   }
   for (const variant of CAST_VARIANTS) {
@@ -200,8 +200,13 @@ describe("the versions of the mystery's planner prompts", () => {
   const blank = (rendered: string) =>
     rendered.replace(/<previous_plan>\n[\s\S]*?\n<\/previous_plan>/, `<previous_plan>\n${SLOT}\n</previous_plan>`).replace(/<previous_tellings>\n[\s\S]*?\n<\/previous_tellings>/, `<previous_tellings>\n${SLOT}\n</previous_tellings>`);
 
+  const next = shortPlannersOf(getPack("genre", "mystery")!);
   const pins = () => {
     const prompts = [
+      { prompt: next.plan, render: (i: ReturnType<typeof canonPlannerInput>) => next.plan.render(i) },
+      { prompt: next.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(next.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: next.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => next.tellings.render(i) },
+      { prompt: next.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(next.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
       { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
@@ -234,6 +239,12 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@20": "f5c7713d3344b03f",
     "story.plan.repair@21": "26ff0aa159966d4f",
     "story.plan.repair@22": "8c79e82534a1c24a",
+    "story.plan.repair@23": "48f63e8bd59d0c79",
+    "story.plan.repair@24": "5febf64d47431ab3",
+    "story.plan.repair@25": "251543e72c7130c3",
+    "story.plan.repair@34": "a9563c8376eb3f4b",
+    "story.plan.repair@35": "fe38e47263a24340",
+    "story.plan.repair@36": "0623e49ea93038f9",
     "story.plan.repair@9": "3f89d6153b3566d7",
     "story.plan.spine@6": "dcc6e49a217c66f5",
     "story.plan.spine@7": "95d87f624ce159b3",
@@ -243,6 +254,12 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@20": "440ee3f16233ea03",
     "story.plan@21": "8d0bbd136864c57c",
     "story.plan@22": "f544f39297637880",
+    "story.plan@23": "484144fe23b54129",
+    "story.plan@24": "e35c12a758146e53",
+    "story.plan@25": "461632013a072511",
+    "story.plan@34": "f38769f0d716b986",
+    "story.plan@35": "0287cfa82056b50b",
+    "story.plan@36": "0db7f5049b9872f7",
     "story.plan@9": "4275bf730a6bb39c",
   };
 
@@ -261,6 +278,18 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
     expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 20, cast: 21, chosen: 22 });
     expect(versions(spinePrompt)).toMatchObject({ plain: 6, cast: 7, chosen: 8 });
+  });
+
+  it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
+    const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
+    expect(versions(next.plan)).toMatchObject({ plain: 23, cast: 24, entry: 24, chosen: 25, "cast+entry+chosen": 25 });
+    expect(versions(next.repair)).toEqual(versions(next.plan));
+    expect(versions(next.tellings)).toMatchObject({ plain: 34, cast: 35, chosen: 36 });
+    expect(versions(next.repairTellings)).toEqual(versions(next.tellings));
+    expect(shortPlannersOf(getPack("genre", "mystery", 1)!).plan.system).toBe(plannerPrompt.system);
+    expect(next.plan.system).toContain("four chapters, with a choice at the end of chapters 1, 2 and 3");
+    expect(next.plan.system).not.toBe(plannerPrompt.system);
+    expect(plannerPrompt.system).toContain("three chapters, with a choice at the end of chapters 1 and 2");
   });
 });
 

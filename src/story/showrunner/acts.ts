@@ -114,7 +114,7 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       loadWorldMaterial(db, story.world_id, pin, { asOf: entry?.at, ...readerWorld }),
       loadCastingMaterial(db, story.world_id, pin, { asOf: entry?.at, ...readerWorld }),
       intentionsOf(db, storyId),
-      longFormOf(plan.genre.id),
+      longFormOf(plan.genre.id, plan.genre.version),
     ]);
     const spineSchema = (form.spinePrompt.schema as unknown as z.ZodObject<{ spine: z.ZodType }>).shape.spine;
     const read = spineSchema.safeParse(spine.form);

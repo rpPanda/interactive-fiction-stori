@@ -8,17 +8,17 @@ import { BANDS, contrast, MIN_CONTRAST } from "@/lib/look";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
-import { LEGACY_PART_COUNT } from "@/src/story/planner-long";
+import { LEGACY_PART_COUNT, PART_COUNT } from "@/src/story/planner-long";
 import { MYSTERY_ROLES } from "@/tests/golden/old/roles";
 import { MYSTERY } from "@/tests/golden/old/playbooks/mystery";
-import { LEGACY_LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
+import { LEGACY_LENGTH_CHAPTERS, LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
 
 const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "mystery")!.data) as Record<string, unknown>;
 
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/romance@1", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/mystery@2", "genre/romance@1", "genre/romance@2", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -55,13 +55,14 @@ describe("the pack build", () => {
 describe("the pack loader", () => {
   it("finds a pack by kind, id and version, the latest when no version is given", () => {
     const mystery = getPack("genre", "mystery")!;
-    expect(mystery).toMatchObject({ kind: "genre", id: "mystery", version: 1, label: "Mystery" });
+    expect(mystery).toMatchObject({ kind: "genre", id: "mystery", version: 2, label: "Mystery" });
     expect(mystery.skill).toMatch(/^# Mystery/);
-    expect(getPack("genre", "mystery", 1)).toBe(mystery);
-    expect(getPack("genre", "mystery", 2)).toBeUndefined();
+    expect(getPack("genre", "mystery", 2)).toBe(mystery);
+    expect(getPack("genre", "mystery", 1)).toMatchObject({ version: 1, label: "Mystery" });
+    expect(getPack("genre", "mystery", 3)).toBeUndefined();
     expect(getPack("genre", "world-voice")).toBeUndefined();
     expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
-    expect(listPacks("genre").map((p) => p.id)).toEqual(["mystery", "romance"]);
+    expect(listPacks("genre").map((p) => `${p.id}@${p.version}`)).toEqual(["mystery@1", "mystery@2", "romance@1", "romance@2"]);
     expect(listPacks("author").map((p) => p.id)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(getPack("author", "gothic")).toMatchObject({ source: "pack", cadence: { noDialogueCap: 550 } });
   });
@@ -69,13 +70,15 @@ describe("the pack loader", () => {
   it("serves packs as skills: the latest version by name, any by id@version, and says which version it loaded", () => {
     const skills = skillSource(["genre", "author"]);
     expect(skills.list()).toEqual([
-      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "romance", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: 1 })),
+      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "romance", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: name === "mystery" || name === "romance" ? 2 : 1 })),
     ]);
     expect(skills.load("mystery")).toBe(getPack("genre", "mystery")!.skill);
-    expect(skills.load("mystery@1")).toBe(skills.load("mystery"));
-    expect(skills.load("mystery@2")).toBeNull();
+    expect(skills.load("mystery@1")).toBe(getPack("genre", "mystery", 1)!.skill);
+    expect(skills.load("mystery@2")).toBe(skills.load("mystery"));
+    expect(skills.load("mystery@3")).toBeNull();
     expect(skills.load("nothing")).toBeNull();
-    expect(skills.version("mystery")).toEqual({ kind: "genre", id: "mystery", version: 1 });
+    expect(skills.version("mystery")).toEqual({ kind: "genre", id: "mystery", version: 2 });
+    expect(skills.version("mystery@1")).toEqual({ kind: "genre", id: "mystery", version: 1 });
     expect(skills.version("nothing")).toBeNull();
     expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(skillSource(["author"]).load("mystery")).toBeNull();
@@ -185,4 +188,33 @@ describe("look and image packs", () => {
     const broken = LookPack.safeParse({ ...pack, kit: { ...kit, colors: { ...kit.colors, ink: kit.colors.ground } } });
     expect(broken.error?.issues.map((i) => i.path.join("."))).toContain("kit.colors.ink");
   });
+});
+
+describe("the genre packs of version 2 carry the chapters and acts new stories have", () => {
+  const strip = (pack: unknown) => {
+    const { planner, ...rest } = pack as Record<string, unknown> & { planner: Record<string, unknown> };
+    for (const own of ["version", "lengths", "skill", "description"]) delete rest[own];
+    const { shapes, choices, ...otherPlanner } = planner as { shapes: Record<string, string>; choices: Record<string, string> } & Record<string, unknown>;
+    return { rest, planner: otherPlanner, long: { shapes: shapes.long, choices: choices.long } };
+  };
+
+  for (const id of ["mystery", "romance"]) {
+    it(`${id}@2 is ${id}@1 with the chapters of 4, 7 and 12, a medium story of two or three acts and a novel of four or five, and a short story planned for four chapters`, () => {
+      const [one, two] = [getPack("genre", id, 1)!, getPack("genre", id, 2)!];
+      expect(two.version).toBe(2);
+      for (const length of LENGTHS) {
+        expect(two.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+        const parts = two.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+        expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
+      }
+      expect(PART_COUNT).toEqual({ medium: { min: 2, max: 3, target: 3 }, novel: { min: 4, max: 5, target: 4 } });
+      // Everything else is version 1's, the pacing of chapters in scenes (words and scenes of a chapter) included; only the short story's playbook text is written again, for four chapters.
+      expect(strip(two)).toEqual(strip(one));
+      expect(two.pacing).toEqual(one.pacing);
+      expect(two.pacing.short.scenes).toBeDefined();
+      expect(two.planner.choices.short).toContain("After chapters 1 and 2");
+      expect(two.planner.choices.short).toContain("After chapter 3, offer the reckoning");
+      expect(one.planner.choices.short).toContain("After chapter 2, offer the reckoning");
+    });
+  }
 });

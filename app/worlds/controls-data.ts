@@ -1,7 +1,7 @@
 // The Ready page's defaults and limits form (controls-form.tsx), read back as the world's controls (src/world/operations.ts
 // WorldControls). Not a server-action file: the action (ready-actions.ts saveControls) and the form share these.
 import { z } from "zod";
-import { listPacks } from "@/src/packs";
+import { latestPacks, listPacks } from "@/src/packs";
 import { CAST_DEFAULTS, PRESENCES } from "@/src/story/cast-policy";
 import { CANONS, TONES } from "@/src/story/terms";
 import { CANON_FIRMNESS, INTENTION_ACTS_MAX, INTENTION_PACES, LIMIT_RULES, LIMITS_MAX, WorldControls } from "@/src/world/operations";
@@ -11,7 +11,7 @@ export const CONTROL_ROWS = LIMITS_MAX;
 
 /** The packs an author may allow or leave out, by id: genres, the author packs that are a voice of their own, and the looks. */
 export const PACK_CHOICES = {
-  genre: () => listPacks("genre").map((p) => ({ id: p.id, label: p.label })),
+  genre: () => latestPacks("genre").map((p) => ({ id: p.id, label: p.label })),
   author: () => listPacks("author").flatMap((p) => (p.source === "pack" ? [{ id: p.id, label: p.label }] : [])),
   look: () => listPacks("look").map((p) => ({ id: p.id, label: p.label })),
 } as const;

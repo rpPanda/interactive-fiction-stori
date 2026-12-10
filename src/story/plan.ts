@@ -28,7 +28,7 @@ import { CastSettings, SeatId } from "./cast-policy";
 import { PlanSpine } from "./plan-acts";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
 import { ChapterTelling, Misreading, PlanDocument, tellingProfileProblems } from "./plan-telling";
-import { CANONS, chaptersFit, LENGTH_CHAPTERS, LENGTHS, NarrationTerms } from "./terms";
+import { CANONS, LENGTHS, NarrationTerms } from "./terms";
 
 export {
   ACTION_KINDS,
@@ -196,7 +196,7 @@ export const StoryPlanV3 = z.object({
 });
 
 /** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */
-export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform(fromV2)]);
+export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform((old) => fromV2(old))]);
 export type StoryPlan = z.infer<typeof StoryPlanV3>;
 
 /** The pack a plan names, or undefined when this build does not have it (a story that records a pack it cannot find cannot be replayed). */
@@ -424,9 +424,9 @@ export function checkPlan(plan: StoryPlan): string[] {
   const chapters = plan.acts.length;
   const last = lastChoice(plan);
   const length = plan.length ?? "short";
-  // A plan made before the counts changed is held to its pack's, as it always was; one made after is held to the new (terms.ts): either fits.
+  // The chapters a length has are its pack's, the version the plan recorded: a story stored under version 1 keeps its 3, 9 to 11 or 18 to 22, a new one has the 4, 6 to 8 or 11 to 14 of version 2.
   const range = pack.lengths[length].chapters;
-  if ((chapters < range.min || chapters > range.max) && !chaptersFit(length, chapters)) problems.push(`a ${length} story has ${range.min === range.max ? range.min : `${range.min} to ${range.max}`} (or, newly made, ${LENGTH_CHAPTERS[length].min === LENGTH_CHAPTERS[length].max ? LENGTH_CHAPTERS[length].min : `${LENGTH_CHAPTERS[length].min} to ${LENGTH_CHAPTERS[length].max}`}) chapters, not ${chapters}`);
+  if (chapters < range.min || chapters > range.max) problems.push(`a ${length} story has ${range.min === range.max ? range.min : `${range.min} to ${range.max}`} chapters, not ${chapters}`);
   plan.acts.forEach((act, i) => {
     if (act.number !== i + 1) problems.push(`act ${i + 1} is numbered ${act.number}`);
     for (const k of act.present) if (!cast.has(k)) problems.push(`act ${act.number}: unknown cast key "${k}"`);

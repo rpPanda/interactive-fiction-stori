@@ -5,6 +5,7 @@
 import type { Selectable } from "kysely";
 import { authorizeWorld, type Verdict } from "@/src/auth/access";
 import type { Db } from "@/src/db";
+import { currentReader } from "@/src/identity/reader";
 import type { World } from "@/src/db/types";
 import { viewerDb } from "@/src/viewer/queries";
 import type { OperationBody } from "@/src/world/operations";
@@ -23,6 +24,21 @@ export async function authorizeKitWorld(worldId: string, need: "edit" | "spend",
   if (!found.ok) return found;
   if (!found.reader?.isSuperadmin && (await catalogueWorldOf(db, found.row.id))) return { ok: false, reason: "not_found", message: NOT_FOUND };
   return need === "spend" ? authorizeWorld(worldId, "spend", db) : found;
+}
+
+/**
+ * Whether the signed-in reader may see the builder's proposed and hidden material (recurring scenes, story seeds, judged
+ * standings) of a world: the superadmin, or the author who owns it, except that the house's own worlds answer only the
+ * superadmin, as the kit editor does. Seeing is not editing, so the editing switch does not matter. Anyone else (a signed-out
+ * visitor on a read-only server, a reader, another author) is shown what the author approved and nothing else.
+ */
+export async function mayReviewMaterial(worldId: string, db: Db = viewerDb()): Promise<boolean> {
+  const reader = await currentReader();
+  if (reader?.kind !== "user") return false;
+  if (reader.isSuperadmin) return true;
+  if (!reader.isAuthor) return false;
+  const row = await db.selectFrom("world").select("owner_id").where("id", "=", worldId).executeTakeFirst();
+  return row?.owner_id === reader.id && !(await catalogueWorldOf(db, worldId));
 }
 
 /**

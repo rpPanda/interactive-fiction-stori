@@ -181,10 +181,15 @@ describe("judged standings", () => {
 describe("describing and guarding them", () => {
   it("says what each did in the author's words", () => {
     const names = { [ann]: "Ann", [ben]: "Ben" };
-    expect(describeOperation(situation(), names)).toBe("Proposed the recurring scene \u201cThe quarrel at the mill\u201d");
-    expect(describeOperation({ ...situation(), kind: "situation.revise", status: "approved" } as Body, names)).toMatch(/^Approved the recurring scene/);
-    expect(describeOperation(seed(), names)).toMatch(/^Proposed a story seed/);
+    expect(describeOperation({ ...situation(), kind: "situation.revise", status: "approved" } as Body, names)).toBe("Approved the recurring scene \u201cThe quarrel at the mill\u201d");
     expect(describeOperation(standing({ status: "approved" }), names)).toBe("Approved where Ann stands toward Ben: doubts");
+  });
+
+  it("says nothing of what a proposed or hidden record holds, since History is read by anyone where editing is off", () => {
+    const names = { [ann]: "Ann", [ben]: "Ben" };
+    const revise = (body: Body, status: "proposed" | "hidden") => ({ ...body, kind: body.kind.replace(".add", ".revise"), status }) as Body;
+    const said = [situation(), seed(), standing(), revise(situation(), "hidden"), revise(situation(), "proposed"), revise(seed(), "hidden"), revise(seed(), "proposed"), standing({ status: "hidden" })].map((b) => describeOperation(b, names));
+    expect(said).toEqual(["Proposed a recurring scene", "Proposed a story seed", "Judged a standing", "Hid a recurring scene", "Revised a recurring scene", "Hid a story seed", "Revised a story seed", "Hid a judged standing"]);
   });
 
   it("names the operations that change reviewed material, by themselves, in a batch and by an undo", () => {

@@ -369,8 +369,10 @@ export interface StoryActPlan {
   by: string | null;
   chosen_at: Timestamp | null;
   cost_usd: Numeric | null;
+  deadline_at: Timestamp | null;
   effort: string | null;
   error: string | null;
+  lease_token: string | null;
   lease_until: Timestamp | null;
   model: string | null;
   opened_at: Timestamp | null;
@@ -396,6 +398,7 @@ export interface StoryChapter {
   paragraphs: Generated<Json>;
   retried_at: Timestamp | null;
   retries: Generated<number>;
+  scene_starts: Json | null;
   story_id: string;
   title: string;
 }

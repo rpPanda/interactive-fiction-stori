@@ -25,6 +25,8 @@ export async function runBots(input: RunInput): Promise<RunReport> {
     length: config.length,
     genre: config.genre,
     start: input.start,
+    cast: config.cast,
+    seat: config.seat,
   }));
   const deps: BotDeps = { ...input.bot, halted: () => input.budget?.stopped ?? null };
   const done: StoryReport[] = [];

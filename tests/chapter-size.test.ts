@@ -110,7 +110,8 @@ describe("the reservation of a chapter", () => {
     expect(RESERVE_PARTS.reading).toBeGreaterThan(2 * usd(siteModelFor("small"), CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
     // A title's first chapter and a writer run reserve what their calls can cost, the writer's attempts at luna.
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
-    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.write).toBeGreaterThanOrEqual(COST.ahead);
     expect(COST.first).toBeLessThan(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) * RESERVE_PARTS.writerAttempts);
   });
 });

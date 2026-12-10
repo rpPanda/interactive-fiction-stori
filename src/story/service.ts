@@ -50,7 +50,7 @@ import { LEAK_INPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
 import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
-import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, releaseAct, retryAct, settleAct } from "./showrunner/work";
+import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, heartbeat, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
@@ -150,11 +150,22 @@ const POLISH_USD = primaryUsd("prose", POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
 const SCENES_POLISH_USD = SCENES_AT_MOST * POLISH_USD;
 /** The choices' wording after the longest chapter (its window, choices.ts), and a title, on the small model, two attempts each. */
 const PREPARE_USD = 2 * (primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, CHOICES_CAPS_AT_MOST.maxOutputTokens) + primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, 2_000));
+/**
+ * One chapter written behind a choice, ahead of the reader (who may choose another): its writer's attempts at their caps, a polish, the output check with its repair, and the
+ * contradiction checks and repair of the live gate. A run reserves one of these for each, and for itself the current chapter's, never the sum.
+ */
+const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + OUTPUT_CHECK_USD + LIVE_USD / CHAPTERS_AT_ONCE;
+/** The current chapter of a run: a chapter of the same kind (it may be one held and written again through the gate), and the preparation and the memory of what was read. */
+const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing) + PREPARE_USD + MEMORY_USD;
 export const COST = {
-  /** The chapters in hand at once (the current one and one behind each choice offered), each its writer's attempts at both caps on the prose role's model, a polish call, and the output check with its repair; and any preparation keepWriting has to redo. */
-  write: CHAPTERS_AT_ONCE * (CHAPTER_WRITE_USD + POLISH_USD + OUTPUT_CHECK_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
-  /** The same for a story begun with the scene form (writeReserve): each chapter is a call for every scene (and the retries), and a polish for each. */
-  writeScenes: CHAPTERS_AT_ONCE * (SCENES_WRITE_USD + SCENES_POLISH_USD + OUTPUT_CHECK_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
+  /** What a writer run reserves to write the chapter the reader is on, and to remember what they have read: the chapter is admitted first, and the chapters behind its choices only after, each by its own `ahead`. */
+  write: CURRENT_USD(CHAPTER_WRITE_USD, POLISH_USD),
+  /** The same for a story begun with the scene form (writeReserve): a call for every scene (and the retries), and a polish for each. */
+  writeScenes: CURRENT_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
+  /** One chapter written ahead, behind a choice, of a story whose chapters are of one piece; a refused reservation leaves it to be written when the reader reaches it. */
+  ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD),
+  /** The same for a story in scenes. */
+  aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * primaryUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, 8_000),
   /** A title's first chapter and the offer after it, which a new story writes in scenes: its writer's attempts at both caps, its polish call, the output check's reading of it (it streams live, so it is read and not repaired), and the preparation. */
@@ -252,11 +263,32 @@ async function pay(payer: Payer, usd: number, work: () => Promise<unknown>): Pro
   }
 }
 
-/** What a writer run of the story reserves: a story begun with the scene form writes each chapter in scenes, which costs more; one begun before it, as it always did. */
-async function writeReserve(db: Db, storyId: string): Promise<number> {
+/** What a writer run of the story reserves for the chapter the reader is on, and for each chapter written ahead: a story begun with the scene form writes each chapter in scenes, which costs more; one begun before it, as it always did. */
+async function writeReserve(db: Db, storyId: string): Promise<{ current: number; ahead: number }> {
   const state = await loadStory(db, storyId).catch(() => null);
-  return inScenes(state?.settings) ? COST.writeScenes : COST.write;
+  return inScenes(state?.settings) ? { current: COST.writeScenes, ahead: COST.aheadScenes } : { current: COST.write, ahead: COST.ahead };
 }
+
+/**
+ * How a writer run is admitted to write a chapter ahead of the reader: the site's keys reserve for that chapter alone, and a refusal leaves it
+ * unwritten (a story is never held up by what its speculative branches add up to); a reader's own key is the reader's own cap, which is checked.
+ * The run is already in the payer's scope, so this reserves and runs.
+ */
+const admitAhead = (payer: Payer, usd: number) => async (work: () => Promise<void>) => {
+  if (payer.readerPaid) {
+    if (await payer.capReached()) return false;
+    await work();
+    return true;
+  }
+  const release = await reserve(usd, payer.readerId);
+  if (!release) return false;
+  try {
+    await work();
+    return true;
+  } finally {
+    await release();
+  }
+};
 
 export async function writeOn(storyId: string) {
   const db = storyDb();
@@ -268,7 +300,7 @@ export async function writeOn(storyId: string) {
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
     async () => {
       // The act at a break, when one is due, is planned beside the writing: the reader is reading while it runs, and neither waits for the other (E5).
-      const done = await Promise.allSettled([pay(payer, reserved, () => keepWriting(db, storyId)), planDueAct(db, storyId, payer)]);
+      const done = await Promise.allSettled([pay(payer, reserved.current, () => keepWriting(db, storyId, { admit: admitAhead(payer, reserved.ahead) })), planDueAct(db, storyId, payer)]);
       const failed = done.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (failed) throw failed.reason;
       // What the story did to its reader's world: once its chapters are written and remembered.
@@ -287,25 +319,42 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
   const act = await dueAct(db, storyId, await loadStory(db, storyId));
   if (act === null) return;
   await paid(`act/${storyId}/${act}`, null, async () => {
-    const attempt = await claimAct(db, storyId, act);
-    if (attempt === null) return;
+    const claim = await claimAct(db, storyId, act);
+    if (claim === null) return;
+    const { token } = claim;
+    // The try is the holder's alone while its lease lives: the lease is renewed while the try is inside its deadline, and a try that cannot renew it (another has the act, or its time is over) is stopped. Every write that ends the hold is fenced by the token: a try that was taken over writes nothing.
+    const stop = new AbortController();
+    const beat = heartbeat(db, storyId, act, token, { onLost: () => stop.abort(new Error("the act's lease was lost")) });
     let result: ActPlanResult | null = null;
     let ran: Awaited<ReturnType<typeof pay>>;
     try {
       ran = await pay(payer, ACT_USD, async () => {
-        result = await planAct(db, storyId, act, { attempt });
+        result = await planAct(db, storyId, act, { attempt: claim.attempt, signal: stop.signal, deadlineMs: claim.deadlineMs, lease: { token } });
       });
     } catch (e) {
-      await failAct(db, storyId, act, safeMessage(e));
+      beat.stop();
+      await failAct(db, storyId, act, token, safeMessage(e));
       throw e;
     }
+    beat.stop();
     const r = result as ActPlanResult | null;
-    if (ran !== "ran" || !r) return releaseAct(db, storyId, act);
-    if (r.ok === "skipped") return settleAct(db, storyId, act);
-    if (!r.ok) return failAct(db, storyId, act, `${r.outcome}: ${r.error}`);
-    await finishAct(db, storyId, act, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd });
+    if (ran !== "ran" || !r) {
+      await releaseAct(db, storyId, act, token);
+      return;
+    }
+    if (r.ok === "skipped") {
+      await settleAct(db, storyId, act, token);
+      return;
+    }
+    if (!r.ok) {
+      await failAct(db, storyId, act, token, `${r.outcome}: ${r.error}`);
+      return;
+    }
+    // The act is in the log; the row says so only if it is still this run's, and the openings are written ahead by the run that holds it.
+    if (!(await finishAct(db, storyId, act, token, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd }))) return;
     // The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
-    await pay(payer, await writeReserve(db, storyId), () => keepWriting(db, storyId));
+    const reserved = await writeReserve(db, storyId);
+    await pay(payer, reserved.current, () => keepWriting(db, storyId, { admit: admitAhead(payer, reserved.ahead) }));
   });
 }
 

@@ -9,6 +9,7 @@ import { percentile, renderReport, stat } from "@/src/botrun/report";
 import { runBots } from "@/src/botrun/run";
 import { BotBudget, botScope } from "@/src/botrun/spend";
 import { StubEngine, type StubOptions } from "@/src/botrun/stub";
+import { SITE_EFFORTS, siteModelFor } from "@/src/llm/providers";
 import type { BeginSpec, Clock, RunConfig } from "@/src/botrun/types";
 
 // No model, database or network anywhere: the stub engine stands in for the story service, on a virtual clock.
@@ -18,6 +19,8 @@ const config = (over: Partial<RunConfig> = {}): RunConfig => ({
   world: "stub",
   genre: "mystery",
   length: "short",
+  cast: "leads-present",
+  seat: null,
   stories: 1,
   concurrency: 1,
   seed: 7,
@@ -70,7 +73,7 @@ describe("a bot run on the stub engine", () => {
 
   it("computes the report: cost per chapter and per act break, waits, holds, retries, endings and the failures behind them", async () => {
     // A slow act plan makes an interlude at each of a medium story's two act breaks; chapter 3 is held once.
-    const { go } = setup({ length: "medium", stories: 2, concurrency: 2 }, { actPlanMs: 900_000, holds: [3] });
+    const { go } = setup({ length: "medium", cast: "leads-central", stories: 2, concurrency: 2 }, { actPlanMs: 900_000, holds: [3] });
     const report = await go();
     const t = report.totals;
     expect(t).toMatchObject({ stories: 2, ended: 2, chaptersRead: 20, holds: 2, readerRetries: 2 });
@@ -81,7 +84,9 @@ describe("a bot run on the stub engine", () => {
     expect(t.costPerChapterUsd).toBeCloseTo((2 * perStory) / 20, 4);
     expect(t.costPerActBreakUsd).toBeCloseTo(0.06, 6);
     expect(t.costPerActUsd).toBeCloseTo(perStory / 3, 4);
+    // At the end of chapters 3 and 6, the last of an act, the choices wait for the act's plan.
     expect(t.interludes.count).toBe(4);
+    expect(report.stories[0].chapters.filter((c) => c.endInterludeMs !== null).map((c) => c.number)).toEqual([3, 6]);
     expect(t.interludes.totalMs).toBeGreaterThan(4 * 600_000);
     expect(t.actPlanMs).toMatchObject({ n: 4, p50: 900_000, p95: 900_000 });
     expect(t.actBreakWaitMs.n).toBe(4);
@@ -97,10 +102,28 @@ describe("a bot run on the stub engine", () => {
   });
 
   it("has no interlude when the act plan is ready before the reader needs it", async () => {
-    const { go } = setup({ length: "medium", stories: 2, concurrency: 2 }, { actPlanMs: 20_000 });
+    const { go } = setup({ length: "medium", cast: "leads-central", stories: 2, concurrency: 2 }, { actPlanMs: 20_000 });
     const report = await go();
     expect(report.totals.interludes.count).toBe(0);
     expect(report.failures).toEqual([]);
+  });
+
+  it("says whether the act path ran for each story, and by whom each act was planned", async () => {
+    // Settings of the reader's own (a cast, a seat): planned act by act, the showrunner for the first act and each break, the part planner standing in for act 3.
+    const own = await setup({ length: "medium", cast: "leads-central", stories: 2, concurrency: 2 }, { fallbackActs: [3] }).go();
+    expect(own.totals.actPath).toEqual({ storiesByAct: 2, storiesWhole: 0, agentActs: 4, fallbackActs: 2 });
+    expect(own.stories[0].actPath).toMatchObject({ byAct: true, agent: 2, fallback: 1 });
+    expect(own.stories[0].actPath!.acts.map((a) => [a.act, a.by])).toEqual([[1, "showrunner"], [2, "showrunner"], [3, "planner"]]);
+    expect(renderReport(own)).toMatch(/2 stories planned act by act \(4 acts by the showrunner, 2 by the part planner\), 0 planned whole/);
+    expect(renderReport(own)).not.toMatch(/WARNING/);
+    const seat = await setup({ length: "medium", cast: "leads-present", seat: "arrival", stories: 1 }).go();
+    expect(seat.totals.actPath.storiesByAct).toBe(1);
+    // The plain ask is planned whole: no act waits on a plan, the report says so, and warns that no act break was measured.
+    const plain = await setup({ length: "medium", cast: "leads-present", stories: 2, concurrency: 2 }, { actPlanMs: 900_000 }).go();
+    expect(plain.totals.actPath).toEqual({ storiesByAct: 0, storiesWhole: 2, agentActs: 0, fallbackActs: 0 });
+    expect(plain.totals.interludes.count).toBe(0);
+    expect(plain.totals.costPerActBreakUsd).toBeNull();
+    expect(renderReport(plain)).toMatch(/WARNING: the act path did not run for 2 stories/);
   });
 
   it("is repeatable from its seed and follows a policy list before choosing at random", async () => {
@@ -134,7 +157,7 @@ describe("reading-time pacing under fake timers", () => {
     const clock: Clock = realClock;
     const engine = new StubEngine({ clock });
     const deps: Omit<BotDeps, "halted"> = { engine, clock, pace: { wpm: DEFAULT_WPM, fixedSeconds: 30 }, pollMs: 1_000, stallMs: 600_000, maxRetries: 1, settleMs: 0, policy: [] };
-    const spec: BeginSpec = { index: 0, seed: 3, readerId: "botrun:t:0", length: "short", genre: "mystery", start: "shelf" };
+    const spec: BeginSpec = { index: 0, seed: 3, readerId: "botrun:t:0", length: "short", genre: "mystery", start: "shelf", cast: "leads-present", seat: null };
     const started = Date.now();
     const done = runBot(spec, { ...deps, halted: () => null });
     await vi.advanceTimersByTimeAsync(29_000);
@@ -175,9 +198,23 @@ describe("the command lines", () => {
 });
 
 describe("the spend scope", () => {
+  it("sends the efforts the site's keys send for each role, so cost and latency are what readers get, wherever the model is the site's own", () => {
+    const env = { OPENAI_API_KEY: "sk-test-0123456789abcdef" };
+    const site = botScope(null, env);
+    expect(site.models).toEqual({ strong: siteModelFor("strong"), prose: siteModelFor("prose"), small: siteModelFor("small") });
+    expect(site.efforts).toEqual({ strong: SITE_EFFORTS.strong, prose: SITE_EFFORTS.prose, small: SITE_EFFORTS.small });
+    expect(SITE_EFFORTS).toEqual({ strong: "high", prose: "xhigh", small: "xhigh" });
+    // One model for every role: only the roles it is the site's model for take the site's effort for them.
+    const luna = botScope({ provider: "openai", model: siteModelFor("small"), effort: null }, env);
+    expect(luna.efforts).toEqual({ prose: "xhigh", small: "xhigh" });
+    expect(botScope({ provider: "openai", model: "gpt-6.2-sol", effort: null }, env).efforts).toBeUndefined();
+  });
+
   it("is owned by 'botrun', uses one model for every role when overridden, and needs a key", () => {
     expect(() => botScope(null, {})).toThrow(/no key for openai/);
     const scope = botScope({ provider: "anthropic", model: "claude-haiku-5-5", effort: null }, { ANTHROPIC_API_KEY: "sk-ant-test-0123456789" });
     expect(scope).toMatchObject({ owner: "botrun", provider: "anthropic", models: { strong: "claude-haiku-5-5", prose: "claude-haiku-5-5", small: "claude-haiku-5-5" } });
+    // Another provider's model keeps the effort each call site asks for.
+    expect(scope.efforts).toBeUndefined();
   });
 });

@@ -4,7 +4,8 @@
 import { admitUsd } from "@/src/llm/meter";
 import { LENGTH_CHAPTERS, type Length } from "@/src/story/terms";
 import type { BotBudget } from "./spend";
-import type { ActPlanRun, BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
+import { isCustomCast } from "@/src/story/cast-policy";
+import type { ActPlanned, ActPlanRun, BeginSpec, Begun, Clock, Failure, ReaderEngine, StoryAudit, StoryShot } from "./types";
 
 export interface StubOptions {
   clock: Clock;
@@ -26,6 +27,8 @@ export interface StubOptions {
   usd?: { plan?: number; chapter?: number; actPlan?: number };
   /** Chapters held once by the release gate: the reader sees a failure until Retry. */
   holds?: number[];
+  /** Acts the part planner plans because the showrunner agent did not hand one in. */
+  fallbackActs?: number[];
 }
 
 const DEFAULTS = { words: 900, firstParagraphMs: 6_000, writeMs: 30_000, offerMs: 4_000, actPlanMs: 20_000, planMs: 90_000 };
@@ -38,6 +41,8 @@ interface Chapter {
   firstAt: number;
   completeAt: number;
   choicesAt: number;
+  /** The last chapter of an act of a story planned act by act: its choices wait for the act's plan, which lands at this time. */
+  planAt: number | null;
   held: boolean;
   /** The release gate has had its say on this chapter (held it, once, if the options say so). */
   gated: boolean;
@@ -53,9 +58,11 @@ interface Call {
 interface Story {
   total: number;
   acts: number;
+  /** Planned act by act, as an ask with settings of its own is (wantsShowrunner); else the whole story is planned at the ask and no act waits on a plan. */
+  byAct: boolean;
+  planned: ActPlanned[];
   chapters: Chapter[];
   calls: Call[];
-  actReadyAt: number;
   holds: number;
   retried: number;
   tone: string;
@@ -103,7 +110,7 @@ export class StubEngine implements ReaderEngine {
   private chapterAt(number: number, rowAt: number): Chapter {
     const firstAt = rowAt + this.opts.firstParagraphMs;
     const completeAt = rowAt + this.opts.writeMs;
-    return { number, rowAt, firstAt, completeAt, choicesAt: completeAt + this.opts.offerMs, held: false, gated: false, paragraphs: paragraphsOf(this.opts.words) };
+    return { number, rowAt, firstAt, completeAt, choicesAt: completeAt + this.opts.offerMs, planAt: null, held: false, gated: false, paragraphs: paragraphsOf(this.opts.words) };
   }
 
   async begin(spec: BeginSpec): Promise<Begun> {
@@ -112,9 +119,10 @@ export class StubEngine implements ReaderEngine {
     const story: Story = {
       total: this.opts.chapters?.[spec.length] ?? LENGTH_CHAPTERS[spec.length].target,
       acts: this.opts.acts?.[spec.length] ?? ACTS[spec.length],
+      byAct: spec.length !== "short" && spec.start === "ask" && isCustomCast({ cast: { default: spec.cast, presence: {} }, seat: spec.seat }),
+      planned: [],
       chapters: [],
       calls: [],
-      actReadyAt: 0,
       holds: 0,
       retried: 0,
       tone: TONES[(spec.index + spec.seed) % TONES.length],
@@ -123,10 +131,11 @@ export class StubEngine implements ReaderEngine {
       await this.spend(story, "story-plan", this.usd("plan"), planMs!);
       await this.clock.sleep(planMs!);
     }
+    if (story.byAct) story.planned.push({ act: 1, by: "showrunner", outcome: "submitted", costUsd: null, secondsToPlan: null, secondsToOpen: null });
     const beganAt = this.clock.now();
     await this.spend(story, "story-chapter", this.usd("chapter"), this.opts.writeMs);
     // A title's first chapter is written before anyone opens it.
-    story.chapters.push({ number: 1, rowAt: beganAt, firstAt: beganAt + 800, completeAt: beganAt + 800, choicesAt: beganAt + 800 + this.opts.offerMs, held: false, gated: false, paragraphs: paragraphsOf(this.opts.words) });
+    story.chapters.push({ number: 1, rowAt: beganAt, firstAt: beganAt + 800, completeAt: beganAt + 800, choicesAt: beganAt + 800 + this.opts.offerMs, planAt: null, held: false, gated: false, paragraphs: paragraphsOf(this.opts.words) });
     this.stories.set(storyId, story);
     return { storyId, title: `Stub story ${spec.index + 1}`, planMs, beganAt };
   }
@@ -152,13 +161,15 @@ export class StubEngine implements ReaderEngine {
           title: `Chapter ${c.number}`,
           paragraphs: shown,
           complete,
-          choices: complete && !last && c.choicesAt <= now ? [{ id: `${c.number}-a`, label: "Go on alone" }, { id: `${c.number}-b`, label: "Ask for help" }] : [],
+          choices: complete && !last && c.choicesAt <= now && (c.planAt === null || c.planAt <= now) ? [{ id: `${c.number}-a`, label: "Go on alone" }, { id: `${c.number}-b`, label: "Ask for help" }] : [],
           ...(story.acts > 1 ? { part: this.partOf(story, c.number) } : {}),
         };
       });
     const final = chapters.find((c) => c.number === story.total);
     const newest = story.chapters.at(-1)!;
-    return { chapters, ending: final?.complete ? { tone: story.tone } : null, failed, pending: newest.rowAt > now };
+    // The interlude: the next chapter is not in the book yet, or the act's plan is late and the last chapter of the act has no choices.
+    const waitingForPlan = story.chapters.some((c) => c.planAt !== null && !c.held && c.completeAt + this.opts.offerMs <= now && now < c.planAt);
+    return { chapters, ending: final?.complete ? { tone: story.tone } : null, failed, pending: newest.rowAt > now || waitingForPlan };
   }
 
   async choose(storyId: string, action: string): Promise<boolean> {
@@ -170,15 +181,18 @@ export class StubEngine implements ReaderEngine {
     if (next > story.total) return false;
     this.choices.push({ storyId, at: now, action });
     await this.spend(story, "story-chapter", this.usd("chapter"), this.opts.writeMs);
-    // The choice into an act's last chapter sets the showrunner to plan the act that follows.
-    if (next < story.total && this.partOf(story, next + 1) > this.partOf(story, next)) {
+    // The choice into an act's last chapter sets the showrunner to plan the act that follows; that chapter's own choices wait for the plan.
+    let planAt: number | null = null;
+    if (story.byAct && next < story.total && this.partOf(story, next + 1) > this.partOf(story, next)) {
+      const act = this.partOf(story, next + 1);
+      const by = this.opts.fallbackActs?.includes(act) ? "planner" : "showrunner";
       await this.spend(story, "agent-showrunner", this.usd("actPlan"), this.opts.actPlanMs);
-      story.actReadyAt = now + this.opts.actPlanMs;
+      story.planned.push({ act, by, outcome: by === "planner" ? "planner (agent: stub)" : "submitted", costUsd: this.usd("actPlan"), secondsToPlan: this.opts.actPlanMs / 1000, secondsToOpen: null });
+      planAt = now + this.opts.actPlanMs;
     }
-    const opensAct = this.partOf(story, next) > this.partOf(story, current.number);
-    // Written ahead from the moment the choices were offered; an act's opening waits for its plan.
-    const rowAt = Math.max(current.choicesAt, opensAct ? story.actReadyAt : 0);
-    story.chapters.push(this.chapterAt(next, rowAt));
+    // Written ahead from the moment the choices were offered, which for the chapter after an act's plan is when the plan landed.
+    const rowAt = current.planAt === null ? current.choicesAt : Math.max(current.choicesAt, current.planAt);
+    story.chapters.push({ ...this.chapterAt(next, rowAt), planAt });
     return true;
   }
 
@@ -213,6 +227,7 @@ export class StubEngine implements ReaderEngine {
       contradictionRepairs: 0,
       contradictionsLeft: 0,
       actPlans,
+      actPath: { byAct: story.byAct, acts: story.planned, agent: story.planned.filter((a) => a.by === "showrunner").length, fallback: story.planned.filter((a) => a.by === "planner").length },
       failures,
     };
   }

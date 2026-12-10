@@ -5,7 +5,7 @@
 // counted when it is recorded. Nothing here reads a key or sends a call.
 import { RunBudget } from "@/src/llm/budget";
 import type { Role } from "@/src/llm/catalog";
-import { siteModelFor } from "@/src/llm/providers";
+import { SITE_EFFORTS, siteModelFor } from "@/src/llm/providers";
 import type { KeyScope } from "@/src/llm/scope";
 import type { Halt } from "./types";
 
@@ -43,14 +43,18 @@ export class BotBudget extends RunBudget {
 
 /**
  * The key scope every bot call runs in: one model for every role when `model` is given, else the models the site runs
- * each role on, on OpenAI. Embeddings (story memory) use the OpenAI key either way. The key is read here and goes no further than the scope.
+ * each role on, on OpenAI. A role on the model the site runs it on also runs at the effort the site's keys send for it
+ * (SITE_EFFORTS: xhigh for prose and small, high for strong), so cost and latency are what readers get; a role on another
+ * model keeps the effort each call site asks for. Embeddings (story memory) use the OpenAI key either way. The key is read
+ * here and goes no further than the scope.
  */
 export function botScope(model: ModelSpec | null, env: Record<string, string | undefined> = process.env, owner = BOT_OWNER): KeyScope {
   const provider = model?.provider ?? "openai";
   const apiKey = env[KEY_ENV[provider]];
   if (!apiKey) throw new Error(`no key for ${provider}: set ${KEY_ENV[provider]}`);
   const models = Object.fromEntries(ROLES.map((role) => [role, model?.model ?? siteModelFor(role)])) as Record<Role, string>;
-  return { owner, provider, apiKey, models };
+  const efforts = Object.fromEntries(ROLES.filter((role) => provider === "openai" && models[role] === siteModelFor(role)).map((role) => [role, SITE_EFFORTS[role]]));
+  return { owner, provider, apiKey, models, ...(Object.keys(efforts).length ? { efforts } : {}) };
 }
 
-export const modelLabel = (model: ModelSpec | null) => (model ? `${model.provider}/${model.model}` : `openai/site defaults (${ROLES.map((r) => siteModelFor(r)).join(", ")})`);
+export const modelLabel = (model: ModelSpec | null) => (model ? `${model.provider}/${model.model}` : `openai/site defaults (${ROLES.map((r) => `${r} ${siteModelFor(r)} ${SITE_EFFORTS[r]}`).join(", ")})`);

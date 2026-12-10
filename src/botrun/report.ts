@@ -28,6 +28,7 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
   const endings: Record<string, number> = {};
   for (const s of stories) if (s.ending) endings[s.ending] = (endings[s.ending] ?? 0) + 1;
   const failures: Failure[] = stories.flatMap((s) => s.failures);
+  const paths = stories.flatMap((s) => (s.actPath ? [s.actPath] : []));
   return {
     format: 1,
     createdAt,
@@ -54,6 +55,7 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
       interludes: { count: sum(stories.map((s) => s.interludes.count)), totalMs: sum(stories.map((s) => s.interludes.totalMs)) },
       retries: sum(audited.map((s) => s.audit!.retries)),
       readerRetries: sum(stories.map((s) => s.retriesByReader)),
+      actPath: { storiesByAct: paths.filter((p) => p.byAct).length, storiesWhole: paths.filter((p) => !p.byAct).length, agentActs: sum(paths.map((p) => p.agent)), fallbackActs: sum(paths.map((p) => p.fallback)) },
       holds: sum(audited.map((s) => s.audit!.holds)),
       outputRepairs: sum(audited.map((s) => s.audit!.outputRepairs)),
       contradictionRepairs: sum(audited.map((s) => s.audit!.contradictionRepairs)),
@@ -64,10 +66,20 @@ export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: n
   };
 }
 
+/** How a story was planned: "-" for a short story, "whole" for one planned all at once, else the acts the showrunner agent planned (A) and the part planner did (P). */
+const actsCell = (s: StoryReport) => (s.length === "short" || !s.actPath ? "-" : s.actPath.byAct ? `${s.actPath.agent}A${s.actPath.fallback}P` : "whole");
+
 const sec = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
 const usd = (v: number | null) => (v === null ? "-" : `$${v.toFixed(3)}`);
 const cell = (v: string | number, width: number) => String(v).padEnd(width);
 const statLine = (name: string, s: Stat) => `${cell(name, 26)} n=${s.n}  p50 ${sec(s.p50)}  p95 ${sec(s.p95)}  max ${sec(s.max)}`;
+
+function actPathLine(report: RunReport): string {
+  const { storiesByAct, storiesWhole, agentActs, fallbackActs } = report.totals.actPath;
+  if (!storiesByAct && !storiesWhole) return "act path: not known (no story reached its audit)";
+  const line = `act path: ${storiesByAct} stories planned act by act (${agentActs} acts by the showrunner, ${fallbackActs} by the part planner), ${storiesWhole} planned whole`;
+  return storiesWhole ? `${line}\nWARNING: the act path did not run for ${storiesWhole} stories, so no act break was measured for them: ask with a cast of their own (--cast leads-central) or a seat (--seat)` : line;
+}
 
 /** The report as a table for a terminal: a row per story, then the aggregate. */
 export function renderReport(report: RunReport): string {
@@ -85,12 +97,13 @@ export function renderReport(report: RunReport): string {
       cell(`${s.interludes.count}/${sec(s.interludes.totalMs)}`, 10),
       cell(a ? a.retries : "-", 4),
       cell(a ? a.holds : "-", 4),
+      cell(actsCell(s), 6),
       cell(a ? a.contradictionRepairs : "-", 4),
       cell(sec(s.totalMs), 8),
       s.error ? `  ${s.error.slice(0, 60)}` : "",
     ].join(" ");
   });
-  const head = ["#  ", "status ", "ending     ", "ch  ", "cost    ", "$/ch    ", "1st par", "interlude ", "retr", "hold", "fix ", "run     "].join(" ");
+  const head = ["#  ", "status ", "ending     ", "ch  ", "cost    ", "$/ch    ", "1st par", "interlude ", "retr", "hold", "acts  ", "fix ", "run     "].join(" ");
   return [
     `bot run: ${c.stories} ${c.length} stories, genre ${c.genre}, world ${c.world}, model ${c.model}${c.dryRun ? " (DRY RUN: stub model, virtual time)" : ""}`,
     `reading: ${c.pace.fixedSeconds !== undefined ? `${c.pace.fixedSeconds} s a chapter` : `${c.pace.wpm} words a minute`}, concurrency ${c.concurrency}, seed ${c.seed}`,
@@ -107,6 +120,7 @@ export function renderReport(report: RunReport): string {
     statLine("run time per story", t.runMs),
     `interlude waits: ${t.interludes.count} (${sec(t.interludes.totalMs)} in all)`,
     `call retries ${t.retries}, reader pressed Retry ${t.readerRetries} times, chapters held or failed ${t.holds}, output repairs ${t.outputRepairs}, contradiction repairs ${t.contradictionRepairs}, contradictions left ${t.contradictionsLeft}`,
+    ...(c.length === "short" ? [] : [actPathLine(report)]),
     `failures recorded: ${report.failures.length}`,
     ...(report.halted ? [`STOPPED: ${report.halted.message} (${report.halted.reason}); stories in flight were left as far as they had come`] : []),
   ].join("\n");

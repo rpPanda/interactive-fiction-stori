@@ -8,7 +8,9 @@
 //   npm run botrun -- --dry-run --length medium --stories 10     (a stub model: no calls, no database, no cap needed)
 //
 // Options: --start shelf|ask|auto (auto: a shelf title for short, an ask for medium and novel), --concurrency n (default
-// min(stories, 3)), --seed n, --policy first,2,last,"words of a choice" (choices in order, then random), --wpm n or
+// min(stories, 3)), --cast leads-present|leads-central|leads-absent and --seat <entry point id> (what the reader asks of the cast and
+// where the story begins: a medium story or a novel is planned act by act only when its ask has settings of its own, so an ask for
+// one defaults to --cast leads-central, "At the centre"; --cast leads-present measures the plain ask, planned whole), --seed n, --policy first,2,last,"words of a choice" (choices in order, then random), --wpm n or
 // --reading-seconds s, --poll-seconds s, --stall-minutes m, --settle-seconds s, --max-retries n, --out file,
 // --stub-act-plan-seconds s and --stub-holds 2,5 (dry run only: a slow act plan and held chapters).
 import { lockToLocalDatabase } from "@/src/db/local-only";
@@ -26,6 +28,7 @@ import type { BotDeps } from "@/src/botrun/bot";
 import type { ReaderEngine, RunConfig, RunReport } from "@/src/botrun/types";
 import { withBudget } from "@/src/llm/budget";
 import { withKeyScope } from "@/src/llm/scope";
+import { CAST_DEFAULTS, type CastDefault } from "@/src/story/cast-policy";
 import { DEFAULT_GENRE, LENGTHS, type Length } from "@/src/story/terms";
 
 const integer = (name: string, raw: string, min: number, max: number) => {
@@ -53,6 +56,8 @@ async function main() {
       "max-usd": { type: "string" },
       "model-override": { type: "string" },
       start: { type: "string", default: "auto" },
+      cast: { type: "string" },
+      seat: { type: "string" },
       concurrency: { type: "string" },
       seed: { type: "string", default: "1" },
       policy: { type: "string" },
@@ -79,6 +84,9 @@ async function main() {
   if (!["shelf", "ask", "auto"].includes(values.start)) throw new Error("--start is shelf, ask or auto");
   const start = values.start === "auto" ? (length === "short" ? "shelf" : "ask") : (values.start as "shelf" | "ask");
   if (start === "shelf" && length !== "short") throw new Error("a shelf holds short stories only: a medium story or a novel is an ask (--start ask)");
+  if (values.cast !== undefined && !CAST_DEFAULTS.includes(values.cast as CastDefault)) throw new Error(`--cast is ${CAST_DEFAULTS.join(", ")}`);
+  const cast = (values.cast ?? (start === "ask" && length !== "short" ? "leads-central" : "leads-present")) as CastDefault;
+  if (values.seat && start === "shelf") throw new Error("--seat is for an ask: a shelf title begins where it begins");
   const model: ModelSpec | null = values["model-override"] ? parseModel(values["model-override"]) : null;
   if (model?.effort) throw new Error("--model-override takes no :effort: each production call sets its own reasoning effort");
   if (!dryRun && !values.world) throw new Error("--world <slug> is required (the address word of a ready world)");
@@ -87,6 +95,8 @@ async function main() {
     world: values.world ?? "(stub)",
     genre: values.genre,
     length,
+    cast,
+    seat: values.seat ?? null,
     stories,
     concurrency,
     seed: integer("seed", values.seed, 0, 2 ** 31),

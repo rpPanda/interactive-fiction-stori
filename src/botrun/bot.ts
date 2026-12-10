@@ -61,6 +61,7 @@ export async function runBot(spec: BeginSpec, deps: BotDeps): Promise<StoryRepor
     interludes: { count: 0, totalMs: 0 },
     retriesByReader: 0,
     totalMs: 0,
+    actPath: null,
     audit: null,
     failures: [],
   };
@@ -103,6 +104,8 @@ export async function runBot(spec: BeginSpec, deps: BotDeps): Promise<StoryRepor
     let number = 1;
     let since = begun.beganAt;
     let previousPart: number | null = null;
+    // What the reader waited at the end of the chapter before for the act's plan (the break's interlude), part of the wait at the act break.
+    let breakWaitMs = 0;
     for (;;) {
       // The first whole paragraph; before it, a chapter not yet in the book (after a choice) is the interlude.
       const interlude = { at: null as number | null };
@@ -136,21 +139,33 @@ export async function runBot(spec: BeginSpec, deps: BotDeps): Promise<StoryRepor
       const part = whole.chapter.part ?? null;
       const opensPart = number > 1 && part !== null && part !== previousPart;
       previousPart = part ?? previousPart;
-      const record: ChapterRecord = { number, title: first.title, words, firstParagraphMs, readMs, endWaitMs: 0, interludeMs, part, opensPart };
+      const record: ChapterRecord = { number, title: first.title, words, firstParagraphMs, readMs, endWaitMs: 0, interludeMs, endInterludeMs: null, part, opensPart };
       report.chapters.push(record);
-      // An interlude is part of the wait: it lasts until the chapter is in the book, and the paragraph follows.
-      if (opensPart) report.actBreakWaitsMs.push(firstParagraphMs);
+      // The wait at an act break is what the reader waited for the plan at the end of the chapter before, and from the choice to the opening's first paragraph (an interlude after the choice is part of that).
+      if (opensPart) report.actBreakWaitsMs.push(breakWaitMs + firstParagraphMs);
+      breakWaitMs = 0;
 
       if (whole.ending) {
         report.ending = whole.ending.tone;
         report.status = "ended";
         break;
       }
+      // The choices after the last chapter of an act are offered once the act is planned: until then the page shows the interlude (shot.pending).
+      const ending = { at: null as number | null };
       const offered = await waitFor(number, (shot) => {
         const chapter = chapterOf(shot, number);
-        return chapter?.choices.length ? chapter.choices : null;
+        if (chapter?.choices.length) return chapter.choices;
+        if (shot.pending) ending.at ??= done;
+        return null;
       });
       record.endWaitMs = Math.max(0, clock.now() - done);
+      if (ending.at !== null) {
+        record.endInterludeMs = clock.now() - ending.at;
+        breakWaitMs = record.endInterludeMs;
+        report.interludes.count++;
+        report.interludes.totalMs += record.endInterludeMs;
+        note({ kind: "interlude", chapter: number, detail: `the choices after chapter ${number}, the last of an act, waited ${(record.endInterludeMs / 1000).toFixed(1)} s for the act's plan`, callIds: [] });
+      }
 
       const choice = pick(offered, deps.policy[number - 1], random);
       since = clock.now();
@@ -173,6 +188,7 @@ export async function runBot(spec: BeginSpec, deps: BotDeps): Promise<StoryRepor
       note({ kind: "check", detail: `the audit of the story's calls failed: ${safeMessage(e)}`, callIds: [] });
       return null;
     });
+    report.actPath = report.audit?.actPath ?? null;
     if (report.audit) {
       // An interlude is traced to the act plans the story had run: the calls that were late.
       const plans = report.audit.actPlans.flatMap((a) => a.callIds).slice(0, 4);

@@ -11,7 +11,7 @@ import { EPILOGUE_MARK } from "./director";
 import { copiedSecrets } from "./headless";
 import { actorOf, genreOf, tellerOf, type StoryPlan } from "./plan";
 import { PROTAGONIST } from "./pool";
-import { storedScenes, wordsOf } from "./scenes";
+import { sceneStartsOf, scenesByStarts, wordsOf } from "./scenes";
 import { loadStory } from "./store";
 import { targetsFor, type Cadence } from "./telling/cadence";
 import { proseStats, proseWarnings, type ProseTargets } from "./telling/prose-stats";
@@ -70,11 +70,15 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
   if (!legacy && problems.length === 0 && (words < range.min || words > range.max)) warnings.push(`${words} words, outside the range of ${range.min} to ${range.max}`);
   // A chapter in scenes: each scene against its own range, which a scene that runs short or long does not take the chapter's total with it.
   if (brief.scenes) {
-    storedScenes(paragraphs).forEach((scene, i) => {
-      const own = brief.scenes![i]?.wordRange;
-      const n = wordsOf(scene);
-      if (own && (n < own.min * (1 - LENGTH_SLACK.under) || n > own.max * (1 + LENGTH_SLACK.over))) warnings.push(`scene ${i + 1} has ${n} words, against a range of ${own.min} to ${own.max}`);
-    });
+    // Told by the scene breaks code set, which is all the text says: only a chapter whose scenes they show is read scene by scene.
+    const scenes = scenesByStarts(paragraphs, sceneStartsOf(paragraphs, null));
+    if (scenes.length === brief.scenes.length) {
+      scenes.forEach((scene, i) => {
+        const own = brief.scenes![i].wordRange;
+        const n = wordsOf(scene);
+        if (n < own.min * (1 - LENGTH_SLACK.under) || n > own.max * (1 + LENGTH_SLACK.over)) warnings.push(`scene ${i + 1} has ${n} words, against a range of ${own.min} to ${own.max}`);
+      });
+    }
   }
   if (!final && findClosingSummary(prose.at(-1) ?? "").length) warnings.push("the last paragraph sums up or points a moral instead of landing the hook and stopping");
   return { pass: problems.length === 0, problems, warnings };

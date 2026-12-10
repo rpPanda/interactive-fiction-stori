@@ -4,10 +4,10 @@ import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
 import { intentionsText, readIntentions } from "@/src/story/intentions";
-import { loadStory, createStory } from "@/src/story/store";
+import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { makeChoice, prepare } from "@/src/story/play";
 import { planAct, ACT_BREAK, ACT_LIMITS } from "@/src/story/showrunner/acts";
-import { ACT_AGENT_TRIES, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, failAct, gaveUp, queueAct, retryAct } from "@/src/story/showrunner/work";
+import { ACT_AGENT_TRIES, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { payerFor } from "@/src/keys/run";
@@ -17,11 +17,21 @@ import { buildWorld } from "./world-fixture";
 import { actBody, SETTINGS, startPlan } from "./story-acts-fixture";
 
 // What the part planner and the spoiler check answer, by prompt id. The showrunner's model is a mock of its own, scripted per test.
-const planner = vi.hoisted(() => ({ calls: [] as string[], answer: null as unknown as (id: string, input: unknown) => unknown }));
+const planner = vi.hoisted(() => ({
+  calls: [] as string[],
+  answer: null as unknown as (id: string, input: unknown) => unknown,
+  /** The signal each call was given, by prompt id. */
+  signals: [] as { id: string; signal?: AbortSignal }[],
+  /** What a call takes its time over before it answers (a test's way of making the part planner slow). */
+  during: null as null | ((id: string, signal?: AbortSignal) => Promise<void>),
+}));
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: vi.fn(async (_ctx: unknown, prompt: { id: string }, input: unknown) => {
+  callStructured: vi.fn(async (ctx: { signal?: AbortSignal }, prompt: { id: string }, input: unknown) => {
     planner.calls.push(prompt.id);
+    planner.signals.push({ id: prompt.id, signal: ctx.signal });
+    await planner.during?.(prompt.id, ctx.signal);
+    if (ctx.signal?.aborted) return { ok: false, error: "no attempt made", callId: "", attemptIds: [] };
     const output = planner.answer(prompt.id, input);
     return output ? { ok: true, output, callId: "c", costUsd: null, attemptIds: [`${prompt.id}#${planner.calls.length}`] } : { ok: false, error: "stubbed", callId: "c", attemptIds: [] };
   }),
@@ -68,6 +78,8 @@ describe("an act planned at an act break, from the reader's choice into its last
   afterAll(async () => drop());
   beforeEach(() => {
     planner.calls = [];
+    planner.signals = [];
+    planner.during = null;
     planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : null);
   });
 
@@ -181,9 +193,10 @@ describe("an act planned at an act break, from the reader's choice into its last
   it("gives a story that cannot be planned a bounded number of tries, and then says so instead of waiting for ever", async () => {
     const { storyId, state } = await atBreak();
     for (let n = 1; n <= ACT_TRIES; n++) {
-      expect(await claimAct(db, storyId, 2)).toBe(n);
+      const claim = await claimAct(db, storyId, 2);
+      expect(claim).toMatchObject({ attempt: n });
       expect(await claimAct(db, storyId, 2)).toBeNull();
-      await failAct(db, storyId, 2, "the model is down");
+      expect(await failAct(db, storyId, 2, claim!.token, "the model is down")).toBe(true);
     }
     const row = await actRow(db, storyId, 2);
     expect(row).toMatchObject({ status: "failed", attempts: ACT_TRIES });
@@ -243,6 +256,130 @@ describe("an act planned at an act break, from the reader's choice into its last
     expect(result).toMatchObject({ ok: true, run: { by: "planner" } });
     const plan = (await loadStory(db, storyId)).plan!;
     expect(plan.actions.filter((a) => a.after === 4).length).toBeGreaterThanOrEqual(2);
+  });
+
+  // The act's hold: a run that took the act has a token of its own, and a run whose lease ran out and whose act another run took cannot write it (work.ts, acts.ts).
+  const expire = (storyId: string) => db.updateTable("story_act_plan").set({ lease_until: new Date(Date.now() - 1_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+  const rowOf = (storyId: string) => db.selectFrom("story_act_plan").selectAll().where("story_id", "=", storyId).where("act", "=", 2).executeTakeFirstOrThrow();
+  const actPlans = async (storyId: string) => (await loadStoryOperations(db, storyId)).filter((o) => o.body.kind === "act.plan");
+
+  it("does not let a part planner that outlasts its lease write the act: the run that took the act over has it, and the row is as that run left it", async () => {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
+    const first = (await claimAct(db, storyId, 2))!;
+    let second: Awaited<ReturnType<typeof claimAct>> = null;
+    // The part planner is slow: while its call is out, the lease runs out and another run takes the act.
+    planner.during = async (id) => {
+      if (id !== "story.plan.part") return;
+      await expire(storyId);
+      second = await claimAct(db, storyId, 2);
+    };
+    const result = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: first.token } });
+    expect(second).toMatchObject({ attempt: 2 });
+    expect(result).toMatchObject({ ok: "skipped", why: "the act's lease is another run's" });
+    // Nothing was written to the story, and nothing to the row: it is the second run's, as it took it.
+    expect(await actPlans(storyId)).toHaveLength(0);
+    expect((await loadStory(db, storyId)).plan!.spine!.acts[1].detail).toBeNull();
+    expect(await rowOf(storyId)).toMatchObject({ status: "running", attempts: 2, lease_token: second!.token, error: null, planned_at: null, by: null });
+    // The run that has it can plan the act, and does.
+    planner.during = null;
+    const again = await planAct(db, storyId, 2, { attempt: second!.attempt, plannerOnly: true, lease: { token: second!.token } });
+    expect(again).toMatchObject({ ok: true, run: { by: "planner" } });
+    expect(await actPlans(storyId)).toHaveLength(1);
+  });
+
+  it("leaves a replacement's row alone when the run before it comes late to finish, fail, release, settle or renew", async () => {
+    const { storyId } = await atBreak();
+    const first = (await claimAct(db, storyId, 2))!;
+    await expire(storyId);
+    const second = (await claimAct(db, storyId, 2))!;
+    expect(second.token).not.toBe(first.token);
+    const before = await rowOf(storyId);
+    const record = { by: "planner" as const, role: "strong", effort: "high", model: "m", outcome: "late", steps: 3, costUsd: 0.1 };
+    expect(await finishAct(db, storyId, 2, first.token, record)).toBe(false);
+    expect(await failAct(db, storyId, 2, first.token, "late failure")).toBe(false);
+    expect(await releaseAct(db, storyId, 2, first.token)).toBe(false);
+    expect(await settleAct(db, storyId, 2, first.token)).toBe(false);
+    expect(await extendAct(db, storyId, 2, first.token)).toBe(false);
+    expect(await rowOf(storyId)).toEqual(before);
+    // Its own token still works, once: a run that has finished has nothing more to write.
+    expect(await extendAct(db, storyId, 2, second.token)).toBe(true);
+    expect(await failAct(db, storyId, 2, second.token, "its own")).toBe(true);
+    expect(await rowOf(storyId)).toMatchObject({ status: "queued", error: "its own", attempts: 2 });
+    expect(await failAct(db, storyId, 2, second.token, "again")).toBe(false);
+    expect(await finishAct(db, storyId, 2, second.token, record)).toBe(false);
+  });
+
+  it("bounds the whole try with one deadline whose signal every call takes: the part planner, its repair and the spoiler check stop at it, and nothing is written", async () => {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" || id === "story.plan.part.repair" ? good.part : null);
+    // A part planner that never answers by itself: it waits until the signal it was given fires.
+    const hang = (match: string) => async (id: string, signal?: AbortSignal) => {
+      if (id !== match) return;
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }));
+    };
+    planner.during = hang("story.plan.part");
+    const began = performance.now();
+    const slow = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, deadlineMs: 150 });
+    expect(performance.now() - began).toBeLessThan(5_000);
+    expect(slow).toMatchObject({ ok: false, outcome: "timed_out" });
+    expect(planner.signals.find((c) => c.id === "story.plan.part")!.signal!.aborted).toBe(true);
+    expect(await actPlans(storyId)).toHaveLength(0);
+
+    // The spoiler check takes the same signal.
+    planner.calls = [];
+    planner.signals = [];
+    planner.during = hang("story.plan.leaks.long");
+    const checked = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, deadlineMs: 150 });
+    expect(checked).toMatchObject({ ok: false, outcome: "timed_out" });
+    expect(planner.signals.find((c) => c.id.startsWith("story.plan.leaks"))!.signal!.aborted).toBe(true);
+    expect(await actPlans(storyId)).toHaveLength(0);
+
+    // A try stopped from outside (its lease lost) stops the same way, whatever time it has left.
+    const outside = new AbortController();
+    planner.during = async (id) => {
+      if (id === "story.plan.part") outside.abort(new Error("the lease was lost"));
+    };
+    const stopped = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, signal: outside.signal });
+    expect(stopped).toMatchObject({ ok: false, outcome: "aborted" });
+    expect(await actPlans(storyId)).toHaveLength(0);
+  });
+
+  it("renews a lease only while the try is inside its deadline, and tells the run when it cannot", async () => {
+    const { storyId } = await atBreak();
+    const claim = (await claimAct(db, storyId, 2))!;
+    const lease = async () => (await rowOf(storyId)).lease_until!.getTime();
+    await db.updateTable("story_act_plan").set({ lease_until: new Date(Date.now() + 5_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    const short = await lease();
+    expect(await extendAct(db, storyId, 2, claim.token)).toBe(true);
+    expect(await lease()).toBeGreaterThan(short + 30_000);
+    // Past its deadline the lease is not renewed: it runs out on its own, and a heartbeat says the run is to stop.
+    await db.updateTable("story_act_plan").set({ deadline_at: new Date(Date.now() - 1_000), lease_until: new Date(Date.now() + 5_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    const stale = await lease();
+    expect(await extendAct(db, storyId, 2, claim.token)).toBe(false);
+    expect(await lease()).toBe(stale);
+    const lost = vi.fn();
+    const beat = heartbeat(db, storyId, 2, claim.token, { everyMs: 20, onLost: lost });
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    beat.stop();
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("plans an act once, however many runs write it: a second act.plan for it is refused", async () => {
+    const { storyId } = await atBreak();
+    const good = await answer(storyId, 2);
+    planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
+    const claim = (await claimAct(db, storyId, 2))!;
+    const done = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: claim.token } });
+    expect(done).toMatchObject({ ok: true });
+    const [op] = await actPlans(storyId);
+    await expect(appendStoryOperations(db, storyId, [op.body], "showrunner")).rejects.toThrow(/already planned/);
+    // A run that comes to it after is told it is planned, and writes nothing.
+    const late = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, lease: { token: claim.token } });
+    expect(late).toMatchObject({ ok: "skipped", why: "the act is planned" });
+    expect(await actPlans(storyId)).toHaveLength(1);
   });
 });
 

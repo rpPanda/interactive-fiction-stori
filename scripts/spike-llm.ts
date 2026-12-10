@@ -1,4 +1,5 @@
 // Provider spike (W1 task 2): one strict structured call and one streamed text call.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { streamText } from "ai";
 import { createDb } from "@/src/db";
@@ -8,6 +9,8 @@ import { modelsFor } from "@/src/llm/providers";
 import { SurveyOutput, surveyPrompt } from "@/src/builder/survey/prompt";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-spike");
   const db = createDb();
   try {

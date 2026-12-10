@@ -7,6 +7,7 @@
 //   npm run optimize -- --report eval/botruns/2026-12-10-abc.json --max-usd 1
 //   npm run optimize -- --report eval/botruns/2026-12-10-abc.json --max-usd 1 --model anthropic/claude-opus-5-5
 //   npm run optimize -- --report eval/botruns/2026-12-10-abc.json --dry-run     (shows what would be read: no call, no cap needed)
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { parseModel, requireCap } from "@/eval/runner/run";
@@ -21,6 +22,8 @@ import { startTelemetry } from "@/src/telemetry";
 const OPTIMIZER_OWNER = "botrun-optimize";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       report: { type: "string" },

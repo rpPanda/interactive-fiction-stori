@@ -5,6 +5,7 @@
 // default; src/quality/cascade.ts, QUALITY_GRADER names the model): the production checker scoring itself would share its blind spots.
 // --checker production keeps the old self-scoring, for a run that must compare with the earlier ones.
 // (writes the script once to eval/stress/script.json; the plant sets are fixed files, committed before a run)
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -22,6 +23,8 @@ const GATE_PLANTS = 10;
 const GATE_CHAPTERS = 100;
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       chapters: { type: "string", default: "100" },

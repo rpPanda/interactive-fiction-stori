@@ -44,7 +44,7 @@ Migrations 0012-0014 (accounts, ownership, reader store) must be applied to the 
 bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate'
 ```
 
-The same pattern runs any script against the cloud database: `scripts/cloud/env.sh` loads `CLOUD_DATABASE_URL` from `deploy.env` into the shell without printing it, and `DATABASE_URL` is what the scripts read.
+The same pattern runs any script against the cloud database: `scripts/cloud/env.sh` loads `CLOUD_DATABASE_URL` from `deploy.env` into the shell without printing it, and `DATABASE_URL` is what the scripts read. The developer tools that make paid calls or build and delete fixtures (`npm run eval`, `eval:clean`, `botrun`, `bot-run`, `optimize`, `villain`, `material`, `stress`, `bench`, `spike:llm`) are the exception: they refuse a `DATABASE_URL` that is not on this machine or that equals `CLOUD_DATABASE_URL` (`src/db/local-only.ts`), so a shell that sourced `scripts/cloud/env.sh` cannot point them at the cloud.
 
 - **Make the owner the superadmin.** Sign up on the site first, then:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run auth:grant -- you@example.com superadmin'`

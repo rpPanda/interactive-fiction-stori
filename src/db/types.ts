@@ -450,6 +450,7 @@ export interface StoryPlanPool {
 export interface Work {
   author: string | null;
   created_at: Generated<Timestamp>;
+  eval_run: string | null;
   file_sha256: string;
   id: string;
   ingest_version: Generated<number>;
@@ -464,6 +465,7 @@ export interface Work {
 export interface World {
   archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
+  eval_run: string | null;
   id: string;
   name: string;
   owner_id: string | null;

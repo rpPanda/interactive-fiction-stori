@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
+import { yourWorlds } from "@/app/w/[world]/yours/data";
+import { currentReader } from "@/src/identity/reader";
 import { coverOf } from "@/lib/titles";
 import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
@@ -34,8 +36,32 @@ export default function YourBooks() {
             </Suspense>
           }
         />
+        <Suspense fallback={null}>
+          <Worlds />
+        </Suspense>
       </main>
     </>
+  );
+}
+
+/** The worlds the reader has changed by reading in them: one link to each world's page of what their stories did there. */
+async function Worlds() {
+  await connection();
+  const reader = await currentReader();
+  const worlds = reader ? await yourWorlds(storyDb(), reader.id) : [];
+  if (!worlds.length) return null;
+  return (
+    <p className={styles.worlds}>
+      Your worlds:{" "}
+      {worlds.map((w, i) => (
+        <span key={w.slug}>
+          {i ? ", " : ""}
+          <Link href={`/w/${w.slug}/yours`} className="textlink">
+            {w.name}
+          </Link>
+        </span>
+      ))}
+    </p>
   );
 }
 

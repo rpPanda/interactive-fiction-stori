@@ -202,3 +202,11 @@ a.coverLink:hover {
     transform: none;
   }
 }
+
+/* At the foot of the shelf: the worlds the reader has a world of their own in. */
+.worlds {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--greyboard-deep);
+  font-weight: 600;
+}

@@ -1296,6 +1296,7 @@ function Onward({ after }: { after?: After }) {
       <p className={styles.ways}>
         <Link href="/">Or choose from tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
+        {after?.yours ? <Link href={after.yours.href}>Your world in {after.yours.world}, as this story left it</Link> : null}
       </p>
     </div>
   );

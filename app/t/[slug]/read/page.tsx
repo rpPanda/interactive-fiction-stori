@@ -52,7 +52,7 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   const first = comfortOf((name) => jar.get(name)?.value);
   return (
     <Suspense fallback={<ReaderShell look={kit} first={first} />}>
-      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={kit} first={first} after={afterOf(nextCard)} />
+      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={kit} first={first} after={afterOf(nextCard, found ? { href: `/w/${found.world.slug}/yours`, world: found.world.name } : null)} />
     </Suspense>
   );
 }

@@ -72,6 +72,8 @@ export interface CastingAgentInput {
   pack: LoadedPack<"genre">;
   policy: CastSettings;
   entry?: EntryPoint | null;
+  /** The reader's own world the story is cast from, when it is planned in one (F4): the tools read it, with what their earlier stories changed. */
+  readerWorldId?: string | null;
   /** The plan's unit, which every step of the run is recorded under; also the key a resumed run continues. */
   unit: string;
   /** Answer finished steps from stored calls: for a plan that may be asked for again after a restart. */
@@ -104,7 +106,7 @@ export interface CastingResult {
 }
 
 /** The view every tool of a casting run reads: the world at the story's pin, cut at the seat. Fixed by the run, never by the model. */
-export const castingView = (worldId: string, seq: number, entry?: EntryPoint | null): WorldView => ({ worldId, seq, ...(entry ? { asOf: entry.at } : {}) });
+export const castingView = (worldId: string, seq: number, entry?: EntryPoint | null, readerWorldId?: string | null): WorldView => ({ worldId, seq, ...(entry ? { asOf: entry.at } : {}), ...(readerWorldId ? { readerWorldId } : {}) });
 
 /** The tools a casting agent sees: what a sheet, a standing, a knowledge line or the world's material says, not the book's text or its whole timeline. */
 export function castingTools(db: Db, view: WorldView) {
@@ -190,7 +192,7 @@ export function castingTask({ material, pack, policy, entry }: Pick<CastingAgent
 export async function castWithAgent(input: CastingAgentInput): Promise<CastingResult> {
   const { db, material, pack, policy, entry } = input;
   const rules: CastRules = { roles: rolesOf(pack), policy, entry };
-  const view = castingView(input.worldId, input.seq, entry);
+  const view = castingView(input.worldId, input.seq, entry, input.readerWorldId);
   const submit = submitTool({
     description: "Hand in the casting. Returns accepted, or the problems to fix before you submit again.",
     schema: CastingAnswer,

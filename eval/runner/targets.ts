@@ -5,6 +5,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { CastingCase, castingTarget } from "@/eval/golden/agent.casting/target";
 import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
+import { ChroniclerCase, chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
 import { LookDraftCase, lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { ConfirmCase, confirmTarget } from "@/eval/golden/story.memory.confirm/target";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME } from "@/eval/prose-bench/fixtures";
@@ -363,10 +364,11 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "look.draft": LookDraftCase,
   "agent.casting": CastingCase,
   "agent.showrunner": ShowrunnerCase,
+  "agent.chronicler": ChroniclerCase,
   "story.memory.confirm": ConfirmCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), confirmTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), confirmTarget(db)];
   return Object.fromEntries(all.map((t) => [t.id, t]));
 }

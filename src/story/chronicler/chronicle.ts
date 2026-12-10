@@ -212,7 +212,7 @@ export function planOperations(answer: ChroniclerAnswer, ctx: Context): Planned 
     return flags.length > 0;
   };
   const note = (person_: Person, chapter: number) => {
-    if (person_.origin === "new" && !joined.has(person_.entityId)) joined.set(person_.entityId, { person: person_, chapter });
+    if (person_.origin === "new" && !ctx.state.entities[person_.entityId] && !joined.has(person_.entityId)) joined.set(person_.entityId, { person: person_, chapter });
   };
   const add = (body: NewReaderOperation["body"], chapter: number) => void records.push({ body, actor: "chronicler", storyId: ctx.storyId, chapter });
 

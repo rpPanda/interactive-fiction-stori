@@ -39,3 +39,44 @@ export const worldOpenToOthers = (world: Pick<WorldGate, "visibility" | "removed
 /** A story already begun can be read on and chosen in while its world is open to others, and always for the world's owner and admins. */
 export const storyWorldOpen = (viewer: Viewer, world: WorldGate): boolean =>
   worldOpenToOthers(world) || viewer.isAdmin || (viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id);
+
+/** What a story carries for the decision: who began it (a user id or an anonymous id), who may open it, and whether an admin took it down. */
+export type StoryGate = { reader_id: string | null; visibility: Visibility; removed_at: Date | null };
+
+export type StoryAccess = "admin" | "owner" | "open";
+
+/** The address of a shared edition, /e/<id>: 22 characters of base64url, made on first opening, like a world's share key. */
+export const PUBLIC_ID = SHARE_KEY;
+
+/**
+ * Admin; else nothing if the story's world is private or taken down and the viewer is not the world's owner (a world made
+ * private closes everything in it); else the story's owner; else nothing if taken down; else open to anyone when unlisted or
+ * public. A world's owner sees a reader's story only when it is open, never one that is private.
+ */
+export function storyAccess(viewer: Viewer, story: StoryGate, world: WorldGate): StoryAccess | null {
+  if (viewer.isAdmin) return "admin";
+  const ownsWorld = viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id;
+  if ((world.visibility === "private" || world.removed_at) && !ownsWorld) return null;
+  if (viewer.readerId !== null && story.reader_id !== null && viewer.readerId === story.reader_id) return "owner";
+  if (story.removed_at) return null;
+  return story.visibility !== "private" ? "open" : null;
+}
+
+/** Listed under "Stories set here" on its world's page: public, not taken down, in a world open to others. Never depends on the viewer. */
+export const storyListed = (story: Pick<StoryGate, "visibility" | "removed_at">, world: Pick<WorldGate, "visibility" | "removed_at">): boolean =>
+  story.visibility === "public" && !story.removed_at && worldOpenToOthers(world);
+
+/**
+ * Who may take a story down: an admin, any; the owner of the world it is set in, only while it is shared (by link or with everyone), since a
+ * private story is its reader's alone. Who may bring it back: an admin alone.
+ */
+export const mayTakeDown = (viewer: Viewer, world: Pick<WorldGate, "owner_id">, story: Pick<StoryGate, "visibility">): boolean =>
+  viewer.isAdmin || (viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id && story.visibility !== "private");
+
+/** Why someone reports a story: a closed list. */
+export const REPORT_REASONS = ["rating", "harmful", "rights", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+export const REPORT_LABEL: Record<ReportReason, string> = { rating: "Not right for its rating", harmful: "Hateful, harassing or harmful", rights: "Copied without permission", other: "Something else" };
+export const REPORT_NOTE_MAX = 1000;
+/** The most reports one account may send in a day. */
+export const REPORTS_PER_DAY = 20;

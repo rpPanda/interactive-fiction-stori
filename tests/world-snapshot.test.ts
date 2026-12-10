@@ -23,6 +23,12 @@ vi.mock("@/src/story/planner", async (original) => ({
   planStory: vi.fn(async () => ({ ok: true, plan: shelved.plan })),
 }));
 
+// The fixed-facts check reads a model; the world here has an invariant the plan touches, and none may be reached.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
+
 describe("pinned world snapshots", () => {
   let db: Db;
   let drop: () => Promise<void>;

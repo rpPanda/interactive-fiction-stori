@@ -5,7 +5,9 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
-import type { Rating } from "@/src/world/operations";
+import { defaultCanon, onShelf } from "@/src/world/controls";
+import { controlsFor, deskOf } from "@/src/world/controls-read";
+import type { Rating, TitleDesk, WorldControls } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
 import type { Genre } from "@/lib/catalogue";
@@ -172,19 +174,46 @@ async function sources(db: Db, worldIds: string[]): Promise<Map<string, { book: 
   return first;
 }
 
+/** What the author decided for a world's titles, as a title is read: their defaults and limits, and each title's own desk entry. */
+export interface DeskContext {
+  controls: WorldControls;
+  desk: Record<string, TitleDesk>;
+}
+
+const NO_DESK: DeskContext = { controls: {}, desk: {} };
+
+/**
+ * Why a pool row is not a title (no reader sees it), in the author's words, or the title's plan read whole. `waiting` is a row that
+ * will be one once its first chapter and offer are written; every other reason is final until someone looks. Nothing here drops a title
+ * silently: the title desk shows each reason.
+ */
+type Reading = { ok: true; plan: StoryPlan; opening: Opening & { listedAt: Date; sentence: string } } | { ok: false; why: string; waiting: boolean };
+
+function reading(row: Row, opening: Opening | undefined): Reading {
+  const raw = StoryPlan.safeParse(row.plan);
+  const viewpoint = raw.success ? protagonistOf(raw.data) : null;
+  if (!raw.success || !viewpoint) return { ok: false, why: "its plan no longer reads as a story plan", waiting: false };
+  const plan = personalise(raw.data, viewpoint.name);
+  if (!plan?.telling) return { ok: false, why: "its plan does not say how it is told", waiting: false };
+  if (!plan.blurb || !plan.stakes) return { ok: false, why: "it has no back-cover words yet", waiting: false };
+  if (opening?.failed && !opening.listedAt) return { ok: false, why: "its first chapter failed to write", waiting: false };
+  if (!opening?.listedAt || !opening.sentence) return { ok: false, why: "its first chapter and the offer after it are still being written", waiting: true };
+  const problem = publicTextProblems(plan, [...publicFields(plan), opening.sentence])[0];
+  if (problem) return { ok: false, why: problem.replace(/^the public text of the title /, "its public text "), waiting: false };
+  return { ok: true, plan, opening: { ...opening, listedAt: opening.listedAt, sentence: opening.sentence } };
+}
+
 /**
  * A pool row as a title, or null if it may not be listed: the plan is not whole, its first chapter and offer are not
  * both written, or its public text repeats what the story keeps for later (headless.ts publicTextProblems). The slug
- * comes from the same personalised title the page shows.
+ * comes from the same personalised title the page shows. The author's back-cover words and default closeness to the book (`ctx`) are what readers see.
  */
-function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined, opening: Opening | undefined): Title | null {
-  const raw = StoryPlan.safeParse(row.plan);
-  const viewpoint = raw.success ? protagonistOf(raw.data) : null;
-  if (!raw.success || !viewpoint) return null;
-  const plan = personalise(raw.data, viewpoint.name);
-  if (!plan?.telling || !plan.blurb || !plan.stakes || !opening?.listedAt || !opening.sentence) return null;
-  const line = tellingLine(plan.telling);
-  if (publicTextProblems(plan, [...publicFields(plan), opening.sentence]).length) return null;
+function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: string | null } | undefined, opening: Opening | undefined, ctx: DeskContext = NO_DESK): Title | null {
+  const read = reading(row, opening);
+  if (!read.ok) return null;
+  const { plan } = read;
+  const own = ctx.desk[row.id]?.copy;
+  const line = tellingLine(plan.telling!);
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
@@ -194,24 +223,32 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     title: plan.title,
     hook: plan.hook,
     question: plan.question,
-    stakes: plan.stakes,
-    blurb: plan.blurb,
+    stakes: own?.stakes ?? plan.stakes!,
+    blurb: own?.blurb ?? plan.blurb!,
     cast: plan.cast.map((c) => ({ name: c.name, part: c.part, inWorld: c.worldName !== null })),
-    telling: plan.telling,
+    telling: plan.telling!,
     tellingLine: line,
-    firstSentence: opening.sentence,
-    defaults: { tone: opening.tone, canon: plan.canon === "after" ? "after" : DEFAULT_CANON },
+    firstSentence: read.opening.sentence,
+    defaults: { tone: read.opening.tone, canon: plan.canon === "after" ? "after" : (defaultCanon(ctx.controls) ?? DEFAULT_CANON) },
     genre: plan.genre.id as Genre,
     rating: world.rating,
     length: plan.length ?? "short",
     chapters: plan.acts.length,
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.
-    addedAt: new Date(Math.max(row.created_at.getTime(), world.readyAt.getTime(), opening.listedAt.getTime())),
+    addedAt: new Date(Math.max(row.created_at.getTime(), world.readyAt.getTime(), read.opening.listedAt.getTime())),
   };
 }
 
-/** Free, listed titles in the given ready worlds (in one slot, when given), oldest first. */
-async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot): Promise<Title[]> {
+/** The controls and the desk of each of these worlds. */
+async function deskContexts(db: Db, worldIds: string[]): Promise<Map<string, DeskContext>> {
+  return new Map(await Promise.all(worldIds.map(async (id) => [id, { controls: await controlsFor(db, id), desk: await deskOf(db, id) }] as const)));
+}
+
+/**
+ * Free, listed titles in the given ready worlds (in one slot, when given), oldest first. Readers see only those the author
+ * has not taken off the list, and, where the world asks for it, approved (`asReaders`); the count that keeps the shelf stocked sees them all.
+ */
+async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders = true): Promise<Title[]> {
   if (!worlds.length) return [];
   const all = await db
     .selectFrom("story_plan_pool")
@@ -229,7 +266,12 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot): Promise<Ti
   const byId = new Map(worlds.map((w) => [w.id, w]));
   const from = await sources(db, worlds.map((w) => w.id));
   const opening = await openings(db, rows);
-  return rows.flatMap((r) => toTitle(r, byId.get(r.world_id)!, from.get(r.world_id), opening.get(r.id)) ?? []);
+  const ctx = await deskContexts(db, worlds.map((w) => w.id));
+  return rows.flatMap((r) => {
+    const here = ctx.get(r.world_id)!;
+    if (asReaders && !onShelf(here.controls, here.desk[r.id])) return [];
+    return toTitle(r, byId.get(r.world_id)!, from.get(r.world_id), opening.get(r.id), here) ?? [];
+  });
 }
 
 /**
@@ -242,7 +284,7 @@ export async function eligibleTitles(db: Db, worldId: string, slot?: ShelfSlot):
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
-  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot);
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot, false);
   return listed.length + (await titlesAwaitingFirstChapter(db, worldId, slot)).length;
 }
 
@@ -255,13 +297,67 @@ export async function titlesInWorld(db: Db, worldId: string): Promise<Title[]> {
  * still being written) or never ("failed": its world is not ready, its first chapter failed, or its public text may not
  * be shown).
  */
-export async function listing(db: Db, row: Row): Promise<{ title: Title } | { not: "writing" | "failed" }> {
+export async function listing(db: Db, row: Row): Promise<{ title: Title } | { not: "writing" | "failed"; why: string }> {
   const world = (await readySlugged(db)).find((w) => w.id === row.world_id);
-  if (!world) return { not: "failed" };
+  if (!world) return { not: "failed", why: "its world is not ready" };
   const opening = (await openings(db, [row])).get(row.id);
   const title = toTitle(row, world, (await sources(db, [world.id])).get(world.id), opening);
   if (title) return { title };
-  return { not: !opening?.listedAt && !opening?.failed && StoryPlan.safeParse(row.plan).success ? "writing" : "failed" };
+  const read = reading(row, opening);
+  return { not: !opening?.listedAt && !opening?.failed && StoryPlan.safeParse(row.plan).success ? "writing" : "failed", why: read.ok ? "it may not be listed" : read.why };
+}
+
+/** Where a title stands on its author's desk: on the shelf, taken off it by the author, waiting for the author's approval, still being written, or stopped (with why). */
+export type DeskState = "listed" | "unlisted" | "approval" | "writing" | "failed";
+
+export interface DeskRow {
+  planId: string;
+  state: DeskState;
+  /** The title's own name, or a line for a plan that cannot be read. */
+  name: string;
+  /** Why it is not shown to readers, in the author's words; null on the shelf. */
+  why: string | null;
+  /** The title as a reader sees it (with the author's back-cover words), once it can be one. */
+  title: Title | null;
+  /** The back-cover words the plan was written with, which the author's own replace. */
+  written: { blurb: string; stakes: string } | null;
+  entry: TitleDesk | undefined;
+}
+
+/**
+ * Every title a world has, as its author's desk shows it: those on the shelf as readers see them, those the author took off it or
+ * has yet to approve, and those that are not shown, each with its reason (it was never recorded anywhere: a row that cannot be
+ * a title stays a row, and this reads why from the row itself).
+ */
+export async function deskTitles(db: Db, worldId: string): Promise<DeskRow[]> {
+  const world = (await readySlugged(db)).find((w) => w.id === worldId);
+  const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
+  if (!world && !named) return [];
+  const here = world ?? { id: worldId, name: named!.name, slug: baseSlug(named!.name), rating: "teens" as Rating, readyAt: new Date(0), owner_id: null, visibility: "private" as const, share_key: null, removed_at: null };
+  const all = await db
+    .selectFrom("story_plan_pool")
+    .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
+    .where("world_id", "=", worldId)
+    .where("taken_at", "is", null)
+    .where(titled)
+    .orderBy("created_at")
+    .orderBy("id")
+    .execute();
+  const fits = publicationCheck(db);
+  const rows = (await Promise.all(all.map(async (r) => ((await fits(r.world_id, r.world_seq)) ? [r] : [])))).flat();
+  const opening = await openings(db, rows);
+  const ctx = (await deskContexts(db, [worldId])).get(worldId)!;
+  const source = (await sources(db, [worldId])).get(worldId);
+  return rows.map((row): DeskRow => {
+    const entry = ctx.desk[row.id];
+    const read = reading(row, opening.get(row.id));
+    const parsed = StoryPlan.safeParse(row.plan);
+    const name = parsed.success ? parsed.data.title : "A title that cannot be read";
+    if (!read.ok) return { planId: row.id, state: read.waiting ? "writing" : "failed", name, why: read.why, title: null, written: null, entry };
+    const title = toTitle(row, here, source, opening.get(row.id), ctx)!;
+    const state: DeskState = entry?.status === "unlisted" ? "unlisted" : onShelf(ctx.controls, entry) ? "listed" : "approval";
+    return { planId: row.id, state, name: title.title, why: state === "unlisted" ? "you took it off the shelf" : state === "approval" ? "it waits for your approval" : null, title, written: { blurb: read.plan.blurb!, stakes: read.plan.stakes! }, entry };
+  });
 }
 
 export type Found = { ok: true; title: Title } | { ok: false; reason: "no-title" | "not-ready" };
@@ -286,8 +382,10 @@ export async function findTitle(db: Db, slug: string): Promise<Found> {
   let notReady = false;
   for (const row of rows) {
     const world = worlds.find((w) => w.id === row.world_id);
-    // The slug is compared with the title as listed (personalised), so a title with the placeholder in it still matches.
-    const title = world ? toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id)) : null;
+    // The slug is compared with the title as listed (personalised), so a title with the placeholder in it still matches. A title the author took off the shelf is not found; one a reader asked for is not on the shelf to begin with.
+    const here = world && row.taken_at === null ? (await deskContexts(db, [world.id])).get(world.id)! : NO_DESK;
+    const hidden = row.taken_at === null && !onShelf(here.controls, here.desk[row.id]);
+    const title = world && !hidden ? toTitle(row, world, (await sources(db, [world.id])).get(world.id), (await openings(db, [row])).get(row.id), here) : null;
     if (title?.slug === slug) return { ok: true, title };
     if (!world && StoryPlan.safeParse(row.plan).success) notReady = true;
   }

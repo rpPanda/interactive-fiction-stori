@@ -2,6 +2,7 @@
 import type { BookMaterial } from "./plan";
 import { optedInLeads, type CastSettings } from "./cast-policy";
 import { bondsAmong, leadsOf, presenceOf, roleProblem, type CastingCandidate, type CastingMaterial, type ChosenCast, type EntryPoint, type RoleSpec } from "./casting";
+import { limitProblems } from "./limits";
 import { surname } from "./recent";
 
 const NOTE_MAX = 1200;
@@ -63,7 +64,7 @@ type Casts = {
   blurb?: string | null;
   acts?: { number: number; place: string; time: string; present: string[]; beats: string[]; mustNot?: string[]; hook: string | null }[];
   actions?: { key?: string; label: string; outcome: string; place: string | null; after?: number; present?: string[]; effects?: { cost: string | null } }[];
-  threads?: { question?: string; answer?: { text: string; details?: { text: string }[] }; reveals?: { text: string; meaning: string }[]; outcomes?: { line: string }[] }[];
+  threads?: { question?: string; answer?: { text: string; target?: string | null; details?: { text: string }[] }; reveals?: { text: string; meaning: string }[]; outcomes?: { line: string }[] }[];
   endings?: { hopeful: string; bittersweet: string; dark: string };
   telling?: { viewpoints: { name: string; about: string }[]; span?: string | null } | null;
 };
@@ -273,6 +274,6 @@ export function castProblems(plan: Casts, material: CastingMaterial, rules?: Cas
       if (found.dead) return [`cast member "${c.name}" is dead in the book and may not appear alive in a story`];
       return [];
     }),
-    ...(rules ? presenceProblems(plan, material, rules) : []),
+    ...(rules ? [...presenceProblems(plan, material, rules), ...limitProblems(plan, material.limits)] : []),
   ];
 }

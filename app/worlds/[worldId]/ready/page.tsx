@@ -7,7 +7,7 @@ import { requireWorld } from "@/src/auth/access";
 import "@/lib/font-faces.css";
 import { lookStyle } from "@/lib/look";
 import { freePlans } from "@/src/story/pool";
-import { worldSlug } from "@/src/story/titles";
+import { deskTitles, worldSlug } from "@/src/story/titles";
 import { getAlwaysTrue, getFront, missingBeforeReady, openQuestions, rightsSentence, suggestRating, testOpening, type TestOpening } from "@/src/viewer/author";
 import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
@@ -23,6 +23,8 @@ import { LastEdit } from "../../last-edit";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
 import { visibilityOf } from "@/src/publishing/visibility";
 import { MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
+import { ControlsForm } from "../../controls-form";
+import { PACK_CHOICES } from "../../controls-data";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -57,7 +59,7 @@ async function Ready({ params, searchParams }: Props) {
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest, held] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest, held, characters, desk] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -72,6 +74,8 @@ async function Ready({ params, searchParams }: Props) {
     publishedVersions(db, worldId),
     db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId).executeTakeFirst(),
     currentState(db, worldId),
+    db.selectFrom("entity").select(["id", "name"]).where("world_id", "=", worldId).where("status", "=", "active").where("kind", "=", "character").orderBy("mention_count", "desc").orderBy("name").limit(60).execute(),
+    deskTitles(db, worldId),
   ]);
   const brief = held.brief?.brief ?? null;
   const inUse = versions.find((v) => v.inUse);
@@ -149,7 +153,7 @@ async function Ready({ params, searchParams }: Props) {
       note: "Required",
       title: "Rating",
       todo: !ready.rating,
-      now: <p>{ready.rating ? `${RATING_LABEL[ready.rating]}. Every chapter is written to it.` : "Not chosen. Who stories set here are suitable for; every chapter is written to it."}</p>,
+      now: <p>{ready.rating ? `${RATING_LABEL[ready.rating]}. Every chapter is written to it, and read again against it before a reader sees it.` : "Not chosen. Who stories set here are suitable for; every chapter is written to it, and read again against it before a reader sees it."}</p>,
       change: (
         <Link href="#rating" className={a.link}>
           {ready.rating ? "Change below" : "Choose below"}
@@ -161,8 +165,10 @@ async function Ready({ params, searchParams }: Props) {
       state: "Done",
       note: always.confirmed.length ? `${always.confirmed.length} ${always.confirmed.length === 1 ? "thing" : "things"}` : "None yet",
       title: "Always true",
-      subtitle: "What every story keeps true",
-      now: always.confirmed.length ? (
+      subtitle: "Held in every new story",
+      now: (
+        <>
+          {always.confirmed.length ? (
         <ul className={a.facts}>
           {always.confirmed.map((inv) => (
             <li key={inv.text}>
@@ -179,6 +185,9 @@ async function Ready({ params, searchParams }: Props) {
         </ul>
       ) : (
         <p>Nothing has been confirmed as always true.{always.proposed ? ` ${always.proposed} proposed ${always.proposed === 1 ? "is" : "are"} waiting for you to confirm.` : ""}</p>
+      )}
+          <p className={a.hint}>A new story whose plan goes against one of these, or against a rule of the world you marked hard, is refused and planned again. Rules that only shape the telling are given to every chapter’s writer.</p>
+        </>
       ),
       change: (
         <Link href={`${base}/story#true`} className={a.link}>
@@ -373,6 +382,43 @@ async function Ready({ params, searchParams }: Props) {
           ) : (
             <p className={a.lede}>{world.removed_at ? TAKEN_DOWN : WHO_CAN_READ.find((o) => o.value === visibilityOf(world.visibility))?.label}</p>
           )}
+        </section>
+
+        <section className={a.section} id="defaults" aria-labelledby="defaults-h">
+          <h2 id="defaults-h" className={s.heading}>
+            Defaults and limits
+          </h2>
+          <p className={a.lede}>What stories set in {world.name} start from, and what none of them may do. Each reaches the stories that begin after it.</p>
+          {editing ? (
+            <ControlsForm
+              worldId={worldId}
+              current={held.controls ?? {}}
+              genres={PACK_CHOICES.genre()}
+              authors={PACK_CHOICES.author()}
+              looks={PACK_CHOICES.look()}
+              people={characters.map((c) => ({ id: c.id, label: c.name }))}
+              reaches={versions.length ? "A change reaches new stories when you publish a version." : "A change reaches stories planned after it."}
+            />
+          ) : (
+            <p className={a.lede}>Editing is switched off, so these cannot be changed.</p>
+          )}
+        </section>
+
+        <section className={a.section} id="titles" aria-labelledby="titles-h">
+          <div className={a.sectionHead}>
+            <h2 id="titles-h" className={s.heading}>
+              Titles
+            </h2>
+            <Link href={`${base}/titles`} className={a.link}>
+              Open the title desk
+            </Link>
+          </div>
+          <p className={a.lede}>
+            {desk.length
+              ? `${desk.filter((d) => d.state === "listed").length} on the shelf as readers see them${desk.some((d) => d.state === "approval") ? `, ${desk.filter((d) => d.state === "approval").length} waiting for your approval` : ""}${desk.some((d) => d.state === "unlisted") ? `, ${desk.filter((d) => d.state === "unlisted").length} taken off` : ""}${desk.some((d) => d.state === "failed") ? `, ${desk.filter((d) => d.state === "failed").length} that failed, with why` : ""}.`
+              : "No title has been planned yet."}{" "}
+            Approve a title, take it off the shelf, change its back cover, or put one of your own stories on it.
+          </p>
         </section>
 
         <section className={a.section} id="versions" aria-labelledby="versions-h">

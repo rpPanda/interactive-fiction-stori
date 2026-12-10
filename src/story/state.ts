@@ -55,6 +55,8 @@ export const Settings = z.object({
   mood: MoodSchema.optional(),
   /** The director the story is briefed by (DIRECTOR_VERSION), recorded when it begins; absent on stories begun before it, which are directed as they always were. */
   director: z.number().int().positive().optional(),
+  /** Set on a story begun since chapters were read before release (checks/output.ts): its chapters are held to the world's rating, the minors rule and what the plan keeps for the end. Absent on every story begun before, which is read as it was. */
+  outputCheck: z.literal(true).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

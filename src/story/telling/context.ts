@@ -20,7 +20,9 @@ export function voiceProfile(world: WorldMaterial): string {
   const lines = world.voice.filter((v) => !NARRATION_FIELDS.has(v.field)).map((v) => `- ${v.text}`);
   const period = world.profile.filter((p) => p.field === "period" || p.field === "setting").map((p) => `- ${p.text}`);
   const audience = world.rating ? [`- ${AUDIENCE[world.rating].models}`] : [];
-  return `The world's voice, from ${world.name}:\n${[...period, ...lines, ...audience].join("\n")}`;
+  // The author's lore rules: how this world works, kept in every chapter (Engine H2).
+  const lore = (world.rules ?? []).map((r) => `- How this world works: ${r}`);
+  return `The world's voice, from ${world.name}:\n${[...period, ...lines, ...audience, ...lore].join("\n")}`;
 }
 
 /** Addresses of a few paragraphs that show the world's voice, one from each aspect first. */

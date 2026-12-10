@@ -17,6 +17,7 @@ import { OperationRejected, publishRefusal } from "@/src/world/reducer";
 import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
 import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { later } from "@/src/work";
+import { controlsFromForm } from "./controls-data";
 
 export type ReadyResult = { ok: true } | { ok: false; error: string } | null;
 
@@ -144,4 +145,13 @@ export async function setWorldVisibility(worldId: string, visibility: string): P
   }
   refresh();
   return { ok: true };
+}
+
+/** Saves the world's defaults and limits (Engine H4): replaced whole, as a curator edit. What was already so changes nothing. */
+export async function saveControls(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    const controls = controlsFromForm(form);
+    const { rejected } = await applyEdits(viewerDb(), worldId, [{ kind: "world.controls.set", controls }], ACTOR);
+    if (rejected.length && rejected[0].reason !== "nothing changed") throw new OperationRejected(inWords(rejected[0].reason, {}));
+  });
 }

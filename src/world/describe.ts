@@ -159,6 +159,10 @@ export function describeOperation(
       return "Marked the world ready for a story";
     case "world.unready":
       return "Took the world off the shelf: no new story begins in it until it is marked ready again";
+    case "world.controls.set":
+      return "Set the world's defaults and limits";
+    case "title.desk.set":
+      return body.desk?.status === "unlisted" ? "Took a title off the shelf" : body.desk?.status === "approved" ? "Approved a title" : body.desk?.copy ? "Changed the back-cover words of a title" : "Cleared what was decided of a title";
     case "entity.persona":
       return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":

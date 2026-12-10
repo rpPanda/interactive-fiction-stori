@@ -6,6 +6,8 @@ import { z } from "zod";
 import { CastingCase, castingTarget } from "@/eval/golden/agent.casting/target";
 import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
 import { ChroniclerCase, chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
+import { FixedCase, invariantsTarget } from "@/eval/golden/check.invariants/target";
+import { RatingCase, ratingTarget } from "@/eval/golden/check.rating/target";
 import { LookDraftCase, lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { ConfirmCase, confirmTarget } from "@/eval/golden/story.memory.confirm/target";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME } from "@/eval/prose-bench/fixtures";
@@ -366,9 +368,11 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "agent.showrunner": ShowrunnerCase,
   "agent.chronicler": ChroniclerCase,
   "story.memory.confirm": ConfirmCase,
+  "check.invariants": FixedCase,
+  "check.rating": RatingCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), confirmTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db)];
   return Object.fromEntries(all.map((t) => [t.id, t]));
 }

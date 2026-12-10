@@ -4,6 +4,8 @@
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { z } from "zod";
 import { currentViewer } from "@/src/auth/access";
+import type { Kit } from "@/lib/kit";
+import { currentKitForWorld } from "@/src/looks/current";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { whoNow } from "@/src/keys/reader";
@@ -51,6 +53,17 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   // Once the story has ended, its frontispiece is drawn (once, under its cap, as a cover is) for the bound page to show.
   if (view?.ending && view.frontispiecePending) later({ kind: "frontispiece", storyId });
   return view;
+}
+
+/**
+ * The kit the story is read in: the one its world's log records as of the version the story pinned when it began (live for a
+ * story with no pin), so a kit the author sets later never changes a book already begun. Null for no such story or a closed
+ * world; waits no longer than the page's own read and falls back as it does.
+ */
+export async function readStoryKit(storyId: string): Promise<Kit | null> {
+  if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return null;
+  const story = await storyDb().selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
+  return story ? currentKitForWorld(story.world_id, { seq: story.world_seq === null ? null : Number(story.world_seq) }) : null;
 }
 
 /** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */

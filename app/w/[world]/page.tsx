@@ -12,6 +12,7 @@ import { genresOffered, GENRES } from "@/lib/catalogue";
 import { allowedGenres } from "@/src/story/genres";
 import { currentViewer } from "@/src/auth/access";
 import { worldAccess, worldListed } from "@/src/publishing/visibility";
+import type { Kit } from "@/lib/kit";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
 import { viewerDb } from "@/src/viewer/queries";
@@ -116,7 +117,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
   );
 }
 
-function Hero({ page, look, facts, genres }: { page: WorldPage; look: Look | null; facts: { publicDomain: boolean; passage: string | null }; genres: string[] }) {
+function Hero({ page, look, facts, genres }: { page: WorldPage; look: Look | Kit | null; facts: { publicDomain: boolean; passage: string | null }; genres: string[] }) {
   const lead = page.titles.find((t) => t.firstSentence);
   const proof = !look
     ? null

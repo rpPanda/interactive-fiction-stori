@@ -1,9 +1,14 @@
-// The look a world wears on the reading page and in the look editor: the one its log records (look.set), else the
-// published file. Server code only.
+// The look a world wears on the reading page and in the look editor: the one its log records (look.set, kit.set), else the
+// published file. The reading page wears a kit (currentKitForWorld): the kit the log records as the story pins it, with
+// every variable and lock the author set. Server code only.
+import { isDeepStrictEqual } from "node:util";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
+import { checkKit, kitFromLook, type Kit } from "@/lib/kit";
 import { checkLook, type Look } from "@/lib/look";
-import { PUBLISHED } from "@/lib/published-looks";
+import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
+import { storedLook } from "@/src/plates/style";
+import { publishedPin } from "@/src/world/snapshot";
 import { builderWorldFor } from "./world";
 
 /** A request waits no longer than this for the whole read; the page then wears the published look. */
@@ -62,6 +67,36 @@ export const NEUTRAL_LOOK: Look = {
   },
 };
 
+/**
+ * The kit a look is worn as: the published kit when it is the published look (whichever module read it), so its variables and
+ * its night variant come with it; any other look wears every new variable at its default.
+ */
+export function kitWorn(look: Look): Kit {
+  const world = (Object.keys(PUBLISHED) as WorldId[]).find((w) => isDeepStrictEqual(PUBLISHED[w], look));
+  return world ? PUBLISHED_KITS[world] : kitFromLook(look);
+}
+
+/** What a world with no look of its own, and none known, wears, as a kit: plain paper at every default. */
+export const NEUTRAL_KIT: Kit = kitFromLook(NEUTRAL_LOOK);
+
+/**
+ * The kit a world's log holds, read as stored: a kit whole (kit.set, with its locks and night variant), or a look (look.set)
+ * worn as kitWorn has it. Null when there is none or it fails the floor (checkKit, or checkLook for a look): a stored look
+ * that fails is never worn.
+ */
+export function loggedKit(stored: unknown): Kit | null {
+  if (typeof stored !== "object" || stored === null) return null;
+  if ("kit" in stored) {
+    const { kit, problems } = checkKit(stored);
+    return kit && !problems.length ? kit : null;
+  }
+  const { look, problems } = checkLook(stored);
+  return look && !problems.length ? kitWorn(look) : null;
+}
+
+/** The kit the world's log records as it stood at `seq` (the pin of a story), or live when there is none; null when it holds none or it fails the floor. */
+export const loggedKitAt = async (db: Db, worldId: string, seq: number | null): Promise<Kit | null> => loggedKit(await storedLook(db, worldId, seq));
+
 // The look each built world last had, learned on every answer, so that a stalled database never shows a world another
 // book's look: this world's own, else NEUTRAL_LOOK. Oldest first, bounded.
 const KNOWN_MAX = 100;
@@ -91,4 +126,50 @@ export async function currentLookForWorld(worldId: string, db: Db = lookDb(), li
       return look;
     });
   return (await within(read, limitMs)) ?? known.get(worldId) ?? NEUTRAL_LOOK;
+}
+
+/** The published kit of the sample world a built world was made from, when it is that world's book. */
+async function publishedKitFor(db: Db, worldId: string): Promise<Kit | null> {
+  for (const world of Object.keys(WORLDS) as WorldId[]) if ((await builderWorldFor(db, world, worldId))?.id === worldId) return PUBLISHED_KITS[world];
+  return null;
+}
+
+// The kit each built world last wore, by the version it was read at; and by the world alone, from the reads of its current
+// kit (live, or the version a new story pins), which is what a version never read here falls back to. Learned on every answer, bounded.
+const knownKits = new Map<string, Kit>();
+
+function rememberKit(worldId: string, key: string, kit: Kit, current: boolean) {
+  for (const k of current ? [key, worldId] : [key]) {
+    knownKits.delete(k);
+    knownKits.set(k, kit);
+  }
+  while (knownKits.size > KNOWN_MAX * 2) knownKits.delete(knownKits.keys().next().value!);
+}
+
+/**
+ * The kit the reading page wears for a title's world: the one the world's log records (kit.set, kit.lock, look.set) as of
+ * `seq`, which is the pin of the story being read (story.world_seq), or live when the story has none; "new" is the version a new
+ * story would pin, the world's published one. It must pass checkKit (a look, checkLook). A world whose log holds none, or one that
+ * fails, wears the published kit of the sample world built from the same book, else neutral paper. Waits no longer than the other
+ * reads: when the database does not answer in time it wears the kit it last had at that version here, else its last current
+ * kit, else neutral; never another world's.
+ */
+export async function currentKitForWorld(worldId: string, { seq = "new", db = lookDb(), limitMs = LIMIT_MS }: { seq?: number | null | "new"; db?: Db; limitMs?: number } = {}): Promise<Kit> {
+  const key = `${worldId}@${seq ?? "live"}`;
+  const read = (async () => {
+    const at = seq === "new" ? await publishedPin(db, worldId) : seq;
+    return (await loggedKitAt(db, worldId, at)) ?? (await publishedKitFor(db, worldId));
+  })();
+  const kit = await within(read, limitMs);
+  if (kit) rememberKit(worldId, key, kit, seq === null || seq === "new");
+  return kit ?? knownKits.get(key) ?? knownKits.get(worldId) ?? NEUTRAL_KIT;
+}
+
+/** The kit a catalogue world wears on its sample pages: its built world's logged kit, else the published kit. */
+export async function currentKit(world: WorldId, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<Kit> {
+  const logged = async () => {
+    const built = await builderWorldFor(db, world);
+    return built ? loggedKitAt(db, built.id, null) : null;
+  };
+  return (await within(logged(), limitMs)) ?? PUBLISHED_KITS[world];
 }

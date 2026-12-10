@@ -9,9 +9,8 @@ import { sampleReadTitle } from "@/lib/read-title";
 import { getStory, SAMPLE_PATHS } from "@/lib/reading";
 import { PLACES } from "@/lib/reading-text";
 import type { SampleStory } from "@/lib/story";
-import { currentLook } from "@/src/looks/current";
+import { currentKit } from "@/src/looks/current";
 import { Reader, ReaderShell } from "@/app/t/[slug]/read/Reader";
-import { kitWorn } from "@/app/t/[slug]/read/worn-kit";
 import "@/lib/font-faces.css";
 
 // The whole page depends on the title, and every title is prerendered, so navigation may wait for it.
@@ -39,7 +38,7 @@ export default async function ReadPage({ params }: PageProps<"/samples/[slug]/re
 /** The world's look is read per request, so a look the builder sets shows on the next page load. */
 async function Edition({ title, story }: { title: Title; story: SampleStory | null }) {
   await connection();
-  const look = kitWorn(await currentLook(title.world));
+  const look = await currentKit(title.world);
   for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (

@@ -42,7 +42,7 @@ import { compile, passageEnds, type ChapterView, type EndingTone, type EndingVie
 import type { Frontispiece } from "@/src/art/frontispiece";
 import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF } from "./Journal";
 import { epigraphOf, legendOf, notesOf, peopleMet, platesHere, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
 import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, SceneBreak, SectionRun } from "./KitParts";
@@ -242,7 +242,7 @@ function Book({
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
-  const worn = preview && draft ? draft : published;
+  const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const edition = useEdition(ek);
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
@@ -284,8 +284,25 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
-  // The director's mood for this story moves only the variables the kit leaves open (lib/kit-mood.ts); the reader's comfort is applied on top, as ever.
+  // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
+  // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
+  // kit leaves open (lib/kit-mood.ts). The reader's comfort is applied over all of it, as ever.
+  const pinned = storyKit && storyKit.storyId === storyId ? storyKit.kit : null;
+  const worn = preview && draft ? draft : (pinned ?? published);
   const look = useMemo(() => applyMood(worn, liveView?.mood), [worn, liveView?.mood]);
+  // Asked once for each story: a story begun before the world's kit changed keeps the kit it began in.
+  useEffect(() => {
+    if (!storyId) return;
+    let stop = false;
+    void readStoryKit(storyId)
+      .then((kit) => {
+        if (!stop && kit) setStoryKit({ storyId, kit });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [storyId]);
   const ready = edition !== undefined;
   const name = edition?.name ?? t.defaultName;
   // Whom the story is with, for the page to name in a choice: the story's own word, then what the title said.

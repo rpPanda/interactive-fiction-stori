@@ -280,7 +280,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
               ...(reader ? [reader] : []),
               `<reader_cast_choices>\n${choicesText(casting, settings.cast ?? { default: "leads-present", presence: {} }) || "The reader made no choices about the cast."}\n</reader_cast_choices>`,
               investedText(plan, casting, settings, span),
-              ...(act ? [readerPathText(act.state), ledgerText(act.state), breaksText(before, index + 1), `<proposed_openings>\n${asData(JSON.stringify(latest.answer.openings ?? []))}\n</proposed_openings>`, intentionsText(act.intentions)].filter(Boolean) : []),
+              ...(act ? [readerPathText(act.state), ledgerText(act.state), breaksText(act.state.plan!, index + 1), `<proposed_openings>\n${asData(JSON.stringify(latest.answer.openings ?? []))}\n</proposed_openings>`, intentionsText(act.intentions)].filter(Boolean) : []),
               ...(focus ? [`The showrunner asks you to look first at: <focus>${asData(focus)}</focus>`] : []),
               "Hand in the verdict with submit.",
             ].join("\n\n"),
@@ -305,7 +305,7 @@ function prepare<S extends Spine, O extends PartOut>(p: PartAgentInput<S, O>) {
   const task = [
     form.partPrompt.render({ spine, index, settings, world: given.world }),
     `You are planning part ${index + 1} of ${spans.length}. ${index ? `Parts 1 to ${index} are planned: read them with story_state.` : "No part is planned before this one."} ${given.entry ? `The story begins at the seat "${asData(given.entry.role)}": the world is read as the book had it there, and nothing later is visible.` : "The story begins at the world's own opening, in its published version."}`,
-    ...(act ? [breaksText(before, index + 1), intentionsText(act.intentions)].filter(Boolean) : []),
+    ...(act ? [breaksText(act.state.plan!, index + 1), intentionsText(act.intentions)].filter(Boolean) : []),
     TASK_TAIL,
   ].join("\n\n");
   const version = derivedVersion(`${instructions}\n${toolsText(tools)}`, undefined, `${TASK_TAIL}\0${form.partPrompt.version}`);

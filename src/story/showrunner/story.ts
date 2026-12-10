@@ -41,8 +41,8 @@ export function recallText(state: StoryState, query?: string): string {
   return `<recalled_facts>\n${data(facts.length ? facts : "nothing has been recorded that matches")}\n</recalled_facts>`;
 }
 
-/** The choices the reader will be offered at the break before an act, each with how it opens the act as it stands (the part planner's guess, which the act's plan replaces). */
+/** The choices the reader will be offered at the break before an act (from 2), each with how it opens the act as it stands (the part planner's guess, which the act's plan replaces). */
 export function breaksText(plan: StoryPlan, act: number): string {
-  const rows = breakActions(plan, act - 1).map((a) => ({ key: a.key, kind: a.kind, label: a.label, finds: a.effects.reveals, costs: Boolean(a.effects.cost), openingNow: { outcome: a.outcome, place: a.place, present: a.present } }));
+  const rows = breakActions(plan, act - 2).map((a) => ({ key: a.key, kind: a.kind, label: a.label, finds: a.effects.reveals, costs: Boolean(a.effects.cost), openingNow: { outcome: a.outcome, place: a.place, present: a.present } }));
   return `<break_choices>\n${data(rows)}\n</break_choices>`;
 }

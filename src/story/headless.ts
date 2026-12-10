@@ -319,7 +319,7 @@ export interface PartWalk {
  * actions and an offer that passes, and the brief of each state and last choice is held to the plan's secrets and to the
  * sections its tellers can tell. The routes of the whole story are the parts' routes joined, so no part is left unwalked.
  */
-export function walkParts(plan: StoryPlan, settings: Settings, opts: { through?: number; exits?: (Rule | null)[] } = {}): { parts: PartWalk[]; problems: string[] } {
+export function walkParts(plan: StoryPlan, settings: Settings, opts: { through?: number; exits?: (Rule | null)[]; open?: boolean } = {}): { parts: PartWalk[]; problems: string[] } {
   const parts: PartWalk[] = [];
   const problems = new Set<string>();
   const offers = new Map<string, boolean>();
@@ -327,6 +327,8 @@ export function walkParts(plan: StoryPlan, settings: Settings, opts: { through?:
   for (const [index, part] of (plan.parts ?? []).entries()) {
     if (opts.through !== undefined && index > opts.through) break;
     const exit = opts.exits?.[index] ?? null;
+    // The last act walked of a plan that is planned in part has no act after it yet: what its last chapter offers leads where nothing is planned, so the offer there is not judged.
+    const frontier = Boolean(opts.open) && index === opts.through;
     const where = `part ${index + 1} (chapters ${part.from} to ${part.to})`;
     const routesFrom = new Map<string, number>();
     const exits = new Map<string, StoryState>();
@@ -343,7 +345,7 @@ export function walkParts(plan: StoryPlan, settings: Settings, opts: { through?:
       routesFrom.set(sig, 0);
       const legal = legalActions(state);
       if (legal.length < 2) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: ${legal.length} legal action(s)`);
-      else {
+      else if (!(frontier && state.chapter === part.to)) {
         if (!offers.has(sig)) offers.set(sig, acceptedOffer(state) !== null);
         if (!offers.get(sig)) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: no offer of the legal actions passes the offer checks`);
       }
@@ -391,7 +393,7 @@ const exactSignature = (state: StoryState) =>
 
 /** The routes through the acts of a plan with a spine, as far as act `index` (from 0): dead ends, offers, spoilers, tellings and each act's exit condition. */
 export const actWalkProblems = (plan: StoryPlan, settings: Settings, index: number): string[] =>
-  walkParts(stripSpine(plan), settings, { through: index, exits: plan.spine?.acts.map((a) => a.exit) }).problems;
+  walkParts(stripSpine(plan), settings, { through: index, exits: plan.spine?.acts.map((a) => a.exit), open: index < (plan.spine?.acts.length ?? 0) - 1 }).problems;
 
 /**
  * What a plan checks for that an act not planned yet would answer, left out of checkPlan's problems for a plan planned in part: a clue

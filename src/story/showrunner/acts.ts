@@ -176,7 +176,7 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       };
       const run = await planPartWithShowrunner({ db, form, spine: S, index, outputs: [], given, casting, length, unit, options, routeProblems, act: { state, intentions, planOf, more } });
       callIds.push(...run.callIds);
-      outcome = run.outcome;
+      outcome = run.output || !run.error ? run.outcome : `${run.outcome}: ${run.error}`;
       steps = run.steps;
       costUsd = run.costUsd;
       if (run.outcome === "aborted") return failed(run.error ?? "aborted", "aborted");

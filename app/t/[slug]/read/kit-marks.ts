@@ -3,9 +3,9 @@
 // ornaments are authored shapes of geometry (no model's markup ever reaches the page, plan G12); each stays under the byte
 // size lib/kit-vocab.ts gives it.
 
-import type { Groups } from "@/lib/kit-vocab";
+import type { DOCUMENT_FORMS, Groups } from "@/lib/kit-vocab";
 import { namedIn, numberWord } from "@/lib/reading-text";
-import type { Paragraph, StoryView } from "@/lib/story";
+import type { Paragraph, SectionForm, StoryView } from "@/lib/story";
 
 export type Piece = { d: string; stroke?: true; mirror?: true; evenodd?: true };
 export type OrnamentShape = { box: string; pieces: Piece[] };
@@ -108,7 +108,53 @@ export function peopleMet(
   return [...met].filter((n) => parts.has(n)).map((name) => ({ name, part: parts.get(name)! }));
 }
 
-// Slots the page holds for what the plan will supply. Each renders only when the kit asks for it and the story gives it.
+// Sections and forms (plan/reading-ui-upgrade.md, UI-9): a chapter told in sections has its paragraphs typed (lib/story.ts),
+// and the page sets each section by its form.
+
+/** A section's paragraphs, in the order shown: a run is the paragraphs of one section among those the reader has been given. */
+export type Run = { section: number; items: Paragraph[] };
+
+/** Contiguous paragraphs of one section. A paragraph with no section (a chapter with none) is a run of its own, whole. */
+export function sectionRuns(paragraphs: Paragraph[]): Run[] {
+  const runs: Run[] = [];
+  for (const p of paragraphs) {
+    const last = runs.at(-1);
+    if (last && p.section !== undefined && last.section === p.section) last.items.push(p);
+    else runs.push({ section: p.section ?? -1, items: [p] });
+  }
+  return runs;
+}
+
+/** The kit's document form a section's form is set in, or null for prose. Case notes are a case file; a document of the story is printed matter, a cutting. */
+export const documentFormOf = (form: SectionForm): (typeof DOCUMENT_FORMS)[number] | null =>
+  ({ prose: null, letter: "letter", diary: "diary", "case-notes": "caseFile", testimony: "testimony", document: "cutting" } as const)[form];
+
+/** What a screen reader calls a section's form, so a reader can tell where a letter, or a statement, begins. */
+export const SECTION_LABEL: Record<Exclude<SectionForm, "prose">, string> = {
+  letter: "A letter",
+  diary: "A diary entry",
+  "case-notes": "Case notes",
+  testimony: "A statement",
+  document: "A document",
+};
+
+// Pictures (plan G9: how often pictures appear): a plate for a place the page has a picture of, by the kit's frequency.
+
+/**
+ * Whether a place's plate is set here. By place: the first time the reader arrives there. By chapter: once in each
+ * chapter, for the first place with a plate. By part: once in each part of the book (a story of one part has one), for
+ * the first place with a plate. Only plates that exist are ever set.
+ */
+export function platesHere(
+  frequency: Groups["pictures"]["frequency"],
+  at: { hasPlate: boolean; placeSeen: boolean; chapterPlated: boolean; partPlated: boolean },
+) {
+  if (!at.hasPlate) return false;
+  return frequency === "place" ? !at.placeSeen : frequency === "chapter" ? !at.chapterPlated : !at.partPlated;
+}
+
+// Slots the page holds for what the plan will supply. Each renders only when the kit asks for it and the story gives it;
+// what arrives is checked here, so nothing supplied wrongly breaks a page.
 
 /** An epigraph for a chapter's head, from the brief or the plan: the words, and whom they are from. */
 export type Epigraph = { text: string; from?: string };
@@ -116,3 +162,24 @@ export type Epigraph = { text: string; from?: string };
 export type Footnote = { mark: string; text: string };
 /** What a chapter may carry beyond what a story view has today; nothing sends these yet. */
 export type ChapterExtras = { epigraph?: Epigraph | null; notes?: Footnote[] };
+
+const plain = (value: unknown, max: number) => (typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null);
+
+/** The epigraph a chapter carries, if it is a well-formed one: words, and a source in a few words. */
+export function epigraphOf(chapter: ChapterExtras): Epigraph | null {
+  const text = plain(chapter.epigraph?.text, 400);
+  return text ? { text, from: plain(chapter.epigraph?.from, 120) ?? undefined } : null;
+}
+
+/** The notes a chapter carries that are well-formed (a short mark and words), each mark once, in order. A chapter's notes that are not a list are none. */
+export function notesOf(chapter: ChapterExtras): Footnote[] {
+  if (!Array.isArray(chapter.notes)) return [];
+  const seen = new Set<string>();
+  return chapter.notes.flatMap((n) => {
+    const mark = plain(n?.mark, 6);
+    const text = plain(n?.text, 600);
+    if (!mark || !text || seen.has(mark)) return [];
+    seen.add(mark);
+    return [{ mark, text }];
+  });
+}

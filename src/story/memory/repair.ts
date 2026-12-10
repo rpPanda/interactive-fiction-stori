@@ -4,8 +4,11 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
-import type { Finding, StoryState } from "@/src/story/state";
+import type { Brief } from "@/src/story/brief";
+import { wholeTeller } from "@/src/story/plan";
+import { directorOf, type Finding, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
+import { findContradictions } from "./record";
 import { evidenceLine } from "./recall";
 
 const RepairOutput = z.object({
@@ -79,4 +82,43 @@ export async function repairChapter(
     changed = true;
   }
   return changed ? repaired : null;
+}
+
+/** How long a live repair may take, check and rewrite together: a slow one is cancelled and the chapter is released as written. */
+export const LIVE_REPAIR_MS = 90_000;
+
+/**
+ * Whether a chapter is checked and repaired before it is released (plan/book-engine/e-director-and-longer-books.md, E7): only
+ * in a story the version 2 director briefs, only a chapter written ahead (the reader has not reached it, so no paragraph of
+ * it has been seen), only once the ledger holds something to check against, and only a chapter told plainly, whose text the
+ * check reads as the paragraphs themselves (a chapter in sections, accounts or marks is checked by the memory step as it always was).
+ */
+export const repairsBeforeRelease = (state: StoryState, number: number, brief: Pick<Brief, "sections">) =>
+  directorOf(state.settings) >= 2 &&
+  number > state.chapter &&
+  !brief.sections &&
+  !wholeTeller(state.settings?.narration, state.settings?.protagonist.name ?? "") &&
+  Object.keys(state.facts).length > 0;
+
+/** What a chapter is released as, and what the check found in it. */
+export interface Released {
+  paragraphs: string[];
+  /** What the check found in the chapter as it was written; null if the check could not be run. */
+  findings: Finding[] | null;
+  /** The chapter was changed: one repair, once, whatever the memory step finds in it later. */
+  repaired: boolean;
+}
+
+/**
+ * The last step before a chapter written ahead is released: the contradiction check runs on it against the ledger, and a
+ * chapter it flags gets one repair attempt (repairChapter), never a second. A chapter that is clean, or whose check could
+ * not run, or whose repair changed nothing or failed, is released as written; its findings come back so that the caller
+ * knows them (the memory step checks the chapter the reader reads and records its own findings once it is reached).
+ * Nothing here throws: a stopped call or a limit leaves the chapter as written.
+ */
+export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], unit: string, signal?: AbortSignal): Promise<Released> {
+  const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, signal).catch(() => null);
+  if (!findings?.length) return { paragraphs, findings, repaired: false };
+  const fixed = await repairChapter(db, state, paragraphs, findings, `${unit}/repair`, signal).catch(() => null);
+  return fixed ? { paragraphs: fixed, findings, repaired: true } : { paragraphs, findings, repaired: false };
 }

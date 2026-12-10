@@ -5,8 +5,10 @@
 // "problems":[…]}, or, once planned, the plan itself. Like any title it opens by its slug (titles.ts findTitle).
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
+import { z } from "zod";
 import type { Db } from "@/src/db";
 import type { Viewer } from "@/src/publishing/visibility";
+import { currentReaderWorld } from "@/src/world/reader-world";
 import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { ASK_PREFIX, lockReadyWorld, planAsked, titled, type CastTerms } from "./pool";
@@ -26,6 +28,7 @@ export interface AskExtras {
 
 const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}, extras: AskExtras = {}) => ({
   ask: "planning",
+  ...(cast.readerWorldId ? { readerWorld: cast.readerWorldId } : {}),
   ...(canon ? { canon } : {}),
   ...(length ? { length } : {}),
   ...(cast.cast ? { cast: cast.cast } : {}),
@@ -36,10 +39,11 @@ const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}, extras: 
 
 /** What a stored request holds of the reader's cast and seat, read as the settings read them: anything that does not fit is dropped, so a damaged request plans as the plain one. */
 const castTermsOf = (plan: unknown): CastTerms => {
-  const raw = (plan && typeof plan === "object" ? plan : {}) as { cast?: unknown; seat?: unknown };
+  const raw = (plan && typeof plan === "object" ? plan : {}) as { cast?: unknown; seat?: unknown; readerWorld?: unknown };
   const cast = CastSettings.safeParse(raw.cast);
   const seat = SeatId.safeParse(raw.seat);
-  return { ...(cast.success ? { cast: cast.data } : {}), ...(seat.success ? { seat: seat.data } : {}) };
+  const readerWorld = z.uuid().safeParse(raw.readerWorld);
+  return { ...(cast.success ? { cast: cast.data } : {}), ...(seat.success ? { seat: seat.data } : {}), ...(readerWorld.success ? { readerWorldId: readerWorld.data } : {}) };
 };
 
 /** What a stored request holds of the genre and the narration asked for, read as the terms read them: a damaged request plans as the plain one. */
@@ -83,9 +87,12 @@ export async function askForTitle(
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= perHour) return { ok: false as const, reason: "busy" as const };
+    // A reader who has a world of their own here is asked for in it: the title is planned from what their earlier stories changed (F4).
+    const own = who.readerId ? await currentReaderWorld(trx, who.readerId, worldId) : null;
+    const cast: CastTerms = { ...(isCustomCast(terms) ? terms : {}), ...(own ? { readerWorldId: own.id } : {}) };
     await trx
       .insertInto("story_plan_pool")
-      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, isCustomCast(terms) ? terms : {}, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
+      .values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, cast, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
       .execute();
     return { ok: true as const, fresh: true };
   });

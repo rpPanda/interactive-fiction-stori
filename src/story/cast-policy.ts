@@ -41,7 +41,8 @@ export const optedInLeads = (cast: CastSettings): boolean => cast.default === "l
 /** What the edition page offers a reader to choose from: the world's best-known people with a line each, and the seats the world has. */
 export interface CastPicker {
   people: { id: string; name: string; line: string }[];
-  seats: { id: string; role: string; text: string }[];
+  /** `meets`: the people the seat meets, by the names the book has used by the seat's part (what tells two seats of a withheld role apart). */
+  seats: { id: string; role: string; text: string; meets?: string[] }[];
 }
 
 export const NO_PICKER: CastPicker = { people: [], seats: [] };

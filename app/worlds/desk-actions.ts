@@ -7,7 +7,7 @@ import { z } from "zod";
 import { authorizeWorld, type Need } from "@/src/auth/access";
 import { payerFor } from "@/src/keys/run";
 import { whoBuilds } from "@/src/keys/reader";
-import { setTitleCopy, setTitleStatus, shelveOwn, type DeskResult } from "@/src/story/desk";
+import { settleFlag, setTitleCopy, setTitleStatus, shelveOwn, type DeskResult } from "@/src/story/desk";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { TitleDesk } from "@/src/world/operations";
@@ -61,4 +61,13 @@ export async function changeBackCover(_: DeskForm, form: FormData): Promise<Desk
 /** Puts one of the author's own stories in this world on its shelf as a title. A cover is written for it, so it is paid work. */
 export async function shelveMine(_: DeskForm, form: FormData): Promise<DeskForm> {
   return authorizedRun(form, "spend", async (worldId, readerId) => shelveOwn(viewerDb(), worldId, readerId, z.uuid().parse(form.get("storyId"))));
+}
+
+/** The author has read what the output check found in a chapter a reader had already read: they let the story stand ("dismiss") or take it down ("takedown"). */
+export async function resolveFlag(_: DeskForm, form: FormData): Promise<DeskForm> {
+  return authorizedRun(form, "edit", async (worldId, readerId) => {
+    const reportId = z.uuid().parse(form.get("reportId"));
+    const intent = z.enum(["dismiss", "takedown"]).parse(String(form.get("intent") ?? ""));
+    return settleFlag(viewerDb(), worldId, reportId, intent, readerId);
+  });
 }

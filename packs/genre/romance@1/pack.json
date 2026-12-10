@@ -273,5 +273,15 @@
     "course": ["Walk out to Crane Hill at dawn", "Go to the Hollins Hall dance", "Follow the Lowes to the north"],
     "reckoning": ["Eleanor tells Mr. Ashcombe plainly what she feels", "Eleanor answers him guardedly, and waits", "Eleanor lets him go without a word"]
   },
-  "hope": { "routes": 3, "openings": 2 }
+  "hope": { "routes": 3, "openings": 2 },
+  "beats": [
+    {"key": "a-shared-errand", "hint": "Circumstance puts the two of them side by side with a task to do; the work is the scene, and what passes between them is in how they do it.", "effects": {"standings": [{"from": "love-interest", "toward": "protagonist", "axis": "affection", "word": "indifferent"}]}},
+    {"key": "a-confidence-offered", "hint": "A confidant is trusted with something small and true, and is changed by it; what is said is plain and what it means is not.", "effects": {"standings": [{"from": "protagonist", "toward": "confidant", "axis": "trust", "word": "trusts"}]}},
+    {"key": "the-rival-is-gracious", "hint": "The rival does something decent at a moment when ungenerous would have been easier, and the protagonist has to account for it.", "effects": {"reveal": "other"}},
+    {"key": "a-kindness-misread", "hint": "A kindness is taken for something else, by the protagonist or by the one who gave it, and neither says so.", "conditions": {"kind": "not", "rule": {"kind": "revealed", "thread": "will-they", "atLeast": "proof"}}, "effects": {"reveal": "other"}},
+    {"key": "the-obstacle-shows-itself", "hint": "What stands between them is shown in a small scene, a refusal, a duty, a debt, without anyone naming it as the thing that stands between them.", "conditions": {"kind": "revealed", "thread": "will-they", "atLeast": 1}, "effects": {"reveal": "proof"}},
+    {"key": "an-unguarded-moment", "hint": "The love interest is caught off guard and, for a breath, shows what they feel before they put it away.", "conditions": {"kind": "standing", "a": "love-interest", "b": "protagonist", "axis": "affection", "atLeast": "indifferent"}, "effects": {"reveal": "proof"}},
+    {"key": "silence-at-the-wrong-moment", "hint": "Saying nothing at the wrong moment costs something, and it is not put right in the same part.", "effects": {"cost": true, "standings": [{"from": "love-interest", "toward": "protagonist", "axis": "trust", "word": "unsure"}]}},
+    {"key": "the-apology-unsaid", "hint": "Both of them know what ought to be said and neither says it; the scene ends on the thing not said.", "conditions": {"kind": "costs", "atLeast": 1}, "effects": {"reveal": "proof"}}
+  ]
 }

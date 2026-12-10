@@ -94,7 +94,7 @@ describe("shelving a story already made", () => {
     expect(row.taken_at).toBeNull();
     expect(row.story_id).not.toBe(storyId);
     const template = await loadStory(db, row.story_id!);
-    expect(template.settings).toEqual(SETTINGS);
+    expect(template.settings).toEqual({ ...SETTINGS, director: 2 });
     expect(template.chapter).toBe(1);
     expect(template.offered[1].map((c) => c.action)).toEqual(["search-room", "follow-ned"]);
     const chapters = await db.selectFrom("story_chapter").select(["number", "branch", "paragraphs", "complete"]).where("story_id", "=", row.story_id!).orderBy("number").orderBy("branch").execute();

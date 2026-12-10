@@ -4,6 +4,8 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import { CastingCase, castingTarget } from "@/eval/golden/agent.casting/target";
+import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
+import { ChroniclerCase, chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
 import { FixedCase, invariantsTarget } from "@/eval/golden/check.invariants/target";
 import { RatingCase, ratingTarget } from "@/eval/golden/check.rating/target";
 import { LookDraftCase, lookDraftTarget } from "@/eval/golden/look.draft/target";
@@ -363,12 +365,14 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "telling.chapter": WriterCase,
   "look.draft": LookDraftCase,
   "agent.casting": CastingCase,
+  "agent.showrunner": ShowrunnerCase,
+  "agent.chronicler": ChroniclerCase,
   "story.memory.confirm": ConfirmCase,
   "check.invariants": FixedCase,
   "check.rating": RatingCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db)];
   return Object.fromEntries(all.map((t) => [t.id, t]));
 }

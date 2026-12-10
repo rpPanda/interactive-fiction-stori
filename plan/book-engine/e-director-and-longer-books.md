@@ -6,13 +6,13 @@ Status: plan only, nothing changed. Part of "Book engine with an agent harness: 
 The director is a template today: briefFor (src/story/director.ts) turns a pre-made plan into a brief. A plan that holds every branch can't grow to 20 chapters, so only the short length exists (planner.ts:193 forces short). plan/story-creator.md's director (gates, arcs, beat pool, pacing, cooldowns, canon handling, re-planning) is unbuilt. MAI's fast-and-slow split fits: the chapter brief stays fast code; a showrunner agent re-plans slowly at act breaks.
 
 ## Steps
-- [ ] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing)
+- [x] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing; sections are Engine C's)
 - [ ] E2 Spine and acts in the plan; new story operations
 - [ ] E3 Storylet library
 - [ ] E4 Showrunner agent and sub-agents
 - [ ] E5 Timing at act breaks
-- [ ] E6 Monte Carlo playthroughs and per-act checks
-- [ ] E7 Live repair of contradictions
+- [x] E6 Monte Carlo playthroughs and per-act checks (per part: `walkParts`; `spineProblems` in `planningProblems`)
+- [x] E7 Live repair of contradictions (a chapter written ahead is held until checked and repaired once)
 - [ ] E8 Medium length (about 10 chapters)
 - [ ] E9 Novel length (about 20 chapters)
 

@@ -14,6 +14,7 @@ import { asData } from "@/src/story/untrusted";
 import type { Settings } from "@/src/story/state";
 import { AUDIENCE } from "@/src/story/world";
 import { parseMark, typeset } from "@/src/story/telling/typeset";
+import { flagChapter } from "./flags";
 
 export const CHECK_INPUT_CAP = 60_000;
 
@@ -272,4 +273,16 @@ export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Relea
 export async function releaseStoryChapter(db: Db, settings: Settings | null, input: ReleaseInput): Promise<Released> {
   if (!settings?.outputCheck || !input.paragraphs.length) return { ok: true, paragraphs: input.paragraphs, repaired: false, callIds: [] };
   return releaseChapter(db, input);
+}
+
+/**
+ * The same reading for a chapter a reader may already have read, once it is complete: nothing is repaired or held (text a reader may have
+ * seen is never taken back); a finding is recorded for the author's review (flags.ts) and the chapter stands. Nothing for a story begun
+ * before the check. Returns what was found, or null when the check could not be made (which is not recorded: nothing was found).
+ */
+export async function reviewStoryChapter(db: Db, storyId: string, settings: Settings | null, input: ReleaseInput, chapter: number): Promise<Issue[] | null> {
+  if (!settings?.outputCheck || !input.paragraphs.length) return [];
+  const issues = await read(db, input, input.paragraphs, `${input.unit}/review`, []);
+  if (issues?.length) await flagChapter(db, storyId, chapter, issues);
+  return issues;
 }

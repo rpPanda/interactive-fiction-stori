@@ -6,6 +6,7 @@ import type { Condition, GenrePack } from "@/src/packs/schema";
 import { SIGNALS } from "@/src/packs/schema";
 import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
+import { readerSnapshot } from "@/src/world/reader-world";
 import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
 import { DEFAULT_CAST, optedInLeads, PRESENCES, type CastPicker, type CastSettings, type Presence } from "./cast-policy";
 import { namedLimits, neverAppear, type NamedLimit } from "./limits";
@@ -177,12 +178,14 @@ async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
   };
 }
 
-async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string): Promise<CastingSource> {
-  const snapshot = await snapshotAt(db, worldId, seq);
+async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string, readerWorldId?: string): Promise<CastingSource> {
+  // A reader's own world: the book at their edition with what their stories added, among it the people they invented and the heroes who stayed.
+  const own = readerWorldId ? await readerSnapshot(db, readerWorldId) : null;
+  const snapshot = own ?? (await snapshotAt(db, worldId, seq));
   const { state, mentions } = snapshot;
   // A cut view: only those the book has met by then, a sheet line only where its passages reach that far, a tension or a
   // moment only once its part has begun, and the whole-book description withheld (it may tell what comes later).
-  const lens = asOf ? await worldLens(db, { worldId, seq, asOf }) : null;
+  const lens = asOf ? await worldLens(db, { worldId, seq, asOf, ...(readerWorldId ? { readerWorldId } : {}) }) : null;
   // As the tools show a sheet: in a cut view a line needs passages, and every one of them at or before the cutoff.
   const shows = (line: { passages: string[] }) => !lens || lens.wholly(line.passages);
   const text = (id: string, field: string) => {
@@ -192,7 +195,11 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   // Under the name the book has used by then (its own, else the alias used first); someone the book has named in no form yet is not
   // a candidate, and the name they will be known by is one the story may not use. The ID stays their identity.
   const callable = (e: { id: string }) => !lens || (lens.met(e.id) && lens.names(state.entities[e.id]).length > 0);
-  const rows = topEntities(snapshot, "character", CHARACTERS)
+  const invented = own?.invented ?? [];
+  const rows = [
+    ...topEntities(snapshot, "character", CHARACTERS).filter((e) => !invented.includes(e.id)),
+    ...invented.flatMap((id) => (state.entities[id]?.status === "active" && state.entities[id].kind === "character" ? [state.entities[id]] : [])),
+  ]
     .filter(callable)
     .map((e) => ({
       id: e.id,
@@ -232,9 +239,10 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
  * The world's most-named active characters with their sheets (never the secrets), tensions, and the bonds among them,
  * as the world stood at `seq` (what a story pinned), or from the live projection when no seq is given.
  */
-export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string } = {}): Promise<CastingMaterial> {
+export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string; readerWorldId?: string | null } = {}): Promise<CastingMaterial> {
   if (opts.asOf && seq == null) throw new Error("a cast cut at a part of the book needs the pinned version of the world");
-  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf);
+  if (opts.readerWorldId && seq == null) throw new Error("a reader's world is read on a pinned version of the world");
+  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf, opts.readerWorldId ?? undefined);
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();
@@ -670,6 +678,6 @@ export async function castPickerOf(db: Db, worldId: string): Promise<CastPicker>
       .filter((c) => c.id && !c.dead)
       .slice(0, PICKER_PEOPLE)
       .map((c) => ({ id: c.id!, name: c.name, line: first(c.summary || c.description) })),
-    seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE) })),
+    seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE), meets: s.meets })),
   };
 }

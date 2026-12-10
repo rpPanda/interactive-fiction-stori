@@ -80,6 +80,26 @@ const LEAD_LINE: Record<CastDefault, string | null> = { "leads-present": null, "
 
 const list = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
 
+/** The role a seat is given when its own lies past the story's cutoff (NEWCOMER in src/agents/tools/world.ts). */
+const GENERIC_ROLE = /^an? newcomer$/i;
+
+/**
+ * What each seat is called on the edition page, in lower case: its role. A seat whose role is withheld is only "a newcomer",
+ * so it goes by the people it meets there ("a newcomer who meets Ana and Bo"); seats still alike are told apart by their
+ * order ("a newcomer who meets Ana (2)").
+ */
+export function seatLabels(seats: CastPicker["seats"]): Map<string, string> {
+  const labels = new Map<string, string>();
+  const seen = new Map<string, number>();
+  for (const s of seats) {
+    const base = GENERIC_ROLE.test(s.role.trim()) && s.meets?.length ? `${s.role} who meets ${list(s.meets)}` : s.role;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    labels.set(s.id, n === 1 ? base : `${base} (${n})`);
+  }
+  return labels;
+}
+
 /** What the reader chose of the cast and the way in, as one printed line under the terms ("Agnes Thorne featured. Coming in as a lodger."); null when nothing is chosen. */
 export function castLine({ cast, seat, picker }: { cast: CastSettings; seat: string; picker: CastPicker }): string | null {
   const named = (presence: Presence) => picker.people.filter((p) => cast.presence[p.id] === presence).map((p) => p.name);
@@ -92,7 +112,7 @@ export function castLine({ cast, seat, picker }: { cast: CastSettings; seat: str
     featured.length ? `${list(featured)} featured` : null,
     cameo.length ? `${list(cameo)} in a cameo` : null,
     absent.length ? `Without ${list(absent)}` : null,
-    place ? `Coming in as ${place.role}` : null,
+    place ? `Coming in as ${seatLabels(picker.seats).get(place.id)}` : null,
   ].filter((x): x is string => x !== null);
   return parts.length ? `${parts.join(". ")}.` : null;
 }

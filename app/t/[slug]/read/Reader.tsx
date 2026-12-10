@@ -16,17 +16,20 @@ import {
   readEdition,
   readProgress,
   saveEdition,
+  savePlace,
   setNightChoice,
   setTextStep,
   setWholeChapter,
   useEdition,
   useEditions,
   useNightChoice,
+  usePlace,
   useTextStep,
   useWholeChapter,
   type Edition,
   type NightChoice,
 } from "@/lib/edition";
+import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "@/lib/comfort-cookie";
 import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import type { Kit } from "@/lib/kit";
@@ -37,13 +40,14 @@ import { useCheckedDraft } from "@/lib/looks";
 import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
-import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
+import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF } from "./Journal";
+import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, notesOf, peopleMet, platesHere, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
-import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, SceneBreak, SectionRun } from "./KitParts";
+import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartPage, SceneBreak, SectionRun } from "./KitParts";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -79,6 +83,8 @@ const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
+const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
+const NEXT_PART_TEXT = "The next part is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
@@ -139,11 +145,18 @@ function useMedia(query: string) {
 const useReducedMotion = () => useMedia("(prefers-reduced-motion: reduce)");
 const useDeviceDark = () => useMedia("(prefers-color-scheme: dark)");
 
+/** The reader's comfort as the server read it from their cookies (lib/comfort-cookie.ts), so the first paint is theirs and not the device's. */
+type Comfort = { night: NightChoice; step: TextStep };
+
 /**
  * The page's dress as it stands before the reader's own choices are known: the look's variables, the night inks and the
  * kit's attributes. The page follows the device's light until the reader chooses (read.module.css).
  */
-const dress = (look: Look | Kit) => ({ style: { ...lookStyle(look), ...nightStyle(look) }, "data-mode": "auto", ...lookData(look) });
+const dress = (look: Look | Kit, first?: Comfort) => ({
+  style: { ...lookStyle(look), ...nightStyle(look), ...textStyle(look, first?.step ?? "standard") },
+  "data-mode": first?.night ?? "auto",
+  ...lookData(look),
+});
 
 /** True only when the title page has just opened this book in this tab. */
 function useArriving(slug: string) {
@@ -176,7 +189,9 @@ type Props = {
    * The reader's comfort, fixed by whoever frames the page (the kit editor's preview), so neither the device's light nor a
    * choice kept in this browser can change what is shown. Only samples take it; a real reading page never does.
    */
-  comfort?: { night: NightChoice; step: TextStep };
+  comfort?: Comfort;
+  /** The reader's comfort from their cookies, for the first paint only: once the page is in the browser, the browser's own copy is the truth. */
+  first?: Comfort;
   after?: After;
 };
 
@@ -184,8 +199,8 @@ const NO_PLACES: Record<string, Place> = {};
 const NO_PATHS: SamplePaths = {};
 
 /** The page's still ground, shown only while a first load works out its address. */
-export function ReaderShell({ look }: { look: Look | Kit }) {
-  return <main className={styles.page} {...dress(look)} />;
+export function ReaderShell({ look, first }: { look: Look | Kit; first?: Comfort }) {
+  return <main className={styles.page} {...dress(look, first)} />;
 }
 
 export function Reader(props: Props) {
@@ -198,16 +213,16 @@ export function Reader(props: Props) {
   const preview = Boolean(props.samples) && params.get("preview") === "draft";
   const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
   const title = props.title ?? keptReadTitle(props.slug, stored);
-  if (!title) return stored === undefined ? <ReaderShell look={props.look} /> : <Gone look={props.look} />;
+  if (!title) return stored === undefined ? <ReaderShell look={props.look} first={props.first} /> : <Gone look={props.look} first={props.first} />;
   return (
     <Book key={`${editionKey}-${sample ?? "reading"}-${preview}`} {...props} title={title} editionKey={editionKey} sample={sample} preview={preview} again={again} />
   );
 }
 
 /** A title that is neither on the shelf nor kept in this browser's edition. */
-function Gone({ look }: { look: Look | Kit }) {
+function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   return (
-    <main className={styles.page} {...dress(look)}>
+    <main className={styles.page} {...dress(look, first)}>
       <article className={styles.column}>
         <h1 className={styles.waiting}>This title is no longer on the shelf.</h1>
         <Link href="/" className={styles.textControl}>
@@ -229,6 +244,7 @@ function Book({
   again,
   after,
   comfort,
+  first,
   editionKey: ek,
 }: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
   const router = useRouter();
@@ -274,7 +290,7 @@ function Book({
   const keptRef = useRef<HTMLParagraphElement>(null);
   const boundRef = useRef<HTMLHeadingElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const landedRef = useRef(false);
+  const landedRef = useRef<string | null>(null); // the place the page last landed on
 
   // Samples and previews never write to the reader's edition, or to the reader's settings.
   const persist = !sample && !preview;
@@ -291,9 +307,15 @@ function Book({
   const storedNight = useNightChoice();
   const storedStep = useTextStep();
   const deviceDark = useDeviceDark();
-  const nightChoice: NightChoice = (samples ? comfort?.night : undefined) ?? (persist ? storedNight : (localNight ?? storedNight)) ?? "auto";
-  const textStep: TextStep = (samples ? comfort?.step : undefined) ?? (persist ? storedStep : (localStep ?? storedStep)) ?? "standard";
+  const nightChoice: NightChoice = (samples ? comfort?.night : undefined) ?? (persist ? storedNight : (localNight ?? storedNight)) ?? first?.night ?? "auto";
+  const textStep: TextStep = (samples ? comfort?.step : undefined) ?? (persist ? storedStep : (localStep ?? storedStep)) ?? first?.step ?? "standard";
   const night = nightChoice === "night" || (nightChoice === "auto" && deviceDark);
+  // The cookie follows the browser's copy (which the library may have just brought from another device), for the next first paint.
+  useEffect(() => {
+    if (!persist) return;
+    if (storedNight !== undefined) writeComfortCookie(NIGHT_COOKIE, storedNight);
+    if (storedStep !== undefined) writeComfortCookie(TEXT_COOKIE, storedStep);
+  }, [persist, storedNight, storedStep]);
   const g = groupsOf(look);
   const words = lookWords(look);
   const data = lookData(look);
@@ -323,6 +345,9 @@ function Book({
   // A story begun under the old rules is read as far as it was written, and goes no further.
   const closed = Boolean(isLive && liveView?.closed);
   const unavailable = sample === "offline" || Boolean(isLive && liveView?.failed) || closed;
+  // The reader has chosen and the chapter that follows is not written into the book yet (an act planned late): the last
+  // chapter is read, whatever this device had kept, and what comes next is a ruled blank and one sentence.
+  const pending = Boolean(isLive && current?.chosen && !current.last && !closed && !unavailable);
   const turnAt = progress.turnAt;
   // How much of the current chapter is set: everything once its turn is over; in the sample,
   // what the writer would have finished by now. A real engine sends what it has written.
@@ -334,7 +359,7 @@ function Book({
         : setBy(now - turnAt, seq.length);
   // A closed edition will never be written further, so all it holds counts as set.
   const allSet = set >= seq.length && (closed || (current?.complete ?? true));
-  const showAll = Boolean(wholeChapter || reduced || preview);
+  const showAll = Boolean(wholeChapter || reduced || preview || pending);
   // A reveal is a passage, not a paragraph: real chapters run to a hundred paragraphs, many a
   // line of dialogue, so a quick exchange arrives together. `beat` counts paragraphs asked for.
   const ends = passageEnds(seq, set, current?.paragraphs.length ?? 0, allSet);
@@ -368,6 +393,19 @@ function Book({
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
+
+  // Where the reader last was in this story, kept beside the edition (and, signed in, with the account): the paragraph
+  // they had in view, as it was kept on this device or another.
+  const kept = usePlace(ek);
+  const keptAt = kept && storyId && kept.storyId === storyId ? kept.at : undefined;
+  const given = seq.slice(0, shown);
+  const movedRef = useKeepPlace(
+    given.map((p) => p.id),
+    keptAt,
+    (id) => {
+      if (persist && storyId) savePlace(ek, storyId, id);
+    },
+  );
 
   useEffect(() => {
     if (persist && edition?.name && edition.set) markOpened(ek);
@@ -589,23 +627,25 @@ function Book({
     target?.focus({ preventScroll: true });
   }, [shown, blank, choosing, offerPending, finished, canContinue]);
 
-  // A returning reader lands at the kept place.
+  // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
+  // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
+  const landing = `${ek}|${current?.number ?? 0}|${keptAt ?? ""}`;
   useEffect(() => {
-    if (!ready || landedRef.current) return;
+    if (!ready || landedRef.current === landing || (landedRef.current !== null && movedRef.current)) return;
     // Mid-turn, wait for the clock, so the paragraphs already set are on the page to land on.
     if (persist && turnAt !== undefined && !now && !unavailable) return;
     // A live story lands once its pages have come from the engine.
     if (isLive && storyId && !liveView) return;
-    landedRef.current = true;
+    landedRef.current = landing;
     if (again) return;
     if (sample === "resume" || sample === "elsewhere") {
       keptRef.current?.scrollIntoView({ block: "center" });
       return;
     }
     if (!persist || !current || (progress.made.length === 0 && shown <= (ends[0] ?? 0))) return;
-    const last = seq[shown - 1];
-    const at = last ? document.getElementById(`beat-${last.id}`) : document.getElementById(`chapter-${ci + 1}`);
-    at?.scrollIntoView({ block: last ? "center" : "start" });
+    const target = landingOf(given, keptAt);
+    const at = target ? document.getElementById(`beat-${target}`) : document.getElementById(`chapter-${ci + 1}`);
+    at?.scrollIntoView({ block: target ? "center" : "start" });
   });
 
   function advance() {
@@ -847,7 +887,12 @@ function Book({
     const isCurrent = i === ci;
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
-    const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer);
+    const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer || pending);
+    // A part opens on its title page, which holds the told line that led into it; the chapter before leaves that line to it.
+    const chapters = view?.chapters ?? [];
+    const startsPart = opensPart(chapters, i);
+    const toldIn = startsPart && i > 0 ? chapters[i - 1].chosen : null;
+    const toldAfter = opensPart(chapters, i + 1) ? null : ch.chosen;
     // The place of the paragraph being written is known from the brief, so its plate can be
     // set before the prose; the paragraph then arrives under it. Read after the paragraphs
     // above have marked their places seen.
@@ -860,7 +905,17 @@ function Book({
       <section key={ch.number} className={styles.chapter} aria-labelledby={`chapter-${ch.number}`}>
         {i > 0 ? <CloseMark kind={closeMark} /> : null}
         {i === 0 ? <div className={styles.band} aria-hidden="true" /> : null}
-        <Headpiece kind={g.openings.headpiece} />
+        {startsPart ? (
+          <PartPage number={ch.part ?? 1} title={ch.partTitle ?? ""} headpiece={g.openings.headpiece}>
+            {toldIn ? (
+              <p className={styles.told} ref={i === ci ? (el) => void (toldRef.current = el) : undefined} tabIndex={-1}>
+                {fill(toldIn.told, name)}
+              </p>
+            ) : null}
+          </PartPage>
+        ) : (
+          <Headpiece kind={g.openings.headpiece} />
+        )}
         <div className={styles.headingRow}>
           <h2 className={styles.heading} id={`chapter-${ch.number}`}>
             <ChapterNumber style={g.openings.number} n={ch.number} last={ch.last} /> <span>{ch.title}</span>
@@ -1001,14 +1056,21 @@ function Book({
           </fieldset>
         ) : null}
 
-        {ch.chosen ? (
+        {toldAfter ? (
           <p
             className={styles.told}
-            ref={i === ci - 1 ? (el) => void (toldRef.current = el) : undefined}
+            ref={i === ci - 1 || (pending && i === ci) ? (el) => void (toldRef.current = el) : undefined}
             tabIndex={-1}
           >
-            {fill(ch.chosen.told, name)}
+            {fill(toldAfter.told, name)}
           </p>
+        ) : null}
+
+        {isCurrent && pending ? (
+          <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
+            <span className={styles.blankRule} aria-hidden="true" />
+            <p className={styles.waiting}>{ch.endsPart ? NEXT_PART_TEXT : NEXT_CHAPTER_TEXT}</p>
+          </div>
         ) : null}
       </section>
     );
@@ -1162,7 +1224,11 @@ function Book({
                   ? SETTING_TEXT
                   : awaitingOffer
                     ? OFFER_TEXT
-                    : ""}
+                    : pending
+                      ? current?.endsPart
+                        ? NEXT_PART_TEXT
+                        : NEXT_CHAPTER_TEXT
+                      : ""}
       </p>
 
       <Journal
@@ -1230,6 +1296,7 @@ function Onward({ after }: { after?: After }) {
       <p className={styles.ways}>
         <Link href="/">Or choose from tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
+        {after?.yours ? <Link href={after.yours.href}>Your world in {after.yours.world}, as this story left it</Link> : null}
       </p>
     </div>
   );

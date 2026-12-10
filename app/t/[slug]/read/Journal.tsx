@@ -5,7 +5,7 @@ import type { NightChoice } from "@/lib/edition";
 import type { ReadTitle } from "@/lib/read-title";
 import { TEXT_STEPS, type TextStep } from "@/lib/reading-kit";
 import { fill, numberWord } from "@/lib/reading-text";
-import type { ChapterView, EndingView, Paragraph, StoryView } from "@/lib/story";
+import { whereLine, type ChapterView, type EndingView, type Paragraph, type StoryView } from "@/lib/story";
 import { lengthOfChapters, type Length } from "@/src/story/terms";
 import { peopleMet } from "./kit-marks";
 import styles from "./read.module.css";
@@ -40,6 +40,8 @@ const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Stan
 export const JOURNAL_LEAF = "(min-width: 1100px)";
 
 const present = (dialog: HTMLDialogElement) => (window.matchMedia(JOURNAL_LEAF).matches ? dialog.show() : dialog.showModal());
+
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const LENGTH_WORDS: Record<Length, string> = { short: "a short story", medium: "a story of medium length", novel: "a novel" };
 
@@ -145,18 +147,18 @@ export function Journal({
         <section className={styles.journalSection} aria-labelledby="j-where">
           <h3 id="j-where">Where you are</h3>
           {ended ? (
-            <p>The story is over. It ended in chapter {numberWord(number)}.</p>
+            <p>The story is over. It ended in {chapter ? whereLine(chapter) : `chapter ${numberWord(number)}`}.</p>
           ) : (
             <p>
-              Chapter {numberWord(number)}
+              {capital(chapter ? whereLine(chapter) : `chapter ${numberWord(number)}`)}
               {chapter?.last ? ", the last" : ""}, {chapter?.title ?? t.chapterOne ?? "not yet set"}.
               {place ? ` ${place}.` : null}
             </p>
           )}
           <p className={styles.journalQuiet}>
             {chapter?.last || ended
-              ? `${numberWord(number).replace(/^./, (c) => c.toUpperCase())} chapters in all.`
-              : `${LENGTH_WORDS[lengthOfChapters(target)].replace(/^./, (c) => c.toUpperCase())}, about ${numberWord(target)} chapters.`}
+              ? `${capital(numberWord(number))} chapters in all.`
+              : `${capital(LENGTH_WORDS[lengthOfChapters(target)])}, about ${numberWord(target)} chapters.`}
           </p>
           <ol className={styles.marks} aria-hidden="true">
             {Array.from({ length: ended || chapter?.last ? number : marks }, (_, i) => (

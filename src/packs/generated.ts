@@ -517,7 +517,103 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "hope": {
         "routes": 3,
         "openings": 2
-      }
+      },
+      "beats": [
+        {
+          "key": "witness-wavers",
+          "hint": "A witness who spoke with confidence earlier is asked again and changes one detail of their account without saying why. It unsettles, and it may mislead.",
+          "effects": {
+            "reveal": "other"
+          }
+        },
+        {
+          "key": "suspect-in-a-corner",
+          "hint": "The false suspect is pushed into a corner by someone else's suspicion and behaves like a guilty person for an innocent reason the story keeps back.",
+          "conditions": {
+            "kind": "not",
+            "rule": {
+              "kind": "revealed",
+              "thread": "whodunit",
+              "atLeast": "proof"
+            }
+          },
+          "effects": {
+            "reveal": "other"
+          }
+        },
+        {
+          "key": "help-with-a-price",
+          "hint": "Someone who can help does so on terms: a favour owed, a secret kept, a door opened that cannot be shut again.",
+          "effects": {
+            "cost": true
+          }
+        },
+        {
+          "key": "a-door-that-should-be-shut",
+          "hint": "A place that ought to be locked, empty or unused is not, and what is there is described plainly, not explained.",
+          "effects": {
+            "reveal": "proof"
+          }
+        },
+        {
+          "key": "told-to-leave-it-alone",
+          "hint": "Someone with standing in the story courteously tells the protagonist to leave it alone, and offers a reason that is almost enough.",
+          "conditions": {
+            "kind": "revealed",
+            "thread": "whodunit",
+            "atLeast": 1
+          },
+          "effects": {
+            "standings": [
+              {
+                "from": "protagonist",
+                "toward": "pressure",
+                "axis": "trust",
+                "word": "doubts"
+              }
+            ]
+          }
+        },
+        {
+          "key": "kindness-from-the-wrong-person",
+          "hint": "The person the protagonist has most reason to suspect is kind to them at a bad moment, and the kindness is real.",
+          "effects": {
+            "reveal": "other",
+            "standings": [
+              {
+                "from": "protagonist",
+                "toward": "false-suspect",
+                "axis": "affection",
+                "word": "fond"
+              }
+            ]
+          }
+        },
+        {
+          "key": "the-means-in-plain-sight",
+          "hint": "Something the protagonist has seen many times, an ordinary object or habit, is seen again and, without comment, shows how the thing was done.",
+          "conditions": {
+            "kind": "revealed",
+            "thread": "whodunit",
+            "atLeast": 1
+          },
+          "effects": {
+            "reveal": "proof"
+          }
+        },
+        {
+          "key": "what-was-sure-is-not",
+          "hint": "Something the protagonist took for certain turns out to have been said by someone with a reason to say it. A part may close on it.",
+          "conditions": {
+            "kind": "revealed",
+            "thread": "whodunit",
+            "atLeast": 2
+          },
+          "effects": {
+            "reveal": "proof"
+          }
+        }
+      ]
     }
   },
   {
@@ -1087,7 +1183,111 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "hope": {
         "routes": 3,
         "openings": 2
-      }
+      },
+      "beats": [
+        {
+          "key": "a-shared-errand",
+          "hint": "Circumstance puts the two of them side by side with a task to do; the work is the scene, and what passes between them is in how they do it.",
+          "effects": {
+            "standings": [
+              {
+                "from": "love-interest",
+                "toward": "protagonist",
+                "axis": "affection",
+                "word": "indifferent"
+              }
+            ]
+          }
+        },
+        {
+          "key": "a-confidence-offered",
+          "hint": "A confidant is trusted with something small and true, and is changed by it; what is said is plain and what it means is not.",
+          "effects": {
+            "standings": [
+              {
+                "from": "protagonist",
+                "toward": "confidant",
+                "axis": "trust",
+                "word": "trusts"
+              }
+            ]
+          }
+        },
+        {
+          "key": "the-rival-is-gracious",
+          "hint": "The rival does something decent at a moment when ungenerous would have been easier, and the protagonist has to account for it.",
+          "effects": {
+            "reveal": "other"
+          }
+        },
+        {
+          "key": "a-kindness-misread",
+          "hint": "A kindness is taken for something else, by the protagonist or by the one who gave it, and neither says so.",
+          "conditions": {
+            "kind": "not",
+            "rule": {
+              "kind": "revealed",
+              "thread": "will-they",
+              "atLeast": "proof"
+            }
+          },
+          "effects": {
+            "reveal": "other"
+          }
+        },
+        {
+          "key": "the-obstacle-shows-itself",
+          "hint": "What stands between them is shown in a small scene, a refusal, a duty, a debt, without anyone naming it as the thing that stands between them.",
+          "conditions": {
+            "kind": "revealed",
+            "thread": "will-they",
+            "atLeast": 1
+          },
+          "effects": {
+            "reveal": "proof"
+          }
+        },
+        {
+          "key": "an-unguarded-moment",
+          "hint": "The love interest is caught off guard and, for a breath, shows what they feel before they put it away.",
+          "conditions": {
+            "kind": "standing",
+            "a": "love-interest",
+            "b": "protagonist",
+            "axis": "affection",
+            "atLeast": "indifferent"
+          },
+          "effects": {
+            "reveal": "proof"
+          }
+        },
+        {
+          "key": "silence-at-the-wrong-moment",
+          "hint": "Saying nothing at the wrong moment costs something, and it is not put right in the same part.",
+          "effects": {
+            "cost": true,
+            "standings": [
+              {
+                "from": "love-interest",
+                "toward": "protagonist",
+                "axis": "trust",
+                "word": "unsure"
+              }
+            ]
+          }
+        },
+        {
+          "key": "the-apology-unsaid",
+          "hint": "Both of them know what ought to be said and neither says it; the scene ends on the thing not said.",
+          "conditions": {
+            "kind": "costs",
+            "atLeast": 1
+          },
+          "effects": {
+            "reveal": "proof"
+          }
+        }
+      ]
     }
   },
   {

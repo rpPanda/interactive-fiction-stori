@@ -14,6 +14,7 @@ import { castProblems } from "@/src/story/book";
 import { DEFAULT_CAST } from "@/src/story/cast-policy";
 import { loadCastingMaterial } from "@/src/story/casting";
 import { allowedGenres } from "@/src/story/genres";
+import { flagChapter, flaggedIn } from "@/src/story/checks/flags";
 import { limitProblems } from "@/src/story/limits";
 import { narrationFor, planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
@@ -333,5 +334,50 @@ describe("the title desk", () => {
     expect(rows.find((r) => r.planId === broke)).toMatchObject({ state: "failed", why: "its first chapter failed to write" });
     expect(rows.find((r) => r.planId === leaky)).toMatchObject({ state: "failed", why: expect.stringMatching(/^its public text repeats what the story keeps for later/) });
     expect(await findTitle(db, `gives-it-away-${leaky.replace(/-/g, "").slice(0, 8)}`)).toEqual({ ok: false, reason: "no-title" });
+  });
+});
+
+describe("what the output check found in a chapter a reader had read", () => {
+  const form = (fields: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    return f;
+  };
+  const make = async (name: string) => {
+    const worldId = await readyWorld(name);
+    const planId = await shelvePlan(db, worldId, personalised(`Tale of ${name}`));
+    const begun = await startFromTitle(db, planId, {}, randomUUID(), Infinity, { readerId: ids.reader, keyOwner: null });
+    const storyId = (begun as { storyId: string }).storyId;
+    await flagChapter(db, storyId, 2, [{ kind: "minor", paragraph: null, why: "x" }]);
+    return { worldId, storyId };
+  };
+  const settle = async (worldId: string, reportId: string, intent: string) => (await import("@/app/worlds/desk-actions")).resolveFlag(null, form({ worldId, reportId, intent }));
+
+  it("shows the world's author the finding, without the story or its reader, and lets them settle it", async () => {
+    const { worldId, storyId } = await make("Flagged");
+    const [flag] = await flaggedIn(db, worldId);
+    expect(flag).toMatchObject({ note: "Chapter 2 was released as it was written, and the output check found that it puts someone who may be a minor in a romance.", takenDown: false });
+    expect(JSON.stringify(flag)).not.toContain(storyId);
+    for (const who of [null, "other", "reader"] as const) {
+      as(who);
+      expect((await settle(worldId, flag.id, "dismiss"))?.ok).toBe(false);
+    }
+    expect(await flaggedIn(db, worldId)).toHaveLength(1);
+    as("owner");
+    expect(await settle(worldId, flag.id, "dismiss")).toEqual({ ok: true });
+    expect(await flaggedIn(db, worldId)).toEqual([]);
+    expect(await settle(worldId, flag.id, "dismiss")).toEqual({ ok: false, error: expect.stringMatching(/already settled/) });
+    expect((await db.selectFrom("story").select("removed_at").where("id", "=", storyId).executeTakeFirstOrThrow()).removed_at).toBeNull();
+  });
+
+  it("lets the author take the story down, which settles the finding; another world's author cannot", async () => {
+    const { worldId, storyId } = await make("Taken down");
+    const other = await make("Another world");
+    const [flag] = await flaggedIn(db, worldId);
+    as("owner");
+    expect(await settle(other.worldId, flag.id, "takedown")).toEqual({ ok: false, error: expect.stringMatching(/not in this world/) });
+    expect(await settle(worldId, flag.id, "takedown")).toEqual({ ok: true });
+    expect((await db.selectFrom("story").select(["removed_at", "removed_by"]).where("id", "=", storyId).executeTakeFirstOrThrow()).removed_by).toBe(ids.owner);
+    expect((await flaggedIn(db, worldId)).length).toBe(0);
   });
 });

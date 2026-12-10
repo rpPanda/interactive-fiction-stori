@@ -17,6 +17,7 @@ import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/sr
 import { safeMessage } from "@/src/llm/redact";
 import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import { drawPlatesForTitle } from "@/src/plates/draw";
+import { CHRONICLER_CAPS, NEXT_CAPS, REFLECT_CAPS, tendWorld, worldWorkDue } from "./chronicler";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
@@ -30,6 +31,7 @@ import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worl
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
+import { showrunnerReserve, wantsShowrunner } from "./showrunner";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
@@ -67,12 +69,16 @@ export const LIMITS = {
 const MEMORY_USD =
   MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
   5 * 2 * EMBED_MAX_USD;
+/** A chapter written ahead is checked and repaired once before it is released (repairBeforeRelease): the check's three calls and the repair at the memory caps, two attempts each, and the check's embedding requests; for the five writers. */
+const LIVE_USD = 5 * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + 2 * EMBED_MAX_USD);
 /** A chapter's one polish call at both caps, one attempt, on Terra. */
 const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
+/** The reader's world after a story: a reflection, a chronicle and a look for what to read next, each a call or two on the small model at its caps. */
+const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + 3 * ((c.maxInputTokens * 0.1 + c.maxOutputTokens * 0.5) / 1e6), 0);
 const COST = {
   /** Five chapters (the current one and four ahead), two attempts each, at both caps on Terra ($1 and $5 per million) and a polish call each, and any preparation keepWriting has to redo. */
-  write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD,
+  write: 5 * (2 * ((CHAPTER_INPUT_CAP * 1 + CHAPTER_OUTPUT_CAP * 5) / 1e6) + POLISH_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
   /** A title's first chapter and the offer after it: two attempts at both caps on Terra, its polish call, and the preparation. */
@@ -171,7 +177,11 @@ export async function writeOn(storyId: string) {
     `write/${storyId}`,
     null,
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
-    async () => void (await pay(payer, COST.write, () => keepWriting(db, storyId))),
+    async () => {
+      await pay(payer, COST.write, () => keepWriting(db, storyId));
+      // What the story did to its reader's world: once its chapters are written and remembered.
+      if (await worldWorkDue(db, storyId)) await pay(payer, WORLD_USD, () => tendWorld(db, storyId));
+    },
     () => writingNow() < LIMITS.writing,
   );
 }
@@ -272,11 +282,12 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      // A cast or seat of the reader's own adds the casting agent's most to what planning may cost.
-      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
+      // A cast or seat of the reader's own, or a world of their own, adds the casting agent's most to what planning may cost, and for a longer story the showrunner's, for every part it may plan.
+      const showrunner = wantsShowrunner(waiting, waiting.length);
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat }, { genre: waiting.genre, narration: waiting.narration });
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner, readerWorldId: waiting.readerWorldId }, { genre: waiting.genre, narration: waiting.narration });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";
@@ -375,7 +386,7 @@ export async function needsWriting(storyId: string): Promise<boolean> {
     const r = have.get(k);
     return !r || (!r.complete && !r.error && !r.held);
   });
-  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId));
+  return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId)) || (await worldWorkDue(db, storyId, state));
 }
 
 /**

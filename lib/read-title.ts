@@ -30,6 +30,8 @@ export type ReadTitle = {
 /** The title after this one in its world, as the ending offers it. */
 export type After = {
   next: { slug: string; world: string; cover: CoverTitle; lead: string } | null;
+  /** The reader's own page for this world (what their stories changed in it), when the title is in one. */
+  yours?: { href: string; world: string } | null;
 };
 
 export function sampleReadTitle(t: Title): ReadTitle {
@@ -87,8 +89,9 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
 }
 
 /** The next title, as the page after the bound edition prints it: its cover and two sentences. */
-export function afterOf(next: TitleCard | null): After {
+export function afterOf(next: TitleCard | null, yours: After["yours"] = null): After {
   return {
+    yours,
     next: next
       ? { slug: next.slug, world: next.world.name, cover: coverOf(next), lead: `${firstSentence(next.blurb)} ${lengthKind(next.length)}, ready now.` }
       : null,

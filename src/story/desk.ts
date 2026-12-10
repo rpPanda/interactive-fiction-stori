@@ -7,6 +7,8 @@ import { applyEdits } from "@/src/world/edits";
 import type { TitleDesk } from "@/src/world/operations";
 import { publicTextProblems } from "./headless";
 import { coverLeaks } from "./leaks";
+import { dismissFlag, flagStory } from "./checks/flags";
+import { takeDownStory } from "@/src/publishing/stories";
 import { StoryPlan } from "./plan";
 import { personalise, protagonistOf, titled } from "./pool";
 import { shelveStory } from "./shelf";
@@ -84,4 +86,13 @@ export async function shelveOwn(db: Db, worldId: string, readerId: string, story
   if (!(await shelvable(db, worldId, readerId)).some((s) => s.storyId === storyId)) return { ok: false, error: "That is not one of your stories in this world, or it cannot be shelved." };
   const result = await shelveStory(db, storyId);
   return result.ok ? { ok: true } : { ok: false, error: `It could not be shelved: ${result.reason}.` };
+}
+
+/** Settles what the output check found in a chapter a reader had read: the story stands, or the author takes it down (the finding is settled either way). */
+export async function settleFlag(db: Db, worldId: string, reportId: string, intent: "dismiss" | "takedown", readerId: string): Promise<DeskResult> {
+  const storyId = await flagStory(db, worldId, reportId);
+  if (!storyId) return { ok: false, error: "That finding is already settled, or is not in this world." };
+  if (intent === "takedown") return takeDownStory(db, { id: storyId }, readerId);
+  await dismissFlag(db, worldId, reportId, readerId);
+  return { ok: true };
 }

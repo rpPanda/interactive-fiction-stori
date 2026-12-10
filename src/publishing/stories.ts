@@ -52,7 +52,7 @@ export async function reportStory(db: Db, reporterId: string, story: GatedStory,
 }
 
 /** Closes a story to everyone but its owner, and settles the open reports on it as taken down. */
-export async function takeDownStory(db: Db, story: GatedStory, byId: string): Promise<Done> {
+export async function takeDownStory(db: Db, story: Pick<GatedStory, "id">, byId: string): Promise<Done> {
   return db.transaction().execute(async (trx) => {
     await trx.updateTable("story").set({ removed_at: new Date(), removed_by: byId }).where("id", "=", story.id).where("removed_at", "is", null).execute();
     await trx.updateTable("report").set({ resolved_at: new Date(), resolved_by: byId, resolution: "taken_down" }).where("story_id", "=", story.id).where("resolved_at", "is", null).execute();

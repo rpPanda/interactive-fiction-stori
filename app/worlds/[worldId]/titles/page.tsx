@@ -5,13 +5,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireWorld } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
+import { flaggedIn } from "@/src/story/checks/flags";
 import { shelvable } from "@/src/story/desk";
 import { deskTitles, type DeskRow } from "@/src/story/titles";
 import { GENRES } from "@/lib/catalogue";
 import { LENGTH_LABEL } from "@/src/story/terms";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { currentState, editingEnabled } from "@/src/world/edits";
-import { BackCover, Decide, Shelve } from "../../desk-forms";
+import { BackCover, Decide, Flagged, Shelve } from "../../desk-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -45,7 +46,7 @@ async function Titles({ params }: Props) {
   const world = await requireWorld(worldId, "view");
   const editing = editingEnabled();
   const reader = await currentReader();
-  const [rows, held, mine] = await Promise.all([deskTitles(db, worldId), currentState(db, worldId), reader?.kind === "user" ? shelvable(db, worldId, reader.id) : Promise.resolve([])]);
+  const [rows, held, mine, flags] = await Promise.all([deskTitles(db, worldId), currentState(db, worldId), reader?.kind === "user" ? shelvable(db, worldId, reader.id) : Promise.resolve([]), flaggedIn(db, worldId)]);
   const shown = rows.filter((r) => r.title);
   const stopped = rows.filter((r) => !r.title);
   const approval = held.controls?.approval === true;
@@ -113,6 +114,26 @@ async function Titles({ params }: Props) {
             <p className={a.lede}>No title has been written for this shelf yet.</p>
           )}
         </section>
+
+        {flags.length ? (
+          <section className={a.section} aria-labelledby="flags-h">
+            <h2 id="flags-h" className={s.heading}>
+              Chapters to look at
+            </h2>
+            <p className={a.lede}>Each chapter is read once before a reader sees it. These had already been read when the check ran, so they stand as written and are listed here. You see what was found, never the story or who is reading it.</p>
+            {flags.map((f) => (
+              <article key={f.id} className={a.deskRow}>
+                <div className={a.deskBody}>
+                  <p>{f.note}</p>
+                </div>
+                <div className={a.deskSide}>
+                  <span className={a.deskState}>{f.takenDown ? "Taken down" : "Open"}</span>
+                  {editing ? <Flagged worldId={worldId} reportId={f.id} takenDown={f.takenDown} /> : null}
+                </div>
+              </article>
+            ))}
+          </section>
+        ) : null}
 
         {stopped.length ? (
           <section className={a.section} aria-labelledby="stopped-h">

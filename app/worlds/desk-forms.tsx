@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { changeBackCover, decideTitle, shelveMine, type DeskForm } from "./desk-actions";
+import { changeBackCover, decideTitle, resolveFlag, shelveMine, type DeskForm } from "./desk-actions";
 import a from "./author.module.css";
 
 function Problem({ state }: { state: DeskForm }) {
@@ -87,6 +87,28 @@ export function Shelve({ worldId, stories }: { worldId: string; stories: { story
           {pending ? "Shelving…" : "Put it on the shelf"}
         </button>
         {state?.ok ? <span className={a.hint}>It is on the shelf; readers can open it once its first chapter and the choices after it are in place.</span> : null}
+      </div>
+      <Problem state={state} />
+    </form>
+  );
+}
+
+/** One finding of the output check on a chapter a reader had read: let the story stand, or take it down. */
+export function Flagged({ worldId, reportId, takenDown }: { worldId: string; reportId: string; takenDown: boolean }) {
+  const [state, action, pending] = useActionState(resolveFlag, null as DeskForm);
+  return (
+    <form action={action} aria-busy={pending} className={a.deskEdit}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="reportId" value={reportId} />
+      <div className={a.actions}>
+        <button type="submit" name="intent" value="dismiss" className={a.textButton} disabled={pending}>
+          {takenDown ? "Settled" : "Let it stand"}
+        </button>
+        {takenDown ? null : (
+          <button type="submit" name="intent" value="takedown" className={a.textButton} disabled={pending}>
+            Take the story down
+          </button>
+        )}
       </div>
       <Problem state={state} />
     </form>

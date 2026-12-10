@@ -22,6 +22,7 @@ import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
 import { readyWorlds } from "@/src/world/ready";
+import { visibleTo } from "./title-access";
 import { ensureReaderWorld, getReaderWorld, readsCurrentEdition } from "@/src/world/reader-world";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
@@ -164,6 +165,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   if (closeness && !allowedCanons(controls).includes(closeness)) return { ok: false, problems: ["the world's author has not opened stories at that closeness to the book"], callIds: [], pin };
   const planUnit = unit ?? `pool/${worldId}/${Date.now()}`;
   const readerWorldId = await readableWorld(db, worldId, terms.readerWorldId);
+  // The reader whose world this is sees their own private plans among the recent ones, and no other reader's.
+  const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   // A plan made in a reader's world is theirs alone, like one with their own cast: made on demand, never put on the shelf.
   const custom = isCustomCast(terms) || Boolean(readerWorldId);
   const entry = terms.seat ? ((await entryPointsOf(db, worldId, pin)).find((e) => e.id === terms.seat) ?? null) : null;
@@ -171,7 +174,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // A story that begins at a seat reads the world, its people and its places as the book had them there.
   const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId });
   const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId });
-  const recent = await recentPlans(db, worldId);
+  const recent = await recentPlans(db, worldId, undefined, owner);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
     tone: controls.tone ?? AHEAD.tone,
@@ -190,7 +193,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
-    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit) } } : undefined,
+    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId } : {}) } } : undefined,
   );
   // A new plan that contradicts what the author fixed (a confirmed invariant, a hard rule) is refused (Engine H2).
   const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed`, signal: AbortSignal.timeout(FIXED_CHECK_MS) }) : null;
@@ -212,13 +215,13 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
  * stories read, under the world's row lock in share mode (as lockReadyWorld does), so a publish or rollback either lands
  * before this and the plan is dropped, or waits for this to commit and then takes the saved plan off the shelf.
  */
-async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, save: (trx: Db) => Promise<void>): Promise<"kept" | "alike" | "stale"> {
+async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, save: (trx: Db) => Promise<void>, owner?: string | null): Promise<"kept" | "alike" | "stale"> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:plan-pool:${worldId}`}))`.execute(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
     if (!(await planFitsPublication(trx, worldId, pin))) return "stale";
     // The mystery is compared on its kind of wrong; a genre with no signature, on its invented surnames.
-    const recent = await recentPlans(trx, worldId);
+    const recent = await recentPlans(trx, worldId, undefined, owner);
     if ((genreOf(plan).id === DEFAULT_GENRE ? repeatProblems(plan, recent) : repeatNames(plan, recent)).length) return "alike";
     await save(trx);
     return "kept";
@@ -249,9 +252,10 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   // How the reader asked to have it told stays with the plan, as far as this plan's own cast allows: a teller who is not in it is dropped.
   const fitting = narrationFor(result.plan, narration, authorsAllowed((await controlsAt(db, worldId, result.pin)).authors));
   const plan = fitting ? { ...result.plan, narrationAsked: fitting } : result.plan;
+  const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: result.pin }).where("id", "=", rowId).execute();
-  });
+  }, owner);
   if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
   return kept === "kept" ? { ok: true } : { ok: false, problems: [kept === "stale" ? STALE : "the plan was too like a recent plan for this world"] };
 }
@@ -333,7 +337,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .where("taken_at", ">", sql<Date>`now() - interval '1 hour'`)
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id", "begin_key"]).where("id", "=", planId).where(openable).executeTakeFirst();
+    // A title planned from another reader's own world is not there for this one: begun from it, nothing is found.
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id", "begin_key"]).where("id", "=", planId).where(openable).where(visibleTo(who.readerId)).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };

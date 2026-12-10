@@ -23,10 +23,12 @@ import { CORE_LINKS } from "@/src/world/operations";
 import { appendReaderOperations, endOfBook, getReaderWorld, loadReaderOperations, readerSnapshot, stableId, type NewReaderOperation, type ReaderOperation } from "@/src/world/reader-world";
 import type { WorldState } from "@/src/world/reducer";
 import { asData } from "@/src/story/untrusted";
-import { CHRONICLER_STAGE } from "./chronicle";
+import { CHRONICLER_STAGE, withDeadline } from "./chronicle";
 
 export const REFLECT_VERSION = 1;
 export const REFLECT_CAPS = { maxOutputTokens: 3_000, maxInputTokens: 30_000 } as const;
+/** The longest the call may take as a whole: a call that hangs is cut off, and the story begins without the reflection. */
+export const REFLECT_TIMEOUT_MS = 90_000;
 /** The people who reflect once a story begins, and the events each is shown. */
 export const HOLDERS_MAX = 4;
 const EVENTS_PER_HOLDER = 8;
@@ -126,12 +128,12 @@ export interface ReflectResult {
  * The beliefs the people of a reader's world hold as the story just begun starts, rebuilt from their events. Once for a story
  * (marked on it, whatever the outcome, so a begin costs one call and no more). Beliefs the events no longer give are ended.
  */
-export async function reflectOnBegin(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal } = {}): Promise<ReflectResult> {
+export async function reflectOnBegin(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<ReflectResult> {
   const result = await withAdvisoryLock(db, `edition-of-one:reflect:${storyId}`, { wait: false }, () => reflect(db, storyId, opts));
   return result ?? { status: "waiting" };
 }
 
-async function reflect(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal }): Promise<ReflectResult> {
+async function reflect(db: Db, storyId: string, opts: { choice?: ModelChoice; signal?: AbortSignal; timeoutMs?: number }): Promise<ReflectResult> {
   const row = await db.selectFrom("story").select(["reader_world_id", "reflected_at"]).where("id", "=", storyId).executeTakeFirst();
   if (!row?.reader_world_id) return { status: "no-world" };
   if (row.reflected_at) return { status: "done-before" };
@@ -171,7 +173,7 @@ async function reflect(db: Db, storyId: string, opts: { choice?: ModelChoice; si
   const links = Object.fromEntries(Object.entries({ ...CORE_LINKS, ...state.links }).map(([name, t]) => [name, { label: t.label }]));
 
   const called = await callStructured(
-    { db, stage: CHRONICLER_STAGE, tier: "small", unit: `reflect/${storyId}`, choice: opts.choice ?? roleChoice("small", "medium"), ...REFLECT_CAPS, signal: opts.signal },
+    { db, stage: CHRONICLER_STAGE, tier: "small", unit: `reflect/${storyId}`, choice: opts.choice ?? roleChoice("small", "medium"), ...REFLECT_CAPS, signal: withDeadline(opts.signal, opts.timeoutMs ?? REFLECT_TIMEOUT_MS) },
     reflectPrompt,
     { holders, others: others.map(({ ref, name }) => ({ ref, name })), links },
   );

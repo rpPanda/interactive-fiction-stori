@@ -79,8 +79,17 @@ function refusal(element: string, name: string): string {
 
 /**
  * The SVG as an allowed tree, or why not. `maxBytes` is the size cap on the input and the output (an ornament's, by default).
+ * Whatever it is given, it answers: input it cannot make sense of is refused, never thrown at the caller.
  */
 export function sanitizeSvg(input: string, maxBytes = ORNAMENT_MAX_BYTES): Sanitized {
+  try {
+    return read(input, maxBytes);
+  } catch {
+    return { ok: false, problems: ["the SVG could not be read"] };
+  }
+}
+
+function read(input: string, maxBytes: number): Sanitized {
   const problems: string[] = [];
   const fail = (message: string) => {
     if (!problems.includes(message)) problems.push(message);
@@ -112,13 +121,15 @@ export function sanitizeSvg(input: string, maxBytes = ORNAMENT_MAX_BYTES): Sanit
     }
     const [whole, closing, name, rest, selfClosing] = found;
     at += whole.length;
-    const allowed = ELEMENTS[name];
+    // Own names only: an inherited one ("constructor", "toString") is no element and no attribute.
+    const allowed = Object.hasOwn(ELEMENTS, name) ? ELEMENTS[name] : undefined;
     if (!allowed) {
       fail(`<${name}> is not an allowed element`);
       break;
     }
     if (closing) {
-      if (stack.pop()?.name !== name) fail(`</${name}> does not match the tag that is open`);
+      if (rest.trim() || selfClosing) fail(`</${name}> carries attributes or ends as an empty tag`);
+      else if (stack.pop()?.name !== name) fail(`</${name}> does not match the tag that is open`);
       continue;
     }
     if (++count > MAX_ELEMENTS) {
@@ -129,7 +140,7 @@ export function sanitizeSvg(input: string, maxBytes = ORNAMENT_MAX_BYTES): Sanit
     for (const m of rest.matchAll(ATTR)) {
       const [, attr, double, single] = m;
       const value = (double ?? single).trim();
-      const check = allowed[attr];
+      const check = Object.hasOwn(allowed, attr) ? allowed[attr] : undefined;
       if (!check) fail(refusal(name, attr));
       else if (value.length > MAX_VALUE || !check(value)) fail(`<${name} ${attr}> has a value that is not allowed`);
       else if (node.attrs.some(([n]) => n === attr)) fail(`<${name}> has ${attr} twice`);

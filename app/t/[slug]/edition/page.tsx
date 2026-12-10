@@ -37,7 +37,7 @@ async function choicesFor(planId: string, worldId: string): Promise<NarrationCho
 export default async function Edition({ params }: PageProps<"/t/[slug]/edition">) {
   await connection();
   const db = storyDb();
-  const t = await titleBySlug(db, (await params).slug);
+  const t = await titleBySlug(db, (await params).slug, { readerId: (await currentViewer()).readerId });
   if (!t || !worldAccess(await currentViewer(), t.world.gate)) notFound();
 
   // What the reader may choose of the cast and the way in; a world that cannot offer it offers none.

@@ -9,6 +9,7 @@ import type { Db } from "@/src/db";
 import { drawnPiece, drawPieces, failedDraws, wantPiece } from "@/src/plates/pieces";
 import { isDrawn } from "@/src/plates/files";
 import { styleAt, styleRef } from "@/src/plates/style";
+import { randomUUID } from "node:crypto";
 import { atLimit, type DrawReport } from "@/src/plates/draw";
 import { reckoning, StoryClosed, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
@@ -88,7 +89,17 @@ export function frontispieceBrief(state: StoryState): FrontispieceBrief | null {
   };
 }
 
-const rowOf = (db: Db, storyId: string) => db.selectFrom("story").select(["world_id", "world_seq", "key_owner", "reader_id"]).where("id", "=", storyId).executeTakeFirst();
+const rowOf = (db: Db, storyId: string) => db.selectFrom("story").select(["world_id", "world_seq", "key_owner", "reader_id", "art_token"]).where("id", "=", storyId).executeTakeFirst();
+
+/**
+ * The key the story's pictures are kept and served under: a random id of its own, stored on the story, never the story's id, so an
+ * address (/plates/<world>/<token>.frontispiece...) gives nothing away and is authorised as the story is (app/plates). Made the first
+ * time a picture of the story is wanted; two makers at once get the same one.
+ */
+async function makeArtToken(db: Db, storyId: string): Promise<string> {
+  const made = await db.updateTable("story").set({ art_token: randomUUID() }).where("id", "=", storyId).where("art_token", "is", null).returning("art_token").executeTakeFirst();
+  return made?.art_token ?? (await db.selectFrom("story").select("art_token").where("id", "=", storyId).executeTakeFirstOrThrow()).art_token!;
+}
 
 /**
  * Draws the story's frontispiece once it has ended, if its world's image style draws one and it has none yet, under the
@@ -108,9 +119,11 @@ export async function drawFrontispiece(db: Db, storyId: string, options: { dir?:
   if (!brief || !rating) return null;
   const seq = story.world_seq === null ? null : Number(story.world_seq);
   const style = await styleAt(db, story.world_id, seq);
-  if (!style.kinds.includes("frontispiece") || (await isDrawn(story.world_id, storyId, options.dir, styleRef(style), "frontispiece"))) return null;
-  if ((await failedDraws(db, story.world_id, "frontispiece", storyId)) >= FRONTISPIECE_TRIES) return null;
-  const want = await wantPiece(db, { id: story.world_id, rating }, { kind: "frontispiece", storyId, details: brief.details, alt: brief.alt }, seq);
+  if (!style.kinds.includes("frontispiece")) return null;
+  const token = story.art_token ?? (await makeArtToken(db, storyId));
+  if (await isDrawn(story.world_id, token, options.dir, styleRef(style), "frontispiece")) return null;
+  if ((await failedDraws(db, story.world_id, "frontispiece", token)) >= FRONTISPIECE_TRIES) return null;
+  const want = await wantPiece(db, { id: story.world_id, rating }, { kind: "frontispiece", artToken: token, details: brief.details, alt: brief.alt }, seq);
   return want ? drawPieces(db, [want], options) : null;
 }
 
@@ -135,8 +148,11 @@ export async function frontispieceFor(db: Db, storyId: string, dir?: string): Pr
     if (!rating) return none;
     const style = await styleAt(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq));
     if (!style.kinds.includes("frontispiece")) return none;
-    const found = await drawnPiece(story.world_id, storyId, "frontispiece", styleRef(style), rating, dir);
-    if (!found) return { shown: null, pending: (await failedDraws(db, story.world_id, "frontispiece", storyId)) < FRONTISPIECE_TRIES && !(await atLimit(db, { keyOwner: story.key_owner, readerId: story.reader_id }, "frontispiece", style)) };
+    const found = story.art_token ? await drawnPiece(story.world_id, story.art_token, "frontispiece", styleRef(style), rating, dir) : null;
+    if (!found) {
+      const failed = story.art_token ? await failedDraws(db, story.world_id, "frontispiece", story.art_token) : 0;
+      return { shown: null, pending: failed < FRONTISPIECE_TRIES && !(await atLimit(db, { keyOwner: story.key_owner, readerId: story.reader_id }, "frontispiece", style)) };
+    }
     const alt = found.record.alt;
     return { shown: { src: found.src, alt: typeof alt === "string" && alt.trim() ? alt.slice(0, ALT_MAX) : "A silhouette of the story’s protagonist." }, pending: false };
   } catch {

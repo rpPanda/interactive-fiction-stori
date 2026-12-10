@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { chroniclerPrompt, chronicleStory } from "@/src/story/chronicler/chronicle";
 import { loadStory } from "@/src/story/store";
-import { describeChange, ensureReaderWorld, loadReaderOperations, readerSnapshot } from "@/src/world/reader-world";
+import { describeChange, ensureReaderWorld, loadReaderOperations, partiesOf, readerSnapshot } from "@/src/world/reader-world";
 import type { Target, TargetRun } from "../../runner/run";
 import { buildEvalWorld } from "../agent.casting/world";
 import { fact, HERO, playStory } from "./story";
@@ -42,27 +42,6 @@ export const ChroniclerCase = z.object({
   confirms: z.array(z.object({ id: z.string(), chapter: z.number().int().min(1).max(3), by: z.string().nullable().default(null), evidence: z.string() })).default([]),
 });
 export type ChroniclerCase = z.infer<typeof ChroniclerCase>;
-
-type Body = Awaited<ReturnType<typeof loadReaderOperations>>[number]["body"];
-
-/** The people and places a record names: who it is about. */
-function partiesOf(body: Body): string[] {
-  switch (body.kind) {
-    case "fact.state":
-    case "fact.revise":
-      return [body.subjectId, body.objectId, ...(body.says ? [body.says] : [])];
-    case "event.add":
-      return body.participants;
-    case "knowledge.record":
-      return [body.whoId, ...(body.otherId ? [body.otherId] : [])];
-    case "relationship.interact":
-      return [body.fromId, body.towardId];
-    case "sheet.set":
-      return [body.entityId];
-    default:
-      return [];
-  }
-}
 
 async function costOf(db: Db, prefix: string): Promise<number> {
   const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where(sql<boolean>`left(unit, ${prefix.length}) = ${prefix}`).executeTakeFirstOrThrow();

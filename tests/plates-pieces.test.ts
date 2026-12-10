@@ -237,7 +237,7 @@ describe("pictures of the other kinds", () => {
     expect(await wantPiece(db, none, { kind: "initial", letter: "b" })).toBeNull();
     expect(await wantPiece(db, none, { kind: "map", placeIds: [world.id.lantern] })).toBeNull();
     expect(await wantPiece(db, none, { kind: "cameo", character: { key: "agnes", about: "  " } })).toBeNull();
-    expect(await wantPiece(db, none, { kind: "frontispiece", storyId: randomUUID(), details: [], alt: "x" })).toBeNull();
+    expect(await wantPiece(db, none, { kind: "frontispiece", artToken: randomUUID(), details: [], alt: "x" })).toBeNull();
   });
 
   it("holds each kind to its own cap: one kind's spend is not another's, and a request that would pass its kind's cap is not sent", async () => {
@@ -363,13 +363,17 @@ describe("pictures of the other kinds", () => {
       const report = await drawFrontispiece(db, id, { dir, apiKey: "k", fetch });
       expect(report?.drawn).toHaveLength(1);
       expect(sent[0].body).toMatchObject({ size: "1024x1536", quality: "medium" });
-      expect(sent[0].inflight).toEqual([{ cost_usd: "0.060000", prompt_id: "plate-frontispiece", unit: `plate/${world.worldId}/frontispiece/${id}` }]);
+      // Its key is the story's own random art token, never the story's id.
+      const token = (await db.selectFrom("story").select("art_token").where("id", "=", id).executeTakeFirstOrThrow()).art_token!;
+      expect(token).toMatch(/^[0-9a-f-]{36}$/);
+      expect(token).not.toBe(id);
+      expect(sent[0].inflight).toEqual([{ cost_usd: "0.060000", prompt_id: "plate-frontispiece", unit: `plate/${world.worldId}/frontispiece/${token}` }]);
       const prompt = report!.drawn[0].prompt;
       expect(prompt).toContain(NO_FACE_RULE);
       expect(prompt).toMatch(/<<<DETAILS: [^\n]*\n[^\n]*a black mourning band on one sleeve[^\n]*\nEND DETAILS>>>/);
       expect(prompt).toContain(holmesKit().plate.direction.slice(0, 40)); // the look's art direction is in it
       expect(prompt).not.toMatch(/Hester|Dunn/);
-      expect(report!.drawn[0]).toMatchObject({ kind: "frontispiece", placeKey: id });
+      expect(report!.drawn[0]).toMatchObject({ kind: "frontispiece", placeKey: token });
 
       // Once: a second request at the end of the story draws nothing and spends nothing.
       expect(await drawFrontispiece(db, id, { dir, apiKey: "k", fetch })).toBeNull();
@@ -377,7 +381,8 @@ describe("pictures of the other kinds", () => {
 
       const shown = (await storyView(db, id))!;
       expect(shown.frontispiecePending).toBeUndefined();
-      expect(shown.frontispiece).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${world.worldId}/${id}\\.frontispiece\\.plate-pieces\\.1\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: expect.stringMatching(/^A silhouette of the story’s protagonist, standing/) });
+      expect(shown.frontispiece!.src).not.toContain(id);
+      expect(shown.frontispiece).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${world.worldId}/${token}\\.frontispiece\\.plate-pieces\\.1\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: expect.stringMatching(/^A silhouette of the story’s protagonist, standing/) });
 
       // The bound page sets it above the title, with that alt text; a bound page with none has no figure.
       const { BoundEdition } = await import("@/app/t/[slug]/read/Reader");

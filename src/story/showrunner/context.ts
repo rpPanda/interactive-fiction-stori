@@ -1,6 +1,8 @@
 // What the showrunner reads of the story it is planning a part of, rebuilt from the plan as it stands (the spine and the parts
 // planned so far) each time: the earlier parts in summary, the ledger of the story's threads, and who is on stage. Plain data
 // for a model, so every string that came from a model or the book is made safe to put in a tag (asData), and each text is capped.
+import type { Db } from "@/src/db";
+import { describeChange, loadReaderOperations, readerSnapshot } from "@/src/world/reader-world";
 import { castPolicyOf } from "../cast-policy";
 import { leadsOf, presenceOf, type CastingMaterial } from "../casting";
 import { investmentsOf } from "../determinant";
@@ -84,4 +86,21 @@ export function investedText(plan: StoryPlan, material: CastingMaterial, setting
       }),
     );
   return rows.length ? `<invested_in>\n${data(rows)}\n</invested_in>` : "<invested_in>\nNo choice of this part names or sides with a person the reader asked to have featured.\n</invested_in>";
+}
+
+/** The most chronicled changes of a reader's world one continuity check reads: the latest, which a new part is likeliest to cut across. */
+const READER_CHANGES_MAX = 40;
+
+/**
+ * What the reader's own stories have left in their world, for a check that a part keeps to it: the heroes of their finished
+ * stories (people who joined the world) and what the stories established (each change with the story and chapter it comes from).
+ * Only the reader layer is listed; the world the author wrote is the fixed facts and rules. Empty text for a run with no reader world.
+ */
+export async function readerWorldText(db: Db, readerWorldId: string | null | undefined): Promise<string> {
+  if (!readerWorldId) return "";
+  const [snapshot, ops] = await Promise.all([readerSnapshot(db, readerWorldId), loadReaderOperations(db, readerWorldId)]);
+  const heroes = ops.flatMap((o) => (o.actor === "legacy" && o.body.kind === "entity.add" ? [{ name: o.body.name, about: o.body.description, story: o.storyId }] : []));
+  const changes = ops.filter((o) => !(o.actor === "legacy" && o.body.kind === "entity.add")).slice(-READER_CHANGES_MAX);
+  const lines = changes.map((o) => `${describeChange(snapshot.state, o.body)} (from a story of theirs, chapter ${o.chapter})`);
+  return `<reader_world>\n${data({ heroes, established: lines }, 6_000)}\n</reader_world>`;
 }

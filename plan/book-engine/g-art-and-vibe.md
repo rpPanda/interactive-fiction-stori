@@ -72,6 +72,8 @@ The director picks one at story start from the plan's tone and genre pack, and m
 ## G6 Visual brief
 The art sub-agent (Engine E) proposes, per act, the pictures to draw and their direction from the act's brief. The showrunner commits it with the act plan; code checks rating, the no-face rule and the cap before drawing.
 
+Built so far: the brief's schema, its checks and the draw path (src/art/brief.ts: closed lists, no free text, rating, kind caps). Deferred: the art sub-agent and the showrunner's use of it. The showrunner of phase 4 (src/story/showrunner, Engine E4) plans a part of a longer story without a visual brief; adding the `art` sub-agent as one more tool of it, and a brief in its answer that code checks with this schema before anything is drawn, is a later step that waits on the paid showrunner eval.
+
 ## G7 Frontispiece (INA: "permanent, visible in art")
 At the bound edition, a silhouette of the protagonist reflecting what happened (a mourning band, a ring, a scar), in the look's medium. Never a stat or verdict. Shown by "Reading page UI upgrade", UI-7.
 

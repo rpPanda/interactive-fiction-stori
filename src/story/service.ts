@@ -386,7 +386,8 @@ export async function begin(slug: string, terms: Terms, beginKey: string, who: W
 
   const parsedTerms = Terms.safeParse(terms);
   if (!parsedTerms.success) return { ok: false, reason: "bad-terms" };
-  const found = await findTitle(db, slug);
+  // Who is beginning is who may find a title planned from a reader's own world.
+  const found = await findTitle(db, slug, { readerId: who.readerId });
   if (!found.ok) return { ok: false, reason: found.reason };
   const { title } = found;
   const worldId = title.world.id;

@@ -157,9 +157,8 @@ export function castingProblems(answer: CastingAnswer, material: CastingMaterial
       return r.max !== undefined && given > r.max ? [`${given} picks have the ${r.key} role; at most ${r.max} may`] : [];
     }),
     // A reason goes to the planner as data; it may not name someone the story keeps out or has not yet met.
-    ...answer.picks.flatMap((p) =>
-      keptOut(material, rules.policy).flatMap(({ name }) => (namesOf({ name }, material).test(p.reason) ? [`the reason for ${p.role ?? p.name} names ${name}, who is not in this story; write it without them`] : [])),
-    ),
+    // The message says which pick and that it names someone the story keeps out or has not yet met, never whom: a hidden name is not echoed.
+    ...answer.picks.flatMap((p, i) => (keptOut(material, rules.policy).some(({ name }) => namesOf({ name }, material).test(p.reason)) ? [`the reason for pick ${i + 1}${p.role ? ` (${p.role})` : ""} names someone who is not in this story (a person the reader kept out, or one the book has not named by this point); write it without any name that is not among the people listed`] : [])),
     ...castProblems({ cast: named }, material, rules),
     ...answer.picks.flatMap((p) => {
       const flags = checkText(p.reason, p.name ?? "");

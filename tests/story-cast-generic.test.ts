@@ -61,7 +61,31 @@ describe("the briefs of a plan of another genre, read for the people kept out", 
     model.answers = [form, answer()];
     const result = await planned(settings);
     expect(model.calls[1].id).toBe("story.plan.romance.repair");
-    expect(model.calls[1].text).toContain(`"Georgiana Darcy" is absent from this book at the reader's wish, and is named in the brief for chapter 1`);
+    expect(model.calls[1].text).toContain(`"Georgiana Darcy", who is absent from this book at the reader's wish, is named in the brief for chapter 1`);
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("the problems a planner is sent back", () => {
+  it("never say a name the book has not used by the seat, the full name or the surname, and say where it was used", async () => {
+    const hidden = { ...casting, later: ["Mr. Ambrose Quillfeather"] };
+    const form = answer() as { plan: { acts: { beats: string[] }[] } };
+    form.plan.acts[0].beats.push("Quillfeather calls on the Lodge at noon.");
+    model.answers = [form, answer()];
+    const result = await planned(ROMANCE_SETTINGS, { casting: hidden });
+    expect(model.calls[1].id).toBe("story.plan.romance.repair");
+    const problems = model.calls[1].text.slice(model.calls[1].text.indexOf("<problems>"), model.calls[1].text.indexOf("</problems>"));
+    expect(problems).toMatch(/a name the book has not used by this point in the story.*is named in chapter 1/);
+    expect(problems).not.toMatch(/Quillfeather|Ambrose/);
+    // An invented person who takes such a name is told it cannot be used, not that it belongs to a character of the world.
+    const taken = answer() as { plan: { cast: { name: string; worldName: string | null }[] } };
+    Object.assign(taken.plan.cast[0], { name: "Mr. Ambrose Quillfeather", worldName: null });
+    model.calls = [];
+    model.answers = [taken, answer()];
+    await planned(ROMANCE_SETTINGS, { casting: hidden });
+    const other = model.calls[1].text.slice(model.calls[1].text.indexOf("<problems>"), model.calls[1].text.indexOf("</problems>"));
+    expect(other).toContain('has a name the story cannot use at this point');
+    expect(other).not.toMatch(/character of the world/);
     expect(result.ok).toBe(true);
   });
 });

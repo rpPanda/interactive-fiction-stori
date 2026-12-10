@@ -75,7 +75,10 @@ describe("a story that begins before a person gets the name the world now gives 
     // The later name is one no text of the story may use, and the plan's checks say so.
     const plan = StoryPlan.parse(structuredClone(PLAN));
     plan.acts[1].beats.push(`${LATER} sends for the doctor.`);
-    expect(castProblems(plan, cut, { roles: rolesOf(getPack("genre", "mystery", 1)!), policy: DEFAULT_CAST }).join("\n")).toMatch(/Mrs\. Annie Marsh.*not met in the book until after this story begins.*named in chapter 2/);
+    const problems = castProblems(plan, cut, { roles: rolesOf(getPack("genre", "mystery", 1)!), policy: DEFAULT_CAST }).join("\n");
+    expect(problems).toMatch(/a name the book has not used by this point in the story.*is named in chapter 2/);
+    // The message tells the planner where, never the name: not the full name, not a surname alone.
+    expect(problems).not.toMatch(/Marsh|Annie/);
   });
 
   it("gives the seat and the casting agent's task the same names", async () => {

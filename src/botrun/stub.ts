@@ -214,7 +214,7 @@ export class StubEngine implements ReaderEngine {
     if (!story) throw new Error("no such story");
     const costByStage: Record<string, number> = {};
     for (const c of story.calls) costByStage[c.stage] = (costByStage[c.stage] ?? 0) + c.usd;
-    const actPlans: ActPlanRun[] = story.calls.filter((c) => c.stage === "agent-showrunner").map((c) => ({ costUsd: c.usd, ms: c.ms, callIds: [] }));
+    const actPlans: ActPlanRun[] = story.calls.filter((c) => c.stage === "agent-showrunner").map((c) => ({ costUsd: c.usd, openingUsd: 0, ms: c.ms, callIds: [] }));
     const failures: Failure[] = Array.from({ length: story.holds }, (_, i) => ({ kind: "hold", storyId, detail: `stub chapter held (${i + 1})`, callIds: [`stub-call-${i + 1}`] }));
     return {
       costUsd: story.calls.reduce((n, c) => n + c.usd, 0),

@@ -82,7 +82,10 @@ export interface ActPath {
 }
 
 export interface ActPlanRun {
+  /** Everything the act cost: the calls of its plan (agent, sub-agents, the part planner and its repair, the spoiler check, retries) and the chapters that open it, written ahead behind its break. */
   costUsd: number;
+  /** Of that, the opening chapters written ahead. */
+  openingUsd: number;
   /** The summed latency of the run's model calls. */
   ms: number;
   /** The run's model calls, for an interlude to be traced to the act plan it waited on. */

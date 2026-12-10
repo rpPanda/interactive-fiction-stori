@@ -23,11 +23,11 @@ describe("a chapter told in scenes", () => {
     row({ stage: "story-polish", unit: `story/${story}/${n}/${branch}/polish`, costUsd: 0.02, firstTextMs: null }),
   ];
 
-  it("takes the time to the first paragraph from the first scene's first text, once for the chapter, and counts every scene in its cost", () => {
+  it("takes the model's time to first text from the first scene's first text, once for the chapter, and counts every scene in its cost", () => {
     const m = measure([...scenes("abc", 1), ...scenes("abc", 2, "go"), row({ unit: "story/abc/3/start", firstTextMs: 5_000 })]);
     // Three chapters: two in scenes (their first scene, whole) and one written in one call. Scenes after the first are not what a reader waits for.
-    expect(m.firstParagraphMs).toMatchObject({ n: 3, max: 6_000 });
-    expect(m.firstParagraphMs.mean).toBeCloseTo((6_000 + 6_000 + 5_000) / 3, 6);
+    expect(m.firstTextMs).toMatchObject({ n: 3, max: 6_000 });
+    expect(m.firstTextMs.mean).toBeCloseTo((6_000 + 6_000 + 5_000) / 3, 6);
     // A chapter's cost is all its scenes, the one that was cut off, and its polish calls.
     expect(m.chapterCostUsd.n).toBe(3);
     expect(m.chapterCostUsd.max).toBeCloseTo(0.05 + 0.1 + 0.1 + 0.1 + 0.02 + 0.02, 6);
@@ -35,7 +35,7 @@ describe("a chapter told in scenes", () => {
 
   it("does not count a scene call that failed, or a first scene that never told when its text began", () => {
     const m = measure([row({ unit: "story/abc/1/start/scene-1", error: "stream error", firstTextMs: 4_000 }), row({ unit: "story/abc/2/start/scene-1", firstTextMs: null })]);
-    expect(m.firstParagraphMs.n).toBe(0);
+    expect(m.firstTextMs.n).toBe(0);
   });
 
   it("reads the first scene's time from what the prose call recorded", async () => {
@@ -52,7 +52,7 @@ describe("a chapter told in scenes", () => {
       expect(done.error).toBeNull();
       const rows = await loadGateRows(db, new Date(Date.now() - 60_000));
       expect(rows).toHaveLength(1);
-      expect(measure(rows).firstParagraphMs.n).toBe(1);
+      expect(measure(rows).firstTextMs.n).toBe(1);
     } finally {
       await drop();
     }
@@ -60,11 +60,11 @@ describe("a chapter told in scenes", () => {
 });
 
 describe("the acts planned at a break, as their work items committed them", () => {
-  const act = (over: Partial<ActTiming> = {}): ActTiming => ({ storyId: "abc", act: 2, queuedAt: new Date(T0), plannedAt: new Date(T0 + 90_000), chosenAt: new Date(T0 + 240_000), openedAt: new Date(T0 + 248_000), ...over });
+  const act = (over: Partial<ActTiming> = {}): ActTiming => ({ storyId: "abc", act: 2, openingChapter: null, queuedAt: new Date(T0), plannedAt: new Date(T0 + 90_000), chosenAt: new Date(T0 + 240_000), openedAt: new Date(T0 + 248_000), ...over });
   /** The agent's calls for act 2 of story abc, which began at T0 and ended 200 s later, and for a plan made at the ask of another story. */
   const calls = [
-    row({ stage: "agent-showrunner", unit: "story/abc/act/showrunner/1", latencyMs: 100_000, createdAt: new Date(T0 + 100_000), costUsd: 0.2 }),
-    row({ stage: "agent-research", unit: "story/abc/act/showrunner/1/research/1", latencyMs: 50_000, createdAt: new Date(T0 + 200_000), costUsd: 0.05 }),
+    row({ stage: "agent-showrunner", unit: "story/abc/act/2/showrunner/2", latencyMs: 100_000, createdAt: new Date(T0 + 100_000), costUsd: 0.2 }),
+    row({ stage: "agent-research", unit: "story/abc/act/2/showrunner/2/research/1", latencyMs: 50_000, createdAt: new Date(T0 + 200_000), costUsd: 0.05 }),
     row({ stage: "agent-showrunner", unit: "ask/xyz/showrunner/1", latencyMs: 60_000, createdAt: new Date(T0 + 60_000) }),
   ];
 
@@ -112,7 +112,7 @@ describe("the acts planned at a break, as their work items committed them", () =
       await db.insertInto("story_act_plan").values({ story_id: a, act: 2, status: "done", queued_at: new Date(T0), planned_at: new Date(T0 + 70_000), chosen_at: new Date(T0 + 100_000), opened_at: new Date(T0 + 109_000) }).execute();
       await db.insertInto("story_act_plan").values({ story_id: b, act: 2, status: "queued", queued_at: new Date(T0 - 10 * 86_400_000) }).execute();
       const recent = await loadActTimings(db, new Date(T0 - 86_400_000));
-      expect(recent).toEqual([{ storyId: a, act: 2, queuedAt: new Date(T0), plannedAt: new Date(T0 + 70_000), chosenAt: new Date(T0 + 100_000), openedAt: new Date(T0 + 109_000) }]);
+      expect(recent).toEqual([{ storyId: a, act: 2, openingChapter: null, queuedAt: new Date(T0), plannedAt: new Date(T0 + 70_000), chosenAt: new Date(T0 + 100_000), openedAt: new Date(T0 + 109_000) }]);
       expect(await loadActTimings(db, new Date(T0 - 20 * 86_400_000), b)).toHaveLength(1);
       const m = measure([], recent);
       expect(m.actPlanMs).toMatchObject({ n: 1, max: 70_000 });

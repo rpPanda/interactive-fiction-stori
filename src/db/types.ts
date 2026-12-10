@@ -392,6 +392,7 @@ export interface StoryChapter {
   complete: Generated<boolean>;
   created_at: Generated<Timestamp>;
   error: string | null;
+  first_visible_at: Timestamp | null;
   gate: string | null;
   lease_until: Timestamp | null;
   number: number;

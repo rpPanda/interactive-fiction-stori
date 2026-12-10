@@ -15,21 +15,22 @@ import { Brief } from "@/src/story/brief";
 import { getPack } from "@/src/packs";
 import { bookFor } from "@/src/story/book";
 import { exploreStates } from "@/src/story/headless";
-import { modelLeaks } from "@/src/story/leaks";
+import { leakPrompt, leakPromptsFor, modelLeaks } from "@/src/story/leaks";
 import { actorOf, checkPlan, warns, type StoryPlan } from "@/src/story/plan";
 import { TELLING_MODES } from "@/src/story/plan-parts";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP, plannerPrompt } from "@/src/story/planner";
-import { genericPrompts, genericProblems, planFrom } from "@/src/story/planner-generic";
+import { genericLongForm, genericPrompts, genericProblems, planFrom } from "@/src/story/planner-generic";
 import { planLongStory } from "@/src/story/planner-long";
 import { emptyStory, Settings, takeAction, type StoryState } from "@/src/story/state";
-import { offerProblem, unmetNames, wordChoices } from "@/src/story/telling/choices";
+import { choicesPromptFor, offerProblem, unmetNames, wordChoices } from "@/src/story/telling/choices";
 import { writerPrompt, type ChapterContext } from "@/src/story/telling/prompt";
 import { proseModel } from "@/src/story/telling/write";
 import { streamProse } from "@/src/story/telling/stream";
 import type { WorldMaterial } from "@/src/story/world";
 import type { Target, TargetRun } from "./run";
 
-const PLAN_VERSION = (id: string, version: number) => ({ id, version });
+/** The id and version of the prompts a target calls, read from the prompt modules themselves, so a recorded run names what it ran. */
+const used = (...prompts: { id: string; version: number }[]) => prompts.map(({ id, version }) => ({ id, version }));
 
 /** What a unit's calls cost, from their rows: the wrappers around the prompts return call ids, not dollars. */
 export async function unitCost(db: Db, unit: string): Promise<number> {
@@ -69,7 +70,7 @@ export function choicesState(input: z.infer<typeof ChoicesCase>): StoryState {
 
 const choicesTarget = (db: Db): Target => ({
   id: "story.choices",
-  prompts: () => [PLAN_VERSION("story.choices", 7)],
+  prompts: () => used(choicesPromptFor("mystery")),
   async run(raw, env): Promise<TargetRun> {
     const input = ChoicesCase.parse(raw);
     const state = choicesState(input);
@@ -116,7 +117,7 @@ const LeaksCase = z.object({
 
 const leaksTarget = (db: Db): Target => ({
   id: "story.plan.leaks",
-  prompts: () => [PLAN_VERSION("story.plan.leaks", 7)],
+  prompts: () => used(leakPrompt),
   async run(raw, env): Promise<TargetRun> {
     const input = LeaksCase.parse(raw);
     const plan: StoryPlan = {
@@ -180,7 +181,7 @@ const PlannerCase = z.object({
 
 const plannerTarget = (db: Db): Target => ({
   id: "story.plan",
-  prompts: () => [PLAN_VERSION("story.plan", plannerPrompt.version)],
+  prompts: () => used(plannerPrompt),
   async run(raw, env): Promise<TargetRun> {
     const input = PlannerCase.parse(raw);
     const base = holmesWorld();
@@ -219,12 +220,19 @@ const RomanceCase = z.object({
   mode: z.enum(TELLING_MODES).optional(),
 });
 
+const romance = () => getPack("genre", "romance", 1)!;
+const romanceLong = () => {
+  const form = genericLongForm(romance());
+  return [form.spinePrompt, form.partPrompt, form.partRepairPrompt];
+};
+
 const romanceTarget = (db: Db): Target => ({
   id: "story.plan.romance",
-  prompts: () => [PLAN_VERSION("story.plan.romance", 1), PLAN_VERSION("story.plan.romance.spine", 1), PLAN_VERSION("story.plan.romance.part", 1), PLAN_VERSION("story.plan.leaks.romance.long", 1)],
+  // A short story is the planner's one call; a medium one is its spine and parts, and every story's spoiler check.
+  prompts: () => used(genericPrompts(romance()).plan, ...romanceLong(), ...leakPromptsFor(romance())),
   async run(raw, env): Promise<TargetRun> {
     const input = RomanceCase.parse(raw);
-    const pack = getPack("genre", "romance", 1)!;
+    const pack = romance();
     const base = romanceWorld();
     const fixture = romanceCasting();
     const added = (input.people ?? []).map((p) => ({ ...fixture.candidates[0], name: p.name, age: p.age, mentions: p.mentions, description: p.description, summary: p.description }));
@@ -324,7 +332,10 @@ function chapterContext(input: z.infer<typeof WriterCase>): ChapterContext {
  */
 const writerTarget = (db: Db): Target => ({
   id: "telling.chapter",
-  prompts: () => [PLAN_VERSION("telling.chapter", 11)],
+  prompts: () => {
+    const { id, version } = writerPrompt(chapterContext(WriterCase.parse({})));
+    return used({ id, version });
+  },
   async run(raw, env): Promise<TargetRun> {
     const input = WriterCase.parse(raw);
     const result = await streamProse(db, proseModel(), writerPrompt(chapterContext(input)), {

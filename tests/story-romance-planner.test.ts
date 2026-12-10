@@ -5,6 +5,7 @@ import type { Db } from "@/src/db";
 import { getPack } from "@/src/packs";
 import { leakPromptsFor } from "@/src/story/leaks";
 import { checkPlan, namesPeople, type StoryPlan } from "@/src/story/plan";
+import { derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor } from "@/src/story/telling/choices";
 import { planStory } from "@/src/story/planner";
 import {
@@ -97,10 +98,11 @@ describe("the generic planner's prompts", () => {
   const { plan, repair } = genericPrompts(pack);
   const form = genericLongForm(pack);
 
-  it("have their own ids at version 1, one set for each genre", () => {
-    expect([plan.id, plan.version, repair.id, repair.version]).toEqual(["story.plan.romance", 1, "story.plan.romance.repair", 1]);
+  it("have their own ids, one set for each genre, each at the version its text derives", () => {
+    expect([plan.id, repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);
+    expect(plan.version).toBe(derivedVersion(plan.system, plannedStorySchema(pack)));
     expect([form.spinePrompt.id, form.partPrompt.id, form.partRepairPrompt.id]).toEqual(["story.plan.romance.spine", "story.plan.romance.part", "story.plan.romance.part.repair"]);
-    expect(leakPromptsFor(pack).map((p) => [p.id, p.version])).toEqual([["story.plan.leaks.romance", 1], ["story.plan.leaks.romance.long", 1]]);
+    expect(leakPromptsFor(pack).map((p) => p.id)).toEqual(["story.plan.leaks.romance", "story.plan.leaks.romance.long"]);
   });
 
   it("are built from the pack's own text and say nothing of a mystery's", () => {
@@ -131,7 +133,8 @@ describe("the generic planner's prompts", () => {
     expect(namesPeople(pack)).toBe(false);
     expect(namesPeople(getPack("genre", "mystery", 1)!)).toBe(true);
     const [mystery, romance] = [choicesPromptFor("mystery"), choicesPromptFor("romance", namesPeople(pack))];
-    expect([mystery.id, mystery.version, romance.id, romance.version]).toEqual(["story.choices", 7, "story.choices", 8]);
+    expect([mystery.id, mystery.version, romance.id]).toEqual(["story.choices", 7, "story.choices"]);
+    expect(romance.version).toBeGreaterThanOrEqual(DERIVED_FROM);
     expect(mystery.system).toMatch(/names, accuses or confronts/);
     expect(romance.system).toMatch(/a romance that is read like a novel/);
     expect(romance.system).not.toMatch(/accuses|guilty|names someone/);

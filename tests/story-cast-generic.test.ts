@@ -4,7 +4,8 @@ import type { Db } from "@/src/db";
 import { getPack } from "@/src/packs";
 import { DEFAULT_CAST } from "@/src/story/cast-policy";
 import { planStory } from "@/src/story/planner";
-import { plannedFrom } from "@/src/story/planner-generic";
+import { leakPromptsFor } from "@/src/story/leaks";
+import { genericPrompts, plannedFrom } from "@/src/story/planner-generic";
 import type { Brief } from "@/src/story/brief";
 
 // The generic planner (a genre that is not the mystery) is held to the reader's cast and seat as the mystery's is.
@@ -53,11 +54,11 @@ describe("the featured people the reader invested in, on every route of a plan o
 });
 
 describe("a genre other than the mystery, planned for a reader who chose the cast", () => {
-  it("is planned as it always was for the default cast: version 1, no cast sections", async () => {
+  it("is planned as it always was for the default cast: the prompt's own version, no cast sections", async () => {
     model.answers = [answer()];
     const result = await planned({ ...ROMANCE_SETTINGS, cast: DEFAULT_CAST });
     expect(result.ok).toBe(true);
-    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", 1], ["story.plan.leaks.romance", 1]]);
+    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", genericPrompts(pack).plan.version], ["story.plan.leaks.romance", leakPromptsFor(pack)[0].version]]);
     expect(model.calls[0].text).not.toMatch(/cast_choices|entry_point|chosen_cast/);
   });
 
@@ -70,7 +71,7 @@ describe("a genre other than the mystery, planned for a reader who chose the cas
     const result = await planned(settings, { entry, chosen });
 
     const [first, second] = model.calls;
-    expect([first.id, first.version, second.id, second.version]).toEqual(["story.plan.romance", 2, "story.plan.romance.repair", 2]);
+    expect([first.id, first.version, second.id, second.version]).toEqual(["story.plan.romance", genericPrompts(pack).plan.version + 1, "story.plan.romance.repair", genericPrompts(pack).repair.version + 1]);
     for (const text of [first.text, second.text]) {
       expect(text).toMatch(/<cast_choices>[\s\S]*Featured[^\n]*Mr\. Charles Bingley[\s\S]*Absent[^\n]*Charlotte Lucas[\s\S]*<\/cast_choices>/);
       expect(text).toContain("<entry_point>");

@@ -13,7 +13,8 @@ import { fromV2, toV2 } from "@/src/story/plan-v2";
 import { forCastChoices, plannerPrompt, plannerTellingsPrompt, PlannerTellingsOutput, planStory, repairPrompt, repairTellingsPrompt } from "@/src/story/planner";
 import { genericPrompts, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
 import { PlannedTellings, plannedTellingsOf, tellingsFrom, withTellings } from "@/src/story/planner-tellings";
-import { leakTellingPrompt } from "@/src/story/leaks";
+import { leakPromptsFor, leakTellingPrompt, leakTellingPromptsFor } from "@/src/story/leaks";
+import { DERIVED_FROM } from "@/src/story/prompt-version";
 import { leastUsedMode, SECTIONS_EVERY, summarise, wantsTellings, type RecentPlan } from "@/src/story/recent";
 import { emptyStory, replayStory, takeAction } from "@/src/story/state";
 
@@ -186,9 +187,12 @@ describe("the generic planner that may write sections", () => {
   };
   const answer = (withTellings = true) => JSON.parse(JSON.stringify({ reasoning: "ok", plan: plannedFrom(pack, ROMANCE_SHORT), ...(withTellings ? { tellings } : {}) })) as { plan: ReturnType<typeof plannedFrom> };
 
-  it("has its own prompts at version 3, with the pack's limits and switches, and the default ones at 1 as they were", () => {
+  it("has its own prompts, with the pack's limits and switches, each at the version its text derives, the asking one apart from the default", () => {
     const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
-    expect([plain.plan.version, plain.repair.version, asking.plan.version, asking.repair.version]).toEqual([1, 1, 3, 3]);
+    expect(plain.plan.version).toBe(plain.repair.version);
+    expect(asking.plan.version).toBe(asking.repair.version);
+    expect(asking.plan.version).not.toBe(plain.plan.version);
+    expect([plain.plan.version, asking.plan.version].every((v) => v >= DERIVED_FROM)).toBe(true);
     expect([asking.plan.id, asking.repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);
     expect(plain.plan.system).not.toContain("tellings and misreadings");
     expect(asking.plan.system).toContain("- tellings and misreadings:");
@@ -204,16 +208,17 @@ describe("the generic planner that may write sections", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plan.tellings?.[0].sections.map((s) => [s.telling.narrator.teller.name, s.telling.form])).toEqual([[null, "prose"], ["Charlotte Lucas", "letter"]]);
-    expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: 3 });
-    // A genre's spoiler check for a plan told in sections is its next version, with the note that a misreading is not a leak.
-    expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance", version: 2 });
+    expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: genericPrompts(pack, true).plan.version });
+    // A genre's spoiler check for a plan told in sections is a version of its own, with the note that a misreading is not a leak.
+    expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance", version: leakTellingPromptsFor(pack)[0].version });
+    expect(leakTellingPromptsFor(pack)[0].version).not.toBe(leakPromptsFor(pack)[0].version);
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(result.plan))).tellings).toEqual(result.plan.tellings);
     expect(() => plannedFrom(pack, result.plan)).not.toThrow();
     // A plan that is asked of for none, and writes none, is the plan without them.
     model.answer = (id, given) => (id === "story.plan.romance" ? answer(false) : id === "story.plan.leaks.romance" ? leaksAnswer(given) : null);
     const none = await planStory({} as Db, { ...input, tellings: false } as never, "u");
     expect(none.ok && "tellings" in none.plan).toBe(false);
-    expect(model.calls.at(-2)).toEqual({ id: "story.plan.romance", version: 1 });
+    expect(model.calls.at(-2)).toEqual({ id: "story.plan.romance", version: genericPrompts(pack).plan.version });
   });
 
   it("refuses a genre's sections that the genre does not favour", async () => {

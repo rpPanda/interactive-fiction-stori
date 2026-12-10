@@ -140,25 +140,38 @@ function staging(plan: Casts, key: string): { sure: number; most: number } {
   return { sure, most };
 }
 
-/** The people no text of a story may name: those the reader kept absent, and those the book has not yet met where the story begins. */
-export function keptOut(material: CastingMaterial, policy: CastSettings): { name: string; why: string }[] {
+/**
+ * The names no text of a story may use: those of the people the reader kept absent (names the story already has, as a
+ * candidate's), and those the book has not used by where the story begins (`hidden`: the world's own names for people not
+ * yet met, or met under another name). A hidden name is never put in a message that reaches a model: it is a name the story
+ * is not to know, and a message that echoed it would tell it.
+ */
+export function keptOut(material: CastingMaterial, policy: CastSettings): { name: string; hidden: boolean }[] {
   const leads = leadsOf(material);
   return [
-    ...material.candidates.flatMap((p) => (!p.dead && presenceOf(p, policy, leads) === "absent" ? [{ name: p.name, why: "is absent from this book at the reader's wish, and" }] : [])),
-    ...(material.later ?? []).map((name) => ({ name, why: "is not met in the book until after this story begins, and" })),
+    ...material.candidates.flatMap((p) => (!p.dead && presenceOf(p, policy, leads) === "absent" ? [{ name: p.name, hidden: false }] : [])),
+    ...(material.later ?? []).map((name) => ({ name, hidden: true })),
   ];
 }
+
+/** Who a message means by a name kept out, in words that are safe to send a model: the visible name of someone absent, never a hidden one. */
+export const keptOutSubject = ({ name, hidden }: { name: string; hidden: boolean }) =>
+  hidden ? "a name the book has not used by this point in the story (the world gives it to someone only later)" : `"${name}", who is absent from this book at the reader's wish,`;
 
 /**
  * The briefs that name someone kept out: the text each chapter's brief holds, on every route it was made for, read string by
  * string, so what code and the plan's marks, foreshadowing, documents and misreadings put into a brief is read as it stands.
  */
 export function briefNaming(briefs: { chapter: { number: number } }[], material: CastingMaterial, policy: CastSettings): string[] {
-  return keptOut(material, policy).flatMap(({ name, why }) => {
-    const form = namesOf({ name }, material);
-    const brief = briefs.find((b) => strings(b, new Set(), true).some((t) => form.test(t)));
-    return brief ? [`"${name}" ${why} is named in the brief for chapter ${brief.chapter.number}`] : [];
-  });
+  return [
+    ...new Set(
+      keptOut(material, policy).flatMap((kept) => {
+        const form = namesOf({ name: kept.name }, material);
+        const brief = briefs.find((b) => strings(b, new Set(), true).some((t) => form.test(t)));
+        return brief ? [`${keptOutSubject(kept)} is named in the brief for chapter ${brief.chapter.number}`] : [];
+      }),
+    ),
+  ];
 }
 
 /** Problems with how present the plan's cast is, against what the reader asked: who is absent, featured, a cameo or in the background, the leads, the casting decided, and the seat. */
@@ -204,10 +217,12 @@ function presenceProblems(plan: Casts, material: CastingMaterial, rules: CastRul
 
   // Nobody the reader kept out of the book, and nobody the book has not yet met where the story begins, is named in the story's text.
   const texts = planTexts(plan);
-  for (const { name, why } of keptOut(material, policy)) {
-    const where = texts.find((t) => namesOf({ name }, material).test(t.text));
-    if (where) problems.push(`"${name}" ${why} is named in ${where.where}`);
+  const named = new Set<string>();
+  for (const kept of keptOut(material, policy)) {
+    const where = texts.find((t) => namesOf({ name: kept.name }, material).test(t.text));
+    if (where) named.add(`${keptOutSubject(kept)} is named in ${where.where}`);
   }
+  problems.push(...named);
 
   // Every assignment the casting made is held: each person is cast, and given the role wherever the plan's form can record one.
   const held = (role: string | null) => role !== null && (rules.carried ?? roles.filter((r) => r.core).map((r) => r.role)).includes(role);
@@ -246,9 +261,12 @@ export function castProblems(plan: Casts, material: CastingMaterial, rules?: Cas
     ...twice,
     ...plan.cast.flatMap((c) => {
       if (!c.worldName) {
+        const mine = c.name.trim().toLowerCase();
+        const hidden = (material.later ?? []).some((n) => n.trim().toLowerCase() === mine);
         const taken = [...material.candidates.map((x) => x.name), ...(material.allNames ?? [])].map((n) => n.trim().toLowerCase());
-        const same = taken.includes(c.name.trim().toLowerCase());
-        return same ? [`cast member "${c.name}" has the name of a character of the world; set worldName to it exactly, or give the invented person another name`] : [];
+        // A name the book has not used by this point is not confirmed to be anyone's: the message does not say it belongs to a character of the world.
+        if (hidden) return [`cast member "${c.name}" has a name the story cannot use at this point; give the invented person another name`];
+        return taken.includes(mine) ? [`cast member "${c.name}" has the name of a character of the world; set worldName to it exactly, or give the invented person another name`] : [];
       }
       const found = material.candidates.find((x) => x.name === c.worldName);
       if (!found) return [`cast member "${c.name}" has worldName "${c.worldName}", which is not one of the world's characters as listed; use the name exactly, or invent the person (worldName null)`];

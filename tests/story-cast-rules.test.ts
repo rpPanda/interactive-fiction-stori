@@ -214,7 +214,9 @@ describe("castProblems over the routes, the whole text and the casting decided",
     // Someone the book has not yet met where the story begins is not named in it either.
     const later = { ...WORLD, later: ["Mr. Gregson"] };
     const seat = rules();
-    expect(castProblems(asPlan((p) => p.acts[1].beats.push("Mr. Gregson arrives from the Yard.")), later, seat).join("\n")).toMatch(/Mr\. Gregson.*not met in the book until after this story begins.*named in chapter 2/);
+    const gregson = castProblems(asPlan((p) => p.acts[1].beats.push("Mr. Gregson arrives from the Yard.")), later, seat).join("\n");
+    expect(gregson).toMatch(/a name the book has not used by this point in the story.*is named in chapter 2/);
+    expect(gregson).not.toMatch(/Gregson/);
     expect(castProblems(plan(), later, seat)).toEqual([]);
   });
 
@@ -264,7 +266,7 @@ describe("castProblems over the routes, the whole text and the casting decided",
       p.acts[0].place = "watson";
     });
     expect(castProblems(place, WORLD, rules(settings.cast)).filter((x) => x.includes("Watson"))).toEqual([]);
-    expect(routeBriefProblems(place, settings, WORLD)).toEqual([`"Dr. Watson" is absent from this book at the reader's wish, and is named in the brief for chapter 1`]);
+    expect(routeBriefProblems(place, settings, WORLD)).toEqual([`"Dr. Watson", who is absent from this book at the reader's wish, is named in the brief for chapter 1`]);
     // Nobody kept out, nothing to read; a longer plan is read in its own text instead.
     expect(routeBriefProblems(place, { ...settings, cast: DEFAULT_CAST }, WORLD)).toEqual([]);
     expect(routeBriefProblems({ ...place, acts: [...place.acts, ...place.acts.slice(0, 2).map((a, i) => ({ ...a, number: 4 + i }))] }, settings, WORLD)).toEqual([]);

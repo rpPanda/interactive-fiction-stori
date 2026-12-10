@@ -105,10 +105,29 @@ describe("the casting agent", () => {
     expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "false-suspect", name: "Captain Harrow", reason: "Quiet." }]), material, PACK, rules)).toEqual([]);
 
     const names = answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Agnes Pell trusts him, which says something." }]);
-    expect(castingProblems(names, material, PACK, rules)).toEqual([expect.stringMatching(/reason for ally names Agnes Pell, who is not in this story/)]);
+    expect(castingProblems(names, material, PACK, rules)).toEqual([expect.stringMatching(/reason for pick 3 \(ally\) names someone who is not in this story/)]);
     // The people the seat's part of the book has not yet met are named by no reason either.
     const early = { ...material, later: ["Cole"] };
-    expect(castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Cole will want him gone." }]), early, PACK, { ...rules, policy: DEFAULT_CAST, entry: null })).toEqual([expect.stringMatching(/names Cole/)]);
+    const hidden = castingProblems(answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Cole will want him gone." }]), early, PACK, { ...rules, policy: DEFAULT_CAST, entry: null });
+    expect(hidden).toEqual([expect.stringMatching(/reason for pick 3 \(ally\) names someone who is not in this story/)]);
+    // A name the story may not know is never echoed back: not the name, and not a surname alone.
+    expect(hidden.join("\n")).not.toMatch(/Cole/);
+  });
+
+  it("sends back, for a reason that guesses a name the story may not know, a message that says neither the name nor its surname", async () => {
+    const hiddenMaterial = { ...material, later: ["Mrs. Annie Marsh"] };
+    const guess = answer([invented("culprit"), invented("false-suspect"), { role: "ally", name: "Captain Harrow", reason: "Marsh will want him gone." }]);
+    const problems = castingProblems(guess, hiddenMaterial, PACK, { roles: rolesOf(PACK), policy: DEFAULT_CAST });
+    expect(problems).toEqual([expect.stringMatching(/reason for pick 3 \(ally\) names someone who is not in this story/)]);
+    expect(problems.join("\n")).not.toMatch(/Marsh|Annie/);
+
+    // The run sends exactly that to the model: what the tool answered carries no part of the name.
+    const model = scripted([reply([call("submit", guess, "s1")]), reply([call("submit", GOOD, "s2")])]);
+    expect(await run(model, { material: hiddenMaterial })).toMatchObject({ outcome: "submitted", steps: 2 });
+    const toolResults = (model.doGenerateCalls[1].prompt as { role: string; content: unknown }[]).filter((m) => m.role === "tool");
+    expect(toolResults).toHaveLength(1);
+    expect(JSON.stringify(toolResults)).toContain("names someone who is not in this story");
+    expect(JSON.stringify(toolResults)).not.toMatch(/Marsh|Annie/);
   });
 
   it("falls back to casting from the shortlist when the agent cannot finish", async () => {

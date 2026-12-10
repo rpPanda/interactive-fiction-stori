@@ -61,8 +61,10 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
 
 /**
  * The world as a story that begins at a part of the book may read it (`asOf`): a line of the profile, the voice or a device
- * only where its passages reach that far, and its book passages only up to there; only the people and places the book has
- * met by then, each described by its sheet's summary as far as the book has told it, never by the whole-book description.
+ * (and the cadence anchor) only where it cites passages and every one of them lies at or before that part (a line that also
+ * cites a later passage may say what the later one shows, and a line that cites nothing has nothing to show it by); only the
+ * people and places the book has met by then, each described by its sheet's summary on the same terms, never by the
+ * whole-book description.
  */
 async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string): Promise<Source> {
   const { state, mentions } = await snapshotAt(db, worldId, seq);
@@ -71,15 +73,12 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     !lens
       ? record
       : Object.fromEntries(
-          Object.entries((record ?? {}) as Record<string, { passages?: string[] }>).flatMap(([field, v]) => {
-            const passages = v?.passages ?? [];
-            return !passages.length || lens.evidence(passages) !== null ? [[field, { ...v, passages: passages.filter((a) => lens.paragraph(a)) }]] : [];
-          }),
+          Object.entries((record ?? {}) as Record<string, { passages?: string[] }>).flatMap(([field, v]) => (lens.wholly(v?.passages ?? []) ? [[field, v]] : [])),
         );
   const described = (id: string, description: string) => {
     if (!lens) return description;
     const line = state.sheets[id]?.summary;
-    return line && line.passages.length > 0 && lens.evidence(line.passages) !== null ? line.text : "";
+    return line && lens.wholly(line.passages) ? line.text : "";
   };
   const top = async (kind: string, limit: number) =>
     Object.values(state.entities)
@@ -132,7 +131,8 @@ export const cadenceOfWorld = (world: Pick<WorldMaterial, "anchor">): Cadence | 
 
 /**
  * A world's cadence read from its anchor line alone, at the seq a story pinned or (with none) from the live projection. A
- * story that begins at a seat has an anchor only where some of the anchor's own passages lie at or before the seat's part.
+ * story that begins at a seat has an anchor only where all of the anchor's own passages lie at or before the seat's part: the
+ * cadence is measured over the whole of them.
  */
 export async function loadCadence(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string | null } = {}): Promise<Cadence | null> {
   const voice =
@@ -141,9 +141,9 @@ export async function loadCadence(db: Db, worldId: string, seq?: number | string
       : (await snapshotAt(db, worldId, Number(seq))).state.voice;
   const anchor = (voice as Record<string, { text?: string; passages?: string[] }> | undefined)?.[ANCHOR_ASPECT];
   if (!anchor?.text) return null;
-  if (opts.asOf && seq != null && anchor.passages?.length) {
+  if (opts.asOf && seq != null) {
     const lens = await worldLens(db, { worldId, seq: Number(seq), asOf: opts.asOf });
-    if (lens.evidence(anchor.passages) === null) return null;
+    if (!lens.wholly(anchor.passages ?? [])) return null;
   }
   return parseCadence(anchor.text);
 }

@@ -9,7 +9,7 @@ import { getPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
 import { heavyCostsOf } from "@/src/packs/tone";
 import { castPolicyOf, isCustomCast } from "./cast-policy";
-import { determinantRouteProblems } from "./determinant";
+import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
@@ -162,7 +162,19 @@ export interface PlannerInput {
 export type CastingExtras = Pick<PlannerInput, "entry" | "chosen"> & { settings?: Pick<Settings, "cast"> };
 
 /** The rules a new plan's cast is held to: the genre's roles, what the reader asked of the cast, and the seat. */
-export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">, pack: Pick<GenrePack, "roles"> = PACK) => ({ roles: rolesOf(pack), policy: castPolicyOf(input.settings), entry: input.entry ?? null, chosen: input.chosen ?? null });
+export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">, pack: Pick<GenrePack, "roles"> = PACK) => ({
+  roles: rolesOf(pack),
+  policy: castPolicyOf(input.settings),
+  entry: input.entry ?? null,
+  chosen: input.chosen ?? null,
+  carried: carriedRoles(pack),
+});
+
+/**
+ * The roles a planner's cast can carry: the mystery's form (a whodunit's culprit and false suspects, which the plan's
+ * secrets decide) records only the roles the story cannot do without; a genre planned directly records every role of its pack.
+ */
+export const carriedRoles = (pack: Pick<GenrePack, "roles">): string[] => rolesOf(pack).filter((r) => pack !== PACK || r.core).map((r) => r.role);
 
 /**
  * Whether a planner's prompt carries the reader's cast choices, the seat or a casting already decided: the sections
@@ -183,7 +195,7 @@ export function castingSection(casting: CastingMaterial | undefined, pack: Pick<
   const bonds = bondsAmong(casting, named);
   const wishes = choicesText(casting, policy);
   return `\n<casting>\n${castingText(list)}\n</casting>${bonds.length ? `\n<bonds>\n${bondsText(bonds)}\n</bonds>` : ""}${
-    extras.chosen ? `\n<chosen_cast>\nThe casting for this story was researched and checked, and the plan is held to it: cast these people in these parts, worldName exactly as given, and invent someone only where it says nobody in the world fits.\n${chosenText(extras.chosen)}\n</chosen_cast>` : ""
+    extras.chosen ? `\n<chosen_cast>\nThe casting for this story was researched and checked, and the plan is held to all of it: cast every person listed, worldName exactly as given; give each the role listed wherever your cast has a role for it (a part marked as a suggestion is guidance on how to use the person, and the person is still cast); and invent someone only where it says nobody in the world fits.\n${chosenText(extras.chosen, (role) => role !== null && carriedRoles(pack).includes(role))}\n</chosen_cast>` : ""
   }${wishes ? `\n<cast_choices>\nThe reader chose who is in this book. These are decisions, and code checks them.\n${wishes}\n</cast_choices>` : ""}${
     entry ? `\n<entry_point>\n${entryText(entry)}\n</entry_point>` : ""
   }`;
@@ -318,7 +330,7 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
   const check = async (plan: StoryPlan) => {
     const problems = [...validatePlan(plan, input.settings), ...planningProblems(plan, input.settings), ...castProblems(plan, casting, castRulesOf(input))];
     if (problems.length) return problems;
-    const alike = [...castSheetProblems(plan), ...determinantRouteProblems(plan, input.settings, casting), ...repeatProblems(plan, input.recent ?? [])];
+    const alike = [...castSheetProblems(plan), ...determinantRouteProblems(plan, input.settings, casting), ...routeBriefProblems(plan, input.settings, casting), ...repeatProblems(plan, input.recent ?? [])];
     if (alike.length) return alike;
     const leaks = await modelLeaks(db, plan, input.settings, unit);
     callIds.push(...leaks.callIds);

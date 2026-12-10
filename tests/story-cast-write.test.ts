@@ -47,8 +47,10 @@ describe("a chapter written for a story that begins at a seat", () => {
       db,
       worldId,
       [
-        { kind: "world.voice.set", aspect: "rhythm", text: "Short, then a long one.", passages: [para(1, 1), para(3, 1)] },
-        { kind: "world.voice.set", aspect: "anchor", text: cadenceText({ dialogue: 40, sentenceMean: 18, noDialogueCap: 500 }), passages: [para(3, 1)] },
+        // One voice line cited early, one cited late, and an anchor that cites an early and a late passage: with a seat, only the first is read.
+        { kind: "world.voice.set", aspect: "rhythm", text: "Short, then a long one.", passages: [para(1, 1)] },
+        { kind: "world.voice.set", aspect: "diction", text: "A late turn of phrase.", passages: [para(3, 1)] },
+        { kind: "world.voice.set", aspect: "anchor", text: cadenceText({ dialogue: 40, sentenceMean: 18, noDialogueCap: 500 }), passages: [para(1, 1), para(3, 1)] },
       ],
       w.actor,
     );

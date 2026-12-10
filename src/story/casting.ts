@@ -180,8 +180,8 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   // A cut view: only those the book has met by then, a sheet line only where its passages reach that far, a tension or a
   // moment only once its part has begun, and the whole-book description withheld (it may tell what comes later).
   const lens = asOf ? await worldLens(db, { worldId, seq, asOf }) : null;
-  // As the tools show a sheet: in a cut view a line needs passages, and some of them at or before the cutoff.
-  const shows = (line: { passages: string[] }) => !lens || (line.passages.length > 0 && lens.evidence(line.passages) !== null);
+  // As the tools show a sheet: in a cut view a line needs passages, and every one of them at or before the cutoff.
+  const shows = (line: { passages: string[] }) => !lens || lens.wholly(line.passages);
   const text = (id: string, field: string) => {
     const line = state.sheets[id]?.[field];
     return line && shows(line) ? line.text : null;
@@ -205,7 +205,8 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   const interactions = await interactionsAt(db, snapshot);
   return {
     rows,
-    tensions: Object.values(state.tensions).filter((t) => !lens || lens.see({ at: t.from, passages: t.passages, quote: "" }) !== null),
+    // A tension says what the book shows through the passages it cites: one that cites a passage after the cutoff is withheld.
+    tensions: Object.values(state.tensions).filter((t) => !lens || (lens.see({ at: t.from, passages: t.passages, quote: "" }) !== null && (!t.passages.length || lens.wholly(t.passages)))),
     nameOf: (id) => state.entities[id]?.name,
     interactions: interactions.filter((i) => !lens || lens.see(i) !== null),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
@@ -608,9 +609,15 @@ export interface ChosenCast {
   picks: { role: string | null; name: string | null; reason: string }[];
 }
 
-/** A casting as the planner's prompt reads it. The names are the world's own and the reasons are the agent's: data. */
-export function chosenText(chosen: ChosenCast): string {
-  return chosen.picks.map((p) => `- ${p.role ?? "no part"}: ${p.name ? asData(p.name) : "nobody in the world fits; invent someone"}: ${asData(p.reason)}`).join("\n");
+/**
+ * A casting as the planner's prompt reads it. The names are the world's own and the reasons are the agent's: data. A part
+ * the plan's form cannot record on a cast member (`held` says which it can) is marked as a suggestion for how to use the
+ * person: the person is still cast, but the part is not checked.
+ */
+export function chosenText(chosen: ChosenCast, held: (role: string | null) => boolean = () => true): string {
+  return chosen.picks
+    .map((p) => `- ${p.role ?? "no part"}${p.role && !held(p.role) ? " (a suggested part, not a role your cast records; still cast the person)" : ""}: ${p.name ? asData(p.name) : "nobody in the world fits; invent someone"}: ${asData(p.reason)}`)
+    .join("\n");
 }
 
 const PICKER_PEOPLE = 12;

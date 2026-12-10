@@ -405,7 +405,7 @@ const spineOwn = (t: ProblemTerms) => [
   /^the casting decided/,
   /^the story begins as .*: cast at least one/,
   /^\d+ cast members have the /,
-  / is named in (?:the (?:title|hook|question|stakes|blurb|thread|endings|cast sheet)|how the story is told)/,
+  / is named in (?:the (?:title|hook|question|stakes|blurb|thread|endings|cast sheet|part)|how the story is told)/,
   /^no cast member has the role/,
   /^more than one cast member has/,
   /^"protagonist" stands for/,

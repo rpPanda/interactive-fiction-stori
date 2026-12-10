@@ -4,16 +4,16 @@
 // target deletes the fixture data it built. So each of them calls `lockToLocalDatabase()` first, before an argument is read or a
 // pool is opened. It refuses a URL that names another machine, one equal to CLOUD_DATABASE_URL, one that names a known managed
 // database anywhere in it, and one the driver would send elsewhere than it reads (the check asks the driver's own parser where it
-// would connect, and refuses a parameter given twice, a list of hosts, a service, a hostaddr, a socket outside the local ones, and
+// would connect, takes every alias of this machine (localhost, 127.0.0.0/8, ::1, 0.0.0.0, ::ffff:127.x) for one when it compares the endpoint with CLOUD_DATABASE_URL's, and refuses a parameter given twice, a list of hosts, a service, a hostaddr, a socket outside the local ones, and
 // PGHOST, PGHOSTADDR or PGSERVICE in the environment); and it locks the process: every pool opened after (`createDb`, the service
 // layer's and the auth and viewer pools included) is held to the same rule, so no module can open a second pool somewhere else.
 // The tools that are meant for the cloud (db:migrate, auth:user, auth:grant, auth:password, cloud:copy, spike:report) do not call
 // it, and neither do the tests, which make their own databases on this machine (tests/test-db.ts).
+import { isIPv6 } from "node:net";
 import pg from "pg";
 
 export const DEFAULT_DATABASE_URL = "postgres://eoo:eoo@localhost:54391/eoo";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 /** Domains of managed databases: a URL that has one anywhere in it is refused, whatever host it seems to name. */
 const CLOUD_HOSTS = [
   "neon.tech",
@@ -42,7 +42,73 @@ export const LOCK_ENV = "EOO_LOCAL_DATABASE_ONLY";
 /** Directories of the Unix sockets a local server listens on, the only ones allowed: a socket anywhere else may be a forwarded one. */
 const SOCKET_DIRS = ["/tmp", "/private/tmp", "/var/run/postgresql", "/run/postgresql", "/var/pgsql_socket", "/private/var/run/postgresql"];
 
-const isLocalHost = (host: string) => LOCAL_HOSTS.has(host.toLowerCase());
+/**
+ * An IPv4 address as the resolver the driver goes through reads it (inet_aton): one to four numbers, in decimal, octal (0…) or
+ * hex (0x…), the last one filling the bytes that are left, so 127.0.0.1, 127.1, 0x7f.1, 0177.0.0.1 and 2130706433 are one address.
+ */
+function ipv4Bytes(host: string): number[] | null {
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const numbers: number[] = [];
+  for (const part of parts) {
+    if (!/^(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)$/i.test(part)) return null;
+    numbers.push(Number(/^0[0-7]+$/.test(part) ? `0o${part.slice(1)}` : part));
+  }
+  const last = numbers.pop()!;
+  if (numbers.some((n) => n > 255) || last >= 256 ** (4 - numbers.length)) return null;
+  const bytes = [...numbers];
+  for (let i = 4 - numbers.length - 1; i >= 0; i--) bytes.push(Math.floor(last / 256 ** i) % 256);
+  return bytes;
+}
+
+/** An IPv6 address as its eight 16-bit groups, with an embedded IPv4 tail and `::` expanded, or null. */
+function ipv6Groups(host: string): number[] | null {
+  const bare = host.replace(/%.*$/, "");
+  if (!isIPv6(bare)) return null;
+  let text = bare;
+  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (tail) {
+    const v4 = ipv4Bytes(tail[1]);
+    if (!v4) return null;
+    text = `${text.slice(0, -tail[1].length)}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
+  }
+  const [head, rest] = text.split("::");
+  const front = head ? head.split(":") : [];
+  const back = rest === undefined ? [] : rest ? rest.split(":") : [];
+  const fill = rest === undefined ? [] : Array<string>(8 - front.length - back.length).fill("0");
+  const groups = [...front, ...fill, ...back].map((g) => parseInt(g, 16));
+  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/** An address that is this machine whatever it is called: 127.0.0.0/8, 0.0.0.0, and in IPv6 ::, ::1 and the IPv4 ones mapped into it. */
+const loopbackV4 = (b: number[]) => b[0] === 127 || b.every((n) => n === 0);
+
+export type Canonical = { kind: "loopback" | "socket" | "name"; value: string };
+
+/**
+ * A host the driver may be given, in one form per place it names. Every alias of this machine is the one token `loopback`:
+ * localhost, 127.0.0.0/8 in any notation, 0.0.0.0, ::, ::1, ::ffff:127.x. Any other address is written one way (dotted decimal for
+ * IPv4 and for IPv4 mapped into IPv6, expanded groups for IPv6), a name in lower case without its final dot, a socket as its path.
+ */
+export function canonicalHost(host: string): Canonical {
+  if (host.startsWith("/")) return { kind: "socket", value: host.replace(/\/+$/, "") };
+  const bare = host.replace(/^\[(.+)\]$/, "$1").toLowerCase().replace(/\.$/, "");
+  if (["localhost", "ip6-localhost", "ip6-loopback"].includes(bare)) return { kind: "loopback", value: "loopback" };
+  const v4 = ipv4Bytes(bare);
+  if (v4) return loopbackV4(v4) ? { kind: "loopback", value: "loopback" } : { kind: "name", value: v4.join(".") };
+  const g = ipv6Groups(bare);
+  if (g) {
+    const mapped = g.slice(0, 5).every((n) => n === 0) && (g[5] === 0xffff || g[5] === 0);
+    const tail = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
+    if (g.slice(0, 7).every((n) => n === 0) && g[7] <= 1) return { kind: "loopback", value: "loopback" };
+    if (mapped && loopbackV4(tail)) return { kind: "loopback", value: "loopback" };
+    if (mapped && g[5] === 0xffff) return { kind: "name", value: tail.join(".") };
+    return { kind: "name", value: g.map((n) => n.toString(16)).join(":") };
+  }
+  return { kind: "name", value: bare };
+}
+
+const isLocalHost = (host: string) => canonicalHost(host).kind === "loopback";
 const isLocalSocket = (host: string) => host.startsWith("/") && !host.split("/").includes("..") && SOCKET_DIRS.some((dir) => host === dir || host.startsWith(`${dir}/`));
 /** One host the driver may connect to: this machine by name, or a socket of a local server. A list of hosts is none. */
 const isLocal = (host: string) => isLocalHost(host) || isLocalSocket(host);
@@ -69,7 +135,37 @@ function endpointOf(url: string, pool: Omit<pg.PoolConfig, "connectionString"> =
   const client = new pg.Client({ connectionString: url, ...pool });
   return { host: String(client.host ?? ""), port: client.port, database: client.database ?? "" };
 }
-const placeOf = (e: { host: string; port: number; database: string }) => `${e.host.toLowerCase()}:${e.port}/${e.database}`;
+
+type Endpoint = ReturnType<typeof endpointOf>;
+
+/**
+ * Whether two endpoints are one place. A cloud database reached through a tunnel is written with a host that is this machine
+ * (localhost:5433/neondb), and the same tunnel is reached as 127.0.0.1:5433, [::1]:5433, 0.0.0.0:5433 and the rest, so the hosts are
+ * compared in their canonical form (`canonicalHost`). And because a tunnel to the cloud may be anything on this machine, when
+ * the cloud's endpoint is itself on this machine (an address or a socket), any other endpoint on this machine with the same port
+ * and database is taken for it. `ports` is the cloud's port, and 5432 too where its URL gives none.
+ */
+function samePlace(candidate: Endpoint, cloud: Endpoint, ports: number[]): boolean {
+  if (candidate.database.toLowerCase() !== cloud.database.toLowerCase() || !ports.includes(candidate.port)) return false;
+  // A list of hosts in the cloud's URL is every one of them.
+  return cloud.host.split(",").some((h) => {
+    const k = canonicalHost(h.trim());
+    const c = canonicalHost(candidate.host);
+    return k.kind === "name" ? c.kind === "name" && c.value === k.value : c.kind !== "name";
+  });
+}
+
+/** The ports a URL may be reached on: the one it gives, and the default where it gives none (the environment's PGPORT may be another). */
+function portsOf(url: string, where: Endpoint): number[] {
+  let explicit = false;
+  try {
+    const u = new URL(url);
+    explicit = u.port !== "" || u.searchParams.has("port");
+  } catch {
+    // A URL that does not parse gives no port.
+  }
+  return explicit ? [where.port] : [...new Set([where.port, 5432])];
+}
 
 export interface LocalCheckOptions {
   /** The environment the driver would read; the process's. */
@@ -110,13 +206,14 @@ export function assertLocalDatabase(url: string, cloudUrl = process.env.CLOUD_DA
     return refuse("a database URL that the driver cannot read");
   }
   if (cloudUrl) {
-    let cloud: string | null = null;
+    let same = cloudUrl === url;
     try {
-      cloud = placeOf(endpointOf(cloudUrl));
+      const cloud = endpointOf(cloudUrl);
+      same ||= samePlace(where, cloud, portsOf(cloudUrl, cloud));
     } catch {
       // A cloud URL that does not read still may not be the one in use.
     }
-    if (cloudUrl === url || (cloud !== null && cloud === placeOf(where))) return refuse("CLOUD_DATABASE_URL");
+    if (same) return refuse("CLOUD_DATABASE_URL");
   }
   const text = url.toLowerCase();
   const known = CLOUD_HOSTS.find((h) => text.includes(h));

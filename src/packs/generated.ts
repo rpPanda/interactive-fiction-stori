@@ -451,9 +451,20 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "narrator",
           "time-jumps"
         ],
-        "switches": [],
-        "maxSections": 1,
-        "minSectionWords": 1200
+        "switches": [
+          "teller:cast",
+          "teller:third-party",
+          "teller:chronicler",
+          "teller:frame",
+          "form:diary",
+          "form:letter",
+          "form:case-notes",
+          "form:testimony",
+          "form:document",
+          "author:any"
+        ],
+        "maxSections": 4,
+        "minSectionWords": 300
       },
       "wordRanges": {
         "chapter": [
@@ -1071,10 +1082,213 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
   },
   {
     "kind": "author",
+    "id": "chronicler",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section told by an in-world writer setting it down after the fact (a Watson, a compiler of papers), or when asked what the Chronicler author voice is meant to sound like.",
+    "skill": "# Chronicler\n\nAn author voice for an in-world writer who sets the story down afterwards. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Measured and orderly; honest about what the writer saw, what they were told and what they only suppose.\n- The writer says how they know when it matters (\"as Miss Dunn afterwards told me\", \"I did not see this myself\") and never claims a scene they were not in.\n- Modest about themselves, exact about others, with a habit of fair report that gives each person's side its due.\n- The voice looks back, so it may be wry about its own earlier mistakes, but it foreshadows only where the brief gives it the line.\n\n## What the prose dwells on\n\nSources, who said what and when; the order in which things were learned, set against the order they happened; the writer's own small errors of judgment; habits of speech, hands and dress a careful observer records.\n\n## What it avoids\n\nHindsight that no source supports (\"little did I know\", \"in retrospect it was clear\", \"as fate would have it\"), and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA chronicler's account inside another author's frame is recorded by story memory as the chronicler's claim, never as fact, until narration or a second teller confirms it.\n\n## Bands\n\nDialogue about 25 to 50 percent of the words; sentences average 14 to 26 words; narration may run up to about 500 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "chronicler",
+      "version": 1,
+      "label": "Chronicler",
+      "source": "pack",
+      "notes": [
+        "An in-world writer setting it down after the fact: measured, orderly, honest about what they saw, what they were told and what they only suppose.",
+        "They say how they know when it matters (\"as Miss Dunn afterwards told me\", \"I did not see this myself\") and never claim a scene they were not in.",
+        "Modest about themselves, exact about others; a habit of fair report that gives each person's side its due.",
+        "The voice looks back, so it may be wry about its own earlier mistakes, but it foreshadows only where the brief gives it the line."
+      ],
+      "dwellsOn": [
+        "Sources: who said what, and when",
+        "The order in which things were learned, set against the order they happened",
+        "The writer's own small errors of judgment",
+        "Habits of speech, hands and dress that a careful observer records"
+      ],
+      "preferred": [
+        "a sentence that names its source",
+        "a plain statement of what the writer did not see",
+        "an exact time, place or object where a vaguer writer would use an adjective"
+      ],
+      "banned": [
+        "unbeknownst to",
+        "as fate would have it",
+        "I could not help but",
+        "little did I know",
+        "it was as if the very",
+        "in retrospect it was clear"
+      ],
+      "cadence": {
+        "dialogue": [
+          25,
+          50
+        ],
+        "sentenceMean": [
+          14,
+          26
+        ],
+        "noDialogueCap": 500
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "comic",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the comic manner (precision, understatement and timing; fond of its people), or when asked what the Comic author voice is meant to sound like.",
+    "skill": "# Comic\n\nAn author voice for light stories: comedy from the exact detail, the understatement and the calm voice describing a mounting disaster. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- A joke is never announced and never explained; the line after the funny line moves on.\n- The people are kept fond of, even when ridiculous. The comedy is at the expense of pretension and circumstance, never of anyone's pain.\n- Escalation is built in steps, each a little more reasonable-sounding than it should be.\n\n## What the prose dwells on\n\nThe gap between what is said and what is meant; small vanities and the plans made around them; rules, forms and procedures taken too seriously; a tidy detail in the middle of a mess.\n\n## What it avoids\n\nAnnounced jokes (\"hilarity ensued\", \"needless to say\", \"to say the least\"), winks to the reader, exclamation as a joke, and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA comic section inside a darker frame reads as that teller's own relief and is kept short; the frame's rating and house rules hold.\n\n## Bands\n\nDialogue about 35 to 65 percent of the words; sentences average 10 to 20 words; narration may run up to about 350 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "comic",
+      "version": 1,
+      "label": "Comic",
+      "source": "pack",
+      "notes": [
+        "Comedy comes from precision and timing: the exact absurd detail, the understatement, the calm voice describing a mounting disaster.",
+        "A joke is never announced and never explained; the line after the funny line moves on.",
+        "The people are kept fond of, even when they are ridiculous; the comedy is at the expense of pretension and circumstance, not of anyone's pain.",
+        "Escalation is built in steps, each a little more reasonable-sounding than it should be."
+      ],
+      "dwellsOn": [
+        "The gap between what is said and what is meant",
+        "Small vanities and the plans made around them",
+        "Rules, forms and procedures taken too seriously",
+        "A tidy detail in the middle of a mess"
+      ],
+      "preferred": [
+        "understatement over exclamation",
+        "a list that ends one item too far",
+        "a character's dignity kept intact while everything around it fails"
+      ],
+      "banned": [
+        "hilarity ensued",
+        "little did he know",
+        "to say the least",
+        "needless to say",
+        "in a hilarious turn",
+        "she couldn't help but laugh",
+        "a wink to the reader"
+      ],
+      "cadence": {
+        "dialogue": [
+          35,
+          65
+        ],
+        "sentenceMean": [
+          10,
+          20
+        ],
+        "noDialogueCap": 350
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "gothic",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the gothic manner (dread made of rooms, weather and the long wait), or when asked what the Gothic author voice is meant to sound like.",
+    "skill": "# Gothic\n\nAn author voice for stories of old houses, closed rooms and the slow approach of something not yet seen. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Long, periodic sentences that build through subordinate clauses to the thing they hold back, then a short sentence that lands it.\n- Formal, period-true diction. The house, the weather and the light do the feeling: what a place does to the person standing in it.\n- Dread is suggested, never announced. Nothing supernatural is confirmed on the page unless the brief says so; the reader is left with the character's own uncertainty.\n\n## What the prose dwells on\n\nHouses, thresholds, stairs and locked rooms; damp, candle and lamp light, the draught that moves a flame; portraits, heirlooms and the dead's belongings; the body's small, exact reactions to a place.\n\n## What it avoids\n\nThe stock vocabulary of the genre (\"an ancient evil\", \"shrouded in darkness\", \"the air was thick with\", \"a chill ran down\", \"little did she know\"), and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA gothic letter or diary inside another author's frame keeps its own sentences and diction but obeys the frame's house rules. As the story's author, it is the whole book's voice.\n\n## Bands\n\nDialogue about 20 to 45 percent of the words; sentences average 16 to 30 words; narration may run up to about 550 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "gothic",
+      "version": 1,
+      "label": "Gothic",
+      "source": "pack",
+      "notes": [
+        "Dread is made of rooms, weather and the long wait before a door opens; it is suggested and never announced.",
+        "Sentences are long and periodic, building through subordinate clauses to the thing they hold back; a short sentence lands the blow.",
+        "Diction is formal and period-true. Description does the work of feeling: what the house does to the person standing in it.",
+        "Nothing supernatural is confirmed on the page unless the brief says it is; the reader is left to the person's own uncertainty."
+      ],
+      "dwellsOn": [
+        "Houses, thresholds, stairs and locked rooms",
+        "Weather, damp, candle and lamp light, the draught that moves a flame",
+        "Portraits, heirlooms and the dead's belongings",
+        "The body's small, exact reactions to a place"
+      ],
+      "preferred": [
+        "a draught that moved the flame sideways",
+        "a door that gave on its hinge before it was touched",
+        "a smell of cold stone and old linen"
+      ],
+      "banned": [
+        "an ancient evil",
+        "shrouded in darkness",
+        "the air was thick with",
+        "a chill ran down",
+        "little did she know",
+        "sent shivers",
+        "unspeakable horror"
+      ],
+      "cadence": {
+        "dialogue": [
+          20,
+          45
+        ],
+        "sentenceMean": [
+          16,
+          30
+        ],
+        "noDialogueCap": 550
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "hardboiled",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the hardboiled manner (short declarative sentences, dry wit, speech that carries the scene), or when asked what the Hardboiled author voice is meant to sound like.",
+    "skill": "# Hardboiled\n\nAn author voice for stories told by someone who reports and does not explain. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Short, declarative sentences. The narrator says what was there and what was done; feeling shows in what is noticed and what is left out.\n- Wit is dry and rationed: one sharp comparison to a page, drawn from the room the narrator is standing in, never from a stock of them.\n- Dialogue carries the chapter, in clipped turns that answer the question beneath the one asked.\n\n## What the prose dwells on\n\nWhat things cost and who pays; hands, coats, shoes and the small tells of a lie; offices, stairs, kitchens, corridors and the hour; what a person does not say.\n\n## What it avoids\n\nThe genre's own cliches (\"rain-slicked streets\", \"the city never sleeps\", \"a dame with trouble\", \"trouble walked in\") and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA hardboiled frame holds its house rules in every section. A diary in its teller's own hand inside it may be plainer or warmer, but never breaks a banned phrase. As a section's author inside another frame, it adds its sentences and leaves the frame's rating and house style alone.\n\n## Bands\n\nDialogue about 40 to 65 percent of the words; sentences average 7 to 14 words; narration may run up to about 300 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "hardboiled",
+      "version": 1,
+      "label": "Hardboiled",
+      "source": "pack",
+      "notes": [
+        "Short, declarative sentences; the narrator reports and does not explain, and feeling shows in what is noticed and what is left out.",
+        "Wit is dry and rationed: one sharp comparison to a page, drawn from the scene and never from a stock of them.",
+        "Dialogue carries the chapter, in clipped turns that answer a different question from the one asked.",
+        "The world is tired, particular and well observed: money, drink, weather, work, what a room says about who pays for it."
+      ],
+      "dwellsOn": [
+        "What things cost and who pays",
+        "Hands, coats, shoes and the small tells of a lie",
+        "Offices, stairs, kitchens, corridors, the hour",
+        "What a person does not say"
+      ],
+      "preferred": [
+        "a plain verb over an adverb",
+        "a comparison drawn from the room the narrator is standing in",
+        "a turn of speech that answers the question beneath the one asked"
+      ],
+      "banned": [
+        "rain-slicked streets",
+        "the city never sleeps",
+        "a dame with trouble",
+        "trouble walked in",
+        "I should have known",
+        "nothing was ever simple",
+        "gritty"
+      ],
+      "cadence": {
+        "dialogue": [
+          40,
+          65
+        ],
+        "sentenceMean": [
+          7,
+          14
+        ],
+        "noDialogueCap": 300
+      }
+    }
+  },
+  {
+    "kind": "author",
     "id": "world-voice",
     "version": 1,
     "description": "Load when writing, polishing or judging a chapter's voice, or when asked how the default author sounds: the world's own voice, where it comes from, and what the prose avoids.",
-    "skill": "# The world's own voice\n\nGuidance for the default author, and today the only one. A story written by it sounds like the book its world comes from, in the reader's chosen person and a past tense. It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.\n\n## Where the voice comes from\n\n- The world's profile: its period and setting.\n- The world's voice notes: rhythm and diction, as the world's builder recorded them. Its own point of view and tense are left out, because the narration comes from the reader's settings and from how the plan tells the story.\n- The world's audience line (everyone, teens, adults), which sets how dark the story may be, and the line for how close the story keeps to the book (close to it, departing from it, or begun after it ends).\n- A few paragraphs of the book that show its voice, one from each aspect first, as material to match for cadence and diction and never as events to retell.\n- One prose anchor: a passage worked out in code from the book's own paragraphs, once, when the world is built, that shows how long its sentences and paragraphs run and how much of it is speech.\n- The genre's own notes for the writer.\n\n## What the prose is held to\n\nThe book's cadence sets the bands a chapter is held to: the share of words that are speech, how long sentences run, and the longest stretch of narration without a line of speech. A world with too little speech or text to tell has no cadence, and the genre's own bands apply. Match the cadence and the share of dialogue, never the passage's events, people or phrases.\n\n## Narration\n\nPerson comes from the reader's settings, except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. The tense is past. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.\n\n## What the writer avoids\n\nThe stock phrases of machine-written fiction (\"a testament to\", \"the weight of\", \"a shiver ran down\", \"the silence stretched\", \"barely above a whisper\", \"something shifted\", \"in that moment\", \"it was not X, it was Y\"). A check finds them in a draft in code, and a polish pass rewrites them into something specific to the scene. Prefer the specific to the general, let the reader infer feeling from action, speech and the body, and vary sentence and paragraph length. Quotation marks and dashes are set in one typography for every writer, so no reader can tell models apart by them.\n\n## What it is not\n\nIt does not imitate any living author, and it has no house style of its own. A story that wants one asks for another author pack.",
+    "skill": "# The world's own voice\n\nGuidance for the default author. Other authors (gothic, hardboiled, comic, chronicler) are packs of their own; this one is the world's. A story written by it sounds like the book its world comes from, in the reader's chosen person and tense (third person and past by default). It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.\n\n## Where the voice comes from\n\n- The world's profile: its period and setting.\n- The world's voice notes: rhythm and diction, as the world's builder recorded them. Its own point of view and tense are left out, because the narration comes from the reader's settings and from how the plan tells the story.\n- The world's audience line (everyone, teens, adults), which sets how dark the story may be, and the line for how close the story keeps to the book (close to it, departing from it, or begun after it ends).\n- A few paragraphs of the book that show its voice, one from each aspect first, as material to match for cadence and diction and never as events to retell.\n- One prose anchor: a passage worked out in code from the book's own paragraphs, once, when the world is built, that shows how long its sentences and paragraphs run and how much of it is speech.\n- The genre's own notes for the writer.\n\n## What the prose is held to\n\nThe book's cadence sets the bands a chapter is held to: the share of words that are speech, how long sentences run, and the longest stretch of narration without a line of speech. A world with too little speech or text to tell has no cadence, and the genre's own bands apply. Match the cadence and the share of dialogue, never the passage's events, people or phrases.\n\n## Narration\n\nPerson and tense come from the reader's settings (third person, past tense, unless the reader chose otherwise), except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.\n\n## What the writer avoids\n\nThe stock phrases of machine-written fiction (\"a testament to\", \"the weight of\", \"a shiver ran down\", \"the silence stretched\", \"barely above a whisper\", \"something shifted\", \"in that moment\", \"it was not X, it was Y\"). A check finds them in a draft in code, and a polish pass rewrites them into something specific to the scene. Prefer the specific to the general, let the reader infer feeling from action, speech and the body, and vary sentence and paragraph length. Quotation marks and dashes are set in one typography for every writer, so no reader can tell models apart by them.\n\n## What it is not\n\nIt does not imitate any living author, and it has no house style of its own. A story that wants one asks for another author pack.",
     "data": {
       "kind": "author",
       "id": "world-voice",

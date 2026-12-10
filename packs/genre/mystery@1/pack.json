@@ -238,9 +238,9 @@
   },
   "telling": {
     "tellings": ["close", "alternating", "narrator", "time-jumps"],
-    "switches": [],
-    "maxSections": 1,
-    "minSectionWords": 1200
+    "switches": ["teller:cast", "teller:third-party", "teller:chronicler", "teller:frame", "form:diary", "form:letter", "form:case-notes", "form:testimony", "form:document", "author:any"],
+    "maxSections": 4,
+    "minSectionWords": 300
   },
   "wordRanges": { "chapter": [1200, 1600], "final": [1400, 1800] },
   "cadence": { "dialogue": [30, 60], "sentenceMean": [9, 22], "noDialogueCap": 400 },

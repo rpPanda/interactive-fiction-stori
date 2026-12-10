@@ -15,6 +15,7 @@ import { loadStory } from "./store";
 import { targetsFor, type Cadence } from "./telling/cadence";
 import { proseStats, proseWarnings, type ProseTargets } from "./telling/prose-stats";
 import { findClosingSummary } from "./telling/stock-phrases";
+import { parseMark } from "./telling/typeset";
 import { asData } from "./untrusted";
 import { loadCadence } from "./world";
 
@@ -43,7 +44,9 @@ const LENGTH_SLACK = { under: 0.25, over: 0.5 };
  */
 export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, last: boolean, cadence: Cadence | null = null): CodeVerdict {
   const problems: string[] = [];
-  const text = paragraphs.join("\n\n");
+  // A scene break, a heading or a letter's salutation is a mark of the page, not prose: it is neither counted nor read for style.
+  const prose = paragraphs.filter((p) => !parseMark(p));
+  const text = prose.join("\n\n");
   const words = text.split(/\s+/).filter(Boolean).length;
   const range = wordsRange(brief);
   const legacy = brief.wordRange === undefined;
@@ -59,12 +62,12 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
     const asBrief = { ...brief, must: [text], should: [], may: [], mustNot: [] };
     problems.push(...copiedSecrets(plan, [asBrief]).map((p) => p.replace("the brief for", "the prose of")));
   }
-  const warnings = proseWarnings(proseStats(paragraphs), targetsFor(genreTargets(plan), cadence), {
+  const warnings = proseWarnings(proseStats(prose), targetsFor(genreTargets(plan), cadence), {
     chapter: brief.chapter.number,
     allowTimeSkips: plan.telling?.mode === "time-jumps",
   });
   if (!legacy && problems.length === 0 && (words < range.min || words > range.max)) warnings.push(`${words} words, outside the range of ${range.min} to ${range.max}`);
-  if (!final && findClosingSummary(paragraphs.at(-1) ?? "").length) warnings.push("the last paragraph sums up or points a moral instead of landing the hook and stopping");
+  if (!final && findClosingSummary(prose.at(-1) ?? "").length) warnings.push("the last paragraph sums up or points a moral instead of landing the hook and stopping");
   return { pass: problems.length === 0, problems, warnings };
 }
 
@@ -109,6 +112,25 @@ ${asData(text)}
 Grade the chapter.`,
 });
 
+const SECTIONS_NOTE = `
+
+The chapter may be told in sections, each by its own teller, in its own voice and form; the brief lists them, and lines beginning with @ in the chapter are marks of the page, not prose. A change of teller, form or voice at a section boundary is deliberate and is never head-hopping. Inside a section the viewpoint holds: the narration entering the mind of anyone but that section's teller, or the teller reporting what they could not have known, is head-hopping. The focal character is each section's own teller.`;
+
+/** The grader for a chapter told in sections: a section boundary is a switch by design, and anything else that changes viewpoint is a fault (C8). */
+export const gradeSectionsPrompt = (mode: keyof typeof STRICTNESS): PromptModule<{ brief: Brief; text: string; focus: string }, ModelVerdict> => {
+  const base = gradePrompt(mode);
+  return {
+    ...base,
+    version: 3,
+    system: base.system + SECTIONS_NOTE,
+    render: (input) =>
+      base.render(input).replace(
+        "</brief>",
+        `Sections:\n${(input.brief.sections ?? []).map((s, i) => `${i + 1}. told by ${asData(s.knower ?? "a frame voice")} (${s.telling.form}, ${s.howTheyKnow}), landing must items ${s.covers.join(", ")}`).join("\n")}\n</brief>`,
+      ),
+  };
+};
+
 export interface Grades {
   code: CodeVerdict;
   strict: ModelVerdict | null;
@@ -137,7 +159,7 @@ export async function gradeChapter(db: Db, storyId: string, number: number, bran
   const grade = async (mode: keyof typeof STRICTNESS) => {
     const r = await callStructured(
       { db, stage: "story-grade", tier: "small", unit, choice: roleChoice("small", mode === "strict" ? "high" : "low"), maxOutputTokens: 8_000, maxInputTokens: 120_000 },
-      gradePrompt(mode),
+      brief.sections ? gradeSectionsPrompt(mode) : gradePrompt(mode),
       { brief, text: paragraphs.join("\n\n"), focus },
     );
     return r.ok ? r.output : null;

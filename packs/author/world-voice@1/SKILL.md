@@ -5,7 +5,7 @@ description: Load when writing, polishing or judging a chapter's voice, or when 
 
 # The world's own voice
 
-Guidance for the default author, and today the only one. A story written by it sounds like the book its world comes from, in the reader's chosen person and a past tense. It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.
+Guidance for the default author. Other authors (gothic, hardboiled, comic, chronicler) are packs of their own; this one is the world's. A story written by it sounds like the book its world comes from, in the reader's chosen person and tense (third person and past by default). It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.
 
 ## Where the voice comes from
 
@@ -22,7 +22,7 @@ The book's cadence sets the bands a chapter is held to: the share of words that 
 
 ## Narration
 
-Person comes from the reader's settings, except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. The tense is past. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.
+Person and tense come from the reader's settings (third person, past tense, unless the reader chose otherwise), except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.
 
 ## What the writer avoids
 

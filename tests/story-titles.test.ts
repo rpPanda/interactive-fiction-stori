@@ -253,7 +253,14 @@ describe("titles", () => {
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short" });
+    expect(state.settings).toEqual({
+      protagonist: viewpoint,
+      tone: "tense",
+      person: "third",
+      narration: { tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } },
+      canon: "keep",
+      length: "short",
+    });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
 

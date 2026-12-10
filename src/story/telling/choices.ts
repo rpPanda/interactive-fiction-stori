@@ -8,7 +8,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { actorOf, genreOf, namedBy, namesPeople, warns, type Action, type StoryPlan } from "@/src/story/plan";
+import { actorOf, chapterForm, genreOf, namedBy, namesPeople, warns, type Action, type Form, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffer, acceptedOffers, applyStory, hopefulOffer, hopefulOffers, hopeLeft, legalActions, maxChoices, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 
@@ -71,22 +71,33 @@ ${naming ? `- An action marked "names" is the protagonist naming or confronting 
 
 Reason briefly first, then give the choices.`;
 
+/** How a choice is worded when the chapter it leads to is not prose (C6): as what the one who writes it does, never as a choice of the scene. */
+const FORM_WORDING: Record<Exclude<Form, "prose">, string> = {
+  letter: `The chapter these choices lead to is a letter, which the protagonist writes. Word each choice as what the protagonist writes or leaves unwritten ("Agnes writes back to Mrs. Hudson", "Agnes answers only the second question"), never as a move in a scene.`,
+  diary: `The chapter these choices lead to is a diary entry, which the protagonist writes. Word each choice as what the protagonist sets down or keeps out of it ("Agnes writes down what she saw", "Agnes leaves the name out"), never as a move in a scene.`,
+  "case-notes": `The chapter these choices lead to is set down as case notes. Word each choice as what the one keeping them records or pursues ("Agnes notes the discrepancy", "Agnes follows the cab"), never as a move in a scene.`,
+  testimony: `The chapter these choices lead to is a statement taken down. Word each choice as what the protagonist asks or says in giving or taking it ("Agnes asks about the lamp", "Agnes lets the witness go on"), never as a move in a scene.`,
+  document: `The chapter these choices lead to is a document of the story's world. Word each choice as what the protagonist does with it or makes of it ("Agnes keeps the deed to herself", "Agnes copies it out"), never as a move in a scene.`,
+};
+
 const choicesPrompts = new Map<string, PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>>>();
 /**
  * The prompt for the stories of a genre, named as the genre's pack names them ("mystery"). A genre whose actions name no one
- * (`naming` false) is worded without the rules about naming and guilt, as version 8; for the mystery it is version 7, as it was.
+ * (`naming` false) is worded without the rules about naming and guilt; a chapter that follows in a form other than prose is
+ * worded for that form (C6). Each variant is its own version: the mystery's prose is version 7, as it was; a genre that names
+ * no one, version 8; a chapter in another form, version 9 (naming) or 10 (no naming).
  */
-export const choicesPromptFor = (noun: string, naming = true) => {
-  const cached = `${noun}:${naming}`;
-  let prompt = choicesPrompts.get(cached);
-  if (!prompt) choicesPrompts.set(cached, (prompt = choicesPrompt(noun, naming)));
+export const choicesPromptFor = (noun: string, naming = true, form: Form = "prose") => {
+  const k = `${noun}/${naming}/${form}`;
+  let prompt = choicesPrompts.get(k);
+  if (!prompt) choicesPrompts.set(k, (prompt = choicesPrompt(noun, naming, form)));
   return prompt;
 };
 
-const choicesPrompt = (noun: string, naming: boolean): PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> => ({
+const choicesPrompt = (noun: string, naming: boolean, form: Form): PromptModule<ChoicesInput, z.infer<typeof ChoicesOutput>> => ({
   id: "story.choices",
-  version: naming ? 7 : 8,
-  system: system(noun, naming),
+  version: form === "prose" ? (naming ? 7 : 8) : naming ? 9 : 10,
+  system: form === "prose" ? system(noun, naming) : `${system(noun, naming)}\n\n${FORM_WORDING[form]}`,
   schemaName: "choices",
   schema: ChoicesOutput,
   render: ({ hero, tone, count, actions, chapter }) => `Protagonist: ${asData(hero)}. Tone: ${asData(tone)}.
@@ -297,7 +308,7 @@ export async function wordChoices(
     };
   };
   const result = useModel
-    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 4_000, maxInputTokens: SMALL_INPUT_CAP }, choicesPromptFor(genreOf(plan).noun, namesPeople(genreOf(plan))), {
+    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: 4_000, maxInputTokens: SMALL_INPUT_CAP }, choicesPromptFor(genreOf(plan).noun, namesPeople(genreOf(plan)), chapterForm(plan, state.chapter + 1)), {
         hero,
         tone: state.settings!.tone,
         count,

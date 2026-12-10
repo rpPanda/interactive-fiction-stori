@@ -47,12 +47,27 @@ export const CANON_LINE: Record<Canon, string> = {
 /** The most a printed-for name may be, as the colophon sets it. */
 export const PRINTED_FOR_MAX = 80;
 
+/** How a reader may ask for a story to be told (plan/book-engine/c-author-and-narrator.md, C9). Left out, each is the title's own. */
+export const NARRATION_PERSONS = ["third", "second"] as const;
+export const NARRATION_TENSES = ["past", "present"] as const;
+/** The kinds of teller a reader may pick for the whole story, where the plan allows them (tellerOptions). */
+export const TELLER_CHOICES = ["protagonist", "chronicler", "third-party"] as const;
+export const NarrationTerms = z.object({
+  person: z.enum(NARRATION_PERSONS).optional(),
+  tense: z.enum(NARRATION_TENSES).optional(),
+  teller: z.object({ kind: z.enum(TELLER_CHOICES), name: z.string().trim().min(1).max(80).nullable() }).optional(),
+  /** The id of an author pack. */
+  author: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional(),
+});
+export type NarrationTerms = z.infer<typeof NarrationTerms>;
+
 /** What begin takes. Left out, a term is the title's own default. */
 export const Terms = z.object({
   /** Short only, until longer stories are planned. */
   length: z.enum(LENGTHS).optional(),
   tone: z.enum(TONES).optional(),
   canon: z.enum(CANONS).optional(),
+  narration: NarrationTerms.optional(),
   /** The name the edition is printed for, for the colophon only: never sent to a model. */
   printedFor: z
     .string()

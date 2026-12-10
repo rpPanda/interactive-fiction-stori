@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BriefSection } from "./plan-telling";
 
 /**
  * The brief is the plot's contract with the telling (plan/story-creator.md, "The brief is the contract"); the writer is also given
@@ -22,6 +23,12 @@ export const Brief = z.object({
   targetWords: z.number().int().positive(),
   /** The length wanted, from the playbook; briefs stored before it was added have only targetWords. */
   wordRange: z.object({ min: z.number().int().positive(), max: z.number().int().positive() }).optional(),
+  /**
+   * Where the chapter changes teller, form or author inside itself (plan/book-engine/c-author-and-narrator.md, C2): each
+   * section's telling, the must items it lands and who knows what it tells. Absent in a chapter told one way throughout,
+   * which is every chapter of a story begun before sections.
+   */
+  sections: z.array(BriefSection).min(1).optional(),
 });
 export type Brief = z.infer<typeof Brief>;
 

@@ -10,6 +10,7 @@ import { plateInstruction, type Era } from "@/lib/plate-prompt";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
 import { readerFlags } from "@/src/identity/reader";
+import { keysEnabled } from "@/src/keys/crypto";
 import { openReaderKey } from "@/src/keys/store";
 import { imageCostOf } from "@/src/llm/prices";
 import { redactSecrets } from "@/src/llm/redact";
@@ -250,6 +251,19 @@ async function overLimit(db: Db, pay: Payment, capUsd: number, ceilingUsd: numbe
   const share = siteUserDailyUsd();
   if (share === null || !pay.readerId || (await readerFlags(db, pay.readerId)).isSuperadmin) return false;
   return (await readerSiteSpend24h(db, pay.readerId)) >= share;
+}
+
+/**
+ * Whether a draw of this kind, for a story paid by this reader's own key or by the site's, would be turned away now for a limit:
+ * the same checks drawOne makes before it reserves (the kind's cap on the site's keys, the site's month and a reader's share of
+ * it; or the monthly limit of the reader's own OpenAI key), read only. For the reading page, so it does not ask for a picture that
+ * will not be drawn. Never opens a key.
+ */
+export async function atLimit(db: Db, who: { keyOwner: string | null; readerId: string | null }, kind: PictureKind, style: ImagePack): Promise<boolean> {
+  const row = who.keyOwner && keysEnabled() ? await db.selectFrom("reader_key").select(["provider", "cap_usd"]).where("reader_id", "=", who.keyOwner).executeTakeFirst() : undefined;
+  const own = row?.provider === "openai";
+  const pay: Payment = { key: undefined, owner: own ? who.keyOwner : null, readerId: who.readerId, monthlyCapUsd: own && row.cap_usd !== null ? Number(row.cap_usd) : null };
+  return overLimit(db, pay, KIND_CAP_USD[kind], ceilingFor(kind, style), kind);
 }
 
 /** Records the request at its ceiling before it is sent, committed on its own so a crash keeps the reservation. */

@@ -7,7 +7,7 @@
 import type { Db } from "@/src/db";
 import { safeMessage } from "@/src/llm/redact";
 import { Brief } from "./brief";
-import { wholeTeller } from "./plan";
+import { documentMakers, wholeTeller } from "./plan";
 import { briefFor } from "./director";
 import type { StoryPlan } from "./plan";
 import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
@@ -182,7 +182,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
     if (!row) return;
     done++;
     // Memory reads the chapter as plain text, and, where it is told in sections, whose account each part is.
-    const { text, told } = toldIn(row.paragraphs as string[], Brief.safeParse(row.brief).data, state.settings!.protagonist.name, wholeTeller(state.settings?.narration, state.settings!.protagonist.name));
+    const { text, told } = toldIn(row.paragraphs as string[], Brief.safeParse(row.brief).data, state.settings!.protagonist.name, wholeTeller(state.settings?.narration, state.settings!.protagonist.name), documentMakers(state.plan!, state.settings!.protagonist.name));
     // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
     const result = await remember(db, storyId, number, text, { told }).catch((e: unknown) => {
       console.error(`memory for chapter ${number} of ${storyId} failed`, safeMessage(e));

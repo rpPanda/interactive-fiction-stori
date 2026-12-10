@@ -11,8 +11,11 @@ export interface ChapterTold {
   sectionOf: number[];
   /** For each section, the teller whose account it is, or null where it is narration. */
   tellers: (string | null)[];
-  /** For each section, the person its teller was told it by, or null: what such a teller says is not an independent word on what that person says. */
-  sources: (string | null)[];
+  /**
+   * For each section, the people its teller had it from: whoever told them, or wrote the document they read, and whoever that
+   * writer had it from. What such a teller says (a frame voice that was told, or read, included) is no independent word on what they say.
+   */
+  sources: string[][];
   /**
    * Whether the chapter has the sections its brief asked for. Where it does not (a writer left a mark out), which teller
    * says what cannot be told, and nothing in it is attributed.
@@ -32,14 +35,24 @@ export function toldIn(
   brief: Pick<Brief, "sections"> | null | undefined,
   protagonist: string,
   whole: { name: string; source: string | null } | null = null,
+  /** For each document the plan has, whom it came from (documentMakers). */
+  documents: Record<string, string[]> = {},
 ): { text: string; told: ChapterTold | null } {
   const sections = brief?.sections;
   if (!sections && !whole && !paragraphs.some((p) => parseMark(p))) return { text: paragraphs.join("\n\n"), told: null };
   const { text, sectionOf } = plainChapter(paragraphs);
   // The chapter's own sections are its telling; with none, the whole chapter is one teller's.
   const tellers = sections ? sections.map((s) => (isAccount(s.telling) ? (s.telling.narrator.teller.name ?? protagonist) : null)) : whole ? [whole.name] : [];
-  const sources = sections ? sections.map((s) => (s.telling.narrator.teller.howTheyKnow === "told-by" ? s.telling.narrator.teller.source : null)) : whole ? [whole.source] : [];
-  if (!tellers.some(Boolean)) return { text, told: null };
+  const sources = sections
+    ? sections.map(({ telling: { narrator } }) => {
+        const { howTheyKnow, source } = narrator.teller;
+        return howTheyKnow === "told-by" && source ? [source] : howTheyKnow === "read" && source ? (documents[source] ?? []) : [];
+      })
+    : whole
+      ? [whole.source ? [whole.source] : []]
+      : [];
+  // A chapter is plain narration only where no one tells it and none of it came from someone: a section that had it from a person (a frame voice that was told or that read what they wrote, a chronicler) keeps who, whatever it is called.
+  if (!tellers.some(Boolean) && !sources.some((from) => from.length)) return { text, told: null };
   const found = sections ? (sectionOf.at(-1) ?? 0) + 1 : 1;
   const aligned = found === tellers.length;
   const owners = sections ? sectionOf : sectionOf.map(() => 0);
@@ -47,8 +60,10 @@ export function toldIn(
   const marked = parts
     .map((p, i) => {
       const first = i === 0 || owners[i - 1] !== owners[i];
-      const who = tellers[Math.min(owners[i] ?? 0, tellers.length - 1)];
-      return first ? `[Section ${(owners[i] ?? 0) + 1}: ${who ? `told by ${who}, an account` : "narration"}]\n${p}` : p;
+      const at = Math.min(owners[i] ?? 0, tellers.length - 1);
+      const [who, from] = [tellers[at], (sources[at] ?? []).join(" and ")];
+      const how = who ? `told by ${who}, an account${from ? `, had from ${from}` : ""}` : from ? `narration, had from ${from}` : "narration";
+      return first ? `[Section ${(owners[i] ?? 0) + 1}: ${how}]\n${p}` : p;
     })
     .join("\n\n");
   return { text, told: { sectionOf: owners, tellers, sources, aligned, marked } };
@@ -56,15 +71,15 @@ export function toldIn(
 
 /**
  * Whose account a quoted passage is in, and who told them it: the teller of the section holding it (null for narration)
- * and the person that teller had it from. Undefined where it cannot be said: the passage is not in the chapter, it is in the
+ * and the people that teller had it from. Undefined where it cannot be said: the passage is not in the chapter, it is in the
  * words of more than one section (two tellers who say the same thing in the same words), or the chapter lacks the sections
  * its brief asked for. Nothing is attributed on a guess.
  */
-export function spanOf(chapter: string, quote: string, told: ChapterTold | null | undefined): { teller: string | null; source: string | null } | undefined {
-  if (!told) return { teller: null, source: null };
+export function spanOf(chapter: string, quote: string, told: ChapterTold | null | undefined): { teller: string | null; sources: string[] } | undefined {
+  if (!told) return { teller: null, sources: [] };
   if (!told.aligned) return undefined;
   const hits = chapter.split(/\n\n+/).flatMap((p, i) => (p.includes(quote) ? [told.sectionOf[i]] : []));
-  return hits.length && new Set(hits).size === 1 ? { teller: told.tellers[hits[0]] ?? null, source: told.sources[hits[0]] ?? null } : undefined;
+  return hits.length && new Set(hits).size === 1 ? { teller: told.tellers[hits[0]] ?? null, sources: told.sources[hits[0]] ?? [] } : undefined;
 }
 
 /** Whose account a quoted passage is in: the teller of the section holding it, null for narration, undefined where it cannot be said (spanOf). */

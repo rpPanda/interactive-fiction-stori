@@ -124,11 +124,11 @@ interface ClaimsInput extends StepInput {
  * The recorder for a story that keeps claims (C4): the same ledger, with accounts told by someone in the story kept as
  * their claims, and a verdict on each claim the chapter bears on. Used only when the chapter holds an account or the ledger
  * holds a claim; every other chapter is recorded by recordPrompt, as before. Version 6: the verdict replaces the earlier
- * list of confirmations (5), which code judged by the words.
+ * list of confirmations (5), which code judged by the words. Version 7: an open claim is not retired.
  */
 export const recordClaimsPrompt: PromptModule<ClaimsInput, z.infer<typeof RecordClaimsOutput>> = {
   id: "story.memory.record",
-  version: 6,
+  version: 7,
   system: `${recordPrompt.system}
 
 Some of the ledger's entries are claims, written "X says: ... (a claim, not yet confirmed)": what someone in the story states in an account of their own, not yet taken as true. The chapter may be told in sections, each marked in square brackets with who tells it. Record what a section establishes in the usual way; code notes whose account it is, so a witness's account is kept as their claim and never as fact, and two accounts that differ are both kept. The marks are not part of the chapter: never quote them.
@@ -137,6 +137,7 @@ For every claim in the ledger that this chapter bears on, give a verdict under "
 - confirms: the chapter itself asserts, plainly and as fact, that the same person did the same thing the claim says: the same actor, the same action, the same object, in its narration or in a teller's account. An unambiguous affirmative statement, and nothing less.
 - contradicts: the chapter itself asserts the opposite: that it did not happen, or that the person did not do it.
 - unrelated: anything else. When in doubt, unrelated.
+A claim is never retired: "retire" is for established facts, and what the chapter says of a claim is its verdict.
 evidenceQuote is the chapter's own words that make a confirms or contradicts verdict, copied exactly, from one section; leave it empty for unrelated. Code checks that the words are the chapter's, that they lie in one section, and that their teller is no party to the claim, so give the words and the verdict you believe.
 
 These are not confirmations, though they share the claim's words. Claim: "Mara hid the ledger under the floorboards."
@@ -414,8 +415,8 @@ export function claimOutcomes(input: {
       refuse("its words are not whole in one section of one paragraph");
       continue;
     }
-    if ((span.teller !== null && sameName(span.teller, claim.says)) || (span.source !== null && sameName(span.source, claim.says))) {
-      refuse(`its words are ${claim.says}'s own, or told by ${claim.says}`);
+    if ((span.teller !== null && sameName(span.teller, claim.says)) || span.sources.some((from) => sameName(from, claim.says!))) {
+      refuse(`its words are ${claim.says}'s own, or told by ${claim.says} (or taken from what they wrote)`);
       continue;
     }
     const ruled = v.verdict === "confirms" ? cannotConfirm(claim, evidence, input.people) : null;
@@ -658,19 +659,20 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
     const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret, says);
     if (f) facts.push(f);
   }
-  // Only a fact the recorder was shown, and only on the chapter's own words for the change.
+  // Only a fact the recorder was shown, and only on the chapter's own words for the change. An open claim is not retired: it
+  // changes only by a verdict (confirmed or contradicted), so that no answer can discard the one by naming it in the other.
   const shown = new Set(context.map((f) => f.id));
   const retireIds = [
     ...new Set(output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
-  ].filter((id) => state.facts[id]?.retiredIn === null);
+  ].filter((id) => state.facts[id]?.retiredIn === null && !state.facts[id]?.says);
   // A claim is confirmed (or contradicted) only on the recorder's verdict, and only where code holds it to what it can hold
   // (claimOutcomes): the words are the chapter's, in one section, from narration or a teller who is no party to the claim.
   const { confirms: confirmed, disputes } = claimOutcomes({ verdicts: output.verdicts ?? [], ledger: state.facts, shown: new Set(context.map((f) => f.id)), chapter, told, people: names, number });
   await append(db, storyId, [
     { kind: "fact.record", chapter: number, facts },
     ...retireIds.map((id) => ({ kind: "fact.retire" as const, chapter: number, id, by: null })),
-    ...confirmed.filter((c) => !retireIds.includes(c.id)),
-    ...disputes.filter((c) => !retireIds.includes(c.id)),
+    ...confirmed,
+    ...disputes,
   ]);
   const after = await loadStory(db, storyId);
   const committed = Object.values(after.facts).filter((f) => f.chapter === number);

@@ -110,6 +110,10 @@ export type DocumentSource = z.infer<typeof DocumentSource>;
  */
 export const PlanDocument = z.object({
   key,
+  /** Who wrote it: a cast key, or "protagonist"; null for papers no one in the story wrote (a notice, a public record). A section that reads it is no more independent of the author than the author's own word is. */
+  author: key.nullable().default(null),
+  /** Whom the author had it from, when they wrote what someone told them (a cast key, or "protagonist"), or null. */
+  authorSource: key.nullable().default(null),
   /** What it is called, in a few words, as the voice sheet says it ("the dead man's ledger"). */
   title: z.string().trim().min(1).max(80),
   holds: z.array(DocumentItem).min(1).max(16),
@@ -410,6 +414,11 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
     const here = `document "${d.key}"`;
     if (documents.findIndex((x) => x.key === d.key) !== i) problems.push(`${here} is in the plan twice`);
     const { kind, chapter: at, key: k } = d.obtainedBy;
+    for (const [what, who] of [["written by", d.author], ["had from", d.authorSource]] as const) {
+      if (who !== null && who !== "protagonist" && !plan.cast.some((c) => c.key === who)) problems.push(`${here} is ${what} "${who}", who is not in the cast`);
+    }
+    if (d.author !== null && d.author === d.authorSource) problems.push(`${here} is written by someone who had it from themselves`);
+    if (d.author === null && d.authorSource !== null) problems.push(`${here} has a source for its author but no author`);
     if (kind === "chapter" && (at === null || at > chapters)) problems.push(`${here} comes to hand in chapter ${at}, which the story does not have`);
     if (kind === "reveal" && !plan.threads.some((t) => t.reveals.some((r) => r.key === k))) problems.push(`${here} comes to hand when the reveal "${k}" is found, which the plan does not have`);
     if (kind === "action" && !plan.actions.some((a) => a.key === k)) problems.push(`${here} comes to hand when the action "${k}" is taken, which the plan does not have`);
@@ -549,3 +558,12 @@ export function narrationToBegin(
  */
 export const wholeTeller = (narration: NarrationSettings | undefined, protagonist: string): { name: string; source: string | null } | null =>
   narration && narration.teller.kind !== "protagonist" && narration.teller.name ? { name: narration.teller.name, source: narration.teller.kind === "chronicler" ? protagonist : null } : null;
+
+/**
+ * Who the papers of a plan came from, by the names a story's claims go by: for each document, its author and the person the
+ * author had it from. A teller who reads a document is no more independent of these people than they are of themselves.
+ */
+export function documentMakers(plan: Pick<StoryPlan, "cast" | "documents">, protagonist: string): Record<string, string[]> {
+  const named = (who: string | null) => (who === null ? [] : [who === "protagonist" ? protagonist : (plan.cast.find((c) => c.key === who)?.name ?? who)]);
+  return Object.fromEntries((plan.documents ?? []).map((d) => [d.key, [...named(d.author), ...named(d.authorSource)]]));
+}

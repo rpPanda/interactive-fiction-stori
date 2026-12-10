@@ -137,6 +137,8 @@ describe("a bot reading through the real service", () => {
     const audit = await auditStory(db, storyId, "botrun:acts:0");
     expect(audit.actPath).toMatchObject({ byAct: true, agent: 0, fallback: 1 });
     expect(audit.actPath!.acts).toEqual([{ act: 1, by: "planner", outcome: null, costUsd: null, secondsToPlan: null, secondsToOpen: null }]);
+    // The first act brings on stage the four people the fixture's chapters 1 to 3 hold (it invents them all): the report's count of new people, read from the plan.
+    expect(audit.newPeople).toEqual([4]);
     // The act the work item planned is in the plan only once its operation is logged; its row is the record of the time and the cost.
     expect(audit.actPlans).toEqual([{ costUsd: 0.04, ms: 140_000, callIds: [] }]);
   });

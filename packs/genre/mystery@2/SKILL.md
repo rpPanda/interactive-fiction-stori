@@ -23,6 +23,30 @@ A "who did it, and why?" question about one wrong done in this world: a theft, a
 
 Cast people from the book into the roles they fit, and invent a newcomer only where nobody fits. The world's leading characters are not cast against the book as the culprit, the false suspect or the pressure.
 
+## Characters
+
+Who is in the story, who is new, and who comes back. The world's people are listed in the task; the checks hold the rest.
+
+New people:
+- A newcomer comes in for a reason in the story: they want something, and have a place in it. They are seen before they matter: on stage, spoken of or written to, an act before the story leans on them. Never add a person to solve a scene.
+- Prefer the world's own people, and the people the reader's earlier stories invented, wherever they fit. An invented person takes a name no one in the world has (the task lists the world's people): the checks refuse a name from the book.
+- At most two new named people in an act. More is a crowd, and a reader cannot hold it.
+
+Who comes back:
+- The culprit is introduced early and met at least twice before the truth comes out, among others and never singled out.
+- An ally, a minor witness or a red herring may return where the inquiry brings them back; the false suspect returns as suspicion shifts.
+- Someone met once and then dropped needs a reason in the story. If they have none, they should not have been named.
+
+Who tells it:
+- A close narrator can introduce only people the narrator would meet. What others do elsewhere reaches the story as told.
+- In letters and diaries the correspondents are the cast: a stranger enters by being written to or written of.
+- A third-party teller (a witness, a landlady, an editor) never becomes the culprit, the false suspect or any other role-holder, and never chooses. A document introduces a person only through what it says.
+
+Never:
+- Kill, sideline or write out a person the reader invested in (a choice that named, protected or sided with them). The plan's check refuses it.
+- Contradict a fixed fact of the world about anyone, however much easier the scene would be.
+- Keep the culprit off the page until the last chapter.
+
 ## Shape
 
 1. Setup: the wrong is discovered or brought to the protagonist; what it means to them personally is clear; a hook into the story.

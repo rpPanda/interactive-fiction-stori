@@ -17,6 +17,7 @@ import { genericLongForm, plannedFrom, type GenericPartOutput, type PlannedSpine
 import { MYSTERY_FORM, PART_COUNT, planLongStory, PartOutput, Spine, type LongDeps } from "@/src/story/planner-long";
 import {
   planPartWithShowrunner,
+  showrunnerPrompt,
   showrunnerReserve,
   showrunnerView,
   SHOWRUNNER_LIMITS,
@@ -280,6 +281,13 @@ describe("the showrunner", () => {
     const mystery = getPack("genre", "mystery")!;
     expect(describeRule(mystery.beats.find((b) => b.key === "the-means-in-plain-sight")!.conditions!, "clue")).toBe("the protagonist has found at least 1 clue");
     expect(beatsText({ beats: [], threadKinds: mystery.threadKinds })).toBe("");
+  });
+
+  it("tells the agent to read the genre skill's Characters section and the author's intentions about people as wishes, and to list in its notes who it brings on stage", () => {
+    const { instructions } = showrunnerPrompt(one());
+    expect(instructions).toContain("read the genre skill's Characters section with loadSkill");
+    expect(instructions).toContain("never as an order to add, drop or rename someone");
+    expect(instructions).toContain("list each person who comes on stage for the first time in it");
   });
 
   it("scans the text of a part for what is aimed at a model, by where it is and not what it says", () => {

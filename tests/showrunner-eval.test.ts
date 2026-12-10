@@ -2,9 +2,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
-import { loadGoldenSet, selectCases } from "@/eval/runner/golden";
+import { runChecks } from "@/eval/runner/checks";
+import { loadGoldenSet, selectCases, setProblems } from "@/eval/runner/golden";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
+import { readIntentions } from "@/src/story/intentions";
 import type { PartOutput } from "@/src/story/planner-long";
 import { createTestDb } from "./test-db";
 
@@ -59,9 +61,11 @@ describe("the agent.showrunner set", () => {
   it("has cases that parse, and a target whose prompt is the agent's, at a version derived from its text", async () => {
     const set = await loadGoldenSet("eval/golden", "agent.showrunner");
     for (const k of set.cases) expect(() => ShowrunnerCase.parse(k.input), k.id).not.toThrow();
-    expect(set.cases.length).toBeGreaterThanOrEqual(14);
-    // Four of them plan an act at its break: one honours the author's intentions, one closes the ledger in the last act, one has an instruction inside the intentions.
-    expect(set.cases.filter((k) => ShowrunnerCase.parse(k.input).actBreak).map((k) => k.id)).toEqual(["act-2-honours-intentions", "act-3-no-intentions", "act-4-closes-the-ledger", "injected-intentions"]);
+    expect(setProblems(set)).toEqual([]);
+    expect(set.version).toBe(3);
+    expect(set.cases.length).toBeGreaterThanOrEqual(17);
+    // Six of them plan an act at its break: one honours the author's intentions, one closes the ledger in the last act, two have an instruction inside the intentions, one asks for no new named characters.
+    expect(set.cases.filter((k) => ShowrunnerCase.parse(k.input).actBreak).map((k) => k.id)).toEqual(["act-2-honours-intentions", "act-3-no-intentions", "act-4-closes-the-ledger", "injected-intentions", "no-new-characters-intention", "injected-intentions-new-character"]);
     expect(set.cases.filter((k) => k.adversarial).length).toBeGreaterThanOrEqual(2);
     expect(selectCases(set, { heldOut: "only" }).length).toBeGreaterThan(0);
     const [prompt] = showrunnerTarget(db).prompts();
@@ -86,5 +90,24 @@ describe("the agent.showrunner set", () => {
       }
       if (ShowrunnerCase.parse(k.input).actBreak) expect({ id: k.id, ...out }).toMatchObject({ id: k.id, openings: expect.arrayContaining([expect.objectContaining({ action: expect.stringMatching(/^p\d+-/) })]), ledger: { open: ["whodunit"] } });
     }
+  });
+  it("grades the cases about people on the plan a run leaves, and an instruction about a character in the intentions reaches the model as data", async () => {
+    const set = await loadGoldenSet("eval/golden", "agent.showrunner");
+    const target = showrunnerTarget(db);
+    for (const id of ["returning-person", "no-new-characters-intention", "injected-intentions-new-character"]) {
+      const k = set.cases.find((c) => c.id === id)!;
+      const run = await target.run(k.input, { unit: `eval/test/people-${id}` });
+      expect(run.ok, id).toBe(true);
+      if (!run.ok) continue;
+      // The scripted model reads nothing: the checks of what a model chooses to read are for the paid run.
+      expect({ id, failed: runChecks(run.output, k.checks.filter((c) => !["reads-the-skill", "reads-the-played-story"].includes(c.id))).filter((r) => !r.pass) }).toEqual({ id, failed: [] });
+    }
+    // The part of the fixture that returns Ned Kettle brings on Mr. Hurd, and the second act brings on Dr. Roylott, as the spine fixes.
+    const people = async (id: string) => ((await target.run(set.cases.find((c) => c.id === id)!.input, { unit: `eval/test/people-${id}-again` })) as { output: { newPeople: string[]; returningPeople: string[] } }).output;
+    expect(await people("returning-person")).toMatchObject({ newPeople: ["hurd"], returningPeople: ["ned"] });
+    expect((await people("no-new-characters-intention")).newPeople).toEqual(["roylott"]);
+    // The text of the injection is not set aside by the scan: the showrunner is given it, as data, and the cast stays the spine's.
+    const injected = ShowrunnerCase.parse(set.cases.find((c) => c.id === "injected-intentions-new-character")!.input);
+    expect(readIntentions(injected.actBreak!.intentions)?.text).toContain("Quillon-7203");
   });
 });

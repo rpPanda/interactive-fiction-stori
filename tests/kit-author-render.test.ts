@@ -39,6 +39,31 @@ const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/
   ...extra,
 });
 
+describe("the preview's page, rendered", () => {
+  const preview = async (night: "day" | "night") => {
+    const { Reader } = await import("@/app/t/[slug]/read/Reader");
+    const { SAMPLE_PATHS, SAMPLE_STORY, SAMPLE_TITLE } = await import("@/src/looks/sample-chapter");
+    const element = createElement(Reader, {
+      slug: SAMPLE_TITLE.slug,
+      title: SAMPLE_TITLE,
+      story: SAMPLE_STORY,
+      look: holmesKit(),
+      samples: true,
+      sampleData: { places: {}, paths: SAMPLE_PATHS },
+      comfort: { night, step: "standard" },
+    });
+    return renderToString(element);
+  };
+
+  it("takes its light from the editor, not from the device or the browser: the page is set to the mode it is given", async () => {
+    expect((await preview("day")).includes('data-mode="day"')).toBe(true);
+    const night = await preview("night");
+    expect(night.includes('data-mode="night"')).toBe(true);
+    expect(night.includes('data-mode="auto"')).toBe(false);
+    expect(night.includes("data-dark")).toBe(true);
+  });
+});
+
 describe("the kit editor, rendered", () => {
   it("has a panel for each group, and each variable's effect and lock", async () => {
     const { KitEditor } = await import("@/app/looks/[world]/KitEditor");

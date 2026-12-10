@@ -19,7 +19,7 @@ import "@/lib/font-faces.css";
 export const instant = false;
 
 const PREVIEW_NOTE =
-  "The preview is the reading page itself, set with the kit as it is now, on a sample story and not your world’s text. It draws today’s variables: inks (day and night), faces, size, leading, line length, choice marks, chapter closes, and the picture frame and blend. Every other variable is saved with the kit and shows once the page draws it.";
+  "The preview is the reading page itself, set with the kit as it is now, on a sample chapter and not your world’s text: a scene break, a section told by another teller, and a letter. It draws today’s variables: inks (day and night), faces, size, leading, line length, choice marks, chapter closes, and the picture frame and blend. Every other variable is saved with the kit and shows once the page draws it.";
 
 export function generateStaticParams() {
   return Object.keys(WORLDS).map((world) => ({ world }));
@@ -58,7 +58,7 @@ async function Editor({ id }: { id: string }) {
   }
   const db = viewerDb();
   const [data, context] = await Promise.all([editorData(db, found.worldId, found.baseline), plateContextForWorld(found.worldId, db)]);
-  const sample = isCatalogueWorld(id) ? Object.values(PLACES[id]).map((p) => ({ name: p.name, details: [p.subject] })) : [];
+  const sample = found.catalogue ? Object.values(PLACES[found.catalogue]).map((p) => ({ name: p.name, details: [p.subject] })) : [];
   return (
     <>
       <Masthead

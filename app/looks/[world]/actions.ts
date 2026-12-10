@@ -7,12 +7,13 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { checkKit, kitOf } from "@/lib/kit";
 import { briefFromForm } from "@/lib/vibe";
-import { authorizeWorld, NEEDS_KEY } from "@/src/auth/access";
+import { NEEDS_KEY } from "@/src/auth/access";
 import type { Db } from "@/src/db";
 import type { Reader } from "@/src/identity/reader";
 import { whoBuilds } from "@/src/keys/reader";
 import { payerFor } from "@/src/keys/run";
-import { draftWorldLooks } from "@/src/looks/draft";
+import { authorizeKitWorld } from "@/src/looks/access";
+import { DRAFT_INTERACTIVE_MS, draftWorldLooks } from "@/src/looks/draft";
 import { artChanged, savedAs } from "@/src/looks/kit-edit";
 import { isDrawn } from "@/src/plates/files";
 import { plateWorld } from "@/src/plates/context";
@@ -57,7 +58,7 @@ async function payerOf(db: Db, reader: Reader | null) {
 export async function saveKitAction(_prev: SaveState, form: FormData): Promise<SaveState> {
   try {
     const worldId = WorldId.parse(form.get("worldId"));
-    const allowed = await authorizeWorld(worldId, "edit");
+    const allowed = await authorizeKitWorld(worldId, "edit");
     if (!allowed.ok) return { ok: false, error: allowed.message };
     if (!editingEnabled()) return { ok: false, error: OFF };
     let sent: unknown;
@@ -95,7 +96,7 @@ export async function saveKitAction(_prev: SaveState, form: FormData): Promise<S
 export async function draftKitsAction(_prev: DraftState, form: FormData): Promise<DraftState> {
   try {
     const worldId = WorldId.parse(form.get("worldId"));
-    const allowed = await authorizeWorld(worldId, "spend");
+    const allowed = await authorizeKitWorld(worldId, "spend");
     if (!allowed.ok) return { ok: false, error: allowed.message };
     if (!editingEnabled()) return { ok: false, error: OFF };
     const db = viewerDb();
@@ -107,10 +108,11 @@ export async function draftKitsAction(_prev: DraftState, form: FormData): Promis
     // The brief is kept in the world's log first, so what the kits were drafted from is on record and can be undone.
     const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: empty ? null : brief }], "builder:form");
     if (kept.rejected.length && kept.rejected[0].reason !== "nothing changed") return { ok: false, error: inWords(kept.rejected[0].reason, {}) };
-    const { drafts } = await payer.run(() => draftWorldLooks(db, worldId, { brief: empty ? null : brief }));
+    const { drafts } = await payer.run(() => draftWorldLooks(db, worldId, { brief: empty ? null : brief, deadlineMs: DRAFT_INTERACTIVE_MS }));
     refresh();
     const dropped = drafts.dropped.length ? ` ${drafts.dropped.length} failed the reading checks and ${drafts.dropped.length === 1 ? "was" : "were"} dropped.` : "";
-    return { ok: true, message: `${drafts.candidates.length} kits drafted${empty ? " from the world alone" : " from your description"}.${dropped}` };
+    const stopped = drafts.stoppedBy ? ` Drafting was stopped at its ${drafts.stoppedBy === "deadline" ? "time" : "spending"} limit, so ${drafts.dropped.length === 1 ? "one was" : "some were"} dropped unrepaired.` : "";
+    return { ok: true, message: `${drafts.candidates.length} kits drafted${empty ? " from the world alone" : " from your description"}.${dropped}${stopped}` };
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues.map((i) => i.message).join("; ") };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -128,7 +130,7 @@ const REDRAW_MAX = 3;
 export async function redrawPicturesAction(_prev: RedrawState, form: FormData): Promise<RedrawState> {
   try {
     const worldId = WorldId.parse(form.get("worldId"));
-    const allowed = await authorizeWorld(worldId, "spend");
+    const allowed = await authorizeKitWorld(worldId, "spend");
     if (!allowed.ok) return { ok: false, error: allowed.message };
     if (!editingEnabled()) return { ok: false, error: OFF };
     const db = viewerDb();

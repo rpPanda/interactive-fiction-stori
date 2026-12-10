@@ -46,6 +46,8 @@ export type ChapterView = {
   partTitle?: string;
   /** How many parts the book has. */
   parts?: number;
+  /** For a chapter that opens a part: the address of the headpiece picture drawn for the place the part opens in, when the kit's headpiece is a picture and it has been drawn. The page sets it in the title page's headpiece slot; it is decorative. */
+  headpiece?: string;
   /** This is the last chapter of its part, and the story goes on into the next. */
   endsPart?: true;
   choices: { id: string; label: string }[]; // empty on the last chapter; a moment of the story, never a stated risk

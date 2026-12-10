@@ -1,5 +1,6 @@
 // A story as a pure function of its log, like a world: no clock, no randomness, no I/O.
 import { z } from "zod";
+import { MoodSchema } from "@/lib/kit-mood";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { CastSettings, SeatId } from "./cast-policy";
@@ -50,6 +51,8 @@ export const Settings = z.object({
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
   /** How the reader asked to have it told: tense, kind of teller and author (the edition page, C9). Absent on stories begun before it, which are told as they always were. */
   narration: NarrationSettings.optional(),
+  /** The mood the director picked at story start: variables the world's kit leaves open, moved within the author's ranges (src/story/mood.ts). Absent when the kit leaves none open. */
+  mood: MoodSchema.optional(),
   /** The director the story is briefed by (DIRECTOR_VERSION), recorded when it begins; absent on stories begun before it, which are directed as they always were. */
   director: z.number().int().positive().optional(),
 });

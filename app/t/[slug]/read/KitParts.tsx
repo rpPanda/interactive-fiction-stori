@@ -2,6 +2,7 @@
 // variant drawn from a closed list, set by the kit's data attributes on the page's root (lib/kit-style.ts) and the
 // rules of read.module.css; none takes markup or style from a model. Ornaments are authored geometry (kit-marks.ts).
 
+import Image from "next/image";
 import type { ReactNode } from "react";
 import type { DOCUMENT_FORMS, DOCUMENT_TEMPLATES, Groups } from "@/lib/kit-vocab";
 import { numberWord } from "@/lib/reading-text";
@@ -41,9 +42,20 @@ export function ChapterNumber({ style, n, last }: { style: Groups["openings"]["n
   );
 }
 
-/** The mark above a chapter's heading. A picture is a rule until the pictures exist (G4). */
-export function Headpiece({ kind }: { kind: Groups["openings"]["headpiece"] }) {
+/**
+ * The mark above a chapter's heading, or in a part page's headpiece slot. A kit whose headpiece is a picture sets the picture it is
+ * given (the headpiece drawn for the place, a band cropped from its middle third; decorative); where there is none, or the style
+ * draws none, a picture is the rule.
+ */
+export function Headpiece({ kind, picture }: { kind: Groups["openings"]["headpiece"]; picture?: string | null }) {
   if (kind === "none") return null;
+  if (kind === "picture" && picture) {
+    return (
+      <div className={styles.headpiece} data-kind="picture" aria-hidden="true">
+        <Image src={picture} alt="" width={1536} height={1024} sizes="(max-width: 700px) 100vw, 38rem" unoptimized />
+      </div>
+    );
+  }
   return kind === "ornament" ? (
     <div className={styles.headpiece} data-kind="ornament" aria-hidden="true">
       <Ornament name="headpiece" />
@@ -57,10 +69,10 @@ export function Headpiece({ kind }: { kind: Groups["openings"]["headpiece"] }) {
  * A part's title page, where a longer book turns to its next part: the headpiece, the part's number and its name, and under
  * them the told line that led into it. Only the name the reader may see; what a part is for stays in the plan.
  */
-export function PartPage({ number, title, headpiece, children }: { number: number; title: string; headpiece: Groups["openings"]["headpiece"]; children?: ReactNode }) {
+export function PartPage({ number, title, headpiece, picture, children }: { number: number; title: string; headpiece: Groups["openings"]["headpiece"]; picture?: string | null; children?: ReactNode }) {
   return (
     <div className={styles.part}>
-      <Headpiece kind={headpiece} />
+      <Headpiece kind={headpiece} picture={picture} />
       <h2 className={styles.partHeading} id={`part-${number}`}>
         <span className={styles.partNo}>Part {numberWord(number)}</span> <span>{title}</span>
       </h2>

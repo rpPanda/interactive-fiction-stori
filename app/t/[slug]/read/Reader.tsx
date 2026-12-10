@@ -33,6 +33,7 @@ import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "@/lib/comfort-coo
 import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import type { Kit } from "@/lib/kit";
+import { applyMood } from "@/lib/kit-mood";
 import { groupsOf } from "@/lib/kit-style";
 import { motionMs } from "@/lib/kit-vocab";
 import { lookData, lookStyle, lookWords, type Look } from "@/lib/look";
@@ -41,9 +42,10 @@ import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit
 import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
+import type { Frontispiece } from "@/src/art/frontispiece";
 import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, notesOf, peopleMet, platesHere, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -77,6 +79,7 @@ const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
 const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
+const FRONTISPIECE_POLLS = 8; // how many more times a finished story is read for its frontispiece, at the settled rate (about two minutes)
 const RETIRED_TEXT =
   "This sample’s live story is retired: it can no longer be begun here. An edition begun earlier still reads, from its place.";
 const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
@@ -255,7 +258,7 @@ function Book({
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
-  const look = preview && draft ? draft : published;
+  const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const edition = useEdition(ek);
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
@@ -297,6 +300,25 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
+  // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
+  // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
+  // kit leaves open (lib/kit-mood.ts). The reader's comfort is applied over all of it, as ever.
+  const pinned = storyKit && storyKit.storyId === storyId ? storyKit.kit : null;
+  const worn = preview && draft ? draft : (pinned ?? published);
+  const look = useMemo(() => applyMood(worn, liveView?.mood), [worn, liveView?.mood]);
+  // Asked once for each story: a story begun before the world's kit changed keeps the kit it began in.
+  useEffect(() => {
+    if (!storyId) return;
+    let stop = false;
+    void readStoryKit(storyId)
+      .then((kit) => {
+        if (!stop && kit) setStoryKit({ storyId, kit });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [storyId]);
   const ready = edition !== undefined;
   const name = edition?.name ?? t.defaultName;
   // Whom the story is with, for the page to name in a choice: the story's own word, then what the title said.
@@ -458,6 +480,7 @@ function Book({
   const heldLive = useRef("");
   // Each read is numbered when asked; one that comes back after a later one was applied is stale.
   const reads = useRef({ asked: 0, applied: 0 });
+  const frontPolls = useRef(0);
   const holdLive = useCallback((id: string, next: ReaderStory) => {
     const json = JSON.stringify({ id, next });
     if (json === heldLive.current) return;
@@ -465,11 +488,13 @@ function Book({
     setLiveRead({ storyId: id, view: next });
   }, []);
   useEffect(() => {
-    if (!storyId || liveView?.ending) return;
+    // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
+    if (!storyId || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
     let stop = false;
     const tick = async () => {
       if (document.hidden) return;
       const turn = ++reads.current.asked;
+      if (liveView?.ending) frontPolls.current += 1;
       const next = await readLiveStory(storyId).catch(() => null);
       if (stop || !next || turn < reads.current.applied) return;
       reads.current.applied = turn;
@@ -488,7 +513,7 @@ function Book({
       window.clearInterval(every);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, liveSettled, liveView?.ending, storedMade, refresh, holdLive]);
+  }, [storyId, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
 
   // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
@@ -906,7 +931,7 @@ function Book({
         {i > 0 ? <CloseMark kind={closeMark} /> : null}
         {i === 0 ? <div className={styles.band} aria-hidden="true" /> : null}
         {startsPart ? (
-          <PartPage number={ch.part ?? 1} title={ch.partTitle ?? ""} headpiece={g.openings.headpiece}>
+          <PartPage number={ch.part ?? 1} title={ch.partTitle ?? ""} headpiece={g.openings.headpiece} picture={ch.headpiece}>
             {toldIn ? (
               <p className={styles.told} ref={i === ci ? (el) => void (toldRef.current = el) : undefined} tabIndex={-1}>
                 {fill(toldIn.told, name)}
@@ -1181,6 +1206,7 @@ function Book({
             name={name}
             number={number}
             look={look}
+            frontispiece={liveView?.frontispiece ?? null}
             end={words.end}
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
@@ -1303,7 +1329,7 @@ function Onward({ after }: { after?: After }) {
 }
 
 /** Passed for press: the finished book, as one copy of one edition. */
-function BoundEdition({
+export function BoundEdition({
   title: t,
   samples,
   samplePaths,
@@ -1312,6 +1338,7 @@ function BoundEdition({
   name,
   number,
   look,
+  frontispiece,
   end,
   endedOn,
   onNewEdition,
@@ -1327,6 +1354,7 @@ function BoundEdition({
   name: string;
   number?: number;
   look: Look | Kit;
+  frontispiece: Frontispiece | null;
   end: string;
   endedOn?: string;
   onNewEdition?: () => void;
@@ -1351,6 +1379,11 @@ function BoundEdition({
         <span className={styles.boundMark} style={step()}>
           <Mark />
         </span>
+        {frontispiece ? (
+          <figure className={styles.frontispiece} style={step()}>
+            <Image src={frontispiece.src} alt={frontispiece.alt} width={1024} height={1536} sizes="(max-width: 700px) 70vw, 18rem" unoptimized />
+          </figure>
+        ) : null}
         <h2 className={styles.boundTitle} id="bound-heading" style={step()} ref={headingRef} tabIndex={-1}>
           {t.title}
         </h2>

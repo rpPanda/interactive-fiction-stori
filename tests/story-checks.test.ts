@@ -155,22 +155,74 @@ describe("the output check", () => {
 describe("what the checks add to a reservation", () => {
   const luna = siteModelFor("small");
   const usd = (model: string, input: number, output: number) => requestCeilingUsd(model, input, output)!;
+  const fallbackEnv = ["LLM_FALLBACK_API_KEY", "LLM_FALLBACK_MODEL_STRONG", "LLM_FALLBACK_MODEL_SMALL"];
+
+  /** The reservations as a process with this fallback provider set computes them at start: the module is read afresh. */
+  async function reservesWith(fallback: { strong: string; small: string } | null) {
+    const saved = Object.fromEntries(fallbackEnv.concat("ANTHROPIC_API_KEY").map((name) => [name, process.env[name]]));
+    for (const name of fallbackEnv.concat("ANTHROPIC_API_KEY")) delete process.env[name];
+    if (fallback) Object.assign(process.env, { LLM_FALLBACK_API_KEY: "test-key", LLM_FALLBACK_MODEL_STRONG: fallback.strong, LLM_FALLBACK_MODEL_SMALL: fallback.small });
+    vi.resetModules();
+    try {
+      return await import("@/src/story/service");
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  }
+
   it("covers the worst case: every attempt of the fixed-facts check, and every reading and the repair of every chapter in hand, at the dearer writer", async () => {
-    const { COST, RESERVE_PARTS, planReserve } = await import("@/src/story/service");
+    const { COST, RESERVE_PARTS, planReserve } = await reservesWith(null);
     const { OFFER_MAX } = await import("@/src/story/state");
-    // Three attempts at a request (two on the model, one on the fallback), the verdict asked for again once.
-    expect(RESERVE_PARTS.fixedFacts).toBeGreaterThanOrEqual(FIXED_TRIES * 3 * usd(luna, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
+    // Two attempts on the model, the verdict asked for again once; no fallback provider is set.
+    expect(RESERVE_PARTS.fixedFacts).toBeGreaterThanOrEqual(FIXED_TRIES * 2 * usd(luna, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
     expect(planReserve("short")).toBeGreaterThanOrEqual(COST.plan + RESERVE_PARTS.fixedFacts);
     expect(planReserve("medium")).toBeGreaterThan(planReserve("short"));
-    expect(RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(CHAPTER_READINGS * 3 * usd(luna, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * 3 * usd(luna, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
+    expect(RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(CHAPTER_READINGS * 2 * usd(luna, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * 2 * usd(luna, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
     // A key chapter is written by the strong model: no chapter is priced under it.
     const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
     expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
     expect(RESERVE_PARTS.writer).toBeGreaterThanOrEqual(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
+    expect(RESERVE_PARTS.writerFallback).toBe(0);
     // The current chapter and one behind each choice offered, each written (every attempt) and checked.
     expect(RESERVE_PARTS.chaptersAtOnce).toBe(1 + OFFER_MAX);
-    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.writerAttempts * RESERVE_PARTS.writer + RESERVE_PARTS.outputCheck));
+    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck));
     // A title's first chapter streams live: written (every attempt) and read once.
-    expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.writerAttempts * RESERVE_PARTS.writer + RESERVE_PARTS.reading);
+    expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
+  });
+
+  it("prices each attempt by its route: a configured fallback provider whose model costs more raises every reservation to cover it", async () => {
+    const without = await reservesWith(null);
+    // claude-fable-5-2 is dearer than the site's own models ($8 and $40 per million, against $1 and $5, and $0.1 and $0.5).
+    const dear = { strong: "claude-fable-5-2", small: "claude-fable-5-2" };
+    const withFallback = await reservesWith(dear);
+    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    const writer = usd(dear.strong, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
+    expect(withFallback.RESERVE_PARTS.writerFallback).toBeGreaterThanOrEqual(writer);
+    expect(withFallback.RESERVE_PARTS.chapterWrite).toBeGreaterThanOrEqual(without.RESERVE_PARTS.chapterWrite + writer);
+    // Each structured check has the fallback's request added to its two on the site's model.
+    expect(withFallback.RESERVE_PARTS.fixedFacts).toBeGreaterThanOrEqual(without.RESERVE_PARTS.fixedFacts + FIXED_TRIES * usd(dear.small, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
+    expect(withFallback.RESERVE_PARTS.reading).toBeGreaterThanOrEqual(without.RESERVE_PARTS.reading + usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
+    expect(withFallback.RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(without.RESERVE_PARTS.outputCheck + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * usd(dear.small, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
+    // The whole: a writer run, a first chapter and a plan each reserve more, by at least what they add.
+    expect(withFallback.COST.write).toBeGreaterThanOrEqual(without.COST.write + withFallback.RESERVE_PARTS.chaptersAtOnce * (writer + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP)));
+    expect(withFallback.COST.first).toBeGreaterThanOrEqual(without.COST.first + writer + usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
+    expect(withFallback.planReserve("short")).toBeGreaterThanOrEqual(without.planReserve("short") + FIXED_TRIES * usd(dear.small, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
+  });
+
+  it("covers the contradiction checks and the live repair of every chapter in hand, every attempt by its route", async () => {
+    const { REPAIR_CAPS } = await import("@/src/story/memory/repair");
+    const { CHECKS, MEMORY_CAPS, NARROW_CHECKS } = await import("@/src/story/memory/record");
+    const dear = { strong: "claude-fable-5-2", small: "claude-fable-5-2" };
+    const without = await reservesWith(null);
+    const withFallback = await reservesWith(dear);
+    const added = withFallback.RESERVE_PARTS.chaptersAtOnce * ((CHECKS + NARROW_CHECKS) * usd(dear.small, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + usd(dear.small, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens));
+    // The writer run's reservation rose by the fallback's share of the checks, over and above the writers' and the output check's own.
+    const owned = withFallback.RESERVE_PARTS.chaptersAtOnce * (withFallback.RESERVE_PARTS.writerFallback + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * usd(dear.small, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
+    expect(withFallback.COST.write - without.COST.write).toBeGreaterThanOrEqual(owned + added);
+    // And without a fallback it is at least the checks and the repair on the site's own model, two attempts each.
+    expect(without.COST.write).toBeGreaterThanOrEqual(without.RESERVE_PARTS.chaptersAtOnce * ((CHECKS + NARROW_CHECKS) * 2 * usd(luna, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + 2 * usd(luna, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens)));
   });
 });

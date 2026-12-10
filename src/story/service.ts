@@ -17,14 +17,15 @@ import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/sr
 import { safeMessage } from "@/src/llm/redact";
 import type { Role } from "@/src/llm/catalog";
 import { requestCeilingUsd } from "@/src/llm/prices";
-import { siteFallbackConfigured, siteModelFor } from "@/src/llm/providers";
+import { siteFallbackModelFor, siteModelFor } from "@/src/llm/providers";
 import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd, UNKNOWN_CALL_USD } from "@/src/llm/spend";
 import { drawFrontispiece } from "@/src/art/frontispiece";
 import { drawHeadpieces } from "@/src/art/headpiece";
 import { drawPlatesForTitle } from "@/src/plates/draw";
 import { CHRONICLER_CAPS, NEXT_CAPS, REFLECT_CAPS, tendWorld, worldWorkDue } from "./chronicler";
 import { EMBED_MAX_USD } from "./memory/embed";
-import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
+import { CHECKS, givenUp, MEMORY_CALLS, MEMORY_CAPS, NARROW_CHECKS } from "./memory/record";
+import { REPAIR_CAPS } from "./memory/repair";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
@@ -76,26 +77,37 @@ export const LIMITS = {
 const MEMORY_USD =
   MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
   5 * 2 * EMBED_MAX_USD;
-/** callStructured's attempts at one request: two on its model, and one on the fallback provider when the site has one. */
-const CALL_ATTEMPTS = 3;
 /** The chapters one writer run has in hand at once: the current one, and one behind each choice offered after it. */
 const CHAPTERS_AT_ONCE = 1 + OFFER_MAX;
 /** The most a request of a role's model can cost at its caps on the site's keys (a reservation is for the site's keys; a reader's own pays for itself). */
-const modelUsd = (role: Role, input: number, output: number) => requestCeilingUsd(siteModelFor(role), input, output) ?? UNKNOWN_CALL_USD;
-/** One attempt at a chapter, at the dearer of the two models that write one: the strong model writes a key chapter, the prose model any other, and which are key is the plan's. */
-const WRITER_USD = Math.max(modelUsd("prose", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), modelUsd("strong", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
-/** A chapter's attempts: the writer's own, and one more on the fallback provider on the site's keys when the site has one. */
-const WRITER_ATTEMPTS = WRITE_ATTEMPTS + (siteFallbackConfigured() ? 1 : 0);
-/** One reading of a chapter by the output check, at its caps, every attempt. */
-const READING_USD = CALL_ATTEMPTS * modelUsd("small", CHECK_INPUT_CAP, CHECK_OUTPUT_CAP);
+const primaryUsd = (role: Role, input: number, output: number) => requestCeilingUsd(siteModelFor(role), input, output) ?? UNKNOWN_CALL_USD;
+/** The same on the fallback provider's model for the tier, which may cost more than the site's own; nothing when the site has no fallback. */
+const fallbackUsd = (tier: "strong" | "small", input: number, output: number) => {
+  const model = siteFallbackModelFor(tier);
+  return model === null ? 0 : (requestCeilingUsd(model, input, output) ?? UNKNOWN_CALL_USD);
+};
+/** One structured request at its caps, by the route callStructured takes: two attempts on the site's model, then one on the fallback provider's. */
+const requestUsd = (role: "strong" | "small", input: number, output: number) => 2 * primaryUsd(role, input, output) + fallbackUsd(role, input, output);
+/** One attempt on the site's model for a chapter, at the dearer of the two that write one: the strong model writes a key chapter, the prose model any other, and which are key is the plan's. */
+const WRITER_USD = Math.max(primaryUsd("prose", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), primaryUsd("strong", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP));
+/** One attempt on the fallback provider's strong model, the chapter writer's last resort on the site's keys. */
+const WRITER_FALLBACK_USD = fallbackUsd("strong", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
+/** A chapter written, every attempt by its route: the writer's own attempts on the site's model, then the fallback provider's one. */
+const CHAPTER_WRITE_USD = WRITE_ATTEMPTS * WRITER_USD + WRITER_FALLBACK_USD;
+/** One reading of a chapter by the output check, at its caps, every attempt by its route. */
+const READING_USD = requestUsd("small", CHECK_INPUT_CAP, CHECK_OUTPUT_CAP);
 /** A chapter held before release: its readings (the first, and the one after its repair) and its one repair, at their caps, every attempt. A live chapter has the first reading alone, which this covers. */
-const OUTPUT_CHECK_USD = CHAPTER_READINGS * READING_USD + CHAPTER_REPAIRS * CALL_ATTEMPTS * modelUsd("small", CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP);
-/** A new plan's check against the world's fixed facts: its requests (a verdict that misses a fact is asked for again), every attempt. */
-const FIXED_FACTS_USD = FIXED_TRIES * CALL_ATTEMPTS * modelUsd("small", FIXED_INPUT_CAP, FIXED_OUTPUT_CAP);
-/** What the checks and the writer add to a reservation, as the caps and counts above make them. */
-export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, writerAttempts: WRITER_ATTEMPTS, writer: WRITER_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD };
-/** A chapter written ahead is checked and repaired once before it is released (repairBeforeRelease): the check's three calls and the repair at the memory caps, two attempts each, and the check's embedding requests; for the writers. */
-const LIVE_USD = CHAPTERS_AT_ONCE * (MEMORY_CALLS.structured * 2 * ((MEMORY_CAPS.maxInputTokens * 0.1 + MEMORY_CAPS.maxOutputTokens * 0.5) / 1e6) + 2 * EMBED_MAX_USD);
+const OUTPUT_CHECK_USD = CHAPTER_READINGS * READING_USD + CHAPTER_REPAIRS * requestUsd("small", CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP);
+/** A new plan's check against the world's fixed facts: its requests (a verdict that misses a fact is asked for again), every attempt by its route. */
+const FIXED_FACTS_USD = FIXED_TRIES * requestUsd("small", FIXED_INPUT_CAP, FIXED_OUTPUT_CAP);
+/** What the checks and the writer add to a reservation, as the caps, counts and routes above make them. */
+export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, writer: WRITER_USD, writerAttempts: WRITE_ATTEMPTS, writerFallback: WRITER_FALLBACK_USD, chapterWrite: CHAPTER_WRITE_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD };
+/**
+ * A chapter written ahead is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
+ * checks (the general ones and the narrow one, at the memory caps) and the one repair, every attempt by its route, and the check's
+ * embedding requests; for the writers.
+ */
+const LIVE_USD = CHAPTERS_AT_ONCE * ((CHECKS + NARROW_CHECKS) * requestUsd("small", MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + requestUsd("small", REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens) + 2 * EMBED_MAX_USD);
 /** A chapter's one polish call at both caps, one attempt, on Terra. */
 const POLISH_USD = (POLISH_INPUT_CAP * 1 + POLISH_OUTPUT_CAP * 5) / 1e6;
 const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
@@ -103,11 +115,11 @@ const PREPARE_USD = 2 * 2 * ((SMALL_INPUT_CAP * 0.1 + 4_000 * 0.5) / 1e6);
 const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + 3 * ((c.maxInputTokens * 0.1 + c.maxOutputTokens * 0.5) / 1e6), 0);
 export const COST = {
   /** The chapters in hand at once (the current one and one behind each choice offered), each its writer's attempts at both caps on the dearer writer model, a polish call, and the output check with its repair; and any preparation keepWriting has to redo. */
-  write: CHAPTERS_AT_ONCE * (WRITER_ATTEMPTS * WRITER_USD + POLISH_USD + OUTPUT_CHECK_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
+  write: CHAPTERS_AT_ONCE * (CHAPTER_WRITE_USD + POLISH_USD + OUTPUT_CHECK_USD) + PREPARE_USD + MEMORY_USD + LIVE_USD,
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
   plan: 2 * ((PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6),
   /** A title's first chapter and the offer after it: its writer's attempts at both caps, its polish call, the output check's reading of it (it streams live, so it is read and not repaired), and the preparation. */
-  first: WRITER_ATTEMPTS * WRITER_USD + POLISH_USD + READING_USD + PREPARE_USD,
+  first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
@@ -459,8 +471,11 @@ async function siteIsFull(db: Db): Promise<boolean> {
 }
 
 /**
- * Clears a failed chapter the reader is waiting on so it is written again, continuing after what was written.
- * Bounded: a story may retry a few times a day. False when it may not.
+ * Clears a failed or held chapter the reader is waiting on so it is written again (a held one goes through the release gate again,
+ * and a failed one continues after what was written). The one way an error is cleared: a writer that finds one leaves the chapter alone.
+ * Bounded: a chapter may be retried a few times a day, counted in the one statement that admits the retry (so concurrent requests
+ * cannot pass the cap together, and a chapter the gate holds every time, which fails no prose call, is stopped too); and a story's
+ * failed prose calls are capped as before. False when it may not: the chapter then keeps the message it has.
  */
 export async function retryFailed(storyId: string): Promise<boolean> {
   const db = storyDb();
@@ -483,11 +498,12 @@ export async function retryFailed(storyId: string): Promise<boolean> {
   if (payer.readerPaid ? await payer.capReached() : (await siteIsFull(db)) || (await readerOverShare(db, payer.readerId))) return false;
   const cleared = await db
     .updateTable("story_chapter")
-    .set({ error: null })
+    .set({ error: null, retries: sql<number>`case when retried_at > now() - interval '24 hours' then retries + 1 else 1 end`, retried_at: sql<Date>`now()` })
     .where("story_id", "=", storyId)
     .where("number", "=", state.chapter)
     .where("branch", "=", branch)
     .where("error", "is not", null)
+    .where(sql<boolean>`(retried_at is null or retried_at <= now() - interval '24 hours' or retries < ${MAX_RETRIES_PER_DAY})`)
     .returning("number")
     .executeTakeFirst();
   return Boolean(cleared);

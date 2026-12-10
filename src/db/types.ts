@@ -359,6 +359,8 @@ export interface StoryChapter {
   lease_until: Timestamp | null;
   number: number;
   paragraphs: Generated<Json>;
+  retried_at: Timestamp | null;
+  retries: Generated<number>;
   story_id: string;
   title: string;
 }

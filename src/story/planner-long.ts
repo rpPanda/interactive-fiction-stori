@@ -38,6 +38,7 @@ import {
   type PlanResult,
 } from "./planner";
 import { repeatProblems, type RecentPlan } from "./recent";
+import type { ShowrunnerOptions } from "./showrunner";
 import type { Variants } from "./prompt-version";
 import type { Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
@@ -506,6 +507,8 @@ export interface LongDeps {
   briefsOf?: BriefsOf;
   /** The checks on the whole plan that walk its routes; validatePlan and planningProblems by default. */
   routeProblems?: (plan: StoryPlan, settings: Settings) => string[];
+  /** Plan each part with the showrunner agent (src/story/showrunner), in order, instead of one call for each at once; the part planner's call is the fallback of each. Only a part's first attempt, never its repair. */
+  showrunner?: ShowrunnerOptions;
 }
 
 const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [...validatePlan(plan, settings), ...planningProblems(plan, settings)];
@@ -533,7 +536,7 @@ export interface LongForm<S extends { parts: { from: number; to: number }[] }, O
   pack: Pick<GenrePack, "roles">;
 }
 
-const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
+export const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
   spinePrompt,
   partPrompt,
   partRepairPrompt,
@@ -591,21 +594,37 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   if (early.length) return fail(early);
 
   const spans = form.spans(spine);
-  const runPart = async (index: number, previous: O | null, problems: string[]): Promise<O | string> => {
+  /** The showrunner plans a part's first attempt; a part planned again, with problems listed, is the part planner's repair. */
+  let agent = deps.showrunner;
+  const runPart = async (index: number, previous: O | null, problems: string[], planned: (O | null)[]): Promise<O | string> => {
     const request = { spine, index, settings, world: given.world };
+    if (agent && !previous) {
+      const { planPartWithShowrunner } = await import("./showrunner");
+      const agentRun = await planPartWithShowrunner({ db, form, spine, index, outputs: planned, given, casting, length, unit, options: agent, routeProblems: deps.routeProblems ?? defaultRouteProblems });
+      callIds.push(...agentRun.callIds);
+      if (agentRun.output) return agentRun.output;
+      // A run that was stopped is not asked again; any other that did not finish leaves the part to the part planner's one call.
+      if (agentRun.outcome === "aborted") return agentRun.error ?? "aborted";
+    }
     const result = previous ? await callStructured(ctx, form.partRepairPrompt, { ...request, previous, problems }) : await callStructured(ctx, form.partPrompt, request);
     callIds.push(...result.attemptIds);
     return result.ok ? result.output : result.error;
   };
   const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>) => {
-    const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [])));
     const outputs = [...previous];
     const errors = new Map<number, string[]>();
-    indexes.forEach((i, k) => {
-      const r = done[k];
+    const settle = (i: number, r: O | string) => {
       outputs[i] = typeof r === "string" ? null : r;
       if (typeof r === "string") errors.set(i, [`the call for part ${i + 1} failed: ${r}`]);
-    });
+    };
+    if (agent && indexes.every((i) => !previous[i])) {
+      // Each part follows the ones before it, so the showrunner plans them one after another.
+      for (const i of indexes) settle(i, await runPart(i, null, [], outputs));
+      agent = undefined;
+    } else {
+      const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [], previous)));
+      indexes.forEach((i, k) => settle(i, done[k]));
+    }
     return { outputs, errors };
   };
 

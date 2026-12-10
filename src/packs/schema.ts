@@ -3,7 +3,7 @@
 // field fails the build instead of being ignored.
 import { z } from "zod";
 import { Key, PROTAGONIST, Rule, standingsNamed, threadsRead } from "@/src/story/rules";
-import { StageRule } from "@/src/story/stages";
+import { StageRule, StandingEffect } from "@/src/story/stages";
 import { LENGTHS } from "@/src/story/terms";
 import { ImagePack } from "./image";
 import { LookPack } from "./look";
@@ -95,6 +95,33 @@ export const KindOutcome = z.strictObject({
   line: z.enum(["none", "written"]),
 });
 export type KindOutcome = z.infer<typeof KindOutcome>;
+
+/**
+ * A beat the genre knows how to play (a storylet, E3): a scene template a showrunner may place on one choice of a part. The
+ * conditions say when it is available (a rule over the story as it stands where the choice is offered, the same rule language
+ * as the tone rules); the effects say what a choice that plays it must carry, so the beat shows in what the story records and
+ * not only in its words; the hint is the prose guidance. A role in `standings` is one of the pack's role keys or the protagonist.
+ */
+export const Beat = z.strictObject({
+  key: Key,
+  /** What the beat is and how to play it, in a few plain words; guidance, never a rule. */
+  hint: Text,
+  /** When the beat may be placed: it must hold on every route that reaches the choice. Always available when absent. */
+  conditions: Rule.optional(),
+  effects: z
+    .strictObject({
+      /** Flags the choice sets. */
+      flags: z.array(Key).default([]),
+      /** The choice costs something, felt in later chapters. */
+      cost: z.boolean().default(false),
+      /** The choice finds something that points toward the truth (proof), or away from it (other). */
+      reveal: z.enum(["proof", "other"]).nullable().default(null),
+      /** How the choice moves a standing, by role. */
+      standings: z.array(StandingEffect).default([]),
+    })
+    .default({ flags: [], cost: false, reveal: null, standings: [] }),
+});
+export type Beat = z.infer<typeof Beat>;
 
 /** The kind of question a story is built around, and what its reveals can do. */
 export const ThreadKind = z.strictObject({
@@ -271,6 +298,8 @@ export const GenrePack = z
     choiceExamples: z.record(Key, z.array(Text).min(1)),
     /** How much hope an offer keeps open while a hopeful ending is: routes to one, through at least this many openings. */
     hope: z.strictObject({ routes: Count, openings: Count }).optional(),
+    /** The scene templates a showrunner may place in a longer story (E3); none for a genre that has not written any. */
+    beats: z.array(Beat).max(12).default([]),
   })
   .superRefine((p, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
@@ -302,6 +331,14 @@ export const GenrePack = z
         people(["threadKinds", i, "outcomes", j, "when"], o.when);
       }),
     );
+    if (!unique(p.beats.map((b) => b.key))) issue(["beats"], "beat keys are used twice");
+    p.beats.forEach((b, i) => {
+      if (b.conditions) {
+        known(["beats", i, "conditions"], b.conditions);
+        people(["beats", i, "conditions"], b.conditions);
+      }
+      for (const [j, s] of b.effects.standings.entries()) for (const who of [s.from, s.toward]) if (!roles.has(who)) issue(["beats", i, "effects", "standings", j], `names "${who}", which is neither "${PROTAGONIST}" nor a role of the pack`);
+    });
     p.threadKinds.forEach((k, i) => {
       if (k.outcomes && !unique(k.outcomes.map((o) => o.key))) issue(["threadKinds", i, "outcomes"], "outcome keys are used twice");
       if (k.outcomes && !(Object.keys(k.briefs.outcomes).sort().join() === k.outcomes.map((o) => o.key).sort().join())) issue(["threadKinds", i, "outcomes"], "the outcomes and the briefs' outcomes are not the same keys");

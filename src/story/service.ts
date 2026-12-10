@@ -30,6 +30,7 @@ import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worl
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
+import { showrunnerReserve, wantsShowrunner } from "./showrunner";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "./telling/write";
 import { SMALL_INPUT_CAP } from "./telling/choices";
@@ -272,11 +273,12 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      // A cast or seat of the reader's own adds the casting agent's most to what planning may cost.
-      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
+      // A cast or seat of the reader's own adds the casting agent's most to what planning may cost, and for a longer story the showrunner's, for every part it may plan.
+      const showrunner = wantsShowrunner(waiting, waiting.length);
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat }, { genre: waiting.genre, narration: waiting.narration });
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner }, { genre: waiting.genre, narration: waiting.narration });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";

@@ -124,6 +124,8 @@ export async function retireStaleTitles(db: Db, worldId: string): Promise<number
 export interface CastTerms {
   cast?: CastSettings;
   seat?: string | null;
+  /** Plan a longer story's parts with the showrunner agent (src/story/showrunner), each falling back to the part planner. Asks only; the shelf is planned as it was. */
+  showrunner?: boolean;
 }
 
 /**
@@ -164,6 +166,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     db,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
+    // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
+    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit) } } : undefined,
   );
   if (!custom) return { ...result, pin };
   const callIds = [...(agent?.callIds ?? []), ...result.callIds];
@@ -214,7 +218,7 @@ export async function planAhead(db: Db, worldId: string, slot: ShelfSlot = { gen
  * Returns why not when it could not be planned.
  */
 export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, genre?: string, narration?: NarrationTerms): Promise<{ ok: true } | { ok: false; problems: string[] }> {
-  const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined, genre);
+  const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) || terms.showrunner ? `ask/${rowId}` : undefined, genre);
   if (!result.ok) return { ok: false, problems: result.problems };
   // How the reader asked to have it told stays with the plan, as far as this plan's own cast allows: a teller who is not in it is dropped.
   const fitting = narrationFor(result.plan, narration);

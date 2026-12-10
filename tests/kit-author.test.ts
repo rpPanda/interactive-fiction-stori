@@ -287,7 +287,7 @@ describe("the kit drafter's candidate", () => {
     expect(render).toContain("Light to dark: light");
     expect(draftPrompt.system).not.toContain(hostile);
     expect(draftPrompt.render({ worldName: "W", profile: [], voice: [], devices: [], passages: [], steer: null })).not.toContain("<brief>");
-    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@2 looks.repair@3");
+    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@3 looks.repair@3");
   });
 });
 
@@ -521,7 +521,9 @@ describe("the look.draft golden set", () => {
     const set = await loadGoldenSet("eval/golden", "look.draft");
     const checks = (id: string) => set.cases.find((c) => c.id === id)!.checks;
     const target = lookDraftTarget(db);
-    expect(target.prompts()).toEqual([{ id: "looks.draft", version: 2 }, { id: "looks.repair", version: 3 }]);
+    // The versions a run records are the prompt modules' own, never a copy: the set's text names none.
+    expect(target.prompts()).toEqual([{ id: draftPrompt.id, version: draftPrompt.version }, { id: repairPrompt.id, version: repairPrompt.version }]);
+    expect(set.description).not.toMatch(/looks\.(draft|repair) v\d/);
 
     mocked.drafts = [candidateOf(plain(), "One"), candidateOf(withPath(plain(), "motion.tempo", "slow"), "Two"), candidateOf(withPath(plain(), "type.justify", "justified"), "Three")];
     const asPlain = await target.run({ world: "holmes", brief: { text: "Plain print.", dials: { ornament: -2 }, references: [] } }, { unit: "eval/test/plain" });

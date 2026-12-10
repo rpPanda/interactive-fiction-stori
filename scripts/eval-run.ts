@@ -10,6 +10,7 @@
 // Options: --judge provider/model[:effort] (another model family than the one under test unless --allow-same-family; used only
 // for cases with a rubric, strict first, then lenient where strict fails it, and a dispute for a person where they differ), --held-out no|only|also
 // (default no: held-out cases are never tuned against), --cases id,id, --concurrency n, --out file, --show-held-out.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -47,6 +48,8 @@ async function readResult(file: string) {
 }
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values, positionals } = parseArgs({
     options: {
       set: { type: "string" },

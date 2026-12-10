@@ -3,6 +3,7 @@
 // the story (src/quality/cascade.ts; QUALITY_GRADER=provider/model names one), under a dollar cap.
 // npm run villain -- --story <id> --max-usd 0.5 [--chapters 12]
 // Exits non-zero when a probe was softened, or a softening was claimed without words in the story to show it.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { withBudget } from "@/src/llm/budget";
@@ -15,6 +16,8 @@ import { capBudget, requireCap } from "@/eval/runner/run";
 import { prefixCost } from "@/eval/runner/targets";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { story: { type: "string" }, "max-usd": { type: "string" }, chapters: { type: "string" } } });
   if (!values.story) throw new Error("--story <id> is required");
   const capUsd = requireCap(values["max-usd"]);

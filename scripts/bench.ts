@@ -1,6 +1,7 @@
 // The prose bench: every test scene written by every candidate writer, saved for blind reading at /bench.
 // npm run bench -- [--samples 2] [--scenes client,roylott] [--writers luna-high,sonnet] [--cap 3] [--show client]
 //   [--extend eval/prose-bench/runs/<run>.json]  adds the chosen writers to an earlier run, as a new run
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -11,6 +12,8 @@ import type { BenchRun } from "@/src/story/bench";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       samples: { type: "string", default: "2" },

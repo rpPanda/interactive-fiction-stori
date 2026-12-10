@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { builtWorld } from "@/eval/runner/clean";
+import { createEvalWorld, markEvalWork } from "@/eval/runner/clean";
 import { applyEdits } from "@/src/world/edits";
 import type { OperationBody } from "@/src/world/operations";
 
@@ -28,10 +28,11 @@ export interface EvalWorld {
 export async function buildEvalWorld(db: Db): Promise<EvalWorld> {
   // Runs side by side all find the book absent and ingest it: the one that loses the race to its slug finds it there on its second try.
   const ingest = () => ingestBook(db, { raw: readFileSync(BOOK_FILE, "utf8"), rightsBasis: "public_domain_us" });
-  const { workId } = await ingest().catch((e: { code?: string }) => (e.code === "23505" ? ingest() : Promise.reject(e)));
-  const worldId = randomUUID();
-  await db.insertInto("world").values({ id: worldId, name: EVAL_WORLD_NAME }).execute();
-  builtWorld(worldId);
+  const book = await ingest().catch((e: { code?: string }) => (e.code === "23505" ? ingest() : Promise.reject(e)));
+  const { workId } = book;
+  // The run that made the book marks it; a book that was there already (made by another run, or by anyone) is not this run's to mark.
+  if (book.status === "created") await markEvalWork(db, workId, { own: false });
+  const worldId = await createEvalWorld(db, EVAL_WORLD_NAME);
   await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
 
   const id = { harrow: randomUUID(), agnes: randomUUID(), lantern: randomUUID(), quell: randomUUID(), gull: randomUUID(), cole: randomUUID(), abe: randomUUID() };

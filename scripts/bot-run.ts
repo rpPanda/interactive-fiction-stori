@@ -1,6 +1,7 @@
 // Reader bots with prose: each temperament plays a story to its end, every chapter it reads is graded, and a review
 // proposes changes from what was found. Makes model calls (about $0.25 a story, plus grading and review).
 // npm run bot-run -- [--temperaments cautious,reckless] [--plan file.json] [--review]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -13,6 +14,8 @@ import { loadStory } from "@/src/story/store";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       temperaments: { type: "string", default: TEMPERAMENTS.join(",") },

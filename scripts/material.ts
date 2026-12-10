@@ -3,6 +3,7 @@
 // pairs (standings), by a small model within the stage's own limits (a deadline, a cap on spending, a cap on each call). What
 // it writes waits on the Material page as "proposed" until the author approves it. --dry prints what it would write and writes
 // nothing. Run after the facts, relationships and derive stages; never for a reader's world.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
@@ -13,6 +14,8 @@ import { judgeStandings } from "@/src/builder/standings/run";
 const STAGES = { situations: compileSituations, seeds: siftSeeds, standings: judgeStandings } as const;
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-material");
   const { values } = parseArgs({ options: { world: { type: "string" }, stage: { type: "string" }, dry: { type: "boolean" }, "reuse-run": { type: "string" } } });
   if (!values.world) throw new Error("--world <id> is required");

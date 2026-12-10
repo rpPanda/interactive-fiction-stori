@@ -11,6 +11,7 @@
 // min(stories, 3)), --seed n, --policy first,2,last,"words of a choice" (choices in order, then random), --wpm n or
 // --reading-seconds s, --poll-seconds s, --stall-minutes m, --settle-seconds s, --max-retries n, --out file,
 // --stub-act-plan-seconds s and --stub-holds 2,5 (dry run only: a slow act plan and held chapters).
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -39,6 +40,8 @@ const positive = (name: string, raw: string) => {
 };
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: {
       world: { type: "string" },

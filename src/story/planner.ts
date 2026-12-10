@@ -342,12 +342,16 @@ export const PLAN_INPUT_CAP = 60_000;
  * Rules for a plan a reader has not begun yet: a new plan, or a story put on the shelf as a title. Not checked on replay,
  * so a story begun on a plan made before them still reads.
  */
-export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => [
-  ...hopeProblems(plan, settings),
-  ...namingProblems(plan),
-  // A longer plan's spine is checked as a new story will be directed: every route through each part, and random playthroughs (E6).
-  ...(plan.acts.length > LISTABLE_CHAPTERS ? spineProblems(plan, { ...settings, director: DIRECTOR_VERSION }) : []),
-];
+export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => {
+  // A plan with a spine is planned act by act: its hope, its naming and its routes are asked of it as each act is planned, and of the whole when the last is (validateSpinePlan, checkPart).
+  if (plan.spine) return [];
+  return [
+    ...hopeProblems(plan, settings),
+    ...namingProblems(plan),
+    // A longer plan's spine is checked as a new story will be directed: every route through each part, and random playthroughs (E6).
+    ...(plan.acts.length > LISTABLE_CHAPTERS ? spineProblems(plan, { ...settings, director: DIRECTOR_VERSION }) : []),
+  ];
+};
 
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 

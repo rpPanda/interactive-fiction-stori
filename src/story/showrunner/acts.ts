@@ -17,7 +17,6 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { roleChoice } from "@/src/llm/providers";
 import { safeMessage } from "@/src/llm/redact";
 import { BuildHalt } from "@/src/llm/budget";
-import { getPack } from "@/src/packs";
 import { intentionsOf } from "../intentions";
 import { entryPointsOf, loadCastingMaterial } from "../casting";
 import { exploreStates, stripSpine } from "../headless";
@@ -26,10 +25,10 @@ import type { StoryPlan } from "../plan";
 import { actBodyProblems, type ActBody, type ActRun, type Opening } from "../plan-acts";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP, castRulesOf, type PlannerInput } from "../planner";
 import { defaultRouteProblems, longFormOf, type LongLength } from "../planner-long";
-import { StoryOperationRejected, type StoryState } from "../state";
+import { StoryOperationRejected } from "../state";
 import { appendStoryOperations, loadStory } from "../store";
 import { loadWorldMaterial } from "../world";
-import { checkPart, type PartCheckInput, type ShowrunnerAnswer } from "./checks";
+import { checkPart, type PartCheckInput } from "./checks";
 import { planPartWithShowrunner, type ShowrunnerOptions } from "./index";
 import type { ToolTrace } from "./tools";
 import { ACT_AGENT_TRIES } from "./work";
@@ -240,9 +239,3 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
     return failed(message(e), "failed");
   }
 }
-
-/** The state a plan needs of a story to say whether an act has been planned: for a caller that holds the state already. */
-export const actPlanned = (state: StoryState, act: number): boolean => Boolean(state.plan?.spine?.acts[act - 1]?.detail);
-
-/** The genre's pack, for a caller that only has the story's plan: where a role or beat is named. */
-export const packOfStory = (plan: StoryPlan) => getPack("genre", plan.genre.id, plan.genre.version);

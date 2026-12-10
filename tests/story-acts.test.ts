@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACT_SCHEMA_VERSION, acceptedOffer, legalActions, replayStory, schemaVersionOf, StoryOperationRejected, STORY_OPERATION_SCHEMA_VERSION, type Settings, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { ACT_SCHEMA_VERSION, acceptedOffer, legalActions, replayStory, schemaVersionOf, StoryOperationRejected, STORY_OPERATION_SCHEMA_VERSION, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { stripSpine, validatePlan } from "@/src/story/headless";
 import type { StoryPlan } from "@/src/story/plan";
 import { awaitsAct, breakOf, endLedger, openGate, spineActProblems, startLedger, type PlanSpine } from "@/src/story/plan-acts";
@@ -7,7 +7,7 @@ import { chaptersFit, LENGTH_CHAPTERS, lengthOfChapters, LEGACY_LENGTH_CHAPTERS 
 import { actBody, SETTINGS, startPlan, wholePlan } from "./story-acts-fixture";
 
 /** A log built the way the engine builds one: each operation is checked against the state before it. */
-function play(settings: Settings = SETTINGS) {
+function play() {
   const ops: StoryOperation[] = [];
   const add = (body: StoryOperationBody) => {
     const op = { id: String(ops.length), seq: ops.length + 1, body, actor: "test" };

@@ -4,7 +4,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { authorizeStoryOwner, authorizeTakeDown, currentViewer, readableStory } from "@/src/auth/access";
+import { authorizeRestore, authorizeStoryOwner, authorizeTakeDown, readableStory } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
 import { reportStory, restoreStory, setStoryVisibility, takeDownStory } from "@/src/publishing/stories";
 import { PUBLIC_ID, REPORT_NOTE_MAX, REPORT_REASONS } from "@/src/publishing/visibility";
@@ -42,24 +42,25 @@ export async function reportEdition(address: string, reason: string, note: strin
   return done.ok ? { ok: true } : done;
 }
 
-/** Takes an edition down: the superadmin's for any, the author's for one set in their world. Closed to everyone but its owner, until the superadmin restores it. */
-export async function takeDownEdition(storyId: string): Promise<EditionResult> {
-  const id = z.uuid().safeParse(storyId);
-  if (!id.success) return { ok: false, error: CHOICES };
+/**
+ * Takes an edition down, named by its address (the id in /e/<id>, never the story's own id): the superadmin's for any, the author's for
+ * one set in their world that is shared. Closed to everyone but its owner, until the superadmin restores it.
+ */
+export async function takeDownEdition(address: string): Promise<EditionResult> {
   const db = viewerDb();
-  const found = await authorizeTakeDown(id.data, db);
+  const found = await authorizeTakeDown(address, db);
   if (!found.ok) return { ok: false, error: found.message };
   const done = await takeDownStory(db, found.story, found.reader.id);
   if (done.ok) refresh();
   return done.ok ? { ok: true } : done;
 }
 
-/** Brings a taken-down edition back. The superadmin's alone. */
-export async function restoreEdition(storyId: string): Promise<EditionResult> {
-  const id = z.uuid().safeParse(storyId);
-  const viewer = await currentViewer();
-  if (!id.success || !viewer.isAdmin) return { ok: false, error: "We can't find this edition." };
-  const done = await restoreStory(viewerDb(), id.data);
+/** Brings a taken-down edition back, named by its address. The superadmin's alone. */
+export async function restoreEdition(address: string): Promise<EditionResult> {
+  const db = viewerDb();
+  const found = await authorizeRestore(address, db);
+  if (!found.ok) return { ok: false, error: found.message };
+  const done = await restoreStory(db, found.story.id);
   if (done.ok) refresh();
   return done.ok ? { ok: true } : done;
 }

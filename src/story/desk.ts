@@ -15,6 +15,11 @@ import { shelveStory } from "./shelf";
 
 export type DeskResult = { ok: true } | { ok: false; error: string };
 
+/** How long the spoiler check of an author's own back-cover words may take: a slower one keeps nothing. */
+export const DESK_CHECK_MS = Number(process.env.STORY_DESK_CHECK_MS ?? 60_000);
+/** How long writing and checking the cover of a story put on the shelf may take, both attempts included: a slower one shelves nothing. */
+export const DESK_SHELVE_MS = Number(process.env.STORY_DESK_SHELVE_MS ?? 180_000);
+
 const NOT_HERE = "That title is not on this world's shelf.";
 
 /** The title's pool row, if it is a free title of this world. */
@@ -49,7 +54,10 @@ export async function setTitleCopy(db: Db, worldId: string, planId: string, copy
     if (!plan) return { ok: false, error: "That title's plan cannot be read, so its back cover cannot be changed." };
     const same = publicTextProblems(plan, [copy.blurb, copy.stakes]);
     if (same.length) return { ok: false, error: `Those words give away what the story keeps for later (“${/"([^"]+)"$/.exec(same[0])?.[1] ?? "a passage"}”). Say less.` };
-    const checked = await coverLeaks(db, { ...plan, blurb: copy.blurb, stakes: copy.stakes }, unit);
+    // A check that hangs, fails or answers wrongly keeps nothing: the words are kept only once it has read them and found nothing.
+    const checked = await coverLeaks(db, { ...plan, blurb: copy.blurb, stakes: copy.stakes }, unit, AbortSignal.timeout(DESK_CHECK_MS));
+    const unread = checked.problems.find((p) => /^the spoiler check (failed|did not give)/.test(p));
+    if (unread) return { ok: false, error: "The words could not be checked just now, so they were not kept. Try again in a moment." };
     if (checked.problems.length) return { ok: false, error: `Those words give the story away: ${checked.problems[0].replace(/^the cast sheets, action wording or cover give the solution away/, "the cover gives the solution away")}`.slice(0, 400) };
   }
   const desk = entry?.status || copy ? { ...(entry?.status ? { status: entry.status } : {}), ...(copy ? { copy } : {}) } : null;
@@ -84,7 +92,7 @@ export async function shelvable(db: Db, worldId: string, readerId: string): Prom
 /** Puts one of the author's own stories in the world on its shelf (shelf.ts), after checking it is theirs and in this world. Paid work: a cover is written. */
 export async function shelveOwn(db: Db, worldId: string, readerId: string, storyId: string): Promise<DeskResult> {
   if (!(await shelvable(db, worldId, readerId)).some((s) => s.storyId === storyId)) return { ok: false, error: "That is not one of your stories in this world, or it cannot be shelved." };
-  const result = await shelveStory(db, storyId);
+  const result = await shelveStory(db, storyId, AbortSignal.timeout(DESK_SHELVE_MS));
   return result.ok ? { ok: true } : { ok: false, error: `It could not be shelved: ${result.reason}.` };
 }
 

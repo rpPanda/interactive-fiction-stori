@@ -16,13 +16,14 @@ import { authorLines, FORM_LINES, houseRules, narratorLine } from "./voice";
 const NARRATION_FIELDS = new Set(["pointOfView", "tense"]);
 const VOICE_PASSAGES = 4;
 
-export function voiceProfile(world: WorldMaterial): string {
+/** `lore`: the world's lore rules are part of the sheet, which only a story begun with the author controls is given (settings.outputCheck); every story begun before is written from the sheet it always had. */
+export function voiceProfile(world: WorldMaterial, lore = false): string {
   const lines = world.voice.filter((v) => !NARRATION_FIELDS.has(v.field)).map((v) => `- ${v.text}`);
   const period = world.profile.filter((p) => p.field === "period" || p.field === "setting").map((p) => `- ${p.text}`);
   const audience = world.rating ? [`- ${AUDIENCE[world.rating].models}`] : [];
   // The author's lore rules: how this world works, kept in every chapter (Engine H2).
-  const lore = (world.rules ?? []).map((r) => `- How this world works: ${r}`);
-  return `The world's voice, from ${world.name}:\n${[...period, ...lines, ...audience, ...lore].join("\n")}`;
+  const rules = lore ? (world.rules ?? []).map((r) => `- How this world works: ${r}`) : [];
+  return `The world's voice, from ${world.name}:\n${[...period, ...lines, ...audience, ...rules].join("\n")}`;
 }
 
 /** Addresses of a few paragraphs that show the world's voice, one from each aspect first. */
@@ -146,7 +147,7 @@ export function chapterContext(
   const telling = tellingVoice(state, brief, hero);
   return {
     voice: {
-      profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
+      profile: `${voiceProfile(world, Boolean(settings.outputCheck))}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       cadence: [
         `Where narration runs past about ${cap} words, break it with a line of speech or a short exchange.`,
       ],

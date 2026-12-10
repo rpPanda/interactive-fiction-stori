@@ -20,6 +20,11 @@ export interface FixedFact {
 export const FACTS_PER_CALL = 24;
 /** In bytes, as tokenBound measures: the plan's text and the facts. */
 export const FIXED_INPUT_CAP = 60_000;
+export const FIXED_OUTPUT_CAP = 6_000;
+/** A verdict that misses a fact is asked for once more: the most requests a plan's check makes. */
+export const FIXED_TRIES = 2;
+/** How long a plan's check may take, both requests included: a slower one refuses the plan, as one that cannot be made does. */
+export const FIXED_CHECK_MS = Number(process.env.STORY_FIXED_CHECK_MS ?? 90_000);
 
 /** A world's confirmed invariants and hard rules as it stood at the seq a story pins. Lore rules are not here: they shape the telling and reach the writer's voice sheet (world.ts). */
 export async function fixedFactsAt(db: Db, worldId: string, seq: number): Promise<FixedFact[]> {
@@ -116,16 +121,16 @@ export interface FixedResult {
  * Problems for every fixed fact a plan contradicts, or the call's error (the check fails closed: a plan it could not check is
  * refused). The model's answer must hold exactly one verdict per fact it was given; the plan is refused on any "contradicts".
  */
-export async function checkFixedFacts(db: Db, input: { facts: FixedFact[]; lines: { where: string; text: string }[]; unit: string }): Promise<FixedResult> {
+export async function checkFixedFacts(db: Db, input: { facts: FixedFact[]; lines: { where: string; text: string }[]; unit: string; signal?: AbortSignal }): Promise<FixedResult> {
   const facts = relevantFacts(input.facts, input.lines);
   if (!facts.length) return { problems: [], callIds: [], checked: [] };
   const request = { facts, lines: input.lines };
   const bound = tokenBound(fixedFactsPrompt.system, fixedFactsPrompt.render(request), JSON.stringify(z.toJSONSchema(fixedFactsPrompt.schema)));
   if (bound > FIXED_INPUT_CAP) return { problems: ["the plan is too long to check against the world's fixed facts"], callIds: [], checked: [] };
   const callIds: string[] = [];
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= FIXED_TRIES; attempt++) {
     const result = await callStructured(
-      { db, stage: "story-plan", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: 6_000, maxInputTokens: FIXED_INPUT_CAP },
+      { db, stage: "story-plan", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: FIXED_OUTPUT_CAP, maxInputTokens: FIXED_INPUT_CAP, signal: input.signal },
       fixedFactsPrompt,
       request,
     );

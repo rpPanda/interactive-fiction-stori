@@ -17,6 +17,11 @@ import { parseMark, typeset } from "@/src/story/telling/typeset";
 import { flagChapter } from "./flags";
 
 export const CHECK_INPUT_CAP = 60_000;
+/** A reading's verdict, and a repair's rewrites, are capped; the readings a chapter can have (the first and the one after its repair) and its one repair are what a reservation counts. */
+export const CHECK_OUTPUT_CAP = 4_000;
+export const REPAIR_OUTPUT_CAP = 6_000;
+export const CHAPTER_READINGS = 2;
+export const CHAPTER_REPAIRS = 1;
 
 export const ISSUE_KINDS = ["minor", "secret", "rating"] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
@@ -200,7 +205,7 @@ export interface ChapterCheck {
 export async function checkChapter(db: Db, input: ChapterCheck, callIds: string[] = []): Promise<Issue[] | null> {
   const request: CheckInput = { audience: input.rating ? AUDIENCE[input.rating].models : null, minors: input.minors, secrets: input.secrets, paragraphs: input.paragraphs };
   const result = await callStructured(
-    { db, stage: "story-review", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: 4_000, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
+    { db, stage: "story-review", tier: "small", unit: input.unit, choice: roleChoice("small", "medium"), maxOutputTokens: CHECK_OUTPUT_CAP, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
     outputCheckPrompt,
     request,
   );
@@ -236,7 +241,7 @@ export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Relea
   if (placed.length === first.length) {
     const flagged = [...new Set(placed.map((i) => i.paragraph))];
     const fixed = await callStructured(
-      { db, stage: "story-review", tier: "small", unit: `${input.unit}/repair`, choice: roleChoice("small", "medium"), maxOutputTokens: 6_000, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
+      { db, stage: "story-review", tier: "small", unit: `${input.unit}/repair`, choice: roleChoice("small", "medium"), maxOutputTokens: REPAIR_OUTPUT_CAP, maxInputTokens: CHECK_INPUT_CAP, signal: input.signal },
       outputRepairPrompt,
       {
         audience: input.rating ? AUDIENCE[input.rating].models : null,

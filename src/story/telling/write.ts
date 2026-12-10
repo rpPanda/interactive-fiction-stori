@@ -12,10 +12,12 @@
 //
 // A chapter written ahead in a story the version 2 director briefs is held back whole until it has been checked against
 // the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
-// nothing of it has been seen, and nothing is stored until the repair has had its one go. A chapter written ahead in a story
+// nothing of it has been seen, and nothing is stored until the repair has had its one go. A held chapter is marked (story_chapter.gate)
+// before its first word is written, and stays held until the gate releases it: a draft that fails part way is discarded, not stored, a
+// chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked. A chapter written ahead in a story
 // begun with the output check is held the same way, and goes through the one release gate: the contradiction check and its
 // repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
-// as ever and is left to the memory step; an attempt cut off stores what it wrote, and that chapter is not repaired. A live
+// as ever and is left to the memory step; an attempt cut off stores what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
@@ -40,12 +42,12 @@ const LEASE_SECONDS = 90;
 const VERBATIM = 2;
 const RECALL_MS = 20_000;
 const HEARTBEAT_MS = 20_000;
-/** How long the output check of a held chapter may take, its repair and second reading included: a slower one holds the chapter, as one that cannot be made does. */
-const OUTPUT_CHECK_MS = 120_000;
+/** How long the output check of a chapter may take, its repair and second reading included: a slower one holds a chapter that is held, as one that cannot be made does, and a live chapter is left unread. */
+export const OUTPUT_CHECK_MS = Number(process.env.STORY_OUTPUT_CHECK_MS ?? 120_000);
 /** A stalled provider must not hold a chapter for ever: an attempt is cut off after this. */
 const ATTEMPT_MS = 4 * 60_000;
 /** Attempts on the writer's own model; on the site's key one more follows on the fallback provider, when one is set. */
-const ATTEMPTS = 2;
+export const ATTEMPTS = 2;
 /** Chapters have used 3k to 7k output tokens at high reasoning, the reasoning included. */
 export const CHAPTER_OUTPUT_CAP = 10_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
@@ -106,13 +108,14 @@ export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
 }
 
 /** A fenced update: applies only while this writer still holds the lease. Returns the new token, or null if lost. */
-export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; complete?: boolean; error?: string }) {
+export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { paragraphs?: string[]; complete?: boolean; error?: string; gate?: "held" | "released" }) {
   const done = changes.complete || changes.error !== undefined;
   const updated = await row(db, k)
     .set({
       ...(changes.paragraphs ? { paragraphs: JSON.stringify(changes.paragraphs) } : {}),
       ...(changes.complete ? { complete: true } : {}),
       ...(changes.error !== undefined ? { error: changes.error } : {}),
+      ...(changes.gate ? { gate: changes.gate } : {}),
       lease_until: done ? null : newLease(),
     })
     .where("lease_until", "=", token)
@@ -162,7 +165,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
 
   const current = await db
     .selectFrom("story_chapter")
-    .select(["brief", "paragraphs"])
+    .select(["brief", "paragraphs", "gate"])
     .where("story_id", "=", k.storyId)
     .where("number", "=", k.number)
     .where("branch", "=", k.branch)
@@ -206,9 +209,17 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     const primary = chapterModel(state, k.number);
-    const repairing = repairsBeforeRelease(state, k.number, brief);
+    // A chapter that was ever held stays held: its retries, even one the reader waits on, go through the gate again (the column `gate`, not `error`, says so).
+    const wasHeld = current.gate === "held";
+    const repairing = repairsBeforeRelease(wasHeld ? { ...state, chapter: Math.min(state.chapter, k.number - 1) } : state, k.number, brief);
     // A chapter written ahead in a story begun with the output check is held too: the reader has not reached it, so it can still be repaired or kept back.
-    const holding = repairing || (Boolean(state.settings?.outputCheck) && k.number > state.chapter);
+    const holding = wasHeld || repairing || (Boolean(state.settings?.outputCheck) && k.number > state.chapter);
+    if (holding) {
+      // Nothing of a held chapter is stored before the gate has passed it: a draft an earlier writer left is discarded, and the chapter is marked held.
+      written = [];
+      if (!wasHeld || (current.paragraphs as string[]).length) await write({ gate: "held", paragraphs: [] });
+      if (!held) return;
+    }
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
     const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
@@ -216,8 +227,6 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const prefix = written;
       // The paragraphs this attempt has stored, from the raw stream, so a failure cannot take any of them back.
       let seen: string[] = [];
-      // A held chapter stores nothing until it has been through the gate below; an attempt that follows stored text streams live.
-      const gated = holding && !prefix.length;
       abort = new AbortController();
       const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
       const result = await streamProse(db, onFallback ? fallback! : primary, writerPrompt(ctx, undefined, prefix), {
@@ -235,14 +244,19 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
           if (fresh.length === seen.length || !held) return;
           seen = fresh;
           // A chapter held for its check stores nothing until the check is done (the heartbeat keeps the lease).
-          if (!gated) await write({ paragraphs: [...prefix, ...seen] });
+          if (!holding) await write({ paragraphs: [...prefix, ...seen] });
         },
       }).finally(() => clearTimeout(deadline));
       if (!held) return;
       if (result.error) {
+        error = result.error;
+        // A held chapter's unfinished draft was never stored and never will be: it is discarded, and the next attempt writes the chapter again from its start.
+        if (holding) {
+          written = [];
+          continue;
+        }
         // Whatever was stored, even in a failed attempt, is kept, and the next attempt continues after it.
         written = [...prefix, ...seen];
-        error = result.error;
         if (!(await write({ paragraphs: written }))) return;
         continue;
       }
@@ -255,7 +269,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
       // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
       const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
-      if (gated) {
+      if (holding) {
         if (repairing) {
           const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
           written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;
@@ -269,11 +283,11 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         }
         written = released.paragraphs;
       }
-      const done = await write({ paragraphs: written, complete: true });
+      const done = await write({ paragraphs: written, complete: true, ...(holding ? { gate: "released" as const } : {}) });
       // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
       // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
-      if (done && !gated) {
-        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit }, k.number).catch((e: unknown) => {
+      if (done && !holding) {
+        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
           if (e instanceof BuildHalt) return;
           console.error(`output review of chapter ${k.number} of ${k.storyId} failed`, e);
         });

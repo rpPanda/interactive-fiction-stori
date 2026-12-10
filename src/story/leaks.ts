@@ -257,7 +257,7 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
 }
 
 /** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */
-export const coverLeaks = (db: Db, plan: StoryPlan, unit: string) => check(db, plan, [], unit);
+export const coverLeaks = (db: Db, plan: StoryPlan, unit: string, signal?: AbortSignal) => check(db, plan, [], unit, signal);
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -287,11 +287,11 @@ function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
 /** A verdict count that does not match the briefs is a malformed answer, not a finding: the batch is asked once more. */
 const VERDICT_TRIES = 2;
 
-async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string): Promise<{ problems: string[]; callIds: string[] }> {
+async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, signal?: AbortSignal): Promise<{ problems: string[]; callIds: string[] }> {
   const callIds: string[] = [];
   for (let attempt = 1; attempt <= VERDICT_TRIES; attempt++) {
     const result = await callStructured(
-      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP },
+      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP, signal },
       promptFor(plan),
       leakInput(plan, briefs),
     );

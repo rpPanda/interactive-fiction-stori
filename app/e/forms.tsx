@@ -122,7 +122,7 @@ export function ReportForm({ address }: { address: string }) {
 }
 
 /** Take an edition down, which asks once; or, for the superadmin, bring it back. */
-export function Moderate({ storyId, takenDown, mayRestore }: { storyId: string; takenDown: boolean; mayRestore: boolean }) {
+export function Moderate({ address, takenDown, mayRestore }: { address: string; takenDown: boolean; mayRestore: boolean }) {
   const [state, setState] = useState<EditionResult | null>(null);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -134,7 +134,7 @@ export function Moderate({ storyId, takenDown, mayRestore }: { storyId: string; 
   };
   if (takenDown) {
     return mayRestore ? (
-      <button type="button" className="textlink" disabled={pending} onClick={() => void run(() => restoreEdition(storyId))}>
+      <button type="button" className="textlink" disabled={pending} onClick={() => void run(() => restoreEdition(address))}>
         {pending ? "Restoring…" : "Restore this edition"}
       </button>
     ) : null;
@@ -144,7 +144,7 @@ export function Moderate({ storyId, takenDown, mayRestore }: { storyId: string; 
       {asking ? (
         <div className={styles.row}>
           <span>Take it down? Only its owner can open it until it is restored.</span>
-          <button type="button" className="button" disabled={pending} onClick={() => void run(() => takeDownEdition(storyId))}>
+          <button type="button" className="button" disabled={pending} onClick={() => void run(() => takeDownEdition(address))}>
             {pending ? "Taking it down…" : "Take it down"}
           </button>
           <button type="button" className="textlink" onClick={() => setAsking(false)}>

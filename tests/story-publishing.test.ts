@@ -2,12 +2,13 @@
 // columns the 0017 migration added, and what a shared edition shows. The visitor is whoever the test says.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Suspense, type ReactElement } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { mayTakeDown, storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
+import { mayTakeDown, newShareKey, storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { FIRST_CHAPTER_FIRST, TOO_MANY_REPORTS, WORLD_PRIVATE } from "@/src/publishing/stories";
 import { TAKEN_DOWN } from "@/src/publishing/messages";
 import { editionOf } from "@/src/story/edition";
@@ -25,6 +26,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("next/server", () => ({ after: () => {}, connection: async () => {} }));
 vi.mock("next/headers", async (original) => ({ ...(await original<typeof import("next/headers")>()), cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 
@@ -215,21 +217,63 @@ describe("a private story and the world's author", () => {
   });
 
   it("is taken down by the world's author only while shared; a refusal reads as a story that is not there, and the superadmin always may", async () => {
-    const { storyId } = await reprivatised("Held private");
+    const { storyId, publicId } = await reprivatised("Held private");
     const { takeDownEdition } = await import("@/app/e/actions");
     as("owner");
-    const refused = await takeDownEdition(storyId);
+    const refused = await takeDownEdition(publicId);
     expect(refused).toEqual({ ok: false, error: "We can't find this edition." });
-    expect(await takeDownEdition(randomUUID())).toEqual(refused);
+    expect(await takeDownEdition(newShareKey())).toEqual(refused);
+    // The story's own id is its reader's alone: it names nothing a take-down can act on.
+    expect(await takeDownEdition(storyId)).toEqual(refused);
     expect((await state(storyId)).removed_at).toBeNull();
     as("reader");
     await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
     as("owner");
-    expect(await takeDownEdition(storyId)).toEqual({ ok: true });
+    expect(await takeDownEdition(publicId)).toEqual({ ok: true });
     const again = await reprivatised("Admin only");
     as("admin");
-    expect(await takeDownEdition(again.storyId)).toEqual({ ok: true });
+    expect(await takeDownEdition(again.publicId)).toEqual({ ok: true });
     expect((await state(again.storyId)).removed_by).toBe(ids.admin);
+  });
+});
+
+/** The props every element of a page carries, as the server hands them to the browser, with the page's Suspense children called as the server would. */
+async function propsOf(page: () => Promise<{ default: unknown }>, params: Record<string, string>): Promise<string> {
+  const seen: unknown[] = [];
+  const pending: Promise<unknown>[] = [];
+  const walk = (node: unknown, depth = 0): void => {
+    if (depth > 14 || node === null || node === undefined || typeof node === "function") return;
+    if (Array.isArray(node)) return node.forEach((n) => walk(n, depth + 1));
+    if (typeof node !== "object") return;
+    if (!("props" in node)) return Object.values(node).forEach((v) => walk(v, depth + 1));
+    const element = node as ReactElement<Record<string, unknown>>;
+    const { children, fallback, ...rest } = element.props;
+    seen.push(rest);
+    walk(children, depth + 1);
+    if (element.type === Suspense) pending.push(Promise.resolve(children).then((child) => (typeof (child as ReactElement)?.type === "function" ? ((child as ReactElement).type as (p: unknown) => Promise<unknown>)((child as ReactElement).props).then((out) => walk(out, 1)) : undefined)));
+    void fallback;
+  };
+  const render = (await page()).default as (props: unknown) => unknown;
+  walk(await render({ params: Promise.resolve(params) }));
+  await Promise.all(pending);
+  return JSON.stringify(seen);
+}
+
+describe("a shared edition's page", () => {
+  it("never hands another reader the story's own id: the world's author and an admin are given the edition's address to act on", async () => {
+    const { storyId } = await setup("Serialised");
+    as("reader");
+    const { publicId } = (await (await import("@/app/e/actions")).shareEdition(storyId, "public")) as { publicId: string };
+    const page = () => import("@/app/e/[id]/page");
+    for (const who of ["owner", "admin", "other", "signed out"] as const) {
+      as(who);
+      const props = await propsOf(page, { id: publicId });
+      expect(props, who).not.toContain(storyId);
+      if (who === "owner" || who === "admin") expect(props, who).toContain(`"address":"${publicId}"`);
+    }
+    // Its own reader holds the id already, and is given it to share by.
+    as("reader");
+    expect(await propsOf(page, { id: publicId })).toContain(`"storyId":"${storyId}"`);
   });
 });
 
@@ -276,21 +320,21 @@ describe("reports", () => {
     const { takeDownEdition, restoreEdition } = await import("@/app/e/actions");
     for (const who of ["signed out", "other", "reader"] as const) {
       as(who);
-      expect((await takeDownEdition(storyId)).ok).toBe(false);
+      expect((await takeDownEdition(publicId)).ok).toBe(false);
     }
     expect((await state(storyId)).removed_at).toBeNull();
     as("owner");
-    expect(await takeDownEdition(storyId)).toEqual({ ok: true });
+    expect(await takeDownEdition(publicId)).toEqual({ ok: true });
     const taken = await state(storyId);
     expect(taken.removed_at).not.toBeNull();
     expect(taken.removed_by).toBe(ids.owner);
     expect(await open(storyId)).toEqual([]);
     expect(await db.selectFrom("report").select("resolution").where("story_id", "=", storyId).executeTakeFirstOrThrow()).toEqual({ resolution: "taken_down" });
-    expect(await restoreEdition(storyId)).toEqual({ ok: false, error: "We can't find this edition." });
+    expect(await restoreEdition(publicId)).toEqual({ ok: false, error: "We can't find this edition." });
     as("admin");
-    expect(await restoreEdition(storyId)).toEqual({ ok: true });
+    expect(await restoreEdition(publicId)).toEqual({ ok: true });
     expect((await state(storyId)).removed_at).toBeNull();
     // An admin may take down any story, wherever it is set.
-    expect(await takeDownEdition(storyId)).toEqual({ ok: true });
+    expect(await takeDownEdition(publicId)).toEqual({ ok: true });
   });
 });

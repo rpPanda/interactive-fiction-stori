@@ -141,7 +141,8 @@ async function Shared({ params }: Pick<Props, "params">) {
               </Link>
             )
           ) : null}
-          {canTakeDown ? <Moderate storyId={story.id} takenDown={downBy} mayRestore={viewer.isAdmin} /> : null}
+          {/* Moderation names the edition by its address: the story's own id is its reader's alone and never reaches another reader's page. */}
+          {canTakeDown && story.public_id ? <Moderate address={story.public_id} takenDown={downBy} mayRestore={viewer.isAdmin} /> : null}
         </footer>
       </main>
     </>

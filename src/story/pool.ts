@@ -24,7 +24,7 @@ import { controlsAt } from "@/src/world/controls-read";
 import { readyWorlds } from "@/src/world/ready";
 import { ensureReaderWorld, getReaderWorld, readsCurrentEdition } from "@/src/world/reader-world";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
-import { checkFixedFacts, fixedFactsAt, planLines } from "./checks/invariants";
+import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
 import { loadWorldMaterial } from "./world";
 
@@ -193,7 +193,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit) } } : undefined,
   );
   // A new plan that contradicts what the author fixed (a confirmed invariant, a hard rule) is refused (Engine H2).
-  const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed` }) : null;
+  const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed`, signal: AbortSignal.timeout(FIXED_CHECK_MS) }) : null;
   const planned: typeof result = !fixed || (!fixed.problems.length && !fixed.callIds.length) ? result : { ...(fixed.problems.length ? { ok: false as const, problems: fixed.problems } : result), callIds: [...result.callIds, ...fixed.callIds] };
   if (!custom) return { ...planned, pin };
   const callIds = [...(agent?.callIds ?? []), ...planned.callIds];

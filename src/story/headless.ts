@@ -2,7 +2,7 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
+import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, isProof, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
 import { plannedThrough, spineActProblems } from "./plan-acts";
 import { evaluate, type Rule } from "./rules";
 import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, reckoning, stateContext, stateSignature, takeAction, type Settings, type StoryState } from "./state";
@@ -427,6 +427,24 @@ export function validateSpinePlan(plan: StoryPlan, settings: Settings): string[]
   problems.push(...partialPlanProblems(bare, Math.min(spine.acts[through].to, plan.acts.length - 1)));
   if (!problems.length) problems.push(...actWalkProblems(plan, settings, through));
   return problems;
+}
+
+/**
+ * Random playthroughs of a plan planned as far as an act, over what the acts to come can still bring (E5, E6): each run takes a legal choice at every chapter to where the
+ * plan stops, and a run counts when, with what it found and what the acts to come can find (`later`: the reveals their choices are to find), the truth of every thread can still
+ * be pieced together. When no run counts, the acts planned have left the rest of the spine too little to find.
+ */
+export function remainingProblems(plan: StoryPlan, settings: Settings, later: string[], { runs = 300, seed = 1 }: { runs?: number; seed?: number } = {}): string[] {
+  const pack = genreOf(plan);
+  const random = seeded(seed);
+  const proof = new Map(plan.threads.map((t) => [t.key, new Set(t.reveals.filter((r) => isProof(pack, t, r)).map((r) => r.key))]));
+  let counting = 0;
+  for (let run = 0; run < runs && !counting; run++) {
+    let state: StoryState = { ...emptyStory(), plan, settings };
+    for (let legal = legalActions(state); !state.ending && legal.length; legal = legalActions(state)) state = takeAction(state, legal[Math.floor(random() * legal.length)].key);
+    if (plan.threads.every((t) => [...proof.get(t.key)!].filter((k) => state.reveals.includes(k) || later.includes(k)).length >= t.proofNeeded)) counting++;
+  }
+  return counting ? [] : ["no route through the acts planned so far can still piece the truth together: the acts to come are left with too few of the clues that point at it"];
 }
 
 /** The Monte Carlo as the headless report prints it: for each tone and thread outcome, the share of runs that reach it, and the actions no run takes. */

@@ -45,7 +45,7 @@ import { FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES } from "./checks/invaria
 import { SMALL_INPUT_CAP } from "./telling/choices";
 import { LEAK_INPUT_CAP } from "./leaks";
 import { loadStory } from "./store";
-import { ACT_BREAK, ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
+import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
 import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
@@ -263,9 +263,6 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
     await pay(payer, COST.write, () => keepWriting(db, storyId));
   });
 }
-
-/** The role and effort act plans are made on, for a report of what a run was (the model each run used is recorded on its row). */
-export const ACT_MODEL = ACT_BREAK;
 
 /**
  * Writes the first chapter of every title on a world's shelf that has none, one reserved chapter at a time, so a title

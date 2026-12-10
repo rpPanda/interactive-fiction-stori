@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACT_SCHEMA_VERSION, acceptedOffer, legalActions, replayStory, schemaVersionOf, StoryOperationRejected, STORY_OPERATION_SCHEMA_VERSION, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
-import { stripSpine, validatePlan } from "@/src/story/headless";
+import { remainingProblems, stripSpine, validatePlan } from "@/src/story/headless";
 import type { StoryPlan } from "@/src/story/plan";
 import { awaitsAct, breakOf, endLedger, openGate, spineActProblems, startLedger, type PlanSpine } from "@/src/story/plan-acts";
 import { chaptersFit, LENGTH_CHAPTERS, lengthOfChapters, LEGACY_LENGTH_CHAPTERS } from "@/src/story/terms";
@@ -157,6 +157,17 @@ describe("the log of a longer story planned act by act", () => {
     // One that every route meets (no costs are asked of it): the act ends as it did.
     const open: StoryPlan = { ...plan, spine: { ...plan.spine!, acts: plan.spine!.acts.map((a, i) => (i === 0 ? { ...a, exit: { kind: "not", rule: { kind: "costs", atLeast: 40 } } } : a)) } };
     expect(validatePlan(open, SETTINGS)).toEqual([]);
+  });
+
+  it("runs random playthroughs over the acts to come, and refuses an act that leaves them too little of the truth to find", () => {
+    const bare = stripSpine(startPlan());
+    const spine = startPlan().spine!.form as { parts: { findsClues: string[] }[] };
+    const later = spine.parts.slice(1).flatMap((p) => p.findsClues);
+    expect(later.length).toBeGreaterThan(0);
+    expect(remainingProblems(bare, SETTINGS, later)).toEqual([]);
+    // A thread that needs more proof than the first act and the acts to come hold between them cannot be pieced together by any route.
+    const demanding = { ...bare, threads: bare.threads.map((t) => ({ ...t, proofNeeded: 6 })) };
+    expect(remainingProblems(demanding, SETTINGS, [])).toEqual(["no route through the acts planned so far can still piece the truth together: the acts to come are left with too few of the clues that point at it"]);
   });
 
   it("keeps every stored story as it was: no ledger, operations at their own versions, plans with no spine replayed as they always were", () => {

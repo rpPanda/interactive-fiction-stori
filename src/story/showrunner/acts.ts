@@ -19,7 +19,7 @@ import { safeMessage } from "@/src/llm/redact";
 import { BuildHalt } from "@/src/llm/budget";
 import { intentionsOf } from "../intentions";
 import { entryPointsOf, loadCastingMaterial } from "../casting";
-import { exploreStates, stripSpine } from "../headless";
+import { exploreStates, remainingProblems, stripSpine } from "../headless";
 import { modelLeaks, type BriefsOf } from "../leaks";
 import type { StoryPlan } from "../plan";
 import { actBodyProblems, type ActBody, type ActRun, type Opening } from "../plan-acts";
@@ -143,7 +143,12 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       actions: merged.actions.filter((a) => a.after >= span.from && a.after <= lastAfter && !current.actions.some((x) => x.key === a.key)),
       openings,
     });
-    const more: PartCheckInput<typeof S, Part>["more"] = (answer, merged) => actBodyProblems(plan, state.ledger!, bodyOf(merged, answer.openings ?? []));
+    // The ledger's and the openings' rules, and, for an act that is not the last, a Monte Carlo over the acts to come (E5): the plan so far must leave them enough to find.
+    const later = form.spans(S).slice(index + 1).flatMap((x) => x.findsClues);
+    const more: PartCheckInput<typeof S, Part>["more"] = (answer, merged) => [
+      ...actBodyProblems(plan, state.ledger!, bodyOf(merged, answer.openings ?? [])),
+      ...(index < S.parts.length - 1 ? remainingProblems(merged, settings, later) : []),
+    ];
     const given: PlannerInput = { world, casting, settings, length, entry };
     const unit = `story/${storyId}/act`;
     const routeProblems = defaultRouteProblems;

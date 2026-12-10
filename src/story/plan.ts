@@ -321,8 +321,10 @@ function tellingProblems(plan: StoryPlan): string[] {
 function partProblems(plan: StoryPlan): string[] {
   const parts = plan.parts;
   const chapters = plan.acts.length;
-  if (!parts) return chapters > 3 ? [`a story of ${chapters} chapters is divided into parts`] : [];
-  if (chapters <= 3) return ["a short story has no parts"];
+  // A short story is one act, of 3 chapters as it was or of 4 as new ones are (terms.ts): it has no parts; a longer one is divided into them.
+  const short = (plan.length ?? "short") === "short";
+  if (!parts) return !short && chapters > 3 ? [`a story of ${chapters} chapters is divided into parts`] : [];
+  if (short || chapters <= 3) return ["a short story has no parts"];
   const problems: string[] = [];
   let next = 1;
   parts.forEach((p, i) => {

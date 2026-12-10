@@ -458,7 +458,7 @@ async function Ready({ params, searchParams }: Props) {
             <p>
               {plans
                 ? "Its first stories are planned and their first chapters written, so a story can begin at once."
-                : "Its first stories are being planned and their first chapters written; the first is ready in about 3 minutes, at about $0.08 each. You can begin now and we’ll start the moment one is ready."}
+                : "Its first stories are being planned and their first chapters written; the first is ready in about 3 minutes. You can begin now and we’ll start the moment one is ready."}
             </p>
             <div className={a.actions}>
               <Link href={`/w/${slug}`} className={a.button}>
@@ -479,7 +479,7 @@ async function Ready({ params, searchParams }: Props) {
               </h2>
               <ul>
                 <li>{world.name} appears among the worlds you can begin a story in.</li>
-                <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes and about $0.08 each.</li>
+                <li>We plan its first stories ahead and write their first chapters, so the first one can start without a wait: about 3 minutes.</li>
                 <li>You can keep correcting it. {versions.length ? "A correction reaches new stories when you publish a version." : "A correction reaches stories planned after it."}</li>
               </ul>
             </div>

@@ -41,5 +41,7 @@ The database starts empty. Model-powered features need a provider key in your lo
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — how books, worlds, and stories fit together.
+- [Extending the product](docs/EXTENDING.md) — how genre packs work, a practical extension path, and the work each kind of change takes.
+- [Evaluation methods and results](eval/golden/README.md) — golden-set design, paid-run safeguards, caveats, and checked-in results. The [prose benchmark verdict](eval/prose-bench/verdict-2026-12-09.md) records the blind comparison used to choose the chapter-writing model.
 - [Deployment](docs/DEPLOY.md) — production infrastructure and deployment.
 - [Product notes](PRODUCT.md) — product principles and positioning.

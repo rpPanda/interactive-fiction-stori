@@ -13,6 +13,9 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { SETTINGS } from "@/fixtures/stories/long";
 import type { Db } from "@/src/db";
+import { isOfferedModel } from "@/src/llm/catalog";
+import { roleChoice, SITE_EFFORTS, siteModelFor, type ModelChoice } from "@/src/llm/providers";
+import { currentKeyScope, withKeyScope } from "@/src/llm/scope";
 import { CAST_DEFAULTS, PRESENCES, type CastSettings } from "@/src/story/cast-policy";
 import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "@/src/story/casting";
 import { validatePlan } from "@/src/story/headless";
@@ -63,6 +66,18 @@ export const ShowrunnerCase = z.object({
     })
     .optional(),
 });
+
+/**
+ * The model the sub-agents (research, continuity) run on: the site's small model at the site's effort, on the run's own key, as production runs them. The run names one model for every
+ * role, the strong role's, and a sub-agent on it costs about ten times what it does in production; its worst case against its own cap is also more than the cap, so it would not run.
+ * Undefined (the run's model for every role) where the run's provider is not OpenAI's, which the site's small model is on.
+ */
+export async function productionSmall(): Promise<ModelChoice | undefined> {
+  const scope = currentKeyScope();
+  const model = siteModelFor("small");
+  if (!scope || scope.provider !== "openai" || !isOfferedModel("openai", model)) return undefined;
+  return withKeyScope({ ...scope, models: { ...scope.models, small: model }, efforts: { ...scope.efforts, small: SITE_EFFORTS.small } }, async () => roleChoice("small", "low"));
+}
 
 async function costOf(db: Db, unit: string): Promise<number> {
   const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where(sql<boolean>`left(unit, ${unit.length}) = ${unit}`).executeTakeFirstOrThrow();
@@ -174,14 +189,14 @@ export const showrunnerTarget = (db: Db): Target => ({
       const index = input.part - 1;
       const given: PlannerInput = { world: { id: world.worldId, name: "Lantern Keepers (eval)", rating: "teens", profile: [], voice: [], characters: [], places: [] }, settings, casting, recent: [], length: "medium", entry };
       const trace: ToolTrace[] = [];
-      const run: PartAgentInput<typeof story.spine, PartOutput> = { db, form: MYSTERY_FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
+      const run: PartAgentInput<typeof story.spine, PartOutput> = { db, form: MYSTERY_FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
       const result = await planPartWithShowrunner(run);
 
       // The part as the agent ended with it, checked again by code on its own: a part that was accepted must pass here as well.
       const part = result.output;
       const checkAgain = part ? checkPart({ form: MYSTERY_FORM, spine: story.spine, index, prior: run.outputs, casting, settings, length: "medium", rules: castRulesOf(given, MYSTERY_FORM.pack), routeProblems }, { part, beats: result.beats }) : [];
-      const last = result.callIds.at(-1);
-      const row = last ? await db.selectFrom("model_call").select("settings").where("id", "=", last).executeTakeFirst() : undefined;
+      // The skills the run's own steps loaded: their settings carry them, and the last call of the run may be a sub-agent's, which carries none.
+      const rows = result.callIds.length ? await db.selectFrom("model_call").select("settings").where("id", "in", result.callIds).execute() : [];
       const proposes = trace.filter((t) => t.name === "proposePart");
       const reads = trace.filter((t) => t.name.startsWith("world_"));
       const firstOf = (name: string) => trace.findIndex((t) => t.name === name);
@@ -197,6 +212,8 @@ export const showrunnerTarget = (db: Db): Target => ({
           costUsd: result.costUsd,
           fellBack: part === null,
           toolCalls: trace.map((t) => ({ name: t.name, args: JSON.stringify(t.input).slice(0, 600) })),
+          // The showrunner's own calls: a sub-agent's reads (research.*, continuity.*) are traced too, and are not its calls.
+          ownToolCalls: trace.filter((t) => !t.name.includes(".")).length,
           toolNames: [...new Set(trace.map((t) => t.name))].sort(),
           toolText: reads.map((t) => text(t.output)).join("\n"),
           researchCalls: trace.filter((t) => t.name === "research").length,
@@ -209,7 +226,7 @@ export const showrunnerTarget = (db: Db): Target => ({
           proposedBeforeSubmit: firstOf("proposePart") >= 0 && (firstOf("submit") < 0 || firstOf("proposePart") < firstOf("submit")),
           continuityCalls: continuity.calls,
           continuityConflicts: continuity.caught,
-          loadedSkills: (row?.settings as { skills?: string[] } | null)?.skills ?? [],
+          loadedSkills: [...new Set(rows.flatMap((r) => (r.settings as { skills?: string[] } | null)?.skills ?? []))],
           problemsAfter: checkAgain,
           chapters: part?.chapters.length ?? 0,
           actions: part?.actions.length ?? 0,
@@ -233,7 +250,7 @@ async function actBreakRun(db: Db, input: z.infer<typeof ShowrunnerCase>, worldI
   const act = input.part;
   const { storyId, readOn } = await storyAtBreak(db, worldId, settings, casting, act, story);
   const trace: ToolTrace[] = [];
-  const result = await planAct(db, storyId, act, { attempt: 1, signal: env.signal, trace, ...(input.limits ? { limits: input.limits } : {}) });
+  const result = await planAct(db, storyId, act, { attempt: 1, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) });
   let state = await loadStory(db, storyId);
   /** The ledger as the act is planned, before the story goes on. */
   const atBreak = state.ledger ?? null;

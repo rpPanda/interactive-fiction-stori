@@ -6,7 +6,7 @@
 //
 // Contract: input the spine, the earlier parts, the pinned world as it stands at the story's seat, the reader's settings and the
 // genre and author packs; output the part as the part planner writes it, and the genre's beats it plays; budget per part 25 steps,
-// $0.40 (its sub-agents' calls included), 8 minutes; failure impact: none beyond today's part planner, which runs in its place.
+// $0.40 (its sub-agents' calls included, counted at what they cost; a step may pass it, by one step's worst case at most), 8 minutes, a step 3 minutes and 16,000 tokens; failure impact: none beyond today's part planner, which runs in its place.
 // Prompt: agent.agent-showrunner, its version derived from the instructions, the tools' text, the task's template and the part
 // prompt's version (prompt-version.ts), so a change to any is a new version. Stop outcomes (A9): submitted keeps the part; capped,
 // out_of_budget, timed_out and failed fall back to the part planner; aborted ends the part with no fallback. Resumes from a
@@ -22,7 +22,7 @@
 // dossier. What the prompt only asks: that tool results are data, that sub-agents only propose, and how the part reads.
 import { tool } from "ai";
 import { z } from "zod";
-import { asTool, runAgent, submitTool, type AgentOutcome, type SkillSource, type SubAgent } from "@/src/agents";
+import { AGENT_MAX_OUTPUT_TOKENS, agentOvershootUsd, asTool, runAgent, submitTool, type AgentOutcome, type SkillSource, type SubAgent } from "@/src/agents";
 import { worldMaterial, worldTools, type WorldView } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
@@ -52,11 +52,22 @@ import { continuityAgent, dossierText, researchAgent, verdictText, type SubAgent
 import { toolsText, traced, type ToolTrace } from "./tools";
 
 export const SHOWRUNNER_STAGE = "agent-showrunner";
-/** Most steps, spend and time one part may take, sub-agents included, before the part is planned as it always was. */
-export const SHOWRUNNER_LIMITS = { maxSteps: 25, maxCostUsd: 0.4, totalTimeoutMs: 480_000, stepTimeoutMs: 120_000 };
+/**
+ * Most steps, spend and time one part may take, sub-agents included, before the part is planned as it always was. Measured on the strong model at high effort
+ * (first paid run, 131 steps in 30 runs): a step that only chooses tools takes 5 seconds (at most 17), writes 140 tokens (at most 700) and costs $0.004 (at most
+ * $0.012); the step that drafts the whole part takes 83 seconds (at most 110), writes 4,800 tokens with its reasoning (at most 6,100) and costs $0.025 (at most $0.032);
+ * a step that hands the part in again takes 29 seconds and costs $0.013. A part that was handed in took 5 or 6 steps and $0.045 (at most $0.060). So: 25 steps at the
+ * dearest of each kind (3 drafts, 3 hand-ins, 19 reads) cost $0.38, which the $0.40 holds; a step may write 16,000 tokens (2.6 times the longest, since reasoning that fills
+ * the cap leaves no answer) and take 180 seconds (1.6 times the longest, one draft in twenty took longer than the 120 seconds it was once given); 480 seconds hold
+ * two or three drafts.
+ */
+export const SHOWRUNNER_LIMITS = { maxSteps: 25, maxCostUsd: 0.4, totalTimeoutMs: 480_000, stepTimeoutMs: 180_000, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS };
 
-/** The most the showrunner can add to what planning a story of this length costs at its caps: every part it may plan, at the run's cap. Added to the ask's reservation. */
-export const showrunnerReserve = (length: Length = "short"): number => (length === "short" ? 0 : PART_COUNT[length].max * SHOWRUNNER_LIMITS.maxCostUsd);
+/** What a run of the showrunner may pass its cap by: one step at the site's strong model (src/agents/run.ts agentOvershootUsd), reserved with the cap. */
+export const RUN_OVERSHOOT_USD = agentOvershootUsd("strong");
+
+/** The most the showrunner can add to what planning a story of this length costs at its caps: every part it may plan, at the run's cap and what a run may pass it by. Added to the ask's reservation. */
+export const showrunnerReserve = (length: Length = "short"): number => (length === "short" ? 0 : PART_COUNT[length].max * (SHOWRUNNER_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD));
 
 /**
  * Whether a reader's ask is planned by the showrunner. A story made for one reader's own settings (their cast, their seat or their world)

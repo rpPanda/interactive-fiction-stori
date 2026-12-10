@@ -17,6 +17,7 @@ import { genericLongForm, plannedFrom, type GenericPartOutput, type PlannedSpine
 import { MYSTERY_FORM, PART_COUNT, planLongStory, PartOutput, Spine, type LongDeps } from "@/src/story/planner-long";
 import {
   planPartWithShowrunner,
+  RUN_OVERSHOOT_USD,
   showrunnerPrompt,
   showrunnerReserve,
   showrunnerView,
@@ -27,6 +28,7 @@ import {
 } from "@/src/story/showrunner";
 import { beatsText, describeRule } from "@/src/story/showrunner/beats";
 import { checkPart, textProblems, type PartCheckInput, type ShowrunnerAnswer } from "@/src/story/showrunner/checks";
+import { AGENT_MAX_OUTPUT_TOKENS } from "@/src/agents";
 import { CONTINUITY_LIMITS, RESEARCH_LIMITS, Verdict } from "@/src/story/showrunner/subagents";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
 import { createStory } from "@/src/story/store";
@@ -502,8 +504,10 @@ describe("the showrunner", () => {
 
   it("reserves, for an ask planned by the showrunner, the most it can spend on every part it may plan, and only for a longer story with the reader's own settings", () => {
     expect(showrunnerReserve("short")).toBe(0);
-    expect(showrunnerReserve("medium")).toBeCloseTo(PART_COUNT.medium.max * SHOWRUNNER_LIMITS.maxCostUsd, 6);
-    expect(showrunnerReserve("novel")).toBeCloseTo(PART_COUNT.novel.max * SHOWRUNNER_LIMITS.maxCostUsd, 6);
+    // Each part's run may pass its cap by one step, which the reservation holds as well.
+    expect(RUN_OVERSHOOT_USD).toBeGreaterThan(0);
+    expect(showrunnerReserve("medium")).toBeCloseTo(PART_COUNT.medium.max * (SHOWRUNNER_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD), 6);
+    expect(showrunnerReserve("novel")).toBeCloseTo(PART_COUNT.novel.max * (SHOWRUNNER_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD), 6);
     expect(showrunnerReserve("novel")).toBeGreaterThan(showrunnerReserve("medium"));
     const own = { cast: { default: "leads-central" as const, presence: {} } };
     expect(wantsShowrunner(own, "medium")).toBe(true);
@@ -516,6 +520,16 @@ describe("the showrunner", () => {
     expect(wantsShowrunner(own, undefined)).toBe(false);
     // Each sub-agent is inside the run's cap, and is itself capped.
     expect(RESEARCH_LIMITS.maxCostUsd + CONTINUITY_LIMITS.maxCostUsd).toBeLessThan(SHOWRUNNER_LIMITS.maxCostUsd);
+  });
+
+  it("gives a step the time and tokens the measured steps need, and a run the time for a few of them", () => {
+    // The first paid run: the step that drafts a whole part took 110 seconds at the longest (and one was cut off at 120), wrote 6,100 tokens with its reasoning and cost $0.032.
+    for (const limits of [SHOWRUNNER_LIMITS, RESEARCH_LIMITS, CONTINUITY_LIMITS]) expect(limits.maxOutputTokens).toBeGreaterThan(limits === SHOWRUNNER_LIMITS ? 6_100 * 2 : 7_900);
+    expect(SHOWRUNNER_LIMITS.stepTimeoutMs).toBeGreaterThan(120_000);
+    expect(SHOWRUNNER_LIMITS.totalTimeoutMs).toBeGreaterThanOrEqual(2 * SHOWRUNNER_LIMITS.stepTimeoutMs);
+    expect(SHOWRUNNER_LIMITS.maxOutputTokens).toBe(AGENT_MAX_OUTPUT_TOKENS);
+    // A step at its output cap, as dear as the strong model makes it, is no more than a fifth of the run's cap: the run passes its cap by one step at most.
+    expect(RUN_OVERSHOOT_USD).toBeLessThan(SHOWRUNNER_LIMITS.maxCostUsd / 2);
   });
 
   describe("the showrunner in another genre", () => {

@@ -232,10 +232,10 @@ describe("a long agent run passed from message to message (A7 fallback)", () => 
     const step = Number((await rowsFor("agent-queue-probe"))[0].cost_usd);
     expect(step).toBeGreaterThan(0);
 
-    // A step is admitted by reserving a cent against the cap on top of what was spent. The cap lets the first message send two
-    // steps (the second reserves after the first was paid) but leaves less than a cent once both are counted: the third step is
-    // refused to the next message, though that message's own spend is nothing, since it replays the first two.
-    const maxCostUsd = step + 0.01 + step / 2;
+    // A run is admitted to a step while it is under its cap. The cap is two steps and a half: the first message sends two steps (the ceiling of a message) and is paused under
+    // the cap; the next message replays them, and finds half a step of the cap left, which it spends on one more step, and so is over the cap. A cap for each message instead of
+    // for the run would let it send until its own two and a half steps were spent: five steps in all.
+    const maxCostUsd = step * 2.5;
     const model = byProgress(5);
     const results: ChunkedResult<{ verdict: string }>[] = [];
     const q = queue(async (item) => {
@@ -248,6 +248,6 @@ describe("a long agent run passed from message to message (A7 fallback)", () => 
       [true, "capped"],
       [false, "out_of_budget"],
     ]);
-    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(model.doGenerateCalls).toHaveLength(3);
   });
 });

@@ -3,7 +3,7 @@ import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { asTool, handOff, loadSkillTool, memorySkills, runAgent, schemaNameFor, sourceIds, submitTool, trimUsedResults, DEFAULT_TRIM, type AgentRun, type SubAgent } from "@/src/agents";
+import { AGENT_MAX_OUTPUT_TOKENS, asTool, handOff, loadSkillTool, memorySkills, runAgent, schemaNameFor, sourceIds, submitTool, trimUsedResults, DEFAULT_TRIM, type AgentRun, type SubAgent } from "@/src/agents";
 import type { Db } from "@/src/db";
 import { skillSource } from "@/src/packs";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
@@ -149,13 +149,50 @@ describe("runAgent", () => {
     expect(await runAgent(base(model, { stage: "agent-cap", maxSteps: 3 }))).toMatchObject({ ok: false, outcome: "capped", error: "no answer within 3 steps", steps: 3 });
     expect(await rowsFor("agent-cap")).toHaveLength(3);
 
-    // A step is reserved before it is sent: nothing goes out that the cap cannot hold (a reservation is at least a cent).
+    // A run whose cap is nothing sends nothing.
     const none = scripted([reply([call("lookup", { q: "again" })])]);
-    expect(await runAgent(base(none, { stage: "agent-cost-none", maxCostUsd: 1e-9 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 0 });
+    expect(await runAgent(base(none, { stage: "agent-cost-none", maxCostUsd: 0 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 0 });
     expect(none.doGenerateCalls).toHaveLength(0);
-    const one = scripted([reply([call("lookup", { q: "again" })])]);
-    expect(await runAgent(base(one, { stage: "agent-cost-one", maxCostUsd: 0.0101, maxOutputTokens: 100 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 1 });
-    expect(one.doGenerateCalls).toHaveLength(1);
+    // A step costs $0.00015 here (1,000 tokens in, 100 out, on luna). The cap is spent by what steps cost, not held back for a step's worst case (a cent): the
+    // run goes on while it is under the cap, and the step that takes it past the cap is the last.
+    const two = scripted([reply([call("lookup", { q: "again" })])]);
+    expect(await runAgent(base(two, { stage: "agent-cost-two", maxCostUsd: 0.0002, maxOutputTokens: 100 }))).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 2, costUsd: 0.0003 });
+    expect(two.doGenerateCalls).toHaveLength(2);
+  });
+
+  it("spends a cap on what steps cost: fifteen cheap steps of a dear model finish inside $0.30, and a run that really spends it stops", async () => {
+    // The strong model (1.00 and 5.00 dollars a million tokens) at 12,000 tokens in and 150 out a step costs $0.01275. Reserved at the worst case of a step (the output cap
+    // of 16,000 tokens, $0.08, and its input) each step would have been refused once about $0.2 of the $0.30 was spent, after eight steps.
+    const terra = (languageModel: MockLanguageModelV4): ModelChoice => ({ ...choiceOf(languageModel), model: "gpt-6.1-terra" });
+    const cheap = { ...usage, inputTokens: { total: 12_000, noCache: 12_000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 150, text: 150, reasoning: 0 } };
+    let sent = 0;
+    const steps = new MockLanguageModelV4({ doGenerate: async () => ({ ...(++sent < 16 ? reply([call("lookup", { q: `n${sent}` }, `lookup-${sent}`)]) : final("done")), usage: cheap }) });
+    const done = await runAgent({ ...base(steps, { stage: "agent-fifteen", maxSteps: 20, maxCostUsd: 0.3 }), choice: terra(steps) });
+    expect(done).toMatchObject({ ok: true, outcome: "submitted", steps: 16 });
+    expect(done.costUsd).toBeCloseTo(16 * 0.01275, 6);
+    expect(done.costUsd).toBeLessThan(0.3);
+    const rows = await rowsFor("agent-fifteen");
+    expect(rows).toHaveLength(16);
+    expect(rows.every((r) => r.error === null && Number(r.cost_usd) === 0.01275)).toBe(true);
+    // Every step went out at the cap the run gave it, not the build's 40,000 tokens.
+    expect(steps.doGenerateCalls.every((c) => (c.providerOptions as { openai: { max_completion_tokens: number } }).openai.max_completion_tokens === AGENT_MAX_OUTPUT_TOKENS)).toBe(true);
+
+    // The same steps at $0.10 each: the run stops when its cost reaches $0.30, after three, with the outcome out_of_budget and no more than the cap spent.
+    const dear = { ...usage, inputTokens: { total: 99_000, noCache: 99_000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 200, text: 200, reasoning: 0 } };
+    const spender = new MockLanguageModelV4({ doGenerate: async () => ({ ...reply([call("lookup", { q: "again" })]), usage: dear }) });
+    const spent = await runAgent({ ...base(spender, { stage: "agent-spender", maxSteps: 20, maxCostUsd: 0.3 }), choice: terra(spender) });
+    expect(spent).toMatchObject({ ok: false, outcome: "out_of_budget", error: "the run's budget of $0.3 is spent", steps: 3 });
+    expect(spender.doGenerateCalls).toHaveLength(3);
+    expect(spent.costUsd).toBeCloseTo(0.3, 6);
+  });
+
+  it("holds the budget above a run to every step's worst case, so a build's cap is never passed whatever the run's own", async () => {
+    // The run's own cap would take many steps; the build above it has $0.05 left and a step's worst case is its output cap ($0.08 at 16,000 tokens) plus its input.
+    const terra = (languageModel: MockLanguageModelV4): ModelChoice => ({ ...choiceOf(languageModel), model: "gpt-6.1-terra" });
+    const model = scripted([reply([call("lookup", { q: "again" })])]);
+    const build = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 0.05, stopped: false }) });
+    await expect(withBudget(build, () => runAgent({ ...base(model, { stage: "agent-build-above", maxCostUsd: 0.3 }), choice: terra(model) }))).rejects.toBeInstanceOf(BuildHalt);
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("counts a sub-agent's calls against the parent's cap", async () => {
@@ -163,7 +200,8 @@ describe("runAgent", () => {
     const child: SubAgent<{ q: string }, { verdict: string }> = (input) => runAgent(base(childModel, { stage: "agent-child", prompt: input.q, tools: {}, maxOutputTokens: 100 }));
     const research = asTool(child, { description: "Research.", inputSchema: z.object({ q: z.string() }), summarize: (o) => o.verdict });
     const parent = scripted([reply([call("research", { q: "the door" })]), final("done")]);
-    const result = await runAgent(base(parent, { stage: "agent-parent", tools: { research }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+    // The parent's step and the child's answer cost $0.0003 together, which is past the cap of $0.0002: the parent's second step is not sent.
+    const result = await runAgent(base(parent, { stage: "agent-parent", tools: { research }, maxCostUsd: 0.0002, maxOutputTokens: 100 }));
     expect(childModel.doGenerateCalls).toHaveLength(1);
     expect(result).toMatchObject({ ok: false, outcome: "out_of_budget", steps: 1 });
     expect(parent.doGenerateCalls).toHaveLength(1);
@@ -342,9 +380,9 @@ describe("runAgent", () => {
         return result.ok ? "answered" : result.error;
       },
     });
-    // The agent's step costs a little, the first inner call a little more; the second inner call no longer fits the cap.
+    // The agent's step costs a little; the first inner call is in flight holding its worst case (a cent) when the second asks, and the run's $0.01 is then taken.
     const parent = scripted([reply([call("ask", { n: 1 }, "a1"), call("ask", { n: 2 }, "a2")], "tool-calls"), final("never")]);
-    const sequential = await runAgent(base(parent, { stage: "agent-inside-cap", tools: { ask }, maxCostUsd: 0.0102, maxOutputTokens: 100, toolsContext: {} }));
+    const sequential = await runAgent(base(parent, { stage: "agent-inside-cap", tools: { ask }, maxCostUsd: 0.01, maxOutputTokens: 100, toolsContext: {} }));
     expect(sequential).toMatchObject({ ok: false, outcome: "out_of_budget" });
     expect(inner.doGenerateCalls).toHaveLength(1);
   });
@@ -360,9 +398,9 @@ describe("runAgent", () => {
     });
     try {
       const embed = tool({ description: "Embed.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => ((await embedTexts(db, [q], "agent-embed")) ? "embedded" : "none") });
-      // The step and the first embedding fit the cap; the second no longer does.
+      // The step and the first embedding bring the run to its cap ($0.00015 and $0.008); the next step is not sent, and so the second embedding.
       const model = scripted([reply([call("embed", { q: "a" }, "e1")]), reply([call("embed", { q: "b" }, "e2")]), final("never")]);
-      const result = await runAgent(base(model, { stage: "agent-embed-cap", tools: { embed }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+      const result = await runAgent(base(model, { stage: "agent-embed-cap", tools: { embed }, maxCostUsd: 0.008, maxOutputTokens: 100 }));
       expect(result).toMatchObject({ ok: false, outcome: "out_of_budget" });
       expect(sent).toHaveLength(1);
     } finally {
@@ -380,10 +418,10 @@ describe("runAgent", () => {
     });
     try {
       const embed = tool({ description: "Embed.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => ((await embedTexts(db, [q], "agent-embed-lost")) ? "embedded" : "none") });
-      // Each attempt reserves $0.004. The first embedding's two attempts are sent and lost, so each is charged that; the
-      // second embedding's first attempt no longer fits the cap and is never sent. Charged nothing, it would have gone out.
+      // Each attempt reserves $0.004. The first embedding's two attempts are sent and lost, so each is charged that, which brings the run to its cap; the
+      // next step is not sent, and so the second embedding. Charged nothing, they would have gone out.
       const model = scripted([reply([call("embed", { q: "a" }, "e1")]), reply([call("embed", { q: "b" }, "e2")]), final("never")]);
-      const result = await runAgent(base(model, { stage: "agent-embed-lost", tools: { embed }, maxCostUsd: 0.0102, maxOutputTokens: 100 }));
+      const result = await runAgent(base(model, { stage: "agent-embed-lost", tools: { embed }, maxCostUsd: 0.008, maxOutputTokens: 100 }));
       expect(result).toMatchObject({ ok: false, outcome: "out_of_budget" });
       expect(sent).toHaveLength(2);
       const rows = await db.selectFrom("model_call").select(["cost_usd"]).where("unit", "=", "agent-embed-lost").execute();

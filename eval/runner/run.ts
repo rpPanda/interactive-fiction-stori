@@ -55,9 +55,13 @@ export function requireCap(raw: string | undefined): number {
   return usd;
 }
 
-/** The budget a run's calls are admitted against: what the run's own calls have cost so far, and the cap. */
+/**
+ * The budget a run's calls are admitted against: what the run's own calls have cost so far, and the cap. A call is admitted while
+ * spent plus what is in flight is under the cap, so the run passes the cap by at most one call's worst case and a run's worst cases
+ * are not held back against it (an agent step reserves its worst case here through its run's budget).
+ */
 export function capBudget(capUsd: number, spent: () => Promise<number>): BuildBudget {
-  const source: BudgetSource = { check: async () => ({ spentUsd: await spent(), capUsd, stopped: false }) };
+  const source: BudgetSource = { check: async () => ({ spentUsd: await spent(), capUsd, stopped: false }), perCall: true };
   return new BuildBudget(source);
 }
 

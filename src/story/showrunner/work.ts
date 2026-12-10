@@ -13,9 +13,11 @@ export const ACT_TRIES = 3;
 export const ACT_AGENT_TRIES = 2;
 /**
  * The whole of one try (the agent, the part planner that stands in for it, its repair and the spoiler checks) has this long from the moment it holds the act, and no
- * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires.
+ * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. The agent may take 270 seconds (ACT_LIMITS) and the part
+ * planner that stands in for it then needs its own: one call on the strong model at high effort took 144 seconds at the median, 178 at the 90th percentile and 271 at the most
+ * (100 calls), and the spoiler check after it about 30. So 480: an agent that ran out of time still leaves the planner its 90th percentile.
  */
-export const ACT_DEADLINE_SECONDS = 270;
+export const ACT_DEADLINE_SECONDS = 480;
 /** How long a run holds the act at a time: the lease, which a live run renews every ACT_HEARTBEAT_SECONDS, and only while the try is inside its deadline, so a dead run is taken over within it and a run past its deadline is not kept alive. */
 export const ACT_LEASE_SECONDS = 90;
 export const ACT_HEARTBEAT_SECONDS = 30;

@@ -10,6 +10,7 @@
 // the site's spend limits (nor a reader's share of them): it keeps the slot and begins-per-hour limits, and the
 // reader's own monthly limit, if they set one.
 import { sql } from "kysely";
+import { agentOvershootUsd } from "@/src/agents";
 import { createDb, type Db } from "@/src/db";
 import type { Viewer } from "@/src/publishing/visibility";
 import { readerFlags } from "@/src/identity/reader";
@@ -40,7 +41,7 @@ import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worl
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
-import { showrunnerReserve, wantsShowrunner } from "./showrunner";
+import { RUN_OVERSHOOT_USD, showrunnerReserve, wantsShowrunner } from "./showrunner";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
 import { ATTEMPTS as WRITE_ATTEMPTS, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP } from "./telling/write";
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
@@ -176,9 +177,10 @@ export const COST = {
 
 /**
  * What planning an act at a break may cost at its caps, reserved from the story's payer before the run starts: the agent's own cap (its sub-agents' calls
- * included), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the briefs (two attempts, two rounds).
+ * included) and what a run may pass it by (one step), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the
+ * briefs (two attempts, two rounds).
  */
-export const ACT_USD = ACT_LIMITS.maxCostUsd + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6);
+export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6);
 
 /** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches), and the check against the world's fixed facts that every new plan goes through. */
 export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length)) + FIXED_FACTS_USD;
@@ -453,9 +455,9 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      // A cast or seat of the reader's own, or a world of their own, adds the casting agent's most to what planning may cost, and for a longer story the showrunner's, for every part it may plan.
+      // A cast or seat of the reader's own, or a world of their own, adds the casting agent's most (its cap and the one step a run may pass it by) to what planning may cost, and for a longer story the showrunner's, for every part it may plan.
       const showrunner = wantsShowrunner(waiting, waiting.length);
-      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd + agentOvershootUsd("small") : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
         planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner, readerWorldId: waiting.readerWorldId }, { genre: waiting.genre, narration: waiting.narration });

@@ -8,7 +8,7 @@
 //   rules, the reader's cast choices, the people the reader invested in and the reader's own world (their legacy heroes and what
 //   their stories chronicled) where they have one, and reports the conflicts it can point to.
 //
-// Contract (each): budget $0.05, 10 or 8 steps, 90 seconds; stage agent-research and agent-continuity; failure impact: the
+// Contract (each): budget $0.05 (counted at what the steps cost), 10 or 8 steps, 90 seconds; stage agent-research and agent-continuity; failure impact: the
 // showrunner reads "failed: …" and goes on without it. Injection exposure: reads the world's text (data, by the tools), the
 // showrunner's question or its proposal (data, in tags), and holds only read tools and submit, which writes nothing.
 import { z } from "zod";
@@ -24,8 +24,14 @@ import { observed, toolsText } from "./tools";
 
 export const RESEARCH_STAGE = "agent-research";
 export const CONTINUITY_STAGE = "agent-continuity";
-export const RESEARCH_LIMITS = { maxSteps: 10, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 };
-export const CONTINUITY_LIMITS = { maxSteps: 8, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 45_000 };
+/**
+ * What a sub-agent may take, on the small model at xhigh effort (the site's, luna). Measured on the casting and chronicler agents, which are runs of the same kind (154 steps): a
+ * step takes 12 seconds (90th percentile 31, at most 57), writes 1,300 tokens with its reasoning (90th percentile 4,200, at most 7,900) and costs $0.001 (at most $0.004), so a
+ * sub-agent's $0.05 holds more than ten steps and a step may take 60 seconds and write 12,000 tokens. (On the strong model, as an eval gives it when it names one model for every
+ * role, a step costs about $0.004 to $0.01.)
+ */
+export const RESEARCH_LIMITS = { maxSteps: 10, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 60_000, maxOutputTokens: 12_000 };
+export const CONTINUITY_LIMITS = { maxSteps: 8, maxCostUsd: 0.05, totalTimeoutMs: 90_000, stepTimeoutMs: 60_000, maxOutputTokens: 12_000 };
 
 export const Dossier = z.object({
   findings: z

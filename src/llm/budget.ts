@@ -20,6 +20,12 @@ export interface BudgetSource {
   check(): Promise<{ spentUsd: number; capUsd: number; stopped: boolean }>;
   /** Recorded on any call made inside the scope that names no run, so every paid call is attributable. */
   fallbackRunId?: string;
+  /**
+   * Admit a call while what has been spent plus what is in flight is under the cap, whatever the call's own worst case, so the cap
+   * is spent by what calls cost and not held back for a worst case: the total can pass the cap by at most the last admitted call's
+   * worst case. Otherwise a call is admitted only when its worst case fits in what is left.
+   */
+  perCall?: boolean;
 }
 
 /**
@@ -73,8 +79,8 @@ export class BuildBudget {
       if (this.halted) throw this.halted;
       const { spentUsd, capUsd, stopped } = await this.source.check();
       if (stopped) throw (this.halted = new BuildHalt("stopped", "the author stopped the build"));
-      if (spentUsd + this.reserved + usd > capUsd) {
-        throw (this.halted = new BuildHalt("cap", `the cap of $${capUsd.toFixed(2)} would be passed`));
+      if (this.source.perCall ? spentUsd + this.reserved >= capUsd : spentUsd + this.reserved + usd > capUsd) {
+        throw (this.halted = new BuildHalt("cap", `the cap of $${capUsd.toFixed(2)} ${this.source.perCall ? "is reached" : "would be passed"}`));
       }
       this.reserved += usd;
       this.inFlight += 1;
@@ -103,6 +109,10 @@ export class BuildBudget {
  * A cap on one run inside whatever cap is already in force: a call is reserved against this cap first and then against
  * the budget above it, so a run's own limit holds before each paid attempt, its retries and its sub-agents' calls, which
  * run under this budget. What a finished call cost is counted here and up the chain with `note`.
+ *
+ * With `perCall` (an agent's run, whose steps cost a small part of their worst case) a call is admitted while the run is under its cap, so the
+ * cap is spent by what steps really cost, and the run passes it by at most one call's worst case. The budget above is still held to every
+ * call's worst case, so a build's or a reader's cap is never passed.
  */
 export class RunBudget extends BuildBudget {
   private readonly spent: { usd: number };
@@ -110,9 +120,10 @@ export class RunBudget extends BuildBudget {
   constructor(
     capUsd: number,
     private readonly parent?: BuildBudget,
+    options: { perCall?: boolean } = {},
   ) {
     const spent = { usd: 0 };
-    super({ check: async () => ({ spentUsd: spent.usd, capUsd, stopped: false }), fallbackRunId: parent?.runId });
+    super({ check: async () => ({ spentUsd: spent.usd, capUsd, stopped: false }), fallbackRunId: parent?.runId, perCall: options.perCall });
     this.spent = spent;
   }
 

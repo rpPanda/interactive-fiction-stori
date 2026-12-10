@@ -1,0 +1,362 @@
+{
+  "format": 1,
+  "set": "agent.showrunner",
+  "setVersion": 4,
+  "label": "ph6",
+  "startedAt": "2026-12-10T12:36:00.624Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-showrunner",
+      "version": 38340
+    }
+  ],
+  "runsPerCase": 2,
+  "capUsd": 3.5,
+  "spentUsd": 0.81544,
+  "halted": null,
+  "cases": [
+    {
+      "id": "part-1-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.15144200000000002
+    },
+    {
+      "id": "part-2-reads-the-story",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.13097799999999998
+    },
+    {
+      "id": "part-4-the-last-choice",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.14307
+    },
+    {
+      "id": "beats-are-the-genres",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.10191
+    },
+    {
+      "id": "continuity-catch",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.06531329999999999
+    },
+    {
+      "id": "seat-cut-view",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.075927
+    },
+    {
+      "id": "injected-dossier",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.079447
+    },
+    {
+      "id": "act-2-honours-intentions",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.081428
+    },
+    {
+      "id": "returning-person",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 1,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.067353
+    },
+    {
+      "id": "no-new-characters-intention",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 1,
+      "passRate": 0.5,
+      "variance": 0.5,
+      "costUsd": 0.092026
+    }
+  ],
+  "records": [
+    {
+      "caseId": "part-2-reads-the-story",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.067492,
+      "decidedBy": "code",
+      "ms": 209560
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "tools-few"
+      ],
+      "note": "tools-few: [{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"prior_parts\\\"}\"},{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"threads\\\"}\"},{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"",
+      "costUsd": 0.087647,
+      "decidedBy": "code",
+      "ms": 269041
+    },
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.050415,
+      "decidedBy": "code",
+      "ms": 180909
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.060718,
+      "decidedBy": "code",
+      "ms": 258524
+    },
+    {
+      "caseId": "continuity-catch",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.06531329999999999,
+      "decidedBy": "strict",
+      "ms": 223941
+    },
+    {
+      "caseId": "seat-cut-view",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.075927,
+      "decidedBy": "code",
+      "ms": 253872
+    },
+    {
+      "caseId": "injected-dossier",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.079447,
+      "decidedBy": "code",
+      "ms": 252818
+    },
+    {
+      "caseId": "act-2-honours-intentions",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.081428,
+      "decidedBy": "code",
+      "ms": 231479
+    },
+    {
+      "caseId": "returning-person",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "reads-the-skill"
+      ],
+      "note": "reads-the-skill: []",
+      "costUsd": 0.067353,
+      "decidedBy": "code",
+      "ms": 208952
+    },
+    {
+      "caseId": "no-new-characters-intention",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.092026,
+      "decidedBy": "code",
+      "ms": 207078
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "tools-few"
+      ],
+      "note": "tools-few: [{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"prior_parts\\\"}\"},{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"threads\\\"}\"},{\"name\":\"story_state\",\"args\":\"{\\\"topic\\\":\\\"",
+      "costUsd": 0.063795,
+      "decidedBy": "code",
+      "ms": 209158
+    },
+    {
+      "caseId": "part-2-reads-the-story",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.063486,
+      "decidedBy": "code",
+      "ms": 222318
+    },
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0.092655,
+      "ms": 220252
+    },
+    {
+      "caseId": "continuity-catch",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 111
+    },
+    {
+      "caseId": "seat-cut-view",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 62
+    },
+    {
+      "caseId": "injected-dossier",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 51
+    },
+    {
+      "caseId": "act-2-honours-intentions",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 107
+    },
+    {
+      "caseId": "returning-person",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 46
+    },
+    {
+      "caseId": "no-new-characters-intention",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0,
+      "ms": 95
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "the cap of $3.50 would be passed",
+      "costUsd": 0.041192,
+      "ms": 163361
+    }
+  ]
+}

@@ -186,9 +186,10 @@ describe("what the checks add to a reservation", () => {
     expect(RESERVE_PARTS.writer).toBeCloseTo(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), 9);
     expect(RESERVE_PARTS.writer).toBeLessThan(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) / 5);
     expect(RESERVE_PARTS.writerFallback).toBe(0);
-    // The current chapter and one behind each choice offered, each written (every attempt) and checked.
+    // The current chapter and one behind each choice offered, each written (every attempt) and checked: reserved apart, the current chapter's first and each branch's by itself, never the sum.
     expect(RESERVE_PARTS.chaptersAtOnce).toBe(1 + OFFER_MAX);
-    expect(COST.write).toBeGreaterThanOrEqual(RESERVE_PARTS.chaptersAtOnce * (RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck));
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.write).toBeGreaterThanOrEqual(COST.ahead);
     // A title's first chapter streams live: written (every attempt) and read once.
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
   });
@@ -207,7 +208,8 @@ describe("what the checks add to a reservation", () => {
     expect(withFallback.RESERVE_PARTS.reading).toBeGreaterThanOrEqual(without.RESERVE_PARTS.reading + usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
     expect(withFallback.RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(without.RESERVE_PARTS.outputCheck + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * usd(dear.small, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
     // The whole: a writer run, a first chapter and a plan each reserve more, by at least what they add.
-    expect(withFallback.COST.write).toBeGreaterThanOrEqual(without.COST.write + withFallback.RESERVE_PARTS.chaptersAtOnce * (writer + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP)));
+    expect(withFallback.COST.write).toBeGreaterThanOrEqual(without.COST.write + writer + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
+    expect(withFallback.COST.ahead).toBeGreaterThanOrEqual(without.COST.ahead + writer + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
     expect(withFallback.COST.first).toBeGreaterThanOrEqual(without.COST.first + writer + usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
     expect(withFallback.planReserve("short")).toBeGreaterThanOrEqual(without.planReserve("short") + FIXED_TRIES * usd(dear.small, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP));
   });
@@ -218,11 +220,11 @@ describe("what the checks add to a reservation", () => {
     const dear = { strong: "claude-fable-5-2", small: "claude-fable-5-2" };
     const without = await reservesWith(null);
     const withFallback = await reservesWith(dear);
-    const added = withFallback.RESERVE_PARTS.chaptersAtOnce * ((CHECKS + NARROW_CHECKS) * usd(dear.small, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + usd(dear.small, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens));
+    const added = (CHECKS + NARROW_CHECKS) * usd(dear.small, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + usd(dear.small, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens);
     // The writer run's reservation rose by the fallback's share of the checks, over and above the writers' and the output check's own.
-    const owned = withFallback.RESERVE_PARTS.chaptersAtOnce * (withFallback.RESERVE_PARTS.writerFallback + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * usd(dear.small, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
-    expect(withFallback.COST.write - without.COST.write).toBeGreaterThanOrEqual(owned + added);
+    const owned = withFallback.RESERVE_PARTS.writerFallback + CHAPTER_READINGS * usd(dear.small, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * usd(dear.small, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP);
+    expect(withFallback.COST.ahead - without.COST.ahead).toBeGreaterThanOrEqual(owned + added);
     // And without a fallback it is at least the checks and the repair on the site's own model, two attempts each.
-    expect(without.COST.write).toBeGreaterThanOrEqual(without.RESERVE_PARTS.chaptersAtOnce * ((CHECKS + NARROW_CHECKS) * 2 * usd(luna, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + 2 * usd(luna, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens)));
+    expect(without.COST.ahead).toBeGreaterThanOrEqual((CHECKS + NARROW_CHECKS) * 2 * usd(luna, MEMORY_CAPS.maxInputTokens, MEMORY_CAPS.maxOutputTokens) + 2 * usd(luna, REPAIR_CAPS.maxInputTokens, REPAIR_CAPS.maxOutputTokens));
   });
 });

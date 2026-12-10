@@ -422,7 +422,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
             "last"
           ],
           "tighten": [],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "medium": {
           "key": [
@@ -433,7 +441,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "tighten": [
             "part-close"
           ],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "novel": {
           "key": [
@@ -444,7 +460,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "tighten": [
             "part-close"
           ],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         }
       },
       "telling": {
@@ -1119,7 +1143,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
             "last"
           ],
           "tighten": [],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "medium": {
           "key": [
@@ -1132,7 +1164,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           ],
           "rest": [
             "part-open"
-          ]
+          ],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "novel": {
           "key": [
@@ -1145,7 +1185,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           ],
           "rest": [
             "part-open"
-          ]
+          ],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         }
       },
       "telling": {

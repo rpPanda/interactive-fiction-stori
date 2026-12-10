@@ -30,7 +30,7 @@ toneRules: rules that darken the tone (0 shades hopeful, 1–2 bittersweet, 3+ d
 offerRules: what every offer must include (replaces mystery-only checks in checkOffer).
 stageRules: rules the pack adds at each of the six stages (B4).
 spoilers: what is withheld until a thread resolves.
-pacing: per length, which chapters tighten and which rest, and which are key chapters (Engine E uses the strong model there).
+pacing: per length, which chapters tighten and which rest, and which are key chapters (Engine E uses the strong model there), and `chapterWords` and `scenes`: how long a chapter of a story written in scenes is (mystery 3,500 to 4,500 words, romance 4,000 to 5,000: the upper end of a conventional novel chapter) and how many scenes it has (three or four, of about 1,000 to 1,400 words; a pack without them has src/story/scenes.ts's default). `wordRanges` stays for the stories begun before scenes.
 telling: the genre's favoured tellings and switches (several witnesses on one event for mystery; letters alternating with a narrator for epistolary romance), and its limits on sections per chapter and minimum section length (Engine C).
 wordRanges, borderline examples for the planner, choice examples.
 Pack-wide rules from INA's Wildermyth postmortem: never troll the reader; costs in proportion to the choice; frame choices as trade-offs, never traps.

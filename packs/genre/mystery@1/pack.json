@@ -235,9 +235,9 @@
     }
   ],
   "pacing": {
-    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [] },
-    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [] },
-    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [] }
+    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
+    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
+    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } }
   },
   "telling": {
     "tellings": ["close", "alternating", "narrator", "time-jumps"],

@@ -11,6 +11,8 @@ export interface RunRecord {
   failed: string[];
   /** The checks passed and the case has a rubric that no judge graded: not a pass, and not counted in a pass rate. */
   ungraded?: boolean;
+  /** Which stage of the grading cascade decided the run: the code checks, the strict or the lenient judge, or "dispute" (left for a person); "judge" for a single judge. */
+  decidedBy?: "code" | "strict" | "lenient" | "dispute" | "judge";
   note?: string;
   costUsd: number;
   ms: number;

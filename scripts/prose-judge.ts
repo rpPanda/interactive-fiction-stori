@@ -1,11 +1,12 @@
 // Blind-judges stories written before and after a prose change, one judge call per pair, and unblinds the result.
-// Makes model calls (gpt-6.2-sol, about $0.05 a pair). Each --pair is "<world name>|<old story .md>|<new story .md>".
+// Makes model calls (about $0.05 a pair), on the model family that did not write the chapters (src/quality/cascade.ts: Anthropic
+// where production runs on OpenAI; QUALITY_GRADER=provider/model names one). Each --pair is "<world name>|<old story .md>|<new story .md>".
 // npm run prose-judge -- --pair "Pride and Prejudice|docs/stories-to-vet/old.md|docs/stories-to-vet/quality/new.md" [--out report.md]
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { namedChoice } from "@/src/llm/providers";
+import { graderChoice, graderConfig } from "@/src/quality/cascade";
 import { voicePassageAddresses } from "@/src/story/telling/context";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { judgePrompt, lettered } from "@/eval/prose-quality/judge";
@@ -17,6 +18,8 @@ async function main() {
   const { values } = parseArgs({ options: { pair: { type: "string", multiple: true }, out: { type: "string" }, seed: { type: "string", default: "7" } } });
   if (!values.pair?.length) throw new Error('--pair "<world>|<old.md>|<new.md>" is required');
   const db = createDb();
+  const grader = graderConfig(process.env, "strong");
+  if (!grader.independent) console.warn(`warning: the judge ${grader.provider}/${grader.model} is of the family that wrote the chapters`);
   const report: string[] = ["| World | Side | Chapters | Voice | Craft | print / work / reject | Mean rank |", "|---|---|---|---|---|---|---|"];
   let spent = 0;
   try {
@@ -28,7 +31,7 @@ async function main() {
       const chapters = (file: string) => chaptersOf(readFileSync(file, "utf8")).map((c) => c.join("\n\n"));
       const entries = lettered(chapters(oldFile), chapters(newFile), Number(values.seed));
       const result = await callStructured(
-        { db, stage: "prose-quality-judge", tier: "strong", unit: `prose-quality/${name}`, choice: namedChoice("openai", "gpt-6.2-sol", "medium"), maxOutputTokens: 12_000 },
+        { db, stage: "prose-quality-judge", tier: "strong", unit: `prose-quality/${name}`, choice: graderChoice("medium", grader), maxOutputTokens: 12_000 },
         judgePrompt,
         { world: name, reference, entries },
       );
@@ -48,7 +51,7 @@ async function main() {
         console.log(`${name} ${e.letter} = ${e.side} ch${e.chapter}: voice ${m.voice} craft ${m.craft} ${m.verdict}. ${m.note}`);
       }
     }
-    report.push("", `Judge cost: $${spent.toFixed(3)}`);
+    report.push("", `Judge ${grader.provider}/${grader.model}, cost: $${spent.toFixed(3)}`);
     console.log(report.join("\n"));
     if (values.out) writeFileSync(values.out, `${report.join("\n")}\n`);
   } finally {

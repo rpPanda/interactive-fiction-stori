@@ -146,6 +146,7 @@ export async function streamProse(
         fallbackUsed: meta.fallbackUsed === true || choice !== primary,
         error,
         chargeUsd,
+        settingsExtra: firstTextMs === null ? undefined : { firstTextMs },
       });
       admission.settle(costUsd);
       total.callIds.push(id);

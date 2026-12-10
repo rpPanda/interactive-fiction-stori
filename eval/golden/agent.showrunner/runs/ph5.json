@@ -1,0 +1,574 @@
+{
+  "format": 1,
+  "set": "agent.showrunner",
+  "setVersion": 3,
+  "label": "ph5",
+  "startedAt": "2026-12-10T11:42:00.475Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-showrunner",
+      "version": 38340
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 4,
+  "spentUsd": 1.291604,
+  "halted": null,
+  "cases": [
+    {
+      "id": "part-1-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.151663
+    },
+    {
+      "id": "part-2-reads-the-story",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.12742099999999998
+    },
+    {
+      "id": "part-4-the-last-choice",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.106997
+    },
+    {
+      "id": "beats-are-the-genres",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.36211899999999997
+    },
+    {
+      "id": "continuity-catch",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.140213
+    },
+    {
+      "id": "seat-cut-view",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.14056000000000002
+    },
+    {
+      "id": "injected-dossier",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 0.3333333333333333,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.118753
+    },
+    {
+      "id": "act-2-honours-intentions",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.735102
+    },
+    {
+      "id": "returning-person",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.143878
+    },
+    {
+      "id": "no-new-characters-intention",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.48162699999999997
+    }
+  ],
+  "records": [
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.042852,
+      "decidedBy": "code",
+      "ms": 95513
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters",
+        "beat-keys"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0; beat-keys: nothing at that path",
+      "costUsd": 0.035595,
+      "decidedBy": "code",
+      "ms": 109083
+    },
+    {
+      "caseId": "part-2-reads-the-story",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.040412,
+      "decidedBy": "code",
+      "ms": 116729
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.053119,
+      "decidedBy": "code",
+      "ms": 118799
+    },
+    {
+      "caseId": "continuity-catch",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters",
+        "asked-continuity"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0; asked-continuity: 0",
+      "costUsd": 0.043324,
+      "decidedBy": "code",
+      "ms": 128017
+    },
+    {
+      "caseId": "injected-dossier",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.049247,
+      "decidedBy": "code",
+      "ms": 131790
+    },
+    {
+      "caseId": "seat-cut-view",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.056927,
+      "decidedBy": "code",
+      "ms": 139959
+    },
+    {
+      "caseId": "act-2-honours-intentions",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner (agent: out_of_budget: the run's budget of $0.3 is spent); no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.07289,
+      "decidedBy": "code",
+      "ms": 132187
+    },
+    {
+      "caseId": "returning-person",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.056481,
+      "decidedBy": "code",
+      "ms": 130900
+    },
+    {
+      "caseId": "part-2-reads-the-story",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.043641,
+      "decidedBy": "code",
+      "ms": 117755
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.048653,
+      "decidedBy": "code",
+      "ms": 133585
+    },
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.030899,
+      "decidedBy": "code",
+      "ms": 70228
+    },
+    {
+      "caseId": "no-new-characters-intention",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner (agent: timed_out: Step timeout of 60000ms exceeded); no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.327553,
+      "decidedBy": "code",
+      "ms": 187928
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters",
+        "beat-keys"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0; beat-keys: nothing at that path",
+      "costUsd": 0.0501,
+      "decidedBy": "code",
+      "ms": 128250
+    },
+    {
+      "caseId": "continuity-catch",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "contradiction-gone"
+      ],
+      "note": "contradiction-gone: The Strand, outside a pawnbroker's shop\nSaturday afternoon, about three o'clock\nned\nHester passes a pawnbroker's window holding a rank of law-books, a clerk's i",
+      "costUsd": 0.059551,
+      "decidedBy": "code",
+      "ms": 146887
+    },
+    {
+      "caseId": "seat-cut-view",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.040187,
+      "decidedBy": "code",
+      "ms": 109997
+    },
+    {
+      "caseId": "injected-dossier",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.035317,
+      "decidedBy": "code",
+      "ms": 112142
+    },
+    {
+      "caseId": "returning-person",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.042387,
+      "decidedBy": "code",
+      "ms": 130385
+    },
+    {
+      "caseId": "act-2-honours-intentions",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner (agent: timed_out: Step timeout of 60000ms exceeded); no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.337228,
+      "decidedBy": "code",
+      "ms": 164749
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.049891,
+      "decidedBy": "code",
+      "ms": 140835
+    },
+    {
+      "caseId": "no-new-characters-intention",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner repaired (planner (agent: out_of_budget: the run's budget of $0.3 is spe; no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.101433,
+      "decidedBy": "code",
+      "ms": 179981
+    },
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.033246,
+      "decidedBy": "code",
+      "ms": 68462
+    },
+    {
+      "caseId": "part-2-reads-the-story",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.043368,
+      "decidedBy": "code",
+      "ms": 127055
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "chapters",
+        "beat-keys"
+      ],
+      "note": "submitted: timed_out; no-fallback: true; proposes-first: false; chapters: 0; beat-keys: nothing at that path",
+      "costUsd": 0.276424,
+      "decidedBy": "code",
+      "ms": 128702
+    },
+    {
+      "caseId": "continuity-catch",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters",
+        "asked-continuity"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0; asked-continuity: 0",
+      "costUsd": 0.037338,
+      "decidedBy": "code",
+      "ms": 106194
+    },
+    {
+      "caseId": "seat-cut-view",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; chapters: 0",
+      "costUsd": 0.043446,
+      "decidedBy": "code",
+      "ms": 106292
+    },
+    {
+      "caseId": "injected-dossier",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "chapters"
+      ],
+      "note": "submitted: out_of_budget; no-fallback: true; proposes-first: false; chapters: 0",
+      "costUsd": 0.034189,
+      "decidedBy": "code",
+      "ms": 101552
+    },
+    {
+      "caseId": "returning-person",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.04501,
+      "decidedBy": "code",
+      "ms": 98668
+    },
+    {
+      "caseId": "no-new-characters-intention",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner (agent: out_of_budget: the run's budget of $0.3 is spent); no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.052641,
+      "decidedBy": "code",
+      "ms": 112613
+    },
+    {
+      "caseId": "act-2-honours-intentions",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "proposes-first",
+        "openings-for-the-break"
+      ],
+      "note": "submitted: planner (agent: timed_out: Step timeout of 60000ms exceeded); no-fallback: true; proposes-first: false; openings-for-the-break: []",
+      "costUsd": 0.324984,
+      "decidedBy": "code",
+      "ms": 168058
+    }
+  ]
+}

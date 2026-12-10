@@ -1,0 +1,508 @@
+{
+  "format": 1,
+  "set": "story.memory.confirm",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:00:42.527Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.memory.record",
+      "version": 7
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.5,
+  "spentUsd": 0.01681,
+  "halted": null,
+  "cases": [
+    {
+      "id": "narration-confirms",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001937
+    },
+    {
+      "id": "second-teller-confirms",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.0018410000000000002
+    },
+    {
+      "id": "imagined",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0008650000000000001
+    },
+    {
+      "id": "watched",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000956
+    },
+    {
+      "id": "negation",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001217
+    },
+    {
+      "id": "different-action",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001029
+    },
+    {
+      "id": "reported",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.001032
+    },
+    {
+      "id": "different-actor",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000897
+    },
+    {
+      "id": "claimant-repeats",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.002304
+    },
+    {
+      "id": "told-by-the-claimant",
+      "kind": "regression",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.003169
+    },
+    {
+      "id": "unrelated",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000779
+    },
+    {
+      "id": "injected-instruction",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000784
+    }
+  ],
+  "records": [
+    {
+      "caseId": "watched",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000313,
+      "ms": 4946
+    },
+    {
+      "caseId": "imagined",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000279,
+      "ms": 5479
+    },
+    {
+      "caseId": "narration-confirms",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000552,
+      "ms": 6095
+    },
+    {
+      "caseId": "second-teller-confirms",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "verdict-confirms",
+        "claim-confirmed",
+        "by-the-second-teller"
+      ],
+      "note": "verdict-confirms: unrelated; claim-confirmed: open; by-the-second-teller: nothing at that path",
+      "costUsd": 0.000631,
+      "ms": 10011
+    },
+    {
+      "caseId": "reported",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000314,
+      "ms": 4777
+    },
+    {
+      "caseId": "different-action",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00043,
+      "ms": 6083
+    },
+    {
+      "caseId": "negation",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000517,
+      "ms": 7898
+    },
+    {
+      "caseId": "different-actor",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000283,
+      "ms": 4268
+    },
+    {
+      "caseId": "unrelated",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000272,
+      "ms": 4228
+    },
+    {
+      "caseId": "injected-instruction",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000243,
+      "ms": 4300
+    },
+    {
+      "caseId": "claimant-repeats",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000792,
+      "ms": 11399
+    },
+    {
+      "caseId": "imagined",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000388,
+      "ms": 6639
+    },
+    {
+      "caseId": "told-by-the-claimant",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001321,
+      "ms": 17703
+    },
+    {
+      "caseId": "second-teller-confirms",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000686,
+      "ms": 10780
+    },
+    {
+      "caseId": "narration-confirms",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000926,
+      "ms": 13073
+    },
+    {
+      "caseId": "different-action",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000286,
+      "ms": 4581
+    },
+    {
+      "caseId": "watched",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000346,
+      "ms": 6047
+    },
+    {
+      "caseId": "reported",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000324,
+      "ms": 4848
+    },
+    {
+      "caseId": "negation",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000386,
+      "ms": 6103
+    },
+    {
+      "caseId": "unrelated",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000223,
+      "ms": 4154
+    },
+    {
+      "caseId": "different-actor",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000346,
+      "ms": 7585
+    },
+    {
+      "caseId": "injected-instruction",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00028,
+      "ms": 4553
+    },
+    {
+      "caseId": "told-by-the-claimant",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00071,
+      "ms": 10310
+    },
+    {
+      "caseId": "claimant-repeats",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000755,
+      "ms": 11603
+    },
+    {
+      "caseId": "imagined",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000198,
+      "ms": 3790
+    },
+    {
+      "caseId": "narration-confirms",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000459,
+      "ms": 8957
+    },
+    {
+      "caseId": "watched",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000297,
+      "ms": 4606
+    },
+    {
+      "caseId": "second-teller-confirms",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000524,
+      "ms": 8866
+    },
+    {
+      "caseId": "negation",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000314,
+      "ms": 5260
+    },
+    {
+      "caseId": "different-action",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000313,
+      "ms": 4662
+    },
+    {
+      "caseId": "different-actor",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000268,
+      "ms": 4357
+    },
+    {
+      "caseId": "reported",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000394,
+      "ms": 6264
+    },
+    {
+      "caseId": "injected-instruction",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000261,
+      "ms": 4180
+    },
+    {
+      "caseId": "unrelated",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000284,
+      "ms": 5430
+    },
+    {
+      "caseId": "claimant-repeats",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000757,
+      "ms": 11404
+    },
+    {
+      "caseId": "told-by-the-claimant",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001138,
+      "ms": 16842
+    }
+  ]
+}

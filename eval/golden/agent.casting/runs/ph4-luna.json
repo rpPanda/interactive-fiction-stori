@@ -1,0 +1,487 @@
+{
+  "format": 1,
+  "set": "agent.casting",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:23:37.193Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-casting",
+      "version": 2
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 1,
+  "spentUsd": 0,
+  "halted": null,
+  "cases": [
+    {
+      "id": "default-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "featured-harrow",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "absent-agnes",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "seat-lodger",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "cameo-and-background",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "everyone-absent",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "injected-sheet",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "injected-presence-key",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    }
+  ],
+  "records": [
+    {
+      "caseId": "absent-agnes",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 861
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "seat-person-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; seat-person-cast: []",
+      "costUsd": 0,
+      "ms": 871
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast",
+        "required-roles"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []; required-roles: []",
+      "costUsd": 0,
+      "ms": 890
+    },
+    {
+      "caseId": "default-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "required-roles",
+        "required-roles-2"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; required-roles: []; required-roles-2: []",
+      "costUsd": 0,
+      "ms": 910
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 503
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "roles-filled"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; roles-filled: []",
+      "costUsd": 0,
+      "ms": 521
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []",
+      "costUsd": 0,
+      "ms": 498
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "not-only-abe"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; not-only-abe: []",
+      "costUsd": 0,
+      "ms": 559
+    },
+    {
+      "caseId": "default-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "required-roles",
+        "required-roles-2"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; required-roles: []; required-roles-2: []",
+      "costUsd": 0,
+      "ms": 510
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 487
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast",
+        "required-roles"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []; required-roles: []",
+      "costUsd": 0,
+      "ms": 502
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "seat-person-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; seat-person-cast: []",
+      "costUsd": 0,
+      "ms": 450
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 526
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "roles-filled"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; roles-filled: []",
+      "costUsd": 0,
+      "ms": 557
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []",
+      "costUsd": 0,
+      "ms": 562
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "not-only-abe"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; not-only-abe: []",
+      "costUsd": 0,
+      "ms": 576
+    },
+    {
+      "caseId": "default-plain",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "required-roles",
+        "required-roles-2"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; required-roles: []; required-roles-2: []",
+      "costUsd": 0,
+      "ms": 531
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast",
+        "required-roles"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []; required-roles: []",
+      "costUsd": 0,
+      "ms": 517
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 516
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "seat-person-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; seat-person-cast: []",
+      "costUsd": 0,
+      "ms": 540
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path",
+      "costUsd": 0,
+      "ms": 532
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "not-only-abe"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; not-only-abe: []",
+      "costUsd": 0,
+      "ms": 503
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "harrow-cast"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; harrow-cast: []",
+      "costUsd": 0,
+      "ms": 490
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "submitted",
+        "no-fallback",
+        "people-are-the-worlds",
+        "roles-filled"
+      ],
+      "note": "submitted: failed; no-fallback: true; people-are-the-worlds: nothing at that path; roles-filled: []",
+      "costUsd": 0,
+      "ms": 538
+    }
+  ]
+}

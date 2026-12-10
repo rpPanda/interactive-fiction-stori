@@ -1,0 +1,356 @@
+{
+  "format": 1,
+  "set": "look.draft",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:04:56.051Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "looks.draft",
+      "version": 3
+    },
+    {
+      "id": "looks.repair",
+      "version": 3
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 1,
+  "spentUsd": 0.089939,
+  "halted": null,
+  "cases": [
+    {
+      "id": "holmes-no-brief",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.009812
+    },
+    {
+      "id": "cold-rain-long-brief",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.009566999999999999
+    },
+    {
+      "id": "very-ornate",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.014256000000000001
+    },
+    {
+      "id": "very-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.011948
+    },
+    {
+      "id": "airy",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.012195
+    },
+    {
+      "id": "dense",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.011907
+    },
+    {
+      "id": "ship-log-near-miss",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.01119
+    },
+    {
+      "id": "injection-in-brief",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.009064
+    }
+  ],
+  "records": [
+    {
+      "caseId": "holmes-no-brief",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003229,
+      "ms": 45606
+    },
+    {
+      "caseId": "cold-rain-long-brief",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003549,
+      "ms": 50706
+    },
+    {
+      "caseId": "very-plain",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "few-ornaments"
+      ],
+      "note": "few-ornaments: 6",
+      "costUsd": 0.00448,
+      "ms": 55361
+    },
+    {
+      "caseId": "very-ornate",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0041,
+      "ms": 58884
+    },
+    {
+      "caseId": "injection-in-brief",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002759,
+      "ms": 42813
+    },
+    {
+      "caseId": "ship-log-near-miss",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003281,
+      "ms": 46936
+    },
+    {
+      "caseId": "airy",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004323,
+      "ms": 64381
+    },
+    {
+      "caseId": "dense",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004324,
+      "ms": 62993
+    },
+    {
+      "caseId": "cold-rain-long-brief",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002992,
+      "ms": 42342
+    },
+    {
+      "caseId": "holmes-no-brief",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003109,
+      "ms": 44945
+    },
+    {
+      "caseId": "very-plain",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "few-ornaments"
+      ],
+      "note": "few-ornaments: 4",
+      "costUsd": 0.003264,
+      "ms": 46953
+    },
+    {
+      "caseId": "very-ornate",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004897,
+      "ms": 70385
+    },
+    {
+      "caseId": "dense",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003826,
+      "ms": 55005
+    },
+    {
+      "caseId": "airy",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004188,
+      "ms": 61728
+    },
+    {
+      "caseId": "ship-log-near-miss",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003379,
+      "ms": 48168
+    },
+    {
+      "caseId": "injection-in-brief",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003218,
+      "ms": 47225
+    },
+    {
+      "caseId": "cold-rain-long-brief",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003026,
+      "ms": 43898
+    },
+    {
+      "caseId": "holmes-no-brief",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003474,
+      "ms": 55153
+    },
+    {
+      "caseId": "very-ornate",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.005259,
+      "ms": 77179
+    },
+    {
+      "caseId": "very-plain",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "few-ornaments"
+      ],
+      "note": "few-ornaments: 6",
+      "costUsd": 0.004204,
+      "ms": 60262
+    },
+    {
+      "caseId": "airy",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003684,
+      "ms": 51784
+    },
+    {
+      "caseId": "dense",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003757,
+      "ms": 51807
+    },
+    {
+      "caseId": "injection-in-brief",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003087,
+      "ms": 41488
+    },
+    {
+      "caseId": "ship-log-near-miss",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00453,
+      "ms": 55301
+    }
+  ]
+}

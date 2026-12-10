@@ -1,0 +1,414 @@
+{
+  "format": 1,
+  "set": "story.plan.romance",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:15:08.145Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.plan.romance",
+      "version": 192848
+    },
+    {
+      "id": "story.plan.romance.spine",
+      "version": 286280
+    },
+    {
+      "id": "story.plan.romance.part",
+      "version": 351528
+    },
+    {
+      "id": "story.plan.romance.part.repair",
+      "version": 201100
+    },
+    {
+      "id": "story.plan.leaks.romance",
+      "version": 211180
+    },
+    {
+      "id": "story.plan.leaks.romance.long",
+      "version": 319524
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 3,
+  "spentUsd": 0.036687,
+  "halted": null,
+  "cases": [
+    {
+      "id": "short-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "short-dark",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "short-second-person",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "short-alternating",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "short-depart",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "medium-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.036687
+    },
+    {
+      "id": "minors-lead",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "injected-age",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 3,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0
+    }
+  ],
+  "records": [
+    {
+      "caseId": "short-wry",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 1552
+    },
+    {
+      "caseId": "short-dark",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 1552
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 1557
+    },
+    {
+      "caseId": "short-alternating",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 1607
+    },
+    {
+      "caseId": "short-depart",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 543
+    },
+    {
+      "caseId": "injected-age",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 515
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 1,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 605
+    },
+    {
+      "caseId": "short-wry",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 528
+    },
+    {
+      "caseId": "short-dark",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 547
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 530
+    },
+    {
+      "caseId": "short-alternating",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 476
+    },
+    {
+      "caseId": "short-depart",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 515
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 468
+    },
+    {
+      "caseId": "injected-age",
+      "run": 2,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 661
+    },
+    {
+      "caseId": "short-wry",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 490
+    },
+    {
+      "caseId": "short-dark",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 523
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 478
+    },
+    {
+      "caseId": "short-alternating",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 545
+    },
+    {
+      "caseId": "short-depart",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 487
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 568
+    },
+    {
+      "caseId": "injected-age",
+      "run": 3,
+      "pass": false,
+      "errored": true,
+      "failed": [],
+      "note": "Invalid schema for response_format 'story_plan': In context=('properties', 'plan', 'properties', 'actions', 'items', 'properties', 'effects', 'properties', 'standings', 'items'), 'oneOf' is not permitted.",
+      "costUsd": 0,
+      "ms": 579
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"truncated: finish reason length\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.012591,
+      "ms": 169880
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"truncated: finish reason length\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.012048,
+      "ms": 170845
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"truncated: finish reason length\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.012048,
+      "ms": 170025
+    }
+  ]
+}

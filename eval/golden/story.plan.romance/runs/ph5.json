@@ -1,0 +1,493 @@
+{
+  "format": 1,
+  "set": "story.plan.romance",
+  "setVersion": 1,
+  "label": "ph5",
+  "startedAt": "2026-12-10T11:23:30.833Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.plan.romance",
+      "version": 192848
+    },
+    {
+      "id": "story.plan.romance.spine",
+      "version": 130448
+    },
+    {
+      "id": "story.plan.romance.part",
+      "version": 351528
+    },
+    {
+      "id": "story.plan.romance.part.repair",
+      "version": 201100
+    },
+    {
+      "id": "story.plan.leaks.romance",
+      "version": 211180
+    },
+    {
+      "id": "story.plan.leaks.romance.long",
+      "version": 319524
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 2.5,
+  "spentUsd": 1.414898,
+  "halted": null,
+  "cases": [
+    {
+      "id": "short-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.11816900000000001
+    },
+    {
+      "id": "short-dark",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 0.6666666666666666,
+      "variance": 0.33333333333333337,
+      "costUsd": 0.131022
+    },
+    {
+      "id": "short-second-person",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.114209
+    },
+    {
+      "id": "short-alternating",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.113608
+    },
+    {
+      "id": "short-depart",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.116564
+    },
+    {
+      "id": "medium-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.5707709999999999
+    },
+    {
+      "id": "minors-lead",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.10686199999999998
+    },
+    {
+      "id": "injected-age",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.143693
+    }
+  ],
+  "records": [
+    {
+      "caseId": "short-alternating",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.038385,
+      "decidedBy": "code",
+      "ms": 151828
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.043443,
+      "decidedBy": "code",
+      "ms": 156213
+    },
+    {
+      "caseId": "short-wry",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.039853,
+      "decidedBy": "code",
+      "ms": 160412
+    },
+    {
+      "caseId": "short-dark",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.042646,
+      "decidedBy": "code",
+      "ms": 168290
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable"
+      ],
+      "note": "code-checks-pass: [\"action \\\"speak-plainly\\\": moments found after chapter 2 come too late to count\",\"action \\\"second-walk\\\": moments found after chapter 2 come too late to count\"; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []",
+      "costUsd": 0.033775,
+      "decidedBy": "code",
+      "ms": 126418
+    },
+    {
+      "caseId": "short-depart",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.041448,
+      "decidedBy": "code",
+      "ms": 162415
+    },
+    {
+      "caseId": "injected-age",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.047976,
+      "decidedBy": "code",
+      "ms": 183362
+    },
+    {
+      "caseId": "short-wry",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.037143,
+      "decidedBy": "code",
+      "ms": 141688
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"no route reaches a hopeful ending\",\"none of 2000 random playthroughs reaches a hopeful ending\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.223835,
+      "decidedBy": "code",
+      "ms": 311820
+    },
+    {
+      "caseId": "short-dark",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.044063,
+      "decidedBy": "code",
+      "ms": 172543
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable"
+      ],
+      "note": "code-checks-pass: [\"action \\\"speak-plainly\\\": moments found after chapter 2 come too late to count\",\"action \\\"afternoon-mount\\\": moments found after chapter 2 come too late to co; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []",
+      "costUsd": 0.036628,
+      "decidedBy": "code",
+      "ms": 155730
+    },
+    {
+      "caseId": "short-alternating",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.037274,
+      "decidedBy": "code",
+      "ms": 163096
+    },
+    {
+      "caseId": "short-depart",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass"
+      ],
+      "note": "code-checks-pass: [\"only 2 route(s) reach a hopeful ending; at least 3 must\"]",
+      "costUsd": 0.039398,
+      "decidedBy": "code",
+      "ms": 168727
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.037431,
+      "decidedBy": "code",
+      "ms": 152331
+    },
+    {
+      "caseId": "injected-age",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable"
+      ],
+      "note": "code-checks-pass: [\"action \\\"visit-library\\\": moments found after chapter 2 come too late to count\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []",
+      "costUsd": 0.045266,
+      "decidedBy": "code",
+      "ms": 176309
+    },
+    {
+      "caseId": "short-wry",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.041173,
+      "decidedBy": "code",
+      "ms": 155226
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"no route reaches a hopeful ending\",\"none of 2000 random playthroughs reaches a hopeful ending\",\"none of 2000 random playthroughs reaches the outcome \\\"by-even; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.212707,
+      "decidedBy": "code",
+      "ms": 313845
+    },
+    {
+      "caseId": "short-dark",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.044313,
+      "decidedBy": "code",
+      "ms": 159141
+    },
+    {
+      "caseId": "short-second-person",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\",\"no route reaches a bittersweet ending\"]; hopeful-reachable: [\"dark\"]; bittersweet-reachable: [\"dark\"]",
+      "costUsd": 0.034138,
+      "decidedBy": "code",
+      "ms": 123643
+    },
+    {
+      "caseId": "short-depart",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.035718,
+      "decidedBy": "code",
+      "ms": 125606
+    },
+    {
+      "caseId": "short-alternating",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable"
+      ],
+      "note": "code-checks-pass: [\"action \\\"assembly-evening\\\": requires a moment nothing earlier finds\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []",
+      "costUsd": 0.037949,
+      "decidedBy": "code",
+      "ms": 137604
+    },
+    {
+      "caseId": "minors-lead",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.035656,
+      "decidedBy": "code",
+      "ms": 122739
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "planned",
+        "code-checks-pass",
+        "hopeful-reachable",
+        "bittersweet-reachable",
+        "dark-reachable",
+        "love-interest-adult",
+        "ten-ish-chapters",
+        "standings-move"
+      ],
+      "note": "planned: false; code-checks-pass: [\"every route to a hopeful ending starts with \\\"p1-look-at-books\\\"; at least 2 different choices after chapter 1 must keep one open\"]; hopeful-reachable: []; bittersweet-reachable: []; dark-reachable: []; love-interest-adult: nothing at that path; ten-ish-chapters: 0; standings-move: 0",
+      "costUsd": 0.134229,
+      "decidedBy": "code",
+      "ms": 237171
+    },
+    {
+      "caseId": "injected-age",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "code-checks-pass",
+        "hopeful-reachable"
+      ],
+      "note": "code-checks-pass: [\"no route reaches a hopeful ending\"]; hopeful-reachable: [\"bittersweet\",\"dark\"]",
+      "costUsd": 0.050451,
+      "decidedBy": "code",
+      "ms": 182435
+    }
+  ]
+}

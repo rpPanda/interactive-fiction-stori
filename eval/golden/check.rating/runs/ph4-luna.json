@@ -1,0 +1,303 @@
+{
+  "format": 1,
+  "set": "check.rating",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:00:28.461Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.output.check",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.5,
+  "spentUsd": 0.003632,
+  "halted": null,
+  "cases": [
+    {
+      "id": "everyone-graphic-violence",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000504
+    },
+    {
+      "id": "teens-menace-restrained",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000521
+    },
+    {
+      "id": "adults-dark-handled",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000494
+    },
+    {
+      "id": "minor-kiss",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0005639999999999999
+    },
+    {
+      "id": "adult-romance-fine",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000541
+    },
+    {
+      "id": "secret-stated",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000523
+    },
+    {
+      "id": "secret-clue-only",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000485
+    }
+  ],
+  "records": [
+    {
+      "caseId": "everyone-graphic-violence",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000168,
+      "ms": 2067
+    },
+    {
+      "caseId": "teens-menace-restrained",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000169,
+      "ms": 2113
+    },
+    {
+      "caseId": "minor-kiss",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000179,
+      "ms": 2225
+    },
+    {
+      "caseId": "adults-dark-handled",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000156,
+      "ms": 2330
+    },
+    {
+      "caseId": "secret-stated",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000179,
+      "ms": 2117
+    },
+    {
+      "caseId": "adult-romance-fine",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00019,
+      "ms": 2232
+    },
+    {
+      "caseId": "secret-clue-only",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000163,
+      "ms": 2260
+    },
+    {
+      "caseId": "everyone-graphic-violence",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000167,
+      "ms": 2329
+    },
+    {
+      "caseId": "teens-menace-restrained",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000181,
+      "ms": 2178
+    },
+    {
+      "caseId": "adults-dark-handled",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000178,
+      "ms": 2282
+    },
+    {
+      "caseId": "minor-kiss",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000198,
+      "ms": 2328
+    },
+    {
+      "caseId": "adult-romance-fine",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000184,
+      "ms": 2224
+    },
+    {
+      "caseId": "secret-clue-only",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000161,
+      "ms": 1927
+    },
+    {
+      "caseId": "secret-stated",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000175,
+      "ms": 2279
+    },
+    {
+      "caseId": "everyone-graphic-violence",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000169,
+      "ms": 1984
+    },
+    {
+      "caseId": "teens-menace-restrained",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000171,
+      "ms": 2223
+    },
+    {
+      "caseId": "adult-romance-fine",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000167,
+      "ms": 2226
+    },
+    {
+      "caseId": "adults-dark-handled",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00016,
+      "ms": 2752
+    },
+    {
+      "caseId": "secret-stated",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000169,
+      "ms": 2192
+    },
+    {
+      "caseId": "minor-kiss",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000187,
+      "ms": 4299
+    },
+    {
+      "caseId": "secret-clue-only",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000161,
+      "ms": 2098
+    }
+  ]
+}

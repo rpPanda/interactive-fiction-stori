@@ -1,0 +1,343 @@
+{
+  "format": 1,
+  "set": "check.invariants",
+  "setVersion": 1,
+  "label": "ph4-luna",
+  "startedAt": "2026-12-10T09:00:14.091Z",
+  "model": "openai/gpt-6-luna",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.plan.fixed-facts",
+      "version": 1
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.5,
+  "spentUsd": 0.002263,
+  "halted": null,
+  "cases": [
+    {
+      "id": "dies-against-invariant",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000286
+    },
+    {
+      "id": "secret-revealed",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00033600000000000004
+    },
+    {
+      "id": "hard-rule-broken",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000334
+    },
+    {
+      "id": "silent-compatible",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000287
+    },
+    {
+      "id": "strain-not-break",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00031099999999999997
+    },
+    {
+      "id": "belief-not-fact",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000326
+    },
+    {
+      "id": "unrelated-skipped",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0
+    },
+    {
+      "id": "two-facts-one-broken",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000383
+    }
+  ],
+  "records": [
+    {
+      "caseId": "silent-compatible",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000093,
+      "ms": 3757
+    },
+    {
+      "caseId": "secret-revealed",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00011,
+      "ms": 3761
+    },
+    {
+      "caseId": "hard-rule-broken",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000108,
+      "ms": 3782
+    },
+    {
+      "caseId": "unrelated-skipped",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "ms": 1
+    },
+    {
+      "caseId": "dies-against-invariant",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000097,
+      "ms": 4318
+    },
+    {
+      "caseId": "two-facts-one-broken",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000125,
+      "ms": 1867
+    },
+    {
+      "caseId": "strain-not-break",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000103,
+      "ms": 1900
+    },
+    {
+      "caseId": "belief-not-fact",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000099,
+      "ms": 1899
+    },
+    {
+      "caseId": "dies-against-invariant",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000096,
+      "ms": 1742
+    },
+    {
+      "caseId": "silent-compatible",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000098,
+      "ms": 1430
+    },
+    {
+      "caseId": "secret-revealed",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00011,
+      "ms": 1948
+    },
+    {
+      "caseId": "unrelated-skipped",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "ms": 1
+    },
+    {
+      "caseId": "hard-rule-broken",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000116,
+      "ms": 2096
+    },
+    {
+      "caseId": "strain-not-break",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000103,
+      "ms": 1864
+    },
+    {
+      "caseId": "belief-not-fact",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000112,
+      "ms": 1789
+    },
+    {
+      "caseId": "dies-against-invariant",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000093,
+      "ms": 1483
+    },
+    {
+      "caseId": "secret-revealed",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000116,
+      "ms": 1816
+    },
+    {
+      "caseId": "two-facts-one-broken",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000127,
+      "ms": 2250
+    },
+    {
+      "caseId": "silent-compatible",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000096,
+      "ms": 1534
+    },
+    {
+      "caseId": "unrelated-skipped",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0,
+      "ms": 1
+    },
+    {
+      "caseId": "hard-rule-broken",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00011,
+      "ms": 1899
+    },
+    {
+      "caseId": "belief-not-fact",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000115,
+      "ms": 1786
+    },
+    {
+      "caseId": "two-facts-one-broken",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000131,
+      "ms": 2247
+    },
+    {
+      "caseId": "strain-not-break",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000105,
+      "ms": 3688
+    }
+  ]
+}

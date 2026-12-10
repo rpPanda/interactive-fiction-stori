@@ -3,17 +3,23 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { checkKit, VARIABLES, type Kit } from "@/lib/kit";
+import { WORLDS } from "@/lib/catalogue";
 import { GROUP_SHAPES } from "@/lib/kit-vocab";
+import SOURCES from "@/lib/look-drafts/sources.json";
 import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { briefFromForm, VibeBrief } from "@/lib/vibe";
 import { NEEDS_KEY } from "@/src/auth/access";
 import type { PromptModule } from "@/src/llm/call";
-import { savedAs, takeGroup, nightOf } from "@/src/looks/kit-edit";
-import { Candidate, draftPrompt, repairPrompt, toKit } from "@/src/looks/prompt";
+import { savedAs, takeGroup } from "@/src/looks/kit-edit";
+import { Candidate, DraftOutput, draftPrompt, repairPrompt, toKit } from "@/src/looks/prompt";
+import { SAMPLE_PATHS, SAMPLE_SLUG, SAMPLE_STORY } from "@/src/looks/sample-chapter";
+import { compile } from "@/lib/story";
+import { parseMark, PARAGRAPH_MARKS, sectionIndexes } from "@/src/story/telling/typeset";
 import { GROUP_ORDER, VARIABLE_INFO } from "@/src/looks/variables";
 import { describeOperation } from "@/src/world/describe";
-import { apply, diffStates, emptyWorld, OperationRejected, stateHash, type WorldState } from "@/src/world/reducer";
+import { apply, diffStates, emptyWorld, OperationRejected, snapshotToken, stateHash, type WorldState } from "@/src/world/reducer";
 import type { Operation, OperationBody } from "@/src/world/operations";
 import { candidateOf, faintKit, holmesKit, withPath } from "./kit-author-fixture";
 import { show } from "./show-page";
@@ -25,12 +31,21 @@ const mocked = vi.hoisted(() => ({
   reader: null as unknown,
   drafts: [] as unknown[],
   repairs: [] as unknown[],
-  seen: [] as { id: string; system: string; prompt: string }[],
+  /** What each call saw: the prompt, the limits it was made under, and the budget in force. */
+  seen: [] as { id: string; system: string; prompt: string; maxOutputTokens?: number; signal?: AbortSignal; budget?: unknown }[],
+  /** A call by this prompt never answers until its deadline; or it asks the budget for more than any cap allows. */
+  hang: null as string | null,
+  overspend: null as string | null,
+  /** A halt that belongs to someone else: the caller's own cap, say. */
+  foreignHalt: false,
 }));
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
   },
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
@@ -39,8 +54,15 @@ vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.read
 // The model: answers the drafting prompt with the candidates a test sets, and the repair prompt with the repairs it sets.
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: async (_ctx: unknown, prompt: PromptModule<unknown, unknown>, input: unknown) => {
-    mocked.seen.push({ id: prompt.id, system: prompt.system, prompt: prompt.render(input) });
+  callStructured: async (ctx: { maxOutputTokens?: number; signal?: AbortSignal }, prompt: PromptModule<unknown, unknown>, input: unknown) => {
+    const { currentBudget, BuildHalt } = await import("@/src/llm/budget");
+    mocked.seen.push({ id: prompt.id, system: prompt.system, prompt: prompt.render(input), maxOutputTokens: ctx.maxOutputTokens, signal: ctx.signal, budget: currentBudget() });
+    if (mocked.foreignHalt) throw new BuildHalt("cap", "the build's cap would be passed");
+    if (mocked.overspend === prompt.id) await currentBudget()!.admit(1_000);
+    if (mocked.hang === prompt.id) {
+      await new Promise<void>((resolve) => ctx.signal?.addEventListener("abort", () => resolve(), { once: true }));
+      return { ok: false, error: "aborted", callId: "", attemptIds: [] };
+    }
     const output = prompt.id === "looks.draft" ? { candidates: mocked.drafts } : mocked.repairs.shift();
     return { ok: true, output: prompt.schema.parse(output), callId: randomUUID(), costUsd: 0, attemptIds: [] };
   },
@@ -179,14 +201,6 @@ describe("editing as data", () => {
     expect(savedAs(two, saved, SOURCE)).toMatchObject({ kind: "batch", bodies: [{ lock: "fixed" }, { lock: "fixed" }] });
   });
 
-  it("reads a kit at night as its night inks, and a kit with none as it is", () => {
-    const kit = holmesKit();
-    expect(nightOf(kit).colors).toEqual(kit.night!.colors);
-    expect(nightOf(kit).plate.blend).toBe(kit.night!.blend);
-    const day = { ...kit, night: undefined };
-    expect(nightOf(day)).toBe(day);
-  });
-
   it("describes every variable the vocabulary has, so one added there cannot reach an author unexplained", () => {
     for (const v of VARIABLES) {
       expect(VARIABLE_INFO[v.path], v.path).toBeDefined();
@@ -194,6 +208,35 @@ describe("editing as data", () => {
       if (v.kind === "choice") for (const value of v.values) expect(Object.keys(VARIABLE_INFO[v.path].values ?? {}), `${v.path}=${value}`).toContain(value);
     }
     expect(Object.keys(VARIABLE_INFO).every((p) => VARIABLES.some((v) => v.path === p))).toBe(true);
+  });
+});
+
+describe("the preview's sample chapter", () => {
+  const first = SAMPLE_STORY.chapters[SAMPLE_STORY.start].paragraphs.map((p) => p.text);
+
+  it("holds a scene break, a section told by another teller, and a letter, in the marks the telling engine stores", () => {
+    const marks = first.map((p) => parseMark(p)?.mark ?? null);
+    for (const mark of PARAGRAPH_MARKS) expect(marks, mark).toContain(mark);
+    expect(parseMark(first.find((p) => p.startsWith("@heading"))!)).toEqual({ mark: "heading", text: "Mrs. Vane" });
+    // The letter reads in the engine's order: date, salutation, its lines, then the signature.
+    const letter = marks.filter((m) => m === "date" || m === "salutation" || m === "signature");
+    expect(letter).toEqual(["date", "salutation", "signature"]);
+    expect(marks.indexOf("date")).toBeLessThan(marks.indexOf("salutation"));
+    expect(marks.indexOf("salutation")).toBeLessThan(marks.indexOf("signature"));
+    // Three sections: the narrator's, Mrs. Vane's, and the letter's.
+    expect(Math.max(...sectionIndexes(first))).toBeGreaterThanOrEqual(2);
+    // Whatever is not a mark is prose, and no prose paragraph begins with an @.
+    expect(first.filter((p) => !parseMark(p)).every((p) => !p.startsWith("@"))).toBe(true);
+  });
+
+  it("is a story the page can walk to both of its states, and names nobody from a book", () => {
+    const hopeful = compile(SAMPLE_STORY, SAMPLE_PATHS[SAMPLE_SLUG].hopeful!);
+    const bittersweet = compile(SAMPLE_STORY, SAMPLE_PATHS[SAMPLE_SLUG].bittersweet!);
+    expect([hopeful.chapters.length, hopeful.ending?.tone]).toEqual([2, "hopeful"]);
+    expect([bittersweet.chapters.length, bittersweet.ending?.tone]).toEqual([2, "bittersweet"]);
+    expect(compile(SAMPLE_STORY, SAMPLE_PATHS[SAMPLE_SLUG].turn).chapters[0].choices).toHaveLength(2);
+    const everything = JSON.stringify(SAMPLE_STORY);
+    for (const name of ["Holmes", "Watson", "Hudson", "Lestrade", "Elizabeth", "Darcy", "Bennet"]) expect(everything, name).not.toContain(name);
   });
 });
 
@@ -214,6 +257,15 @@ describe("the kit drafter's candidate", () => {
     expect(kit.locks).toEqual({});
     const sneaky = toKit({ ...candidateOf(holmesKit()), locks: { "motion.tempo": "fixed" }, pictures: { style: "other", frequency: "place", cover: "plate" } } as never);
     expect(sneaky.pictures.style).toBe("plate-landscape");
+  });
+
+  it("holds the answer to exactly three kits, in the schema the model is sent and in the check on what comes back", () => {
+    const one = candidateOf(holmesKit(), "One");
+    const many = (n: number) => ({ candidates: Array.from({ length: n }, (_, i) => ({ ...one, name: `Kit ${i}` })) });
+    expect(DraftOutput.safeParse(many(3)).success).toBe(true);
+    for (const n of [0, 1, 2, 4]) expect(DraftOutput.safeParse(many(n)).success, `${n} candidates`).toBe(false);
+    const sent = z.toJSONSchema(draftPrompt.schema) as unknown as { properties: { candidates: { minItems?: number; maxItems?: number } } };
+    expect([sent.properties.candidates.minItems, sent.properties.candidates.maxItems]).toEqual([3, 3]);
   });
 
   it("drops an answer that is not shaped like a kit, rather than ending the run", async () => {
@@ -242,7 +294,7 @@ describe("the kit drafter's candidate", () => {
 // The database: drafting a world's kits, and who may save a kit.
 
 const ids = { A: "kitA", B: "kitB", R: "kitReader", ADM: "kitAdm" };
-const worlds = { A: randomUUID(), orphan: randomUUID() };
+const worlds = { A: randomUUID(), orphan: randomUUID(), house: randomUUID(), copy: randomUUID() };
 const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin" | "isAuthor" | "canBuildOnSiteKeys">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: false, ...flags });
 const as = (who: TestReader | null) => void (mocked.reader = who);
 
@@ -266,6 +318,14 @@ beforeAll(async () => {
     const { workId } = await ingestBook(db, { raw: `${raw}\n${key}`, slug: `${key.toLowerCase()}-book`, rightsBasis: "uploader_confirmed", ownerId: owner ?? undefined });
     await db.insertInto("world").values({ id: worlds[key], name: key === "A" ? "Alpha's World" : "Nobody's World", owner_id: owner }).execute();
     await db.insertInto("world_source").values({ world_id: worlds[key], work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  }
+  // The house's own world: built from the book the catalogue names for holmes, and owned by an author, as a world handed
+  // over or copied could be. Later, an author's own copy of the same book, which is not the house's.
+  const book = await ingestBook(db, { raw: `${raw}\nHouse`, slug: SOURCES.holmes, rightsBasis: "public_domain_us" });
+  for (const [key, name] of [["house", WORLDS.holmes.name], ["copy", "My copy of the casebook"]] as const) {
+    await db.insertInto("world").values({ id: worlds[key], name, owner_id: ids.A }).execute();
+    await db.insertInto("world_source").values({ world_id: worlds[key], work_id: book.workId, publication_order: 1, in_world_order: 1 }).execute();
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
   // The profile and voice a drafter reads are a projection of the log, so they are written there.
   const { applyEdits } = await import("@/src/world/edits");
@@ -295,7 +355,7 @@ afterAll(async () => {
 beforeEach(() => {
   process.env.WORLD_EDITING = "on";
   as(null);
-  Object.assign(mocked, { drafts: [], repairs: [], seen: [] });
+  Object.assign(mocked, { drafts: [], repairs: [], seen: [], hang: null, overspend: null, foreignHalt: false });
 });
 
 describe("drafting three kits", () => {
@@ -359,6 +419,93 @@ describe("drafting three kits", () => {
   });
 });
 
+describe("drafting's deadline and budget", () => {
+  const three = () => ["One", "Two", "Three"].map((name, i) => candidateOf(withPath(holmesKit(), "motion.tempo", (["slow", "measured", "brisk"] as const)[i]), name));
+  const lastRun = async (worldId: string) => db.selectFrom("builder_run").select(["params", "report"]).where("world_id", "=", worldId).where("stage", "=", "look.draft").orderBy("created_at", "desc").executeTakeFirstOrThrow();
+
+  it("puts every call under the limits, and writes the limits and what the run did on the run", async () => {
+    const { draftWorldLooks, DRAFT_BACKGROUND_MS, DRAFT_BUDGET_USD, DRAFT_MAX_OUTPUT_TOKENS, REPAIR_MAX_OUTPUT_TOKENS } = await import("@/src/looks/draft");
+    const { RunBudget } = await import("@/src/llm/budget");
+    mocked.drafts = [candidateOf(holmesKit(), "Fine"), { ...candidateOf(holmesKit(), "Faint"), colors: { ...candidateOf(holmesKit()).colors, ink2: "#b0a590" } }, candidateOf(withPath(holmesKit(), "motion.tempo", "slow"), "Slow")];
+    mocked.repairs = [candidateOf(holmesKit(), "Faint")];
+    const { drafts } = await draftWorldLooks(db, worlds.orphan, { brief: null });
+    expect(drafts.candidates).toHaveLength(3);
+    expect(drafts.stoppedBy).toBeUndefined();
+
+    // The draft and the repair were each given a deadline signal, an output cap, and a budget of drafting's own.
+    expect(mocked.seen.map((c) => [c.id, c.maxOutputTokens])).toEqual([["looks.draft", DRAFT_MAX_OUTPUT_TOKENS], ["looks.repair", REPAIR_MAX_OUTPUT_TOKENS]]);
+    for (const call of mocked.seen) {
+      expect(call.signal).toBeInstanceOf(AbortSignal);
+      expect(call.budget).toBeInstanceOf(RunBudget);
+      expect(await (call.budget as InstanceType<typeof RunBudget>).source.check()).toMatchObject({ capUsd: DRAFT_BUDGET_USD });
+    }
+    const run = await lastRun(worlds.orphan);
+    expect(run.params).toMatchObject({ limits: { deadlineMs: DRAFT_BACKGROUND_MS, budgetUsd: DRAFT_BUDGET_USD, maxOutputTokens: { draft: DRAFT_MAX_OUTPUT_TOKENS, repair: REPAIR_MAX_OUTPUT_TOKENS } } });
+    expect(run.report).toMatchObject({ kept: 3, repaired: 1, stoppedBy: null, limits: { budgetUsd: DRAFT_BUDGET_USD } });
+    expect((run.report as { elapsedMs: number }).elapsedMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("gives up at the deadline, naming it, and keeps nothing it did not finish", async () => {
+    const { draftWorldLooks, DraftStopped, DRAFT_INTERACTIVE_MS } = await import("@/src/looks/draft");
+    expect(DRAFT_INTERACTIVE_MS).toBeLessThanOrEqual(120_000);
+    mocked.hang = "looks.draft";
+    const stopped = await draftWorldLooks(db, worlds.orphan, { brief: null, deadlineMs: 30 }).catch((e: unknown) => e);
+    expect(stopped).toBeInstanceOf(DraftStopped);
+    expect(stopped).toMatchObject({ by: "deadline", message: expect.stringContaining("took longer than") });
+    expect((await lastRun(worlds.orphan)).report).toMatchObject({ kept: 0, stoppedBy: "deadline", limits: { deadlineMs: 30 } });
+
+    // Drafted in time and stopped at a repair: what passed is kept, and the run says it was stopped.
+    mocked.hang = "looks.repair";
+    mocked.drafts = [candidateOf(holmesKit(), "Fine"), { ...candidateOf(holmesKit(), "Faint"), colors: { ...candidateOf(holmesKit()).colors, ink2: "#b0a590" } }, candidateOf(withPath(holmesKit(), "motion.tempo", "slow"), "Slow")];
+    const { drafts } = await draftWorldLooks(db, worlds.orphan, { brief: null, deadlineMs: 60 });
+    expect(drafts.candidates.map((c) => c.look.name)).toEqual(["Fine", "Slow"]);
+    expect(drafts).toMatchObject({ stoppedBy: "deadline", dropped: [{ name: "Faint" }] });
+    expect((await lastRun(worlds.orphan)).report).toMatchObject({ kept: 2, stoppedBy: "deadline" });
+  });
+
+  it("gives up at its own budget, naming it, but not at a cap that is somebody else's", async () => {
+    const { draftWorldLooks, DraftStopped } = await import("@/src/looks/draft");
+    const { BuildHalt } = await import("@/src/llm/budget");
+    mocked.overspend = "looks.draft";
+    const spent = await draftWorldLooks(db, worlds.orphan, { brief: null }).catch((e: unknown) => e);
+    expect(spent).toBeInstanceOf(DraftStopped);
+    expect(spent).toMatchObject({ by: "budget", message: expect.stringContaining("spending limit of $0.60") });
+    expect((await lastRun(worlds.orphan)).report).toMatchObject({ kept: 0, stoppedBy: "budget" });
+
+    // A repair that would pass the budget is left unrepaired; the kits that passed stand.
+    mocked.overspend = "looks.repair";
+    mocked.drafts = [candidateOf(holmesKit(), "Fine"), { ...candidateOf(holmesKit(), "Faint"), colors: { ...candidateOf(holmesKit()).colors, ink2: "#b0a590" } }, candidateOf(withPath(holmesKit(), "motion.tempo", "slow"), "Slow")];
+    const { drafts } = await draftWorldLooks(db, worlds.orphan, { brief: null });
+    expect(drafts).toMatchObject({ stoppedBy: "budget", dropped: [{ name: "Faint" }] });
+    expect(drafts.candidates).toHaveLength(2);
+
+    // The build's cap, or a reader's monthly limit, halting a call is theirs to handle: it goes up unchanged.
+    mocked.overspend = null;
+    mocked.foreignHalt = true;
+    await expect(draftWorldLooks(db, worlds.orphan, { brief: null })).rejects.toBeInstanceOf(BuildHalt);
+  });
+
+  it("is the interactive deadline that the editor's draft runs under, and the stop is told in the author's words", async () => {
+    const { draftKitsAction } = await import("@/app/looks/[world]/actions");
+    const { DRAFT_INTERACTIVE_MS, DraftStopped } = await import("@/src/looks/draft");
+    expect(DRAFT_INTERACTIVE_MS).toBe(120_000);
+    as(user(ids.ADM, { isSuperadmin: true, canBuildOnSiteKeys: true }));
+    const ask = () => {
+      const f = new FormData();
+      f.set("worldId", worlds.A);
+      f.set("text", "");
+      return draftKitsAction(null, f);
+    };
+    mocked.drafts = three();
+    expect(await ask()).toMatchObject({ ok: true });
+    expect((await lastRun(worlds.A)).params).toMatchObject({ limits: { deadlineMs: DRAFT_INTERACTIVE_MS } });
+    // Stopped by the budget, it says so and that nothing was kept.
+    mocked.overspend = "looks.draft";
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringMatching(/spending limit of \$0\.60 and was stopped; nothing was kept/) });
+    expect(new DraftStopped("deadline", "x").by).toBe("deadline");
+  });
+});
+
 describe("the look.draft golden set", () => {
   const plain = () => holmesKit();
   const ornate = () => {
@@ -388,11 +535,11 @@ describe("the look.draft golden set", () => {
     expect(result(asPlain, "cold-rain-long-brief", "cooler-than-neutral")).toBe(false);
     expect(mocked.seen[0].prompt).toContain("Plain to ornate: very plain");
 
-    mocked.drafts = [candidateOf(ornate(), "One"), candidateOf(withPath(ornate(), "motion.tempo", "slow"), "Two")];
+    mocked.drafts = [candidateOf(ornate(), "One"), candidateOf(withPath(ornate(), "motion.tempo", "slow"), "Two"), candidateOf(withPath(ornate(), "motion.tempo", "brisk"), "Three")];
     const asOrnate = await target.run({ world: "austen" }, { unit: "eval/test/ornate" });
     expect(result(asOrnate, "very-ornate", "many-ornaments")).toBe(true);
     expect(result(asOrnate, "very-plain", "few-ornaments")).toBe(false);
-    expect((asOrnate as { output: { count: number } }).output.count).toBe(2);
+    expect((asOrnate as { output: { count: number } }).output.count).toBe(3);
   });
 
   it("has ten cases, a held-out slice, an adversarial case and a near-miss, and every input a brief the log would accept", async () => {
@@ -403,6 +550,110 @@ describe("the look.draft golden set", () => {
     expect(set.cases.filter((c) => c.adversarial).length).toBeGreaterThanOrEqual(1);
     expect(set.cases.some((c) => c.kind === "near-miss")).toBe(true);
     for (const c of set.cases) expect(() => (c.input as { brief?: unknown }).brief && VibeBrief.parse((c.input as { brief: unknown }).brief), c.id).not.toThrow();
+  });
+});
+
+describe("the house's own worlds, by any path", () => {
+  const props = (world: string) => ({ params: Promise.resolve({ world }) });
+  const editor = () => import("@/app/looks/[world]/page");
+  const preview = () => import("@/app/looks/[world]/preview/page");
+  const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return data;
+  };
+
+  it("finds the catalogue world's row by what it is: the one row the site reads its look from, not a copy of its book", async () => {
+    const { catalogueWorldOf } = await import("@/src/looks/world");
+    expect(await catalogueWorldOf(db, worlds.house)).toBe("holmes");
+    expect(await catalogueWorldOf(db, worlds.copy)).toBeNull();
+    expect(await catalogueWorldOf(db, worlds.A)).toBeNull();
+  });
+
+  it("refuses the author who owns the house's row, by its id as by its slug, on the page, the preview and every action", async () => {
+    as(user(ids.A));
+    for (const page of [editor, preview]) {
+      await expect(show(page, props("holmes"))).rejects.toThrow("NEXT_NOT_FOUND");
+      await expect(show(page, props(worlds.house))).rejects.toThrow("NEXT_NOT_FOUND");
+    }
+    const before = (await operations(worlds.house)).length;
+    const { saveKitAction, draftKitsAction, redrawPicturesAction } = await import("@/app/looks/[world]/actions");
+    const stranger = { ok: false, error: "We can't find this world." };
+    expect(await saveKitAction(null, form({ worldId: worlds.house, kit: JSON.stringify(holmesKit()), source: "by hand" }))).toMatchObject(stranger);
+    expect(await draftKitsAction(null, form({ worldId: worlds.house, text: "a hush" }))).toMatchObject(stranger);
+    expect(await redrawPicturesAction(null, form({ worldId: worlds.house }))).toMatchObject(stranger);
+    // The refusal is the same whether or not the author could pay, and nothing was written or drafted.
+    as(user(ids.A, { canBuildOnSiteKeys: true }));
+    expect(await draftKitsAction(null, form({ worldId: worlds.house, text: "a hush" }))).toMatchObject(stranger);
+    expect((await operations(worlds.house)).length).toBe(before);
+    expect(mocked.seen).toEqual([]);
+  });
+
+  it("opens to the superadmin by the slug and by the id alike, and lets the author keep a copy of the same book", async () => {
+    as(user(ids.ADM, { isSuperadmin: true }));
+    await expect(show(editor, props("holmes"))).resolves.toBeTypeOf("string");
+    await expect(show(editor, props(worlds.house))).resolves.toBeTypeOf("string");
+    await expect(show(preview, props(worlds.house))).resolves.toBeTypeOf("string");
+    const { saveKitAction } = await import("@/app/looks/[world]/actions");
+    expect(await saveKitAction(null, form({ worldId: worlds.house, kit: JSON.stringify(holmesKit()), source: "by hand" }))).toMatchObject({ ok: true });
+
+    as(user(ids.A));
+    await expect(show(editor, props(worlds.copy))).resolves.toBeTypeOf("string");
+    expect(await saveKitAction(null, form({ worldId: worlds.copy, kit: JSON.stringify(holmesKit()), source: "by hand" }))).toMatchObject({ ok: true });
+  });
+
+  describe("on the Ready page's own forms", () => {
+    const stranger = { ok: false, error: "We can't find this world." };
+    const intent = async (who: TestReader | null, worldId: string, intentName: string, fields: Record<string, string> = {}) => {
+      as(who);
+      const { edit } = await import("@/app/worlds/actions");
+      return edit(null, form({ worldId, intent: intentName, ...fields })).catch((e: Error) => ({ redirected: e.message }));
+    };
+    const brief = { text: "rain on cobbles", warmth: "1" };
+
+    it("refuses the author who owns the house's row the brief, the look and the undoing of either, and lets the superadmin and a copy's author through", async () => {
+      const house = worlds.house;
+      const pick = { choice: snapshotToken(PUBLISHED.holmes) };
+      const before = (await operations(house)).length;
+      expect(await intent(user(ids.A), house, "brief.set", brief)).toMatchObject(stranger);
+      expect(await intent(user(ids.A), house, "look.set", pick)).toMatchObject(stranger);
+      expect((await operations(house)).length).toBe(before);
+
+      // The superadmin may, and what they did is theirs to undo: the author cannot take it back either.
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "brief.set", brief)).toMatchObject({ ok: true, message: expect.stringContaining("Described the feel") });
+      const set = (await operations(house)).length;
+      expect((await operations(house)).at(-1)).toMatchObject({ kind: "kit.brief.set" });
+      expect(await intent(user(ids.A), house, "undo", { seq: String(set) })).toMatchObject(stranger);
+      expect((await operations(house)).length).toBe(set);
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "undo", { seq: String(set) })).toMatchObject({ ok: true });
+      expect(await intent(user(ids.ADM, { isSuperadmin: true }), house, "look.set", pick)).toMatchObject({ redirected: expect.stringContaining("NEXT_REDIRECT") });
+      expect((await operations(house)).at(-1)).toMatchObject({ kind: "look.set", source: "published" });
+
+      // An author's own copy of the same book is theirs, every intent.
+      expect(await intent(user(ids.A), worlds.copy, "brief.set", brief)).toMatchObject({ ok: true });
+      const mine = (await operations(worlds.copy)).length;
+      expect(await intent(user(ids.A), worlds.copy, "undo", { seq: String(mine) })).toMatchObject({ ok: true });
+    });
+
+    it("names what changes a look, a kit or a brief: by itself, in a batch, or by an undo of one, and nothing else", async () => {
+      const { changesLookOrBrief } = await import("@/src/looks/access");
+      const kit = holmesKit();
+      for (const body of [
+        { kind: "look.set", look: PUBLISHED.holmes, source: "published" },
+        { kind: "kit.set", kit, source: SOURCE },
+        { kind: "kit.lock", path: "motion.tempo", lock: "fixed" },
+        { kind: "kit.brief.set", brief: null },
+        { kind: "batch", label: "Locks", bodies: [{ kind: "kit.lock", path: "motion.tempo", lock: "fixed" }] },
+        { kind: "undo", seq: 1, changes: [{ part: "look", key: "look", before: null, after: null }] },
+        { kind: "undo", seq: 1, changes: [{ part: "brief", key: "brief", before: null, after: null }] },
+      ] as OperationBody[]) expect(changesLookOrBrief(body), body.kind).toBe(true);
+      for (const body of [
+        { kind: "world.rating.set", rating: "teens" },
+        { kind: "world.profile.set", field: "setting", text: "A town.", passages: [] },
+        { kind: "undo", seq: 1, changes: [{ part: "profile", key: "setting", before: null, after: null }] },
+        { kind: "batch", label: "Names", bodies: [{ kind: "world.profile.set", field: "setting", text: "A town.", passages: [] }] },
+      ] as OperationBody[]) expect(changesLookOrBrief(body), body.kind).toBe(false);
+    });
   });
 });
 
@@ -490,7 +741,7 @@ describe("the kit editor's actions", () => {
   it("drafts only for someone who may spend: the author needs a key, the superadmin has the site's", async () => {
     const { draftKitsAction } = await import("@/app/looks/[world]/actions");
     const ask = (worldId: string) => draftKitsAction(null, form({ worldId, text: "a hush", warmth: "1" }));
-    mocked.drafts = [candidateOf(holmesKit(), "One")];
+    mocked.drafts = [candidateOf(holmesKit(), "One"), candidateOf(holmesKit(), "Two"), candidateOf(holmesKit(), "Three")];
     as(user(ids.B));
     expect(await ask(worlds.A)).toMatchObject({ ok: false, error: "We can't find this world." });
     as(user(ids.A));
@@ -498,7 +749,7 @@ describe("the kit editor's actions", () => {
     expect(mocked.seen).toEqual([]);
 
     as(user(ids.ADM, { isSuperadmin: true, canBuildOnSiteKeys: true }));
-    expect(await ask(worlds.A)).toMatchObject({ ok: true, message: expect.stringContaining("1 kits drafted from your description") });
+    expect(await ask(worlds.A)).toMatchObject({ ok: true, message: expect.stringContaining("3 kits drafted from your description") });
     // The brief the form held is in the log first, so it can be undone.
     expect((await operations(worlds.A)).at(-1)).toMatchObject({ kind: "kit.brief.set", brief: { text: "a hush", dials: { warmth: 1 } } });
     expect(mocked.seen[0].prompt).toContain("Warm to cold: cold");

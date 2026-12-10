@@ -15,11 +15,6 @@ const same = (a: unknown): string =>
 /** Whether two kits are the same, whatever order their fields were written in. */
 export const sameKit = (a: Kit, b: Kit): boolean => same(a) === same(b);
 
-/** The kit as it reads at night: the night inks and blend where the day's are. A kit with no night variant reads as it is. */
-export function nightOf(kit: Kit): Kit {
-  return kit.night ? { ...kit, colors: kit.night.colors, plate: { ...kit.plate, blend: kit.night.blend } } : kit;
-}
-
 /** The value at a dotted path of a kit ("motion.tempo"), or undefined. */
 export const getAt = (kit: Kit, path: string): unknown => path.split(".").reduce<unknown>((at, key) => (at as Tree | undefined)?.[key], kit);
 

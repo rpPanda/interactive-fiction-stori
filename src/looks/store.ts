@@ -21,6 +21,8 @@ const DraftFile = z.object({
   steer: z.string().nullable(),
   /** The vibe brief the kits were drafted from, when there was one. */
   brief: VibeBrief.nullable().optional(),
+  /** Set when drafting hit its deadline or its budget and gave what it had by then. */
+  stoppedBy: z.enum(["deadline", "budget"]).optional(),
   costUsd: z.number(),
   candidates: z.array(z.object({ look: z.unknown(), rationale: z.string(), reasons: z.record(z.string(), z.string()).optional(), repaired: z.boolean() })),
   dropped: z.array(z.object({ name: z.string(), problems: z.array(z.string()) })),

@@ -53,6 +53,7 @@ vi.mock("@/src/looks/draft", () => ({
     mocked.drafted++;
     return { drafts: { candidates: [], dropped: [] } };
   },
+  DRAFT_INTERACTIVE_MS: 120_000,
 }));
 vi.mock("@/src/looks/store", async (original) => ({ ...(await original<typeof import("@/src/looks/store")>()), writeLookDrafts: async () => {} }));
 vi.mock("@/app/bench/runs", async (original) => ({

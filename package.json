@@ -2,6 +2,7 @@
   "name": "edition-of-one",
   "version": "0.1.0",
   "private": true,
+  "description": "A novel-like interactive fiction app: build book-grounded worlds and read personalized stories that remember your choices.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

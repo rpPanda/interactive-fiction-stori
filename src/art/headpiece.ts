@@ -6,7 +6,8 @@
 // never names the place. Server code only.
 import { kitOf } from "@/lib/kit";
 import type { Db } from "@/src/db";
-import { worldContext, type DrawReport, type Wanted } from "@/src/plates/draw";
+import { atLimit, worldContext, type DrawReport, type Wanted } from "@/src/plates/draw";
+import type { ImagePack } from "@/src/packs/image";
 import { drawnPiece, drawPieces, failedDraws, wantPiece } from "@/src/plates/pieces";
 import { matchPlace } from "@/src/plates/resolve";
 import { imageStyleOf, storedLook } from "@/src/plates/style";
@@ -35,13 +36,14 @@ export function partOpeners(state: Pick<StoryState, "plan" | "chapter">): PartOp
 }
 
 /** The requests for the openers' headpiece pictures, by the chapter each part opens at; empty unless the story's kit asks for a picture and its style draws one. */
-async function wantsOf(db: Db, storyId: string, openers: PartOpener[]): Promise<{ worldId: string; rating: Rating; wants: { chapter: number; want: Wanted }[] } | null> {
+async function wantsOf(db: Db, storyId: string, openers: PartOpener[]): Promise<{ worldId: string; rating: Rating; style: ImagePack; who: { keyOwner: string | null; readerId: string | null }; wants: { chapter: number; want: Wanted }[] } | null> {
   if (!openers.length) return null;
-  const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
+  const story = await db.selectFrom("story").select(["world_id", "world_seq", "key_owner", "reader_id"]).where("id", "=", storyId).executeTakeFirst();
   if (!story) return null;
   const seq = story.world_seq === null ? null : Number(story.world_seq);
   const stored = await storedLook(db, story.world_id, seq);
-  if (kitOf(stored)?.openings.headpiece !== "picture" || !imageStyleOf(stored).kinds.includes("headpiece")) return null;
+  const style = imageStyleOf(stored);
+  if (kitOf(stored)?.openings.headpiece !== "picture" || !style.kinds.includes("headpiece")) return null;
   const { rating } = await readiness(db, story.world_id);
   if (!rating) return null;
   const { places } = (await worldContext(db, story.world_id, seq)) ?? { places: [] };
@@ -51,12 +53,14 @@ async function wantsOf(db: Db, storyId: string, openers: PartOpener[]): Promise<
     const want = place ? await wantPiece(db, { id: story.world_id, rating }, { kind: "headpiece", placeId: place.id }, seq) : null;
     if (want) wants.push({ chapter, want });
   }
-  return { worldId: story.world_id, rating, wants };
+  return { worldId: story.world_id, rating, style, who: { keyOwner: story.key_owner, readerId: story.reader_id }, wants };
 }
 
 /**
  * The headpiece pictures already drawn for the parts a story has come to, by the chapter each part opens at (their addresses),
- * and whether any is still to come. Reads the database and files, never a model; a store that cannot answer shows none.
+ * and whether any is still to come: not drawn, not failed twice, and no limit stops it (the headpiece cap on the site's keys, or
+ * the monthly limit of the reader's own key), so the page stops asking and keeps the kit's rule. Reads the database and files,
+ * never a model; a store that cannot answer shows none.
  */
 export async function headpiecesFor(db: Db, storyId: string, openers: PartOpener[], dir?: string): Promise<{ shown: Record<number, string>; pending: boolean }> {
   const shown: Record<number, string> = {};
@@ -66,7 +70,7 @@ export async function headpiecesFor(db: Db, storyId: string, openers: PartOpener
     for (const { chapter, want } of found?.wants ?? []) {
       const drawn = await drawnPiece(want.worldId, want.placeKey, "headpiece", want.style, found!.rating, dir);
       if (drawn) shown[chapter] = drawn.src;
-      else pending ||= (await failedDraws(db, want.worldId, "headpiece", want.placeKey)) < HEADPIECE_TRIES;
+      else if (!pending && (await failedDraws(db, want.worldId, "headpiece", want.placeKey)) < HEADPIECE_TRIES) pending = !(await atLimit(db, found!.who, "headpiece", found!.style));
     }
   } catch {
     return { shown: {}, pending: false };

@@ -13,6 +13,9 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { SETTINGS } from "@/fixtures/stories/long";
 import type { Db } from "@/src/db";
+import { isOfferedModel } from "@/src/llm/catalog";
+import { roleChoice, SITE_EFFORTS, siteModelFor, type ModelChoice } from "@/src/llm/providers";
+import { currentKeyScope, withKeyScope } from "@/src/llm/scope";
 import { CAST_DEFAULTS, PRESENCES, type CastSettings } from "@/src/story/cast-policy";
 import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "@/src/story/casting";
 import { validatePlan } from "@/src/story/headless";
@@ -63,6 +66,18 @@ export const ShowrunnerCase = z.object({
     })
     .optional(),
 });
+
+/**
+ * The model the sub-agents (research, continuity) run on: the site's small model at the site's effort, on the run's own key, as production runs them. The run names one model for every
+ * role, the strong role's, and a sub-agent on it costs about ten times what it does in production; its worst case against its own cap is also more than the cap, so it would not run.
+ * Undefined (the run's model for every role) where the run's provider is not OpenAI's, which the site's small model is on.
+ */
+export async function productionSmall(): Promise<ModelChoice | undefined> {
+  const scope = currentKeyScope();
+  const model = siteModelFor("small");
+  if (!scope || scope.provider !== "openai" || !isOfferedModel("openai", model)) return undefined;
+  return withKeyScope({ ...scope, models: { ...scope.models, small: model }, efforts: { ...scope.efforts, small: SITE_EFFORTS.small } }, async () => roleChoice("small", "low"));
+}
 
 async function costOf(db: Db, unit: string): Promise<number> {
   const row = await db.selectFrom("model_call").select(sql<string>`coalesce(sum(cost_usd), 0)`.as("usd")).where(sql<boolean>`left(unit, ${unit.length}) = ${unit}`).executeTakeFirstOrThrow();
@@ -174,7 +189,7 @@ export const showrunnerTarget = (db: Db): Target => ({
       const index = input.part - 1;
       const given: PlannerInput = { world: { id: world.worldId, name: "Lantern Keepers (eval)", rating: "teens", profile: [], voice: [], characters: [], places: [] }, settings, casting, recent: [], length: "medium", entry };
       const trace: ToolTrace[] = [];
-      const run: PartAgentInput<typeof story.spine, PartOutput> = { db, form: MYSTERY_FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
+      const run: PartAgentInput<typeof story.spine, PartOutput> = { db, form: MYSTERY_FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
       const result = await planPartWithShowrunner(run);
 
       // The part as the agent ended with it, checked again by code on its own: a part that was accepted must pass here as well.
@@ -233,7 +248,7 @@ async function actBreakRun(db: Db, input: z.infer<typeof ShowrunnerCase>, worldI
   const act = input.part;
   const { storyId, readOn } = await storyAtBreak(db, worldId, settings, casting, act, story);
   const trace: ToolTrace[] = [];
-  const result = await planAct(db, storyId, act, { attempt: 1, signal: env.signal, trace, ...(input.limits ? { limits: input.limits } : {}) });
+  const result = await planAct(db, storyId, act, { attempt: 1, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) });
   let state = await loadStory(db, storyId);
   /** The ledger as the act is planned, before the story goes on. */
   const atBreak = state.ledger ?? null;

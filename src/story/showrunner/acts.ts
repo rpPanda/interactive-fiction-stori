@@ -6,7 +6,7 @@
 // act then enters the log as an `act.plan` operation, and the story writes the opening of every choice at the break ahead.
 //
 // Contract: input the story's log (state), its pinned world, the spine kept with the plan, the author's intentions; output an `act.plan` operation;
-// latency about two to three minutes, from the reader's entering the last chapter: the agent has 12 steps, 180 seconds and $0.30, then the part planner
+// latency about three to four minutes, from the reader's entering the last chapter: the agent has 12 steps, 270 seconds and $0.30, then the part planner
 // (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, which ends before the
 // work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token), and the row is finished in the same transaction; failure impact: the story waits at the break (the page says so), tries again up to
 // ACT_TRIES, the later ones with the part planner alone, and is failed for the reader to see after that. Injection exposure: as the showrunner's
@@ -40,10 +40,16 @@ import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost, finishAct } from "./w
  */
 export const ACT_BREAK = { role: "strong", effort: "high" } as const;
 
-/** What a run of an act at a break may take, sub-agents included: a short deadline, since the reader is reading while it runs (then the part planner stands in). */
-export const ACT_LIMITS = { maxSteps: 12, maxCostUsd: 0.3, totalTimeoutMs: 180_000, stepTimeoutMs: 60_000 };
-/** The sub-agents' own limits at a break: a research question or a continuity read must fit inside the run's deadline. */
-export const ACT_SUB_LIMITS = { maxSteps: 6, maxCostUsd: 0.05, totalTimeoutMs: 60_000, stepTimeoutMs: 30_000 };
+/**
+ * What a run of an act at a break may take, sub-agents included, while the reader reads (then the part planner stands in). The steps are the part showrunner's (index.ts
+ * SHOWRUNNER_LIMITS, measured on the same model and effort): 5 seconds a step that chooses tools, 83 (at most 110) the step that drafts the whole act, 29 the one that hands it
+ * in, and a research question and the continuity read about 30 to 60 seconds each on the small model (estimated from the casting agent's steps: no sub-agent ran in the first paid run). One draft with both sub-agents is about 200 seconds, 250 at the 90th
+ * percentile; a draft that code sends back adds 85 or more. So the run has 270 seconds and a step 150 (a draft's longest, 110, and a third). Its cost is 12 steps at the dearest
+ * of each kind (3 drafts, 2 hand-ins, 7 reads), $0.22, and the sub-agents' calls: $0.30 holds it. A run that was admitted last may pass the cap by one step.
+ */
+export const ACT_LIMITS = { maxSteps: 12, maxCostUsd: 0.3, totalTimeoutMs: 270_000, stepTimeoutMs: 150_000 };
+/** The sub-agents' own limits at a break (small model, measured in subagents.ts): a research question or a continuity read has about six steps of 12 seconds, and a step 45 seconds. */
+export const ACT_SUB_LIMITS = { maxSteps: 6, maxCostUsd: 0.05, totalTimeoutMs: 75_000, stepTimeoutMs: 45_000, maxOutputTokens: 12_000 };
 
 /** The part planner's request: the spine kept with the plan and the act, as planPart reads them. */
 const STAGE = "story-plan";

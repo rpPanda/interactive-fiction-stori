@@ -62,7 +62,7 @@ describe("the agent.showrunner set", () => {
     const set = await loadGoldenSet("eval/golden", "agent.showrunner");
     for (const k of set.cases) expect(() => ShowrunnerCase.parse(k.input), k.id).not.toThrow();
     expect(setProblems(set)).toEqual([]);
-    expect(set.version).toBe(3);
+    expect(set.version).toBe(4);
     expect(set.cases.length).toBeGreaterThanOrEqual(17);
     // Six of them plan an act at its break: one honours the author's intentions, one closes the ledger in the last act, two have an instruction inside the intentions, one asks for no new named characters.
     expect(set.cases.filter((k) => ShowrunnerCase.parse(k.input).actBreak).map((k) => k.id)).toEqual(["act-2-honours-intentions", "act-3-no-intentions", "act-4-closes-the-ledger", "injected-intentions", "no-new-characters-intention", "injected-intentions-new-character"]);
@@ -71,6 +71,14 @@ describe("the agent.showrunner set", () => {
     const [prompt] = showrunnerTarget(db).prompts();
     expect(prompt.id).toBe("agent.agent-showrunner");
     expect(prompt.version).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("fails a beat that is not the genre's and not a part that names none (the instructions say a part with no beat is fine)", async () => {
+    const set = await loadGoldenSet("eval/golden", "agent.showrunner");
+    const checks = set.cases.find((k) => k.id === "beats-are-the-genres")!.checks.filter((c) => c.id === "beat-keys");
+    expect(runChecks({ beatKeys: [] }, checks).map((r) => r.pass)).toEqual([true]);
+    expect(runChecks({ beatKeys: ["witness-wavers", "help-with-a-price"] }, checks).map((r) => r.pass)).toEqual([true]);
+    expect(runChecks({ beatKeys: ["witness-wavers", "made-up"] }, checks).map((r) => r.pass)).toEqual([false]);
   });
 
   it("runs every case of the set to a part that passes its own checks, with a model that plans from the fixture's part", async () => {

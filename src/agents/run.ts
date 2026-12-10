@@ -17,13 +17,15 @@ import {
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { BUILD_MAX_OUTPUT_TOKENS, BuildHalt, currentBudget, RunBudget, withBudget } from "@/src/llm/budget";
+import { BuildHalt, currentBudget, RunBudget, withBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
 import type { Role } from "@/src/llm/catalog";
-import { forTools, roleChoice, type ModelChoice } from "@/src/llm/providers";
+import { requestCeilingUsd } from "@/src/llm/prices";
+import { forTools, roleChoice, siteModelFor, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { strictSchema } from "@/src/llm/strict-schema";
+import { UNKNOWN_CALL_USD } from "@/src/llm/spend";
 import { agentModel, type StepLog } from "@/src/llm/steps";
 import { asData } from "@/src/story/untrusted";
 import { breakpointAfterSkills, LOAD_SKILL, loadSkillTool, skillInstructions, type LoadedSkills, type SkillSource } from "./skills";
@@ -33,8 +35,19 @@ import { DEFAULT_TRIM, trimUsedResults, type TrimOptions } from "./trim";
 export const SUBMIT = "submit";
 /** Small and mid models choose worse among more tools than this (MAI): at most this many are offered at one step. */
 export const MAX_VISIBLE_TOOLS = 8;
-/** How long one step may take, model call and tools together. */
+/** How long one step may take, model call and tools together. A step that writes a whole answer at high reasoning takes up to about two minutes (Terra: 61 to 110 seconds for 4,000 to 6,000 tokens, measured). */
 export const STEP_TIMEOUT_MS = 180_000;
+/**
+ * The most one step of an agent may write, reasoning included, when its run names no cap: what a reservation holds for the step and the most a step that was cut off is
+ * charged. A step that only chooses a tool writes a few hundred tokens; the longest a step has written is about 6,000 (a whole part with its reasoning, at high effort).
+ * A run that has steps which write more names its own cap, since reasoning that fills the cap leaves no answer (the step ends truncated).
+ */
+export const AGENT_MAX_OUTPUT_TOKENS = 16_000;
+/**
+ * What a run may pass its cap by, for a reservation made before it starts: the worst case of the one step admitted last, on the model the site runs a role on, with 60,000 tokens
+ * of input (a step of the showrunner has carried at most 19,000) and the step's output cap. A run on a reader's own key reserves nothing from the site, and its key's cap is held to every step's worst case.
+ */
+export const agentOvershootUsd = (role: Role): number => requestCeilingUsd(siteModelFor(role), 60_000, AGENT_MAX_OUTPUT_TOKENS) ?? UNKNOWN_CALL_USD;
 
 /** How a run ended; the caller has a defined fallback for each but `submitted`. */
 export type AgentOutcome = "submitted" | "capped" | "out_of_budget" | "timed_out" | "failed" | "aborted";
@@ -80,9 +93,13 @@ export interface AgentRun<O> {
   resumeKey?: string;
   /** Which tools to offer at a step (the others are hidden); skills and `submit` are always offered. */
   activeTools?: (step: number) => string[];
-  /** The run's own cap: each paid attempt, retries and sub-agents' calls included, is reserved against it first. */
+  /**
+   * The run's own cap, with its retries and its sub-agents' calls: every paid attempt is counted against it at what it cost, and the next is admitted only while the run
+   * is under it, so the cap is spent by cost and not held back for a step's worst case. A run passes it by at most one step's worst case (its reservation); the budget
+   * above the run (a build's, a reader's) is held to every step's worst case, so it is never passed.
+   */
   maxCostUsd?: number;
-  /** The most one step may write. */
+  /** The most one step may write, reasoning included: AGENT_MAX_OUTPUT_TOKENS when a cap is in force and this is not given. */
   maxOutputTokens?: number;
   stepTimeoutMs?: number;
   /** From the run's start; a repair gets what is left of it. */
@@ -183,14 +200,14 @@ function unrepairable(e: NoObjectGeneratedError): string | null {
 export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
   const chosen = run.choice ?? roleChoice(run.role, run.effort);
   const budget = currentBudget();
-  const maxOutputTokens = run.maxOutputTokens ?? (budget || run.maxCostUsd !== undefined ? BUILD_MAX_OUTPUT_TOKENS : undefined);
+  const maxOutputTokens = run.maxOutputTokens ?? (budget || run.maxCostUsd !== undefined ? AGENT_MAX_OUTPUT_TOKENS : undefined);
   const log: StepLog = { calls: [], replayed: 0, current: null };
   const loaded: LoadedSkills = new Set();
   const promptId = `agent.${run.stage}`;
   const trim: TrimOptions = { ...DEFAULT_TRIM, ...run.trim, keep: [LOAD_SKILL, ...(run.trim?.keep ?? [])] };
   const spent = () => log.calls.reduce((n, c) => n + (c.costUsd ?? 0), 0);
   const started = performance.now();
-  const runBudget = run.maxCostUsd === undefined ? undefined : new RunBudget(run.maxCostUsd, budget);
+  const runBudget = run.maxCostUsd === undefined ? undefined : new RunBudget(run.maxCostUsd, budget, { perCall: true });
   const inRun = <T>(work: () => Promise<T>) => (runBudget ? withBudget(runBudget, work) : work());
 
   if (run.tools && Object.hasOwn(run.tools, LOAD_SKILL)) throw new Error(`${LOAD_SKILL} is a tool every agent with skills has`);

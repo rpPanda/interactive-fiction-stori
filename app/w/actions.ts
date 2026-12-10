@@ -9,21 +9,22 @@ import { worldAccess } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { plateFor, type Plate } from "@/src/plates";
 import { askedTitle } from "@/src/story/ask";
+import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
 import type { AskStatus } from "@/src/story/ask";
 import { publicTitle, worldBySlug, type PublicTitle } from "@/src/story/titles";
 import { later } from "@/src/work";
 
 const AskKey = z.uuid();
-const AskTerms = z.object({ canon: z.literal("after").optional(), length: z.enum(["medium", "novel"]).optional() }).strict();
+const AskTerms = z.object({ canon: z.literal("after").optional(), length: z.enum(["medium", "novel"]).optional(), cast: CastSettings.optional(), seat: SeatId.optional() }).strict();
 
 export type AskResult = { status: AskStatus; title?: PublicTitle; picture?: Plate | null; startedAt: Date } | { busy: true } | { error: string };
 
 /**
  * Asks for a title in a world, by its slug or id; one key per request, made by the reader's browser, so asking again
- * with it is the same request. A request may ask for a story that begins after the book ends, or for a medium story or a novel (not both). Planning runs after the response and takes a few minutes.
+ * with it is the same request. A request may ask for a story that begins after the book ends, or for a medium story or a novel (not both), and for its own cast or way in. Planning runs after the response and takes a few minutes.
  */
-export async function askForAnother(worldSlugOrId: string, askKey: string, terms?: { canon?: "after"; length?: "medium" | "novel" }): Promise<AskResult> {
+export async function askForAnother(worldSlugOrId: string, askKey: string, terms?: { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string }): Promise<AskResult> {
   const wanted = AskTerms.safeParse(terms ?? {});
   if (!AskKey.safeParse(askKey).success || typeof worldSlugOrId !== "string" || worldSlugOrId.length > 120 || !wanted.success) return { error: "That request is not valid." };
   const db = storyDb();

@@ -20,7 +20,9 @@ import { drawPlatesForTitle } from "@/src/plates/draw";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { givenUp, MEMORY_CALLS, MEMORY_CAPS } from "./memory/record";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
-import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle } from "./pool";
+import { isCustomCast } from "./cast-policy";
+import { CASTING_LIMITS } from "./casting-agent";
+import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
 import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady } from "./ask";
@@ -245,7 +247,7 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
  * and the first chapter. `viewer` is checked against the world's visibility under its lock. `terms` are what the reader
  * wants that changes what is planned ("begins after they end", a medium or novel length).
  */
-export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } = {}) =>
+export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } & CastTerms = {}) =>
   askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer, terms);
 
 /**
@@ -264,10 +266,11 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      const planning = await pay(payer, planReserve(waiting.length), async () => {
+      // A cast or seat of the reader's own adds the casting agent's most to what planning may cost.
+      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) ? CASTING_LIMITS.maxCostUsd : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length);
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";

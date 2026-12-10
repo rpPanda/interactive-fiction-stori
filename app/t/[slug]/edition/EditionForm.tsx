@@ -8,17 +8,22 @@ import { Options } from "@/components/Options";
 import { ARRIVE_KEY, openBook as keepEdition, unbegunCanon, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
+import { CAST_DEFAULT_LABEL, CAST_DEFAULTS, isCustomCast, PRESENCE_LABEL, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { LENGTH_LABEL, LENGTHS, TONES, type Canon, type Length, type Tone } from "@/src/story/terms";
 import styles from "./edition.module.css";
 import {
   askHref,
   askLabel,
+  castLine,
+  castNote,
   canonHint,
   canonLabel,
   OFFERED_CANONS,
   DEFAULT_PRINTED_FOR,
   isCanon,
+  isCastDefault,
   isLength,
+  isPresence,
   isTone,
   LENGTH_DETAIL,
   narrationTerms,
@@ -34,17 +39,20 @@ import {
   type NarrationChoices,
 } from "./terms";
 
+/** The prefix of the name of each person's presence field. */
+const PRESENCE_FIELD = "presence:";
+
 // The number is stamped and left a moment on the cover and the page before the cover opens.
 const STAMP_PAUSE = 900;
 const STAMP_PAUSE_REDUCED = 400;
 
-export function EditionForm(props: { title: TitleCard; narration: NarrationChoices }) {
+export function EditionForm(props: { title: TitleCard; narration: NarrationChoices; picker: CastPicker }) {
   const edition = useEdition(props.title.slug);
   // Remount once the browser's copy has been read, so the blanks start from it.
   return <EditionPage key={edition === undefined ? "reading" : "read"} {...props} edition={edition ?? null} />;
 }
 
-function EditionPage({ title: t, edition, narration }: { title: TitleCard; edition: Edition | null; narration: NarrationChoices }) {
+function EditionPage({ title: t, edition, narration, picker }: { title: TitleCard; edition: Edition | null; narration: NarrationChoices; picker: CastPicker }) {
   const router = useRouter();
   const coverRef = useRef<HTMLDivElement>(null);
   const termsRef = useRef<HTMLDivElement>(null);
@@ -53,6 +61,9 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
   const [length, setLength] = useState<Length>(t.length);
   const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
   const [canon, setCanon] = useState<Canon>(t.canon === "after" ? "after" : ((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon));
+  const [lead, setLead] = useState<CastDefault>("leads-present");
+  const [presence, setPresence] = useState<Record<string, Presence>>({});
+  const [seat, setSeat] = useState("");
   const asked = edition?.narration;
   const [person, setPerson] = useState<string>(asked?.person ?? "third");
   const [tense, setTense] = useState<string>(asked?.tense ?? "past");
@@ -68,6 +79,10 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
   const locked = opening || begun;
   const number = issued ?? (begun ? edition?.number : undefined);
   const printedName = name.trim() || DEFAULT_PRINTED_FOR;
+  // The reader's own cast and way in make a title for them alone, planned on the world's page; the default is the title as printed.
+  const cast: CastSettings = { default: lead, presence };
+  const own = isCustomCast({ cast, seat });
+  const castPrinted = own ? castLine({ cast, seat, picker }) : null;
 
   useEffect(() => {
     if (changing) termsRef.current?.querySelector("input")?.focus();
@@ -86,6 +101,13 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
     if (field === "length" && isLength(value)) setLength(value);
     if (field === "tone" && isTone(value)) setTone(value);
     if (field === "canon" && isCanon(value)) setCanon(value);
+    if (field === "lead" && isCastDefault(value)) setLead(value);
+    if (field === "seat") setSeat(picker.seats.some((x) => x.id === value) ? value : "");
+    // A person not set one by one follows the default: choosing "As the story wishes" takes them out of the settings.
+    if (field.startsWith(PRESENCE_FIELD) && picker.people.some((p) => p.id === field.slice(PRESENCE_FIELD.length))) {
+      const id = field.slice(PRESENCE_FIELD.length);
+      setPresence((now) => ({ ...Object.fromEntries(Object.entries(now).filter(([k]) => k !== id)), ...(isPresence(value) ? { [id]: value } : {}) }));
+    }
     if (field === "person") setPerson(value);
     if (field === "tense") setTense(value);
     if (field === "teller") setTeller(value);
@@ -124,7 +146,10 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
       <form className={styles.sheet} onSubmit={open}>
         <h1 className={styles.title}>{t.title}</h1>
         <div className={styles.terms}>
-          <p aria-live="polite">{termsLine({ length, canon, tone, author: t.author })}</p>
+          <p aria-live="polite">
+            {termsLine({ length, canon, tone, author: t.author })}
+            {castPrinted ? ` ${castPrinted}` : ""}
+          </p>
           {!locked && !changing ? (
             <button type="button" className="textlink" onClick={() => setChanging(true)}>
               Change
@@ -169,6 +194,52 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
             ) : null}
             {narration.authors.length > 1 ? (
               <Options name="author" legend="Written in" columns={3} options={narration.authors.map((a) => ({ value: a.id, label: a.label }))} defaultValue={author} />
+            ) : null}
+            {picker.people.length ? (
+              <>
+                <Options
+                  name="lead"
+                  legend="The leading people"
+                  hint="The few names the book keeps coming back to."
+                  columns={3}
+                  options={CAST_DEFAULTS.map((d) => ({ value: d, label: CAST_DEFAULT_LABEL[d] }))}
+                  defaultValue={lead}
+                />
+                <fieldset className={styles.people}>
+                  <legend>Who is in it</legend>
+                  <p className={styles.peopleHint}>
+                    Name anyone in particular. A featured person is on stage in at least half the chapters, a cameo in one, and someone in the background is
+                    around but never what the story turns on.
+                  </p>
+                  <ul>
+                    {picker.people.map((p) => (
+                      <li key={p.id}>
+                        <label htmlFor={`${PRESENCE_FIELD}${p.id}`}>
+                          <b>{p.name}</b>
+                          <span>{p.line}</span>
+                        </label>
+                        <select id={`${PRESENCE_FIELD}${p.id}`} name={`${PRESENCE_FIELD}${p.id}`} defaultValue={presence[p.id] ?? ""}>
+                          <option value="">As the story wishes</option>
+                          {PRESENCES.map((v) => (
+                            <option key={v} value={v}>
+                              {PRESENCE_LABEL[v]}
+                            </option>
+                          ))}
+                        </select>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+              </>
+            ) : null}
+            {picker.seats.length ? (
+              <Options
+                name="seat"
+                legend="Where you come in"
+                hint="The story can begin from one of the ways into the book, and knows no more than the book has told by then."
+                options={[{ value: "", label: "As the story opens" }, ...picker.seats.map((x) => ({ value: x.id, label: x.role.replace(/^./, (c) => c.toUpperCase()), detail: x.text }))]}
+                defaultValue={seat}
+              />
             ) : null}
           </div>
         ) : null}
@@ -218,13 +289,13 @@ function EditionPage({ title: t, edition, narration }: { title: TitleCard; editi
             <Link href={`/t/${t.slug}/read`} className="button">
               Go on reading
             </Link>
-          ) : length !== t.length ? (
+          ) : length !== t.length || own ? (
             <>
               <p className={styles.askNote} aria-live="polite">
-                {planNote(length)}
+                {length !== t.length ? planNote(length) : castNote(length)}
               </p>
-              <Link href={askHref(t.world.slug, length)} className="button">
-                {askLabel(length)}
+              <Link href={askHref(t.world.slug, length, { ...(own ? { cast, ...(seat ? { seat } : {}) } : {}) })} className="button">
+                {length === t.length ? "Set my book" : askLabel(length)}
               </Link>
             </>
           ) : (

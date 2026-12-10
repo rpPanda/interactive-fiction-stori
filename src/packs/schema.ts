@@ -43,6 +43,16 @@ export const SIGNALS = [
   "midProminence",
 ] as const;
 
+/** A condition over one casting signal: it holds when the signal's value is at least `atLeast` and at most `atMost`, whichever are given. */
+export const Condition = z
+  .strictObject({
+    signal: z.enum(SIGNALS),
+    atLeast: z.number().min(0).optional(),
+    atMost: z.number().min(0).optional(),
+  })
+  .refine((c) => c.atLeast !== undefined || c.atMost !== undefined, { message: "a condition gives atLeast, atMost or both", path: ["atLeast"] });
+export type Condition = z.infer<typeof Condition>;
+
 export const Role = z
   .strictObject({
     key: Key,
@@ -57,8 +67,12 @@ export const Role = z
     canBeCanon: z.boolean(),
     /** Only someone invented for the story may take it. */
     mustBeInvented: z.boolean(),
-    /** Points each unit of a signal adds to a character's score for the role: all of the scoring. */
+    /** Points each unit of a signal adds to a character's score for the role: the optional conditions, graded. */
     score: z.strictObject({ weights: z.partialRecord(z.enum(SIGNALS), z.number().positive()) }).optional(),
+    /** What must hold of a character's signals to take the role at all (required), and what bars them (forbidden); code evaluates both over the closed signals. */
+    conditions: z.strictObject({ required: z.array(Condition), forbidden: z.array(Condition) }).default({ required: [], forbidden: [] }),
+    /** Someone the reader's entry seat meets may take the role ("a new client at Baker Street" meets the detective): they lead it when a seat is chosen. */
+    seat: z.boolean().default(false),
   })
   .refine((r) => !(r.mustBeInvented && r.canBeCanon), { message: "a role that must be invented cannot be taken by a canon character", path: ["mustBeInvented"] });
 export type Role = z.infer<typeof Role>;

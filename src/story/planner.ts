@@ -8,7 +8,8 @@ import { bookFor, castProblems } from "./book";
 import { getPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
 import { heavyCostsOf } from "@/src/packs/tone";
-import { bondsAmong, bondsText, castingText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial } from "./casting";
+import { castPolicyOf, isCustomCast } from "./cast-policy";
+import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
@@ -141,17 +142,43 @@ export interface PlannerInput {
   recent?: RecentPlan[];
   /** A longer story: planned by planner-long.ts in a spine and one call per part. Short (the default) is the single call here. */
   length?: Exclude<Length, "short">;
+  /** The seat the story begins from (settings.seat, as the world has it), when the reader chose one. */
+  entry?: EntryPoint | null;
+  /** The casting a casting agent decided for this story, when one ran and its answer was accepted. */
+  chosen?: ChosenCast | null;
   /** The id of the genre pack to plan in; the mystery when absent. A genre that is not the mystery is planned by planner-generic.ts. */
   genre?: string;
 }
 
+/** What a planner's casting section reads beyond the world's people: the reader's cast choices, the seat, and a casting already decided. */
+export type CastingExtras = Pick<PlannerInput, "entry" | "chosen"> & { settings?: Pick<Settings, "cast"> };
+
+/** The rules a new plan's cast is held to: the genre's roles, what the reader asked of the cast, and the seat. */
+export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry">, pack: Pick<GenrePack, "roles"> = PACK) => ({ roles: rolesOf(pack), policy: castPolicyOf(input.settings), entry: input.entry ?? null });
+
+/**
+ * Whether a planner's prompt carries the reader's cast choices, the seat or a casting already decided: the sections
+ * (cast_choices, entry_point, chosen_cast) appear only then, and the prompt is then a variant of its own.
+ */
+export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">) => isCustomCast(input.settings) || Boolean(input.entry) || Boolean(input.chosen);
+
+/** The prompt as a planner's call sends it: the same prompt, and for a custom cast or seat its next version, so a run of one is never compared with a run of the other (J9). */
+export const forCastChoices = <P extends { version: number }>(prompt: P, input: Pick<PlannerInput, "settings" | "entry" | "chosen">): P => (hasCastSections(input) ? { ...prompt, version: prompt.version + 1 } : prompt);
+
 /** What the casting step found, and how the book has those people stand toward each other. */
-export function castingSection(casting: CastingMaterial | undefined, pack: Pick<GenrePack, "roles"> = PACK): string {
+export function castingSection(casting: CastingMaterial | undefined, pack: Pick<GenrePack, "roles"> = PACK, extras: CastingExtras = {}): string {
   if (!casting) return "";
-  const list = shortlist(casting, { roles: rolesOf(pack) });
+  const policy = castPolicyOf(extras.settings ?? {});
+  const entry = extras.entry ?? null;
+  const list = shortlist(casting, { roles: rolesOf(pack), policy, entry });
   const named = [...new Set(list.roles.flatMap((r) => r.picks.map((p) => p.candidate.name)))];
   const bonds = bondsAmong(casting, named);
-  return `\n<casting>\n${castingText(list)}\n</casting>${bonds.length ? `\n<bonds>\n${bondsText(bonds)}\n</bonds>` : ""}`;
+  const wishes = choicesText(casting, policy);
+  return `\n<casting>\n${castingText(list)}\n</casting>${bonds.length ? `\n<bonds>\n${bondsText(bonds)}\n</bonds>` : ""}${
+    extras.chosen ? `\n<chosen_cast>\nThe casting for this story was researched and checked. Use it: these people in these parts, worldName exactly as given.\n${chosenText(extras.chosen)}\n</chosen_cast>` : ""
+  }${wishes ? `\n<cast_choices>\nThe reader chose who is in this book. These are decisions, and code checks them.\n${wishes}\n</cast_choices>` : ""}${
+    entry ? `\n<entry_point>\n${entryText(entry)}\n</entry_point>` : ""
+  }`;
 }
 
 export function worldText(w: WorldMaterial): string {
@@ -202,7 +229,7 @@ export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
-  render: (input) => `${worldText(input.world)}${castingSection(input.casting)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the story.`,
+  render: (input) => `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the story.`,
 };
 
 export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
@@ -211,7 +238,7 @@ export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; pr
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
-  render: ({ world, casting, settings, mode, recent, previous, problems }) => `${worldText(world)}${castingSection(casting)}
+  render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen }) => `${worldText(world)}${castingSection(casting, PACK, { settings, entry, chosen })}
 
 ${protagonistText(settings)}${hintText({ mode, settings })}${recentText(recent)}
 
@@ -255,7 +282,7 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
   // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
   const finish = (plan: PlannedStoryV2): StoryPlan => fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" });
   const check = async (plan: StoryPlan) => {
-    const problems = [...validatePlan(plan, input.settings), ...planningProblems(plan, input.settings), ...castProblems(plan, casting)];
+    const problems = [...validatePlan(plan, input.settings), ...planningProblems(plan, input.settings), ...castProblems(plan, casting, castRulesOf(input))];
     if (problems.length) return problems;
     const alike = [...castSheetProblems(plan), ...repeatProblems(plan, input.recent ?? [])];
     if (alike.length) return alike;
@@ -264,15 +291,15 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
     return leaks.problems;
   };
 
-  const first = await callStructured(ctx, plannerPrompt, input);
+  const first = await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
   callIds.push(...first.attemptIds);
   const firstPlan = first.ok ? finish(first.output.plan) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
   const second = firstPlan
-    ? await callStructured(ctx, repairPrompt, { ...input, previous: firstPlan, problems })
-    : await callStructured(ctx, plannerPrompt, input);
+    ? await callStructured(ctx, forCastChoices(repairPrompt, input), { ...input, previous: firstPlan, problems })
+    : await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
   const secondPlan = finish(second.output.plan);

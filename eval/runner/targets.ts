@@ -3,6 +3,7 @@
 // under test, with no fallback provider, and the calls are recorded under the run's own key owner, not the site's.
 import { sql } from "kysely";
 import { z } from "zod";
+import { CastingCase, castingTarget } from "@/eval/golden/agent.casting/target";
 import { LookDraftCase, lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME } from "@/eval/prose-bench/fixtures";
 import { romanceCasting, romanceWorld } from "@/fixtures/stories/romance";
@@ -347,9 +348,10 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "story.plan.romance": RomanceCase,
   "telling.chapter": WriterCase,
   "look.draft": LookDraftCase,
+  "agent.casting": CastingCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db)];
   return Object.fromEntries(all.map((t) => [t.id, t]));
 }

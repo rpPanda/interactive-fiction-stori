@@ -11,16 +11,17 @@ import { Cover, type CoverTitle } from "@/components/Cover";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
 import { planningTime } from "@/lib/titles";
+import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import type { Length } from "@/src/story/terms";
 import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
-/** What an ask may want that changes what is planned; a request is one or the other. */
-type Terms = { canon?: "after"; length?: "medium" | "novel" };
+/** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), and its own cast and way in. */
+type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string };
 type Kept = { key: string; at: number } & Terms;
 
-/** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending. */
-type Props = { world: string; worldName: string; startWith?: StartAsk | null };
+/** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending, with the cast and way in the reader set there. */
+type Props = { world: string; worldName: string; startWith?: StartAsk | null; startCast?: { cast?: CastSettings; seat?: string } };
 
 /** A planned title, as the page is told of it. */
 type ReadyTitle = CoverTitle & { tellingLine: string; length?: Length };
@@ -29,10 +30,12 @@ const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: ""
 const ASKED = "ask:";
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const newAsk = (world: string, terms: Terms) => ({ key: crypto.randomUUID(), world, at: Date.now(), ...terms });
-const termsOf = (start: StartAsk): Terms => (start === "after" ? { canon: "after" } : start === "short" ? {} : { length: start });
-const keptTerms = ({ canon, length }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}) });
+const termsOf = (start: StartAsk, own: { cast?: CastSettings; seat?: string } = {}): Terms => ({ ...(start === "after" ? { canon: "after" as const } : start === "short" ? {} : { length: start }), ...keptCast(own) });
+/** The cast and way in only when they are the reader's own: the default cast and the story's own opening are the plain title. */
+const keptCast = ({ cast, seat }: { cast?: CastSettings; seat?: string }): Terms => (isCustomCast({ cast, seat }) ? { ...(cast ? { cast } : {}), ...(seat ? { seat } : {}) } : {});
+const keptTerms = ({ canon, length, cast, seat }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}), ...keptCast({ cast, seat }) });
 
-export function Another({ world, worldName, startWith }: Props) {
+export function Another({ world, worldName, startWith, startCast }: Props) {
   const editions = useEditions();
   const stored = (editions ?? [])
     .filter(([slug, e]) => slug.startsWith(ASKED) && e.ask?.world === worldName)
@@ -77,7 +80,7 @@ export function Another({ world, worldName, startWith }: Props) {
     if (!startWith || started.current || editions === undefined) return;
     started.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    if (!ask) queueMicrotask(() => again(termsOf(startWith)));
+    if (!ask) queueMicrotask(() => again(termsOf(startWith, startCast)));
   });
 
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
@@ -140,6 +143,8 @@ function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onR
     };
   }, [ask.key, ask.length]);
 
+  const own = isCustomCast({ cast: ask.cast, seat: ask.seat });
+
   if (phase === "failed") {
     return (
       <div className={styles.slot}>
@@ -167,8 +172,9 @@ function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onR
           </>
         ) : (
           <>
-            <strong className={styles.statusLead}>Being planned for you.</strong>
+            <strong className={styles.statusLead}>{own ? "Your book is being set." : "Being planned for you."}</strong>
             <span className={styles.statusNote}>
+              {own ? "The cast is chosen first, then the story is planned around it. " : null}
               {capital(planningTime(ask.length ?? "short"))}. If you go, it waits in <Link href="/books">Your books</Link>.
             </span>
           </>

@@ -1,6 +1,6 @@
 // Synthetic catalogue. Every title, cover and passage here is a design sample,
 // not output from a built world. Replace with real worlds when they exist.
-import { GENRE_BANDS } from "@/src/packs/genres.generated";
+import { GENRE_BANDS } from "../src/packs/genres.generated";
 
 export type Genre = "mystery" | "romance" | "adventure";
 export type Tone = "light" | "wry" | "tense" | "dark";

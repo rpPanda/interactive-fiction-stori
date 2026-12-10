@@ -55,6 +55,77 @@
   margin-top: 2.5rem;
 }
 
+/* Who is in it: each of the world's best-known people on a ruled line, with how present they are to be. */
+.people {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.people legend {
+  padding: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.peopleHint {
+  max-width: 34rem;
+  margin-top: 0.25rem;
+  color: var(--ink-2);
+}
+
+.people ul {
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.people label {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.people label span {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.people select {
+  min-width: 11rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.25rem 0.3rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.people select:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .people li {
+    grid-template-columns: 1fr;
+  }
+}
+
 .part {
   margin-top: 2rem;
   padding-top: 1.5rem;

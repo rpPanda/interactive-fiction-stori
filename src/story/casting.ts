@@ -1,17 +1,21 @@
 // Casting from a world: who in it could play each role in a story, scored in code from the character sheets, tensions and bonds.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
-import type { GenrePack } from "@/src/packs/schema";
+import { worldLens } from "@/src/agents/tools/world";
+import type { Condition, GenrePack } from "@/src/packs/schema";
 import { SIGNALS } from "@/src/packs/schema";
 import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
-import { interactionsAt, snapshotAt, topEntities } from "@/src/world/snapshot";
+import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
+import { DEFAULT_CAST, optedInLeads, PRESENCES, type CastPicker, type CastSettings, type Presence } from "./cast-policy";
 import { asData } from "./untrusted";
 import { CHARACTERS } from "./world";
 
 export type Age = "adult" | "minor" | "unknown";
 
 export interface CastingCandidate {
+  /** The world entity's ID, which a reader's cast settings name. Absent in material built by hand. */
+  id?: string;
   name: string;
   description: string;
   mentions: number;
@@ -165,29 +169,40 @@ async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
   };
 }
 
-async function snapshotSource(db: Db, worldId: string, seq: number): Promise<CastingSource> {
+async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string): Promise<CastingSource> {
   const snapshot = await snapshotAt(db, worldId, seq);
   const { state, mentions } = snapshot;
-  const text = (id: string, field: string) => state.sheets[id]?.[field]?.text ?? null;
-  const rows = topEntities(snapshot, "character", CHARACTERS).map((e) => ({
-    id: e.id,
-    name: e.name,
-    description: e.description,
-    mention_count: mentions[e.id] ?? 0,
-    summary: text(e.id, "summary"),
-    age: text(e.id, "age"),
-    status: text(e.id, "status"),
-    traits: text(e.id, "traits"),
-    wants: text(e.id, "wants"),
-    fears: text(e.id, "fears"),
-    speech: text(e.id, "speech"),
-    has_secret: Boolean(state.sheets[e.id]?.secrets),
-  }));
+  // A cut view: only those the book has met by then, a sheet line only where its passages reach that far, a tension or a
+  // moment only once its part has begun, and the whole-book description withheld (it may tell what comes later).
+  const lens = asOf ? await worldLens(db, { worldId, seq, asOf }) : null;
+  // As the tools show a sheet: in a cut view a line needs passages, and some of them at or before the cutoff.
+  const shows = (line: { passages: string[] }) => !lens || (line.passages.length > 0 && lens.evidence(line.passages) !== null);
+  const text = (id: string, field: string) => {
+    const line = state.sheets[id]?.[field];
+    return line && shows(line) ? line.text : null;
+  };
+  const rows = topEntities(snapshot, "character", CHARACTERS)
+    .filter((e) => !lens || lens.met(e.id))
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      description: lens ? "" : e.description,
+      mention_count: mentions[e.id] ?? 0,
+      summary: text(e.id, "summary"),
+      age: text(e.id, "age"),
+      status: text(e.id, "status"),
+      traits: text(e.id, "traits"),
+      wants: text(e.id, "wants"),
+      fears: text(e.id, "fears"),
+      speech: text(e.id, "speech"),
+      has_secret: Boolean(state.sheets[e.id]?.secrets) && shows(state.sheets[e.id].secrets),
+    }));
+  const interactions = await interactionsAt(db, snapshot);
   return {
     rows,
-    tensions: Object.values(state.tensions),
+    tensions: Object.values(state.tensions).filter((t) => !lens || lens.see({ at: t.from, passages: t.passages, quote: "" }) !== null),
     nameOf: (id) => state.entities[id]?.name,
-    interactions: await interactionsAt(db, snapshot),
+    interactions: interactions.filter((i) => !lens || lens.see(i) !== null),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
   };
 }
@@ -196,12 +211,14 @@ async function snapshotSource(db: Db, worldId: string, seq: number): Promise<Cas
  * The world's most-named active characters with their sheets (never the secrets), tensions, and the bonds among them,
  * as the world stood at `seq` (what a story pinned), or from the live projection when no seq is given.
  */
-export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null): Promise<CastingMaterial> {
-  const { rows, tensions, nameOf, interactions, everyone } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq));
+export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string } = {}): Promise<CastingMaterial> {
+  if (opts.asOf && seq == null) throw new Error("a cast cut at a part of the book needs the pinned version of the world");
+  const { rows, tensions, nameOf, interactions, everyone } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf);
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();
     return {
+      id: r.id,
       name: r.name,
       description: r.description,
       mentions: r.mention_count,
@@ -253,13 +270,30 @@ export interface RoleSpec {
   romantic: boolean;
   /** The world's leading characters (its most-mentioned) are not cast against the book: never the culprit, the false suspect or the pressure. */
   spareLeads?: boolean;
-  /** Points each unit of a signal adds to a character's score for the role. */
+  /** Points each unit of a signal adds to a character's score for the role: the role's optional conditions, graded. */
   weights: Partial<Record<Signal, number>>;
+  /** What must hold of a character's signals to play the role at all, and what must not. */
+  conditions?: { required: Condition[]; forbidden: Condition[] };
+  /** The story cannot do without the role: a character set to the background never takes it. */
+  core?: boolean;
+  /** False for a role only someone invented for the story may take. */
+  canon?: boolean;
+  /** Someone the reader's entry seat meets may take the role. */
+  seat?: boolean;
 }
 
-/** The roles of a genre as casting scores them, from its pack: the weights are the whole of the scoring, and change in the pack. */
+/** The roles of a genre as casting scores them, from its pack: the weights, conditions and flags are the whole of the scoring, and change in the pack. */
 export const rolesOf = (pack: Pick<GenrePack, "roles">): RoleSpec[] =>
-  pack.roles.map((r) => ({ role: r.key, romantic: r.adultOnly, ...(r.sparesLeads ? { spareLeads: true } : {}), weights: r.score?.weights ?? {} }));
+  pack.roles.map((r) => ({
+    role: r.key,
+    romantic: r.adultOnly,
+    ...(r.sparesLeads ? { spareLeads: true } : {}),
+    weights: r.score?.weights ?? {},
+    ...(r.conditions.required.length || r.conditions.forbidden.length ? { conditions: r.conditions } : {}),
+    ...(r.required ? { core: true } : {}),
+    ...(r.canBeCanon && !r.mustBeInvented ? {} : { canon: false }),
+    ...(r.seat ? { seat: true } : {}),
+  }));
 
 /** How many of the most-mentioned characters count as the world's leads. */
 const LEADS = 3;
@@ -267,6 +301,23 @@ const SIGNAL_CAP = 3;
 const BONDS_CAP = 6;
 const MIN_SCORE = 1;
 const DARK = new Set(["grievance", "debt", "secret", "rivalry"]);
+
+/** The names of the world's leading characters: its three most named, in a world with enough people for there to be leads. */
+export function leadsOf(material: Pick<CastingMaterial, "candidates">): Set<string> {
+  const people = material.candidates;
+  return new Set((people.length > LEADS * 3 ? [...people] : []).sort((a, b) => b.mentions - a.mentions).slice(0, LEADS).map((c) => c.name));
+}
+
+/**
+ * How present the reader wants a person: what they set for them, else what the default says of the leads (central: featured;
+ * absent: absent), else nothing was asked.
+ */
+export function presenceOf(candidate: Pick<CastingCandidate, "id" | "name">, cast: CastSettings, leads: Set<string>): Presence | null {
+  const set = candidate.id ? cast.presence[candidate.id] : undefined;
+  if (set && PRESENCES.includes(set)) return set;
+  if (!leads.has(candidate.name)) return null;
+  return cast.default === "leads-central" ? "featured" : cast.default === "leads-absent" ? "absent" : null;
+}
 
 const IN_WORDS: Record<string, { axis: Axis; words: readonly string[] }> = {
   distrustedBy: { axis: "trust", words: ["distrusts", "doubts"] },
@@ -367,6 +418,46 @@ export function exclusionOf(candidate: CastingCandidate, role: RoleSpec): string
 /** Whether the character may be cast in the role at all: nobody dead, and nobody but an adult in a romantic role. */
 export const castable = (candidate: CastingCandidate, role: RoleSpec) => exclusionOf(candidate, role) === null;
 
+const holds = (c: Condition, value: number) => (c.atLeast === undefined || value >= c.atLeast) && (c.atMost === undefined || value <= c.atMost);
+const describe = (c: Condition) => `${c.signal}${c.atLeast !== undefined ? ` at least ${c.atLeast}` : ""}${c.atMost !== undefined ? ` at most ${c.atMost}` : ""}`;
+
+/** What the pack's conditions say against a character taking the role, from their signals in the book: a required one that does not hold, a forbidden one that does. */
+function conditionProblem(role: RoleSpec, seen: Record<Signal, Scored>): string | null {
+  const unmet = role.conditions?.required.find((c) => !holds(c, seen[c.signal].value));
+  if (unmet) return `the ${role.role} role needs ${describe(unmet)}`;
+  const barred = role.conditions?.forbidden.find((c) => holds(c, seen[c.signal].value));
+  return barred ? `the ${role.role} role is not for someone with ${describe(barred)}` : null;
+}
+
+/** Why the person cannot take the role by the pack's own rules (its romantic, invented-only and condition rules), or null. Code decides; no model is asked. */
+export function roleProblem(material: CastingMaterial, candidate: CastingCandidate, role: RoleSpec): string | null {
+  if (role.canon === false) return `the ${role.role} role is for someone invented for the story`;
+  const excluded = exclusionOf(candidate, role);
+  if (excluded) return `${candidate.name} is ${excluded}`;
+  const mostMentions = Math.max(0, ...material.candidates.map((c) => c.mentions));
+  const problem = conditionProblem(role, signalsOf(candidate, material.bonds, mostMentions));
+  return problem ? `${candidate.name}: ${problem}` : null;
+}
+
+/** A moment and role where a newcomer enters the world (a seat of the world), with the people met there by name. */
+export interface EntryPoint {
+  id: string;
+  /** The newcomer's part: "a new client at Baker Street". */
+  role: string;
+  /** The part of the book (an address) the way in stands at: nothing later is visible to a story that begins here. */
+  at: string;
+  text: string;
+  meets: string[];
+}
+
+/** The world's entry seats as it stood at `seq`, in book order. */
+export async function entryPointsOf(db: Db, worldId: string, seq: number | string): Promise<EntryPoint[]> {
+  const { state } = await snapshotAt(db, worldId, Number(seq));
+  return Object.entries(state.seats)
+    .map(([id, s]) => ({ id, role: s.role, at: s.at, text: s.text, meets: s.meets.map((m) => state.entities[m]?.name).filter((n): n is string => Boolean(n)) }))
+    .sort((a, b) => a.at.localeCompare(b.at, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+}
+
 export interface RolePick {
   candidate: CastingCandidate;
   score: number;
@@ -381,34 +472,47 @@ export interface Shortlist {
 
 const REASONS_MAX = 3;
 
-/** The best few characters for each role, each with the data that makes the case. A character may be shortlisted for several roles. */
-export function shortlist(material: CastingMaterial, opts: { roles: RoleSpec[]; size?: number }): Shortlist {
+/** Why a person is in the cast of a story that begins at an entry seat. */
+const seatReason = (entry: EntryPoint) => `met at the way in (${entry.role})`;
+
+/**
+ * The best few characters for each role, each with the data that makes the case. A character may be shortlisted for several
+ * roles. With the reader's cast policy, nobody set absent is shortlisted, nobody in the background takes a role the story
+ * cannot do without, and the leads are spared the roles a pack spares them from unless the reader opted in; with an entry
+ * seat, the people it meets lead the roles that allow them.
+ */
+export function shortlist(material: CastingMaterial, opts: { roles: RoleSpec[]; size?: number; policy?: CastSettings; entry?: EntryPoint | null }): Shortlist {
   const size = opts.size ?? 3;
+  const cast = opts.policy ?? DEFAULT_CAST;
   const mostMentions = Math.max(0, ...material.candidates.map((c) => c.mentions));
   const signals = new Map(material.candidates.map((c) => [c.name, signalsOf(c, material.bonds, mostMentions)]));
-  const leads = new Set((material.candidates.length > LEADS * 3 ? [...material.candidates] : []).sort((a, b) => b.mentions - a.mentions).slice(0, LEADS).map((c) => c.name));
+  const leads = leadsOf(material);
+  const presence = new Map(material.candidates.map((c) => [c.name, presenceOf(c, cast, leads)]));
   const roles = opts.roles.map((role) => {
+    const met = new Set(role.seat && opts.entry ? opts.entry.meets : []);
     const picks = material.candidates
-      .filter((c) => castable(c, role) && !(role.spareLeads && leads.has(c.name)))
+      .filter((c) => castable(c, role) && !(role.spareLeads && !optedInLeads(cast) && leads.has(c.name)))
+      .filter((c) => role.canon !== false && presence.get(c.name) !== "absent" && !(role.core && presence.get(c.name) === "background") && !conditionProblem(role, signals.get(c.name)!))
       .map((candidate): RolePick => {
         const seen = signals.get(candidate.name)!;
         const parts = (Object.entries(role.weights) as [Signal, number][])
           .map(([signal, weight]) => ({ points: seen[signal].value * weight, reason: seen[signal].reason }))
           .filter((p) => p.points > 0);
-        const reasons = parts
+        const top = parts
           .filter((p) => p.reason)
           .sort((a, b) => b.points - a.points)
           .slice(0, REASONS_MAX)
           .map((p) => p.reason!);
+        const reasons = (met.has(candidate.name) ? [seatReason(opts.entry!), ...top] : top).slice(0, REASONS_MAX);
         return { candidate, score: Math.round(parts.reduce((sum, p) => sum + p.points, 0) * 100) / 100, reasons };
       })
-      .filter((p) => p.score >= MIN_SCORE && p.reasons.length)
-      .sort((a, b) => b.score - a.score || b.candidate.mentions - a.candidate.mentions || a.candidate.name.localeCompare(b.candidate.name))
+      .filter((p) => met.has(p.candidate.name) || (p.score >= MIN_SCORE && p.reasons.length))
+      .sort((a, b) => Number(met.has(b.candidate.name)) - Number(met.has(a.candidate.name)) || b.score - a.score || b.candidate.mentions - a.candidate.mentions || a.candidate.name.localeCompare(b.candidate.name))
       .slice(0, size);
     return { role, picks };
   });
   const excluded = material.candidates.flatMap((c) => {
-    const reasons = [...new Set(opts.roles.flatMap((r) => exclusionOf(c, r) ?? []))];
+    const reasons = [...new Set([...opts.roles.flatMap((r) => exclusionOf(c, r) ?? []), ...(presence.get(c.name) === "absent" ? ["not in this book, at the reader's wish"] : [])])];
     return reasons.length ? [{ name: c.name, why: reasons.join("; ") }] : [];
   });
   return { roles, excluded };
@@ -455,4 +559,52 @@ export function bondsText(bonds: WorldBond[]): string {
       return `- ${asData(b.from)} toward ${asData(b.toward)}: ${asData(standings)}${b.moment ? `. Latest: ${asData(clip(b.moment, MOMENT_MAX))}` : ""}`;
     })
     .join("\n");
+}
+
+/** What the reader asked of the cast, in lines a prompt reads, naming the world's people as data; empty when they asked for nothing. */
+export function choicesText(material: CastingMaterial, cast: CastSettings): string {
+  const leads = leadsOf(material);
+  const people = (presence: Presence) => material.candidates.filter((c) => !c.dead && presenceOf(c, cast, leads) === presence).map((c) => asData(c.name));
+  const line = (label: string, presence: Presence) => (people(presence).length ? [`${label}: ${people(presence).join(", ")}`] : []);
+  const leadsLine = { "leads-present": "", "leads-central": "The world's leading characters are at the centre of this book: they may take any part.", "leads-absent": "The world's leading characters are not in this book." }[cast.default];
+  return [
+    ...line("Featured, cast them and keep them on stage in at least half the chapters", "featured"),
+    ...line("Cameo, in at most one chapter", "cameo"),
+    ...line("Background, never in a part the plot turns on", "background"),
+    ...line("Absent, never cast and never named", "absent"),
+    ...(leadsLine ? [leadsLine] : []),
+  ].join("\n");
+}
+
+/** The seat a story begins from, as a prompt reads it: the protagonist's part, the part of the book it stands at, and whom they meet. */
+export function entryText(entry: EntryPoint): string {
+  const sentence = (text: string) => (/[.!?…]["”’)]?$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+  return `The protagonist enters the story as ${asData(entry.role)}. ${asData(sentence(entry.text))}${entry.meets.length ? ` There they meet ${entry.meets.map(asData).join(" and ")}.` : ""} The story is set at this point in the book: nothing the book tells after it has happened yet, and no one may know it.`;
+}
+
+/** A casting the planner is given: who the agent chose for which role, from the book, checked by code. */
+export interface ChosenCast {
+  picks: { role: string | null; name: string | null; reason: string }[];
+}
+
+/** A casting as the planner's prompt reads it. The names are the world's own and the reasons are the agent's: data. */
+export function chosenText(chosen: ChosenCast): string {
+  return chosen.picks.map((p) => `- ${p.role ?? "no part"}: ${p.name ? asData(p.name) : "nobody in the world fits; invent someone"}: ${asData(p.reason)}`).join("\n");
+}
+
+const PICKER_PEOPLE = 12;
+const PICKER_LINE = 140;
+
+/** What the edition page lets a reader choose about a world's cast and way in, read from the world as new stories pin it: public sheet lines only. */
+export async function castPickerOf(db: Db, worldId: string): Promise<CastPicker> {
+  const pin = await pinFor(db, worldId);
+  const material = await loadCastingMaterial(db, worldId, pin);
+  const first = (text: string) => clip(text.split(/(?<=[.!?])\s/)[0] ?? text, PICKER_LINE);
+  return {
+    people: material.candidates
+      .filter((c) => c.id && !c.dead)
+      .slice(0, PICKER_PEOPLE)
+      .map((c) => ({ id: c.id!, name: c.name, line: first(c.summary || c.description) })),
+    seats: (await entryPointsOf(db, worldId, pin)).map((s) => ({ id: s.id, role: s.role, text: clip(s.text, PICKER_LINE) })),
+  };
 }

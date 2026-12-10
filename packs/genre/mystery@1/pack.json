@@ -47,6 +47,7 @@
       "sparesLeads": false,
       "canBeCanon": true,
       "mustBeInvented": false,
+      "seat": true,
       "score": { "weights": { "trustedBy": 2, "respectedBy": 1.5, "fondOf": 1, "prominence": 2 } }
     },
     {
@@ -67,6 +68,7 @@
       "sparesLeads": false,
       "canBeCanon": true,
       "mustBeInvented": false,
+      "seat": true,
       "score": { "weights": { "bonds": 0.5, "midProminence": 2 } }
     }
   ],

@@ -24,6 +24,7 @@ import {
   warns,
   type Telling as TellingType,
 } from "./plan-parts";
+import { CastSettings, SeatId } from "./cast-policy";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
 import { ChapterTelling, Misreading, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS } from "./terms";
@@ -175,6 +176,10 @@ export const StoryPlanV3 = z.object({
   length: z.enum(LENGTHS).optional(),
   /** How close to the book it was planned to keep; absent on plans made before it was recorded, which kept close. */
   canon: z.enum(CANONS).optional(),
+  /** What the reader asked of the cast when the plan was made (cast-policy.ts); absent on plans made for the default cast, and on plans made before it was asked. */
+  castPolicy: CastSettings.optional(),
+  /** The entry point (a seat of the world) the plan begins from; absent for the story's own opening. */
+  seat: SeatId.nullable().optional(),
 });
 
 /** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */

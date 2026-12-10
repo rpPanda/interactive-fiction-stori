@@ -76,6 +76,7 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "sparesLeads": false,
           "canBeCanon": true,
           "mustBeInvented": false,
+          "seat": true,
           "score": {
             "weights": {
               "trustedBy": 2,
@@ -109,6 +110,7 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "sparesLeads": false,
           "canBeCanon": true,
           "mustBeInvented": false,
+          "seat": true,
           "score": {
             "weights": {
               "bonds": 0.5,

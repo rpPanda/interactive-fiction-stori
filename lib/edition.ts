@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
 import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, TEXT_STEP_KEY } from "@/src/library/keys";
+import type { CastSettings } from "@/src/story/cast-policy";
 import type { NarrationTerms } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
 import type { TextStep } from "./reading-kit";
@@ -42,7 +43,7 @@ export type Edition = {
   begunAt?: number; // when this edition was first saved; a new edition starts it again
   // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
   // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
-  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel" };
+  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string };
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };

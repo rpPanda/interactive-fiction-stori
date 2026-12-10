@@ -1,5 +1,6 @@
 // What the world page decides from data, apart from drawing it.
 
+import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import type { Length } from "@/src/story/terms";
 
 /** A planned title is said to be "taking longer" once it has run this long past the "about three minutes" the page promises; a medium or novel story is promised more. */
@@ -15,6 +16,16 @@ export type StartAsk = "short" | "medium" | "novel" | "after";
 /** The ask a `?ask=` parameter names, or null when it names none. */
 export function startAskOf(value: string | string[] | undefined): StartAsk | null {
   return value === "short" || value === "medium" || value === "novel" || value === "after" ? value : null;
+}
+
+/** The cast and way in a link to a world page asks for on opening (`?cast=` as JSON, `?seat=`): what does not fit what the settings take is left out, so a damaged link asks for the plain title. */
+export function startCastOf(cast: string | string[] | undefined, seat: string | string[] | undefined): { cast?: CastSettings; seat?: string } {
+  let parsed: ReturnType<typeof CastSettings.safeParse> | null = null;
+  try {
+    parsed = typeof cast === "string" ? CastSettings.safeParse(JSON.parse(cast)) : null;
+  } catch {}
+  const place = SeatId.safeParse(seat);
+  return { ...(parsed?.success ? { cast: parsed.data } : {}), ...(place.success ? { seat: place.data } : {}) };
 }
 
 /** What the ask slot says, from what the engine reports and when the title was asked for. */

@@ -11,7 +11,7 @@ import { getPack, type LoadedPack } from "@/src/packs";
 import type { GenrePack, KindOutcome } from "@/src/packs/schema";
 import { packRules } from "@/src/packs/tone";
 import { AXES, STANDINGS } from "@/src/world/operations";
-import { bookFor, castProblems } from "./book";
+import { bookFor, castProblems, type CastRules } from "./book";
 import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
@@ -22,7 +22,9 @@ import {
   ACT_MUST_NOT,
   audienceText,
   castingSection,
+  castRulesOf,
   DATA_NOTE,
+  forCastChoices,
   hintText,
   OPEN_ACTIONS,
   PLAN_INPUT_CAP,
@@ -451,7 +453,7 @@ export function genericPrompts(pack: Pack): GenericPrompts {
   if (!prompts) {
     const system = shortSystem(pack);
     const schema = plannedStorySchema(pack);
-    const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
+    const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
     prompts = {
       plan: { id: `story.plan.${pack.id}`, version: 1, system, schemaName: "story_plan", schema, render: (input) => `${head(input)}\n\nPlan the story.` },
       repair: {
@@ -513,10 +515,10 @@ export function repeatNames(plan: StoryPlan, recent: RecentPlan[]): string[] {
 }
 
 /** Every check of a generic plan that is not the plan's own rules (checkPlan, via validatePlan), run for a new plan only. */
-export const genericProblems = (plan: StoryPlan, settings: Settings, casting: CastingMaterial): string[] => [
+export const genericProblems = (plan: StoryPlan, settings: Settings, casting: CastingMaterial, rules?: CastRules): string[] => [
   ...validatePlan(plan, settings),
   ...planningProblems(plan, settings),
-  ...castProblems(plan, casting),
+  ...castProblems(plan, casting, rules),
   ...roleCastProblems(plan, genericPack(plan), casting),
 ];
 
@@ -538,7 +540,7 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
   const callIds: string[] = [];
   const finish = (planned: Planned): StoryPlan => planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" });
   const check = async (plan: StoryPlan) => {
-    const problems = genericProblems(plan, input.settings, casting);
+    const problems = genericProblems(plan, input.settings, casting, castRulesOf(input, pack));
     if (problems.length) return problems;
     const alike = [...castSheetProblems(plan), ...repeatNames(plan, input.recent ?? [])];
     if (alike.length) return alike;
@@ -547,13 +549,13 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
     return leaks.problems;
   };
 
-  const first = await callStructured(ctx, prompts.plan, input);
+  const first = await callStructured(ctx, forCastChoices(prompts.plan, input), input);
   callIds.push(...first.attemptIds);
   const firstPlan = first.ok ? finish(first.output.plan) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
-  const second = firstPlan ? await callStructured(ctx, prompts.repair, { ...input, previous: firstPlan, problems }) : await callStructured(ctx, prompts.plan, input);
+  const second = firstPlan ? await callStructured(ctx, forCastChoices(prompts.repair, input), { ...input, previous: firstPlan, problems }) : await callStructured(ctx, forCastChoices(prompts.plan, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
   const secondPlan = finish(second.output.plan);
@@ -689,7 +691,7 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
         schemaName: "story_spine",
         schema: spineSchema(pack),
         render: (input) =>
-          `${worldText(input.world)}${castingSection(input.casting, pack)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`,
+          `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`,
       },
       part: { id: `story.plan.${pack.id}.part`, version: 1, system: part, schemaName: "story_part", schema: partSchema(pack), render: request },
       partRepair: {
@@ -849,5 +851,6 @@ export function genericLongForm(pack: Pack): LongForm<PlannedSpine, GenericPartO
     castProblems: (plan, casting) => roleCastProblems(plan, pack, casting),
     repeats: repeatNames,
     terms,
+    pack,
   };
 }

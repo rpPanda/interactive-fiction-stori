@@ -278,7 +278,8 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     if (last) await run.db.updateTable("model_call").set({ settings: sql`settings || ${JSON.stringify({ outcome })}::jsonb` }).where("id", "=", last.id).execute();
     return { ...answer, outcome, steps, costUsd: spent(), callIds: log.calls.map((c) => c.id), replayed: log.replayed };
   };
-  const remainingMs = () => (run.totalTimeoutMs === undefined ? undefined : run.totalTimeoutMs - (performance.now() - started));
+  // Whole milliseconds: the SDK hands this to setTimeout, which rejects a fraction.
+  const remainingMs = () => (run.totalTimeoutMs === undefined ? undefined : Math.floor(run.totalTimeoutMs - (performance.now() - started)));
   const generate = (input: { prompt: string } | { messages: ModelMessage[] }) =>
     inRun(() => agent.generate({ ...input, abortSignal: run.signal, timeout: { stepMs: run.stepTimeoutMs ?? STEP_TIMEOUT_MS, totalMs: remainingMs() } }));
   const taken = () => stepsDone;

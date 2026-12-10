@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
+import type { GenrePack } from "@/src/packs/schema";
 import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
@@ -20,7 +21,9 @@ import {
   BORDERLINE,
   PACK,
   castingSection,
+  castRulesOf,
   DATA_NOTE,
+  forCastChoices,
   hintText,
   OPEN_ACTIONS,
   PLAN_INPUT_CAP,
@@ -131,7 +134,7 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   schemaName: "story_spine",
   schema: SpineOutput,
   render: (input) =>
-    `${worldText(input.world)}${castingSection(input.casting)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
+    `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
 };
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
@@ -519,6 +522,8 @@ export interface LongForm<S extends { parts: { from: number; to: number }[] }, O
   /** Why the plan is too like the world's recent plans. */
   repeats(plan: StoryPlan, recent: RecentPlan[]): string[];
   terms: ProblemTerms;
+  /** The pack whose roles the cast is held to: the genre's own. */
+  pack: Pick<GenrePack, "roles">;
 }
 
 const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
@@ -533,6 +538,7 @@ const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
   castProblems: () => [],
   repeats: repeatProblems,
   terms: MYSTERY_TERMS,
+  pack: PACK,
 };
 
 /**
@@ -565,7 +571,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const callIds: string[] = [];
   const fail = (problems: string[]): PlanResult => ({ ok: false, problems: [...new Set(problems)], callIds });
 
-  const first = await callStructured(ctx, form.spinePrompt, input);
+  const first = await callStructured(ctx, forCastChoices(form.spinePrompt, input), input);
   callIds.push(...first.attemptIds);
   if (!first.ok) return fail([first.error]);
   const spine = first.output.spine;
@@ -573,7 +579,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const early = [...form.spineProblems(spine, length)];
   if (!early.length) {
     const bare = form.skeleton(spine, casting, settings, length);
-    early.push(...castProblems(bare, casting), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    early.push(...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
   }
   if (early.length) return fail(early);
 

@@ -287,5 +287,6 @@ export function briefFor(state: StoryState): Brief {
     wordRange: range,
     ...(sections ? { sections, items } : {}),
   };
-  return inScenes(settings) ? { ...brief, scenes: splitScenes(brief, pack, plan.length) } : brief;
+  const scenes = inScenes(settings) ? splitScenes(brief, pack, plan.length) : [];
+  return scenes.length ? { ...brief, scenes } : brief;
 }

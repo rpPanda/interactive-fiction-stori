@@ -323,7 +323,7 @@ const sceneSystem = (base: string, telling: boolean) => {
   out = replaced(
     out,
     "- Open inside the scene, with someone doing or saying something. Do not open with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"); a first chapter may orient the reader first, briefly, but still starts from a person.",
-    "- Open inside the scene, with someone doing or saying something, and never with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"). The first scene opens the chapter (the first chapter may orient the reader first, briefly, but still starts from a person). Any later scene follows a scene break: it begins in a new place or at a later time, and gets the reader there in a line, without a recap of the scene before.",
+    "- Open inside the scene, with someone doing or saying something, and never with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"). The first scene opens the chapter (the first chapter may orient the reader first, briefly, but still starts from a person). Any later scene follows a scene break: the scene before has ended, and this one begins at a later moment, in a new place or on another thread of the chapter, and gets the reader there in a line, without a recap of the scene before.",
   );
   out = replaced(
     out,
@@ -339,14 +339,14 @@ const sceneSystem = (base: string, telling: boolean) => {
     out,
     telling ? "Output only the chapter's prose: paragraphs separated by a blank line. No title, chapter number, markdown, notes or commentary, except the mark lines the voice sheet or a section gives (`@break`, `@heading …`, `@date …`, `@salutation …`, `@signature …`), each on a line of its own." : "Output only the chapter's prose: paragraphs separated by a blank line. No title, heading, chapter number, markdown, notes or commentary.",
     telling
-      ? "Output only the scene's prose: paragraphs separated by a blank line. No title, chapter number, markdown, notes or commentary, except a form's own marks (`@date …`, `@salutation …`, `@signature …`), each on a line of its own. The page sets the scene breaks and the headings between scenes and sections: never write them."
+      ? "Output only the scene's prose: paragraphs separated by a blank line. No title, chapter number, markdown, notes or commentary, except a form's own marks (`@heading …`, `@date …`, `@salutation …`, `@signature …`), each on a line of its own, as the voice sheet gives them. The page sets the scene breaks, and the heading that names a teller where a scene opens a section: never write those."
       : "Output only the scene's prose: paragraphs separated by a blank line. No scene break, title, heading, chapter number, markdown, notes or commentary: the page sets the scene breaks.",
   );
   if (telling) {
     out = replaced(
       out,
       "The first section opens the chapter; each later one opens with the line the brief gives it, on a line of its own.",
-      "A scene is written in the voice sheet of the one section the scene brief names, and a section may be told in more than one scene; the page sets the break or heading that opens a scene or a section, so you never write it. A section that has only a form's own marks to open it opens with them.",
+      "Each scene is one section, written in the voice sheet of the section the scene brief names and no other; the page sets the break or heading that opens it, so you never write it. A section that has only a form's own marks to open it opens with them.",
     );
   }
   return out;
@@ -398,7 +398,7 @@ function sceneText(c: ChapterContext, scene: SceneBrief): string {
       ? "The first scene: it opens the chapter, at the place and time the brief gives, and keeps the opening rules. It does not land the hook."
       : scene.number === of
         ? "The last scene: it ends the chapter, and its last paragraph lands the hook and stops."
-        : "A middle scene: it follows a scene break, in a new place or at a later time, and does not land the hook.";
+        : "A middle scene: it follows a scene break, beginning at a later moment, in a new place or on another thread of the chapter, and does not land the hook.";
   const section = scene.section ? `\nIn section ${scene.section} of ${c.voice.telling?.sections?.length ?? 1}: write it in that section's voice sheet.` : "";
   return `<scene number="${scene.number}" of="${of}">
 ${where}${section}

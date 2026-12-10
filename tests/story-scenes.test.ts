@@ -8,6 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneBreak } from "@/app/t/[slug]/read/KitParts";
+import { SCENES as BENCH_SCENES } from "@/eval/prose-bench/fixtures";
+import { WRITERS } from "@/eval/prose-bench/run";
+import { longBrief, SCENE_BENCH_SCENES, SCENE_MARK, sceneChecks, scenesOfText } from "@/eval/prose-bench/scenes";
 import { briefOf, TELLING_SCENARIOS } from "@/eval/prose-bench/telling";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
@@ -103,25 +106,26 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(11);
   });
 
-  it("makes a tighter chapter of fewer scenes, and never fewer scenes than its sections", () => {
+  it("makes a tighter chapter of fewer scenes, and a longer one of more", () => {
     expect(splitScenes({ ...brief, pace: "tighten" }, mystery, "short")).toHaveLength(3);
     const long = splitScenes({ ...brief, wordRange: { min: 4000, max: 5000 }, targetWords: 4500 }, romance, "short");
     expect(long).toHaveLength(4);
-    const sectioned = { ...briefOf(TELLING_SCENARIOS[0]), wordRange: { min: 3500, max: 4500 }, targetWords: 4000 };
-    expect(sectioned.sections).toHaveLength(3);
-    expect(splitScenes(sectioned, mystery, "short")).toHaveLength(3);
   });
 
-  it("with sections gives each its scenes, never splits a section's items from its voice, and breaks where a section does", () => {
-    const base = { ...briefOf(TELLING_SCENARIOS[0]), wordRange: { min: 4000, max: 5000 }, targetWords: 4500 };
-    const four = splitScenes(base, mystery, "short");
-    // Four scenes among three sections: the extra goes to the first section with the most to land per scene.
-    expect(four.map((s) => [s.section, s.must])).toEqual([[1, [0]], [1, [1]], [2, [2, 3]], [3, [4]]]);
-    const sectioned = { ...base, scenes: four };
-    expect([1, 2, 3, 4].map((n) => openingLines(sectioned, n))).toEqual([[], ["@break"], ["@heading Dr. Watson"], ["@break"]]);
-    // Dr. Watson, who witnessed, is on stage from his section's first scene, where no item brings him on before.
+  it("makes a section a scene: one scene for each section, in its voice, and a single section is no scene", () => {
+    const base = { ...briefOf(TELLING_SCENARIOS[0]), wordRange: { min: 3500, max: 4500 }, targetWords: 4000 };
+    expect(base.sections).toHaveLength(3);
+    const three = splitScenes(base, mystery, "short");
+    expect(three.map((s) => [s.section, s.must])).toEqual([[1, [0, 1]], [2, [2, 3]], [3, [4]]]);
+    expect(three.reduce((n, s) => n + s.wordRange.min, 0)).toBe(3500);
+    // What opens each: the first scene nothing (its section opens with a form's own marks), a section with a heading its heading, a section with a scene break the break.
+    const sectioned = { ...base, scenes: three };
+    expect([1, 2, 3].map((n) => openingLines(sectioned, n))).toEqual([[], ["@heading Dr. Watson"], ["@break"]]);
+    expect([1, 2, 3].map((n) => openingLines({ ...brief, scenes }, n))).toEqual([[], ["@break"], ["@break"]]);
+    // Dr. Watson, who witnessed, is on stage from his section's scene, where no item brings him on before.
     const quiet = splitScenes({ ...base, should: [], may: [], must: base.must.map((m) => m.replace(/Watson/g, "the doctor")) }, mystery, "short");
-    expect(quiet.map((s) => s.present.includes("Dr. Watson"))).toEqual([false, false, true, true]);
+    expect(quiet.map((s) => s.present.includes("Dr. Watson"))).toEqual([false, true, true]);
+    expect(splitScenes({ ...base, sections: base.sections!.slice(0, 1) }, mystery, "short")).toEqual([]);
   });
 
   it("reads where the stored paragraphs are in the scenes, and takes a scene cut off before most of its words as unwritten", () => {
@@ -140,6 +144,10 @@ describe("a chapter's brief divided among its scenes", () => {
     const prose = Array.from({ length: 40 }, () => Array.from({ length: 100 }, (_, i) => `w${i}`).join(" "));
     expect(codeGrade(brief, [...prose.slice(0, 20), "@break", ...prose.slice(20)], state.plan!, false).problems).toEqual([]);
     expect(codeGrade(brief, prose.slice(0, 14), state.plan!, false).problems).toContainEqual(expect.stringContaining("against a range of 3500 to 4500"));
+    // A scene far from its own range is a warning, however the chapter's total comes out.
+    const skewed = codeGrade(brief, [...prose.slice(0, 2), "@break", ...prose.slice(2, 24), "@break", ...prose.slice(24, 40)], state.plan!, false);
+    expect(skewed.problems).toEqual([]);
+    expect(skewed.warnings.some((w) => w.startsWith("scene 1 has 200 words"))).toBe(true);
   });
 });
 
@@ -158,7 +166,7 @@ describe("a story begun before scenes is what it always was", () => {
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
     expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 14 });
-    expect(scenePrompt(telling, 1, [], []).system).toContain("never write them");
+    expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
   });
 });
 
@@ -183,6 +191,35 @@ describe("the scene break on the page", () => {
     const html = renderToStaticMarkup(createElement(SceneBreak, { kind: "asterism" }) as ReactElement);
     expect(html).toContain('role="separator"');
     expect(html).toContain('data-mark="asterism"');
+  });
+});
+
+describe("the bench's comparison of one call and scene by scene", () => {
+  it("registers both writers to be run by name, on the same long brief, and builds each scene's prompt from bench scenes", () => {
+    const named = WRITERS.filter((w) => ["terra-long", "terra-scenes"].includes(w.id));
+    expect(named.map((w) => w.explicit)).toEqual([true, true]);
+    for (const id of SCENE_BENCH_SCENES) {
+      const scene = BENCH_SCENES.find((s) => s.id === id)!;
+      const brief = longBrief(scene.brief, true);
+      expect(() => Brief.parse(brief)).not.toThrow();
+      expect(brief.wordRange).toEqual({ min: 3500, max: 4500 });
+      expect(longBrief(scene.brief, false).scenes).toBeUndefined();
+      const ctx = { voice: { profile: "p", genreNotes: [], tone: "t", narration: scene.narration }, characters: [], places: [], voicePassages: [], storySoFar: scene.storySoFar, brief };
+      for (let n = 1; n <= brief.scenes!.length; n++) expect(scenePrompt(ctx, n, []).prompt).toContain(`Write scene ${n} of ${brief.scenes!.length}`);
+    }
+  });
+
+  it("measures the length of the chapter and of each scene, the runs that two scenes share, and openings that repeat", () => {
+    const brief = longBrief(BENCH_SCENES[0].brief, true);
+    const filler = (seed: string, n: number) => Array.from({ length: n }, (_, i) => `${seed}${i}`).join(" ");
+    const shared = "the lamp on the stair guttered twice and went out";
+    const text = [`Rain began slowly. ${filler("a", 1000)} ${shared}.`, `Rain ended. ${filler("b", 1000)}`, `Rain began slowly. ${filler("c", 1000)} ${shared}.`].join(`\n\n${SCENE_MARK}\n\n`);
+    expect(scenesOfText(text)).toHaveLength(3);
+    const checks = sceneChecks(text, brief);
+    expect(checks).toMatchObject({ scenes: 3, inRange: false, sameOpening: [3] });
+    expect(checks.repeats.length).toBeGreaterThan(0);
+    expect(checks.repeats.every((r) => r.scenes.join() === "1,3")).toBe(true);
+    expect(sceneChecks(scenesOfText(text).map((p, i) => (i === 1 ? p : p.replace(shared, ""))).join(`\n\n${SCENE_MARK}\n\n`), brief).repeats).toEqual([]);
   });
 });
 

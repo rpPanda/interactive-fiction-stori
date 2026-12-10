@@ -4,10 +4,12 @@
 // are told apart in the stored paragraphs. It is a pure function of the chapter's brief and the genre's pacing, with no
 // model and no storage, so the same state always gives the same scenes. The writer (telling/write.ts) writes from it.
 //
-// Scenes and sections (plan/book-engine/c-author-and-narrator.md, C2): a scene boundary is the page's scene break and a
-// section boundary is a change of teller, form or author, and a section never ends inside a scene. Every section has at
-// least one scene, a scene is written in the voice sheet of the one section it is in, and a section with more than one
-// scene is set with scene breaks between them. A chapter has as many scenes as its sections if they are more than the pack's.
+// Scenes and sections (plan/book-engine/c-author-and-narrator.md, C2): the rule is that a section is a scene. A chapter told in
+// sections (two or more) has one scene for each, in order, each written in its section's voice sheet and opened by the mark its
+// section has (a heading naming the teller, a form's own marks, else the scene break), so a scene break and a section boundary
+// are the same place on the page and everything that reads sections (claims, the grader, the reading page) reads scenes too. A
+// chapter told in one piece has the pack's three or four scenes, and a chapter with a single section, which has nothing to break
+// at, is written as it always was, in one call.
 import type { Brief, SceneBrief } from "./brief";
 import { markLine } from "./plan";
 import type { Length } from "./terms";
@@ -36,11 +38,10 @@ export const sceneSpan = (pack: Paced, length: Length = "short") => pack.pacing[
 
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 
-/** How many scenes a chapter has: its length over a scene's, within the pack's span, the least where the pace is to tighten, and never fewer than its sections. */
-export function sceneCount(pack: Paced, length: Length, range: WordRange, pace: Brief["pace"], sections: number): number {
+/** How many scenes a chapter told in one piece has: its length over a scene's, within the pack's span, the least where the pace is to tighten. */
+export function sceneCount(pack: Paced, length: Length, range: WordRange, pace: Brief["pace"]): number {
   const { min, max } = sceneSpan(pack, length);
-  const wanted = pace === "tighten" ? min : clamp(Math.round(midWords(range) / SCENE_WORDS), min, max);
-  return Math.max(wanted, sections);
+  return pace === "tighten" ? min : clamp(Math.round(midWords(range) / SCENE_WORDS), min, max);
 }
 
 /** Where each of `count` items goes among `parts` scenes, in order: evenly in runs (the later scenes, which carry the turn, taking the extra) or, with fewer items than scenes, spread from the first to the last. */
@@ -58,39 +59,22 @@ const wordIn = (w: string, text: string) => new RegExp(`(?<![\\p{L}])${w.replace
 /** Whether the text names the person: by a capitalised word of their name that the others of the cast do not share with the protagonist. */
 const names = (person: string, text: string) => person.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !HONORIFIC.test(w) && wordIn(w, text));
 
-/** Scene counts among sections: one each, the rest to the section with most to land per scene, the earlier first. */
-function scenesPerSection(landing: number[], count: number): number[] {
-  const given = landing.map(() => 1);
-  for (let extra = count - landing.length; extra > 0; extra--) {
-    let best = 0;
-    landing.forEach((n, i) => {
-      if (n / given[i] > landing[best] / given[best]) best = i;
-    });
-    given[best]++;
-  }
-  return given;
-}
-
 /**
- * The scenes of a chapter's brief, in order. The must items go in runs to the scenes (an opening outcome to the first and the
- * closing passage to the last), the should and may items likewise, and the cast: the people on stage grow as scenes bring them
- * on, each in the first scene whose items name them (those no item names, in the first), the protagonist or hero in all. With
- * sections, each section's items go to its own scenes. The chapter's words are divided evenly among the scenes. The hook, and
- * the end of the chapter, belong to the last scene alone.
+ * The scenes of a chapter's brief, in order; none for a chapter with a single section. The must items go in runs to the scenes
+ * (an opening outcome to the first and the closing passage to the last), the should and may items likewise, and the cast: the
+ * people on stage grow as scenes bring them on, each in the first scene whose items name them (those no item names, in the
+ * first), the protagonist or hero in all. With sections, each scene is a section and has the items that section lands. The
+ * chapter's words are divided evenly among the scenes. The hook, and the end of the chapter, belong to the last scene alone.
  */
 export function splitScenes(brief: Brief, pack: Paced, length: Length = "short"): SceneBrief[] {
   const range = brief.wordRange ?? { min: brief.targetWords, max: brief.targetWords };
   const sections = brief.sections ?? [];
-  const count = sceneCount(pack, length, range, brief.pace, sections.length);
-  const groups = sections.length
-    ? sections.map((s) => s.covers.filter((c) => c < brief.must.length))
-    : [brief.must.map((_, i) => i)];
-  const per = scenesPerSection(groups.map((g) => g.length), count);
-  const scenes: { section?: number; must: number[]; should: number[]; may: number[] }[] = [];
-  groups.forEach((covers, g) => {
-    const at = placed(covers.length, per[g]);
-    for (let s = 0; s < per[g]; s++) scenes.push({ ...(sections.length ? { section: g + 1 } : {}), must: covers.filter((_, i) => at[i] === s), should: [], may: [] });
-  });
+  if (sections.length === 1) return [];
+  const count = sections.length || sceneCount(pack, length, range, brief.pace);
+  const at = placed(brief.must.length, count);
+  const scenes: { section?: number; must: number[]; should: number[]; may: number[] }[] = sections.length
+    ? sections.map((s, i) => ({ section: i + 1, must: s.covers.filter((c) => c < brief.must.length), should: [], may: [] }))
+    : Array.from({ length: count }, (_, i) => ({ must: at.flatMap((scene, item) => (scene === i ? [item] : [])), should: [], may: [] }));
   // Callbacks, bonds, colour: each in the scene its place in the list gives it.
   for (const [key, list] of [["should", brief.should], ["may", brief.may]] as const) {
     placed(list.length, count).forEach((scene, i) => scenes[scene][key].push(i));
@@ -117,14 +101,12 @@ export function splitScenes(brief: Brief, pack: Paced, length: Length = "short")
   }));
 }
 
-/** The lines code sets before a scene, which the writer never writes: the section's own heading where one opens, else a scene break. The first scene is set after nothing, or after its section's heading. */
+/** The lines code sets before a scene, which the writer never writes: its section's heading where it has one, else a scene break; the first scene is set after nothing, or after its section's heading. */
 export function openingLines(brief: Brief, number: number): string[] {
-  const scene = brief.scenes?.[number - 1];
-  const section = scene?.section ? brief.sections?.[scene.section - 1] : undefined;
-  const opens = number === 1 || brief.scenes![number - 2].section !== scene?.section;
-  const own = opens && section ? markLine(section.mark) : null;
-  if (number === 1) return own?.startsWith("@heading") ? [own] : [];
-  return [own?.startsWith("@heading") ? own : "@break"];
+  const section = brief.sections?.[(brief.scenes?.[number - 1]?.section ?? 0) - 1];
+  const own = section ? markLine(section.mark) : null;
+  const heading = own?.startsWith("@heading") ? own : null;
+  return number === 1 ? (heading ? [heading] : []) : [heading ?? "@break"];
 }
 
 const isBoundary = (p: string) => {

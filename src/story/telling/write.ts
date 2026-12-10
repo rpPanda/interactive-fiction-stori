@@ -106,11 +106,8 @@ export function wholeParagraphs(text: string, finished: boolean): string[] {
   return (finished ? parts : parts.slice(0, -1)).filter(Boolean).map(typeset);
 }
 
-/** A scene's own paragraphs: the scene break and heading between scenes are code's to set, so any the writer wrote anyway are dropped. */
-const ownParagraphs = (paragraphs: string[]) => paragraphs.filter((p) => {
-  const mark = parseMark(p)?.mark;
-  return mark !== "break" && mark !== "heading";
-});
+/** A scene's own paragraphs: the scene break between scenes is code's to set, so any the writer wrote anyway is dropped. A form's own head (`@heading` in a statement or a document) is the writer's, and stays. */
+const ownParagraphs = (paragraphs: string[]) => paragraphs.filter((p) => parseMark(p)?.mark !== "break");
 
 /** Milliseconds only, so the token survives the round trip through a JavaScript Date exactly. */
 const newLease = () => sql<Date>`date_trunc('milliseconds', clock_timestamp() + make_interval(secs => ${LEASE_SECONDS}))`;

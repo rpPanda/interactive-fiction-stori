@@ -10,7 +10,8 @@ import type { Look } from "./look";
 
 const isKit = (look: Look | Kit): look is Kit => "kit" in look;
 
-const groupsOf = (look: Look | Kit): Groups => (isKit(look) ? look : DEFAULT_GROUPS);
+/** The kit's groups, or the defaults for a look with none. */
+export const groupsOf = (look: Look | Kit): Groups => (isKit(look) ? look : DEFAULT_GROUPS);
 
 /** The kit's ranges, motion and night inks as CSS custom properties, beside the ones lookStyle sets for today's look. */
 export function kitStyle(look: Look | Kit): CSSProperties {
@@ -50,6 +51,7 @@ export function kitData(look: Look | Kit): Record<`data-${string}`, string> {
   const g = groupsOf(look);
   return {
     "data-texture": g.paper.texture,
+    "data-vignette": g.paper.vignette > 0 ? "on" : "off",
     "data-justify": g.type.justify,
     "data-paragraph": g.type.paragraph,
     "data-first-line": g.type.firstLine,

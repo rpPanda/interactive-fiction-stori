@@ -2,7 +2,7 @@
 // browser sends is data to validate, never trusted. Unknown keys of an edition are stripped, not stored.
 import { z } from "zod";
 import type { Edition } from "@/lib/edition";
-import { byteLength, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
+import { byteLength, COMFORT_VALUES, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
 
 const text = z.string().max(2048);
 const count = z.number().finite();
@@ -65,6 +65,10 @@ export function checkEntry(entry: Entry, now: number): { ok: true; entry: Checke
   }
   if (kind === "wholeChapter") {
     if (value !== "" && value !== "1") return { ok: false, error: "The whole-chapter setting is not valid." };
+    return { ok: true, entry: { key, kind, value, readAt: null } };
+  }
+  if (kind === "comfort") {
+    if (!COMFORT_VALUES[key].includes(value)) return { ok: false, error: "That reading setting is not valid." };
     return { ok: true, entry: { key, kind, value, readAt: null } };
   }
 

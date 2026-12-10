@@ -7,7 +7,15 @@ export const DIRTY_KEY = "eoo:sync-dirty";
 export const CURRENT_KEY = "eoo:current";
 export const COUNTER_KEY = "eoo:next-number";
 export const WHOLE_CHAPTER_KEY = "eoo:whole-chapter";
+export const NIGHT_KEY = "eoo:reading-night";
+export const TEXT_STEP_KEY = "eoo:reading-text";
 export const EDITION_PREFIX = "eoo:edition:";
+
+/** The reader's comfort settings, each with the values a browser may keep. "" is the default: follow the device; the look's own size. */
+export const COMFORT_VALUES: Readonly<Record<string, readonly string[]>> = {
+  [NIGHT_KEY]: ["", "day", "night"],
+  [TEXT_STEP_KEY]: ["", "small", "large"],
+};
 
 export const MAX_VALUE_BYTES = 16 * 1024;
 export const MAX_ENTRIES_PER_CALL = 500;
@@ -20,13 +28,14 @@ export const READ_AT_SLACK_MS = 5 * 60 * 1000;
 const EDITION_KEY = /^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$/;
 export const SLUG = /^[A-Za-z0-9._#-]{1,160}$/;
 
-export type KeyKind = "edition" | "counter" | "current" | "wholeChapter";
+export type KeyKind = "edition" | "counter" | "current" | "wholeChapter" | "comfort";
 
 /** What a key is, or null when it is not one the library keeps. */
 export function keyKind(key: string): KeyKind | null {
   if (key === CURRENT_KEY) return "current";
   if (key === COUNTER_KEY) return "counter";
   if (key === WHOLE_CHAPTER_KEY) return "wholeChapter";
+  if (Object.hasOwn(COMFORT_VALUES, key)) return "comfort";
   return EDITION_KEY.test(key) ? "edition" : null;
 }
 
@@ -50,8 +59,9 @@ const counterOf = (value: string | null) => (value && /^\d{1,7}$/.test(value) ? 
 
 /**
  * Whether the browser should take the server's copy over its own, after the server has merged what was pushed.
- * Editions: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current and whole-chapter: the
- * last write wins, so the server's copy stands unless this browser changed the key since it last pushed it (`pushed`).
+ * Editions: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current, whole-chapter and the
+ * comfort settings: the last write wins, so the server's copy stands unless this browser changed the key since it last
+ * pushed it (`pushed`).
  */
 export function shouldTakeServer(key: string, local: string | null, server: string, pushed: string | null): boolean {
   if (local === server) return false;
@@ -63,6 +73,7 @@ export function shouldTakeServer(key: string, local: string | null, server: stri
       return counterOf(server) > counterOf(local);
     case "current":
     case "wholeChapter":
+    case "comfort":
       return local === pushed;
     default:
       return false;

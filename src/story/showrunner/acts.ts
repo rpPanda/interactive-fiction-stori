@@ -162,7 +162,8 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       ...(index < S.parts.length - 1 ? remainingProblems(merged, settings, later) : []),
     ];
     const given: PlannerInput = { world, casting, settings, length, entry };
-    const unit = `story/${storyId}/act`;
+    // Every call of the try, the agent's and its sub-agents', the part planner's and its repair, the spoiler check, is under this act's own unit, so what an act break costs is what the units under it sum to (src/quality/gates.ts).
+    const unit = `story/${storyId}/act/${act}`;
     const routeProblems = defaultRouteProblems;
     const checkInput: PartCheckInput<typeof S, Part> = { form, spine: S, index, prior: [], casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems, planOf, more };
     const check = (c: Candidate<Part>) => checkPart(checkInput, { part: c.part, beats: [], openings: c.openings });
@@ -223,7 +224,7 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       const over = stopped();
       if (over) return over;
       if (!problems.length) {
-        const leaks = await modelLeaks(db, planOf({ part: candidate.part, openings: candidate.openings }), settings, `${unit}/${act}`, opts.briefsOf ?? briefsFrom(span.from), signal);
+        const leaks = await modelLeaks(db, planOf({ part: candidate.part, openings: candidate.openings }), settings, `${unit}/leaks`, opts.briefsOf ?? briefsFrom(span.from), signal);
         callIds.push(...leaks.callIds);
         // A check that was stopped found nothing: the try is over, which is not a leak.
         const late = stopped();

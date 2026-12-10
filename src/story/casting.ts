@@ -178,14 +178,14 @@ async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
   };
 }
 
-async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string, readerWorldId?: string): Promise<CastingSource> {
+async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string, readerWorldId?: string, readerWorldOps?: number): Promise<CastingSource> {
   // A reader's own world: the book at their edition with what their stories added, among it the people they invented and the heroes who stayed.
-  const own = readerWorldId ? await readerSnapshot(db, readerWorldId) : null;
+  const own = readerWorldId ? await readerSnapshot(db, readerWorldId, readerWorldOps) : null;
   const snapshot = own ?? (await snapshotAt(db, worldId, seq));
   const { state, mentions } = snapshot;
   // A cut view: only those the book has met by then, a sheet line only where its passages reach that far, a tension or a
   // moment only once its part has begun, and the whole-book description withheld (it may tell what comes later).
-  const lens = asOf ? await worldLens(db, { worldId, seq, asOf, ...(readerWorldId ? { readerWorldId } : {}) }) : null;
+  const lens = asOf ? await worldLens(db, { worldId, seq, asOf, ...(readerWorldId ? { readerWorldId, ...(readerWorldOps === undefined ? {} : { readerWorldOps }) } : {}) }) : null;
   // As the tools show a sheet: in a cut view a line needs passages, and every one of them at or before the cutoff.
   const shows = (line: { passages: string[] }) => !lens || lens.wholly(line.passages);
   const text = (id: string, field: string) => {
@@ -239,10 +239,10 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
  * The world's most-named active characters with their sheets (never the secrets), tensions, and the bonds among them,
  * as the world stood at `seq` (what a story pinned), or from the live projection when no seq is given.
  */
-export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string; readerWorldId?: string | null } = {}): Promise<CastingMaterial> {
+export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string; readerWorldId?: string | null; readerWorldOps?: number | null } = {}): Promise<CastingMaterial> {
   if (opts.asOf && seq == null) throw new Error("a cast cut at a part of the book needs the pinned version of the world");
   if (opts.readerWorldId && seq == null) throw new Error("a reader's world is read on a pinned version of the world");
-  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf, opts.readerWorldId ?? undefined);
+  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf, opts.readerWorldId ?? undefined, opts.readerWorldOps ?? undefined);
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();

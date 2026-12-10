@@ -103,4 +103,28 @@ describe("how a request stands", () => {
     as(owner);
     expect(await askForAnother(slug, keys.private)).toMatchObject({ status: "ready", title: { title: "The Private One" } });
   });
+
+  it("looks the ask up once, scoped to the reader: an unknown key and another reader's private one are the same nothing, and the owner's is the row and its world's gate", async () => {
+    const { askStanding } = await import("@/src/story/ask");
+    for (const who of [other, null]) {
+      expect(await askStanding(db, randomUUID(), who)).toBeNull();
+      expect(await askStanding(db, keys.private, who)).toBeNull();
+    }
+    expect(await askStanding(db, keys.private, owner)).toMatchObject({ row: { world_id: w.worldId, reader_id: owner }, world: { visibility: "public", removed_at: null } });
+    expect(await askStanding(db, keys.open, other)).toMatchObject({ row: { world_id: w.worldId } });
+  });
+
+  it("tells a reader nothing of a private ask that comes into being after they first asked about its key", async () => {
+    const { askedStatus } = await import("@/app/w/actions");
+    const key = randomUUID();
+    as(other);
+    expect(await askedStatus(key)).toBeNull();
+    // The owner's ask is made under that key (another reader holding it is what leaves it open to being asked about): still nothing for the other reader, and nothing queued.
+    await asked(owner, key, "Made After", "Quillfeather");
+    const scheduled = mocked.scheduled;
+    expect(await askedStatus(key)).toBeNull();
+    expect(mocked.scheduled).toBe(scheduled);
+    as(owner);
+    expect(await askedStatus(key)).toMatchObject({ status: "ready", title: { title: "Made After" } });
+  });
 });

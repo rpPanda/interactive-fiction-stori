@@ -23,7 +23,7 @@ import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls"
 import { controlsAt } from "@/src/world/controls-read";
 import { readyWorlds } from "@/src/world/ready";
 import { visibleTo } from "./title-access";
-import { currentReaderWorld, ensureReaderWorld, getReaderWorld, readerOpsNow, readsCurrentEdition } from "@/src/world/reader-world";
+import { currentReaderWorld, getReaderWorld, lockReaderWorld, readerOpsNow, readsCurrentEdition } from "@/src/world/reader-world";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
@@ -157,7 +157,13 @@ async function readableWorld(db: Db, worldId: string, readerWorldId: string | nu
  * and the story is cast from the shortlist alone when the agent does not finish. A genre other than the mystery is planned
  * in its own pack (planner-generic.ts); the casting agent, the roles and the cast rules are then the pack's.
  */
-async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string, genre?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
+/** The reader's world a plan was made from, and how many of its operations every read of the planning held. */
+export interface ReaderPin {
+  id: string;
+  ops: number;
+}
+
+async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string, genre?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number; readerWorld?: ReaderPin | null }> {
   const pack = genre && genre !== PACK.id ? getPack("genre", genre) : PACK;
   if (!pack) return { ok: false, problems: [`the genre ${genre} is not one this build has`], callIds: [], pin: await pinFor(db, worldId) };
   const pin = await pinFor(db, worldId);
@@ -167,6 +173,9 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   if (closeness && !allowedCanons(controls).includes(closeness)) return { ok: false, problems: ["the world's author has not opened stories at that closeness to the book"], callIds: [], pin };
   const planUnit = unit ?? `pool/${worldId}/${Date.now()}`;
   const readerWorldId = await readableWorld(db, worldId, terms.readerWorldId);
+  // One pin for the whole of planning: the world's material, the casting, the casting agent's tools and the showrunner's all read the reader's world as it stands now, though their stories add to it while the plan is made.
+  const readerWorldOps = readerWorldId ? await readerOpsNow(db, readerWorldId) : undefined;
+  const readerWorld = readerWorldId && readerWorldOps !== undefined ? { id: readerWorldId, ops: readerWorldOps } : null;
   // The reader whose world this is sees their own private plans among the recent ones, and no other reader's.
   const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   // A plan made in a reader's world is theirs alone, like one with their own cast: made on demand, never put on the shelf.
@@ -174,8 +183,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const entry = terms.seat ? ((await entryPointsOf(db, worldId, pin)).find((e) => e.id === terms.seat) ?? null) : null;
   if (terms.seat && !entry) return { ok: false, problems: ["the entry point chosen is not in this world"], callIds: [], pin };
   // A story that begins at a seat reads the world, its people and its places as the book had them there.
-  const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId });
-  const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId });
+  const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
+  const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
   const recent = await recentPlans(db, worldId, undefined, owner);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
@@ -187,7 +196,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     ...(entry ? { seat: entry.id } : {}),
   };
   const agent = custom
-    ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, readerWorldId, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
+    ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, readerWorldId, readerWorldOps, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
     : null;
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
@@ -195,7 +204,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
-    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId } : {}) } } : undefined,
+    terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId, readerWorldOps } : {}) } } : undefined,
   );
   // A new plan that contradicts what the author fixed (a confirmed invariant, a hard rule) is refused (Engine H2).
   const fixed = result.ok ? await checkFixedFacts(db, { facts: await fixedFactsAt(db, worldId, pin), lines: planLines(result.plan), unit: `${planUnit}/fixed`, signal: AbortSignal.timeout(FIXED_CHECK_MS) }) : null;
@@ -205,9 +214,9 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // What was asked is kept on the plan, so the story that begins from it is under the same cast policy and seat.
   if (planned.ok) {
     const stamped = { ...planned.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id, asOf: entry.at } : {}) };
-    return { ...planned, callIds, plan: entry ? atSeat(stamped, entry) : stamped, pin };
+    return { ...planned, callIds, plan: entry ? atSeat(stamped, entry) : stamped, pin, readerWorld };
   }
-  return { ...planned, callIds, pin };
+  return { ...planned, callIds, pin, readerWorld };
 }
 
 /**
@@ -256,7 +265,8 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   const plan = fitting ? { ...result.plan, narrationAsked: fitting } : result.plan;
   const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
-    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: result.pin }).where("id", "=", rowId).execute();
+    // The world the plan was made from, and how much of it, is kept with the plan: the story begun from it reads exactly that.
+    await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: result.pin, plan_world_id: result.readerWorld?.id ?? null, plan_world_ops: result.readerWorld?.ops ?? null }).where("id", "=", rowId).execute();
   }, owner);
   if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
   return kept === "kept" ? { ok: true } : { ok: false, problems: [kept === "stale" ? STALE : "the plan was too like a recent plan for this world"] };
@@ -340,7 +350,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       .executeTakeFirstOrThrow();
     if (Number(lastHour.n) >= beginsPerHour) return { none: "busy" as const };
     // A title planned from another reader's own world is not there for this one: begun from it, nothing is found.
-    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id", "begin_key"]).where("id", "=", planId).where(openable).where(visibleTo(who.readerId)).executeTakeFirst();
+    const row = await trx.selectFrom("story_plan_pool").select(["world_id", "world_seq", "plan", "story_id", "begin_key", "reader_world_id", "plan_world_id", "plan_world_ops"]).where("id", "=", planId).where(openable).where(visibleTo(who.readerId)).executeTakeFirst();
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };
@@ -389,10 +399,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", pin);
     // The reader who began it, and whose own key pays for it if they have one.
     if (who.readerId) {
-      // The story belongs to the reader's world in this world, begun now if this is their first story here: what it establishes is written there.
-      const own = await ensureReaderWorld(trx, who.readerId, row.world_id);
-      // It reads that world as it stands now, however it is later updated; its chronicle goes to the reader's world as it then is.
-      await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId, reader_world_id: own.id, read_world_id: own.id, read_world_ops: await readerOpsNow(trx, own.id) }).where("id", "=", storyId).execute();
+      // What it establishes is written to the reader's world in this world (begun now if this is their first story here), which is locked, as an update of it also locks it: the story attaches to the world that is the reader's when this commits.
+      const own = await lockReaderWorld(trx, who.readerId, row.world_id);
+      // A title planned from a reader's world is read from exactly that world and cutoff, though the world was updated or started fresh since (nothing, for a plan that was made from the book alone); any other from the reader's world as it stands now, however it is later updated.
+      const read = row.reader_world_id !== null ? { id: row.plan_world_id, ops: row.plan_world_ops } : { id: own.id, ops: await readerOpsNow(trx, own.id) };
+      await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId, reader_world_id: own.id, read_world_id: read.id, read_world_ops: read.ops }).where("id", "=", storyId).execute();
     }
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.

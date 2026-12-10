@@ -63,7 +63,8 @@ describe("an ask planned by the showrunner", () => {
     const rw = await ensureReaderWorld(db, reader, w.worldId);
     const row = await waiting();
     expect(await planAsked(db, row.id, w.worldId, undefined, "medium", { cast, showrunner: true, readerWorldId: rw.id })).toEqual({ ok: true });
-    expect(deps()).toEqual({ showrunner: { seq: await pinFor(db, w.worldId), reuse: true, readerWorldId: rw.id } });
+    // The reader's world is read as it stood when planning began (it holds no operation yet).
+    expect(deps()).toEqual({ showrunner: { seq: await pinFor(db, w.worldId), reuse: true, readerWorldId: rw.id, readerWorldOps: 0 } });
 
     // A reader's world of another world is not read, and the showrunner then reads the world as the shelf has it.
     const other = await buildWorld(db);

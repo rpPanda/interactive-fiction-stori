@@ -124,6 +124,21 @@ export async function ensureReaderWorld(db: Db, readerId: string, worldId: strin
   return (await currentReaderWorld(db, readerId, worldId))!;
 }
 
+/**
+ * The reader's current world, with its row locked for the caller's transaction (begun now if they have none): the lock an update to a
+ * new edition and "Start fresh" also take, so a story begun while one of them is under way either attaches before it, and is moved with
+ * the others, or waits for it and attaches to the world that replaced the old one. One that finds its world ended when the lock is
+ * granted looks again, at the world that is now the reader's.
+ */
+export async function lockReaderWorld(trx: Db, readerId: string, worldId: string): Promise<ReaderWorld> {
+  for (let tries = 0; tries < 5; tries++) {
+    await ensureReaderWorld(trx, readerId, worldId);
+    const row = await trx.selectFrom("reader_world").selectAll().where("reader_id", "=", readerId).where("world_id", "=", worldId).where("ended_at", "is", null).forUpdate().executeTakeFirst();
+    if (row) return rowOf(row);
+  }
+  throw new Error(`no current world of ${readerId} to lock`);
+}
+
 /** The part of the book a reader's new records lie in: its last, so the reader's story comes after the book. Null for a world with no text. */
 export async function endOfBook(db: Db, worldId: string): Promise<string | null> {
   const { columns } = await loadColumns(db, worldId);

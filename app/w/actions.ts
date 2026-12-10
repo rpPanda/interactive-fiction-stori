@@ -3,12 +3,12 @@
 // The world page's link to the story engine: ask for a title planned for this reader alone, and see how it is going.
 import { z } from "zod";
 import { currentViewer } from "@/src/auth/access";
-import { askedWorldGate, mayGoOn } from "@/src/publishing/gates";
+import { mayGoOn } from "@/src/publishing/gates";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { worldAccess } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { plateFor, type Plate } from "@/src/plates";
-import { askedTitle, askVisibleTo } from "@/src/story/ask";
+import { askedOf, askStanding } from "@/src/story/ask";
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
 import { NarrationTerms } from "@/src/story/terms";
@@ -50,9 +50,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, terms
   const who = await whoNow(db, { create: true });
   const asked = await ask(worldId, askKey, who, viewer, wanted.data);
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : asked.reason === "genre" ? { error: "This world does not offer that kind of story." } : { error: NOT_READY_FOR_STORY };
-  // A key that already names another reader's private request is nothing of this reader's: no work is queued for it.
-  if (!(await askVisibleTo(db, askKey, who.readerId))) return { error: "That request is not valid." };
-  later({ kind: "ask", askKey });
+  // What is queued and told comes from the request this reader may see, and from nothing else: a key that names another reader's private request is nothing of theirs.
   return (await statusFor(askKey, who.readerId)) ?? { error: "That request is not valid." };
 }
 
@@ -68,11 +66,12 @@ export async function askedStatus(askKey: string): Promise<Exclude<AskResult, { 
 async function statusFor(askKey: string, readerId: string | null): Promise<Exclude<AskResult, { busy: true }> | null> {
   if (!AskKey.safeParse(askKey).success) return null;
   const db = storyDb();
-  if (!(await askVisibleTo(db, askKey, readerId))) return null;
-  const world = await askedWorldGate(db, askKey);
-  if (world && !(await mayGoOn(world))) return { error: WORLD_CLOSED };
-  const asked = await askedTitle(db, askKey);
-  if (asked?.status === "planning") later({ kind: "ask", askKey });
+  // One lookup, scoped to this reader: an unknown key and another reader's private one are the same nothing, and the rest is read from the row it found.
+  const standing = await askStanding(db, askKey, readerId);
+  if (!standing) return null;
+  if (!(await mayGoOn(standing.world))) return { error: WORLD_CLOSED };
+  const asked = await askedOf(db, standing.row);
+  if (asked.status === "planning") later({ kind: "ask", askKey });
   // A planned title comes with its drawn cover, when it has one.
-  return asked?.title ? { ...asked, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : asked;
+  return asked.title ? { ...asked, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : asked;
 }

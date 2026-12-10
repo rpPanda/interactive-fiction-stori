@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import type { Viewer } from "@/src/publishing/visibility";
 import { currentReaderWorld } from "@/src/world/reader-world";
+import { visibleTo } from "./title-access";
 import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { ASK_PREFIX, lockReadyWorld, planAsked, titled, type CastTerms } from "./pool";
@@ -96,6 +97,15 @@ export async function askForTitle(
       .execute();
     return { ok: true as const, fresh: true };
   });
+}
+
+/**
+ * Whether a reader may be told how an ask stands. An ask made from a reader's own world (reader_world_id) is theirs alone, however the key
+ * came to be held: to anyone else, or to no one, it is as good as an ask no one made. An unknown ask is open to ask about (there is nothing to tell).
+ */
+export async function askVisibleTo(db: Db, askKey: string, readerId: string | null): Promise<boolean> {
+  const hidden = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).where(sql<boolean>`not (${visibleTo(readerId)})`).executeTakeFirst();
+  return !hidden;
 }
 
 async function requestRow(db: Db, askKey: string): Promise<(Row & { key_owner: string | null; reader_id: string | null }) | null> {

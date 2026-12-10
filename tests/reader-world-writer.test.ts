@@ -12,7 +12,7 @@ import { createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { loadWorldMaterial } from "@/src/story/world";
 import { applyEdits } from "@/src/world/edits";
-import { appendReaderOperations, ensureReaderWorld, readerWorldAtPin, stableId, type NewReaderOperation } from "@/src/world/reader-world";
+import { appendReaderOperations, ensureReaderWorld, readerOpsNow, readerWorldAtPin, stableId, type NewReaderOperation } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
 import { A, B, plan } from "./reader-world-fixture";
 import { createTestDb } from "./test-db";
@@ -63,7 +63,7 @@ describe("the chapter writer in a reader's world", () => {
   /** A story of the second plan with its first chapter planned, on stage the book's two and the earlier hero. */
   async function story(readerWorldId: string | null) {
     const id = await createStory(db, w.worldId, { kind: "story.start", plan: second, settings: SETTINGS }, "reader");
-    if (readerWorldId) await db.updateTable("story").set({ reader_world_id: readerWorldId, reader_id: reader }).where("id", "=", id).execute();
+    if (readerWorldId) await db.updateTable("story").set({ reader_world_id: readerWorldId, read_world_id: readerWorldId, read_world_ops: await readerOpsNow(db, readerWorldId), reader_id: reader }).where("id", "=", id).execute();
     const brief = { ...briefFor(await loadStory(db, id)), present: [A.name, B.name, NELL] };
     await db.insertInto("story_chapter").values({ story_id: id, number: 1, branch: "", brief: JSON.stringify(brief), title: "One" }).execute();
     return id;

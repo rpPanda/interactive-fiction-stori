@@ -191,11 +191,26 @@ function replayOver(base: WorldState, ops: ReaderOperation[]): WorldState {
 const CACHE_MAX = 6;
 const cache = new Map<string, ReaderSnapshot>();
 
-/** The reader's view of their world: the base at their edition, with their operations on top. Cached per isolate by how many operations it holds. */
-export async function readerSnapshot(db: Db, readerWorldId: string): Promise<ReaderSnapshot> {
+/** How many operations a reader's world holds now: the cutoff a story that begins in it reads it at. */
+export async function readerOpsNow(db: Db, readerWorldId: string): Promise<number> {
+  const row = await db.selectFrom("reader_world_operation").select((eb) => eb.fn.max("seq").as("seq")).where("reader_world_id", "=", readerWorldId).executeTakeFirst();
+  return Number(row?.seq ?? 0);
+}
+
+/**
+ * The reader's view of their world: the base at their edition, with their operations on top. Cached per isolate by how many
+ * operations it holds. With `ops`, the view as the world stood when it held that many, which is how a story that began then reads it.
+ */
+export async function readerSnapshot(db: Db, readerWorldId: string, ops?: number | null): Promise<ReaderSnapshot> {
   const rw = await getReaderWorld(db, readerWorldId);
   if (!rw) throw new Error(`no reader world ${readerWorldId}`);
-  const ops = await loadReaderOperations(db, readerWorldId);
+  const all = await loadReaderOperations(db, readerWorldId);
+  const upTo = ops === undefined || ops === null ? all : all.filter((o) => o.seq <= ops);
+  return snapshotOf(db, rw, upTo);
+}
+
+async function snapshotOf(db: Db, rw: ReaderWorld, ops: ReaderOperation[]): Promise<ReaderSnapshot> {
+  const readerWorldId = rw.id;
   const key = `${readerWorldId}:${ops.length}`;
   const hit = cache.get(key);
   if (hit) {
@@ -396,17 +411,22 @@ export async function rebaseReaderWorld(db: Db, readerWorldId: string): Promise<
         .values({ reader_world_id: id, seq: i + 1, kind: body.kind, payload: JSON.stringify(body), actor: op.actor, story_id: op.storyId, chapter: op.chapter, cites: JSON.stringify(op.cites) })
         .execute();
     }
-    await trx.updateTable("story").set({ reader_world_id: id }).where("reader_world_id", "=", old.id).execute();
+    // Where the stories still being told write their chronicle. What they read (read_world_id, read_world_ops) stays the layer they began in.
+    await trx.updateTable("story").set({ reader_world_id: id }).where("reader_world_id", "=", old.id).where("chronicle_done", "=", false).execute();
     return { id, kept: kept.length, dropped };
   });
 }
 
-/** "Start fresh": ends the reader's world and begins an empty one on the current edition. The old one stays, ended, as the new one's history; stories begun in it write no more. */
+/**
+ * "Start fresh": ends the reader's world and begins an empty one on the current edition. The old one stays, ended, as the new one's
+ * history. A story still being told goes on reading the world it began in, and writes what it goes on to establish into the new one.
+ */
 export async function startFresh(db: Db, readerId: string, worldId: string): Promise<ReaderWorld> {
   return db.transaction().execute(async (trx) => {
-    await trx.updateTable("reader_world").set({ ended_at: new Date() }).where("reader_id", "=", readerId).where("world_id", "=", worldId).where("ended_at", "is", null).execute();
+    const ended = await trx.updateTable("reader_world").set({ ended_at: new Date() }).where("reader_id", "=", readerId).where("world_id", "=", worldId).where("ended_at", "is", null).returning("id").execute();
     const id = randomUUID();
     await trx.insertInto("reader_world").values({ id, reader_id: readerId, world_id: worldId, base_seq: await pinFor(trx, worldId), parent_id: null }).execute();
+    if (ended.length) await trx.updateTable("story").set({ reader_world_id: id }).where("reader_world_id", "in", ended.map((e) => e.id)).where("chronicle_done", "=", false).execute();
     return (await getReaderWorld(trx, id))!;
   });
 }

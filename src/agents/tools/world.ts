@@ -64,6 +64,8 @@ export interface WorldView {
    * world's edition (`seq` then names nothing) with their operations on top. Set by the run, never by the model.
    */
   readerWorldId?: string;
+  /** With a reader's world: how many of its operations the view holds, for a story that reads it as it stood when it began. All of them when absent. */
+  readerWorldOps?: number;
 }
 
 /** What an entry point is called when the world's words for its role cannot be shown to a story that begins at it. */
@@ -104,8 +106,8 @@ const BOOKS_MAX = 4;
 const books = new Map<string, Book>();
 
 /** A snapshot placed in the book: where each part and each record falls. Kept per isolate. */
-async function openBook(db: Db, worldId: string, seq: number, readerWorldId?: string): Promise<Book> {
-  const own = readerWorldId ? await readerSnapshot(db, readerWorldId) : null;
+async function openBook(db: Db, worldId: string, seq: number, readerWorldId?: string, readerWorldOps?: number): Promise<Book> {
+  const own = readerWorldId ? await readerSnapshot(db, readerWorldId, readerWorldOps) : null;
   if (own && own.worldId !== worldId) throw new Error("the reader's world is another world's");
   // A reader's world changes as their stories add to it: its book is kept by how many changes it holds.
   const key = own ? `${worldId}:${own.seq}:${readerWorldId}:${own.state.seq}` : `${worldId}:${seq}`;
@@ -259,7 +261,7 @@ interface Lens {
 }
 
 async function lens(db: Db, view: WorldView): Promise<Lens> {
-  const book = await openBook(db, view.worldId, view.seq, view.readerWorldId);
+  const book = await openBook(db, view.worldId, view.seq, view.readerWorldId, view.readerWorldOps);
   const { state } = book.snapshot;
   let cutoff = Infinity;
   if (view.asOf) {

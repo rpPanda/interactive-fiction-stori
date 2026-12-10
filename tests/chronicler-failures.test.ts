@@ -78,14 +78,21 @@ describe("a chronicle that fails, or whose reader's world is replaced", () => {
     expect(await worldWorkDue(db, storyId)).toBe(false);
   });
 
-  it("writes nothing and keeps the story's mark where it was when the reader starts fresh while the model works", async () => {
+  it("writes nothing and keeps the story's mark where it was when the reader starts fresh while the model works, then writes to the fresh world", async () => {
     const { readerId, rw, storyId } = await finished();
-    const model = answeringAfter(async () => void (await startFresh(db, readerId, w.worldId)), chronicle);
+    let fresh = "";
+    const model = answeringAfter(async () => void (fresh = (await startFresh(db, readerId, w.worldId)).id), chronicle);
     expect(await chronicleStory(db, storyId, { choice: model.choice })).toMatchObject({ status: "world-moved" });
-    expect(await mark(storyId)).toMatchObject({ chronicled_through: 0 });
+    expect(await mark(storyId)).toMatchObject({ chronicled_through: 0, reader_world_id: fresh });
     expect(await loadReaderOperations(db, rw.id)).toEqual([]);
     expect((await getReaderWorld(db, rw.id))!.endedAt).not.toBeNull();
-    // A story left in a world the reader set aside is not waited on.
+    // A story still being told is waited on in the world that is now the reader's.
+    expect(await worldWorkDue(db, storyId)).toBe(true);
+    expect(await chronicleStory(db, storyId, { choice: answering(chronicle).choice })).toMatchObject({ status: "done" });
+    expect(await joined(fresh)).toContain(HERO);
+    expect(await loadReaderOperations(db, rw.id)).toEqual([]);
+    // A story left pointing at a world that is ended (one chronicled to its end, say) is not waited on.
+    await db.updateTable("story").set({ reader_world_id: rw.id }).where("id", "=", storyId).execute();
     expect(await worldWorkDue(db, storyId)).toBe(false);
     expect(await chronicleStory(db, storyId, { choice: model.choice })).toMatchObject({ status: "world-ended" });
   });

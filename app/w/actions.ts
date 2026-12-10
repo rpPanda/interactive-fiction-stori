@@ -8,7 +8,7 @@ import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { worldAccess } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { plateFor, type Plate } from "@/src/plates";
-import { askedTitle } from "@/src/story/ask";
+import { askedTitle, askVisibleTo } from "@/src/story/ask";
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
 import { NarrationTerms } from "@/src/story/terms";
@@ -47,16 +47,28 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, terms
   const found = isId ? null : await worldBySlug(db, worldSlugOrId);
   const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
   if (!worldId) return { error: NOT_READY_FOR_STORY };
-  const asked = await ask(worldId, askKey, await whoNow(db, { create: true }), viewer, wanted.data);
+  const who = await whoNow(db, { create: true });
+  const asked = await ask(worldId, askKey, who, viewer, wanted.data);
   if (!asked.ok) return asked.reason === "busy" ? { busy: true } : asked.reason === "genre" ? { error: "This world does not offer that kind of story." } : { error: NOT_READY_FOR_STORY };
+  // A key that already names another reader's private request is nothing of this reader's: no work is queued for it.
+  if (!(await askVisibleTo(db, askKey, who.readerId))) return { error: "That request is not valid." };
   later({ kind: "ask", askKey });
-  return (await askedStatus(askKey)) ?? { error: "That request is not valid." };
+  return (await statusFor(askKey, who.readerId)) ?? { error: "That request is not valid." };
 }
 
 /** How a request stands. A request still waiting, in a server that restarted since, is planned again. */
 export async function askedStatus(askKey: string): Promise<Exclude<AskResult, { busy: true }> | null> {
+  return statusFor(askKey, (await currentViewer()).readerId);
+}
+
+/**
+ * How a request stands for the reader who asks. A request made from a reader's own world is theirs alone: for anyone else it is
+ * answered as a request that was never made (nothing of its title, its world or its planning), and nothing is queued for it.
+ */
+async function statusFor(askKey: string, readerId: string | null): Promise<Exclude<AskResult, { busy: true }> | null> {
   if (!AskKey.safeParse(askKey).success) return null;
   const db = storyDb();
+  if (!(await askVisibleTo(db, askKey, readerId))) return null;
   const world = await askedWorldGate(db, askKey);
   if (world && !(await mayGoOn(world))) return { error: WORLD_CLOSED };
   const asked = await askedTitle(db, askKey);

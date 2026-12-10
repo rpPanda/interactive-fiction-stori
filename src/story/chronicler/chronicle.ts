@@ -467,15 +467,17 @@ async function chronicle(db: Db, storyId: string, opts: ChronicleOptions): Promi
   const hero = people[0];
   const heroOp = snapshot.state.entities[hero.entityId] ? [] : [heroOperation(state, hero, storyId, from + 1)];
   const all = [...heroOp, ...planned.ops];
+  // A story chronicled to its end writes no more, so an update of the reader's world leaves where it wrote as it is.
+  const finished = Boolean(state.ending) && through === state.chapter;
   // What is written and the story's mark move together, against the layer as it stands now: one that was updated or started fresh while the model
   // was working is not written to, and the mark stays where it was (a story whose layer was replaced is read again, from the layer that is now its).
   const written = await appendReaderOperations(db, rw.id, all, {
     guard: async (trx, current) => (await trx.selectFrom("story").select("reader_world_id").where("id", "=", storyId).executeTakeFirst())?.reader_world_id === current.id,
-    then: async (trx) => void (await trx.updateTable("story").set({ chronicled_through: through, chronicle_failures: 0 }).where("id", "=", storyId).where("chronicled_through", "<", through).execute()),
+    then: async (trx) => void (await trx.updateTable("story").set({ chronicled_through: through, chronicle_failures: 0, ...(finished ? { chronicle_done: true } : {}) }).where("id", "=", storyId).where("chronicled_through", "<", through).execute()),
   });
   if (written.skipped) return { status: "world-moved", callIds };
   if (passedOver) return { status: "passed-over", callIds };
   // A record the layer already holds is the same record: not a refusal worth reporting.
   const refused = [...planned.refused, ...written.rejected.filter((r) => !/exists|nothing changed/.test(r.reason)).map((r) => ({ what: `${all[r.index].body.kind}`, why: `the reader's world refused it: ${r.reason}` }))];
-  return { status: "done", applied: written.applied.length, refused, ended: Boolean(state.ending) && through === state.chapter, callIds };
+  return { status: "done", applied: written.applied.length, refused, ended: finished, callIds };
 }

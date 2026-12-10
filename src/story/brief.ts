@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BriefSection } from "./plan-telling";
+import { BriefSection, ItemRef } from "./plan-telling";
 
 /**
  * The brief is the plot's contract with the telling (plan/story-creator.md, "The brief is the contract"); the writer is also given
@@ -29,6 +29,8 @@ export const Brief = z.object({
    * which is every chapter of a story begun before sections.
    */
   sections: z.array(BriefSection).min(1).optional(),
+  /** With sections: what each must item is (the action's outcome, a beat, a reveal, anything else), in the order of `must`, so each can be checked against its section's teller. */
+  items: z.array(ItemRef).optional(),
 });
 export type Brief = z.infer<typeof Brief>;
 

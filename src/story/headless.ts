@@ -2,8 +2,8 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { briefSectionProblems, checkPlan, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
-import { acceptedOffer, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
+import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type EndingKind, type StoryPlan } from "./plan";
+import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -146,6 +146,29 @@ function planStringsBrief(plan: StoryPlan): Brief {
   };
 }
 
+/**
+ * What is wrong with how a plan's chapters are told on the routes a reader can take (C8): each route's brief, with the
+ * sections its teller could tell, the documents and the meetings it needs on that route. A short plan's every route is
+ * walked; a longer plan's every distinct state, the way exploreStates walks it. Nothing for a plan with no tellings.
+ */
+export function routeTellingProblems(plan: StoryPlan, settings: Settings): string[] {
+  if (!plan.tellings?.length) return [];
+  const problems = new Set<string>();
+  const seen = new Set<string>();
+  const exhaustive = plan.acts.length <= LISTABLE_CHAPTERS;
+  const walk = (state: StoryState) => {
+    const sig = stateSignature(state);
+    if (!exhaustive && seen.has(sig)) return;
+    seen.add(sig);
+    const brief = briefFor(state);
+    for (const p of routeSectionProblems(plan, brief, { found: state.reveals, taken: actionsTaken(state) })) problems.add(p);
+    if (state.ending) return;
+    for (const a of legalActions(state)) walk(takeAction(state, a.key));
+  };
+  walk({ ...emptyStory(), plan, settings });
+  return [...problems].slice(0, 12);
+}
+
 /** Rule checks, then a walk of the state graph. Empty means the plan is fit to play. */
 export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   const problems = checkPlan(plan);
@@ -163,7 +186,7 @@ export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
   problems.push(...leaks, ...inPlan.map((p) => p.replace("the brief for chapter 1", "the plan's text for the chapters before the last")));
   // A brief that holds sections lands every one of them on something the brief has, within the genre's limits.
   const told = new Set(found.briefs.filter((b) => b.sections).flatMap((b) => briefSectionProblems(b, genreOf(plan)).map((p) => `the brief for chapter ${b.chapter.number}: ${p}`)));
-  problems.push(...told);
+  problems.push(...told, ...routeTellingProblems(plan, settings));
   // Every route is a whole story: all its chapters, and an ending.
   problems.push(...found.terminalWrongLength);
   for (const kind of ENDING_KINDS) if (!found.tones.has(kind)) problems.push(`no route reaches a ${kind} ending`);

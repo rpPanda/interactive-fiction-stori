@@ -161,7 +161,7 @@ export async function siftSeeds(db: Db, options: SeedsOptions) {
       if (result.applied.length) await projectInTransaction(trx, worldId);
       return result;
     });
-    return { ...summary, refused: [...refused, ...appended.rejected.map((r) => ({ premise: "operation", reason: r.reason }))], proposed: proposed.length, stored: appended.applied.length };
+    return { ...summary, refused: [...refused, ...appended.rejected.map((r) => ({ premise: "operation", reason: r.reason }))], proposed: proposed.length, stored: appended.applied.length, bodies: [] as OperationBody[] };
   });
   return { runId, ...report };
 }

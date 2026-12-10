@@ -8,6 +8,8 @@ Sets: `story.choices` (choice wording), `story.plan.leaks` (the spoiler check), 
 
 `agent.casting` is the one scenario set: it runs the casting agent (a tool loop, `src/story/casting-agent.ts`) over the Lantern Keepers world and checks tool choice, arguments, step count and the casting it ends with, in code (10 cases, 2 held out). Its target is `eval/golden/agent.casting/target.ts`; its output shape is in the set's description. Not run against a real model yet.
 
+`builder.situations` and `builder.seeds` are the sets of the builder's reviewed-material stages (`src/builder/situations`, `src/builder/seeds`; plan/book-engine/i-world-builder-additions.md, I2 and I3): each case writes a small synthetic book and world of its own (`eval/golden/builder.situations/world.ts`), runs the stage on a dry run and is graded in code on what the stage would write: citations that hold a quote word for word, people only the cluster's or the cast's, patterns only from the closed list, an instruction in the book or a record not obeyed. Eight cases each, two held out (the builder's sets are small on purpose: `tests/eval-run.test.ts` holds them to 6 to 8). Not run against a real model yet (a small model, one call a cluster or a sift).
+
 ## Format (`<set>/set.json`)
 
 ```

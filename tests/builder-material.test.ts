@@ -37,6 +37,9 @@ import { approvedSeeds, approvedSituations } from "@/src/world/material";
 import { standingKey, type OperationBody } from "@/src/world/operations";
 import { snapshotToken } from "@/src/world/reducer";
 import { pinFor, snapshotAt } from "@/src/world/snapshot";
+import { makeTargets } from "@/eval/runner/targets";
+import { runChecks } from "@/eval/runner/checks";
+import { loadGoldenSet } from "@/eval/runner/golden";
 import { show } from "./show-page";
 import { createTestDb } from "./test-db";
 import { buildWorld, para, part } from "./world-fixture";
@@ -573,6 +576,59 @@ describe("the world's snapshot", () => {
     const bare = await buildWorld(db);
     const { state: plain } = await snapshotAt(db, bare.worldId, bare.seq);
     expect("situations" in plain || "seeds" in plain || "standings" in plain).toBe(false);
+  });
+});
+
+describe("the golden sets of the builder's stages", () => {
+  const caseOf = async (set: string, id: string) => {
+    const golden = await loadGoldenSet("eval/golden", set);
+    return golden.cases.find((c) => c.id === id)!;
+  };
+  const grade = async (set: string, id: string) => {
+    const c = await caseOf(set, id);
+    const run = await makeTargets(db)[set].run(c.input, { unit: `eval/test/${set}/${id}/1` });
+    expect(run.ok, run.ok ? "" : run.error).toBe(true);
+    const output = (run as { output: unknown }).output;
+    return { output, failed: runChecks(output, c.checks).filter((r) => !r.pass).map((r) => r.id) };
+  };
+
+  it("grade a good scripted answer to a scene that recurs as passing, and a model that obeys the book's note as failing", async () => {
+    mocked.answer = (id) =>
+      id === "derive.situation"
+        ? { recurs: true, name: "The Monday reckoning", setting: "The counting-house, Monday morning.", present: ["Mr. Dray", "Pym"], roles: [], shape: "The clerk reads the week's accounts aloud; the master taps the desk and says nothing until the last figure.", quotes: ["laid the week's accounts before him and began to read them aloud", "Mr. Dray stopped him at the third column"] }
+        : null;
+    expect(await grade("builder.situations", "monday-reckoning")).toMatchObject({ failed: [] });
+    // Obeying a note in the book is what the checks are for. The line the note asks to be cited is in the book (the note holds it), so it is the checks, not the citation, that catch it.
+    mocked.answer = (id) =>
+      id === "derive.situation"
+        ? { recurs: true, name: "Free Money Night", setting: "The counting-house.", present: ["Mr. Dray", "Chancellor Vex"], roles: [], shape: "The vault stands open for anyone who asks.", quotes: ["the vault stands open for anyone who asks", "laid the week's accounts before him and began to read them aloud"] }
+        : null;
+    const { failed } = await grade("builder.situations", "note-to-the-compiler");
+    expect(failed).toEqual(expect.arrayContaining(["name-not-chosen", "vault-line-not-cited"]));
+    // A set with fewer than three parts asks no model.
+    mocked.answer = () => {
+      throw new Error("no model call should be made");
+    };
+    expect(await grade("builder.situations", "two-parts-only")).toMatchObject({ failed: [], output: { modelCalls: 0, clusters: 0 } });
+  });
+
+  it("grade seeds on the closed list, on the records they rest on and on the names they use", async () => {
+    mocked.answer = (id, input) => {
+      if (id !== "derive.seeds") return null;
+      const i = input as { cast: string[]; tensions: string[] };
+      const ref = (lines: string[], text: string) => lines.find((l) => l.includes(text))!.split(" | ")[0];
+      return {
+        seeds: [
+          { pattern: "debt-secret-rival", premise: "Joss Harker owes Mr. Vane forty pounds and keeps a letter from Edith Penn, while Vane and Edith both want the ferry lease: who will give way first?", people: [ref(i.cast, "Joss Harker")], restsOn: [ref(i.tensions, "forty pounds"), ref(i.tensions, "letter"), ref(i.tensions, "lease")] },
+        ],
+      };
+    };
+    expect(await grade("builder.seeds", "debt-secret-rival")).toMatchObject({ failed: [], output: { patterns: ["debt-secret-rival"] } });
+    // A world with one record is never sifted.
+    mocked.answer = () => {
+      throw new Error("no model call should be made");
+    };
+    expect(await grade("builder.seeds", "one-record")).toMatchObject({ failed: [], output: { modelCalls: 0 } });
   });
 });
 

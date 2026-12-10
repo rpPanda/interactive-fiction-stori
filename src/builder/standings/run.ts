@@ -131,7 +131,7 @@ export async function judgeStandings(db: Db, options: StandingsOptions) {
       if (result.applied.length) await projectInTransaction(trx, worldId);
       return result;
     });
-    return { ...summary, refused: [...refused, ...appended.rejected.map((r) => ({ pair: "operation", reason: r.reason }))], stored: appended.applied.length };
+    return { ...summary, refused: [...refused, ...appended.rejected.map((r) => ({ pair: "operation", reason: r.reason }))], stored: appended.applied.length, bodies: [] as OperationBody[] };
   });
   return { runId, ...report };
 }

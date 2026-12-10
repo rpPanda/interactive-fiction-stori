@@ -45,7 +45,7 @@ export async function runStage<R extends object>(
   defaults: StageLimits,
   prompts: { id: string; version: number }[],
   work: (ctx: StageContext) => Promise<R>,
-): Promise<{ runId: string; report: R & { costUsd: number; stoppedBy: StoppedBy | null; wallSeconds: number } }> {
+): Promise<{ runId: string; report: R & { calls: number; costUsd: number; stoppedBy: StoppedBy | null; wallSeconds: number } }> {
   const limits = { ...defaults, ...options.limits };
   const runId = randomUUID();
   const started = performance.now();
@@ -56,7 +56,9 @@ export async function runStage<R extends object>(
   const deadline = AbortSignal.timeout(limits.deadlineMs);
   // Reserved against this run's own cap first, then against whatever cap is in force above it.
   const budget = new RunBudget(limits.budgetUsd, currentBudget());
+  let calls = 0;
   const call: StageContext["call"] = async (prompt, input, unit) => {
+    calls += 1;
     try {
       return await callOrReuse({ db, stage, tier: "small", runId, unit, choice: options.choice, maxOutputTokens: limits.maxOutputTokens, maxInputTokens: limits.maxInputTokens, signal: deadline }, prompt, input, options.reuseRunIds ?? []);
     } catch (e) {
@@ -68,7 +70,7 @@ export async function runStage<R extends object>(
   const result = await withBudget(budget, () => work({ runId, signal: deadline, call }));
   const stoppedBy: StoppedBy | null = budget.halt ? "budget" : deadline.aborted ? "deadline" : null;
   const spent = await db.selectFrom("model_call").select((eb) => eb.fn.sum<string>("cost_usd").as("usd")).where("run_id", "=", runId).executeTakeFirst();
-  const report = { ...result, costUsd: Number(Number(spent?.usd ?? 0).toFixed(6)), stoppedBy, wallSeconds: Math.round((performance.now() - started) / 1000) };
+  const report = { ...result, calls, costUsd: Number(Number(spent?.usd ?? 0).toFixed(6)), stoppedBy, wallSeconds: Math.round((performance.now() - started) / 1000) };
   await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, report };
 }

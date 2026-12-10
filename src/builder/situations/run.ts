@@ -66,6 +66,8 @@ export async function compileSituations(db: Db, options: SituationsOptions) {
     const refused: { cluster: string; reason: string }[] = [];
     const notRecurring: string[] = [];
     const unknownPeople: string[] = [];
+    /** What the model said it quoted, kept so that a citation can be checked against the book again. */
+    const quotes: string[] = [];
     const proposed: OperationBody[] = [];
     await pool(clusters, 3, async (cluster) => {
       const cites = [...new Set(cluster.events.flatMap((e) => e.passages.slice(0, 1)))];
@@ -83,6 +85,7 @@ export async function compileSituations(db: Db, options: SituationsOptions) {
         return;
       }
       const o = result.output;
+      quotes.push(...o.quotes);
       if (!o.recurs) {
         notRecurring.push(cluster.key);
         return;
@@ -108,7 +111,7 @@ export async function compileSituations(db: Db, options: SituationsOptions) {
         status: "proposed",
       });
     });
-    if (options.dryRun) return { clusters: clusters.length, proposed: proposed.length, stored: 0, failures, refused, notRecurring, unknownPeople, bodies: proposed };
+    if (options.dryRun) return { clusters: clusters.length, proposed: proposed.length, stored: 0, failures, refused, notRecurring, unknownPeople, quotes, bodies: proposed };
     // Written under the world lock against the world as it is then: a scene that cites a paragraph an earlier situation already
     // cites (a hidden one included) is not proposed twice, and a world holds a bounded number.
     const appended = await db.transaction().execute(async (trx) => {
@@ -129,6 +132,8 @@ export async function compileSituations(db: Db, options: SituationsOptions) {
       refused: [...refused, ...appended.rejected.map((r) => ({ cluster: "operation", reason: r.reason }))],
       notRecurring,
       unknownPeople,
+      quotes,
+      bodies: [] as OperationBody[],
     };
   });
   return { runId, ...report };

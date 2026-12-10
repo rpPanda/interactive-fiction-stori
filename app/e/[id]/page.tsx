@@ -57,7 +57,7 @@ async function Shared({ params }: Pick<Props, "params">) {
   ]);
   const owns = access === "owner";
   const downBy = story.removed_at !== null;
-  const canTakeDown = mayTakeDown(viewer, story.world);
+  const canTakeDown = mayTakeDown(viewer, story.world, story);
   const open = worldOpenToOthers(story.world);
   const written = edition?.chapters.length ?? 0;
 

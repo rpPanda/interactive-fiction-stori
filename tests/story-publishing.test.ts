@@ -7,7 +7,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
+import { mayTakeDown, storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { FIRST_CHAPTER_FIRST, TOO_MANY_REPORTS, WORLD_PRIVATE } from "@/src/publishing/stories";
 import { TAKEN_DOWN } from "@/src/publishing/messages";
 import { editionOf } from "@/src/story/edition";
@@ -106,6 +106,20 @@ describe("storyAccess", () => {
   });
 });
 
+describe("mayTakeDown", () => {
+  const who = (readerId: string | null, isAdmin = false): Viewer => ({ readerId, isAdmin, linkKeys: [] });
+  it.each([
+    ["an admin takes down any story", who(null, true), "private", true],
+    ["the world's author takes down a story shared by link", who("w"), "unlisted", true],
+    ["the world's author takes down a public story", who("w"), "public", true],
+    ["the world's author may not take down a private story", who("w"), "private", false],
+    ["nobody else may", who("x"), "public", false],
+    ["a story's own reader is not, as such, the world's author", who("r"), "public", false],
+  ] as const)("%s", (_, viewer, visibility, may) => {
+    expect(mayTakeDown(viewer as Viewer, { owner_id: "w" }, { visibility })).toBe(may);
+  });
+});
+
 describe("sharing an edition", () => {
   const share = async (storyId: string, visibility: string) => (await import("@/app/e/actions")).shareEdition(storyId, visibility);
 
@@ -170,6 +184,52 @@ describe("a shared edition", () => {
     expect(await readableStory(publicId)).toMatchObject({ ok: false });
     as("reader");
     expect(await readableStory(publicId)).toMatchObject({ ok: true, access: "owner" });
+  });
+});
+
+describe("a private story and the world's author", () => {
+  /** A story that was shared once (so it has a public address) and is private again. */
+  const reprivatised = async (name: string) => {
+    const made = await setup(name);
+    as("reader");
+    const { publicId } = (await (await import("@/app/e/actions")).shareEdition(made.storyId, "public")) as { publicId: string };
+    await (await import("@/app/e/actions")).shareEdition(made.storyId, "private");
+    return { ...made, publicId };
+  };
+
+  it("never opens for them, by its public address or by its own id; its own reader and an admin still read it", async () => {
+    const { storyId, publicId } = await reprivatised("Hidden");
+    const { readableStory } = await import("@/src/auth/access");
+    as("owner");
+    for (const address of [publicId, storyId]) expect(await readableStory(address)).toMatchObject({ ok: false, reason: "not_found" });
+    as("reader");
+    expect(await readableStory(publicId)).toMatchObject({ ok: true, access: "owner" });
+    as("admin");
+    expect(await readableStory(publicId)).toMatchObject({ ok: true, access: "admin" });
+    // Once its reader shares it again, the world's author may read it like anyone.
+    as("reader");
+    await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
+    as("owner");
+    expect(await readableStory(publicId)).toMatchObject({ ok: true, access: "open" });
+    expect(await readableStory(storyId)).toMatchObject({ ok: false });
+  });
+
+  it("is taken down by the world's author only while shared; a refusal reads as a story that is not there, and the superadmin always may", async () => {
+    const { storyId } = await reprivatised("Held private");
+    const { takeDownEdition } = await import("@/app/e/actions");
+    as("owner");
+    const refused = await takeDownEdition(storyId);
+    expect(refused).toEqual({ ok: false, error: "We can't find this edition." });
+    expect(await takeDownEdition(randomUUID())).toEqual(refused);
+    expect((await state(storyId)).removed_at).toBeNull();
+    as("reader");
+    await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
+    as("owner");
+    expect(await takeDownEdition(storyId)).toEqual({ ok: true });
+    const again = await reprivatised("Admin only");
+    as("admin");
+    expect(await takeDownEdition(again.storyId)).toEqual({ ok: true });
+    expect((await state(again.storyId)).removed_by).toBe(ids.admin);
   });
 });
 

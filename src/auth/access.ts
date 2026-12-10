@@ -250,13 +250,13 @@ export async function authorizeStoryOwner(storyId: string, db: Db = viewerDb()):
   return { ok: true, reader, story };
 }
 
-/** A story the signed-in reader may take down: any, for the superadmin; one set in a world they own, for its author. */
+/** A story the signed-in reader may take down: any, for the superadmin; one set in a world they own and shared (not private), for its author. A refusal says what a missing story says. */
 export async function authorizeTakeDown(storyId: string, db: Db = viewerDb()): Promise<{ ok: true; reader: Reader; story: GatedStory } | Refusal> {
   if (!UUID.test(storyId)) return refuse("not_found", "edition");
   const reader = await signedIn();
   if (!reader) return refuse("sign_in", "edition");
   const story = await loadGatedStory(db, { storyId });
-  if (!story || !mayTakeDown({ readerId: reader.id, isAdmin: reader.isSuperadmin, linkKeys: [] }, story.world)) return refuse("not_found", "edition");
+  if (!story || !mayTakeDown({ readerId: reader.id, isAdmin: reader.isSuperadmin, linkKeys: [] }, story.world, story)) return refuse("not_found", "edition");
   return { ok: true, reader, story };
 }
 

@@ -66,9 +66,12 @@ export function storyAccess(viewer: Viewer, story: StoryGate, world: WorldGate):
 export const storyListed = (story: Pick<StoryGate, "visibility" | "removed_at">, world: Pick<WorldGate, "visibility" | "removed_at">): boolean =>
   story.visibility === "public" && !story.removed_at && worldOpenToOthers(world);
 
-/** Who may take a story down: an admin, or the owner of the world it is set in. Who may bring it back: an admin alone. */
-export const mayTakeDown = (viewer: Viewer, world: Pick<WorldGate, "owner_id">): boolean =>
-  viewer.isAdmin || (viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id);
+/**
+ * Who may take a story down: an admin, any; the owner of the world it is set in, only while it is shared (by link or with everyone), since a
+ * private story is its reader's alone. Who may bring it back: an admin alone.
+ */
+export const mayTakeDown = (viewer: Viewer, world: Pick<WorldGate, "owner_id">, story: Pick<StoryGate, "visibility">): boolean =>
+  viewer.isAdmin || (viewer.readerId !== null && world.owner_id !== null && viewer.readerId === world.owner_id && story.visibility !== "private");
 
 /** Why someone reports a story: a closed list. */
 export const REPORT_REASONS = ["rating", "harmful", "rights", "other"] as const;

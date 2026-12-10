@@ -26,7 +26,7 @@ import {
 } from "./plan-parts";
 import { CastSettings, SeatId } from "./cast-policy";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
-import { ChapterTelling, Misreading, tellingProfileProblems } from "./plan-telling";
+import { ChapterTelling, Misreading, PlanDocument, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS, NarrationTerms } from "./terms";
 
 export {
@@ -160,6 +160,8 @@ export const StoryPlanV3 = z.object({
   tellings: z.array(ChapterTelling).max(24).optional(),
   /** What a teller gets wrong about a reveal, and the chapter that corrects it (C4). Absent on plans made before it. */
   misreadings: z.array(Misreading).max(12).optional(),
+  /** Papers a teller may read from: what each holds and the route event that brings it to hand (C1). Absent on plans made before it. */
+  documents: z.array(PlanDocument).max(8).optional(),
   cast: z.array(CastMember).min(2).max(8),
   threads: z.array(Thread).min(1).max(4),
   acts: z.array(Act).min(3).max(24),

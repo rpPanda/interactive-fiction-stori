@@ -67,6 +67,7 @@ const MYSTERY_TELLINGS: PlannedTellings = {
     },
   ],
   misreadings: [],
+  documents: [],
 };
 
 /** The mystery's world has no characters of its own here: its cast is invented, as a plan for a world with none is. */
@@ -79,17 +80,17 @@ const leaksAnswer = (given: unknown) => ({
 });
 
 describe("the mystery planner that may write sections", () => {
-  it("is a variant of its own, version 11, and leaves the planner everyone else is asked as it was", () => {
+  it("is a variant of its own, version 13, and leaves the planner everyone else is asked as it was", () => {
     expect([plannerPrompt.id, plannerPrompt.version, repairPrompt.id, repairPrompt.version]).toEqual(["story.plan", 9, "story.plan.repair", 9]);
-    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 11, "story.plan.repair", 11]);
+    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 13, "story.plan.repair", 13]);
     expect(plannerPrompt.system).not.toContain("tellings and misreadings");
     expect(plannerTellingsPrompt.system).toContain("- tellings and misreadings:");
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
-    // The reader's cast choices make a version of each: 10 for the planner, 12 for the one that asks for tellings.
+    // The reader's cast choices make a version of each: 10 for the planner, 14 for the one that asks for tellings.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
-    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 12]);
+    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 14]);
   });
 
   it("is a strict schema, and its answer makes a plan the engine accepts, kept whole through the plan's own parse", () => {
@@ -115,11 +116,40 @@ describe("the mystery planner that may write sections", () => {
     expect(validatePlan(made, SETTINGS)).toEqual([]);
     // Nothing the planner wrote is lost to the schema that stores the plan, and a plan with none has none.
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(made))).tellings).toEqual(made.tellings);
-    expect(withTellings(INVENTED, { chapters: [], misreadings: [] })).toEqual(INVENTED);
-    expect("tellings" in withTellings(INVENTED, { chapters: [], misreadings: [] })).toBe(false);
+    expect(withTellings(INVENTED, { chapters: [], misreadings: [], documents: [] })).toEqual(INVENTED);
+    expect("tellings" in withTellings(INVENTED, { chapters: [], misreadings: [], documents: [] })).toBe(false);
     // And back, for the repair to be shown: what the planner wrote.
     expect(plannedTellingsOf(made)).toEqual(MYSTERY_TELLINGS);
     expect(briefFor({ ...emptyStory(), plan: made, settings: SETTINGS }).sections).toHaveLength(2);
+  });
+
+  it("may write a document a section reads, which the plan keeps with what it holds and how it comes to hand", () => {
+    const planned: PlannedTellings = {
+      chapters: [
+        {
+          chapter: 2,
+          sections: [
+            { ...MYSTERY_TELLINGS.chapters[0].sections[0], covers: [{ kind: "beat", index: 0, reveal: null }] },
+            { teller: { kind: "frame", name: null, howTheyKnow: "read", source: "draft" }, form: "document", person: "first", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 1, reveal: null }], mark: { kind: "break", text: null }, foreshadow: [] },
+          ],
+          closed: [],
+        },
+      ],
+      misreadings: [],
+      documents: [{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1, reveal: null } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }],
+    };
+    expect(PlannedTellings.parse(planned)).toEqual(planned);
+    const made = withTellings(INVENTED, planned);
+    expect(made.documents).toEqual([{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }]);
+    expect(validatePlan(made, SETTINGS)).toEqual([]);
+    expect(plannedTellingsOf(made)).toEqual(planned);
+    expect(StoryPlan.parse(JSON.parse(JSON.stringify(made))).documents).toEqual(made.documents);
+    expect(() => toV2(made)).not.toThrow();
+    // A section that reads a document the planner did not write is refused.
+    const missing = withTellings(INVENTED, { ...planned, documents: [] });
+    expect(validatePlan(missing, SETTINGS).join("\n")).toContain('the document "draft" is not one of the plan\'s documents');
+    expect(plannerTellingsPrompt.system).toContain("- documents:");
+    expect(plannerPrompt.system).not.toContain("- documents:");
   });
 
   it("is shown the plan it made, tellings and all, where it is repaired", () => {
@@ -138,7 +168,7 @@ describe("the mystery planner that may write sections", () => {
     expect(asked.ok).toBe(true);
     if (asked.ok) expect(asked.plan.tellings).toEqual(tellingsFrom(MYSTERY_TELLINGS).tellings);
     // The plan's tellings are in the spoiler check's own variant, which allows a misreading and never the answer.
-    expect(model.calls).toEqual([{ id: "story.plan", version: 11 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
+    expect(model.calls).toEqual([{ id: "story.plan", version: 13 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
 
     model.calls = [];
     model.answer = (id, given) => (id === "story.plan" ? { reasoning: "ok", plan: INVENTED_V2 } : id === "story.plan.leaks" ? leaksAnswer(given) : null);
@@ -162,7 +192,7 @@ describe("the mystery planner that may write sections", () => {
     const result = await planStory({} as Db, { ...(MYSTERY_INPUT as object), tellings: true } as never, "u");
     expect(problems.join("\n")).toMatch(/Mr\. Josiah Hurd.*answer to the story's question/);
     expect(result.ok).toBe(true);
-    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 11 }]);
+    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 13 }]);
   });
 });
 
@@ -183,12 +213,13 @@ describe("the generic planner that may write sections", () => {
       },
     ],
     misreadings: [],
+    documents: [],
   };
   const answer = (withTellings = true) => JSON.parse(JSON.stringify({ reasoning: "ok", plan: plannedFrom(pack, ROMANCE_SHORT), ...(withTellings ? { tellings } : {}) })) as { plan: ReturnType<typeof plannedFrom> };
 
-  it("has its own prompts at version 3, with the pack's limits and switches, and the default ones at 1 as they were", () => {
+  it("has its own prompts at version 5, with the pack's limits and switches, and the default ones at 1 as they were", () => {
     const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
-    expect([plain.plan.version, plain.repair.version, asking.plan.version, asking.repair.version]).toEqual([1, 1, 3, 3]);
+    expect([plain.plan.version, plain.repair.version, asking.plan.version, asking.repair.version]).toEqual([1, 1, 5, 5]);
     expect([asking.plan.id, asking.repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);
     expect(plain.plan.system).not.toContain("tellings and misreadings");
     expect(asking.plan.system).toContain("- tellings and misreadings:");
@@ -204,7 +235,7 @@ describe("the generic planner that may write sections", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plan.tellings?.[0].sections.map((s) => [s.telling.narrator.teller.name, s.telling.form])).toEqual([[null, "prose"], ["Charlotte Lucas", "letter"]]);
-    expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: 3 });
+    expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: 5 });
     // A genre's spoiler check for a plan told in sections is its next version, with the note that a misreading is not a leak.
     expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance", version: 2 });
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(result.plan))).tellings).toEqual(result.plan.tellings);

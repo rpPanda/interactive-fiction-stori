@@ -8,17 +8,24 @@ import { cutToBytes, EMBED_LIMITS, embedTexts, nearestFacts, storeFactEmbeddings
 export const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 export const RECALL_LIMIT = 15;
 
-export type RecalledFact = Fact & { chapter: number; score: number };
+/** What a fact needs of a ledger entry to be read: the chapter it was recorded in, and, for a claim since confirmed, the confirmation. */
+type Entry = Fact & { chapter: number; confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string } };
+
+export type RecalledFact = Entry & { score: number };
 
 /** How a fact reads in a prompt. */
 export const factLine = (f: Fact) => (f.says ? `${f.says} says: ${f.text}` : f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
 
 /**
  * How a recalled fact reads in a prompt: the chapter's own words, which are the record, and the fact as noted from
- * them, which only indexes it.
+ * them, which only indexes it. A claim not yet confirmed is what someone says, not what the chapter said ("Dr. Watson
+ * says: ..."); one that has been confirmed stands on the words that confirm it, not on the account it began in.
  */
-export const evidenceLine = (f: Fact & { chapter: number }) =>
-  f.quote ? `Chapter ${f.chapter} said: “${f.quote}” (noted as ${factLine(f)})` : `Chapter ${f.chapter}: ${factLine(f)}`;
+export const evidenceLine = (f: Entry) => {
+  if (f.says) return f.quote ? `Chapter ${f.chapter}: ${f.says} says: “${f.quote}” (a claim, not yet confirmed)` : `Chapter ${f.chapter}: ${factLine(f)} (a claim, not yet confirmed)`;
+  if (f.confirmed) return `Chapter ${f.confirmed.chapter} said: “${f.confirmed.evidence}” (noted as ${factLine(f)})`;
+  return f.quote ? `Chapter ${f.chapter} said: “${f.quote}” (noted as ${factLine(f)})` : `Chapter ${f.chapter}: ${factLine(f)}`;
+};
 
 /** Embeds any current facts that have no embedding yet. */
 export async function embedMissing(db: Db, storyId: string, facts: Fact[], unit: string, signal?: AbortSignal) {
@@ -71,4 +78,4 @@ export async function recall(
 }
 
 /** Recalled facts as the writer reads them: oldest first, so the latest word on anything comes last. */
-export const inChapterOrder = <F extends { chapter: number }>(facts: F[]) => [...facts].sort((a, b) => a.chapter - b.chapter);
+export const inChapterOrder = <F extends { chapter: number; confirmed?: { chapter: number } }>(facts: F[]) => [...facts].sort((a, b) => (a.confirmed?.chapter ?? a.chapter) - (b.confirmed?.chapter ?? b.chapter));

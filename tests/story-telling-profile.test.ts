@@ -10,7 +10,7 @@ import { briefFor } from "@/src/story/director";
 import { validatePlan } from "@/src/story/headless";
 import { leakTellingPrompt } from "@/src/story/leaks";
 import { acceptFact, supportsClaim } from "@/src/story/memory/record";
-import { factLine } from "@/src/story/memory/recall";
+import { evidenceLine, factLine, inChapterOrder } from "@/src/story/memory/recall";
 import {
   chapterForm,
   checkPlan,
@@ -29,7 +29,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { Brief } from "@/src/story/brief";
 import { codeGrade, gradeSectionsPrompt, gradePrompt } from "@/src/story/grade";
 import { briefSectionProblems } from "@/src/story/plan";
-import { accountOf, sectionProblems, toldIn } from "@/src/story/telling/accounts";
+import { accountOf, sectionProblems, spanOf, toldIn } from "@/src/story/telling/accounts";
 import { choicesPromptFor } from "@/src/story/telling/choices";
 import { knownTo } from "@/src/story/telling/knowledge";
 import { releasable } from "@/src/story/telling/polish";
@@ -37,7 +37,7 @@ import { polishPrompt, rewritePrompt, rewriteTellingPrompt, writerPrompt } from 
 import { markedParagraph, parseMark, plainChapter, sectionIndexes, separateMarks } from "@/src/story/telling/typeset";
 import { wholeParagraphs } from "@/src/story/telling/write";
 import { Terms } from "@/src/story/terms";
-import { wholeTeller } from "@/src/story/plan";
+import { wholeTeller, type BriefSection, type CoverRef, type PlanDocument } from "@/src/story/plan";
 
 const hero = SETTINGS.protagonist.name;
 const mystery = getPack("genre", "mystery", 1)!;
@@ -209,7 +209,7 @@ describe("a teller cannot report what they could not know", () => {
     expect(problemsOf({ ...bringsLisle, tellings: [{ ...THREE, chapter: 2 }] }).join("\n")).toContain("not on stage in chapter 2");
   });
 
-  it("refuses, on the route taken, a document or a meeting that only an untaken branch or a later reveal gives", () => {
+  it("refuses, on the route taken, a meeting that only an untaken branch gives", () => {
     const farrantTold = { kind: "third-party" as const, name: "Mr. Farrant", howTheyKnow: "told-by" as const, source: hero };
     const route = (plan: StoryPlan) => validatePlan(plan, SETTINGS).join("\n");
     // Chapter 1: Mr. Farrant has met the protagonist in no chapter up to it.
@@ -220,18 +220,47 @@ describe("a teller cannot report what they could not know", () => {
     // Two chapters back he was not: Hurd's shop (chapter 2) has Lisle (and Ned on one route) and no Farrant.
     const ch2 = (teller: typeof farrantTold, source: string): StoryPlan => ({ ...late({ ...teller, source }), tellings: [{ ...late(teller).tellings![0], chapter: 2 }] });
     expect(route(ch2(farrantTold, "Mr. Edmund Lisle"))).toContain("whom no chapter up to 2 puts on stage with them");
-    // A document is there on the route taken, or the section is refused: a beat of the story so far is on every route.
-    const ledger = { kind: "frame" as const, name: null, howTheyKnow: "read" as const, source: "the dead man's ledger" };
-    const reads = (source: string, form: TellingProfile["form"] = "document", cover = 4) => withSection(2, { telling: profile({ teller: { ...ledger, source }, person: 1, form }), covers: [{ kind: "beat", index: cover }], foreshadow: [] });
-    expect(route(reads("the dead man's ledger"))).toContain('the document "the dead man\'s ledger" is nowhere in the story');
-    expect(route(reads("Hester's draft settlement"))).not.toContain("is nowhere in the story");
-    // A clue is a document only on the routes that find it, and never before it is found: chapter 1 has found nothing yet.
-    expect(route(reads("the creditor's letter"))).toContain("is nowhere in the story on the route []");
-    const second = (source: string): StoryPlan => ({ ...PLAN, tellings: [{ chapter: 2, telling: null, closed: [], sections: [{ telling: profile({ person: 1, form: "diary" }), covers: [{ kind: "beat", index: 0 }], mark: { kind: "form", text: null }, foreshadow: [] }, { telling: profile({ teller: { ...ledger, source }, person: 1, form: "document" }), covers: [{ kind: "beat", index: 1 }], mark: { kind: "break", text: null }, foreshadow: [] }] }] });
-    const found = route(second("the creditor's letter"));
-    expect(found).toContain("is nowhere in the story on the route [ask-lisle]");
-    expect(found).toContain("is nowhere in the story on the route [follow-ned]");
-    expect(found).not.toContain("nowhere in the story on the route [search-room]");
+  });
+
+  it("lets a section read only a document the plan has, once it has come to hand on the route, and land only what it holds", () => {
+    const route = (plan: StoryPlan) => validatePlan(plan, SETTINGS).join("\n");
+    const letter: PlanDocument = { key: "debt-letter", title: "the creditor's letter", holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }, { chapter: 2, item: { kind: "reveal", key: "debt-letter" } }], obtainedBy: { kind: "reveal", chapter: null, key: "debt-letter" } };
+    const draft: PlanDocument = { key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } };
+    const editor = (source: string) => ({ kind: "frame" as const, name: null, howTheyKnow: "read" as const, source });
+    // Chapter 2: Hester's diary, then the editor setting out what a document holds; the diary takes what no one else may tell.
+    const reading = (documents: PlanDocument[], source: string, covers: CoverRef[] = [{ kind: "beat", index: 1 }]): StoryPlan => ({
+      ...PLAN,
+      documents,
+      tellings: [{ chapter: 2, telling: null, closed: [], sections: [{ telling: profile({ person: 1, form: "diary" }), covers: [{ kind: "beat", index: 0 }], mark: { kind: "form", text: null }, foreshadow: [] }, { telling: profile({ teller: editor(source), person: 1, form: "document" }), covers, mark: { kind: "break", text: null }, foreshadow: [] }] }],
+    });
+    // A document that comes to hand with a chapter is in hand on every route that reaches it, and lands what it holds.
+    expect(route(reading([draft], "draft"))).toBe("");
+    // The words of a cast sheet or a beat are not a document: a source the plan has no document for is refused, whatever it says.
+    expect(route(reading([draft], "the dead man's ledger"))).toContain('the document "the dead man\'s ledger" is not one of the plan\'s documents');
+    expect(route(reading([draft], "Hester's draft settlement"))).toContain("is not one of the plan's documents");
+    // It lands only what it holds: a beat it does not hold is told by no one who read it.
+    expect(route(reading([draft], "draft", [{ kind: "beat", index: 0 }]))).toContain("could not have known beat 1: it is not among what Hester's draft settlement holds");
+    // A clue found by an action is a document only on the routes that took it: the route [follow-ned] never has it.
+    const refused = route(reading([letter], "debt-letter"));
+    expect(refused).toContain("the creditor's letter has not come to hand on the route [follow-ned] (it comes when the reveal \"debt-letter\" is found)");
+    expect(refused).toContain("on the route [ask-lisle]");
+    expect(refused).not.toContain("on the route [search-room]");
+    // Nor is one that comes to hand later, or by an action not taken.
+    const later: PlanDocument = { ...draft, obtainedBy: { kind: "chapter", chapter: 3, key: null } };
+    expect(route(reading([later], "draft"))).toContain("Hester's draft settlement has not come to hand on the route [search-room] (it comes in chapter 3)");
+    const byAction: PlanDocument = { ...draft, obtainedBy: { kind: "action", chapter: null, key: "ask-lisle" } };
+    expect(route(reading([byAction], "draft"))).toContain("has not come to hand on the route [follow-ned] (it comes when the action \"ask-lisle\" is taken)");
+    // And a section that reads is given no must item its document does not hold, though no section was planned to land it.
+    const brief = briefFor(at(reading([draft], "draft"), ["follow-ned"]));
+    const readers = brief.sections![1].covers;
+    expect(readers).toEqual([brief.items!.findIndex((i) => i.kind === "beat" && i.index === 1)]);
+    // The plan's documents are checked as the plan: unique, and every event and item they name exists.
+    const bad: PlanDocument = { key: "draft", title: "d", holds: [{ chapter: 9, item: { kind: "beat", index: 0 } }, { chapter: 2, item: { kind: "beat", index: 9 } }, { chapter: 2, item: { kind: "reveal", key: "nothing" } }], obtainedBy: { kind: "reveal", chapter: null, key: "never-found" } };
+    const problems = problemsOf(reading([draft, bad], "draft")).join("\n");
+    for (const part of ["is in the plan twice", "which the plan does not have", "which the story does not have", "holds beat 10 of chapter 2"]) expect(problems).toContain(part);
+    // The writer is told what the document is called, not its key.
+    const state = at(reading([draft], "draft"), ["follow-ned"], { ...SETTINGS, narration: { tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } } });
+    expect(chapterContext(state, briefFor(state), world, [], "so far", false).voice.telling!.sections![1].voice.join("\n")).toContain("tells only what is in Hester's draft settlement");
   });
 
   it("refuses a route on which a section's teller could not tell a must item, even one no section was planned to land", () => {
@@ -430,13 +459,16 @@ describe("accounts are claims, until narration or a second teller confirms them"
 
   it("attributes from the teller of the whole story where a chapter has no sections, and from nothing where it cannot be said", () => {
     // A chronicler the reader chose tells every chapter: the whole of it is his account, unmarked as it is.
-    const whole = toldIn(["Mr. Hurd left by the side door at nine.", "She said nothing."], undefined, hero, "Dr. Watson");
-    expect(whole.told).toMatchObject({ tellers: ["Dr. Watson"], aligned: true, sectionOf: [0, 0] });
+    const whole = toldIn(["Mr. Hurd left by the side door at nine.", "She said nothing."], undefined, hero, { name: "Dr. Watson", source: hero });
+    expect(whole.told).toMatchObject({ tellers: ["Dr. Watson"], sources: [hero], aligned: true, sectionOf: [0, 0] });
+    expect(spanOf(whole.text, "Mr. Hurd left by the side door at nine", whole.told)).toEqual({ teller: "Dr. Watson", source: hero });
     expect(accountOf(whole.text, "Mr. Hurd left by the side door at nine", whole.told)).toBe("Dr. Watson");
     expect(toldIn(["One.", "Two."], undefined, hero, null)).toEqual({ text: "One.\n\nTwo.", told: null });
-    expect(wholeTeller(undefined)).toBeNull();
-    expect(wholeTeller({ tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } })).toBeNull();
-    expect(wholeTeller({ tense: "past", teller: { kind: "chronicler", name: "Dr. Watson" }, author: { id: "world-voice", version: 1 } })).toBe("Dr. Watson");
+    expect(wholeTeller(undefined, hero)).toBeNull();
+    expect(wholeTeller({ tense: "past", teller: { kind: "protagonist", name: null }, author: { id: "world-voice", version: 1 } }, hero)).toBeNull();
+    // A chronicler writes it up from what the protagonist told him; a third party saw it.
+    expect(wholeTeller({ tense: "past", teller: { kind: "chronicler", name: "Dr. Watson" }, author: { id: "world-voice", version: 1 } }, hero)).toEqual({ name: "Dr. Watson", source: hero });
+    expect(wholeTeller({ tense: "past", teller: { kind: "third-party", name: "Dr. Watson" }, author: { id: "world-voice", version: 1 } }, hero)).toEqual({ name: "Dr. Watson", source: null });
 
     const brief = briefFor(at(told()));
     // The same words in two sections are no one's: nothing is attributed to either.
@@ -451,14 +483,62 @@ describe("accounts are claims, until narration or a second teller confirms them"
     expect(accountOf(missing.text, "Mr. Hurd left by the side door at nine", missing.told)).toBeUndefined();
   });
 
-  it("confirms a claim only on words that state the same thing: not a number turned, not a denial, not another matter", () => {
+  it("confirms a claim only on words that state the same assertion: the same subject, the same action and object, negated alike", () => {
     const claim = { subject: "Mr. Josiah Hurd", holder: null, text: "Mr. Hurd left by the side door at nine." };
-    expect(supportsClaim(claim, "Hurd went out by the side door at nine.")).toBe(true);
-    expect(supportsClaim(claim, "He left by the side door at nine, as the porter saw.")).toBe(true);
+    expect(supportsClaim(claim, "Mr. Hurd left by the side door at nine, as the porter saw.")).toBe(true);
+    expect(supportsClaim(claim, "Hurd left by the side door at nine.")).toBe(true);
+    // A number turned, a denial, another matter, another subject, a pronoun for the subject: none is the same assertion.
     expect(supportsClaim(claim, "Mr. Hurd left by the side door at ten.")).toBe(false);
     expect(supportsClaim(claim, "Mr. Hurd did not leave by the side door at nine.")).toBe(false);
+    expect(supportsClaim(claim, "Mr. Hurd never left by the side door at nine.")).toBe(false);
     expect(supportsClaim(claim, "Mr. Hurd left the shop.")).toBe(false);
     expect(supportsClaim(claim, "The cook locked the larder at nine.")).toBe(false);
+    expect(supportsClaim(claim, "Mr. Lisle left by the side door at nine.")).toBe(false);
+    expect(supportsClaim(claim, "He left by the side door at nine.")).toBe(false);
+    expect(supportsClaim(claim, "Mr. Hurd went out by the side door at nine.")).toBe(false);
+
+    // The changed verb: finding is not hiding, though every other word is the same.
+    const hid = { subject: "Mara", holder: null, text: "Mara hid the ledger under the floorboards." };
+    expect(supportsClaim(hid, "Mara hid the ledger under the floorboards, and the porter saw it.")).toBe(true);
+    // A negation anywhere in the sentence leaves it a claim: it may be a denial of the very thing.
+    expect(supportsClaim(hid, "Mara hid the ledger under the floorboards and said nothing.")).toBe(false);
+    expect(supportsClaim(hid, "Mara found the ledger under the floorboards.")).toBe(false);
+    expect(supportsClaim(hid, "Mara did not hide the ledger under the floorboards.")).toBe(false);
+    expect(supportsClaim(hid, "Mara had hidden the ledger under the floorboards.")).toBe(false);
+    // The same words, another subject: Mara is named, but not as the one who hid it.
+    expect(supportsClaim(hid, "Lisle hid the ledger under the floorboards; Mara found it.")).toBe(false);
+    expect(supportsClaim(hid, "Lisle hid the ledger under the floorboards. Mara said so.")).toBe(false);
+    expect(supportsClaim(hid, "The ledger under the floorboards was hidden by Mara.")).toBe(false);
+    // The same object, another place.
+    expect(supportsClaim(hid, "Mara hid the ledger in the cellar.")).toBe(false);
+  });
+
+  it("does not confirm by repetition: the claimant repeating it, someone who had it from the claimant, or an account in the same words", () => {
+    const brief = briefFor(at(told()));
+    const claimed = "Mr. Hurd left by the side door at nine";
+    // Dr. Watson's section says it again, in the words of his own claim: the one who made a claim cannot confirm it.
+    const again = toldIn(["@date 3 March", "A diary line.", "@heading Dr. Watson", `${claimed}, I saw it.`, "@break", "@heading Papers", "The end."], brief, hero);
+    expect(spanOf(again.text, claimed, again.told)).toEqual({ teller: "Dr. Watson", source: null });
+    // A teller who was told it by him is no second word on it.
+    const heard: BriefSection[] = [brief.sections![0], { ...brief.sections![1], telling: profile({ teller: { kind: "third-party", name: "Mr. Farrant", howTheyKnow: "told-by", source: "Dr. Watson" }, person: 1, form: "testimony" }) }, brief.sections![2]];
+    const told2 = toldIn(["@date 3 March", "A diary line.", "@heading Mr. Farrant", `${claimed}, he tells me.`, "@break", "@heading Papers", "The end."], { sections: heard }, hero);
+    expect(spanOf(told2.text, claimed, told2.told)).toEqual({ teller: "Mr. Farrant", source: "Dr. Watson" });
+    // Narration in the frame's section is independent of both.
+    const frame = toldIn(["@date 3 March", "A diary line.", "@heading Dr. Watson", "Q. Who?", "@break", "@heading Papers", `${claimed}.`], brief, hero);
+    expect(spanOf(frame.text, claimed, frame.told)).toEqual({ teller: null, source: null });
+  });
+
+  it("recalls a claim as what someone says until it is confirmed, and then on the words that confirmed it", () => {
+    const entry = { ...fact("f1", { says: "Dr. Watson", quote: "I saw Mr. Hurd go out by the side door at nine." }), chapter: 1 };
+    expect(evidenceLine(entry)).toBe("Chapter 1: Dr. Watson says: “I saw Mr. Hurd go out by the side door at nine.” (a claim, not yet confirmed)");
+    expect(evidenceLine({ ...entry, quote: "" })).toContain("Dr. Watson says:");
+    const confirmed = { ...entry, says: null, confirmed: { chapter: 3, by: null, evidence: "Mr. Hurd left by the side door at nine.", claimedBy: "Dr. Watson" } };
+    expect(evidenceLine(confirmed)).toBe("Chapter 3 said: “Mr. Hurd left by the side door at nine.” (noted as Mr. Hurd: Mr. Hurd left by the side door at nine.)");
+    expect(evidenceLine(confirmed)).not.toContain("I saw");
+    // A fact that was never a claim reads as it always did.
+    expect(evidenceLine({ ...fact("f2", { quote: "A line." }), chapter: 2 })).toBe("Chapter 2 said: “A line.” (noted as Mr. Hurd: Mr. Hurd left by the side door at nine.)");
+    // The record is in chapter order, a confirmed claim from the chapter that confirmed it.
+    expect(inChapterOrder([{ chapter: 1, confirmed: { chapter: 4 } }, { chapter: 2 }, { chapter: 3 }]).map((f) => f.chapter)).toEqual([2, 3, 1]);
   });
 
   it("holds a claim in the ledger as a claim, confirms it by narration or a second teller, and not by its own teller", () => {

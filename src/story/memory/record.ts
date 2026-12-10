@@ -9,7 +9,7 @@ import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
-import { accountOf, type ChapterTold } from "@/src/story/telling/accounts";
+import { accountOf, spanOf, type ChapterTold } from "@/src/story/telling/accounts";
 import { sameName } from "@/src/story/plan-telling";
 import { narrowPrompt, type NarrowFinding } from "./narrow";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
@@ -321,16 +321,41 @@ export function acceptFact(
   return parsed;
 }
 
+const FILLER = new Set("the a an of in at by to on for from with and that which this these those as be is are was were been had has have it he she they him her them his their its into onto".split(" "));
+
+/** A word as the comparison reads it: lower-cased, a plural, "-ed" or "-ing" taken off. "hid" and "hidden" are not "hide": a changed verb is a changed action. */
+const stem = (w: string) => (w.length > 5 && w.endsWith("ing") ? w.slice(0, -3) : w.length > 4 && w.endsWith("ed") ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+
+/** What a text says, as a comparison reads it: its words in order, without the filler between them and without titles. */
+const gist = (text: string) => words(text).filter((w) => !FILLER.has(w) && !TITLES.has(w)).map(stem);
+
 /**
- * Whether the words of a chapter state the same thing as a claim, and not merely something like it: every specific the
- * claim asserts (a number, a colour, a name) is in the words, they do not turn it round ("did not"), and they share at
- * least half its content words. The claim's own subject and holder need no mention ("he left by the side door").
+ * Whether the words of a chapter state the same thing as a claim, and not merely something like it. In one sentence of
+ * them, the claim's subject is named, and the claim's own words follow in the claim's own order (so its action and its
+ * object are the same ones, a changed verb or another subject is not), it is negated or not as the claim is, and every
+ * number, colour and name the claim asserts is there. Anything short of that, such as a pronoun for the subject, a
+ * synonym or a passive, is not the same assertion, and the claim stays a claim.
  */
 export function supportsClaim(claim: Pick<Fact, "text" | "subject" | "holder">, evidence: string): boolean {
-  if (unsupported(claim.text, evidence, [claim.subject, claim.holder ?? ""]).length || flipsPolarity(claim.text, evidence)) return false;
-  const have = new Set(words(evidence));
-  const content = [...new Set(words(claim.text))].filter((w) => w.length >= 4 && !TITLES.has(w));
-  return content.length > 0 && content.filter((w) => have.has(w)).length / content.length >= 0.5;
+  const claimed = gist(claim.text);
+  const subject = gist(claim.subject);
+  if (claimed.length < 2 || !subject.length) return false;
+  const sentences = evidence.split(/(?<=[.!?;])\s+/).filter((x) => x.trim());
+  return sentences.some((sentence) => {
+    if (negated(claim.text) !== negated(sentence) || unsupported(claim.text, sentence, [claim.subject, claim.holder ?? ""]).length) return false;
+    const heard = gist(sentence);
+    // The subject is named before the claim's words begin, and the claim's words are all there, in the claim's order.
+    const named = heard.findIndex((w) => subject.includes(w));
+    if (named < 0) return false;
+    let at = named;
+    return claimed.every((w) => {
+      if (subject.includes(w) && !heard.slice(named).includes(w)) return false;
+      const found = heard.indexOf(w, subject.includes(w) ? named : at + 1);
+      if (found < 0) return false;
+      at = Math.max(at, found);
+      return true;
+    });
+  });
 }
 
 /**
@@ -566,16 +591,17 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const retireIds = [
     ...new Set(output.retire.filter((r) => shown.has(r.id) && cleanQuote(r.quote).length >= 8 && chapter.includes(cleanQuote(r.quote))).map((r) => r.id)),
   ].filter((id) => state.facts[id]?.retiredIn === null);
-  // A claim is confirmed only by narration, or by a second teller than the one who made it, on the chapter's own words
-  // for the same assertion, in words that are in one section alone; and the words are kept with the confirmation.
+  // A claim is confirmed only by narration, or by a second teller who is an independent word on it (not the one who made it,
+  // and not one who had it from them), on the chapter's own words for the same assertion (supportsClaim), in words that
+  // are in one section alone; and the words are kept with the confirmation. Anything less leaves it a claim.
   const confirms = (output.confirms ?? []).flatMap((c) => {
     const claim = state.facts[c.id];
     const quote = cleanQuote(c.quote);
     if (!shown.has(c.id) || !claim?.says || claim.retiredIn !== null || quote.length < 8) return [];
     const evidence = sourceExcerpt(chapter, quote);
-    const by = accountOf(chapter, quote, told);
-    if (!evidence || by === undefined || (by !== null && sameName(by, claim.says)) || !supportsClaim(claim, evidence)) return [];
-    return [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by, evidence }];
+    const span = spanOf(chapter, quote, told);
+    if (!evidence || !span || (span.teller !== null && sameName(span.teller, claim.says)) || (span.source !== null && sameName(span.source, claim.says)) || !supportsClaim(claim, evidence)) return [];
+    return [{ kind: "fact.confirm" as const, chapter: number, id: c.id, by: span.teller, evidence }];
   });
   const confirmed = [...new Map(confirms.map((c) => [c.id, c])).values()];
   await append(db, storyId, [

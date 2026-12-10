@@ -265,7 +265,7 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
 export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" | "telling">) =>
   system.replace("\n\nWrite the reasoning first, briefly, then the plan.", `\n${tellingsRule(pack)}\n\nWrite the reasoning first, briefly, then the plan, then the tellings and misreadings (empty lists if the story has none).`);
 
-/** The planner that may write sections: story.plan version 11 (9 for the planner, 10 with the reader's cast choices, 11 and 12 with tellings). */
+/** The planner that may write sections: story.plan version 13 (9 for the planner, 10 with the reader's cast choices; 11 and 12 asked for tellings before documents; 13 and 14 with them). */
 export const plannerTellingsPrompt: PromptModule<PlannerInput, PlannerTellingsOutput> = {
   ...(plannerPrompt as unknown as PromptModule<PlannerInput, PlannerTellingsOutput>),
   version: withTellingsVersion(plannerPrompt.version),

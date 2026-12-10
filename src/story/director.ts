@@ -82,7 +82,7 @@ function sectionsFor(
   if (!planned.length) return null;
   const claimed = new Set(planned.flatMap((x) => x.covers));
   // What no section claims goes to a section whose teller could tell it: the opening outcome to the first such, anything else to the last. An item no teller could tell stays unlanded, which the route's check refuses.
-  const tells = (x: (typeof planned)[number], i: number) => cannotTell(plan, protagonist, ct, x.s.telling.narrator.teller, items[i], must[i]) === null;
+  const tells = (x: (typeof planned)[number], i: number) => cannotTell(plan, protagonist, ct, number, x.s.telling.narrator.teller, items[i]) === null;
   for (const i of all) {
     if (claimed.has(i)) continue;
     const taker = i === where.outcome ? planned.find((x) => tells(x, i)) : planned.findLast((x) => tells(x, i));

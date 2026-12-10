@@ -3,7 +3,7 @@
 // writer's prompt, the polish pass and the bench build the same sheet. Used only by stories told under the telling
 // profile; a story begun before it keeps its narration line (prompt.ts, narrationLine).
 import type { AuthorPack } from "@/src/packs/schema";
-import type { Form, TellingProfile } from "@/src/story/plan-telling";
+import type { Form, PlanDocument, TellingProfile } from "@/src/story/plan-telling";
 
 /** The writer's variant for each form: the marks it opens with, and what the form lets its writer do. */
 export const FORM_LINES: Record<Form, string> = {
@@ -29,7 +29,7 @@ const ROLE: Record<TellingProfile["narrator"]["teller"]["kind"], string> = {
 };
 
 /** How the section is told, as one paragraph of the voice sheet: person, tense, teller, how they know, distance, vantage and reliability. */
-export function narratorLine(profile: TellingProfile, focus: string, protagonist: string): string {
+export function narratorLine(profile: TellingProfile, focus: string, protagonist: string, documents: Pick<PlanDocument, "key" | "title">[] = []): string {
   const n = profile.narrator;
   const t = n.teller;
   const who = t.kind === "protagonist" ? protagonist : (t.name ?? "the frame voice");
@@ -46,7 +46,7 @@ export function narratorLine(profile: TellingProfile, focus: string, protagonist
   const knows = {
     witnessed: ` ${who} tells only what ${who} sees, hears, is told in the scene or works out, and never what only someone else could know.`,
     "told-by": ` ${who} tells only what ${t.source ?? "someone"} told them, and says so where it matters; nothing they could not have been told.`,
-    read: ` ${who} tells only what is in ${t.source ?? "the document"}.`,
+    read: ` ${who} tells only what is in ${documents.find((d) => d.key === t.source)?.title ?? t.source ?? "the document"}, and only the parts of it the brief gives.`,
     omniscient: ` ${who} may tell what the brief gives, and nothing the brief marks as must not.`,
   }[t.howTheyKnow];
   const thoughts = t.kind !== "protagonist" && t.howTheyKnow === "witnessed" ? ` ${focus}'s thoughts are known only from what ${focus} says and does.` : "";

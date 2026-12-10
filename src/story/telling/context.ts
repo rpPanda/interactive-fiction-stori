@@ -3,7 +3,7 @@
 import { getPack } from "@/src/packs";
 import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
-import { actorOf, genreOf, markLine, profileOf, tellerOf, type TellingProfile } from "@/src/story/plan";
+import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
 import { currentFacts, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
@@ -56,19 +56,19 @@ export function whoKnowsWhat(state: StoryState, onStage: string[], hero: string)
 }
 
 /** A telling's voice sheet lines: its narration, its form, and its author pack's lines, under the frame author's house rules. */
-function voiceLines(profile: TellingProfile, focus: string, protagonist: string, house: string[]): string[] {
+function voiceLines(profile: TellingProfile, focus: string, protagonist: string, house: string[], documents: PlanDocument[]): string[] {
   const pack = getPack("author", profile.author.pack.id, profile.author.pack.version);
-  return [narratorLine(profile, focus, protagonist), ...(FORM_LINES[profile.form] ? [FORM_LINES[profile.form]] : []), ...authorLines(pack, profile.author.voice), ...house];
+  return [narratorLine(profile, focus, protagonist, documents), ...(FORM_LINES[profile.form] ? [FORM_LINES[profile.form]] : []), ...authorLines(pack, profile.author.voice), ...house];
 }
 
 /** The voice sheet of each section of a brief: its narration, form and author lines (under the frame author's house rules), what it lands, and what its teller can draw on. */
-export function sectionVoices(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): SectionVoice[] | undefined {
+export function sectionVoices(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[], documents: PlanDocument[] = []): SectionVoice[] | undefined {
   const house = houseRules(getPack("author", base.author.pack.id, base.author.pack.version));
   return brief.sections?.map((s, i) => ({
     number: i + 1,
     // The first section opens the chapter: a scene break before it would be a break from nothing.
     opens: i === 0 && s.mark.kind === "break" ? null : markLine(s.mark),
-    voice: voiceLines(s.telling, hero, protagonist, house),
+    voice: voiceLines(s.telling, hero, protagonist, house, documents),
     lands: s.covers.map((c) => c + 1),
     may: s.may,
     foreshadow: s.foreshadow,
@@ -78,9 +78,9 @@ export function sectionVoices(brief: Brief, hero: string, protagonist: string, b
 }
 
 /** The story's own telling for a chapter, and a voice sheet for each section of it. */
-export function tellingVoiceOf(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): TellingVoice {
-  const sections = sectionVoices(brief, hero, protagonist, base, knows);
-  return { narration: narratorLine(base, hero, protagonist), author: authorLines(getPack("author", base.author.pack.id, base.author.pack.version), base.author.voice), ...(sections ? { sections } : {}) };
+export function tellingVoiceOf(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[], documents: PlanDocument[] = []): TellingVoice {
+  const sections = sectionVoices(brief, hero, protagonist, base, knows, documents);
+  return { narration: narratorLine(base, hero, protagonist, documents), author: authorLines(getPack("author", base.author.pack.id, base.author.pack.version), base.author.voice), ...(sections ? { sections } : {}) };
 }
 
 /**
@@ -93,7 +93,7 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
   if (!plan || !settings || (!settings.narration && !brief.sections)) return undefined;
   const protagonist = settings.protagonist.name;
   const base = profileOf(plan.telling, protagonist, brief.chapter.number, settings.person, settings.narration);
-  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, protagonist));
+  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, protagonist), plan.documents ?? []);
 }
 
 export function chapterContext(

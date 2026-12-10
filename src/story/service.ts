@@ -50,7 +50,7 @@ import { LEAK_INPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
 import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
-import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, releaseAct, retryAct, settleAct } from "./showrunner/work";
+import { actRow, awaitedAct, claimAct, dueAct, failAct, finishAct, gaveUp, heartbeat, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
@@ -287,23 +287,39 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
   const act = await dueAct(db, storyId, await loadStory(db, storyId));
   if (act === null) return;
   await paid(`act/${storyId}/${act}`, null, async () => {
-    const attempt = await claimAct(db, storyId, act);
-    if (attempt === null) return;
+    const claim = await claimAct(db, storyId, act);
+    if (claim === null) return;
+    const { token } = claim;
+    // The try is the holder's alone while its lease lives: the lease is renewed while the try is inside its deadline, and a try that cannot renew it (another has the act, or its time is over) is stopped. Every write that ends the hold is fenced by the token: a try that was taken over writes nothing.
+    const stop = new AbortController();
+    const beat = heartbeat(db, storyId, act, token, { onLost: () => stop.abort(new Error("the act's lease was lost")) });
     let result: ActPlanResult | null = null;
     let ran: Awaited<ReturnType<typeof pay>>;
     try {
       ran = await pay(payer, ACT_USD, async () => {
-        result = await planAct(db, storyId, act, { attempt });
+        result = await planAct(db, storyId, act, { attempt: claim.attempt, signal: stop.signal, deadlineMs: claim.deadlineMs, lease: { token } });
       });
     } catch (e) {
-      await failAct(db, storyId, act, safeMessage(e));
+      beat.stop();
+      await failAct(db, storyId, act, token, safeMessage(e));
       throw e;
     }
+    beat.stop();
     const r = result as ActPlanResult | null;
-    if (ran !== "ran" || !r) return releaseAct(db, storyId, act);
-    if (r.ok === "skipped") return settleAct(db, storyId, act);
-    if (!r.ok) return failAct(db, storyId, act, `${r.outcome}: ${r.error}`);
-    await finishAct(db, storyId, act, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd });
+    if (ran !== "ran" || !r) {
+      await releaseAct(db, storyId, act, token);
+      return;
+    }
+    if (r.ok === "skipped") {
+      await settleAct(db, storyId, act, token);
+      return;
+    }
+    if (!r.ok) {
+      await failAct(db, storyId, act, token, `${r.outcome}: ${r.error}`);
+      return;
+    }
+    // The act is in the log; the row says so only if it is still this run's, and the openings are written ahead by the run that holds it.
+    if (!(await finishAct(db, storyId, act, token, { by: r.run.by, role: r.run.role, effort: r.run.effort, model: r.run.model, outcome: r.run.outcome, steps: r.run.steps, costUsd: r.run.costUsd }))) return;
     // The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
     await pay(payer, await writeReserve(db, storyId), () => keepWriting(db, storyId));
   });

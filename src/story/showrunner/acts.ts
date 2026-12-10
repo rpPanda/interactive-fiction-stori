@@ -7,9 +7,11 @@
 //
 // Contract: input the story's log (state), its pinned world, the spine kept with the plan, the author's intentions; output an `act.plan` operation;
 // latency about two to three minutes, from the reader's entering the last chapter: the agent has 12 steps, 180 seconds and $0.30, then the part planner
-// (one call, one repair) stands in, so the opening lands in time; failure impact: the story waits at the break (the page says so), tries again up to
+// (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, which ends before the
+// work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token); failure impact: the story waits at the break (the page says so), tries again up to
 // ACT_TRIES, the later ones with the part planner alone, and is failed for the reader to see after that. Injection exposure: as the showrunner's
 // (index.ts), plus the author's intentions, which are data in a tag, scanned (intentions.ts), never able to change what code checks.
+import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
@@ -31,7 +33,7 @@ import { loadWorldMaterial } from "../world";
 import { checkPart, type PartCheckInput } from "./checks";
 import { planPartWithShowrunner, type ShowrunnerOptions } from "./index";
 import type { ToolTrace } from "./tools";
-import { ACT_AGENT_TRIES } from "./work";
+import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost } from "./work";
 
 /**
  * The model an act at a break is planned with, in one place: the strong role at high effort (on the site, gpt-6.1-terra); its sub-agents stay on the
@@ -60,6 +62,13 @@ export interface ActPlanOptions {
   briefsOf?: BriefsOf;
   /** Plan with the part planner alone, whatever the try. */
   plannerOnly?: boolean;
+  /**
+   * The try's hold on the act (work.ts claimAct): the token that is its alone. The act's plan is appended only while the row is still the holder's (the check is in the append's own
+   * transaction, under the row's lock), so a run whose lease ran out and whose act another run took can never write it. Absent for a plan made outside the work item (tests, scripts).
+   */
+  lease?: { token: string };
+  /** The whole try's time, in milliseconds: the agent, the part planner that stands in for it, its repair and the spoiler checks. Every call takes the signal it fires. ACT_DEADLINE_SECONDS by default. */
+  deadlineMs?: number;
 }
 
 export type ActPlanResult =
@@ -96,6 +105,10 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
   const started = performance.now();
   const callIds: string[] = [];
   const failed = (error: string, outcome: string): ActPlanResult => ({ ok: false, act, error, outcome, callIds });
+  // One deadline for the whole try, which ends before the lease the work item holds it under (the lease is renewed only inside the deadline, so it lasts at least as long); every call below is given this signal (and the caller's, which stops the try when its lease is lost).
+  const deadline = AbortSignal.timeout(opts.deadlineMs ?? ACT_DEADLINE_SECONDS * 1000);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+  const stopped = (): ActPlanResult | null => (signal.aborted ? failed(deadline.aborted ? `the try ran past its ${Math.round((opts.deadlineMs ?? ACT_DEADLINE_SECONDS * 1000) / 1000)} seconds` : "the try was stopped", deadline.aborted ? "timed_out" : "aborted") : null);
   try {
     const state = await loadStory(db, storyId);
     const plan = state.plan;
@@ -169,7 +182,7 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
         seq: pin,
         ...readerWorld,
         reuse: attempt > 1,
-        signal: opts.signal,
+        signal,
         choice: opts.choice,
         smallChoice: opts.smallChoice,
         trace: opts.trace,
@@ -188,33 +201,41 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
     }
 
     // The part planner stands in when the agent did not hand in a part (or on a later try): the same spine, one call, and the choices at the break keep the openings they were planned with.
-    const ctx = { db, stage: STAGE, tier: "strong" as const, unit, choice: roleChoice(ACT_BREAK.role, ACT_BREAK.effort), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
+    const ctx = { db, stage: STAGE, tier: "strong" as const, unit, choice: roleChoice(ACT_BREAK.role, ACT_BREAK.effort), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP, signal };
     const request = { spine: S, index, settings, world };
     const repair = async (previous: Part, problems: string[]): Promise<{ ok: true; output: Part } | { ok: false; error: string }> => {
+      if (signal.aborted) return { ok: false, error: "the try's time is over" };
       const r = await callStructured(ctx, form.partRepairPrompt, { ...request, previous, problems });
       callIds.push(...r.attemptIds);
       return r.ok ? { ok: true, output: r.output } : { ok: false, error: r.error };
     };
     if (!candidate) {
+      const over = stopped();
+      if (over) return over;
       const planned = await callStructured(ctx, form.partPrompt, request);
       callIds.push(...planned.attemptIds);
-      if (!planned.ok) return failed(`the part planner could not plan act ${act}: ${planned.error}`, outcome);
+      if (!planned.ok) return stopped() ?? failed(`the part planner could not plan act ${act}: ${planned.error}`, outcome);
       candidate = { part: planned.output, openings: [], by: "planner", outcome: `planner (agent: ${outcome})`, steps, costUsd };
     }
 
     // Every check once, and one repair by the part planner for what it finds; then the model's spoiler check on the act's briefs.
     for (let repaired = false; ; ) {
       const problems = check(candidate);
+      const over = stopped();
+      if (over) return over;
       if (!problems.length) {
-        const leaks = await modelLeaks(db, planOf({ part: candidate.part, openings: candidate.openings }), settings, `${unit}/${act}`, opts.briefsOf ?? briefsFrom(span.from));
+        const leaks = await modelLeaks(db, planOf({ part: candidate.part, openings: candidate.openings }), settings, `${unit}/${act}`, opts.briefsOf ?? briefsFrom(span.from), signal);
         callIds.push(...leaks.callIds);
+        // A check that was stopped found nothing: the try is over, which is not a leak.
+        const late = stopped();
+        if (late) return late;
         problems.push(...leaks.problems);
       }
       if (!problems.length) break;
       if (repaired) return failed(`act ${act} fails its checks: ${problems.slice(0, 6).join("; ")}`, candidate.outcome);
       repaired = true;
       const again = await repair(candidate.part, problems);
-      if (!again.ok) return failed(`the part planner could not repair act ${act}: ${again.error}`, candidate.outcome);
+      if (!again.ok) return stopped() ?? failed(`the part planner could not repair act ${act}: ${again.error}`, candidate.outcome);
       candidate = { ...candidate, part: again.output, by: "planner", outcome: `planner repaired (${candidate.outcome})` };
     }
 
@@ -229,12 +250,20 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
       seconds: Math.round((performance.now() - started) / 100) / 10,
       attempt,
     };
+    const over = stopped();
+    if (over) return over;
     const merged = planOf({ part: candidate.part, openings: candidate.openings });
     const body = bodyOf(merged, candidate.openings);
     try {
-      await appendStoryOperations(db, storyId, [{ kind: "act.plan", act, chapters: body.chapters, actions: body.actions, openings: body.openings, run }], candidate.by);
+      // Appended only while the act is still this run's: the row is checked in the append's own transaction, under its lock, so a run that was taken over cannot write (and an act is planned once whoever writes: the reducer refuses a second act.plan).
+      await appendStoryOperations(db, storyId, [{ kind: "act.plan", act, chapters: body.chapters, actions: body.actions, openings: body.openings, run }], candidate.by, async (trx) => {
+        if (!opts.lease) return;
+        const row = await trx.selectFrom("story_act_plan").select("act").where("story_id", "=", storyId).where("act", "=", act).where(sql<boolean>`lease_token = ${opts.lease.token}::uuid and status = 'running'`).forUpdate().executeTakeFirst();
+        if (!row) throw new LeaseLost(`act ${act} is no longer this run's to plan`);
+      });
     } catch (e) {
-      // Another run planned it first: that plan stands.
+      // Another run planned it first: that plan stands. A run whose act another has taken stops here, and writes nothing.
+      if (e instanceof LeaseLost) return { ok: "skipped", act, why: "the act's lease is another run's" };
       if (e instanceof StoryOperationRejected && /already planned/.test(e.message)) return { ok: "skipped", act, why: "the act is planned" };
       throw e;
     }

@@ -38,11 +38,11 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 - [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality awaits the paid eval)
 - [x] Engine C: author and narrator (phase 3; v12 writer behind non-default narration until the paid bench)
 - [x] Engine D: cast, canon and entry points (phase 3; long-plan route checks come with Engine E continuity)
-- [ ] Engine E part 1: chapter director upgrades in code
-- [ ] Engine E part 2: showrunner agent, medium length, then novel
-- [ ] Engine F: per-reader world
-- [ ] Engine G: art and vibe
-- [ ] Engine H: author controls
+- [x] Engine E part 1: chapter director upgrades in code
+- [ ] Engine E part 2: showrunner agent, medium length, then novel (showrunner built in phase 4; E2, E5, E8, E9 wait on paid evals)
+- [x] Engine F: per-reader world
+- [ ] Engine G: art and vibe (all but G6's art sub-agent, deferred to the showrunner's next step)
+- [x] Engine H: author controls
 - [ ] Engine I: world builder additions
 - [ ] Engine J: safety, quality and evaluation, shipped with each segment
 

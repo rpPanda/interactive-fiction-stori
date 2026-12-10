@@ -8,8 +8,8 @@ The director is a template today: briefFor (src/story/director.ts) turns a pre-m
 ## Steps
 - [x] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing; sections are Engine C's)
 - [ ] E2 Spine and acts in the plan; new story operations
-- [ ] E3 Storylet library
-- [ ] E4 Showrunner agent and sub-agents
+- [x] E3 Storylet library
+- [x] E4 Showrunner agent and sub-agents (phase 4; on for custom and reader-world asks of medium/novel length, default shelf waits on the paid agent.showrunner eval)
 - [ ] E5 Timing at act breaks
 - [x] E6 Monte Carlo playthroughs and per-act checks (per part: `walkParts`; `spineProblems` in `planningProblems`)
 - [x] E7 Live repair of contradictions (a chapter written ahead is held until checked and repaired once)

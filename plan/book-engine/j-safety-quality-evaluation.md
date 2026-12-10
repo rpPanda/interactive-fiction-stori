@@ -7,7 +7,7 @@ Agents passing text to each other and a stored reader world open new paths for i
 
 ## Steps
 - [x] J1 Text between models is data
-- [ ] J2 Five check points, with an output check
+- [x] J2 Five check points, with an output check
 - [ ] J3 Grading cascade
 - [ ] J4 Villain test per genre pack
 - [ ] J5 Recorded-call replay tests for agents

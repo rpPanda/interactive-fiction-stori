@@ -34,15 +34,15 @@ The director can own a story's mood and art as the one point of decision (MAI: P
 - [x] G1 Fix today's look and image defects
 - [x] G2 Look packs
 - [x] G3 Image-style packs and a pluggable provider
-- [ ] G4 New picture kinds
-- [ ] G5 Story mood variants
+- [x] G4 New picture kinds
+- [x] G5 Story mood variants
 - [ ] G6 Visual brief and the art sub-agent
-- [ ] G7 Frontispiece at the bound edition
-- [ ] G8 Caching and caps
+- [x] G7 Frontispiece at the bound edition
+- [x] G8 Caching and caps
 - [x] G9 The kit: design variables beyond colour
 - [x] G10 Vibe brief and kit drafting
 - [x] G11 Kit editor for authors, with locks and live preview
-- [ ] G12 Ornament and asset pipeline
+- [x] G12 Ornament and asset pipeline
 
 ## G1 Fixes
 - Looks ask for wide landscape (src/looks/prompt.ts:59, lib/published-looks.ts) but draw.ts:124 forces square and sends 1024×1024: take aspect from the pack.

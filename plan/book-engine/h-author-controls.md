@@ -7,12 +7,12 @@ An author today edits the world's text and records, sets a rating, picks one of 
 
 ## Steps
 - [x] H1 Publish a version; stories pin to it; roll back
-- [ ] H2 Fixed facts and hard rules enforced
-- [ ] H3 Rating enforced
-- [ ] H4 World defaults and limits
-- [ ] H5 Title desk
-- [ ] H6 Art direction for authors
-- [ ] H7 Story visibility, reports and takedown
+- [x] H2 Fixed facts and hard rules enforced
+- [x] H3 Rating enforced
+- [x] H4 World defaults and limits
+- [x] H5 Title desk
+- [x] H6 Art direction for authors
+- [x] H7 Story visibility, reports and takedown
 
 ## H1 Versions
 A "Publish this version" action on the world writes version.publish; Engine A pins new stories to it; edits after it reach no story until the next publish; roll back by publishing an earlier seq. Resolves the doc conflict on whether edits reach stories mid-way (docs/journeys/author.md:26 vs build-status.md:165).

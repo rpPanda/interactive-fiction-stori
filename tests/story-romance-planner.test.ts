@@ -10,7 +10,9 @@ import { PLAN as MYSTERY_PLAN, SETTINGS as MYSTERY_SETTINGS } from "@/fixtures/s
 import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor } from "@/src/story/telling/choices";
-import { planStory } from "@/src/story/planner";
+import { PLAN_INPUT_CAP, planStory } from "@/src/story/planner";
+import { tokenBound } from "@/src/llm/meter";
+import { strictSchema } from "@/src/llm/strict-schema";
 import {
   genericLongForm,
   genericPrompts,
@@ -101,6 +103,17 @@ describe("the generic planner's answer", () => {
 describe("the generic planner's prompts", () => {
   const { plan, repair } = genericPrompts(pack);
   const form = genericLongForm(pack);
+
+  it("admits a repair that includes a substantial world and previous plan", () => {
+    const substantialWorld = {
+      ...world,
+      profile: [...world.profile, { field: "setting", text: "A detailed account of the neighbourhood. ".repeat(900) }],
+    };
+    const request = repair.render({ ...input, world: substantialWorld, previous: ROMANCE_SHORT, problems: ["A choice needs a distinct consequence."] });
+    const bound = tokenBound(repair.system, request, JSON.stringify(strictSchema(repair.schema).wire));
+    expect(bound).toBeGreaterThan(60_000);
+    expect(bound).toBeLessThanOrEqual(PLAN_INPUT_CAP);
+  });
 
   it("have their own ids, one set for each genre, each at the version its text derives", () => {
     expect([plan.id, repair.id]).toEqual(["story.plan.romance", "story.plan.romance.repair"]);

@@ -390,8 +390,8 @@ export const repairTellingsPrompt = LEGACY.repairTellings;
 
 /** Plans have used 9k to 15k output tokens, reasoning included. */
 export const PLAN_OUTPUT_CAP = 24_000;
-/** In bytes, the bound tokenBound measures: planning requests have run to about 7k tokens (30 KB), the repair included. */
-export const PLAN_INPUT_CAP = 60_000;
+/** The conservative byte-based token bound, including the world, schema and a previous plan when repairing. */
+export const PLAN_INPUT_CAP = 120_000;
 
 /**
  * Rules for a plan a reader has not begun yet: a new plan, or a story put on the shelf as a title. Not checked on replay,

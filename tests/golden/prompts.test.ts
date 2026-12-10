@@ -56,9 +56,9 @@ const expected: Record<string, unknown[]> = {
   ],
   "spine": [
     "8d16b37cbb06afe3",
-    3,
+    6,
     "fcf4839d385495fc",
-    "e47e442f15918cee"
+    "606a2821b365065a"
   ],
   "part": [
     "b084332ada1924e2",

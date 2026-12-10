@@ -400,10 +400,10 @@ describe("the planner prompts of a custom cast", () => {
       const planner = forCastChoices(plannerPrompt, input);
       expect([planner.id, planner.version, planner.system]).toEqual([plannerPrompt.id, 10, plannerPrompt.system]);
       expect(forCastChoices(repairPrompt, input).version).toBe(10);
-      expect(forCastChoices(spinePrompt, input).version).toBe(4);
+      expect(forCastChoices(spinePrompt, input).version).toBe(7);
     }
     // A casting decided beforehand has a version of its own: the instruction that introduces it was reworded after 10 and 4 first went out.
-    expect([forCastChoices(plannerPrompt, chosen).version, forCastChoices(repairPrompt, chosen).version, forCastChoices(spinePrompt, chosen).version]).toEqual([15, 15, 5]);
+    expect([forCastChoices(plannerPrompt, chosen).version, forCastChoices(repairPrompt, chosen).version, forCastChoices(spinePrompt, chosen).version]).toEqual([15, 15, 8]);
     expect(forCastChoices(plannerPrompt, { ...chosen, entry }).version).toBe(15);
     const generic = genericPrompts(packFor("romance"));
     // The genre's own prompt keeps its derived version for the default cast, and takes that of the variant for a custom one: from the text of the sections it carries.

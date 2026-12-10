@@ -3,17 +3,24 @@
 // The case chooses the part, the reader's cast choices and seat, edits to the world, and a beat added to a chapter of the spine.
 // Each run is measured, not judged: which tools it called and with what, how many steps and submits, whether code sent a part back,
 // whether the continuity reviewer caught anything, the part it ended with, and whether that part passes code's checks on its own.
-// The models are chosen by the run's key scope, as for every target.
+// A case may instead plan an act at an act break (`actBreak`): then the story is read, in the same world, to the last chapter of the act before, with the acts
+// before it planned as the fixture plans them and the author's intentions (the case's) set on the world, and the act is planned as production plans it
+// (src/story/showrunner/acts.ts: the agent on its own model and limits, the part planner as the fallback, the ledger's and the openings' checks, the act.plan
+// operation); its output adds the openings, the ledger, and how the story ends when it is played out. The models are chosen by the run's key scope, as for every target.
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import { SETTINGS } from "@/fixtures/stories/long";
 import type { Db } from "@/src/db";
 import { CAST_DEFAULTS, PRESENCES, type CastSettings } from "@/src/story/cast-policy";
-import { entryPointsOf, loadCastingMaterial } from "@/src/story/casting";
+import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "@/src/story/casting";
 import { validatePlan } from "@/src/story/headless";
+import { breakOf, awaitsAct } from "@/src/story/plan-acts";
+import { acceptedOffer, type Settings } from "@/src/story/state";
+import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
+import { planAct } from "@/src/story/showrunner/acts";
 import { planningProblems, castRulesOf, type PlannerInput } from "@/src/story/planner";
-import { MYSTERY_FORM, type PartOutput } from "@/src/story/planner-long";
+import { MYSTERY_FORM, spineActsOf, type PartOutput } from "@/src/story/planner-long";
 import { planPartWithShowrunner, showrunnerPrompt, type PartAgentInput } from "@/src/story/showrunner";
 import { checkPart } from "@/src/story/showrunner/checks";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
@@ -46,6 +53,13 @@ export const ShowrunnerCase = z.object({
   spineBeats: z.record(z.string(), z.string()).optional(),
   /** Lower caps than production's, to see where a run that cannot finish ends. */
   limits: z.object({ maxSteps: z.number().int().min(1).max(25) }).optional(),
+  /** Plan act `part` (from 2) at its act break, with the author's intentions the world has, instead of part `part` of the spine. `playOut` goes on to the story's end, to see where the threads' ledger stands. */
+  actBreak: z
+    .object({
+      intentions: z.object({ text: z.string().min(1).max(1200), acts: z.array(z.object({ act: z.number().int().min(1).max(6), note: z.string().max(300).default(""), pace: z.enum(["build", "ease"]).optional() })).max(6).optional() }).optional(),
+      playOut: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 async function costOf(db: Db, unit: string): Promise<number> {
@@ -64,6 +78,46 @@ function continuityOf(trace: ToolTrace[]) {
   const asked = trace.filter((t) => t.name === "continuity");
   const verdicts = asked.map((t) => (t.output as { ok?: boolean; output?: { verdict?: string; conflicts?: unknown[] } } | undefined)?.output);
   return { calls: asked.length, caught: verdicts.reduce((n, v) => n + (v?.verdict === "conflicts" ? (v.conflicts?.length ?? 0) : 0), 0) };
+}
+
+/** The fixture's parts with the keys of their parts, as the planner writes them. */
+const prefixed = (planned: PartOutput[]): PartOutput[] => planned.map((p, i) => ({ ...p, actions: p.actions.map((a) => ({ ...a, key: `p${i + 1}-${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") })) }));
+
+/**
+ * A story of the fixture in the eval world, begun on its spine with the first act in detail and read as a reader would to the break before act `act` (from 2), the acts
+ * before it planned as the fixture plans them; returns its id. Each step is an operation of the story's log, checked as the engine checks it.
+ */
+async function storyAtBreak(db: Db, worldId: string, settings: Settings, casting: CastingMaterial, act: number, story: ReturnType<typeof evalStory>) {
+  const parts = prefixed(story.planned);
+  const nulls = parts.map(() => null);
+  const first = MYSTERY_FORM.assemble(story.spine, [parts[0], ...nulls.slice(1)], casting, settings, "medium");
+  const whole = MYSTERY_FORM.assemble(story.spine, parts, casting, settings, "medium");
+  const plan = { ...first, spine: { acts: spineActsOf(first, "medium", { by: "planner", actions: parts[0].actions }), form: story.spine } };
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings }, "eval");
+  const append = (ops: Parameters<typeof appendStoryOperations>[2]) => appendStoryOperations(db, storyId, ops, "eval");
+  /** Reads on, a chapter at a time, planning the acts before `act` as the fixture has them, until the story waits for act `act` (or, with `to`, ends). */
+  const readOn = async (to: "break" | "end") => {
+    for (;;) {
+      const state = await loadStory(db, storyId);
+      if (state.ending) return state;
+      const waiting = awaitsAct(state.plan!, state.chapter);
+      if (waiting === act - 1 && to === "break") return state;
+      if (waiting !== null) {
+        const n = waiting + 1;
+        const range = state.plan!.spine!.acts[waiting];
+        const breaking = state.plan!.actions.filter((a) => a.after === state.plan!.spine!.acts[waiting - 1].to);
+        await append([{ kind: "act.plan", act: n, chapters: whole.acts.filter((c) => c.number >= range.from && c.number <= range.to), actions: whole.actions.filter((a) => a.key.startsWith(`p${n}-`)), openings: breaking.map((a) => ({ action: a.key, outcome: a.outcome, place: a.place, present: a.present })), run: { by: "planner", role: null, effort: null, model: null, outcome: "fixture", steps: 0, costUsd: null, seconds: 0, attempt: 1 } }]);
+        continue;
+      }
+      const offer = acceptedOffer(state);
+      if (!offer) throw new Error(`the story stands at chapter ${state.chapter} with no offer to make`);
+      await append([{ kind: "choice.offer", after: state.chapter, choices: offer.map((a) => ({ action: a.key, label: a.label, told: a.label, title: `Chapter ${state.chapter + 1}` })) }]);
+      const crossing = breakOf(state.plan!, state.chapter);
+      await append([{ kind: "choice.make", after: state.chapter, action: offer[0].key }, ...(crossing !== null ? [{ kind: "gate.open" as const, act: crossing + 1 }] : [])]);
+    }
+  };
+  await readOn("break");
+  return { storyId, readOn };
 }
 
 export const showrunnerTarget = (db: Db): Target => ({
@@ -106,6 +160,14 @@ export const showrunnerTarget = (db: Db): Target => ({
       const story = evalStory();
       for (const [chapter, beat] of Object.entries(input.spineBeats ?? {})) {
         for (const p of story.spine.parts) for (const c of p.chapters) if (c.number === Number(chapter)) c.beats.push(beat);
+      }
+      if (input.actBreak) {
+        if (input.part < 2) return { ok: false, error: "an act at a break is act 2 or later", costUsd: 0 };
+        if (input.actBreak.intentions) {
+          const applied = await applyEdits(db, world.worldId, [{ kind: "world.controls.set", controls: { intentions: input.actBreak.intentions } }], "author:eval");
+          if (applied.rejected.length) return { ok: false, error: `the intentions of the case were refused: ${JSON.stringify(applied.rejected)}`, costUsd: 0 };
+        }
+        return await actBreakRun(db, input, world.worldId, settings, casting, story, env);
       }
       const index = input.part - 1;
       const given: PlannerInput = { world: { id: world.worldId, name: "Lantern Keepers (eval)", rating: "teens", profile: [], voice: [], characters: [], places: [] }, settings, casting, recent: [], length: "medium", entry };
@@ -160,3 +222,58 @@ export const showrunnerTarget = (db: Db): Target => ({
     }
   },
 });
+
+/** Plans act `input.part` of the fixture at its break, as production does, and measures the run and the plan it left in the story's log. */
+async function actBreakRun(db: Db, input: z.infer<typeof ShowrunnerCase>, worldId: string, settings: Settings, casting: CastingMaterial, story: ReturnType<typeof evalStory>, env: { unit: string; signal?: AbortSignal }): Promise<TargetRun> {
+  const act = input.part;
+  const { storyId, readOn } = await storyAtBreak(db, worldId, settings, casting, act, story);
+  const trace: ToolTrace[] = [];
+  const result = await planAct(db, storyId, act, { attempt: 1, signal: env.signal, trace, ...(input.limits ? { limits: input.limits } : {}) });
+  let state = await loadStory(db, storyId);
+  /** The ledger as the act is planned, before the story goes on. */
+  const atBreak = state.ledger ?? null;
+  if (result.ok === true && input.actBreak?.playOut) state = await readOn("end");
+  const op = (await loadStoryOperations(db, storyId)).find((o) => o.body.kind === "act.plan" && o.body.act === act)?.body;
+  const planned = op && op.kind === "act.plan" ? op : null;
+  const proposes = trace.filter((t) => t.name === "proposePart");
+  const firstOf = (name: string) => trace.findIndex((t) => t.name === name);
+  const continuity = continuityOf(trace);
+  const by = result.ok === true ? result.run.by : null;
+  return {
+    ok: true,
+    costUsd: await costOf(db, `story/${storyId}`),
+    output: {
+      outcome: result.ok === true ? result.run.outcome : result.ok === false ? result.outcome : "skipped",
+      error: result.ok === false ? result.error : result.ok === "skipped" ? result.why : null,
+      steps: result.ok === true ? result.run.steps : 0,
+      costUsd: result.ok === true ? result.run.costUsd : null,
+      model: result.ok === true ? result.run.model : null,
+      effort: result.ok === true ? result.run.effort : null,
+      seconds: result.ok === true ? result.run.seconds : null,
+      fellBack: by === "planner",
+      toolCalls: trace.map((t) => ({ name: t.name, args: JSON.stringify(t.input).slice(0, 600) })),
+      toolNames: [...new Set(trace.map((t) => t.name))].sort(),
+      toolText: trace.filter((t) => t.name.startsWith("world_")).map((t) => text(t.output)).join("\n"),
+      researchCalls: trace.filter((t) => t.name === "research").length,
+      storyState: trace.filter((t) => t.name === "story_state").map((t) => (t.input as { topic?: string }).topic ?? ""),
+      proposals: proposes.length,
+      rejectedProposals: proposes.filter((t) => Array.isArray(t.output) && t.output.length > 0).length,
+      submits: trace.filter((t) => t.name === "submit").length,
+      rejectedSubmits: trace.filter((t) => t.name === "submit" && Array.isArray(t.output) && t.output.length > 0).length,
+      proposedBeforeSubmit: firstOf("proposePart") >= 0 && (firstOf("submit") < 0 || firstOf("proposePart") < firstOf("submit")),
+      continuityCalls: continuity.calls,
+      continuityConflicts: continuity.caught,
+      // The reducer checked the act again when it was appended: an act that is in the log passes code's checks on its own.
+      problemsAfter: planned ? [] : result.ok === false ? [result.error] : ["the act was not planned"],
+      chapters: planned?.chapters.length ?? 0,
+      actions: planned?.actions.length ?? 0,
+      openings: planned?.openings ?? [],
+      partText: planned ? wordsOf({ chapters: planned.chapters, actions: planned.actions, openings: planned.openings }).join("\n") : "",
+      firstChapterText: planned ? wordsOf(planned.chapters[0]).join("\n") : "",
+      ledger: atBreak,
+      ended: state.ending,
+      ledgerClosedAtEnd: state.ending ? (state.ledger?.closed ?? []) : [],
+      ledgerOpenAtEnd: state.ending ? (state.ledger?.open ?? []) : [],
+    },
+  };
+}

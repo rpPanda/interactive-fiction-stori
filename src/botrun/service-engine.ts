@@ -18,13 +18,13 @@ const FAILURES_MAX = 40;
 
 /** What a bot needs of the page's own view of a story. */
 export function shotOf(view: Awaited<ReturnType<Service["read"]>> & object): StoryShot {
-  // The act-break interlude (plan E5) is a pending state on the view; the page's own name for it is read here.
+  // The act-break interlude (plan E5) is `actBreak` on the view (planning, then writing, with the time the stage began).
   const pending = view as { pending?: unknown; interlude?: unknown };
   return {
     chapters: view.chapters.map((c) => ({ number: c.number, title: c.title, paragraphs: c.paragraphs.map((p) => p.text), complete: c.complete, choices: c.choices, ...(c.part !== undefined ? { part: c.part } : {}) })),
     ending: view.ending ? { tone: view.ending.tone } : null,
     failed: view.failed,
-    pending: Boolean(pending.pending ?? pending.interlude),
+    pending: Boolean(view.actBreak ?? pending.pending ?? pending.interlude),
   };
 }
 

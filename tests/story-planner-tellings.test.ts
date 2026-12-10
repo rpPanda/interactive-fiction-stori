@@ -74,7 +74,7 @@ const MYSTERY_TELLINGS: PlannedTellings = {
 /** The mystery's world has no characters of its own here: its cast is invented, as a plan for a world with none is. */
 const INVENTED: Plan = { ...PLAN, cast: PLAN.cast.map((c) => ({ ...c, worldName: null })) };
 const INVENTED_V2 = { ...PLAN_V2, cast: PLAN_V2.cast.map((c) => ({ ...c, worldName: null })) };
-const MYSTERY_INPUT = { world: { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] }, casting: { candidates: [], bonds: [] }, settings: SETTINGS, recent: [] } as never;
+const MYSTERY_INPUT = { world: { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] }, casting: { candidates: [], bonds: [] }, settings: SETTINGS, recent: [], packVersion: 1 } as never;
 const leaksAnswer = (given: unknown) => ({
   briefs: (given as { briefs: unknown[] }).briefs.map((_, index) => ({ index, reasoning: "fine", leaks: false, quote: "" })),
   sheets: { reasoning: "fine", leaks: false, quote: "" },
@@ -202,7 +202,7 @@ describe("the mystery planner that may write sections", () => {
 describe("the generic planner that may write sections", () => {
   const pack = getPack("genre", "romance", 1)!;
   const world = romanceWorld();
-  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true };
+  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true, packVersion: 1 };
   /** Chapter 1 of the romance: Harriet's own account, then Charlotte's letter to her sister of what she saw across the room. */
   const tellings: PlannedTellings = {
     chapters: [

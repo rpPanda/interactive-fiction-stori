@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { CAST_DEFAULT_LABEL, CAST_DEFAULTS, PRESENCE_LABEL, PRESENCES } from "@/src/story/cast-policy";
 import { CANON_LABEL, CANONS, TONE_LABEL, TONES } from "@/src/story/terms";
-import { CANON_FIRMNESS, FIRMNESS_CANONS, LIMIT_LABEL, LIMIT_RULES, type WorldControls } from "@/src/world/operations";
+import { CANON_FIRMNESS, FIRMNESS_CANONS, INTENTION_ACTS_MAX, INTENTION_NOTE_MAX, INTENTION_PACE_LABEL, INTENTION_PACES, INTENTIONS_MAX, LIMIT_LABEL, LIMIT_RULES, type WorldControls } from "@/src/world/operations";
 import { saveControls, type ReadyResult } from "./ready-actions";
 import a from "./author.module.css";
 
@@ -142,6 +142,40 @@ export function ControlsForm({ worldId, current, genres, authors, looks, people,
 
       <Packs legend="Authors readers may choose" note="The voices a reader may have the story told in." name="author" options={authors} chosen={current.authors} />
       <Packs legend="Looks readers may be shown" note="The kinds of page the director may draw on." name="look" options={looks} chosen={current.looks} />
+
+      <fieldset className={a.group}>
+        <legend>What you want of a story’s course</legend>
+        <p className={a.hint}>
+          Longer stories are planned act by act, and the planner steers toward this: the themes, the arc you want, where tension should build or ease, what must never be resolved too early. It is read as your wishes, never as orders that
+          override a rule the engine checks. Leave it blank and stories are planned as they are.
+        </p>
+        <label className={a.field}>
+          <span>Your intentions</span>
+          <textarea name="intentions" className={a.input} rows={5} maxLength={INTENTIONS_MAX} defaultValue={current.intentions?.text ?? ""} />
+        </label>
+        {Array.from({ length: INTENTION_ACTS_MAX }, (_, i) => {
+          const note = current.intentions?.acts?.find((n) => n.act === i + 1);
+          return (
+            <div key={i} className={a.pairs}>
+              <label className={a.field}>
+                <span>Act {i + 1}, if you have a note for it</span>
+                <input name={`intentionNote${i}`} className={a.input} maxLength={INTENTION_NOTE_MAX} defaultValue={note?.note ?? ""} />
+              </label>
+              <label className={a.field}>
+                <span>Pace of act {i + 1}</span>
+                <select name={`intentionPace${i}`} className={a.input} defaultValue={note?.pace ?? ""}>
+                  <option value="">As the plan has it</option>
+                  {INTENTION_PACES.map((p) => (
+                    <option key={p} value={p}>
+                      {INTENTION_PACE_LABEL[p]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          );
+        })}
+      </fieldset>
 
       <fieldset className={a.group}>
         <legend>New titles</legend>

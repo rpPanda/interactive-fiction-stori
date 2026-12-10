@@ -2,7 +2,7 @@
 // restrict a world to some, Engine H4: world controls). The shelf keeps a stock of free titles for each slot, a genre and a length, in
 // the default cast policy (a reader's own cast or seat makes a title for them alone, never a shelf title), and the refill
 // tops each slot up to its own target. Pure data, so the pool, the service and the scripts read one definition.
-import { listPacks } from "@/src/packs";
+import { latestPacks } from "@/src/packs";
 import type { Db } from "@/src/db";
 import { allowedPacks } from "@/src/world/controls";
 import { controlsFor } from "@/src/world/controls-read";
@@ -20,7 +20,7 @@ export interface ShelfSlot {
 }
 
 /** Every genre pack this build has, the default genre first. */
-const builtGenres = () => listPacks("genre").map((p) => p.id).sort((a, b) => Number(b === DEFAULT_GENRE) - Number(a === DEFAULT_GENRE));
+const builtGenres = () => latestPacks("genre").map((p) => p.id).sort((a, b) => Number(b === DEFAULT_GENRE) - Number(a === DEFAULT_GENRE));
 
 /**
  * The genres a world offers its readers, the default genre first: the packs its author allowed (world controls, as the

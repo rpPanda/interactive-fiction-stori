@@ -2,8 +2,10 @@
 // A short story's routes can be listed; a longer story's cannot, so plans are checked on the state graph (plan/s3-long.md).
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
-import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, reckoning, stateSignature, takeAction, type Settings, type StoryState } from "./state";
+import { briefSectionProblems, checkPlan, routeSectionProblems, ENDING_KINDS, genreOf, hiddenTexts, isProof, kindOf, lastChoice, revealsOf, tellingLine, type Action, type EndingKind, type StoryPlan } from "./plan";
+import { plannedThrough, spineActProblems } from "./plan-acts";
+import { evaluate, type Rule } from "./rules";
+import { acceptedOffer, actionsTaken, emptyStory, hopefulOffer, hopefulRoutes, legalActions, reckoning, stateContext, stateSignature, takeAction, type Settings, type StoryState } from "./state";
 
 export interface Route {
   actions: string[];
@@ -169,8 +171,15 @@ export function routeTellingProblems(plan: StoryPlan, settings: Settings): strin
   return [...problems].slice(0, 12);
 }
 
-/** Rule checks, then a walk of the state graph. Empty means the plan is fit to play. */
+/** The plan with its spine left off: the plan as far as it is planned, which the checks read as any plan (a walk meets no act that is not planned yet, as the story's own guard for one is the spine's). */
+export const stripSpine = (plan: StoryPlan): StoryPlan => ({ ...plan, spine: undefined });
+
+/**
+ * Rule checks, then a walk of the state graph. Empty means the plan is fit to play. A plan with a spine, which is planned
+ * act by act, is checked as far as it is planned (validateSpinePlan).
+ */
 export function validatePlan(plan: StoryPlan, settings: Settings): string[] {
+  if (plan.spine) return validateSpinePlan(plan, settings);
   const problems = checkPlan(plan);
   const hero = settings.protagonist.name.trim().toLowerCase();
   if (plan.cast.some((c) => c.name.trim().toLowerCase() === hero)) problems.push("the protagonist is in the cast; the cast is everyone else");
@@ -310,28 +319,33 @@ export interface PartWalk {
  * actions and an offer that passes, and the brief of each state and last choice is held to the plan's secrets and to the
  * sections its tellers can tell. The routes of the whole story are the parts' routes joined, so no part is left unwalked.
  */
-export function walkParts(plan: StoryPlan, settings: Settings): { parts: PartWalk[]; problems: string[] } {
+export function walkParts(plan: StoryPlan, settings: Settings, opts: { through?: number; exits?: (Rule | null)[]; open?: boolean } = {}): { parts: PartWalk[]; problems: string[] } {
   const parts: PartWalk[] = [];
   const problems = new Set<string>();
   const offers = new Map<string, boolean>();
   let entering: StoryState[] = [{ ...emptyStory(), plan, settings }];
   for (const [index, part] of (plan.parts ?? []).entries()) {
+    if (opts.through !== undefined && index > opts.through) break;
+    const exit = opts.exits?.[index] ?? null;
+    // The last act walked of a plan that is planned in part has no act after it yet: what its last chapter offers leads where nothing is planned, so the offer there is not judged.
+    const frontier = Boolean(opts.open) && index === opts.through;
     const where = `part ${index + 1} (chapters ${part.from} to ${part.to})`;
     const routesFrom = new Map<string, number>();
     const exits = new Map<string, StoryState>();
     const briefed = new Set<string>();
     const walk = (state: StoryState, path: string[]): number => {
       if (state.ending || state.chapter > part.to) {
-        if (!state.ending) exits.set(stateSignature(state), state);
+        if (!state.ending) exits.set(exit ? exactSignature(state) : stateSignature(state), state);
         return 1;
       }
-      const sig = stateSignature(state);
+      // An act with an exit condition tells states apart by all that a rule of the plan could read, as a rule of its own may read what the plan's do not.
+      const sig = exit ? exactSignature(state) : stateSignature(state);
       const known = routesFrom.get(sig);
       if (known !== undefined) return known;
       routesFrom.set(sig, 0);
       const legal = legalActions(state);
       if (legal.length < 2) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: ${legal.length} legal action(s)`);
-      else {
+      else if (!(frontier && state.chapter === part.to)) {
         if (!offers.has(sig)) offers.set(sig, acceptedOffer(state) !== null);
         if (!offers.get(sig)) problems.add(`${where}, after chapter ${state.chapter} via [${path.join(", ")}]: no offer of the legal actions passes the offer checks`);
       }
@@ -352,6 +366,7 @@ export function walkParts(plan: StoryPlan, settings: Settings): { parts: PartWal
     };
     const routes = entering.reduce((n, s) => n + walk(s, s.chosen.map((c) => c.action)), 0);
     parts.push({ part: index + 1, from: part.from, to: part.to, entering: entering.length, states: routesFrom.size, routes });
+    if (exit) for (const s of exits.values()) if (!evaluate(exit, stateContext(s))) problems.add(`${where}: a route reaches the end of the act with its exit condition not holding, via [${s.chosen.map((c) => c.action).join(", ")}]`);
     entering = [...exits.values()];
   }
   return { parts, problems: [...problems].slice(0, 12) };
@@ -370,6 +385,66 @@ export function spineProblems(plan: StoryPlan, settings: Settings, opts: { runs?
     for (const o of t.outcomes) if (!found.outcomes[t.key][o.key]) problems.push(`none of ${found.runs} random playthroughs reaches the outcome "${o.key}" of thread "${t.key}"`);
   }
   return problems;
+}
+
+/** What tells states apart where a rule of a spine's act reads them: everything a story has found, set, paid and said. */
+const exactSignature = (state: StoryState) =>
+  `${stateSignature(state)}|${[...state.reveals].sort()}|${[...state.flags].sort()}|${state.chosen.length}|${JSON.stringify(state.standings.map((x) => `${x.from}>${x.toward}:${x.axis}=${x.word}`).slice(-12))}`;
+
+/** The routes through the acts of a plan with a spine, as far as act `index` (from 0): dead ends, offers, spoilers, tellings and each act's exit condition. */
+export const actWalkProblems = (plan: StoryPlan, settings: Settings, index: number): string[] =>
+  walkParts(stripSpine(plan), settings, { through: index, exits: plan.spine?.acts.map((a) => a.exit), open: index < (plan.spine?.acts.length ?? 0) - 1 }).problems;
+
+/**
+ * What a plan checks for that an act not planned yet would answer, left out of checkPlan's problems for a plan planned in part: a clue
+ * only a later act finds, the reckoning's choices, the choices after chapters not offered yet, and the rules that read what a later act sets.
+ */
+const DEFERRED = [/can never be found/, /^no action /, /^after chapter \d+ there must be a way not to/, /^a rule of the plan or its genre reads the flag/];
+
+/** checkPlan for a plan planned as far as chapter `upTo` offers choices: the problems that a planned act owns, and the plan's own. */
+export function partialPlanProblems(plan: StoryPlan, upTo: number): string[] {
+  return checkPlan(plan).filter((p) => {
+    if (DEFERRED.some((r) => r.test(p))) return false;
+    const after = /^after chapter (\d+): /.exec(p);
+    return !(after && Number(after[1]) > upTo);
+  });
+}
+
+/**
+ * A plan with a spine, as far as it is planned: how the spine divides the story and keeps its threads, the plan's own rules for the
+ * acts planned, and a walk through each of them. Once every act is planned it is the whole plan, held to every rule of one.
+ */
+export function validateSpinePlan(plan: StoryPlan, settings: Settings): string[] {
+  const spine = plan.spine!;
+  const problems = spineActProblems(plan);
+  const through = plannedThrough(spine);
+  if (through < 0) problems.push("no act of the spine is planned in detail");
+  if (problems.length) return problems;
+  if (through === spine.acts.length - 1) return validatePlan(stripSpine(plan), settings);
+  const bare = stripSpine(plan);
+  const hero = settings.protagonist.name.trim().toLowerCase();
+  if (plan.cast.some((c) => c.name.trim().toLowerCase() === hero)) problems.push("the protagonist is in the cast; the cast is everyone else");
+  problems.push(...partialPlanProblems(bare, Math.min(spine.acts[through].to, plan.acts.length - 1)));
+  if (!problems.length) problems.push(...actWalkProblems(plan, settings, through));
+  return problems;
+}
+
+/**
+ * Random playthroughs of a plan planned as far as an act, over what the acts to come can still bring (E5, E6): each run takes a legal choice at every chapter to where the
+ * plan stops, and a run counts when, with what it found and what the acts to come can find (`later`: the reveals their choices are to find), the truth of every thread can still
+ * be pieced together. When no run counts, the acts planned have left the rest of the spine too little to find.
+ */
+export function remainingProblems(plan: StoryPlan, settings: Settings, later: string[], { runs = 300, seed = 1 }: { runs?: number; seed?: number } = {}): string[] {
+  const pack = genreOf(plan);
+  const random = seeded(seed);
+  const proof = new Map(plan.threads.map((t) => [t.key, new Set(t.reveals.filter((r) => isProof(pack, t, r)).map((r) => r.key))]));
+  let counting = 0;
+  for (let run = 0; run < runs && !counting; run++) {
+    let state: StoryState = { ...emptyStory(), plan, settings };
+    for (let legal = legalActions(state); !state.ending && legal.length; legal = legalActions(state)) state = takeAction(state, legal[Math.floor(random() * legal.length)].key);
+    if (plan.threads.every((t) => [...proof.get(t.key)!].filter((k) => state.reveals.includes(k) || later.includes(k)).length >= t.proofNeeded)) counting++;
+  }
+  return counting ? [] : ["no route through the acts planned so far can still piece the truth together: the acts to come are left with too few of the clues that point at it"];
 }
 
 /** The Monte Carlo as the headless report prints it: for each tone and thread outcome, the share of runs that reach it, and the actions no run takes. */

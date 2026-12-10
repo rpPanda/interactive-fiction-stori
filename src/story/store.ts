@@ -7,7 +7,7 @@ import {
   DIRECTOR_VERSION,
   replayStory,
   OLDEST_OPEN_SCHEMA_VERSION,
-  STORY_OPERATION_SCHEMA_VERSION,
+  schemaVersionOf,
   StoryClosed,
   StoryOperationRejected,
   type StoryOperation,
@@ -99,7 +99,7 @@ async function appendInTransaction(
         seq: op.seq,
         id: op.id,
         kind: op.body.kind,
-        schema_version: STORY_OPERATION_SCHEMA_VERSION,
+        schema_version: schemaVersionOf(op.body),
         // A plan stored under version 2 (a pool row, a caller's own) is stored as version 3 for a new story; logs already stored are never touched.
         payload: JSON.stringify(op.body.kind === "story.start" ? { ...op.body, plan: StoryPlan.parse(op.body.plan) } : op.body),
         actor: op.actor,

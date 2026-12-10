@@ -29,6 +29,12 @@ export function listPacks<K extends PackKind>(kind: K): LoadedPack<K>[] {
     .map((p) => asKind<K>(load(p)));
 }
 
+/** One pack of each id, the latest version of it, by id: what a person is offered to choose from (the earlier versions are what stories stored under them are read in). */
+export function latestPacks<K extends PackKind>(kind: K): LoadedPack<K>[] {
+  const all = listPacks(kind);
+  return all.filter((p, i) => all[i + 1]?.id !== p.id);
+}
+
 /** A pack by id: the given version, or the latest. Undefined when there is none; a story that records a pack it cannot find cannot be replayed. */
 export function getPack<K extends PackKind>(kind: K, id: string, version?: number): LoadedPack<K> | undefined {
   const found = GENERATED_PACKS.filter((p) => p.kind === kind && p.id === id && (version === undefined || p.version === version)).sort(inOrder);

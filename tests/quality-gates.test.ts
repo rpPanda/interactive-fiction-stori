@@ -181,8 +181,10 @@ describe("the daily spend filter", () => {
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         const file = path.join(dir, e.name);
-        if (e.isDirectory()) walk(file);
-        else if (e.name.endsWith(".ts") && !file.endsWith(path.join("src", "llm", "spend.ts")) && !file.endsWith("generated.ts") && !file.endsWith(path.join("src", "db", "types.ts"))) {
+        // The bot run names what went wrong with a story ("story-failed", a kind of failure); it makes no model call, so it records no stage.
+        if (e.isDirectory()) {
+          if (e.name !== "botrun") walk(file);
+        } else if (e.name.endsWith(".ts") && !file.endsWith(path.join("src", "llm", "spend.ts")) && !file.endsWith("generated.ts") && !file.endsWith(path.join("src", "db", "types.ts"))) {
           for (const m of readFileSync(file, "utf8").matchAll(/"((?:story|agent)-[a-z]+(?:-[a-z]+)*)"/g)) found.add(m[1]);
         }
       }

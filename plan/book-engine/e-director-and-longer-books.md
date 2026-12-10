@@ -7,20 +7,25 @@ The director is a template today: briefFor (src/story/director.ts) turns a pre-m
 
 ## Steps
 - [x] E1 Chapter director upgrades in code (salience callbacks, cooldowns, pacing; sections are Engine C's)
-- [ ] E2 Spine and acts in the plan; new story operations
+- [x] E2 Spine and acts in the plan; new story operations (phase 5: `plan.spine`, `act.plan` and `gate.open` at schema version 4, the ledger rebuilt on replay; asks of medium and novel length only, the shelf waits on the paid bot run)
 - [x] E3 Storylet library
 - [x] E4 Showrunner agent and sub-agents (phase 4; on for custom and reader-world asks of medium/novel length, default shelf waits on the paid agent.showrunner eval)
-- [ ] E5 Timing at act breaks
+- [x] E5 Timing at act breaks (phase 5: the work item, the act-break run on the strong model at high effort with a 12-step, 180-second deadline, openings written ahead for every break choice, `StoryView.actBreak`; times and cost per act break measured by the paid run)
 - [x] E6 Monte Carlo playthroughs and per-act checks (per part: `walkParts`; `spineProblems` in `planningProblems`)
 - [x] E7 Live repair of contradictions (a chapter written ahead is held until checked and repaired once)
-- [ ] E8 Medium length (about 10 chapters)
-- [ ] E9 Novel length (about 20 chapters)
+- [x] E8 Medium length (owner, 10 December: about 7 chapters in 2 or 3 acts; the counts apply to new plans, stored ones keep theirs)
+- [ ] E9 Novel length (about 12 chapters in 4 acts, 5 at most: behind the same path, the shelf default as today until the paid bot run)
 
 ## E1 Chapter director, still code (ships after B, no agents)
 - Salience-scored callbacks (INA: Valve rule database, Hades): today the brief adds a callback for every earlier choice every chapter. Instead score candidates by specificity (who is on stage, the place, the open thread), sort into tiers (essential plot, specific reaction, general colour), never repeat one, and take the top few. Bonds the same way.
 - Cooldowns per kind of beat and per memory (plan/story-creator.md).
 - The pack's pacing profile reaches the brief as pace (tighten or rest); key chapters use the strong model.
 - Sections: the brief can split a chapter into sections, each with its own teller (protagonist, cast, third party, chronicler or frame), author voice and form, as the plan or act plan places them; code checks presence, knowledge and the pack's limits (Engine C, C2 and C8).
+
+## Decisions of 10 December (owner)
+- Longer books are re-planned at each act break (the original plan), and the director steers toward the author's intentions (`world.controls.intentions`: their words, and a note and a pace for each act). Intentions are read at the story's pin as data (wrapped, scanned with checkText); the showrunner and its continuity check read the words, the chapter director's pace reads only the closed `build` or `ease` of an act; nothing in them changes what code checks.
+- The act-break showrunner stays on the strong role at high effort (`ACT_BREAK` in src/story/showrunner/acts.ts, one place to change it; the sub-agents stay small); each run records its role, effort and model. The reader should almost never wait: the run starts when the reader chooses their way into the act's last chapter, has 12 steps, 180 seconds and $0.30, then the part planner stands in, and the opening of every choice at the break is written ahead as soon as the act plan lands. `story_act_plan` holds the work item and its times (queued, planned, chosen, opened); `StoryView.actBreak` says `planning` or `writing` and since when.
+- Chapters per length for new plans: short 4, medium 7 (6 to 8), novel 12 (11 to 14); acts: a medium story 2 or 3, a novel 4 (5 at most). Stored plans keep their counts (3, 9 to 11, 18 to 22) and checks accept both; the genre packs (version 1) still say the old counts, to be raised in a pack version of their own.
 
 ## E2 Spine and acts
 - StoryPlan.spine: each act's purpose, chapter min and max, threads opened and closed, and the condition that ends it (checked by code). acts[i].detail is filled only for the current and next act. Short stories keep today's whole plan with every route played.

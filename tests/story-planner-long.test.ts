@@ -7,7 +7,7 @@ import type { CastingMaterial } from "@/src/story/casting";
 import { batchBriefs, LEAK_INPUT_CAP, modelLeaks } from "@/src/story/leaks";
 import { checkPlan, type StoryPlan } from "@/src/story/plan";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
-import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
+import { PACK, PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
 import {
   assembleLong,
   attributeProblems,
@@ -116,10 +116,10 @@ describe("the spine and the parts", () => {
     const spine = makeSpine();
     expect(SpineOutput.safeParse({ reasoning: "ok", spine }).success).toBe(true);
     for (const o of outputs(spine)) expect(PartOutput.safeParse(o).success).toBe(true);
-    expect(spineProblems(spine, "medium")).toEqual([]);
+    expect(spineProblems(spine, "medium", PACK)).toEqual([]);
     const shut = makeSpine(medium);
     shut.parts[1].findsClues = ["lisle-key", "debt-letter"];
-    expect(spineProblems(shut, "medium").join("\n")).toMatch(/assigned to 2 parts|assigned to 0 parts/);
+    expect(spineProblems(shut, "medium", PACK).join("\n")).toMatch(/assigned to 2 parts|assigned to 0 parts/);
   });
 
   it("refuses a part of three or more chapters that finds no clue, so the reader is never long without something new", () => {
@@ -130,7 +130,7 @@ describe("the spine and the parts", () => {
     const other = (bare + 1) % spine.parts.length;
     spine.parts[bare].findsClues = [];
     spine.parts[other].findsClues = [...spine.parts[other].findsClues, ...moved];
-    expect(spineProblems(spine, "medium").join("\n")).toMatch(/finds no clue/);
+    expect(spineProblems(spine, "medium", PACK).join("\n")).toMatch(/finds no clue/);
   });
 
   it("are joined into a plan: chapters renumbered, parts from their ranges, and checkPlan has nothing to say", () => {
@@ -165,7 +165,7 @@ describe("the spine and the parts", () => {
     expect(size(partPrompt, request)).toBeLessThan(PLAN_INPUT_CAP);
     expect(request).toContain('Begin every action key with "p3-"');
     const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
-    expect(spinePrompt.render({ world, settings, length: "novel" })).toContain("about 20 chapters (18 to 22) in 6 parts");
+    expect(spinePrompt.render({ world, settings, length: "novel" })).toContain("about 12 chapters (11 to 14) in 4 parts (4 to 5)");
   });
 });
 
@@ -256,7 +256,8 @@ describe("the spoiler check over batches", () => {
 describe("planning a long story", () => {
   const spine = makeSpine();
   const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
-  const input = { world, settings, casting, recent: [], length: "medium" as const };
+  // These plans are made in the first version of the mystery pack (ten chapters in four parts); new stories are planned in the second (tests/packs.test.ts).
+  const input = { world, settings, casting, recent: [], length: "medium" as const, packVersion: 1 };
   const briefs = Array.from({ length: 10 }, (_, i) => brief(i + 1, 10));
   const leaksAnswer = (given: unknown) => ({
     briefs: (given as { briefs: Brief[] }).briefs.map((_, index) => ({ index, reasoning: "fine", leaks: false, quote: "" })),
@@ -289,7 +290,7 @@ describe("planning a long story", () => {
 
   it("holds the assembled plan to the reader's cast: a part that names someone kept absent is the part that is asked again", async () => {
     const hudson = { ...casting.candidates[0], id: "hudson", name: "Mrs. Hudson", description: "", mentions: 5, age: "adult" as const, dead: false, summary: "", traits: "", wants: "", fears: "", speech: "", hasSecret: false, tensions: [] };
-    const kept = { world, settings: { ...settings, cast: { default: "leads-present" as const, presence: { hudson: "absent" as const } } }, casting: { candidates: [hudson], bonds: [] }, recent: [], length: "medium" as const };
+    const kept = { world, settings: { ...settings, cast: { default: "leads-present" as const, presence: { hudson: "absent" as const } } }, casting: { candidates: [hudson], bonds: [] }, recent: [], length: "medium" as const, packVersion: 1 };
     model.answer = (id, given) => {
       if (id === "story.plan.spine") return { reasoning: "ok", spine };
       if (id === "story.plan.leaks.long") return leaksAnswer(given);
@@ -322,8 +323,9 @@ describe("planning a long story", () => {
   it("states the most a plan can cost at its caps", () => {
     const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
     expect(planCost("short")).toBeCloseTo(2 * call + 4 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6), 6);
-    // Spine and four parts, twice, and 3 batches of spoiler checks twice over two attempts; the novel's seven calls and 7 batches.
-    expect(planCost("medium")).toBeCloseTo(10 * call + 12 * 0.01, 6);
-    expect(planCost("novel")).toBeCloseTo(14 * call + 28 * 0.01, 6);
+    // Spine and the most parts a length is asked for (three acts of a medium story, five of a novel), twice, and the spoiler batches (the briefs of the most chapters) twice over two attempts.
+    // The medium's briefs (19) take 2 batches, the novel's (37) 4.
+    expect(planCost("medium")).toBeCloseTo(8 * call + 2 * 2 * 2 * 0.01, 6);
+    expect(planCost("novel")).toBeCloseTo(12 * call + 2 * 2 * 4 * 0.01, 6);
   });
 });

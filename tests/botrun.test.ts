@@ -32,7 +32,8 @@ const config = (over: Partial<RunConfig> = {}): RunConfig => ({
 function setup(over: Partial<RunConfig> = {}, stub: Partial<StubOptions> = {}, cap: number | null = null) {
   const clock = new VirtualClock();
   const budget = cap === null ? null : new BotBudget(cap);
-  const engine = new StubEngine({ clock, budget, ...stub });
+  // The report's arithmetic is checked at the chapters it was written for (3, 10, 20); the engine's own counts for new stories are terms.ts's.
+  const engine = new StubEngine({ clock, budget, chapters: { short: 3, medium: 10, novel: 20 }, ...stub });
   const cfg = config({ capUsd: cap, ...over });
   const bot = { engine, clock, pace: cfg.pace, pollMs: 2_500, stallMs: 20 * 60_000, maxRetries: 2, settleMs: 1_000, policy: cfg.policy };
   const start = cfg.length === "short" ? ("shelf" as const) : ("ask" as const);

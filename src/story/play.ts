@@ -9,8 +9,11 @@ import { safeMessage } from "@/src/llm/redact";
 import { Brief } from "./brief";
 import { documentMakers, wholeTeller } from "./plan";
 import { briefFor } from "./director";
+import { intentionsOf, type ReadIntentions } from "./intentions";
 import type { StoryPlan } from "./plan";
-import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
+import { awaitsAct, breakOf } from "./plan-acts";
+import { dueOnEntering, markChosen, queueAct } from "./showrunner/work";
+import { StoryOperationRejected, takeAction, type Settings, type StoryOperationBody, type StoryState } from "./state";
 import { appendStoryOperations, createStory, loadStory } from "./store";
 import { toldIn } from "./telling/accounts";
 import { plainChapter } from "./telling/typeset";
@@ -18,10 +21,10 @@ import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
 import { givenUp, remember } from "./memory/record";
 
-async function planChapter(db: Db, storyId: string, number: number, branch: string, state: StoryState, title: string) {
+async function planChapter(db: Db, storyId: string, number: number, branch: string, state: StoryState, title: string, intentions: ReadIntentions | null) {
   await db
     .insertInto("story_chapter")
-    .values({ story_id: storyId, number, branch, brief: JSON.stringify(briefFor(state)), title })
+    .values({ story_id: storyId, number, branch, brief: JSON.stringify(briefFor(state, intentions)), title })
     .onConflict((oc) => oc.columns(["story_id", "number", "branch"]).doNothing())
     .execute();
 }
@@ -48,6 +51,8 @@ async function chaptersRead(db: Db, storyId: string, state: StoryState): Promise
 /** models: false makes everything without a model call (code's own choices and titles), for when the budget is spent. */
 export async function prepare(db: Db, storyId: string, { models = true }: { models?: boolean } = {}): Promise<StoryState> {
   let state = await loadStory(db, storyId);
+  // What the author wants of the course of a longer story reaches a brief only as the pace of an act (director.ts); a story with no spine reads none.
+  const intentions = state.plan?.spine ? await intentionsOf(db, storyId) : null;
   const branch = state.chosen.at(-1)?.action ?? "";
   const rows = await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute();
   const has = (number: number, b: string) => rows.some((r) => r.number === number && r.branch === b);
@@ -58,12 +63,14 @@ export async function prepare(db: Db, storyId: string, { models = true }: { mode
     const title =
       state.chapter === 1
         ? models
-          ? (await titleChapter(db, briefFor(state), `story/${storyId}/title/1`, state.plan!)).title
+          ? (await titleChapter(db, briefFor(state, intentions), `story/${storyId}/title/1`, state.plan!)).title
           : "Chapter one"
         : (offeredTitle ?? `Chapter ${state.chapter}`);
-    await planChapter(db, storyId, state.chapter, branch, state, title);
+    await planChapter(db, storyId, state.chapter, branch, state, title, intentions);
   }
   if (state.ending) return state;
+  // At the last chapter of an act whose next act is not planned, there is nothing to offer yet: the act's plan (acts.ts) is what the choices lead into.
+  if (state.plan && awaitsAct(state.plan, state.chapter) !== null) return state;
   const read = state.offered[state.chapter] ? null : await chaptersRead(db, storyId, state);
   if (read) {
     const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`, read, models);
@@ -77,7 +84,7 @@ export async function prepare(db: Db, storyId: string, { models = true }: { mode
   }
   for (const c of state.offered[state.chapter] ?? []) {
     if (!has(state.chapter + 1, c.action)) {
-      await planChapter(db, storyId, state.chapter + 1, c.action, takeAction(state, c.action), c.title ?? `Chapter ${state.chapter + 1}`);
+      await planChapter(db, storyId, state.chapter + 1, c.action, takeAction(state, c.action), c.title ?? `Chapter ${state.chapter + 1}`, intentions);
     }
   }
   return state;
@@ -97,7 +104,10 @@ export async function startStory(db: Db, worldId: string, plan: StoryPlan, setti
  */
 export async function makeChoice(db: Db, storyId: string, action: string, opts: { models?: boolean; keyOwner?: string | null } = {}): Promise<StoryState> {
   const before = await loadStory(db, storyId);
-  await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: before.chapter, action }], "reader", async (trx, state) => {
+  // A choice at the end of an act crosses its gate: the gate opens in the same batch, so a story with a spine never stands in an act whose gate is shut.
+  const crossing = before.plan?.spine ? breakOf(before.plan, before.chapter) : null;
+  const ops: StoryOperationBody[] = [{ kind: "choice.make", after: before.chapter, action }, ...(crossing !== null ? [{ kind: "gate.open" as const, act: crossing + 1 }] : [])];
+  const after = await appendStoryOperations(db, storyId, ops, "reader", async (trx, state) => {
     const branch = state.chosen.at(-1)?.action ?? "";
     const current = await trx
       .selectFrom("story_chapter")
@@ -109,7 +119,11 @@ export async function makeChoice(db: Db, storyId: string, action: string, opts: 
     if (!current?.complete) throw new StoryOperationRejected(`chapter ${state.chapter} is not written yet`);
     // Still in the choice's transaction: a choice the story then refuses rolls this back too.
     if (opts.keyOwner !== undefined) await trx.updateTable("story").set({ key_owner: opts.keyOwner }).where("id", "=", storyId).execute();
+    if (crossing !== null) await markChosen(trx, storyId, crossing + 2);
   });
+  // The reader has chosen their way into the last chapter of an act: the next act's plan is due now, while they read it (E5). The row is made once.
+  const due = dueOnEntering(after);
+  if (due !== null) await queueAct(db, storyId, due);
   return prepare(db, storyId, opts);
 }
 

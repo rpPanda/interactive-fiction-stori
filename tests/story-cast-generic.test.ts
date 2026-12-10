@@ -31,7 +31,7 @@ const answer = (swap?: [string, string]) => {
   const text = JSON.stringify({ reasoning: "Harriet and Ashby.", plan: plannedFrom(pack, ROMANCE_SHORT) });
   return JSON.parse(swap ? text.split(swap[0]).join(swap[1]) : text);
 };
-const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", ...extra }, "unit/cast-generic");
+const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", packVersion: 1, ...extra }, "unit/cast-generic");
 
 beforeEach(() => {
   model.calls = [];

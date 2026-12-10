@@ -37,7 +37,7 @@ vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof 
 const pack = getPack("genre", "romance", 1)!;
 const casting = romanceCasting();
 const world = romanceWorld();
-const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance" };
+const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance", packVersion: 1 };
 
 /** What a model's answer looks like for the fixture: the planner's form, as JSON. */
 const answer = (plan: StoryPlan) => JSON.parse(JSON.stringify({ reasoning: "Harriet and Ashby: a debt stands between them.", plan: plannedFrom(pack, plan) })) as { reasoning: string; plan: ReturnType<typeof plannedFrom> };

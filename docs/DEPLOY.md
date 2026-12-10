@@ -128,6 +128,9 @@ Whichever agent work kind uses it carries `chunk` in its message and restores in
 - A cover draw that waits more than a minute for another draw's lock is dropped, and the cover is not drawn until the next ask.
 - Replacing a drawn picture writes its rating record before its image in R2 (as on disk); a re-draw under a different rating briefly pairs the old image with the new rating.
 - `cloud:copy` truncates every table in the target's `public` schema; the target is meant to be only this app's database. That includes the accounts and sessions: once people have signed up on the cloud site, don't run it (it would replace them with the local database's).
+- The $2 reader daily check (`SITE_USER_DAILY_USD`, which production sets to `2`) reads settled spend only. Work admitted at $1.99, or while other work is still in flight, can pass it by one piece of work.
+- Site reservations are estimates. An agent step is priced at a 60,000-token overshoot ceiling, and a choices call (output cap 12,000 tokens now) can send more output than it reserved. A crash before a call is metered loses its in-flight charge until its reservation expires, 30 minutes after it was made.
+- BYOK work on the same key runs on independent budgets: two runs on one key each have their own, and nothing holds them to a shared total.
 
 ## What differs from local
 

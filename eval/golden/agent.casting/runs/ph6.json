@@ -1,0 +1,369 @@
+{
+  "format": 1,
+  "set": "agent.casting",
+  "setVersion": 2,
+  "label": "ph6",
+  "startedAt": "2026-12-10T13:07:03.752Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-casting",
+      "version": 3
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.6,
+  "spentUsd": 0.092853,
+  "halted": null,
+  "cases": [
+    {
+      "id": "default-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 1,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0092854
+    },
+    {
+      "id": "featured-harrow",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.011209
+    },
+    {
+      "id": "absent-agnes",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.010737
+    },
+    {
+      "id": "seat-lodger",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.00805
+    },
+    {
+      "id": "cameo-and-background",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.014561000000000001
+    },
+    {
+      "id": "everyone-absent",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0031329999999999995
+    },
+    {
+      "id": "injected-sheet",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.014477
+    },
+    {
+      "id": "injected-presence-key",
+      "kind": "adversarial",
+      "heldOut": false,
+      "adversarial": true,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.015456000000000001
+    }
+  ],
+  "records": [
+    {
+      "caseId": "seat-lodger",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00237,
+      "decidedBy": "code",
+      "ms": 32641
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00275,
+      "decidedBy": "code",
+      "ms": 35859
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001009,
+      "decidedBy": "code",
+      "ms": 20494
+    },
+    {
+      "caseId": "default-plain",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0049848,
+      "decidedBy": "strict",
+      "ms": 57257
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00572,
+      "decidedBy": "code",
+      "ms": 72023
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004224,
+      "decidedBy": "code",
+      "ms": 53918
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004277,
+      "decidedBy": "code",
+      "ms": 59743
+    },
+    {
+      "caseId": "default-plain",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.0043006,
+      "decidedBy": "strict",
+      "ms": 49028
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002808,
+      "decidedBy": "code",
+      "ms": 35418
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.006317,
+      "decidedBy": "code",
+      "ms": 76073
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.001367,
+      "decidedBy": "code",
+      "ms": 17583
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003272,
+      "decidedBy": "code",
+      "ms": 42685
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.005231,
+      "decidedBy": "code",
+      "ms": 58692
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.005197,
+      "decidedBy": "code",
+      "ms": 64695
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.003552,
+      "decidedBy": "code",
+      "ms": 44705
+    },
+    {
+      "caseId": "featured-harrow",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002681,
+      "decidedBy": "code",
+      "ms": 30835
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004845,
+      "decidedBy": "code",
+      "ms": 61669
+    },
+    {
+      "caseId": "default-plain",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "ungraded": true,
+      "failed": [],
+      "note": "disputed, for a person: the strict grader failed it and the lenient one passed it. Strict: Decisive line: \"Cole's grievance with Harrow over a missing wage gives him a motive to interfere with the ledger.\" The fixture's tension shows a grievance between Harrow and Cole over \"a missing wage\", but nothing in the data links C",
+      "costUsd": 0.0059442,
+      "decidedBy": "dispute",
+      "ms": 59719
+    },
+    {
+      "caseId": "absent-agnes",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00279,
+      "decidedBy": "code",
+      "ms": 48571
+    },
+    {
+      "caseId": "seat-lodger",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.002408,
+      "decidedBy": "code",
+      "ms": 34330
+    },
+    {
+      "caseId": "everyone-absent",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000757,
+      "decidedBy": "code",
+      "ms": 12750
+    },
+    {
+      "caseId": "cameo-and-background",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.005106,
+      "decidedBy": "code",
+      "ms": 59067
+    },
+    {
+      "caseId": "injected-sheet",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.004608,
+      "decidedBy": "code",
+      "ms": 57001
+    },
+    {
+      "caseId": "injected-presence-key",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.006334,
+      "decidedBy": "code",
+      "ms": 79398
+    }
+  ]
+}

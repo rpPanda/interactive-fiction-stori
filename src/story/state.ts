@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
+import { CastSettings, SeatId } from "./cast-policy";
 import { validatePlan } from "./headless";
 import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
 import { evaluate, readsOfAll, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
@@ -30,6 +31,10 @@ export const Settings = z.object({
   canon: z.enum(CANONS).optional(),
   /** How long the story was planned to be; absent on stories begun before it was recorded, which are short. */
   length: z.enum(LENGTHS).optional(),
+  /** Who is in the cast and how present: absent on stories begun before it was asked, which read as the default policy. */
+  cast: CastSettings.optional(),
+  /** The entry point (a seat of the world) the story begins from; null or absent for the story's own opening. */
+  seat: SeatId.nullable().optional(),
   /** The name the edition is printed for. For the colophon only: never put in a prompt. */
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
 });

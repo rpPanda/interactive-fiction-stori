@@ -5,9 +5,11 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { NOBODY, type Who } from "@/src/keys/run";
-import { loadCastingMaterial } from "./casting";
+import { castWithAgent } from "./casting-agent";
+import { isCustomCast, type CastSettings } from "./cast-policy";
+import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "./casting";
 import { validatePlan } from "./headless";
-import { planStory } from "./planner";
+import { PACK, planStory } from "./planner";
 import { StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
@@ -16,7 +18,7 @@ import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
-import { loadWorldMaterial } from "./world";
+import { loadWorldMaterial, type WorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
 export const PROTAGONIST = "{{protagonist}}";
@@ -99,19 +101,62 @@ export async function retireStaleTitles(db: Db, worldId: string): Promise<number
   return stale.length;
 }
 
+/** What a reader asked of the cast and the way in that makes a plan theirs alone: planned on demand, never from the shelf (D7). */
+export interface CastTerms {
+  cast?: CastSettings;
+  seat?: string | null;
+}
+
+/** A world's material for a story that begins at a seat: the people as the book had them there, and no whole-book description of a place. */
+function cutWorld(world: WorldMaterial, casting: CastingMaterial): WorldMaterial {
+  const known = new Map(casting.candidates.map((c) => [c.name, c]));
+  return {
+    ...world,
+    characters: world.characters.filter((c) => known.has(c.name)).map((c) => ({ name: c.name, description: known.get(c.name)!.summary })),
+    places: world.places.map((p) => ({ name: p.name, description: "" })),
+  };
+}
+
 /**
  * Plans a story with the placeholder protagonist and checks it against the world's recent plans. The plan is made from
  * the world at its pin (its material and its casting both), which is returned with it and kept with the plan, so the
  * story that is begun from it writes and is graded against the same world.
+ *
+ * With default cast settings and no seat this is the shelf's plan, cast by code. With the reader's own cast or seat (a plan
+ * made on demand) the world is read as it stood at the seat, a casting agent researches the shortlist (casting-agent.ts),
+ * and the story is cast from the shortlist alone when the agent does not finish.
  */
-async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
+async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
   const pin = await pinFor(db, worldId);
-  const world = await loadWorldMaterial(db, worldId, pin);
-  const casting = await loadCastingMaterial(db, worldId, pin);
+  const planUnit = unit ?? `pool/${worldId}/${Date.now()}`;
+  const custom = isCustomCast(terms);
+  const entry = terms.seat ? ((await entryPointsOf(db, worldId, pin)).find((e) => e.id === terms.seat) ?? null) : null;
+  if (terms.seat && !entry) return { ok: false, problems: ["the entry point chosen is not in this world"], callIds: [], pin };
+  const material = await loadWorldMaterial(db, worldId, pin);
+  const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at });
+  const world = entry ? cutWorld(material, casting) : material;
   const recent = await recentPlans(db, worldId);
+  const settings: Settings = {
+    protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
+    tone: AHEAD.tone,
+    person: AHEAD.person,
+    ...(canon ? { canon } : {}),
+    ...(terms.cast ? { cast: terms.cast } : {}),
+    ...(entry ? { seat: entry.id } : {}),
+  };
+  const agent = custom
+    ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack: PACK, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
+    : null;
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
-  const result = await planStory(db, { world, casting, settings: canon ? { ...AHEAD, canon } : AHEAD, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}) }, `pool/${worldId}/${Date.now()}`);
-  return { ...result, pin };
+  const result = await planStory(
+    db,
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    planUnit,
+  );
+  const callIds = [...(agent?.callIds ?? []), ...result.callIds];
+  // What was asked is kept on the plan, so the story that begins from it is under the same cast policy and seat.
+  if (result.ok && custom) return { ...result, callIds, plan: { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id } : {}) }, pin };
+  return { ...result, callIds, pin };
 }
 
 /**
@@ -150,8 +195,8 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
  * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
  * Returns why not when it could not be planned.
  */
-export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length): Promise<{ ok: true } | { ok: false; problems: string[] }> {
-  const result = await makePlan(db, worldId, canon, length);
+export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+  const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined);
   if (!result.ok) return { ok: false, problems: result.problems };
   const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan), world_seq: result.pin }).where("id", "=", rowId).execute();
@@ -247,6 +292,8 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       person: plan?.telling?.person ?? "third",
       canon,
       length,
+      ...(parsed.data.castPolicy ? { cast: parsed.data.castPolicy } : {}),
+      ...(parsed.data.seat ? { seat: parsed.data.seat } : {}),
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };

@@ -342,6 +342,10 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
   };
 }
 
+/** The view applied, for code that reads the world as the view does (casting a story that begins at an entry seat). */
+export { lens as worldLens };
+export type { Lens as WorldLens };
+
 /** Records in book order, the first that fit within the character cap, and how many were left out. */
 function capped<T>(items: T[], max = MAX_CHARS): { items: T[]; omitted: number } {
   const kept: T[] = [];

@@ -20,6 +20,7 @@ import {
   BORDERLINE,
   PACK,
   castingSection,
+  castRulesOf,
   DATA_NOTE,
   hintText,
   OPEN_ACTIONS,
@@ -131,7 +132,7 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   schemaName: "story_spine",
   schema: SpineOutput,
   render: (input) =>
-    `${worldText(input.world)}${castingSection(input.casting)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
+    `${worldText(input.world)}${castingSection(input.casting, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
 };
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
@@ -509,7 +510,7 @@ export async function planLongStory(db: Db, given: PlannerInput, unit: string, d
   const early = [...spineProblems(spine, length)];
   if (!early.length) {
     const bare = skeleton(spine, casting, settings, length);
-    early.push(...castProblems(bare, casting), ...repeatProblems(bare, recent));
+    early.push(...castProblems(bare, casting, castRulesOf(given)), ...repeatProblems(bare, recent));
   }
   if (early.length) return fail(early);
 

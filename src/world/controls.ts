@@ -12,7 +12,14 @@ export function tidyControls(controls: WorldControls): WorldControls {
     if (typeof v === "object" && v !== null) return Object.keys(v).length > 0;
     return true;
   });
-  return Object.fromEntries(entries) as WorldControls;
+  const tidy = Object.fromEntries(entries) as WorldControls;
+  // A note of an act that says nothing (no words, no pace) is left out, and so are all of them when none is left.
+  if (tidy.intentions?.acts) {
+    const { acts, ...rest } = tidy.intentions;
+    const said = acts.filter((n) => n.note || n.pace);
+    tidy.intentions = said.length ? { ...rest, acts: said } : rest;
+  }
+  return tidy;
 }
 
 /** The closenesses to the book a story in the world may begin at: every one unless the author set a firmness. */

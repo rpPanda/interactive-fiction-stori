@@ -235,9 +235,9 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@21": "26ff0aa159966d4f",
     "story.plan.repair@22": "8c79e82534a1c24a",
     "story.plan.repair@9": "3f89d6153b3566d7",
-    "story.plan.spine@3": "eb64bba838e8c204",
-    "story.plan.spine@4": "c6f64e14d249f4a2",
-    "story.plan.spine@5": "62213f5e4e0c1a10",
+    "story.plan.spine@6": "dcc6e49a217c66f5",
+    "story.plan.spine@7": "95d87f624ce159b3",
+    "story.plan.spine@8": "9b567838d744dd9a",
     "story.plan@10": "872742d5647e14bb",
     "story.plan@15": "df6eb0d70243094f",
     "story.plan@20": "440ee3f16233ea03",
@@ -246,8 +246,13 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@9": "4275bf730a6bb39c",
   };
 
+  // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
+  // kept here as what they were, and the prompt that replaced them has its own numbers above.
+  const RETIRED = { "story.plan.spine@3": "eb64bba838e8c204", "story.plan.spine@4": "c6f64e14d249f4a2", "story.plan.spine@5": "62213f5e4e0c1a10" };
+
   it("are what they ran: the prompt of each version has the text it was pinned at, its instructions in render() included", () => {
     expect(pins()).toEqual(LEDGER);
+    expect(Object.keys(RETIRED).some((k) => k in LEDGER)).toBe(false);
   });
 
   it("give a casting decided beforehand a version of its own, with its repair, and each of the cast sections one apart from the plain prompt", () => {
@@ -255,7 +260,7 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(versions(plannerPrompt)).toMatchObject({ plain: 9, cast: 10, entry: 10, "cast+entry": 10, chosen: 15, "cast+chosen": 15, "entry+chosen": 15, "cast+entry+chosen": 15 });
     expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
     expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 20, cast: 21, chosen: 22 });
-    expect(versions(spinePrompt)).toMatchObject({ plain: 3, cast: 4, chosen: 5 });
+    expect(versions(spinePrompt)).toMatchObject({ plain: 6, cast: 7, chosen: 8 });
   });
 });
 

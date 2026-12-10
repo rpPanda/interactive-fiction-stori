@@ -16,8 +16,9 @@ import { briefFor } from "../director";
 import { determinantProblems } from "../determinant";
 import { castSheetProblems, copiedSecrets } from "../headless";
 import { checkPlan, genreOf, isProof, type StoryPlan } from "../plan";
+import { Opening } from "../plan-acts";
 import { attributeProblems, lastAfter, type LongForm, type LongLength } from "../planner-long";
-import { emptyStory, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "../state";
+import { OFFER_MAX, emptyStory, legalActions, stateSignature, takeAction, type Settings, type StoryState } from "../state";
 import { beatProblems, type BeatRef } from "./beats";
 
 /** The beats a part names, each on the choice of the part that plays it. */
@@ -35,7 +36,13 @@ export const answerOf = <O>(part: z.ZodType<O>) =>
 export interface ShowrunnerAnswer<O> {
   part: O;
   beats: BeatRef[];
+  /** For an act planned at an act break: how each choice offered at the break opens it (act plans only). */
+  openings?: Opening[];
 }
+
+/** What the showrunner hands in for an act planned at an act break: the part, the beats, and one opening for each choice offered at the break before it. */
+export const actAnswerOf = <O>(part: z.ZodType<O>) =>
+  answerOf(part).extend({ openings: z.array(Opening).max(OFFER_MAX).describe("One opening for each choice offered at the break before this act: what happens first in the act's first chapter if that choice was made, where it opens and who is on stage; each differs from the others") });
 
 /** The most problems one check returns: enough to fix in one go, few enough to read. */
 export const MAX_PROBLEMS = 12;
@@ -45,7 +52,7 @@ const MAX_WALK_STATES = 20_000;
 const MAX_ROUTES = 300;
 
 /** Text in the part that reads as aimed at a model, by where it is, never what it says. The part's own notes are not kept, so are not read. */
-export function textProblems(answer: { part: unknown; beats: unknown }): string[] {
+export function textProblems(answer: { part: unknown; beats: unknown; openings?: unknown }): string[] {
   const found: string[] = [];
   const read = (value: unknown, path: string) => {
     if (found.length >= 3) return;
@@ -57,6 +64,7 @@ export function textProblems(answer: { part: unknown; beats: unknown }): string[
   };
   read(answer.part, "part");
   read(answer.beats, "beats");
+  read(answer.openings, "openings");
   return found;
 }
 
@@ -132,11 +140,23 @@ export interface PartCheckInput<S extends { parts: { from: number; to: number }[
   rules: CastRules;
   /** The plan's checks that walk its routes, for the last part, which completes the plan. */
   routeProblems: (plan: StoryPlan, settings: Settings) => string[];
+  /**
+   * For an act planned at an act break: the plan as the story has it with this answer in it (null: as it has it), which the parts
+   * before are already in, so `prior` is not read. Its openings are set on the choices at the break before the act.
+   */
+  planOf?: (answer: { part: O; openings?: Opening[] } | null) => StoryPlan;
+  /** More problems of the answer, for the plan it makes: the checks only an act at a break has (the ledger's, the openings'). */
+  more?: (answer: ShowrunnerAnswer<O>, plan: StoryPlan) => string[];
 }
 
 /** The plan as the part leaves it: the parts before it as planned, this one as proposed, none after it. */
-export function planWith<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }>(input: Pick<PartCheckInput<S, O>, "form" | "spine" | "index" | "prior" | "casting" | "settings" | "length">, part: O | null): StoryPlan {
+export function planWith<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }>(
+  input: Pick<PartCheckInput<S, O>, "form" | "spine" | "index" | "prior" | "casting" | "settings" | "length" | "planOf">,
+  part: O | null,
+  openings?: Opening[],
+): StoryPlan {
   const { form, spine, index, prior, casting, settings, length } = input;
+  if (input.planOf) return input.planOf(part ? { part, openings } : null);
   return form.assemble(
     spine,
     form.spans(spine).map((_, i) => (i < index ? (prior[i] ?? null) : i === index ? part : null)),
@@ -154,8 +174,8 @@ export function checkPart<S extends { parts: { from: number; to: number }[] }, O
   if (texts.length) return texts;
   const spans = form.spans(spine);
   const last = index === spans.length - 1;
-  const earlier = prior.slice(0, index).every(Boolean) && prior.length >= index;
-  const plan = planWith(input, answer.part);
+  const earlier = Boolean(input.planOf) || (prior.slice(0, index).every(Boolean) && prior.length >= index);
+  const plan = planWith(input, answer.part, answer.openings);
   const problems: string[] = [...form.partProblems(spine, index, answer.part)];
 
   // The plan's rules. The last part completes the plan, so all of them apply to it; any other is held to the rules that
@@ -184,6 +204,7 @@ export function checkPart<S extends { parts: { from: number; to: number }[] }, O
       problems.push(...beatProblems(answer.beats, { pack, plan, partActions: plan.actions.filter((a) => a.after >= span.from && a.after <= span.to), offered: walk.offered, complete: walk.complete, proofOf }));
     }
   }
+  problems.push(...(input.more?.(answer, plan) ?? []));
   const unique = [...new Set(problems)];
   return unique.length > MAX_PROBLEMS ? [...unique.slice(0, MAX_PROBLEMS), `…and ${unique.length - MAX_PROBLEMS} more: fix these first`] : unique;
 }

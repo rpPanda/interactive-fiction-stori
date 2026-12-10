@@ -6,14 +6,30 @@ import { z } from "zod";
 export const LENGTHS = ["short", "medium", "novel"] as const;
 export type Length = (typeof LENGTHS)[number];
 export const LENGTH_LABEL: Record<Length, string> = { short: "Short story", medium: "Medium", novel: "Novel" };
-/** The chapters a story of each length has, from the shortest to the longest the plan may make it (about 3, 10 and 20). */
+/**
+ * The chapters a story of each length is planned to have, from the shortest to the longest the plan may make it (about 4, 7 and 12: the chapters
+ * are longer and made of scenes, owner's decision of 10 December). For plans made from now on; plans made before are not changed by it (see
+ * LEGACY_LENGTH_CHAPTERS), and a plan's check accepts either (plan.ts checkPlan).
+ */
 export const LENGTH_CHAPTERS: Record<Length, { min: number; max: number; target: number }> = {
+  short: { min: 4, max: 4, target: 4 },
+  medium: { min: 6, max: 8, target: 7 },
+  novel: { min: 11, max: 14, target: 12 },
+};
+/** The chapters stories had before it: 3, 9 to 11 and 18 to 22, which every plan stored under them keeps and which the genre packs (version 1) still say. */
+export const LEGACY_LENGTH_CHAPTERS: Record<Length, { min: number; max: number; target: number }> = {
   short: { min: 3, max: 3, target: 3 },
   medium: { min: 9, max: 11, target: 10 },
   novel: { min: 18, max: 22, target: 20 },
 };
-/** The length a story of this many chapters was made for. */
-export const lengthOfChapters = (chapters: number): Length => LENGTHS.find((l) => chapters >= LENGTH_CHAPTERS[l].min && chapters <= LENGTH_CHAPTERS[l].max) ?? "short";
+const within = (range: { min: number; max: number }, chapters: number) => chapters >= range.min && chapters <= range.max;
+/**
+ * The length a story of this many chapters was made for, from its count alone: the legacy ranges first, so a story stored under them is what it always
+ * was called (a count of 11 is a legacy medium, though it is also the fewest chapters of a new novel; a plan that records its length is read by that).
+ */
+export const lengthOfChapters = (chapters: number): Length => LENGTHS.find((l) => within(LEGACY_LENGTH_CHAPTERS[l], chapters)) ?? LENGTHS.find((l) => within(LENGTH_CHAPTERS[l], chapters)) ?? "short";
+/** Whether a count of chapters is one a story of this length may have: a new plan's, or one made before (checks accept both). */
+export const chaptersFit = (length: Length, chapters: number): boolean => within(LENGTH_CHAPTERS[length], chapters) || within(LEGACY_LENGTH_CHAPTERS[length], chapters);
 
 export const TONES = ["light", "wry", "tense", "dark"] as const;
 export type Tone = (typeof TONES)[number];

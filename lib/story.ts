@@ -64,6 +64,13 @@ export type EndingView = {
   sections?: SectionView[]; // as in a chapter, for an epilogue that has marks
 };
 
+/**
+ * Where a story waits at an act break (a longer story planned act by act): the stage it is in, and when the stage began (an ISO time), so a page can say
+ * in words what the wait is and how long it has been. "planning": the next act is being planned; "writing": it is planned, and its opening chapter is being
+ * written. Absent (or null) once the opening is ready, and for a story that has no act breaks.
+ */
+export type ActBreak = { stage: "planning" | "writing"; since: string };
+
 export type StoryView = {
   target: number; // the length the reader chose, in chapters; a target, not a count
   chapters: ChapterView[];
@@ -71,6 +78,8 @@ export type StoryView = {
   people: Record<string, string>; // name to public part
   /** Each person met, by name, to what the protagonist knows of them from the chapters before this one, as short lines in story order. */
   peopleKnown?: Record<string, string[]>;
+  /** Set while the reader waits at an act break; null or absent otherwise. */
+  actBreak?: ActBreak | null;
 };
 
 /**

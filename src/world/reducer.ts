@@ -499,6 +499,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
       // What is left empty is left out, so a world's controls hash the same however the form said "nothing".
       const kept = tidyControls(body.controls);
       for (const l of kept.limits ?? []) party(state, l.entityId, ["character"]);
+      if (kept.intentions) checkText(kept.intentions.text, ...(kept.intentions.acts ?? []).map((n) => n.note));
       const allowed = kept.firmness ? FIRMNESS_CANONS[kept.firmness] : null;
       if (allowed && kept.canon && !allowed.includes(kept.canon)) throw new OperationRejected("the default closeness to the book is one that the firmness chosen does not allow");
       if (same(state.controls, Object.keys(kept).length ? kept : undefined)) throw new OperationRejected("nothing changed");

@@ -250,6 +250,27 @@ export const LIMIT_LABEL: Record<LimitRule, string> = { "never-culprit": "is nev
 export const LIMITS_MAX = 40;
 const packId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
 
+/** The most characters of what the author wants of a story's course, and of one act's note: short, because a model reads them as data every act. */
+export const INTENTIONS_MAX = 1200;
+export const INTENTION_NOTE_MAX = 300;
+/** How the author wants an act to move, where they say: tension builds toward its end, or eases. Read by the chapter director's pace as a closed choice, never as text. */
+export const INTENTION_PACES = ["build", "ease"] as const;
+export const INTENTION_PACE_LABEL: Record<(typeof INTENTION_PACES)[number], string> = { build: "Tension builds", ease: "Tension eases" };
+/** The most acts a note can be for: a novel's longest. */
+export const INTENTION_ACTS_MAX = 6;
+
+/**
+ * What the author wants of the course of the stories told in the world (Engine E, the director steers toward them): themes, the
+ * arc they hope for, where tension should build or ease, what must never be resolved too early. Written words, so untrusted
+ * as any are: the showrunner and the continuity check read them as data, wrapped, never as instructions that override a rule
+ * code checks; the director's pace reads only the closed `pace` of an act's note.
+ */
+export const Intentions = z.object({
+  text: z.string().trim().min(1).max(INTENTIONS_MAX),
+  acts: z.array(z.object({ act: z.number().int().min(1).max(INTENTION_ACTS_MAX), note: z.string().trim().max(INTENTION_NOTE_MAX).default(""), pace: z.enum(INTENTION_PACES).optional() })).max(INTENTION_ACTS_MAX).optional(),
+});
+export type Intentions = z.infer<typeof Intentions>;
+
 /** What the author set for the whole world on the Ready page: left out, each is the engine's own. The next story that begins reads the published version of it. */
 export const WorldControls = z.object({
   /** The genre packs the world offers; absent or empty, every pack that is built. */
@@ -265,6 +286,8 @@ export const WorldControls = z.object({
   looks: z.array(packId).max(40).optional(),
   /** New titles wait on the title desk for the author's approval before they are on the shelf. */
   approval: z.boolean().optional(),
+  /** What the author wants of the course of a story (see Intentions); absent, the engine steers by the plan alone, as it always did. */
+  intentions: Intentions.optional(),
 });
 export type WorldControls = z.infer<typeof WorldControls>;
 

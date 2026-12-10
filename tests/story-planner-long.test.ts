@@ -165,7 +165,7 @@ describe("the spine and the parts", () => {
     expect(size(partPrompt, request)).toBeLessThan(PLAN_INPUT_CAP);
     expect(request).toContain('Begin every action key with "p3-"');
     const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
-    expect(spinePrompt.render({ world, settings, length: "novel" })).toContain("about 20 chapters (18 to 22) in 6 parts");
+    expect(spinePrompt.render({ world, settings, length: "novel" })).toContain("about 12 chapters (11 to 14) in 4 parts (4 to 5)");
   });
 });
 
@@ -322,8 +322,9 @@ describe("planning a long story", () => {
   it("states the most a plan can cost at its caps", () => {
     const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
     expect(planCost("short")).toBeCloseTo(2 * call + 4 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6), 6);
-    // Spine and four parts, twice, and 3 batches of spoiler checks twice over two attempts; the novel's seven calls and 7 batches.
-    expect(planCost("medium")).toBeCloseTo(10 * call + 12 * 0.01, 6);
-    expect(planCost("novel")).toBeCloseTo(14 * call + 28 * 0.01, 6);
+    // Spine and the most parts a length is asked for (three acts of a medium story, five of a novel), twice, and the spoiler batches (the briefs of the most chapters) twice over two attempts.
+    // The medium's briefs (19) take 2 batches, the novel's (37) 4.
+    expect(planCost("medium")).toBeCloseTo(8 * call + 2 * 2 * 2 * 0.01, 6);
+    expect(planCost("novel")).toBeCloseTo(12 * call + 2 * 2 * 4 * 0.01, 6);
   });
 });

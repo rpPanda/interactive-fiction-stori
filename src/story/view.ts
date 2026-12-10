@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
-import { partFields, typeParagraphs, type PartSpan, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
+import { partFields, typeParagraphs, type ActBreak, type PartSpan, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
 import type { Mood } from "@/lib/kit-mood";
 import { nameIn } from "@/lib/reading-text";
 import { frontispieceFor, type Frontispiece } from "@/src/art/frontispiece";
@@ -12,6 +12,8 @@ import { headpiecesFor, partOpeners, type PartOpener } from "@/src/art/headpiece
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
 import { actorOf, readerHiddenTexts } from "./plan";
+import { awaitsAct, breakOf } from "./plan-acts";
+import { actRow, gaveUp, markOpened } from "./showrunner/work";
 import { replayStory } from "./state";
 
 /** The first sentence, not fooled by "Mr." or "Dr.". */
@@ -54,6 +56,8 @@ interface Shape {
   parts: PartSpan[];
   /** Where each part the reader has come to opens, for its headpiece picture. */
   openers: PartOpener[];
+  /** For a story planned act by act (from 2, the acts' numbers): the act the story waits on to offer its choices, the act whose plan has landed and whose break the reader is at, and the act whose first chapter this is. All null elsewhere. */
+  acts: { waiting: number | null; atBreak: number | null; opening: number | null };
 }
 
 const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -111,8 +115,23 @@ function current(ops: StoredOperation[]): Shape {
     viewpoint: actorOf(plan.telling, plan.telling?.viewpoints[0].name ?? state.settings?.protagonist.name ?? "", state.chapter + 1) || null,
     parts: (plan.parts ?? []).map(({ title, from, to }) => ({ title, from, to })),
     openers: partOpeners(state),
+    acts: actsOf(state.plan!, state.chapter, state.ending !== null),
   };
 }
+
+/** Where a story planned act by act stands at its chapter: waiting on an act's plan, at a break whose act is planned, or in the first chapter of an act; nowhere for a story with no spine. */
+function actsOf(plan: Parameters<typeof awaitsAct>[0], chapter: number, ended: boolean): Shape["acts"] {
+  const none = { waiting: null, atBreak: null, opening: null };
+  const spine = plan.spine;
+  if (!spine || ended) return none;
+  const waiting = awaitsAct(plan, chapter);
+  const at = breakOf(plan, chapter);
+  const entering = spine.acts.findIndex((a, i) => i > 0 && a.from === chapter);
+  return { waiting: waiting === null ? null : waiting + 1, atBreak: waiting === null && at !== null ? at + 2 : null, opening: entering > 0 ? entering + 1 : null };
+}
+
+/** How long a reader has waited, or since when: the start of a stage, as a time. */
+const since = (...times: (Date | null | undefined)[]): string => (times.find((t) => t) ?? new Date()).toISOString();
 
 type LegacyAction = { key: string; after: number; accuses: string | null; effects: { clues: string[]; danger: number } };
 type LegacyPlan = {
@@ -161,6 +180,7 @@ function legacy(ops: StoredOperation[]): Shape {
     mood: null,
     parts: [],
     openers: [],
+    acts: { waiting: null, atBreak: null, opening: null },
   };
 }
 
@@ -196,6 +216,7 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const art = await headpiecesFor(db, storyId, state.openers);
   let ending: EndingView | null = null;
   let failed = false;
+  let actBreak: ActBreak | null = null;
   const chapters: ChapterView[] = [];
   for (let number = 1; number <= state.chapter; number++) {
     const row = rows.find((r) => r.number === number && r.branch === branches[number - 1]);
@@ -235,12 +256,28 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
     }
   }
 
+  // A longer story planned act by act: the wait at an act break, in two honest stages, and the times the gates script reads.
+  const here = chapters.at(-1);
+  const { waiting, atBreak, opening } = state.acts;
+  if (here && !closed) {
+    const awaited = waiting ?? atBreak;
+    const row = awaited !== null ? await actRow(db, storyId, awaited) : null;
+    if (gaveUp(row)) failed = true;
+    else if (waiting !== null && here.complete) actBreak = { stage: "planning", since: since(row?.started_at, row?.queued_at) };
+    else if (atBreak !== null && here.complete && here.choices.length === 0) actBreak = { stage: "writing", since: since(row?.planned_at, row?.started_at) };
+    else if (opening !== null) {
+      const opened = await actRow(db, storyId, opening);
+      if (here.paragraphs.length === 0) actBreak = { stage: "writing", since: since(opened?.chosen_at, opened?.planned_at) };
+      else if (opened && !opened.opened_at) await markOpened(db, storyId, opening);
+    }
+  }
+
   // Only people the reader has met: those the prose on the page has named, by their full name or by a surname no one else in the cast shares.
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
   const people = Object.fromEntries(state.cast.filter((c) => metIn(shown, c, state.cast)).map((c) => [c.name, c.part]));
   const finished = chapters.filter((c) => c.complete && c.number < state.chapter);
   const bound = ending ? await frontispieceFor(db, storyId) : null;
-  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: bound?.shown ?? null, ...(bound?.pending ? { frontispiecePending: true } : {}), ...(art.pending ? { headpiecePending: true } : {}) };
+  return { target: state.target, chapters, ending, people, peopleKnown: knownOf(state, finished), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: bound?.shown ?? null, ...(bound?.pending ? { frontispiecePending: true } : {}), ...(art.pending ? { headpiecePending: true } : {}), ...(actBreak ? { actBreak } : {}) };
 }
 
 type Cast = Shape["cast"][number];

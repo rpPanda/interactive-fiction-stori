@@ -201,12 +201,13 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
- * 9: the planner and its repair; 20: asking for tellings (the texts at 11 to 19 were only ever on branches); 3: the longer story's spine.
+ * 9: the planner and its repair; 20: asking for tellings (the texts at 11 to 19 were only ever on branches); 3 and 6: the longer story's spine (6 asks for the chapters and acts of 10 December).
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
   20: { cast: 21, chosen: 22 },
   3: { cast: 4, chosen: 5 },
+  6: { cast: 7, chosen: 8 },
 };
 
 /**

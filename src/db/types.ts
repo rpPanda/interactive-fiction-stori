@@ -352,6 +352,27 @@ export interface Story {
   world_seq: Int8 | null;
 }
 
+export interface StoryActPlan {
+  act: number;
+  attempts: Generated<number>;
+  by: string | null;
+  chosen_at: Timestamp | null;
+  cost_usd: Numeric | null;
+  effort: string | null;
+  error: string | null;
+  lease_until: Timestamp | null;
+  model: string | null;
+  opened_at: Timestamp | null;
+  outcome: string | null;
+  planned_at: Timestamp | null;
+  queued_at: Generated<Timestamp>;
+  role: string | null;
+  started_at: Timestamp | null;
+  status: Generated<string>;
+  steps: number | null;
+  story_id: string;
+}
+
 export interface StoryChapter {
   branch: string;
   brief: Json;
@@ -565,6 +586,7 @@ export interface DB {
   sample_check: SampleCheck;
   spend_reservation: SpendReservation;
   story: Story;
+  story_act_plan: StoryActPlan;
   story_chapter: StoryChapter;
   story_fact_embedding: StoryFactEmbedding;
   story_grade: StoryGrade;

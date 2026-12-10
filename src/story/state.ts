@@ -4,9 +4,10 @@ import { MoodSchema } from "@/lib/kit-mood";
 import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { CastSettings, SeatId } from "./cast-policy";
-import { validatePlan } from "./headless";
+import { actWalkProblems, validatePlan } from "./headless";
 import { NarrationSettings, sameName } from "./plan-telling";
-import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
+import { Act, Action, consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type EndingKind, type Thread } from "./plan";
+import { actBodyProblems, ActRun, awaitsAct, endLedger, openGate, Opening, spineActProblems, startLedger, withAct, type Ledger } from "./plan-acts";
 import { evaluate, latestStanding, readsOfAll, standingRefs, type Rule, type RuleContext, type StandingReading, type StandingRef, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
@@ -20,6 +21,13 @@ import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 export const STORY_OPERATION_SCHEMA_VERSION = 3;
 /** The oldest version a log may hold and be played: a story with any operation older than this is closed. */
 export const OLDEST_OPEN_SCHEMA_VERSION = 2;
+/**
+ * 4: the operations of a longer story re-planned at each act break (E2): `act.plan`, `gate.open`, and a `story.start` whose plan
+ * has a spine. Only these are stamped with it (see schemaVersionOf); every other operation of such a story, and every operation
+ * of every other story, is stamped as it always was. A build from before this cannot read an operation of version 4, so it cannot
+ * load a story that holds one: a deployment may be rolled back from here only before such a story is begun.
+ */
+export const ACT_SCHEMA_VERSION = 4;
 
 /**
  * The director that briefs a new story's chapters (plan/book-engine/e-director-and-longer-books.md, E1). 2: salience-scored
@@ -148,8 +156,19 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
   }),
   /** What the checks found in a chapter. Recorded once per chapter, even when empty, so a checked chapter is known. */
   z.object({ kind: z.literal("finding.record"), chapter: z.number().int().positive(), findings: z.array(Finding).max(40) }),
+  /**
+   * An act of a story with a spine planned in detail (E2, E5): its chapters, the choices it offers, and one opening for each choice
+   * offered at the break before it (the way that choice opens its first chapter). Planned when the reader has chosen their way into the
+   * last chapter of the act before, so the opening of whichever choice they make next is already set. `run` is the record of who planned it.
+   */
+  z.object({ kind: z.literal("act.plan"), act: z.number().int().min(2).max(6), chapters: z.array(Act).min(1).max(12), actions: z.array(Action).min(1).max(40), openings: z.array(Opening).max(OFFER_MAX), run: ActRun }),
+  /** The gate after an act (from 1) opens: the reader has crossed into the next. Its exit condition must hold, and the ledger of threads moves: the act's close, the next act's open. */
+  z.object({ kind: z.literal("gate.open"), act: z.number().int().min(1).max(5) }),
 ]);
 export type StoryOperationBody = z.infer<typeof StoryOperationBody>;
+
+/** The schema version an operation is stored under: version 4 for what only a story with a spine has, else STORY_OPERATION_SCHEMA_VERSION. */
+export const schemaVersionOf = (body: StoryOperationBody): number => (body.kind === "act.plan" || body.kind === "gate.open" || (body.kind === "story.start" && body.plan.spine) ? ACT_SCHEMA_VERSION : STORY_OPERATION_SCHEMA_VERSION);
 
 export interface StoryOperation {
   id: string;
@@ -192,6 +211,8 @@ export interface StoryState {
   recorded: number[];
   /** Findings by chapter; a chapter is here once it has been checked. */
   findings: Record<number, Finding[]>;
+  /** The threads open and closed, and the gates opened, of a story with a spine, rebuilt from its log; absent on a story with none. */
+  ledger?: Ledger;
 }
 
 export class StoryOperationRejected extends Error {}
@@ -611,11 +632,13 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (state.plan) throw new StoryOperationRejected("the story has already started");
       const problems = validatePlan(body.plan, body.settings);
       if (problems.length) throw new StoryOperationRejected(`the plan fails its checks: ${problems.join("; ")}`);
-      return next({ plan: body.plan, settings: body.settings });
+      return next({ plan: body.plan, settings: body.settings, ...(body.plan.spine ? { ledger: startLedger(body.plan.spine) } : {}) });
     }
     case "choice.offer": {
       if (body.after !== state.chapter) throw new StoryOperationRejected(`choices are offered after chapter ${state.chapter}, not ${body.after}`);
       if (state.offered[body.after]) throw new StoryOperationRejected(`choices after chapter ${body.after} were already offered`);
+      const awaited = awaitsAct(state.plan!, state.chapter);
+      if (awaited !== null) throw new StoryOperationRejected(`act ${awaited + 1} is not planned yet: its opening is what these choices lead to`);
       const legal = new Set(legalActions(state).map((a) => a.key));
       for (const c of body.choices) if (!legal.has(c.action)) throw new StoryOperationRejected(`"${c.action}" is not a legal action`);
       if (new Set(body.choices.map((c) => c.action)).size !== body.choices.length) throw new StoryOperationRejected("an action is offered twice");
@@ -669,7 +692,31 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
     case "choice.make": {
       if (body.after !== state.chapter) throw new StoryOperationRejected(`the choice now is after chapter ${state.chapter}, not ${body.after}`);
       if (!state.offered[body.after]?.some((c) => c.action === body.action)) throw new StoryOperationRejected(`"${body.action}" was not offered`);
-      return { ...takeAction(state, body.action), seq: op.seq };
+      const taken = { ...takeAction(state, body.action), seq: op.seq };
+      // The story ends here: what the last act did not close is closed with it (the last gate saw to it that it closes them all).
+      return state.ledger && taken.ending ? { ...taken, ledger: endLedger(state.ledger) } : taken;
+    }
+    case "act.plan": {
+      const plan = state.plan;
+      if (!plan?.spine || !state.ledger) throw new StoryOperationRejected("the story has no spine to plan an act of");
+      if (state.chapter < plan.spine.acts[body.act - 2]?.to) throw new StoryOperationRejected(`act ${body.act} is planned once the reader comes to the last chapter of act ${body.act - 1}`);
+      const found = actBodyProblems(plan, state.ledger, body);
+      if (found.length) throw new StoryOperationRejected(`act ${body.act} fails its checks: ${found.join("; ")}`);
+      const planned = withAct(plan, body, body.run.by);
+      const after = [...spineActProblems(planned), ...actWalkProblems(planned, state.settings!, body.act - 1)];
+      if (after.length) throw new StoryOperationRejected(`act ${body.act} fails its checks: ${after.join("; ")}`);
+      return next({ plan: planned });
+    }
+    case "gate.open": {
+      const plan = state.plan;
+      if (!plan?.spine || !state.ledger) throw new StoryOperationRejected("the story has no spine to open a gate of");
+      const entering = plan.spine.acts[body.act];
+      if (!entering || state.chapter !== entering.from) throw new StoryOperationRejected(`the gate after act ${body.act} opens as the reader enters chapter ${entering?.from}`);
+      const exit = plan.spine.acts[body.act - 1].exit;
+      if (exit && !evaluate(exit, stateContext(state))) throw new StoryOperationRejected(`act ${body.act} cannot end yet: its exit condition does not hold`);
+      const opened = openGate(plan.spine, state.ledger, body.act);
+      if ("problem" in opened) throw new StoryOperationRejected(opened.problem);
+      return next({ ledger: opened.ledger });
     }
   }
 }

@@ -8,10 +8,10 @@ import { BANDS, contrast, MIN_CONTRAST } from "@/lib/look";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
-import { PART_COUNT } from "@/src/story/planner-long";
+import { LEGACY_PART_COUNT } from "@/src/story/planner-long";
 import { MYSTERY_ROLES } from "@/tests/golden/old/roles";
 import { MYSTERY } from "@/tests/golden/old/playbooks/mystery";
-import { LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
+import { LEGACY_LENGTH_CHAPTERS, LENGTHS } from "@/src/story/terms";
 
 const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "mystery")!.data) as Record<string, unknown>;
 
@@ -124,11 +124,11 @@ describe("mystery@1 holds what the engine does today", () => {
     expect(pack.planner.choices.short).toBe(MYSTERY.beats);
   });
 
-  it("has the chapters and parts each length is planned with, and the hope the planner asks for", () => {
+  it("has the chapters and parts each length was planned with (the pack, version 1, is what stored stories keep; new ones are asked for the counts of terms.ts), and the hope the planner asks for", () => {
     for (const length of LENGTHS) {
-      expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+      expect(pack.lengths[length].chapters, length).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
       const parts = pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
-      expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
+      expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : LEGACY_PART_COUNT[length]);
     }
     expect(pack.hope).toEqual({ routes: 3, openings: 2 });
   });
@@ -152,7 +152,7 @@ describe("romance@1", () => {
   });
 
   it("has the chapters and parts the engine asks of each length", () => {
-    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
     expect(pack.hope).toEqual({ routes: 3, openings: 2 });
   });
 

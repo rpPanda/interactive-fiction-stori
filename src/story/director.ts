@@ -7,6 +7,7 @@ import type { Brief } from "./brief";
 import { directed, type Callback, type Scene } from "./callbacks";
 import { midWords, wordRange } from "./playbooks/words";
 import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
+import { paceOfAct, type ReadIntentions } from "./intentions";
 import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
@@ -132,11 +133,18 @@ function markersOf(plan: StoryPlan, number: number): Marker[] {
   return markers;
 }
 
-/** How the pack's pacing profile for the story's length asks a chapter to go: tighten (what the part was for lands) or rest; null for neither. Tightening wins where both ask. */
-export function paceOf(plan: StoryPlan, number: number): "tighten" | "rest" | null {
+/**
+ * How the pack's pacing profile for the story's length asks a chapter to go: tighten (what the part was for lands) or rest; null for neither.
+ * Tightening wins where both ask. Where the profile asks for neither, the author's pace for the act the chapter is in (their intentions, E5: a
+ * closed choice, build or ease, never their words) is what it asks: build tightens, ease rests; the pack's own pace is never overridden by it.
+ */
+export function paceOf(plan: StoryPlan, number: number, intentions?: Pick<ReadIntentions, "acts"> | null): "tighten" | "rest" | null {
   const { tighten, rest } = genreOf(plan).pacing[plan.length ?? "short"];
   const markers = markersOf(plan, number);
-  return markers.some((m) => tighten.includes(m)) ? "tighten" : markers.some((m) => rest.includes(m)) ? "rest" : null;
+  if (markers.some((m) => tighten.includes(m))) return "tighten";
+  if (markers.some((m) => rest.includes(m))) return "rest";
+  const wanted = intentions && plan.spine ? paceOfAct(intentions, (partOf(plan, number)?.index ?? -1) + 1) : null;
+  return wanted === "build" ? "tighten" : wanted === "ease" ? "rest" : null;
 }
 
 /** Whether the pack's pacing profile makes a chapter a key one, which earns the strong model for its writer. */
@@ -158,8 +166,8 @@ const callbackLine = (c: Callback) =>
       ? `Chosen earlier: ${c.action.label}. Its cost is still felt, in what people do or say: ${c.action.effects.cost}`
       : `A callback to what was chosen earlier: ${c.action.label}`;
 
-/** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. */
-export function briefFor(state: StoryState): Brief {
+/** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. `intentions` are the author's, for a story with a spine: they reach the brief only as the pace of an act. */
+export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "acts"> | null): Brief {
   const { plan, settings } = state;
   if (!plan || !settings) throw new Error("the story has not started");
   const number = state.chapter;
@@ -199,7 +207,7 @@ export function briefFor(state: StoryState): Brief {
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
   const bonds = scored ? scored.bonds : (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
   should.push(...bonds.map((b) => bondLine(plan, b)));
-  const pace = v2 ? paceOf(plan, number) : null;
+  const pace = v2 ? paceOf(plan, number, intentions) : null;
   if (pace) should.push(PACE_LINE[pace]);
   if (gap) {
     const before = plan.acts[number - 2].time;

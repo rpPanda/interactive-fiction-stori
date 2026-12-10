@@ -44,10 +44,10 @@ import {
 } from "./planner";
 import { surname, type RecentPlan } from "./recent";
 import { standingRefs } from "./rules";
-import { chaptersOf, lastAfter, LONG_ALTERNATING, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
+import { chaptersOf, lastAfter, LONG_ALTERNATING, PART_COUNT, partsFit, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
 import type { Settings } from "./state";
 import { asData } from "./untrusted";
-import type { Length } from "./terms";
+import { chaptersFit, LENGTH_CHAPTERS, type Length } from "./terms";
 
 type Pack = LoadedPack<"genre">;
 
@@ -204,7 +204,7 @@ export function spineSchema(pack: Pack) {
   });
   const output = z.object({
     reasoning: z.string().describe("Brief notes before the spine: what draws the two together and what stands between them, what each part turns, which moments each part finds, and how hope stays open by more than one route"),
-    spine: plannedBase(pack).extend({ parts: z.array(part).min(3).max(6) }),
+    spine: plannedBase(pack).extend({ parts: z.array(part).min(2).max(6) }),
   });
   return asSchema<{ reasoning: string; spine: PlannedSpine }>(output);
 }
@@ -591,9 +591,8 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
 
 // --- planning a longer story -------------------------------------------------------------------------------------------------
 
-/** How many parts a longer story of this genre is divided into: its acts, each shape counted as often as it is repeated. */
-const partCountOf = (pack: GenrePack, length: LongLength) =>
-  pack.lengths[length].acts.reduce((n, a) => ({ min: n.min + a.count.min, max: n.max + a.count.max, target: n.target + a.count.target }), { min: 0, max: 0, target: 0 });
+/** How many acts a longer story of any genre is divided into, from now on (planner-long.ts PART_COUNT): what the planner is asked for. */
+const partCountOf = (_pack: GenrePack, length: LongLength) => PART_COUNT[length];
 
 const reveals = (pack: GenrePack) => pack.threadKinds[0].terms.reveal;
 
@@ -718,7 +717,7 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
   let prompts = longPrompts.get(pack);
   if (!prompts) {
     const asked = (length: LongLength) => {
-      const { target, min, max } = pack.lengths[length].chapters;
+      const { target, min, max } = LENGTH_CHAPTERS[length];
       const parts = partCountOf(pack, length);
       return `a ${length} story of about ${target} chapters (${min} to ${max}) in ${parts.target} parts (${parts.min} to ${parts.max})`;
     };
@@ -775,10 +774,10 @@ export function genericSpineProblems(pack: GenrePack, spine: PlannedSpine, lengt
   const problems: string[] = [];
   const parts = spine.parts;
   const range = partCountOf(pack, length);
-  if (parts.length < range.min || parts.length > range.max) problems.push(`a ${length} story has ${range.min} to ${range.max} parts, not ${parts.length}`);
+  if (!partsFit(length, parts.length)) problems.push(`a ${length} story has ${range.min} to ${range.max} parts, not ${parts.length}`);
   const total = parts.reduce((n, p) => n + p.chapters.length, 0);
-  const chapters = pack.lengths[length].chapters;
-  if (total < chapters.min || total > chapters.max) problems.push(`a ${length} story has ${chapters.min} to ${chapters.max} chapters, not ${total}`);
+  const chapters = LENGTH_CHAPTERS[length];
+  if (!chaptersFit(length, total)) problems.push(`a ${length} story has ${chapters.min} to ${chapters.max} chapters, not ${total}`);
   let next = 1;
   parts.forEach((p, i) => {
     const where = `part ${i + 1} ("${p.title}")`;

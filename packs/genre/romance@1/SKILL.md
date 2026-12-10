@@ -32,7 +32,7 @@ Only the last chapter answers the central question. The second to last chapter, 
 
 ## Choices
 
-- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says ("Elizabeth tells Charlotte what she overheard"), and courses, where the story goes ("Walk out to Oakham Mount at dawn"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.
+- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says ("Eleanor tells Margaret what she overheard"), and courses, where the story goes ("Walk out to Crane Hill at dawn"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.
 - Before the last choice the choices are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.
 - The reckoning offers what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. No action names anyone.
 - A label is the choice as a moment of the story, in a few plain words: a deed in the present tense with the name of whoever acts in the chapter it leads to, a course as a short imperative. Never put a risk, a warning, a cost or a hint of what will follow in a label.
@@ -45,7 +45,7 @@ An action may move how one person stands toward another, in words and never numb
 
 ## Costs
 
-A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("Charlotte is hurt that she was not told", "Meryton talks of her walk", "Mr. Bennet is cooler to her for a week"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.
+A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("Margaret is hurt that she was not told", "the village talks of her walk", "Mr. Vane is cooler to her for a week"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.
 
 ## How the story ends
 
@@ -64,7 +64,7 @@ Write each ending as story in two or three sentences with no conditions or rules
 ## Borderline cases
 
 - proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.
-- A label like "Elizabeth tells Mr. Darcy she loves him, though he may turn away" carries a warning: write "Elizabeth tells Mr. Darcy what she feels" and let the cost show in the story.
+- A label like "Eleanor tells Mr. Ashcombe she loves him, though he may turn away" carries a warning: write "Eleanor tells Mr. Ashcombe what she feels" and let the cost show in the story.
 - A chapter 1 hook like "the colonel is secretly engaged to another" says what stands between them before the reader has chosen anything: too strong. "The colonel keeps turning his letters face down" keeps every obstacle open.
 - A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's.
 

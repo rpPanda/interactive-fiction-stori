@@ -71,7 +71,7 @@ export const Role = z
     score: z.strictObject({ weights: z.partialRecord(z.enum(SIGNALS), z.number().positive()) }).optional(),
     /** What must hold of a character's signals to take the role at all (required), and what bars them (forbidden); code evaluates both over the closed signals. */
     conditions: z.strictObject({ required: z.array(Condition), forbidden: z.array(Condition) }).default({ required: [], forbidden: [] }),
-    /** Someone the reader's entry seat meets may take the role ("a new client at Baker Street" meets the detective): they lead it when a seat is chosen. */
+    /** Someone the reader's entry seat meets may take the role ("a new client at the consulting rooms" meets the detective): they lead it when a seat is chosen. */
     seat: z.boolean().default(false),
   })
   .refine((r) => !(r.mustBeInvented && r.canBeCanon), { message: "a role that must be invented cannot be taken by a canon character", path: ["mustBeInvented"] });

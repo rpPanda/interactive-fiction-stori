@@ -1,6 +1,6 @@
 ---
 name: chronicler
-description: "Load when writing, polishing or judging a story, chapter or section told by an in-world writer setting it down after the fact (a Watson, a compiler of papers), or when asked what the Chronicler author voice is meant to sound like."
+description: "Load when writing, polishing or judging a story, chapter or section told by an in-world writer setting it down after the fact (a friend writing up the cases, a compiler of papers), or when asked what the Chronicler author voice is meant to sound like."
 ---
 
 # Chronicler

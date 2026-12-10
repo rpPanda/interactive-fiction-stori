@@ -65,7 +65,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * How a person is named in a story's text: by their full name, or by their surname alone when no one else in the world
- * shares it ("Holmes" for Sherlock Holmes, but not "Hudson" where there is a Mrs. and a Mr.).
+ * shares it ("Thorne" for Agnes Thorne, but not "Hudson" where there is a Mrs. and a Mr.).
  */
 export function namesOf(person: Pick<CastingCandidate, "name">, material: CastingMaterial): RegExp {
   const family = surname(person.name);

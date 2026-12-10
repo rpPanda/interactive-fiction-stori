@@ -121,7 +121,7 @@ describe("the generic planner's prompts", () => {
     expect(plan.system).toContain("the love interest does not trust the protagonist");
     expect(plan.system).toMatch(/trust: distrusts, doubts, unsure, trusts, confides/);
     expect(plan.system).toMatch(/no shade: hopeful; 1 to 2 shades: bittersweet; 3 or more: dark/);
-    expect(plan.system).toContain('"Elizabeth tells Mr. Darcy what she overheard"');
+    expect(plan.system).toContain('"Eleanor tells Mr. Ashcombe what she overheard"');
     expect(plan.system).toMatch(/two or more in a short story/);
     expect(plan.system).not.toMatch(/four or more in a medium story/);
     expect(form.spinePrompt.system).toMatch(/the number that counts rises with the story's length/);

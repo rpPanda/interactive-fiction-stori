@@ -77,7 +77,7 @@ const LEAD_LINE: Record<CastDefault, string | null> = { "leads-present": null, "
 
 const list = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
 
-/** What the reader chose of the cast and the way in, as one printed line under the terms ("Holmes featured. Coming in as a lodger."); null when nothing is chosen. */
+/** What the reader chose of the cast and the way in, as one printed line under the terms ("Agnes Thorne featured. Coming in as a lodger."); null when nothing is chosen. */
 export function castLine({ cast, seat, picker }: { cast: CastSettings; seat: string; picker: CastPicker }): string | null {
   const named = (presence: Presence) => picker.people.filter((p) => cast.presence[p.id] === presence).map((p) => p.name);
   const featured = named("featured");
@@ -116,7 +116,7 @@ export interface NarrationChoices {
 /** The value a teller option carries in the form. */
 export const tellerValue = (t: { kind: string; name: string | null }) => (t.name ? `${t.kind}:${t.name}` : t.kind);
 
-/** The words of a teller option: "The protagonist", "Dr. Watson, writing it up", "Mr. Farrant, who saw it". */
+/** The words of a teller option: "The protagonist", "Dr. Corder, writing it up", "Mr. Farrant, who saw it". */
 export function tellerLabel(t: { kind: string; name: string | null }) {
   if (t.kind === "protagonist" || !t.name) return "As the story is told";
   return t.kind === "chronicler" ? `${t.name}, writing it up afterwards` : `${t.name}, who was there`;

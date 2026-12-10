@@ -15,7 +15,7 @@ export const FORM_LINES: Record<Form, string> = {
   "case-notes":
     "Form: case notes. Each entry opens with a line `@date`, then terse paragraphs: what was observed, then what was concluded, kept apart; the abbreviations and dashes of a working professional; no scene-setting, and no feeling that is not recorded as an observation.",
   testimony:
-    'Form: a statement taken down. Open with a line `@heading` naming the witness and the occasion ("Statement of Mrs. Hudson, taken at Baker Street"); then question and answer, each its own paragraph beginning "Q." or "A."; the witness answers what is asked, in their own words, and does not volunteer what they could not know.',
+    'Form: a statement taken down. Open with a line `@heading` naming the witness and the occasion ("Statement of Mrs. Hudson, taken at the police station"); then question and answer, each its own paragraph beginning "Q." or "A."; the witness answers what is asked, in their own words, and does not volunteer what they could not know.',
   document:
     "Form: a document of the story's world (a notice, a deed, an extract, a cutting) in its own conventions. Open with a line `@heading` giving its head or title; then the document in its own words, with an editor's note in square brackets where one is needed.",
 };

@@ -442,7 +442,7 @@ export function roleProblem(material: CastingMaterial, candidate: CastingCandida
 /** A moment and role where a newcomer enters the world (a seat of the world), with the people met there by name. */
 export interface EntryPoint {
   id: string;
-  /** The newcomer's part: "a new client at Baker Street". */
+  /** The newcomer's part: "a new client at the consulting rooms". */
   role: string;
   /** The part of the book (an address) the way in stands at: nothing later is visible to a story that begins here. */
   at: string;

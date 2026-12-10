@@ -199,7 +199,7 @@ function outsiders(plan: Pick<StoryPlan, "cast" | "threads" | "telling">): Cast[
 
 /**
  * Who the plan lets a reader pick as the teller of the whole story (C9): the protagonist always; a chronicler where the
- * cast has someone outside the plot's moving parts (Watson writing it up from what the protagonist told him); a third
+ * cast has someone outside the plot's moving parts (a friend writing it up from what the protagonist told them); a third
  * party where such a person is on stage in every chapter. A story that already has a narrator or a second viewpoint keeps its own.
  */
 export function tellerOptions(plan: Pick<StoryPlan, "cast" | "threads" | "telling" | "acts">): TellerOption[] {

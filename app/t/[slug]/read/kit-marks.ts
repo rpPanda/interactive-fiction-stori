@@ -183,3 +183,47 @@ export function notesOf(chapter: ChapterExtras): Footnote[] {
     return [{ mark, text }];
   });
 }
+
+// Who's who in the prose, and the part-end page (DESIGN.md, "Who's who" and "Interlude"): pure, so the page and its tests read one source.
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** How each person is named in the prose: their full name, and their surname when no one else of the cast shares it. */
+export function nameForms(names: string[], everyone: string[]): { who: string; forms: string[] }[] {
+  const last = (n: string) => n.split(" ").at(-1)!;
+  return names.map((who) => ({ who, forms: [who, ...(last(who) !== who && last(who).length >= 3 && !everyone.some((o) => o !== who && last(o) === last(who)) ? [last(who)] : [])] }));
+}
+
+/**
+ * A paragraph's text as runs, the first mention of each person asked for set apart as theirs (`seen` holds those already set apart in
+ * this chapter, and is added to). A name is a whole word, never part of one; no run is ever left out or reworded.
+ */
+export function nameRuns(text: string, people: { who: string; forms: string[] }[], seen: Set<string>): { text: string; who?: string }[] {
+  const forms = people.filter((p) => !seen.has(p.who)).flatMap((p) => p.forms.map((form) => ({ who: p.who, form }))).sort((a, b) => b.form.length - a.form.length);
+  if (!forms.length) return [{ text }];
+  const found = new RegExp(`(?<![\\p{L}])(${forms.map((f) => escaped(f.form)).join("|")})(?![\\p{L}])`, "gu");
+  const runs: { text: string; who?: string }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(found)) {
+    const who = forms.find((f) => f.form === m[1])!.who;
+    if (seen.has(who)) continue;
+    seen.add(who);
+    if (m.index > at) runs.push({ text: text.slice(at, m.index) });
+    runs.push({ text: m[1], who });
+    at = m.index + m[1].length;
+  }
+  return at ? [...runs, ...(at < text.length ? [{ text: text.slice(at) }] : [])] : [{ text }];
+}
+
+/** The most lines of the story so far a part-end page holds: the latest turns, not the whole of it (the journal keeps that). */
+export const RECAP_LINES = 4;
+
+/** The story so far for a part-end page, from the reader's own choices: the told line of each turn taken before the last, which stands above it. No model, nothing but what the reader chose. */
+export function recapOf(chapters: Pick<StoryView["chapters"][number], "chosen">[]): string[] {
+  return chapters.slice(0, -1).flatMap((c) => (c.chosen ? [c.chosen.told] : [])).slice(-RECAP_LINES);
+}
+
+/** The honest stage of the wait between the acts, in plain words: no count, no percent, no time. Where the stage is not known, the page says what it always said. */
+export function partEndWords(stage: "planning" | "writing" | undefined): string {
+  return stage === "planning" ? "The next part is being planned." : stage === "writing" ? "The next part is being written." : "The next part is being set.";
+}

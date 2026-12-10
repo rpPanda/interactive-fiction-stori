@@ -238,10 +238,13 @@ export function SectionRun({ items, section, kit, fresh, prose, say, opens }: Ru
     );
   }
 
-  // A scene break that opens a document stands outside it; the form's own marks stand inside.
+  // A scene break that opens a document stands outside it, and the form's own marks stand inside. A document ends at its
+  // signature: what follows, in the same section, is the narrator's again, in plain paragraphs.
   const lead = items.findIndex((p) => p.kind !== "break");
   const outside = lead < 0 ? items : items.slice(0, lead);
-  const inside = lead < 0 ? [] : items.slice(lead);
+  const signed = items.findLastIndex((p) => p.kind === "signature");
+  const inside = lead < 0 ? [] : items.slice(lead, signed >= lead ? signed + 1 : undefined);
+  const after = signed >= lead && lead >= 0 ? items.slice(signed + 1) : [];
   return (
     <>
       {outside.map((p) => (
@@ -294,6 +297,11 @@ export function SectionRun({ items, section, kit, fresh, prose, say, opens }: Ru
           </DocumentFrame>
         </div>
       ) : null}
+      {after.map((p) => (
+        <div key={p.id} data-flush={p === after[0] || undefined}>
+          {prose(p)}
+        </div>
+      ))}
     </>
   );
 }

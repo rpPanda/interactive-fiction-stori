@@ -4,8 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
-import { parseMark, sectionIndexes } from "./telling/typeset";
-import type { ChapterView, EndingTone, EndingView, Paragraph, SectionView, StoryView } from "@/lib/story";
+import { typeParagraphs, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
 import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
@@ -149,26 +148,9 @@ const BriefForPage = z.object({
   part: z.object({ number: z.number().int().positive() }).optional(),
 });
 
-/**
- * A chapter's stored paragraphs as the page sets them. A paragraph with a mark (telling/typeset.ts) becomes a paragraph
- * of that kind, with the mark's words; every paragraph of a chapter told in sections or forms carries its kind and the
- * section it belongs to, and the section its form from the brief. A chapter with no marks and no sections of the brief
- * comes back as plain paragraphs, as every chapter written before marks does. A section's teller is the name its heading
- * shows, never the brief's own (the brief may name whom the page does not).
- */
+/** A chapter's stored paragraphs as the page sets them (lib/story.ts, typeParagraphs), the form of each section from the brief where it has one. */
 export function setParagraphs(stored: string[], number: number, forms: SectionView["form"][] = [], prefix = ""): { paragraphs: Paragraph[]; sections?: SectionView[] } {
-  const marks = stored.map(parseMark);
-  if (!marks.some(Boolean) && forms.every((f) => f === "prose")) return { paragraphs: stored.map((text, i) => ({ id: `${number}.${prefix}${i + 1}`, text })) };
-  const index = sectionIndexes(stored);
-  const paragraphs = stored.flatMap((text, i): Paragraph[] => {
-    const m = marks[i];
-    // A mark with no words has nothing to set, but a scene break.
-    if (m && m.mark !== "break" && !m.text) return [];
-    return [{ id: `${number}.${prefix}${i + 1}`, text: m ? m.text : text, kind: m ? m.mark : "prose", section: index[i] }];
-  });
-  const count = (index.at(-1) ?? 0) + 1;
-  const sections = Array.from({ length: count }, (_, i): SectionView => ({ form: forms[i] ?? "prose", teller: paragraphs.find((p) => p.section === i && p.kind === "heading")?.text ?? null }));
-  return { paragraphs, sections };
+  return typeParagraphs(stored.map((text, i): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text })), forms);
 }
 
 /** The story as its reader may see it, or null if there is no such story. */

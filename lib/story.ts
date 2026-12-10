@@ -3,6 +3,7 @@
 // samples in lib/reading.ts are compiled to this shape by compile() below, so real
 // chapters can take their place without the page changing.
 
+import { parseMark, sectionIndexes } from "@/src/story/telling/typeset";
 import { namedIn } from "./reading-text";
 
 /**
@@ -63,6 +64,35 @@ export type StoryView = {
   /** Each person met, by name, to what the protagonist knows of them from the chapters before this one, as short lines in story order. */
   peopleKnown?: Record<string, string[]>;
 };
+
+/**
+ * Paragraphs as the page sets them, from paragraphs stored as the engine stores them (telling/typeset.ts): a paragraph
+ * with a mark becomes a paragraph of that kind, with the mark's words, and every paragraph of a chapter told in sections
+ * or forms carries its kind and the section it belongs to. `forms` holds each section's form where the brief says;
+ * a section it does not cover is a letter if it holds a salutation or a signature, and prose otherwise. A section's teller
+ * is the name its heading shows, never anything else (a brief may name whom the page does not). A mark with no words has
+ * nothing to set, but a scene break. Paragraphs with no marks, in a chapter with no sections of another form, are returned
+ * as they came, whole, and no sections: what every chapter written before marks reads as. Used for the engine's stories
+ * and the samples alike, so a sample with marks takes the same path.
+ */
+export function typeParagraphs<T extends Paragraph>(items: T[], forms: (SectionForm | undefined)[] = []): { paragraphs: T[]; sections?: SectionView[] } {
+  const stored = items.map((p) => p.text);
+  const marks = stored.map(parseMark);
+  if (!marks.some(Boolean) && forms.every((f) => f === undefined || f === "prose")) return { paragraphs: items };
+  const index = sectionIndexes(stored);
+  const paragraphs = items.flatMap((p, i): T[] => {
+    const m = marks[i];
+    if (m && m.mark !== "break" && !m.text) return [];
+    return [{ ...p, text: m ? m.text : p.text, kind: m ? m.mark : "prose", section: index[i] }];
+  });
+  const count = (index.at(-1) ?? 0) + 1;
+  const sections = Array.from({ length: count }, (_, i): SectionView => {
+    const mine = paragraphs.filter((p) => p.section === i);
+    const letter = mine.some((p) => p.kind === "salutation" || p.kind === "signature");
+    return { form: forms[i] ?? (letter ? "letter" : "prose"), teller: mine.find((p) => p.kind === "heading")?.text ?? null };
+  });
+  return { paragraphs, sections };
+}
 
 // The synthetic sample: a small graph of chapters, walked by the reader's choices.
 
@@ -125,11 +155,13 @@ export function compile(story: SampleStory, made: string[]): StoryView {
     const choice: SampleChoice | null = c.choices?.find((x) => x.id === made[i]) ?? null;
     const here = c.paragraphs.filter((p) => keep(p, walked));
     kept.push(here);
+    const typed = typeParagraphs(here.map(strip));
     chapters.push({
       number: i + 1,
       title: c.title,
       last: Boolean(c.ending),
-      paragraphs: here.map(strip),
+      paragraphs: typed.paragraphs,
+      ...(typed.sections ? { sections: typed.sections } : {}),
       complete: true,
       choices: (c.choices ?? []).map(({ id, label }) => ({ id, label })),
       chosen: choice ? { id: choice.id, told: choice.told } : null,
@@ -138,7 +170,10 @@ export function compile(story: SampleStory, made: string[]): StoryView {
       const which =
         typeof c.ending === "string" ? c.ending : walked.includes(c.ending.ifMade) ? c.ending.then : c.ending.otherwise;
       const e = story.endings[which];
-      if (e) ending = e;
+      if (e) {
+        const epilogue = typeParagraphs(e.epilogue);
+        ending = epilogue.sections ? { ...e, epilogue: epilogue.paragraphs, sections: epilogue.sections } : e;
+      }
     }
     if (choice) walked.push(choice.id);
     id = choice?.next;

@@ -6,6 +6,8 @@ The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda
 Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
 Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=20`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=2` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
 
+Source: GitHub `origin` is https://github.com/rpPanda/interactive-fiction-stori.git. The repository has no deploy workflow, so a deploy runs from a local checkout (see Deploy). Pushing does not deploy.
+
 ## First-time setup
 
 1. `npx neonctl@latest login`, then create a Neon project (free tier, 0.5 GB). Put its **direct** (not pooled) connection string in `~/.config/ifstori/deploy.env` (chmod 600) as `CLOUD_DATABASE_URL`. That file also holds `BETTER_AUTH_SECRET` (48 random bytes, base64url) and `WORK_SECRET`; the scripts generate those two on first use and never print them.
@@ -16,14 +18,27 @@ Place pictures live in the R2 bucket `ifstori-plates`; long story work goes thro
 
 ## Deploy
 
-`npm run deploy` builds with OpenNext and uploads the Worker plus static assets. It doesn't touch the database, R2 or secrets.
+Run from a checkout whose gates pass (`npm run typecheck`, `npm run lint`, `npm test`). Then:
+
+1. Migrate the cloud database with the cloud's own connection string. The script prints the migrations it applied, or "database is up to date" when there are none to apply:
+
+   ```
+   bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate'
+   ```
+
+   Migrations are forward-only. Keep each one additive where you can, so the Worker still running before the deploy can read the schema.
+2. `npm run deploy` builds with OpenNext and uploads the Worker and its static assets. It does not touch the database, R2 or secrets.
+3. Check the site, then `npx wrangler tail` for the consumer's log.
+
 `npm run cf:preview` builds and runs the Worker locally on port 3461 (Hyperdrive points at the local Postgres on 54391).
+
+The latest migration in the repository is `0036`. Migrations 0004 and 0031 are not in the repository (0031 was never used). The next one is `0037`. Open question: the cloud database's migration level is not recorded here; step 1 reports it (it says "up to date" if the cloud is at 0036).
 
 ## Rolling back
 
 - `npx wrangler deployments list` shows recent versions; `npx wrangler rollback` returns to the previous one (or name a version id).
 - The database is **not** rolled back, and migrations are forward-only. A rollback to code older than the schema works only if the migration was additive.
-- There is no dedicated cloud migrate command. `cloud:copy` migrates the target but also wipes its data, so don't use it on a live database just to migrate. Run `DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate` instead (`scripts/migrate.ts` reads `DATABASE_URL`). This is read from the code and I haven't run it against the cloud database.
+- Migrations are forward-only. The cloud migrate step is step 1 under Deploy. `cloud:copy` also migrates the target, but it wipes the target's data first, so never run it on the live database.
 
 ## Secrets
 
@@ -38,7 +53,7 @@ Place pictures live in the R2 bucket `ifstori-plates`; long story work goes thro
 
 ## Accounts
 
-Migrations 0012-0014 (accounts, ownership, reader store) must be applied to the cloud database **before** the deploy that ships them; the old code ignores the new tables, the new code needs them:
+Migrations 0012 to 0018 (accounts, ownership, reader store, roles) are the account tables. Any later migration follows Deploy step 1, which is the same command:
 
 ```
 bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate'
@@ -70,7 +85,7 @@ First-time domain steps for a new domain: Cloudflare dashboard → Add a domain 
 
 ## Queue time limit (A7)
 
-Cloudflare documents 15 minutes of wall-clock time for a queue consumer invocation (CPU time is separate: `wrangler.jsonc` sets `cpu_ms` 120000, and waiting costs none). Nothing here has measured it: this app's consumer goes through `worker.fetch` to `/internal/work`, so the number that matters is how long a message really runs on this account. The book engine's agents need to know it (plan/book-engine/a-foundations.md, A7), so a dummy job measures it.
+Cloudflare documents 15 minutes of wall-clock time for a queue consumer invocation (CPU time is separate: `wrangler.jsonc` sets `cpu_ms` 120000, and waiting costs none). It was measured on this account on 10 December 2026 (the result is below): a 10-minute run held for 10.1 minutes and ended on its own. The book engine's agents needed that number (plan/book-engine/a-foundations.md, A7). The steps below are how it was measured; repeat them only if the consumer's setup changes.
 
 **What the spike is.** The work kind `spike.wallclock` (`src/spike/wallclock.ts`) waits for the minutes it was asked for (15 at most), in steps of 30 seconds, and writes one row to `queue_spike_beat` (migration 0032) at the start and after every step; the last row says `done`. It calls no model and does nothing else. It is started only by `POST /internal/spike`, which answers 404 to everyone but whoever holds `WORK_SECRET` (the script below) or the signed-in superadmin; a reader or an author is refused. It takes one of the queue's two consumer slots (`max_concurrency` 2) while it runs, so start it when nobody is writing a story.
 
@@ -134,11 +149,13 @@ Production vars in `wrangler.jsonc`:
 
 | Var | Value | Meaning |
 | --- | --- | --- |
-| `STORY_MONTHLY_USD` | `10` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
+| `STORY_MONTHLY_USD` | `20` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
-| `SITE_USER_DAILY_USD` | off unless set; production sets `0.50` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
+| `SITE_USER_DAILY_USD` | off unless set; production sets `2` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
 
 `STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING` is `on`.
+
+Limits set in code, not in `wrangler.jsonc`: `STORY_BEGINS_PER_HOUR` (12 stories begun an hour) and `STORY_WRITING_AT_ONCE` (4 stories written at once) default to those values (`src/story/service.ts`). `PLATE_CAP_USD` (the cover cap, $2, `src/plates/kinds.ts`) is held to the site's month only when the site pays for a cover.
 
 ### The master key
 
@@ -178,4 +195,4 @@ where key_owner is null
   and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
 ```
 
-Calls that were sent but never priced count $0.20 each against the limit and are not in this sum, so the limit can trip slightly before this number reaches 10.
+Calls that were sent but never priced count $0.20 each against the limit and are not in this sum, so the limit can trip slightly before this number reaches 20.

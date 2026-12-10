@@ -30,7 +30,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { Brief } from "@/src/story/brief";
 import { codeGrade, gradeSectionsPrompt, gradePrompt } from "@/src/story/grade";
 import { briefSectionProblems } from "@/src/story/plan";
-import { accountOf, sectionProblems, spanOf, toldIn } from "@/src/story/telling/accounts";
+import { accountOf, claimantOf, sectionProblems, spanOf, toldIn } from "@/src/story/telling/accounts";
 import { choicesPromptFor } from "@/src/story/telling/choices";
 import { DERIVED_FROM } from "@/src/story/prompt-version";
 import { knownTo } from "@/src/story/telling/knowledge";
@@ -611,9 +611,13 @@ describe("accounts are claims, until narration or a second teller confirms them"
     expect(spanOf(retold.text, claimed, retold.told)).toEqual({ teller: null, sources: ["Dr. Watson"] });
     expect(judge(retold).confirms).toEqual([]);
     expect(judge(retold).refused[0].why).toContain("told by Dr. Watson");
+    // What a new fact from it is a claim of: the one who first said it, never the retelling voice; settled only on narration with no source.
+    expect(claimantOf(retold.text, claimed, retold.told)).toBe("Dr. Watson");
+    expect(claimantOf(retold.text, "never said at all", retold.told)).toBeUndefined();
     // Frame narration that had it from no one is plain narration, and confirms.
     const plain = toldIn(paragraphs, frame("omniscient", null), hero);
     expect(plain.told).toBeNull();
+    expect(claimantOf(plain.text, claimed, plain.told)).toBeNull();
     expect(judge(plain).confirms).toHaveLength(1);
     // A frame voice that was told by someone else is an independent word on it.
     expect(judge(toldIn(paragraphs, frame("told-by", "Mrs. Hudson"), hero)).confirms).toHaveLength(1);

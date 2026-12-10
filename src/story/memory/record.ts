@@ -9,7 +9,7 @@ import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
 import { repeatsSecret } from "@/src/story/headless";
-import { accountOf, spanOf, type ChapterTold } from "@/src/story/telling/accounts";
+import { claimantOf, spanOf, type ChapterTold } from "@/src/story/telling/accounts";
 import { sameName } from "@/src/story/plan-telling";
 import { narrowPrompt, type NarrowFinding } from "./narrow";
 import { evidenceLine, recall, type RecalledFact } from "./recall";
@@ -653,8 +653,9 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const secret = (text: string) => !final && repeatsSecret(plan, text);
   const facts: Fact[] = [];
   for (const p of output.facts.slice(0, MAX_NEW_FACTS)) {
-    // Whose account it is, or nothing: a fact is never recorded from words that more than one teller's section holds.
-    const says = accountOf(chapter, cleanQuote(p.quote), told);
+    // Whose claim it is, or nothing: a fact is settled only on narration that had it from no one, and never recorded from
+    // words that more than one teller's section holds. A passage that had it from someone is that person's claim.
+    const says = claimantOf(chapter, cleanQuote(p.quote), told);
     if (says === undefined) continue;
     const f = acceptFact(p, nextFactId(state, facts.length), known, names, chapter, secret, says);
     if (f) facts.push(f);

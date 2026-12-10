@@ -14,10 +14,10 @@ import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 
 // The recorder answers what a test sets; recall shows it every fact true now, as the ledger holds them.
-const model = vi.hoisted(() => ({ verdicts: [] as { reasoning: string; claimId: string; verdict: string; evidenceQuote: string }[], retire: [] as { id: string; quote: string; reason: string }[] }));
+const model = vi.hoisted(() => ({ verdicts: [] as { reasoning: string; claimId: string; verdict: string; evidenceQuote: string }[], retire: [] as { id: string; quote: string; reason: string }[], facts: [] as unknown[] }));
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: model.retire, verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
+  callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: model.facts, retire: model.retire, verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
 }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/memory/recall", async (original) => ({
@@ -105,6 +105,43 @@ describe("the who's who and claims", () => {
       const unrelated = await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "", null, "unrelated");
       expect(unrelated.says).toBe("Dr. Watson");
       expect(unrelated.confirmed ?? unrelated.disputed).toBeUndefined();
+    });
+
+    it("records a retelling by a voice that had it from someone as that person's claim, never as a settled fact, whatever else the recorder proposes", async () => {
+      const text = "Mr. Hurd left by the side door at nine, and the porter saw him go.";
+      const proposed = (quote: string, fact: string) => ({ quote, subject: "Mr. Josiah Hurd", text: fact, kind: "event", holder: null, cites: [], knownToProtagonist: true, importance: 2 });
+      const run = async (told: ChapterTold | null, paragraphs = [text]) => {
+        const id = await story(1, { 1: [`Dr. Watson said: ${said}`], 2: paragraphs });
+        await appendStoryOperations(db, id, [{ kind: "fact.record", chapter: 1, facts: [fact("f1", { says: "Dr. Watson", text: said, quote: `Dr. Watson said: ${said}` })] }], "test");
+        model.facts = [proposed("the porter saw him go", "The porter saw Mr. Hurd go."), proposed("Mr. Hurd left by the side door at nine", "Mr. Hurd left by the side door.")];
+        model.verdicts = [{ reasoning: "ok", claimId: "f1", verdict: "confirms", evidenceQuote: "Mr. Hurd left by the side door at nine" }];
+        try {
+          await remember(db, id, 2, paragraphs.join("\n\n"), { checked: [], told });
+        } finally {
+          model.facts = [];
+        }
+        return (await loadStory(db, id)).facts;
+      };
+      // A frame voice that had it from Dr. Watson: what it retells is his, and no one else's word on it.
+      const retold = await run({ sectionOf: [0], tellers: [null], sources: [["Dr. Watson"]], aligned: true, marked: "" });
+      expect(retold.f1.says).toBe("Dr. Watson");
+      expect(retold.f1.confirmed).toBeUndefined();
+      expect([retold.f2.says, retold.f3.says]).toEqual(["Dr. Watson", "Dr. Watson"]);
+      expect(Object.values(retold).filter((f) => f.chapter === 2 && !f.says)).toEqual([]);
+      // Papers a third party wrote from what Dr. Watson told them: his claim still, however far it has come.
+      const papers = await run({ sectionOf: [0], tellers: [null], sources: [["Mr. Farrant", "Dr. Watson"]], aligned: true, marked: "" });
+      expect(papers.f2.says).toBe("Dr. Watson");
+      // A teller's own account that had it from someone is that person's claim too, not the teller's.
+      const told = await run({ sectionOf: [0], tellers: ["Mr. Farrant"], sources: [["Dr. Watson"]], aligned: true, marked: "" });
+      expect(told.f2.says).toBe("Dr. Watson");
+      // Narration that had it from no one is settled, and confirms the claim.
+      const plain = await run(null);
+      expect([plain.f2.says, plain.f3.says]).toEqual([undefined, undefined]);
+      expect(plain.f1.confirmed?.evidence).toBe(text);
+      // Where the words cannot be placed in one section, nothing is recorded from them: the claim's words in two sections.
+      const twice = await run({ sectionOf: [0, 1], tellers: [null, "Mr. Farrant"], sources: [[], []], aligned: true, marked: "" }, [text, "Mr. Hurd left by the side door at nine, I saw him."]);
+      expect(Object.values(twice).filter((f) => f.chapter === 2).map((f) => f.text)).toEqual(["The porter saw Mr. Hurd go."]);
+      expect(twice.f1.says).toBe("Dr. Watson");
     });
 
     it("never retires an open claim: a response that retires it and disputes it records the dispute and keeps the claim, and an established fact is still retired", async () => {

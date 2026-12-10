@@ -85,6 +85,18 @@ export function spanOf(chapter: string, quote: string, told: ChapterTold | null 
 /** Whose account a quoted passage is in: the teller of the section holding it, null for narration, undefined where it cannot be said (spanOf). */
 export const accountOf = (chapter: string, quote: string, told: ChapterTold | null | undefined): string | null | undefined => spanOf(chapter, quote, told)?.teller;
 
+/**
+ * Who a new fact from a passage is a claim of: the one who first said it, or null where the story itself says it. A passage
+ * from a section that had it from someone (told by them, or read in papers they wrote, or that they had from another) is
+ * their claim however it is told and by whom: a frame voice's retelling is not the story's word. Narration with no source
+ * alone is settled. Undefined where it cannot be said (spanOf): nothing is recorded on a guess.
+ */
+export function claimantOf(chapter: string, quote: string, told: ChapterTold | null | undefined): string | null | undefined {
+  const span = spanOf(chapter, quote, told);
+  if (!span) return undefined;
+  return span.sources.length ? span.sources[span.sources.length - 1] : span.teller;
+}
+
 /** The marks each form is set with: a chapter in the form that lacks them is not what the brief asked for. */
 const FORM_MARKS = { prose: [], letter: ["date", "salutation", "signature"], diary: ["date"], "case-notes": ["date"], testimony: ["heading"], document: ["heading"] } as const;
 

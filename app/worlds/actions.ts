@@ -28,6 +28,8 @@ import {
 } from "@/src/world/edits";
 import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PASSAGES_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
+import { changesReviewedMaterial } from "@/src/world/material";
+import { MATERIAL_INTENTS, materialBody, materialRecord } from "./material-edits";
 import { loadOperations } from "@/src/world/log";
 import { SAMPLE_KINDS, sampleRecord, type SampleKind } from "@/src/viewer/quality";
 import { looksFor } from "@/src/viewer/look";
@@ -252,10 +254,11 @@ function recordBody(intent: string, recordId: string, form: FormData, state: Wor
   return { kind: "fact.revise", factId: recordId, ...fact, until: until || null };
 }
 
-const DERIVED_EDITS = new Set(["sheet.set", "seat.set", "seat.remove", "tension.set", "tension.remove", "invariant.set", "invariant.confirm", "invariant.remove"]);
+const DERIVED_EDITS = new Set(["sheet.set", "seat.set", "seat.remove", "tension.set", "tension.remove", "invariant.set", "invariant.confirm", "invariant.remove", ...MATERIAL_INTENTS]);
 
 /** A derived record's edit, and the record as it is now, whose fingerprint the form must carry. */
 function derivedBody(intent: string, form: FormData, state: WorldState, cited: string | null): { body: OperationBody; record: unknown } {
+  if (MATERIAL_INTENTS.has(intent)) return { body: materialBody(intent, form, state), record: materialRecord(intent, form, state) };
   const get = (key: string) => form.get(key);
   const text = (key: string, what: string) => field(what).parse(get(key)).trim();
   switch (intent) {
@@ -421,6 +424,11 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       return back(result.applied[0].seq, "profile");
     }
     if (DERIVED_EDITS.has(intent)) {
+      // What the builder proposed for the author to review (recurring scenes, seeds, standings) is, on the house's own worlds, the superadmin's alone, as a look is.
+      if (MATERIAL_INTENTS.has(intent)) {
+        const allowed = await authorizeKitWorld(worldId, "edit");
+        if (!allowed.ok) return { ok: false, error: allowed.message };
+      }
       // An invariant cites the paragraph that holds the quote given with it.
       const quote = String(form.get("quote") ?? "").trim();
       const found = quote && intent.startsWith("invariant.") ? await passageForQuote(db, worldId, null, quote) : null;
@@ -518,7 +526,7 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const confirmed = PREVIEWED[intent] ? confirmedBody(intent, form) : null;
     const body = intent === "undo" ? await undoBody(db, worldId, z.coerce.number().int().parse(form.get("seq"))) : (confirmed ?? bodyFor(intent, form, state));
     // What changes a world's look, kit or brief (the brief form, or an undo of one of those) is held to the same house rule.
-    if (changesLookOrBrief(body)) {
+    if (changesLookOrBrief(body) || changesReviewedMaterial(body)) {
       const kitAllowed = await authorizeKitWorld(worldId, "edit");
       if (!kitAllowed.ok) return { ok: false, error: kitAllowed.message };
     }

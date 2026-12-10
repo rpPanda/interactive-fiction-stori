@@ -4,6 +4,7 @@
 // dollar cap, and the cap is held by the same budget machinery as a build's: each call is reserved before it is sent.
 import { BuildBudget, BuildHalt, type BudgetSource } from "@/src/llm/budget";
 import { isOfferedModel, isProviderId, type ProviderId } from "@/src/llm/catalog";
+import type { Stage } from "@/src/quality/cascade";
 import { runChecks } from "./checks";
 import type { GoldenCase, GoldenSet, Rubric } from "./golden";
 import { summarizeCase, type CaseSummary, type RunRecord } from "./stats";
@@ -28,6 +29,10 @@ export interface JudgeVerdict {
   pass: boolean;
   evidence: string;
   costUsd: number;
+  /** The cascade stage that decided; absent for a single judge. */
+  stage?: Stage;
+  /** The cascade's strict and lenient judges disagree: for a person, neither a pass nor a fail. */
+  dispute?: boolean;
 }
 
 /** Grades one output against a narrow rubric. Throws on a failed call, which is a failed run, not a verdict. */
@@ -66,9 +71,13 @@ export function parseModel(spec: string): ModelSpec {
   return { provider, model, effort: effort || null };
 }
 
-/** The judge must be another model than the one under test: a model grading its own output is no check. */
-export function checkJudge(under: ModelSpec, judge: ModelSpec) {
+/**
+ * The judge must be another model than the one under test, and of another family unless that is asked for: a model grading
+ * its own output is no check, and one of its own family shares its blind spots.
+ */
+export function checkJudge(under: ModelSpec, judge: ModelSpec, opts: { allowSameFamily?: boolean } = {}) {
   if (under.provider === judge.provider && under.model === judge.model) throw new Error(`the judge must be a different model from the one under test (both are ${judge.provider}/${judge.model})`);
+  if (!opts.allowSameFamily && under.provider === judge.provider) throw new Error(`the judge must be of another model family than the one under test (both are ${judge.provider}); --allow-same-family accepts a judge that shares its blind spots`);
 }
 
 const haltOf = (e: unknown): BuildHalt | null => (e instanceof BuildHalt ? e : e instanceof AggregateError ? (e.errors.map(haltOf).find(Boolean) ?? null) : null);
@@ -129,6 +138,7 @@ export async function runGolden(input: RunInput): Promise<RunOutput> {
       result = { ok: false, error: message(e), costUsd: 0 };
     }
     if (!result.ok) return done({ pass: false, errored: true, failed: [], note: result.error.slice(0, MESSAGE_MAX), costUsd: result.costUsd });
+    let decidedBy: RunRecord["decidedBy"] = "code";
     const failed = runChecks(result.output, c.checks).filter((r) => !r.pass);
     let cost = result.costUsd;
     let note = failed.map((f) => `${f.id}${f.found ? `: ${f.found}` : ""}`).join("; ") || undefined;
@@ -142,6 +152,8 @@ export async function runGolden(input: RunInput): Promise<RunOutput> {
       try {
         const verdict = await input.judge(c.rubric, { input: c.input, output: result.output }, `${unit}/judge`);
         cost += verdict.costUsd;
+        decidedBy = verdict.stage ?? "judge";
+        if (verdict.dispute) return done({ pass: false, errored: false, ungraded: true, failed: [], note: `disputed, for a person: ${verdict.evidence.slice(0, MESSAGE_MAX)}`, costUsd: cost, decidedBy });
         if (!verdict.pass) {
           failed.push({ id: "judge", pass: false });
           note = `judge: ${verdict.evidence.slice(0, MESSAGE_MAX)}`;
@@ -153,7 +165,7 @@ export async function runGolden(input: RunInput): Promise<RunOutput> {
         note = `judge failed: ${message(e)}`;
       }
     }
-    done({ pass: !failed.length, errored, failed: failed.map((f) => f.id), note, costUsd: cost });
+    done({ pass: !failed.length, errored, failed: failed.map((f) => f.id), note, costUsd: cost, decidedBy: errored ? undefined : failed.some((f) => f.id !== "judge") ? "code" : decidedBy });
   };
 
   const worker = async () => {

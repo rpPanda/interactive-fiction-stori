@@ -11,13 +11,31 @@ import type { Brief } from "@/src/story/brief";
 import { actorOf, chapterForm, genreOf, namedBy, namesPeople, warns, type Action, type Form, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffer, acceptedOffers, applyStory, hopefulOffer, hopefulOffers, hopeLeft, legalActions, maxChoices, MAX_CHOICES, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { CANON_BRIEF, SLOT } from "@/src/story/prompt-canon";
-import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
+import { BYTES_PER_WORD, outputCapFor, REFERENCE_WORDS, wordsIn } from "@/src/story/chapter-size";
 import { derivedVersion } from "@/src/story/prompt-version";
 import { asData } from "@/src/story/untrusted";
 
-/** In bytes, as tokenBound measures, for choice wording and titles after a chapter of the reference length (chapter-size.ts); the wording of the choices after a chapter reads it whole, so its cap is `choicesInputCap` of the chapter's words. */
+/** In bytes, as tokenBound measures, for choice wording and titles after a chapter of the reference length (chapter-size.ts); `choicesCaps` is what the wording of a chapter's choices has. */
 export const SMALL_INPUT_CAP = 20_000;
-export const choicesInputCap = (words: number) => inputCapFor(SMALL_INPUT_CAP, words);
+/** The most of the chapter just read that the choices are worded from: its end. A chapter in scenes runs to 5,000 words; one of the earlier length is under this, whole. */
+const CHAPTER_TAIL_CHARS = 13_000;
+/** The end of a chapter's text, from a paragraph's start, when it is longer than `max`. */
+const endOf = (text: string, max: number) => (text.length <= max ? text : `…\n\n${text.slice(text.length - max).replace(/^[\s\S]*?\n\n/, "")}`);
+/** What of the chapter just read the choices are worded from. */
+export const choicesWindow = (chapter: string) => endOf(chapter, CHAPTER_TAIL_CHARS);
+/**
+ * The one rule for the size of the choices' wording, derived from the text it is sent: the chapter's end, at most CHAPTER_TAIL_CHARS (so
+ * a longer chapter costs what the window costs, and the wording of the choices after a chapter of the reference length, 1,500 words,
+ * is as it always was). The input cap is the reference cap and the window's bytes beyond the reference chapter's; the output cap follows
+ * the window's words as the other chapter-reading calls' do (chapter-size.ts).
+ */
+const choicesCapsFor = (bytes: number, words: number) => ({
+  maxInputTokens: SMALL_INPUT_CAP + Math.max(0, bytes - REFERENCE_WORDS * BYTES_PER_WORD),
+  maxOutputTokens: outputCapFor(4_000, words),
+});
+export const choicesCaps = (window: string) => choicesCapsFor(Buffer.byteLength(window, "utf8"), wordsIn(window));
+/** What a reservation holds the choices' wording to: the longest the window can be, in bytes (the curly quotes and dashes of prose set in type take three each) and in words (five bytes a word, a short word's). */
+export const CHOICES_CAPS_AT_MOST = choicesCapsFor(Math.ceil(CHAPTER_TAIL_CHARS * 1.15), Math.ceil(CHAPTER_TAIL_CHARS / 5));
 const numberWords = ["one", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 /** Shortens text to a limit at a word boundary. */
@@ -359,13 +377,14 @@ export async function wordChoices(
     };
   };
   const offers = useModel ? listedOffers(state, legal.length) : [];
+  const window = choicesWindow(read.at(-1) ?? "");
   const result = useModel
-    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), maxOutputTokens: outputCapFor(4_000, wordsIn(read.at(-1) ?? "")), maxInputTokens: choicesInputCap(wordsIn(read.at(-1) ?? "")) }, choicesPromptFor(genreOf(plan).noun, namesPeople(genreOf(plan)), chapterForm(plan, state.chapter + 1), offers.length > 0), {
+    ? await callStructured({ db, stage: "story-choices", tier: "small", unit, choice: SMALL(), ...choicesCaps(window) }, choicesPromptFor(genreOf(plan).noun, namesPeople(genreOf(plan)), chapterForm(plan, state.chapter + 1), offers.length > 0), {
         hero,
         tone: state.settings!.tone,
         count,
         actions: legal.map((a) => ({ ...a, label: plain(a), place: a.place && withoutUnmet(a.place, plan, hero, read, a.place), naming: namedBy(a) && calls(namedBy(a)!).as })),
-        chapter: read.at(-1) ?? "",
+        chapter: window,
         ...(offers.length ? { offers } : {}),
       })
     : null;

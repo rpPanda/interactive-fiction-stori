@@ -6,6 +6,7 @@ import { ChroniclerCase, playCase } from "@/eval/golden/agent.chronicler/target"
 import { assertLocalDatabase, cleaningUp, cleanEval } from "@/eval/runner/clean";
 import { loadGoldenSet } from "@/eval/runner/golden";
 import type { Target } from "@/eval/runner/run";
+import { buildCaseWorld } from "@/eval/golden/builder.situations/world";
 import { sha256 } from "@/src/corpus/parse";
 import type { Db } from "@/src/db";
 import { createTestDb } from "./test-db";
@@ -50,6 +51,27 @@ describe("a world an eval target builds", () => {
     // The real world and the book it is made over stay.
     expect(await db.selectFrom("world").select("id").where("id", "=", other.worldId).execute()).toHaveLength(1);
     expect(await db.selectFrom("work").select("id").where("slug", "=", BOOK).execute()).toHaveLength(1);
+  });
+});
+
+describe("a builder eval case's own world and book", () => {
+  const spec = { title: "A Small Case", chapters: [["Ann met Bo at the mill.", "They spoke of the ferry."]], people: [{ name: "Ann", aliases: [], kind: "character" as const }, { name: "Bo", aliases: [], kind: "character" as const }] };
+
+  it("is removed when its run ends, the book with it, and by eval:clean when a run was killed", async () => {
+    const before = await state();
+    const works = async () => Number((await db.selectFrom("work").select((eb) => eb.fn.countAll().as("n")).where("slug", "like", "eval-%").executeTakeFirstOrThrow()).n);
+    const books = await works();
+    expect(books).toBe(0);
+    await cleaningUp(db, { id: "t", prompts: () => [], run: async () => (await buildCaseWorld(db, spec), { ok: true, output: null, costUsd: 0 }) }).run(null, { unit: "eval/x/t/c/1" });
+    expect(await state()).toEqual(before);
+    expect(await works()).toBe(books);
+
+    await buildCaseWorld(db, spec);
+    await buildCaseWorld(db, spec);
+    expect(await works()).toBe(books + 2);
+    expect(await cleanEval(db, fixture)).toMatchObject({ worlds: 2 });
+    expect(await state()).toEqual(before);
+    expect(await works()).toBe(books);
   });
 });
 

@@ -4,7 +4,7 @@ import type { Brief, Narration } from "@/src/story/brief";
 /** One step of a writer, over all its attempts. */
 export interface BenchCall {
   callIds: string[];
-  step: "write" | "plan" | "polish";
+  step: "write" | "plan" | "polish" | "scene";
   model: string;
   reasoningEffort: string | null;
   attempts: number;

@@ -3,12 +3,12 @@ import { Suspense, type ReactElement } from "react";
 export type Load = () => Promise<{ default: (props: never) => unknown }>;
 
 /** Calls a page the way Next does: the default export, then what sits inside its Suspense. Returns every string it would show. */
-export async function show(load: Load, props: Record<string, unknown>): Promise<string> {
+export async function show(load: Load, props: Record<string, unknown>, maxDepth = 12): Promise<string> {
   const page = (await load()).default as (props: unknown) => unknown;
   const strings: string[] = [];
   const pending: Promise<unknown>[] = [];
   const walk = (node: unknown, depth = 0): void => {
-    if (depth > 12 || node === null || node === undefined) return;
+    if (depth > maxDepth || node === null || node === undefined) return;
     if (typeof node === "string") strings.push(node);
     else if (Array.isArray(node)) node.forEach((n) => walk(n, depth + 1));
     else if (typeof node === "object" && "props" in node) {

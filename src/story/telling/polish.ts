@@ -10,8 +10,8 @@ import { parseMark, sectionIndexes, typeset } from "./typeset";
 
 /** In bytes, as tokenBound measures: the voice sheet, the brief, and each flagged paragraph with its two neighbours. */
 export const POLISH_INPUT_CAP = 40_000;
-/** Reasoning at low effort and a few rewritten paragraphs. */
-export const POLISH_OUTPUT_CAP = 3_000;
+/** A few rewritten paragraphs, and the reasoning before them: 3k when the pass ran at low effort (1.8k used on average), 10k now the prose role's site model runs at xhigh, where a cap the reasoning fills leaves a polish that changes nothing. */
+export const POLISH_OUTPUT_CAP = 10_000;
 /** A rewrite may be this much shorter or longer than the paragraph it replaces. */
 const LENGTH_SLACK = 0.3;
 /** A closing paragraph that drops its summing-up sentence may be this much shorter. */
@@ -76,6 +76,8 @@ export async function polishChapter(
   paragraphs: string[],
   from: number,
   signal?: AbortSignal,
+  /** False for the paragraphs of a chapter so far (a scene written live), whose last paragraph is a scene's and not the chapter's: it is not held to landing the hook. */
+  endsChapter = true,
 ): Promise<string[]> {
   const flagged: FlaggedParagraph[] = [];
   // The last paragraph of every chapter but the one that ends the story must land the hook and stop; the ending's closing passage may look back.
@@ -84,7 +86,7 @@ export async function polishChapter(
   paragraphs.forEach((paragraph, index) => {
     // A mark (a scene break, a letter's date) is not prose: no stock phrase is looked for in it.
     if (index < from || parseMark(paragraph)) return;
-    const closing = lands && index === paragraphs.length - 1;
+    const closing = lands && endsChapter && index === paragraphs.length - 1;
     const hits = hitsIn(paragraph, closing);
     if (hits.length) flagged.push({ index, paragraph, before: paragraphs[index - 1] ?? null, after: paragraphs[index + 1] ?? null, hits, closing, ...(sections ? { section: sections[index] + 1 } : {}) });
   });

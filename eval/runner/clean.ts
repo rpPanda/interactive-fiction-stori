@@ -72,21 +72,24 @@ export async function deleteWorlds(db: Db, worldIds: string[]): Promise<void> {
   if (worldIds.length) await removeAll(db, "world", sql`id = any(${worldIds}::uuid[])`);
 }
 
-const built = new AsyncLocalStorage<Set<string>>();
+const built = new AsyncLocalStorage<{ worlds: Set<string>; works: Set<string> }>();
 
 /** Notes a world an eval target built, so that the run it belongs to removes it when it ends. Outside a run it notes nothing. */
-export const builtWorld = (worldId: string) => void built.getStore()?.add(worldId);
+export const builtWorld = (worldId: string) => void built.getStore()?.worlds.add(worldId);
+/** Notes a book an eval target ingested for itself (a case's own, under a slug of its own), removed with the run. The shared fixture book is not noted. */
+export const builtWork = (workId: string) => void built.getStore()?.works.add(workId);
 
 /** The target, with every world it builds in a run taken away when the run ends, passed, failed or threw. Each run has its own set, so runs side by side do not touch each other's. */
 export function cleaningUp(db: Db, target: Target): Target {
   return {
     ...target,
     async run(input, env) {
-      const worlds = new Set<string>();
+      const made = { worlds: new Set<string>(), works: new Set<string>() };
       try {
-        return await built.run(worlds, () => target.run(input, env));
+        return await built.run(made, () => target.run(input, env));
       } finally {
-        await deleteWorlds(db, [...worlds]).catch((e) => console.error(`eval: could not remove the worlds of ${env.unit}:`, e instanceof Error ? e.message : e));
+        await deleteWorlds(db, [...made.worlds]).catch((e) => console.error(`eval: could not remove the worlds of ${env.unit}:`, e instanceof Error ? e.message : e));
+        if (made.works.size) await removeAll(db, "work", sql`id = any(${[...made.works]}::uuid[])`).catch((e) => console.error(`eval: could not remove the books of ${env.unit}:`, e instanceof Error ? e.message : e));
       }
     },
   };
@@ -109,6 +112,14 @@ export async function cleanEval(db: Db, fixture: FixtureWork): Promise<{ worlds:
     .where("file_sha256", "=", fixture.fileSha256)
     .where((eb) => eb.not(eb.exists(eb.selectFrom("world_source").select("work_id").whereRef("world_source.work_id", "=", "work.id"))))
     .execute();
-  if (unused.length) await removeAll(db, "work", sql`id = any(${unused.map((w) => w.id)}::uuid[])`);
-  return { worlds: worlds.length, works: unused.length };
+  // The books a case wrote for itself (buildCaseWorld: eval-, eight hex digits) that no world reads.
+  const own = await db
+    .selectFrom("work")
+    .select("id")
+    .where(sql<boolean>`slug ~ '^eval-[0-9a-f]{8}$'`)
+    .where((eb) => eb.not(eb.exists(eb.selectFrom("world_source").select("work_id").whereRef("world_source.work_id", "=", "work.id"))))
+    .execute();
+  const gone = [...unused, ...own];
+  if (gone.length) await removeAll(db, "work", sql`id = any(${gone.map((w) => w.id)}::uuid[])`);
+  return { worlds: worlds.length, works: gone.length };
 }

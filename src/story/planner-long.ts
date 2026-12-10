@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type CallContext, type CallResult, type PromptModule } from "@/src/llm/call";
+import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice } from "@/src/llm/providers";
 import type { GenrePack } from "@/src/packs/schema";
 import { bookFor, castProblems } from "./book";
@@ -244,9 +245,7 @@ export const TOKENS_PER_EXTRA_CHAPTER = 2_000;
 const extraChapters = (chapters: number) => Math.max(0, chapters - LENGTH_CHAPTERS.short.target);
 export const spineOutputCap = (length: LongLength) => PLAN_OUTPUT_CAP + TOKENS_PER_EXTRA_CHAPTER * extraChapters(LENGTH_CHAPTERS[length].target);
 export const partOutputCap = (chapters: number) => PLAN_OUTPUT_CAP + TOKENS_PER_EXTRA_CHAPTER * extraChapters(chapters);
-/** The cap of the one more call a cut-off answer is given: half as much again, to the thousand, and never past what a model can write. */
-export const MAX_PLAN_OUTPUT_TOKENS = 64_000;
-export const raisedOutputCap = (cap: number) => Math.min(Math.ceil((cap * 1.5) / 1_000) * 1_000, MAX_PLAN_OUTPUT_TOKENS);
+export { raisedOutputCap };
 
 /**
  * One planning call, and one more at a higher cap when the first was cut off (finish reason length): what it was asked for,
@@ -254,7 +253,7 @@ export const raisedOutputCap = (cap: number) => Math.min(Math.ceil((cap * 1.5) /
  */
 async function callPlanning<I, O>(ctx: CallContext & { maxOutputTokens: number }, prompt: PromptModule<I, O>, input: I): Promise<CallResult<O>> {
   const first = await callStructured(ctx, prompt, input);
-  if (first.ok || !first.error.startsWith("truncated:")) return first;
+  if (first.ok || !wasCutOff(first.error)) return first;
   const again = await callStructured({ ...ctx, maxOutputTokens: raisedOutputCap(ctx.maxOutputTokens) }, prompt, input);
   return { ...again, attemptIds: [...first.attemptIds, ...again.attemptIds] };
 }

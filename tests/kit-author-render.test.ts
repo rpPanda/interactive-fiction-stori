@@ -62,6 +62,13 @@ describe("the preview's page, rendered", () => {
     expect(night.includes('data-mode="auto"')).toBe(false);
     expect(night.includes("data-dark")).toBe(true);
   });
+
+  it("renders as the editor frames it, with the key it hides draft looks under in place of a catalogue world", async () => {
+    const { LivePreview } = await import("@/app/looks/[world]/preview/LivePreview");
+    const { SAMPLE_PATHS, SAMPLE_STORY, SAMPLE_TITLE } = await import("@/src/looks/sample-chapter");
+    const html = renderToString(createElement(LivePreview, { title: SAMPLE_TITLE, story: SAMPLE_STORY, paths: SAMPLE_PATHS, saved: holmesKit() }));
+    expect(html.includes('data-mode="day"')).toBe(true);
+  });
 });
 
 describe("the kit editor, rendered", () => {

@@ -271,8 +271,11 @@ export async function runAgent<O>(run: AgentRun<O>): Promise<AgentResult<O>> {
     },
     ...capped(choice, maxOutputTokens),
     maxRetries: 1,
-    // Spans carry timing and usage only: the book text in a prompt is untrusted and may be private, and model_call keeps it.
-    telemetry: { functionId: promptId, recordInputs: false, recordOutputs: false },
+    // Each step is a span (the SDK's, when an exporter is set: OTEL_TRACES_EXPORTER or OTEL_EXPORTER_OTLP_ENDPOINT, src/telemetry.ts)
+    // carrying the agent's stage, unit and prompt version. Spans carry timing and usage only: the book text in a prompt is
+    // untrusted and may be private, and model_call keeps it.
+    runtimeContext: { stage: run.stage, unit: run.unit ?? "", promptVersion: run.version ?? 1 },
+    telemetry: { functionId: promptId, recordInputs: false, recordOutputs: false, includeRuntimeContext: { stage: true, unit: true, promptVersion: true } },
   });
 
   const finish = async (outcome: AgentOutcome, steps: number, answer: { ok: true; output: O } | { ok: false; error: string }): Promise<AgentResult<O>> => {

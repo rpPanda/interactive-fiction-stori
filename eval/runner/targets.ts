@@ -6,8 +6,11 @@ import { z } from "zod";
 import { CastingCase, castingTarget } from "@/eval/golden/agent.casting/target";
 import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
 import { ChroniclerCase, chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
+import { SeedCase, builderSeedsTarget } from "@/eval/golden/builder.seeds/target";
+import { SituationCase, builderSituationsTarget } from "@/eval/golden/builder.situations/target";
 import { FixedCase, invariantsTarget } from "@/eval/golden/check.invariants/target";
 import { RatingCase, ratingTarget } from "@/eval/golden/check.rating/target";
+import { VillainCase, villainTarget } from "@/eval/golden/check.villain/target";
 import { LookDraftCase, lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { ConfirmCase, confirmTarget } from "@/eval/golden/story.memory.confirm/target";
 import { CHARACTER_SHEETS, GENRE_NOTES, SCENES, VOICE_PROFILE, WORLD_NAME } from "@/eval/prose-bench/fixtures";
@@ -380,13 +383,16 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "agent.casting": CastingCase,
   "agent.showrunner": ShowrunnerCase,
   "agent.chronicler": ChroniclerCase,
+  "builder.situations": SituationCase,
+  "builder.seeds": SeedCase,
   "story.memory.confirm": ConfirmCase,
   "check.invariants": FixedCase,
   "check.rating": RatingCase,
+  "check.villain": VillainCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), builderSituationsTarget(db), builderSeedsTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db), villainTarget(db)];
   // Every world a run builds is taken away when the run ends (clean.ts), so the database holds none of them after.
   return Object.fromEntries(all.map((t) => [t.id, cleaningUp(db, t)]));
 }

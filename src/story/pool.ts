@@ -16,7 +16,7 @@ import { DEFAULT_GENRE, type ShelfSlot } from "./genres";
 import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
-import type { Settings, StoryOperationBody } from "./state";
+import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
@@ -27,6 +27,7 @@ import { currentReaderWorld, getReaderWorld, lockReaderWorld, readerOpsNow, read
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
+import { loadPlannerSeeds } from "./seeds";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
@@ -186,6 +187,8 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
   const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at, readerWorldId, readerWorldOps });
   const recent = await recentPlans(db, worldId, undefined, owner);
+  // The seeds the author approved are optional premises, offered where the story begins at the book's own opening: a seat reads the book cut, which a seed that rests on the whole of it would not respect.
+  const seeds = entry ? [] : await loadPlannerSeeds(db, worldId, pin, casting, recent.length);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
     tone: controls.tone ?? AHEAD.tone,
@@ -201,7 +204,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}), ...(seeds.length ? { seeds } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
     terms.showrunner && length && length !== "short" ? { showrunner: { seq: pin, reuse: Boolean(unit), ...(readerWorldId ? { readerWorldId, readerWorldOps } : {}) } } : undefined,
@@ -393,6 +396,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(parsed.data.seat ? { seat: parsed.data.seat } : {}),
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
       outputCheck: true,
+      scenes: SCENES_VERSION,
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.

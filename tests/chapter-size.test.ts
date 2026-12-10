@@ -10,7 +10,7 @@ import { narrowPrompt } from "@/src/story/memory/narrow";
 import { checkClaimsPrompt, checkPrompt, MEMORY_CAPS, memoryCaps, recordClaimsPrompt, recordPrompt } from "@/src/story/memory/record";
 import { REPAIR_CAPS, repairCaps, repairPrompt } from "@/src/story/memory/repair";
 import { RESERVE_PARTS, COST } from "@/src/story/service";
-import { choicesInputCap, choicesPromptFor, SMALL_INPUT_CAP } from "@/src/story/telling/choices";
+import { choicesCaps, CHOICES_CAPS_AT_MOST, choicesPromptFor, choicesWindow, SMALL_INPUT_CAP } from "@/src/story/telling/choices";
 import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } from "@/src/story/telling/write";
 
 // The caps of the calls that read a chapter were set for chapters of about 1,500 words; a chapter of a new story may run to
@@ -53,11 +53,19 @@ describe("a chapter of the longest length", () => {
     expect(size(outputRepairPrompt, { audience: "Teens", issues: [{ paragraph: 4, kind: "minor", why: "x" }], paragraphs: paragraphs.slice(3, 6).map((p, i) => ({ index: i + 4, text: p, before: null, after: null })) }), "output repair").toBeLessThanOrEqual(caps.input);
 
     const actions = Array.from({ length: 3 }, (_, i) => ({ key: `a${i}`, after: 1, kind: "deed", label: "Hester keeps the letter to herself", requires: { reveals: [], flags: [] }, effects: { reveals: [], flags: [], cost: null }, outcome: "x", place: null, present: [], naming: null })) as never;
-    expect(size(choicesPromptFor("mystery"), { hero, tone: "tense", count: 3, actions, chapter: prose }), "choices").toBeLessThanOrEqual(choicesInputCap(words));
+    // The choices are worded from the chapter's end, at most its window: what is sent is under the cap its own bytes give, and the cap a reservation holds.
+    const window = choicesWindow(prose);
+    expect(window.length).toBeLessThan(prose.length);
+    const asked = size(choicesPromptFor("mystery"), { hero, tone: "tense", count: 3, actions, chapter: window });
+    expect(asked, "choices").toBeLessThanOrEqual(choicesCaps(window).maxInputTokens);
+    expect(choicesCaps(window).maxInputTokens).toBeLessThanOrEqual(CHOICES_CAPS_AT_MOST.maxInputTokens);
+    const offers = [["a0", "a1", "a2"], ["a0", "a1", "a3"], ["a0", "a2", "a3"], ["a1", "a2", "a3"]];
+    expect(size(choicesPromptFor("mystery", true, "prose", true), { hero, tone: "tense", count: 3, actions, chapter: window, offers }), "choices with offers").toBeLessThanOrEqual(choicesCaps(window).maxInputTokens);
   });
 
   it("had no cap to fit before: the caps for the reference chapter are refused it", () => {
     expect(size(checkPrompt, { hero, names, facts: [], chapter: prose })).toBeGreaterThan(CHECK_INPUT_CAP / 2);
+    // Sent whole, as it was before the window, a chapter this long passes the reference cap.
     expect(size(choicesPromptFor("mystery"), { hero, tone: "tense", count: 3, actions: [], chapter: prose })).toBeGreaterThan(SMALL_INPUT_CAP);
   });
 
@@ -79,7 +87,7 @@ describe("a chapter of the reference length or less, as every story begun before
       expect(memoryCaps(words)).toEqual(MEMORY_CAPS);
       expect(repairCaps(words)).toEqual(REPAIR_CAPS);
       expect(checkCaps(words)).toEqual({ input: CHECK_INPUT_CAP, reading: CHECK_OUTPUT_CAP, repair: REPAIR_OUTPUT_CAP });
-      expect(choicesInputCap(words)).toBe(SMALL_INPUT_CAP);
+      expect(choicesCaps("lant ".repeat(words))).toEqual({ maxInputTokens: SMALL_INPUT_CAP, maxOutputTokens: 4_000 });
       expect(outputCapFor(4_000, words)).toBe(4_000);
     }
     expect(wordsIn(["one two", "three\n\nfour  five"])).toBe(5);

@@ -71,6 +71,12 @@ export type StoryView = {
   people: Record<string, string>; // name to public part
   /** Each person met, by name, to what the protagonist knows of them from the chapters before this one, as short lines in story order. */
   peopleKnown?: Record<string, string[]>;
+  /** For each of those lines, the chapter whose words it is: person, then line, to the chapter's number. */
+  peopleKnownIn?: Record<string, Record<string, number>>;
+  /** Between the acts: the reader has chosen at an act break and the next part is not in the book yet. Which stage it is at, and since when (ISO); null or absent when there is no act break to wait at. */
+  actBreak?: { stage: "planning" | "writing"; since: string } | null;
+  /** The one picture the part-end page sets under the recap, the first of: the next part's headpiece, a cameo of someone central to the act, the place's plate; absent where none is drawn. */
+  interludeArt?: string | null;
 };
 
 /**
@@ -191,16 +197,19 @@ export function compile(story: SampleStory, made: string[]): StoryView {
   }
 
   // What the protagonist knows of each person met, from the chapters before the one being read.
-  const before = kept.slice(0, -1).flat();
-  const text = before.map((p) => p.text).join("\n");
-  const met = (name: string) => before.some((p) => p.meets?.includes(name)) || namedIn(text, name);
+  const before = kept.slice(0, -1).flatMap((paragraphs, i) => paragraphs.map((p) => ({ p, chapter: i + 1 })));
+  const text = before.map(({ p }) => p.text).join("\n");
+  const met = (name: string) => before.some(({ p }) => p.meets?.includes(name)) || namedIn(text, name);
   const peopleKnown: Record<string, string[]> = {};
-  for (const p of before) {
+  const peopleKnownIn: Record<string, Record<string, number>> = {};
+  for (const { p, chapter } of before) {
     if (!p.learns || !p.learnsOf || !met(p.learnsOf)) continue;
     const lines = (peopleKnown[p.learnsOf] ??= []);
-    if (!lines.includes(p.learns)) lines.push(p.learns);
+    if (lines.includes(p.learns)) continue;
+    lines.push(p.learns);
+    (peopleKnownIn[p.learnsOf] ??= {})[p.learns] = chapter;
   }
-  return { target: story.target, chapters, ending, people: story.people, peopleKnown };
+  return { target: story.target, chapters, ending, people: story.people, peopleKnown, peopleKnownIn };
 }
 
 /** The parts of a longer book as the reader may know them: each one's name and the chapters it spans. What a part is for stays in the plan. */

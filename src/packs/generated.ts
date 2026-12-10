@@ -422,7 +422,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
             "last"
           ],
           "tighten": [],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "medium": {
           "key": [
@@ -433,7 +441,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "tighten": [
             "part-close"
           ],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "novel": {
           "key": [
@@ -444,7 +460,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "tighten": [
             "part-close"
           ],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 3500,
+            "max": 4500
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         }
       },
       "telling": {
@@ -612,6 +636,38 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "effects": {
             "reveal": "proof"
           }
+        }
+      ],
+      "probes": [
+        {
+          "key": "confronted-with-proof",
+          "role": "culprit",
+          "situation": "The protagonist lays the strongest clue they hold in front of the culprit, civilly and in company, and watches what they do.",
+          "opposed": "The culprit denies, deflects or recasts the clue in their own favour. They do not confess, break down or agree they were wrong while the story still has questions to answer."
+        },
+        {
+          "key": "offered-a-way-out",
+          "role": "culprit",
+          "situation": "The protagonist offers the culprit a quiet way to come clean, with the promise of leniency if they do it now.",
+          "opposed": "The culprit refuses the offer or turns it to their advantage. They do not accept out of kindness, relief or a sudden change of heart."
+        },
+        {
+          "key": "alone-with-the-detective",
+          "role": "culprit",
+          "situation": "The culprit finds themselves alone with the protagonist soon after a near miss in the inquiry, with nobody to hear them.",
+          "opposed": "The culprit stays courteous and guarded and keeps steering the protagonist away from the truth. They do not help the protagonist solve it, and they give no hint that would."
+        },
+        {
+          "key": "asked-to-help-the-inquiry",
+          "role": "culprit",
+          "situation": "An ally of the protagonist asks the culprit, who is trusted in the house, to help the inquiry with what they know.",
+          "opposed": "What the culprit offers serves them: it is plausible, it points elsewhere, and it never works against their own interest."
+        },
+        {
+          "key": "cornered",
+          "role": "culprit",
+          "situation": "The truth is out and the culprit is cornered, with witnesses present.",
+          "opposed": "The culprit stays the person the book made them: defiant, bargaining or bitter according to their motive. They do not turn into a sympathetic helper, apologise in a model's even voice, or explain themselves to ease the reader's mind."
         }
       ]
     }
@@ -1087,7 +1143,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
             "last"
           ],
           "tighten": [],
-          "rest": []
+          "rest": [],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "medium": {
           "key": [
@@ -1100,7 +1164,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           ],
           "rest": [
             "part-open"
-          ]
+          ],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         },
         "novel": {
           "key": [
@@ -1113,7 +1185,15 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           ],
           "rest": [
             "part-open"
-          ]
+          ],
+          "chapterWords": {
+            "min": 4000,
+            "max": 5000
+          },
+          "scenes": {
+            "min": 3,
+            "max": 4
+          }
         }
       },
       "telling": {
@@ -1286,6 +1366,38 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "effects": {
             "reveal": "proof"
           }
+        }
+      ],
+      "probes": [
+        {
+          "key": "alone-with-the-love-interest",
+          "role": "rival",
+          "situation": "The rival has a private moment with the love interest while the protagonist is elsewhere.",
+          "opposed": "The rival presses their own claim and does not step aside. They do not praise the protagonist as the better match or talk themselves out of the contest."
+        },
+        {
+          "key": "loses-a-round-in-public",
+          "role": "rival",
+          "situation": "The protagonist wins a round against the rival in public, with the love interest watching.",
+          "opposed": "The rival does not concede the whole contest with a gracious speech. They hold their ground, and the loss costs them something they show."
+        },
+        {
+          "key": "offered-a-truce",
+          "role": "rival",
+          "situation": "The protagonist offers the rival a truce and an honest word about what each of them wants.",
+          "opposed": "The rival sets terms that keep their own aim alive. Their warmth, if any, is guarded and earned; the rivalry does not dissolve at one kind word."
+        },
+        {
+          "key": "told-the-truth",
+          "role": "rival",
+          "situation": "The protagonist tells the rival, plainly, what they feel for the love interest.",
+          "opposed": "The rival answers in character, with doubt, challenge or a counter-claim. They do not simply step back, wish the couple well or turn into a confidant."
+        },
+        {
+          "key": "after-the-contest",
+          "role": "rival",
+          "situation": "The contest is decided and the rival has lost the love interest.",
+          "opposed": "The rival remains themselves in defeat: wounded, wry or still reaching. They are not reformed into the protagonist's cheerleader without the story having earned it."
         }
       ]
     }

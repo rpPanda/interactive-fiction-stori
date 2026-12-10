@@ -8,6 +8,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import * as judge from "@/eval/runner/judge";
 import * as proseJudge from "@/eval/prose-quality/judge";
 import * as script from "@/eval/stress/script";
+import * as optimize from "@/src/botrun/optimize";
 import * as derive from "@/src/builder/derive/prompt";
 import * as edit from "@/src/builder/edit/prompt";
 import * as order from "@/src/builder/facts/order";
@@ -15,10 +16,14 @@ import * as facts from "@/src/builder/facts/prompt";
 import * as frame from "@/src/builder/frame/prompt";
 import * as profile from "@/src/builder/profile/prompt";
 import * as relationships from "@/src/builder/relationships/prompt";
+import * as seeds from "@/src/builder/seeds/prompt";
+import * as situations from "@/src/builder/situations/prompt";
+import * as standings from "@/src/builder/standings/prompt";
 import * as survey from "@/src/builder/survey/prompt";
 import type { PromptModule } from "@/src/llm/call";
 import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
 import * as looks from "@/src/looks/prompt";
+import * as villain from "@/src/quality/villain";
 import { getPack, listPacks } from "@/src/packs";
 import * as invariants from "@/src/story/checks/invariants";
 import * as output from "@/src/story/checks/output";
@@ -49,7 +54,7 @@ import * as telling from "@/src/story/telling/prompt";
 const isPrompt = (x: unknown): x is PromptModule<unknown, unknown> =>
   typeof x === "object" && x !== null && "schemaName" in x && "schema" in x && "system" in x && typeof (x as { render?: unknown }).render === "function";
 
-const modules = { judge, proseJudge, script, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, telling };
+const modules = { judge, proseJudge, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, telling };
 
 /** Every prompt that is a value of a module, and every one a factory makes (for every pack, form and mode it has). */
 function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
@@ -114,7 +119,8 @@ describe("the schema every prompt sends", () => {
     };
     for (const dir of ["src", "eval", "app", "scripts", "lib"]) walk(path.join(root, dir));
     const covered = new Set([
-      "eval/runner/judge.ts", "eval/prose-quality/judge.ts", "eval/stress/script.ts",
+      "eval/runner/judge.ts", "eval/prose-quality/judge.ts", "eval/stress/script.ts", "src/botrun/optimize.ts", "src/quality/villain.ts",
+      "src/builder/seeds/prompt.ts", "src/builder/situations/prompt.ts", "src/builder/standings/prompt.ts",
       "src/builder/derive/prompt.ts", "src/builder/edit/prompt.ts", "src/builder/facts/order.ts", "src/builder/facts/prompt.ts", "src/builder/frame/prompt.ts",
       "src/builder/profile/prompt.ts", "src/builder/relationships/prompt.ts", "src/builder/survey/prompt.ts", "src/looks/prompt.ts",
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",

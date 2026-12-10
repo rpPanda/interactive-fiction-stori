@@ -43,6 +43,8 @@ export function renderReport(r: GoldenResult, opts: { showHeldOut?: boolean } = 
   lines.push(`development: ${t.cases} cases, mean pass rate ${pct(t.passRate)}, ${t.flaky} flaky, ${t.runs} runs`);
   const ungraded = totals(r.cases);
   if (ungraded.ungraded) lines.push(`UNGRADED: ${ungraded.ungraded} runs passed their checks but have a rubric and no judge graded them (${r.judge ? "the judge" : "no --judge given"}); they are not in any pass rate above. Run again with --judge for their verdicts.`);
+  const disputed = r.records.filter((x) => x.decidedBy === "dispute").length;
+  if (disputed) lines.push(`DISPUTED: ${disputed} of those runs split the strict and the lenient judge, or the lenient one could not answer; a person decides them (see the notes in the saved result).`);
   if (held.length) {
     const h = totals(held);
     lines.push(`held out: ${h.cases} cases, mean pass rate ${pct(h.passRate)}, ${h.flaky} flaky, ${h.runs} runs`);

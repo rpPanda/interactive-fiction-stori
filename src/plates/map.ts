@@ -22,14 +22,14 @@ export interface MapLabel {
 
 /** The narrated place relations that still hold between these places: what the book says, not what a character claims or disputes. */
 export function placeRelations(state: Pick<WorldState, "facts">, placeIds: ReadonlySet<string>): MapEdge[] {
-  const edges = Object.values(state.facts).flatMap((f): MapEdge[] =>
-    (f.link === "part_of" || f.link === "connected_to") && !f.says && f.status === "accepted" && f.until === null && placeIds.has(f.subjectId) && placeIds.has(f.objectId) && f.subjectId !== f.objectId
-      ? [{ from: f.subjectId, to: f.objectId, link: f.link }]
-      : [],
-  );
-  // Connections go both ways: one edge each, from the lower id.
-  const key = (e: MapEdge) => (e.link === "connected_to" && e.from > e.to ? `${e.link}|${e.to}|${e.from}` : `${e.link}|${e.from}|${e.to}`);
-  return [...new Map(edges.map((e) => [key(e), e])).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, e]) => e);
+  const edges = Object.values(state.facts).flatMap((f): MapEdge[] => {
+    if ((f.link !== "part_of" && f.link !== "connected_to") || f.says || f.status !== "accepted" || f.until !== null) return [];
+    if (!placeIds.has(f.subjectId) || !placeIds.has(f.objectId) || f.subjectId === f.objectId) return [];
+    // A connection goes both ways, so it is kept once, from the lower id, however the book says it.
+    const flip = f.link === "connected_to" && f.subjectId > f.objectId;
+    return [{ from: flip ? f.objectId : f.subjectId, to: flip ? f.subjectId : f.objectId, link: f.link }];
+  });
+  return [...new Map(edges.map((e) => [`${e.link}|${e.from}|${e.to}`, e])).entries()].sort(([x], [y]) => x.localeCompare(y)).map(([, e]) => e);
 }
 
 /** Up to MAP_PLACES_MAX places: those that have a relation first, the more mentioned first, then the rest; in a stable order. */

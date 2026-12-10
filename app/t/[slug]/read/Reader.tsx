@@ -1245,7 +1245,7 @@ function Onward({ after }: { after?: After }) {
 }
 
 /** Passed for press: the finished book, as one copy of one edition. */
-function BoundEdition({
+export function BoundEdition({
   title: t,
   samples,
   samplePaths,

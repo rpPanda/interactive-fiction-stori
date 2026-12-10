@@ -278,17 +278,51 @@ export function stableId(...parts: string[]): string {
 /** The operations of a world's log that change nothing a story reads. */
 const NOT_CONTENT = ["world.ready", "world.unready", "version.publish"];
 
+/** Whether the world's log holds a change a story reads between two seqs, in either order. */
+async function contentBetween(db: Db, worldId: string, a: number, b: number): Promise<boolean> {
+  if (a === b) return false;
+  const [from, to] = [Math.min(a, b), Math.max(a, b)];
+  const changed = await db.selectFrom("operation").select("seq").where("world_id", "=", worldId).where("seq", ">", String(from)).where("seq", "<=", String(to)).where("kind", "not in", NOT_CONTENT).limit(1).executeTakeFirst();
+  return Boolean(changed);
+}
+
 /** Whether the edition new stories read holds something the reader's world has not been built on: a different pin with content between. */
 export async function newerEdition(db: Db, rw: Pick<ReaderWorld, "worldId" | "baseSeq">): Promise<number | null> {
   const pin = await pinFor(db, rw.worldId);
-  if (pin === rw.baseSeq) return null;
-  const [from, to] = [Math.min(pin, rw.baseSeq), Math.max(pin, rw.baseSeq)];
-  const changed = await db.selectFrom("operation").select("seq").where("world_id", "=", rw.worldId).where("seq", ">", String(from)).where("seq", "<=", String(to)).where("kind", "not in", NOT_CONTENT).limit(1).executeTakeFirst();
-  return changed ? pin : null;
+  return (await contentBetween(db, rw.worldId, pin, rw.baseSeq)) ? pin : null;
 }
 
 /** Whether a plan made on the current edition may read this reader's world: it is built on content the current edition holds. */
 export const readsCurrentEdition = async (db: Db, rw: Pick<ReaderWorld, "worldId" | "baseSeq">): Promise<boolean> => (await newerEdition(db, rw)) === null;
+
+/**
+ * The reader's world a story may be written from: the one it was begun in, in this world, built on the content the story's
+ * own pin holds (the view its plan and casting read), else null and the story reads the world as the author has it. A world the
+ * reader has since started fresh is still the one the story in progress was begun in. Null for a story that pinned nothing.
+ */
+export async function readerWorldAtPin(db: Db, readerWorldId: string | null, worldId: string, pin: number | string | null): Promise<string | null> {
+  const rw = readerWorldId && pin !== null ? await getReaderWorld(db, readerWorldId) : null;
+  return rw && rw.worldId === worldId && !(await contentBetween(db, worldId, Number(pin), rw.baseSeq)) ? rw.id : null;
+}
+
+/** The people and places a change names: who it is about. */
+export function partiesOf(body: Body): string[] {
+  switch (body.kind) {
+    case "fact.state":
+    case "fact.revise":
+      return [body.subjectId, body.objectId, ...(body.says ? [body.says] : [])];
+    case "event.add":
+      return body.participants;
+    case "knowledge.record":
+      return [body.whoId, ...(body.otherId ? [body.otherId] : [])];
+    case "relationship.interact":
+      return [body.fromId, body.towardId];
+    case "sheet.set":
+      return [body.entityId];
+    default:
+      return [];
+  }
+}
 
 const lineOf = (body: Body): string => {
   switch (body.kind) {

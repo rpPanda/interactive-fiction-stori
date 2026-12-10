@@ -1,6 +1,10 @@
 # Engine F: per-reader world
 
-Status: plan only, nothing changed. Part of "Book engine with an agent harness: overview and order". Needs Engine A (pinned snapshots, world tools) and Engine E (act breaks).
+Status: built in phase 4 (branch build/ph4-reader-world, migration 0022_reader_world.sql). Part of "Book engine with an agent harness: overview and order". Needs Engine A (pinned snapshots, world tools) and Engine E (act breaks).
+
+Known limits:
+- A world that was never published is read as having a newer edition whenever its author edits it (its pin is its latest seq), so a reader's world built before the edit is not read by plans until they update it.
+- Reflection (F5) and the next-read suggestion (F7) are tried once: a failed call is not retried, and the story's world goes without that step.
 
 ## Why
 What a reader does in a story should change the world for that reader, like a series of novels (INA: Mass Effect reads the last game's save when the sequel starts; Ashwell's loop and grow). Today a story never writes back and nothing carries over; plan/story-creator.md even says "the next story starts from the state the last one left", which contradicts "no story changes it". A private layer per reader resolves both: the shared world stays clean, the reader's world grows.
@@ -9,18 +13,18 @@ What a reader does in a story should change the world for that reader, like a se
 One continuous world per reader per world; stored with a parent pointer so separate timelines can come later; "Start fresh" offered. Everything stays subjective: standings as words, short facts with sources, no stats.
 
 ## Steps
-- [ ] F1 Tables and the reader's layer
-- [ ] F2 Allowed change types, reusing the world reducer
-- [ ] F3 Chronicler agent
-- [ ] F4 Reading the reader's world
-- [ ] F5 Reflection between stories
-- [ ] F6 Legacy heroes
-- [ ] F7 What to read next (story sifting)
-- [ ] F8 New editions of the world (rebase)
-- [ ] F9 Your world page; account merge
+- [x] F1 Tables and the reader's layer
+- [x] F2 Allowed change types, reusing the world reducer
+- [x] F3 Chronicler agent
+- [x] F4 Reading the reader's world
+- [x] F5 Reflection between stories
+- [x] F6 Legacy heroes
+- [x] F7 What to read next (story sifting)
+- [x] F8 New editions of the world (rebase)
+- [x] F9 Your world page; account merge
 
-## F1 Tables (migration 0020_reader_world.sql)
-reader_world (id, reader_id, world_id, base_seq, parent_id, created_at); reader_world_operation (reader_world_id, seq, kind, payload, story_id, chapter, created_at), append-only with the same trigger as operation.
+## F1 Tables (migration 0022_reader_world.sql)
+reader_world (id, reader_id, world_id, base_seq, parent_id, created_at); reader_world_operation (reader_world_id, seq, kind, payload, story_id, chapter, created_at), append-only with the same trigger as operation. Added: reader_world.ended_at (one current world per reader per world), dropped (what an update left behind) and next_read; reader_world_operation.actor and cites; story.reader_world_id, chronicled_through and reflected_at.
 
 ## F2 Change types
 A reader's view is the base snapshot replayed with their operations on top, through the existing reducer (src/world/reducer.ts). Their layer accepts only: fact.state and fact.revise; relationship.interact; knowledge.record; event.add; entity.add for invented characters only; sheet.set for the status field only. Each carries the story and chapter that caused it.
@@ -29,7 +33,7 @@ A reader's view is the base snapshot replayed with their operations on top, thro
 Reads the story's recorded facts (src/story/memory) and the world tools; proposes operations, each citing a quote from the story's own chapters. What a teller other than the frame narrator said stays a claim held by that teller (fact.state with says), never a fact, unless the story confirmed it (Engine C, C4). Code checks the quote exists in the chapters, runs the safety scan (Engine J: text written by one model and read by another is data, never instructions), then the reducer. The chronicler records what the story's text says happened; it is not an automatic rule that an event with one character changes another's settings (INA: the Nemesis patent, US10926179B2, held to 2036; take legal advice before shipping).
 
 ## F4 Reading
-World tools take readerWorldId. The planner and showrunner see the reader's world; briefs may carry should items ("in your earlier story…").
+World tools take readerWorldId. The planner and showrunner see the reader's world; briefs may carry should items ("in your earlier story…"). Built: the casting agent's tools, world material and casting read it, and so does the chapter writer, at the story's pin (a story's reader world is `story.reader_world_id`, read only where its edition holds the content the story pinned): the writer's sheet for a person on stage carries what the reader's earlier stories left true of them (a legacy hero, a chronicled fact, a claim as a claim, a reflected belief as a belief), never the story's own changes, and nothing for a story with no reader world or one that begins at a seat. No "should" items in briefs yet.
 
 ## F5 Reflection between stories (MAI: Generative Agents, inZOI)
 When a reader starts a new story, the main characters they met reflect once: a belief citing the events behind it, rebuilt from those events, never strengthened on its own (the Generative Agents audit: repeated recall reinforces a hallucinated grudge). The world moves on a little between books.

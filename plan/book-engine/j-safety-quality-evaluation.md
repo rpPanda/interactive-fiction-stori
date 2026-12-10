@@ -8,12 +8,12 @@ Agents passing text to each other and a stored reader world open new paths for i
 ## Steps
 - [x] J1 Text between models is data
 - [x] J2 Five check points, with an output check
-- [ ] J3 Grading cascade
-- [ ] J4 Villain test per genre pack
-- [ ] J5 Recorded-call replay tests for agents
-- [ ] J6 Monte Carlo and bot runs per pack and length
-- [ ] J7 Post-run optimizer (development only)
-- [ ] J8 Cost, latency and tracing gates
+- [x] J3 Grading cascade
+- [x] J4 Villain test per genre pack
+- [x] J5 Recorded-call replay tests for agents
+- [x] J6 Monte Carlo and bot runs per pack and length
+- [x] J7 Post-run optimizer (development only)
+- [x] J8 Cost, latency and tracing gates
 - [ ] J9 Harness and prompt review gate (llm-app-engineering skill), every phase
 - [ ] J10 Evals for agents and prompt changes
 - [x] J11 Audit of the existing prompts

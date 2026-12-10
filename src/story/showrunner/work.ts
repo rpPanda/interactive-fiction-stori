@@ -11,8 +11,14 @@ import type { StoryState } from "../state";
 export const ACT_TRIES = 3;
 /** Of those, the tries that run the showrunner agent first; the later ones go straight to the part planner, which is quick, so a story never waits on an agent that keeps failing. */
 export const ACT_AGENT_TRIES = 2;
-/** How long a run holds the act: longer than the run's own deadline and its fallback, so a live run is never run twice, and a dead one is taken over soon. */
-export const ACT_LEASE_SECONDS = 420;
+/**
+ * The whole of one try (the agent, the part planner that stands in for it, its repair and the spoiler checks) has this long from the moment it holds the act, and no
+ * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires.
+ */
+export const ACT_DEADLINE_SECONDS = 270;
+/** How long a run holds the act at a time: the lease, which a live run renews every ACT_HEARTBEAT_SECONDS, and only while the try is inside its deadline, so a dead run is taken over within it and a run past its deadline is not kept alive. */
+export const ACT_LEASE_SECONDS = 90;
+export const ACT_HEARTBEAT_SECONDS = 30;
 
 export interface ActRow {
   act: number;
@@ -71,20 +77,85 @@ export async function dueAct(db: Db, storyId: string, state: StoryState): Promis
   return row && (row.status === "queued" || row.status === "running") && !row.lease_live && row.attempts < ACT_TRIES ? act : null;
 }
 
-/** Takes the lease on an act's plan for a run, counting the try; the try's number, or null when another run holds it, it is planned or its tries are spent. */
-export async function claimAct(db: Db, storyId: string, act: number): Promise<number | null> {
+/** What holding an act's plan is: the try's number, the token that is the holder's alone (every later write of the run is fenced by it), and how long the try has. */
+export interface ActClaim {
+  attempt: number;
+  token: string;
+  deadlineMs: number;
+}
+
+/**
+ * Takes the lease on an act's plan for a run, counting the try, under a new token: null when another run holds it, it is planned or its tries are spent. A run that held the
+ * act before and is late finds its token gone from the row, and every write it then makes is a no-op (the fenced writes below).
+ */
+export async function claimAct(db: Db, storyId: string, act: number): Promise<ActClaim | null> {
   const row = await db
     .updateTable("story_act_plan")
-    .set({ status: "running", attempts: sql<number>`attempts + 1`, started_at: sql<Date>`now()`, lease_until: sql<Date>`now() + ${sql.lit(ACT_LEASE_SECONDS)} * interval '1 second'`, error: null })
+    .set({
+      status: "running",
+      attempts: sql<number>`attempts + 1`,
+      started_at: sql<Date>`now()`,
+      lease_until: sql<Date>`now() + ${sql.lit(ACT_LEASE_SECONDS)} * interval '1 second'`,
+      deadline_at: sql<Date>`now() + ${sql.lit(ACT_DEADLINE_SECONDS)} * interval '1 second'`,
+      lease_token: sql<string>`gen_random_uuid()`,
+      error: null,
+    })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
     .where("status", "in", ["queued", "running"])
     .where("attempts", "<", ACT_TRIES)
     .where(sql<boolean>`lease_until is null or lease_until <= clock_timestamp()`)
-    .returning("attempts")
+    .returning(["attempts", "lease_token"])
     .executeTakeFirst();
-  return row?.attempts ?? null;
+  return row?.lease_token ? { attempt: row.attempts, token: row.lease_token, deadlineMs: ACT_DEADLINE_SECONDS * 1000 } : null;
 }
+
+/** The run's own row: the one the token names while its status is running. A write to any other row, or to this one after another run took it, changes nothing. */
+const held = (token: string) => sql<boolean>`lease_token = ${token}::uuid and status = 'running'`;
+
+/**
+ * Renews the lease of the run that holds it, while its try is inside its deadline. False when the lease is another run's, the act is no longer running, or the
+ * deadline has passed: the run is then to stop (heartbeat does).
+ */
+export async function extendAct(db: Db, storyId: string, act: number, token: string): Promise<boolean> {
+  const row = await db
+    .updateTable("story_act_plan")
+    .set({ lease_until: sql<Date>`now() + ${sql.lit(ACT_LEASE_SECONDS)} * interval '1 second'` })
+    .where("story_id", "=", storyId)
+    .where("act", "=", act)
+    .where(held(token))
+    .where(sql<boolean>`deadline_at is not null and now() < deadline_at`)
+    .returning("act")
+    .executeTakeFirst();
+  return Boolean(row);
+}
+
+/** Keeps a run's lease while it works: renews it every `everyMs`, and when it cannot (lost, or past its deadline) stops and tells the run, once. */
+export function heartbeat(db: Db, storyId: string, act: number, token: string, { onLost, everyMs = ACT_HEARTBEAT_SECONDS * 1000 }: { onLost: () => void; everyMs?: number }) {
+  let stopped = false;
+  const timer = setInterval(() => {
+    extendAct(db, storyId, act, token).then(
+      (alive) => {
+        if (alive || stopped) return;
+        stopped = true;
+        clearInterval(timer);
+        onLost();
+      },
+      // A renewal that could not be made (the database was away) is tried again at the next beat; the lease runs out on its own if none can.
+      () => undefined,
+    );
+  }, everyMs);
+  timer.unref?.();
+  return {
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
+}
+
+/** The write of a run that does not hold the act any more (its lease is another run's, or it is planned): nothing is written, and it is not an error. */
+export class LeaseLost extends Error {}
 
 /** What a finished run leaves in the row: who planned the act, how, and what it cost. */
 export interface ActRecord {
@@ -97,35 +168,61 @@ export interface ActRecord {
   costUsd: number | null;
 }
 
+/**
+ * Every write that ends a run's hold is fenced by its token (`held`): the row is touched only while it is still the run's. They return whether it was; a run that finds it
+ * was not (its lease ran out and another run took the act) stops silently and never touches the row, whatever it was about to write.
+ */
+
 /** The act is planned: its row is done, with the run's record and the time it landed. */
-export async function finishAct(db: Db, storyId: string, act: number, record: ActRecord): Promise<void> {
-  await db
+export async function finishAct(db: Db, storyId: string, act: number, token: string, record: ActRecord): Promise<boolean> {
+  const row = await db
     .updateTable("story_act_plan")
     .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null, error: null, by: record.by, role: record.role, effort: record.effort, model: record.model, outcome: record.outcome, steps: record.steps, cost_usd: record.costUsd })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
-    .execute();
+    .where(held(token))
+    .returning("act")
+    .executeTakeFirst();
+  return Boolean(row);
 }
 
 /** A try did not plan the act: the row waits for the next try, or, when the tries are spent, is failed for good (the story then says so). */
-export async function failAct(db: Db, storyId: string, act: number, error: string): Promise<void> {
-  await db
+export async function failAct(db: Db, storyId: string, act: number, token: string, error: string): Promise<boolean> {
+  const row = await db
     .updateTable("story_act_plan")
     .set({ status: sql<string>`case when attempts >= ${ACT_TRIES} then 'failed' else 'queued' end`, lease_until: null, error: error.slice(0, 500) })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
-    .where("status", "=", "running")
-    .execute();
+    .where(held(token))
+    .returning("act")
+    .executeTakeFirst();
+  return Boolean(row);
 }
 
 /** The run could not start (the budget is spent, or the act turned out not to be due): the try is not counted, and the act waits. */
-export async function releaseAct(db: Db, storyId: string, act: number): Promise<void> {
-  await db.updateTable("story_act_plan").set({ status: "queued", attempts: sql<number>`greatest(attempts - 1, 0)`, lease_until: null }).where("story_id", "=", storyId).where("act", "=", act).where("status", "=", "running").execute();
+export async function releaseAct(db: Db, storyId: string, act: number, token: string): Promise<boolean> {
+  const row = await db
+    .updateTable("story_act_plan")
+    .set({ status: "queued", attempts: sql<number>`greatest(attempts - 1, 0)`, lease_until: null })
+    .where("story_id", "=", storyId)
+    .where("act", "=", act)
+    .where(held(token))
+    .returning("act")
+    .executeTakeFirst();
+  return Boolean(row);
 }
 
 /** The act turned out to be planned already (by another run): its row is done. */
-export async function settleAct(db: Db, storyId: string, act: number): Promise<void> {
-  await db.updateTable("story_act_plan").set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null }).where("story_id", "=", storyId).where("act", "=", act).where("status", "<>", "done").execute();
+export async function settleAct(db: Db, storyId: string, act: number, token: string): Promise<boolean> {
+  const row = await db
+    .updateTable("story_act_plan")
+    .set({ status: "done", planned_at: sql<Date>`coalesce(planned_at, now())`, lease_until: null })
+    .where("story_id", "=", storyId)
+    .where("act", "=", act)
+    .where(held(token))
+    .returning("act")
+    .executeTakeFirst();
+  return Boolean(row);
 }
 
 /** Whether an act's plan has been given up on: failed, or a run that died on its last try. */
@@ -135,7 +232,7 @@ export const gaveUp = (row: Pick<ActRow, "status" | "attempts" | "lease_live"> |
 export async function retryAct(db: Db, storyId: string, act: number): Promise<boolean> {
   const row = await db
     .updateTable("story_act_plan")
-    .set({ status: "queued", attempts: 0, error: null, lease_until: null })
+    .set({ status: "queued", attempts: 0, error: null, lease_until: null, lease_token: null, deadline_at: null })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
     .where(sql<boolean>`attempts >= ${ACT_TRIES} and (status = 'failed' or (status = 'running' and (lease_until is null or lease_until <= clock_timestamp())))`)

@@ -994,6 +994,26 @@
 
 /* A made choice, as one line of the story: back in the prose, set apart only by italic.
    The journal keeps it; what it changed is never shown. */
+/* A name in the prose that opens the person's entry in the journal: the first mention in each chapter, set as the text is,
+   with a quiet dotted underline that goes solid on hover. */
+.nameLink {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--ink-2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.nameLink:hover {
+  text-decoration-style: solid;
+  text-decoration-color: var(--ink);
+}
+
+.nameLink:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
 .told {
   max-width: var(--measure);
   margin-top: 1.1em;
@@ -1159,6 +1179,103 @@
   to {
     --blank-ink: var(--ink-2);
   }
+}
+
+/* Between the acts: the story so far from the reader's own turns, the people met, one picture if one is drawn, and under it
+   one ruled line and the stage in words. Nothing moves but the rule, which holds still for reduced motion. */
+.partEnd {
+  max-width: var(--measure);
+  margin-top: 2.5rem;
+}
+
+.partEndHead {
+  margin: 0 0 0.6rem;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.1875rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.partEndRecap {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.partEndRecap li + li {
+  margin-top: 0.5rem;
+}
+
+.partEndPeople {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.partEndPeople li {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.partEndName {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.partEndName:hover {
+  text-decoration-thickness: 3px;
+}
+
+.partEndArt {
+  margin: 2rem 0 0;
+  text-align: center;
+}
+
+.partEndArt img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 16rem;
+  width: auto;
+  height: auto;
+  mix-blend-mode: var(--plate-blend);
+}
+
+.page[data-dark] .partEndArt img {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
+.partEndWait {
+  margin-top: 1.75rem;
+}
+
+.partEndWait:focus {
+  outline: none;
+}
+
+.partEndRule {
+  display: block;
+  height: 1px;
+  background: var(--blank-ink);
+  --blank-ink: var(--hair);
+  animation: proof 5.5s var(--ease-in-out) 400ms infinite alternate;
 }
 
 .unavailable {
@@ -1641,6 +1758,11 @@
   margin-top: 0.3rem;
 }
 
+/* Where a line comes from: the chapter's, the book's or the reader's earlier stories'. */
+.personFrom {
+  font-style: italic;
+}
+
 .journalChapter {
   font-style: italic;
 }
@@ -1791,7 +1913,8 @@
     animation-delay: calc(var(--i) * 60ms);
   }
 
-  .blankRule {
+  .blankRule,
+  .partEndRule {
     animation: none;
     --blank-ink: var(--ink-2);
   }

@@ -29,7 +29,7 @@ import {
   type Edition,
   type NightChoice,
 } from "@/lib/edition";
-import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "@/lib/comfort-cookie";
+import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie, writeStoryCookie } from "@/lib/comfort-cookie";
 import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import type { Kit } from "@/lib/kit";
@@ -44,12 +44,13 @@ import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
 import type { ReaderStory } from "@/src/story/view";
+import type { WhoLine } from "@/src/story/whos-who";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, retryLiveChapter, type BeginResult } from "./actions";
-import { Journal, JOURNAL_LEAF } from "./Journal";
+import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
+import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
-import { epigraphOf, legendOf, notesOf, peopleMet, platesHere, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
-import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartPage, SceneBreak, SectionRun } from "./KitParts";
+import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
+import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartEnd, PartPage, SceneBreak, SectionRun } from "./KitParts";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -87,7 +88,6 @@ const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
-const NEXT_PART_TEXT = "The next part is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
@@ -281,6 +281,8 @@ function Book({
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
+  const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
+  const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
@@ -319,6 +321,27 @@ function Book({
       stop = true;
     };
   }, [storyId]);
+  // The first paint of the next visit is in this story's kit: the server reads which story this is from a cookie (first-kit.ts). An earlier
+  // edition kept beside the newer one (?copy=) is not the one the cookie names.
+  useEffect(() => {
+    if (persist && storyId && ek === t.slug) writeStoryCookie(t.slug, storyId);
+  }, [persist, storyId, ek, t.slug]);
+  // What the world adds to the people met (the who's who): read when a chapter has been finished or someone new has been named,
+  // never at each poll. The server cuts it to the story's place in the book and to what the viewpoint character knows.
+  const whoKey = liveView && !liveView.closed && liveView.chapters.length > 1 ? `${liveView.chapters.length}|${Object.keys(liveView.people).join("|")}` : null;
+  useEffect(() => {
+    if (!storyId || !whoKey) return;
+    let stop = false;
+    void readWhosWho(storyId)
+      .then((lines) => {
+        if (!stop && lines) setWhoRead({ storyId, lines });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [storyId, whoKey]);
+  const world = whoRead && whoRead.storyId === storyId ? whoRead.lines : undefined;
   const ready = edition !== undefined;
   const name = edition?.name ?? t.defaultName;
   // Whom the story is with, for the page to name in a choice: the story's own word, then what the title said.
@@ -755,6 +778,7 @@ function Book({
   }
 
   function newEdition() {
+    writeStoryCookie(t.slug, null);
     beginNewEdition(t.slug);
     router.push(`${root}/${t.slug}/title-page`);
   }
@@ -763,6 +787,15 @@ function Book({
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setJournalOpen(true);
   }, []);
+
+  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page.
+  const openWho = useCallback(
+    (who: string) => {
+      setWhoAsk((was) => ({ name: who, n: (was?.n ?? 0) + 1 }));
+      openJournal();
+    },
+    [openJournal],
+  );
 
   // Focus goes back where it was, without moving the page.
   const closeJournal = useCallback(() => {
@@ -818,7 +851,12 @@ function Book({
   const read: Paragraph[] = view
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
     : [];
-  const met = g.marginalia.whosWho === "margin" ? peopleMet(read, view, t.cast) : [];
+  const here = peopleMet(read, view, t.cast);
+  const met = g.marginalia.whosWho === "margin" ? here : [];
+  // The people with something to tell: the first mention of each, in each chapter, opens their entry in the journal.
+  const told = here.filter((p) => whoIs(p.name, view, world).length > 0);
+  const forms = nameForms(told.map((p) => p.name), [...t.cast.map((c) => c.name), ...Object.keys(view?.people ?? {})]);
+  const linked = new Map<number, Set<string>>();
   const worldName = edition?.world ?? (t.world ? WORLDS[t.world].name : null);
 
   /**
@@ -857,7 +895,31 @@ function Book({
             <figcaption>{place.name}</figcaption>
           </figure>
         ) : null}
-        <p className={styles.prose}>{fill(b.text, name)}</p>
+        <p className={styles.prose}>
+          {nameRuns(fill(b.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
+            run.who ? (
+              <span
+                key={k}
+                role="button"
+                tabIndex={0}
+                aria-haspopup="dialog"
+                className={styles.nameLink}
+                onClick={() => openWho(run.who!)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openWho(run.who!);
+                  }
+                }}
+              >
+                {run.text}
+              </span>
+            ) : (
+              run.text
+            ),
+          )}
+        </p>
       </div>
     );
   }
@@ -915,6 +977,8 @@ function Book({
     const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer || pending);
     // A part opens on its title page, which holds the told line that led into it; the chapter before leaves that line to it.
     const chapters = view?.chapters ?? [];
+    // Between the acts: the part has ended, the reader has chosen, and the next part is not in the book yet.
+    const partEnd = Boolean(ch.endsPart || view?.actBreak);
     const startsPart = opensPart(chapters, i);
     const toldIn = startsPart && i > 0 ? chapters[i - 1].chosen : null;
     const toldAfter = opensPart(chapters, i + 1) ? null : ch.chosen;
@@ -1091,10 +1155,19 @@ function Book({
           </p>
         ) : null}
 
-        {isCurrent && pending ? (
+        {isCurrent && pending && partEnd ? (
+          <PartEnd
+            recap={recapOf(chapters).map((line) => fill(line, name))}
+            people={here.map((p) => ({ name: p.name, entry: told.some((x) => x.name === p.name) }))}
+            picture={view?.interludeArt}
+            stage={view?.actBreak?.stage}
+            onWho={openWho}
+            blankRef={follow}
+          />
+        ) : isCurrent && pending ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            <p className={styles.waiting}>{ch.endsPart ? NEXT_PART_TEXT : NEXT_CHAPTER_TEXT}</p>
+            <p className={styles.waiting}>{NEXT_CHAPTER_TEXT}</p>
           </div>
         ) : null}
       </section>
@@ -1251,8 +1324,8 @@ function Book({
                   : awaitingOffer
                     ? OFFER_TEXT
                     : pending
-                      ? current?.endsPart
-                        ? NEXT_PART_TEXT
+                      ? current?.endsPart || view?.actBreak
+                        ? partEndWords(view?.actBreak?.stage)
                         : NEXT_CHAPTER_TEXT
                       : ""}
       </p>
@@ -1286,6 +1359,8 @@ function Book({
         onNight={persist ? setNightChoice : setLocalNight}
         textStep={textStep}
         onTextStep={persist ? setTextStep : setLocalStep}
+        world={world}
+        ask={whoAsk}
       />
     </main>
   );

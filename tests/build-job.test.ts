@@ -14,6 +14,7 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
 import { saveReaderKey } from "@/src/keys/store";
 import { createTestDb } from "./test-db";
+import { candidateOf, holmesKit } from "./kit-author-fixture";
 
 // The provider is never reached: generateText answers with a usage that costs what the test says.
 vi.mock("ai", async (importOriginal) => ({ ...(await importOriginal<typeof import("ai")>()), generateText: vi.fn() }));
@@ -688,8 +689,8 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
     try {
       const { ctx, worldId } = await stageCtx();
       await db.insertInto("world_profile").values({ world_id: worldId, profile: JSON.stringify({ setting: { text: "A harbour town.", passages: [] } }), voice: "{}", devices: "{}" }).execute();
-      const look = { name: "Proof", rationale: "Fits.", ground: "#f2eadb", leaf: "#e9ddc8", ink: "#28231e", ink2: "#514334", hair: "#c7b89e", headingFamily: "Zilla Slab", headingWeight: 700, headingTracking: 0, bodyFamily: "Literata", bodySize: 1.125, bodyLeading: 1.6, bodyMeasure: 30, choiceMark: "rule", close: "rule", plateFrame: "bare", plateDirection: "A wood engraving in one ink. Wide landscape format.", plateBlend: "multiply" };
-      let candidate: typeof look = { ...look, headingWeight: 900 };
+      const look = candidateOf(holmesKit(), "Proof");
+      let candidate: typeof look = { ...look, heading: { ...look.heading, weight: 900 } };
       const drafting = (options: { system: string }) => options.system.includes("Draft exactly three");
       vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: drafting(options) ? { candidates: [candidate, candidate, candidate] } : candidate })) as unknown as typeof generateText);
       const looks = STAGE_DEFS.find((d) => d.name === "looks")!;

@@ -13,7 +13,8 @@ import { looksFor } from "@/src/viewer/look";
 import { passageLabel, unitWord } from "@/src/viewer/map";
 import { peopleChecked } from "@/src/viewer/people";
 import { getProfile, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer/queries";
-import { editingEnabled } from "@/src/world/edits";
+import { currentState, editingEnabled } from "@/src/world/edits";
+import { DIALS, DIAL_KEYS, dialLines, dialWords, VIBE_ERA_MAX, VIBE_TEXT_MAX } from "@/lib/vibe";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { pinFor, publishedVersions } from "@/src/world/snapshot";
@@ -56,7 +57,7 @@ async function Ready({ params, searchParams }: Props) {
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
-  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest] = await Promise.all([
+  const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest, held] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
     looksFor(db, worldId),
@@ -70,7 +71,9 @@ async function Ready({ params, searchParams }: Props) {
     worldSlug(db, worldId),
     publishedVersions(db, worldId),
     db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId).executeTakeFirst(),
+    currentState(db, worldId),
   ]);
+  const brief = held.brief?.brief ?? null;
   const inUse = versions.find((v) => v.inUse);
   // Changes made after the version in use, which no new story reads until the next publish.
   const unpublished = versions.length > 0 && Number(latest?.seq ?? 0) !== (await pinFor(db, worldId));
@@ -254,6 +257,46 @@ async function Ready({ params, searchParams }: Props) {
               The page stories are read on
             </h2>
             <span className={a.meta}>Shown smaller than readers see it</span>
+          </div>
+          <div className={a.brief}>
+            <h3 className={a.briefHeading}>The feel you want</h3>
+            {editing ? (
+              <ActionForm fields={{ worldId }}>
+                <label className={a.field}>
+                  <span>In your own words (optional)</span>
+                  <textarea name="text" rows={3} maxLength={VIBE_TEXT_MAX} className={a.input} defaultValue={brief?.text ?? ""} />
+                </label>
+                <label className={a.field}>
+                  <span>Era or place, if you want to say it</span>
+                  <input name="era" maxLength={VIBE_ERA_MAX} className={a.input} defaultValue={brief?.era ?? ""} placeholder="Taken from the world’s period when left empty" />
+                </label>
+                <div className={a.dials}>
+                  {DIAL_KEYS.map((d) => (
+                    <label key={d} className={a.field}>
+                      <span>{DIALS[d].label}</span>
+                      <select name={d} className={a.input} defaultValue={brief?.dials[d] === undefined ? "" : String(brief.dials[d])}>
+                        <option value="">No preference</option>
+                        {[-2, -1, 0, 1, 2].map((n) => (
+                          <option key={n} value={n}>
+                            {dialWords(d, n)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <div className={a.actions}>
+                  <button type="submit" name="intent" value="brief.set" className={a.button}>
+                    {brief ? "Change the description" : "Save the description"}
+                  </button>
+                  <Link href={`/looks/${worldId}`} className={a.link}>
+                    Draft kits from it, and shape every part of the page
+                  </Link>
+                </div>
+              </ActionForm>
+            ) : (
+              <p className={a.lede}>{brief ? [brief.text, brief.era, ...dialLines(brief)].filter(Boolean).join(" · ") : "Nothing described."}</p>
+            )}
           </div>
           {looks.choices.length ? (
             <>

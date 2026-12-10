@@ -143,6 +143,12 @@ export function describeOperation(
       return "Removed a rule";
     case "look.set":
       return `Chose the look ${quote(body.look.name)}`;
+    case "kit.set":
+      return `Set the kit ${quote(body.kit.name)}`;
+    case "kit.lock":
+      return body.lock === "fixed" ? `Fixed ${quote(body.path)} in the kit` : `Opened ${quote(body.path)} in the kit to the director`;
+    case "kit.brief.set":
+      return body.brief ? `Described the feel of the pages: ${opening(body.brief.text || "dials only")}` : "Took back the description of the feel of the pages";
     case "world.names.set": {
       const given = body.given.masculine.length + body.given.feminine.length + body.given.unmarked.length;
       return `Set the name lists: ${given} given names and ${body.surnames.length} surnames`;

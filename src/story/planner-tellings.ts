@@ -7,7 +7,7 @@ import { z } from "zod";
 import { listPacks } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
 import type { ChapterTelling, CoverRef, StoryPlan, TellingProfile } from "./plan";
-import { FORMS, HOW_THEY_KNOW, Mark, Misreading, TELLER_KINDS, WORLD_VOICE } from "./plan-telling";
+import { DocumentSource, FORMS, HOW_THEY_KNOW, Mark, Misreading, TELLER_KINDS, WORLD_VOICE } from "./plan-telling";
 import { key, line } from "./plan-parts";
 
 const authorId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
@@ -45,10 +45,19 @@ const ChapterOut = z.object({
   closed: z.array(z.object({ item: CoverOut, knownTo: z.array(z.string()).min(1) })).max(6),
 });
 
+/** Papers a section may be read from: what each holds, and the event on a route that brings it to hand. */
+const DocumentOut = z.object({
+  key,
+  title: z.string().trim().min(1).max(80),
+  holds: z.array(z.object({ chapter: z.number().int().min(1).max(24), item: CoverOut })).min(1).max(16),
+  obtainedBy: DocumentSource,
+});
+
 /** How the story is told where it is not simply as its telling says: empty lists when nothing is. */
 export const PlannedTellings = z.object({
   chapters: z.array(ChapterOut).max(6),
   misreadings: z.array(Misreading).max(6),
+  documents: z.array(DocumentOut).max(4),
 });
 export type PlannedTellings = z.infer<typeof PlannedTellings>;
 
@@ -57,11 +66,12 @@ export function tellingsRule(pack: Pick<GenrePack, "label" | "telling">): string
   const { maxSections, minSectionWords, switches } = pack.telling;
   const authors = listPacks("author").filter((p) => p.source === "pack").map((p) => p.id);
   return `- tellings and misreadings: a chapter may change teller, form or author inside itself, in sections, where the story is better for it (${pack.label.toLowerCase()}: ${switches.length ? `the favoured switches are ${switches.join(", ")}` : "no switch is favoured"}). Leave both lists empty unless a switch earns its place; most plans have none, and a plan that uses sections uses them in one or two chapters at most. A chapter has two to ${maxSections} sections, each long enough for at least ${minSectionWords} words, and a section's teller differs from the one before it in teller, form, author, person or tense.
-  - chapters: for each chapter told in sections, its number and its sections in order. A section's teller is { kind, name, howTheyKnow, source }: kind is protagonist (the reader's character; name null), cast (a cast member), third-party (a cast member outside the plot: no role, not a suspect, who never chooses what happens), chronicler (a cast member writing it up afterwards, with the same standing) or frame (an outside voice presenting the material; name null). Names are exactly as in the cast. howTheyKnow is witnessed (they are on stage in that chapter: a cast member must be among the act's present, never only on some routes), told-by (source is whoever told them, someone they meet on stage in this or an earlier chapter), read (source is a document that exists in the story, named in a few words, found on every route that reaches the section) or omniscient (frame only). The one who did it never tells; a suspect may, but never reliably.
+  - chapters: for each chapter told in sections, its number and its sections in order. A section's teller is { kind, name, howTheyKnow, source }: kind is protagonist (the reader's character; name null), cast (a cast member), third-party (a cast member outside the plot: no role, not a suspect, who never chooses what happens), chronicler (a cast member writing it up afterwards, with the same standing) or frame (an outside voice presenting the material; name null). Names are exactly as in the cast. howTheyKnow is witnessed (they are on stage in that chapter: a cast member must be among the act's present, never only on some routes), told-by (source is whoever told them, someone they meet on stage in this or an earlier chapter), read (source is the key of one of your documents, below) or omniscient (frame only). The one who did it never tells; a suspect may, but never reliably.
   - form is prose, letter, diary, case-notes, testimony (a statement taken down) or document. person is first or third. vantage is immediate, or retrospective, and only a retrospective teller foreshadows, in the lines you give ("foreshadow") and never in any that names who did it or how. reliability is reliable, partial or unreliable. author is null, or an author pack's id (${authors.join(", ")}) when its teller writes it in their own hand, and hand says how. The story's own author's house rules hold in every section.
   - covers: what the section lands, from this chapter: { kind: "outcome" } for what the reader's choice brought about; { kind: "beat", index } for a beat of the act, counted from 0; { kind: "reveal", reveal } for a clue or moment the protagonist finds, by its key. Index and reveal are null where they do not apply. Every item a section lands must be one its teller could know; two sections may land the same event, each as its teller tells it. Things that are left to no section go to a section that can tell them.
   - mark is how the page shows a section: { kind: "break" } for a scene break, { kind: "heading", text } for a heading naming the teller ("Mrs. Hudson"), { kind: "form" } for the form's own marks (a dated letter). text is null except for a heading. Never a label that explains or judges.
   - closed: events of the chapter that happened out of sight or hearing, with the people who could know them (cast keys; "protagonist" for the protagonist). A section whose teller was not among them, and was not told by someone who was, may not land them.
+  - documents: the papers a section may be read from, as { key, title, holds, obtainedBy }: title is what it is called in a few words ("the dead man's ledger"); holds lists each item it actually contains, as { chapter, item } with the item as in covers and the chapter it belongs to: a section reading the document lands only items it holds, and an item it does not hold is told by no one who read it; obtainedBy is the event by which the story comes by it: { kind: "chapter", chapter, key: null } (a beat of that act puts it in hand, whatever the reader chose), { kind: "reveal", chapter: null, key } (it is found when that clue is) or { kind: "action", chapter: null, key } (it comes when that action is taken). A section can read a document only on the routes that have it by then. Leave documents empty if no section reads.
   - misreadings: what a teller gets wrong about a clue, as { reveal, teller, how, correctedIn }: reveal is the clue's key, teller the cast member's name as in the cast, how what they wrongly take it to mean (never the truth, never anything that gives the answer away), and correctedIn the later chapter that shows they were mistaken. The teller must tell a section of an earlier chapter, and not reliably.`;
 }
 
@@ -72,7 +82,7 @@ const coverOut = (c: CoverRef): CoverOut => ({ kind: c.kind, index: c.kind === "
 const distanceOf = (kind: (typeof TELLER_KINDS)[number]): TellingProfile["narrator"]["distance"] => (kind === "frame" ? "far" : kind === "chronicler" ? "middle" : "close");
 
 /** The plan's own tellings and misreadings from the planner's: the author a section names is that pack's latest version, the tense is past, and the rest is as written. */
-export function tellingsFrom(planned: PlannedTellings): Pick<StoryPlan, "tellings" | "misreadings"> {
+export function tellingsFrom(planned: PlannedTellings): Pick<StoryPlan, "tellings" | "misreadings" | "documents"> {
   const latest = (id: string) => listPacks("author").findLast((p) => p.id === id)?.version ?? 1;
   const tellings = planned.chapters.map((c): ChapterTelling => ({
     chapter: c.chapter,
@@ -89,11 +99,12 @@ export function tellingsFrom(planned: PlannedTellings): Pick<StoryPlan, "telling
     })),
     closed: c.closed.map((x) => ({ item: coverIn(x.item), knownTo: x.knownTo })),
   }));
-  return { ...(tellings.length ? { tellings } : {}), ...(planned.misreadings.length ? { misreadings: planned.misreadings } : {}) };
+  const documents = planned.documents.map((d) => ({ ...d, holds: d.holds.map((h) => ({ chapter: h.chapter, item: coverIn(h.item) })) }));
+  return { ...(tellings.length ? { tellings } : {}), ...(planned.misreadings.length ? { misreadings: planned.misreadings } : {}), ...(documents.length ? { documents } : {}) };
 }
 
 /** The planner's form of a plan's tellings and misreadings, for showing a planner the plan it made (a repair). A section told in the second person is shown in the third. */
-export function plannedTellingsOf(plan: Pick<StoryPlan, "tellings" | "misreadings">): PlannedTellings {
+export function plannedTellingsOf(plan: Pick<StoryPlan, "tellings" | "misreadings" | "documents">): PlannedTellings {
   return {
     chapters: (plan.tellings ?? [])
       .filter((c) => c.sections.length)
@@ -114,12 +125,16 @@ export function plannedTellingsOf(plan: Pick<StoryPlan, "tellings" | "misreading
         closed: c.closed.map((x) => ({ item: coverOut(x.item), knownTo: x.knownTo })),
       })),
     misreadings: plan.misreadings ?? [],
+    documents: (plan.documents ?? []).map((d) => ({ ...d, holds: d.holds.map((h) => ({ chapter: h.chapter, item: coverOut(h.item) })) })),
   };
 }
 
 /** The plan with the tellings and misreadings a planner wrote; the plan itself when it wrote none. */
 export const withTellings = (plan: StoryPlan, planned: PlannedTellings | undefined): StoryPlan => (planned ? { ...plan, ...tellingsFrom(planned) } : plan);
 
-/** The version a tellings variant of a planner prompt takes: the first one beyond what its cast-choices variant uses (the prompt's own, and that plus one). */
-export const withTellingsVersion = (version: number) => version + 2;
+/**
+ * The version a tellings variant of a planner prompt takes: past the prompt's own and its cast-choices variant (+1), and
+ * past the first text that asked for tellings (+2, +3), which had no documents: so +4, and +5 with the cast's choices.
+ */
+export const withTellingsVersion = (version: number) => version + 4;
 

@@ -91,6 +91,28 @@ export type ChapterTelling = z.infer<typeof ChapterTelling>;
 export const Misreading = z.object({ reveal: key, teller: name, how: line, correctedIn: z.number().int().min(2).max(24) });
 export type Misreading = z.infer<typeof Misreading>;
 
+/** One thing a document holds: an item of a chapter (the action's outcome, a beat of its act, a reveal), as a section of that chapter lands it. */
+export const DocumentItem = z.object({ chapter: z.number().int().min(1).max(24), item: CoverRef });
+export type DocumentItem = z.infer<typeof DocumentItem>;
+
+/** The event on a route by which a document comes to hand: a chapter reached (a beat of its act puts it there, on every route), a reveal found, or an action taken. */
+export const DocumentSource = z.object({ kind: z.enum(["chapter", "reveal", "action"]), chapter: z.number().int().min(1).max(24).nullable(), key: key.nullable() });
+export type DocumentSource = z.infer<typeof DocumentSource>;
+
+/**
+ * Papers in the story that a teller may read (C1: how they know, "read"): a letter, a diary, a ledger. It holds exactly the
+ * items listed, which a section reading it may land and nothing else, and it is the teller's from the route event that
+ * brings it to hand. A section that reads names it by key (the teller's `source`).
+ */
+export const PlanDocument = z.object({
+  key,
+  /** What it is called, in a few words, as the voice sheet says it ("the dead man's ledger"). */
+  title: z.string().trim().min(1).max(80),
+  holds: z.array(DocumentItem).min(1).max(16),
+  obtainedBy: DocumentSource,
+});
+export type PlanDocument = z.infer<typeof PlanDocument>;
+
 /** What the brief holds of a section: its telling, the must items it lands (by place in `must`), and who knows what it tells. */
 export const BriefSection = z.object({
   telling: TellingProfile,
@@ -216,13 +238,6 @@ export function tellerOptions(plan: Pick<StoryPlan, "cast" | "threads" | "tellin
   return options;
 }
 
-const STOP = new Set(["the", "and", "that", "with", "from", "this", "were", "them", "their", "there", "into", "about", "paper", "papers", "letter", "letters", "diary", "notes", "note", "statement", "account", "written", "after", "before", "which", "what", "when"]);
-const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).map((w) => w.replace(/s$/, "")).filter((w) => !STOP.has(w));
-const sharesWord = (a: string, b: string) => {
-  const have = new Set(wordsOf(b));
-  return wordsOf(a).some((w) => have.has(w));
-};
-
 interface Scene {
   /** Names (as the cast gives them) certainly on stage in the chapter: whatever route led there. */
   certain: Set<string>;
@@ -244,22 +259,38 @@ const refName = (ref: CoverRef) => (ref.kind === "outcome" ? "the chapter's open
 /** The key a person goes by in a plan's closed lists: "protagonist" for the protagonist, else their cast key, else "". */
 const keyIn = (plan: Pick<StoryPlan, "cast">, protagonist: string, name: string | null) => (name === null ? "" : sameName(name, protagonist) ? "protagonist" : (plan.cast.find((c) => sameName(c.name, name))?.key ?? ""));
 
+/** Whether a document comes to hand on a route by a chapter: the chapter it comes in is reached, the reveal is found, the action is taken. */
+export function obtained(doc: PlanDocument, chapter: number, route: { found: string[]; taken: { key: string }[] }): boolean {
+  const { kind, chapter: at, key: k } = doc.obtainedBy;
+  return kind === "chapter" ? (at ?? Infinity) <= chapter : kind === "reveal" ? route.found.includes(k ?? "") : route.taken.some((a) => a.key === k);
+}
+
+/** The words for how a document comes to hand. */
+export const comesBy = (doc: PlanDocument) => {
+  const { kind, chapter, key: k } = doc.obtainedBy;
+  return kind === "chapter" ? `in chapter ${chapter}` : kind === "reveal" ? `when the reveal "${k}" is found` : `when the action "${k}" is taken`;
+};
+
 /**
  * Why a teller could not tell an item of a chapter, or null when they could (C4, C8). An all-knowing frame voice can tell
- * anything the brief allows. Anyone else could not tell what the chapter's `closed` list keeps from them (witnessed: it
- * happened where they were not; told: the one who told them was not there), what is not in the document they read (where
- * `text`, the item's words, is given), nor where the story leaves everyone, which only the protagonist could tell.
+ * anything the brief allows. A teller who read tells only what the document they read holds, as the plan lists it. Anyone
+ * else could not tell what the chapter's `closed` list keeps from them (witnessed: it happened where they were not; told:
+ * the one who told them was not there), nor where the story leaves everyone, which only the protagonist could tell.
  */
-export function cannotTell(plan: Pick<StoryPlan, "cast">, protagonist: string, ct: ChapterTelling | undefined, teller: Teller, item: ItemRef, text: string | null): string | null {
+export function cannotTell(plan: Pick<StoryPlan, "cast" | "documents">, protagonist: string, ct: ChapterTelling | undefined, chapter: number, teller: Teller, item: ItemRef): string | null {
   if (teller.howTheyKnow === "omniscient") return null;
+  if (teller.howTheyKnow === "read") {
+    const doc = plan.documents?.find((d) => d.key === teller.source);
+    if (!doc) return `the document "${teller.source}" is not one the plan has`;
+    return item.kind !== "other" && item.kind !== "cost" && doc.holds.some((h) => h.chapter === chapter && sameRef(h.item, item)) ? null : `it is not among what ${doc.title} holds`;
+  }
   if (item.kind === "cost") return null;
   if (item.kind === "other") return teller.kind === "protagonist" ? null : "it is about how the story goes on, which only the protagonist or an all-knowing voice could tell";
   const closed = ct?.closed.find((c) => sameRef(c.item, item as CoverRef));
   if (closed) {
     const speaker = teller.howTheyKnow === "told-by" ? keyIn(plan, protagonist, teller.source) : teller.kind === "protagonist" ? "protagonist" : keyIn(plan, protagonist, teller.name);
-    if (teller.howTheyKnow !== "read" && !closed.knownTo.includes(speaker)) return `it happened where only ${closed.knownTo.join(", ")} could know it${teller.howTheyKnow === "told-by" ? `, and ${teller.source} was not among them` : ""}`;
+    if (!closed.knownTo.includes(speaker)) return `it happened where only ${closed.knownTo.join(", ")} could know it${teller.howTheyKnow === "told-by" ? `, and ${teller.source} was not among them` : ""}`;
   }
-  if (teller.howTheyKnow === "read" && text !== null && teller.source && !sharesWord(teller.source, text)) return `it is not in "${teller.source}", the document they read`;
   return null;
 }
 
@@ -331,13 +362,16 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
         if (!teller.source) problems.push(`${n}: a teller who was told names who told them`);
         else if (!known(teller.source)) problems.push(`${n}: "${teller.source}", who told ${teller.name ?? "the teller"}, is not in the story`);
       }
-      if (teller.howTheyKnow === "read" && !teller.source) problems.push(`${n}: a teller who read it names the document`);
+      if (teller.howTheyKnow === "read") {
+        if (!teller.source) problems.push(`${n}: a teller who read it names the document, by its key`);
+        else if (!plan.documents?.some((d) => d.key === teller.source)) problems.push(`${n}: the document "${teller.source}" is not one of the plan's documents`);
+      }
       if (form === "diary" && teller.kind === "frame") problems.push(`${n}: a diary is written by someone in the story, not a frame voice`);
 
       // What they could know of what happened out of their sight: each item the section lands (what the route's brief adds is checked by routeSectionProblems).
       const section_ = ct.sections[i];
       for (const ref of section_?.covers ?? []) {
-        const why = cannotTell(plan, protagonist, ct, teller, ref, null);
+        const why = cannotTell(plan, protagonist, ct, ct.chapter, teller, ref);
         if (why) problems.push(`${n}: ${teller.name ?? "the protagonist"} could not have known ${refName(ref)}: ${why}`);
       }
       if (section_?.foreshadow.length && vantage !== "retrospective") problems.push(`${n}: only a retrospective teller may foreshadow ("had I known"); this one tells it as it happens`);
@@ -356,6 +390,21 @@ export function tellingProfileProblems(plan: StoryPlan, pack: Pick<GenrePack, "l
       for (const move of moves) if (!(whole && /^(?:person|tense):/.test(move)) && !pack.telling.switches.includes(move)) problems.push(`the ${genre} genre does not favour a switch "${move}" inside a chapter (sections ${i + 1} and ${i + 2} of chapter ${ct.chapter})`);
     });
   }
+
+  const documents = plan.documents ?? [];
+  documents.forEach((d, i) => {
+    const here = `document "${d.key}"`;
+    if (documents.findIndex((x) => x.key === d.key) !== i) problems.push(`${here} is in the plan twice`);
+    const { kind, chapter: at, key: k } = d.obtainedBy;
+    if (kind === "chapter" && (at === null || at > chapters)) problems.push(`${here} comes to hand in chapter ${at}, which the story does not have`);
+    if (kind === "reveal" && !plan.threads.some((t) => t.reveals.some((r) => r.key === k))) problems.push(`${here} comes to hand when the reveal "${k}" is found, which the plan does not have`);
+    if (kind === "action" && !plan.actions.some((a) => a.key === k)) problems.push(`${here} comes to hand when the action "${k}" is taken, which the plan does not have`);
+    for (const h of d.holds) {
+      if (h.chapter > chapters) problems.push(`${here} holds an item of chapter ${h.chapter}, which the story does not have`);
+      else if (h.item.kind === "beat" && h.item.index >= plan.acts[h.chapter - 1].beats.length) problems.push(`${here} holds ${refName(h.item)} of chapter ${h.chapter}, which has ${plan.acts[h.chapter - 1].beats.length}`);
+      else if (h.item.kind === "reveal" && !plan.threads.some((t) => t.reveals.some((r) => r.key === (h.item as { key: string }).key))) problems.push(`${here} holds ${refName(h.item)}, which the plan does not have`);
+    }
+  });
 
   for (const m of plan.misreadings ?? []) {
     const reveal = plan.threads.flatMap((t) => t.reveals).find((r) => r.key === m.reveal);
@@ -380,10 +429,10 @@ function wordsFor(plan: Pick<StoryPlan, "acts">, pack: Pick<GenrePack, "wordRang
 
 /**
  * What is wrong with a chapter's sections on the route actually taken (C8): every must item of the brief is landed by some
- * section, and by one whose teller could tell it; a teller who read a document finds it in this route's story (its acts'
- * beats so far, the cast's sheets, the reveals found and the outcomes of the actions taken, never an untaken branch or a
- * reveal found later); a teller who was told met the one who told them on this route. `found` are the reveals found and
- * `taken` the actions taken to come to this chapter.
+ * section, and by one whose teller could tell it; a teller who read a document has it on this route (the chapter reached, the
+ * reveal found or the action taken that brings it to hand, never an untaken branch or a reveal found later) and lands only
+ * what it holds; a teller who was told met the one who told them on this route. `found` are the reveals found and `taken`
+ * the actions taken to come to this chapter.
  */
 export function routeSectionProblems(
   plan: StoryPlan,
@@ -405,12 +454,6 @@ export function routeSectionProblems(
     const keys = [...act.present, ...(route.taken[chapter - 2]?.present ?? [])];
     return [protagonist, ...keys.flatMap((k) => plan.cast.find((c) => c.key === k)?.name ?? [])];
   };
-  const evidence = [
-    ...plan.acts.slice(0, number).flatMap((a) => a.beats),
-    ...plan.cast.map((c) => c.sheet),
-    ...plan.threads.flatMap((t) => t.reveals.filter((r) => route.found.includes(r.key)).map((r) => r.text)),
-    ...route.taken.map((a) => a.outcome),
-  ];
   const along = `on the route [${route.taken.map((a) => a.key).join(", ")}]`;
   sections.forEach((s, i) => {
     const { teller } = s.telling.narrator;
@@ -418,10 +461,11 @@ export function routeSectionProblems(
     const who = teller.name ?? (teller.kind === "protagonist" ? protagonist : "the frame voice");
     for (const m of s.covers) {
       const item = brief.items?.[m] ?? ({ kind: "other" } as ItemRef);
-      const why = cannotTell(plan, protagonist, ct, teller, item, brief.must[m]);
+      const why = cannotTell(plan, protagonist, ct, number, teller, item);
       if (why) problems.push(`${n}: ${who} cannot tell must item ${m + 1} ("${clip(brief.must[m])}"): ${why}`);
     }
-    if (teller.howTheyKnow === "read" && teller.source && !evidence.some((t) => sharesWord(teller.source!, t))) problems.push(`${n}: the document "${teller.source}" is nowhere in the story ${along}`);
+    const doc = teller.howTheyKnow === "read" ? plan.documents?.find((d) => d.key === teller.source) : undefined;
+    if (doc && !obtained(doc, number, route)) problems.push(`${n}: ${doc.title} has not come to hand ${along} (it comes ${comesBy(doc)})`);
     if (teller.howTheyKnow === "told-by" && teller.source && teller.kind !== "frame") {
       const met = Array.from({ length: number }, (_, c) => stageAt(c + 1)).some((here) => here.some((x) => sameName(x, who)) && here.some((x) => sameName(x, teller.source!)));
       if (!met) problems.push(`${n}: ${who} was told by "${teller.source}", whom no chapter up to ${number} puts on stage with them ${along}`);
@@ -479,5 +523,10 @@ export function narrationToBegin(
   return { person: teller.kind === "protagonist" ? (asked?.person ?? own) : own, ...(isDefaultNarration(narration) ? {} : { narration }) };
 }
 
-/** The name of the teller a reader chose for the whole story, who tells every chapter that has no sections of its own; null when the protagonist tells it. */
-export const wholeTeller = (narration: NarrationSettings | undefined): string | null => (narration && narration.teller.kind !== "protagonist" ? narration.teller.name : null);
+/**
+ * The teller a reader chose for the whole story, who tells every chapter that has no sections of its own, and who told them
+ * of it (a chronicler writes it up from what the protagonist told, so is no independent word on what the protagonist says);
+ * null when the protagonist tells it.
+ */
+export const wholeTeller = (narration: NarrationSettings | undefined, protagonist: string): { name: string; source: string | null } | null =>
+  narration && narration.teller.kind !== "protagonist" && narration.teller.name ? { name: narration.teller.name, source: narration.teller.kind === "chronicler" ? protagonist : null } : null;

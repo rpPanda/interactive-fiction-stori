@@ -323,7 +323,7 @@ export function plannedFrom(pack: Pack, plan: StoryPlan): Planned {
   };
   const back = planFrom(pack, form, form.acts, form.actions, { book: plan.book, length: plan.length ?? "short", canon: plan.canon ?? "keep" }, plan.parts);
   // Its tellings and misreadings are the planner's second answer, shown beside this form.
-  const told = { ...plan, tellings: undefined, misreadings: undefined };
+  const told = { ...plan, tellings: undefined, misreadings: undefined, documents: undefined };
   if (canonical(withoutUndefined(back)) !== canonical(withoutUndefined(told))) throw new Error("this plan has rules, effects, roles or threads that the planner's form cannot hold");
   return form;
 }

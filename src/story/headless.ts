@@ -243,7 +243,7 @@ export function castSheetProblems(plan: StoryPlan): string[] {
     must: [
       ...plan.cast.flatMap((c) => [c.part, c.sheet]),
       ...plan.actions.map((a) => a.label),
-      ...[plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, ...(plan.telling?.viewpoints.map((v) => v.about) ?? [])].flatMap((t) => (t ? [t] : [])),
+      ...[plan.title, plan.hook, plan.question, plan.stakes, plan.blurb, ...(plan.telling?.viewpoints.map((v) => v.about) ?? []), ...(plan.documents?.map((d) => d.title) ?? [])].flatMap((t) => (t ? [t] : [])),
     ],
     should: [],
     may: [],

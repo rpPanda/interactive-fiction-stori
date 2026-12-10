@@ -209,7 +209,7 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
     ...(plan.canon ? { canon: plan.canon } : {}),
   };
   // How the plan is told in sections (tellings) and what a teller gets wrong (misreadings) are the planner's own second answer, shown beside this form.
-  const told = { ...plan, tellings: undefined, misreadings: undefined };
+  const told = { ...plan, tellings: undefined, misreadings: undefined, documents: undefined };
   if (canonical(fromV2(form)) !== canonical(told)) throw new Error("this plan has rules, effects, roles or threads that the planner's whodunit form cannot hold");
   return form;
 }

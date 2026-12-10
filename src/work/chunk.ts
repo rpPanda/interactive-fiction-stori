@@ -29,7 +29,11 @@ interface Options {
   requeue: (nextChunk: number) => Promise<void>;
   /** Defaults to CHUNK_LIMITS when CHUNK_AGENT_RUNS is on, and to no chunking when it is off. */
   limits?: ChunkLimits | false;
+  /** The signal that aborts a message once its seconds are up; a clock the caller controls, for a test. */
+  deadline?: (seconds: number) => AbortSignal;
 }
+
+const timeout = (seconds: number) => AbortSignal.timeout(seconds * 1000);
 
 /** What the run's earlier messages spent, so a run's cap holds over all of them and not for each. */
 async function spentSoFar(run: AgentRun<unknown> & { unit: string }): Promise<number> {
@@ -50,12 +54,12 @@ async function spentSoFar(run: AgentRun<unknown> & { unit: string }): Promise<nu
  * `resumeKey` (it resumes from checkpoints); the caller also restores what the run depends on that is not in the work item,
  * such as the reader's scope.
  */
-export async function runAgentChunked<O>(run: AgentRun<O>, { chunk, requeue, limits = CHUNK_AGENT_RUNS && CHUNK_LIMITS }: Options): Promise<ChunkedResult<O>> {
+export async function runAgentChunked<O>(run: AgentRun<O>, { chunk, requeue, limits = CHUNK_AGENT_RUNS && CHUNK_LIMITS, deadline: startDeadline = timeout }: Options): Promise<ChunkedResult<O>> {
   if (!limits || chunk >= MAX_CHUNKS) return { ...(await runAgent(run)), paused: false };
   if (!run.unit || !run.resumeKey) throw new Error("A run passed from message to message resumes from its checkpoints, which are named by its unit and resume key.");
 
   const ceiling = Math.min(run.maxSteps, (chunk + 1) * limits.steps);
-  const deadline = AbortSignal.timeout(limits.seconds * 1000);
+  const deadline = startDeadline(limits.seconds);
   const maxCostUsd = run.maxCostUsd === undefined ? undefined : Math.max(0, run.maxCostUsd - (await spentSoFar({ ...run, unit: run.unit })));
   const result = await runAgent({ ...run, reuse: true, maxSteps: ceiling, maxCostUsd, signal: run.signal ? AbortSignal.any([run.signal, deadline]) : deadline });
 

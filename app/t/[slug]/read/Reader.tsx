@@ -819,7 +819,7 @@ function Book({
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
     : [];
   const met = g.marginalia.whosWho === "margin" ? peopleMet(read, view, t.cast) : [];
-  const worldName = edition?.world ?? (t.world ? WORLDS[t.world].name : null);
+  const worldName = edition?.world ?? (t.world ? (WORLDS[t.world]?.name ?? null) : null);
 
   /**
    * The place whose plate is set at a paragraph of a chapter, by the kit's picture frequency: by place, the first time the

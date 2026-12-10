@@ -89,14 +89,11 @@ describe("the short planner for four chapters", () => {
     expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(24);
   });
 
-  it("asks a genre that plans directly for four chapters in its pack's version 2, the words of version 1 left as they were, each under a version its text derives", () => {
-    const [one, two] = [genericPrompts(getPack("genre", "romance", 1)!), genericPrompts(getPack("genre", "romance", 2)!)];
-    expect(one.plan.system).toContain("three chapters, with a choice at the end of chapters 1 and 2");
-    expect(two.plan.system).toContain("four chapters, with a choice at the end of chapters 1, 2 and 3");
-    expect(two.plan.system).toContain("after = 1 to after = 2 each offer 3 actions; after = 3 (the last choice) offers 3 to 6 actions");
-    expect(two.plan.system).not.toMatch(/three chapters/);
-    expect(two.plan.version).not.toBe(one.plan.version);
-    expect(two.repair.version).not.toBe(one.repair.version);
+  it("asks a genre that plans directly for four chapters, with the choices after each chapter", () => {
+    const romance = genericPrompts(getPack("genre", "romance")!);
+    expect(romance.plan.system).toContain("four chapters, with a choice at the end of chapters 1, 2 and 3");
+    expect(romance.plan.system).toContain("after = 1 to after = 2 each offer 3 actions; after = 3 (the last choice) offers 3 to 6 actions");
+    expect(romance.plan.system).not.toMatch(/three chapters/);
   });
 });
 

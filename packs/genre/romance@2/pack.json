@@ -233,7 +233,7 @@
       "key": "keep-it-tender",
       "stage": "report",
       "when": { "kind": "standing", "a": "love-interest", "b": "protagonist", "axis": "affection", "atLeast": "fond" },
-      "does": { "kind": "note", "text": "What they feel for each other is plain to both of them now. Show it in what they do and leave unsaid, never in a declaration the chapter has not earned; keep it tender, nothing explicit." }
+      "does": { "kind": "note", "text": "Show how the two of them stand toward each other in what they do and leave unsaid, never in a declaration the chapter has not earned; keep it tender, nothing explicit. Never state what either of them feels." }
     }
   ],
   "spoilers": [

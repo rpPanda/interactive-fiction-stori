@@ -1,6 +1,7 @@
-// HAND-WRITTEN FIXTURES: romance plans in the Pride and Prejudice world, written to the shape the generic planner must
-// produce (plan version 3, genre romance@1): a short plan of three chapters and a medium plan of ten in four parts.
-// Every route reads to a whole ending, all three tones are reachable, and the love interest is an adult.
+// Romance fixtures. ROMANCE_SHORT is a plan the live romance@2 planner made for the short-wry golden case (a
+// Pride and Prejudice world, 10 December 2026), checked by hand and frozen. ROMANCE_MEDIUM is the older hand-written
+// medium plan, still in version 1's counts: it is deferred until a version 2 medium plan is generated, and the tests
+// that read it are skipped until then.
 import type { CastingMaterial } from "@/src/story/casting";
 import type { StoryPlan } from "@/src/story/plan";
 import type { Settings } from "@/src/story/state";
@@ -13,87 +14,6 @@ export const ROMANCE_SETTINGS: Settings = {
   canon: "keep",
 };
 
-const ROMANCE = { id: "romance", version: 1 } as const;
-
-const cast: StoryPlan["cast"] = [
-  {
-    key: "ashby",
-    name: "Mr. Edmund Ashby",
-    part: "a gentleman of Derbyshire, a guest at Netherfield",
-    sheet: "Thirty, tall and quiet, with a habit of answering a question after a pause. Speaks plainly and dryly; kind to servants and to dogs, short with flatterers. Walks everywhere he can.",
-    worldName: null,
-    age: "adult",
-    role: "love-interest",
-  },
-  {
-    key: "denny",
-    name: "Captain Denny",
-    part: "an officer of the militia",
-    sheet: "Lively, handsome, a great dancer and a great talker; keeps the neighbourhood supplied with news and is never quite sure of his facts. Flatters whoever stands nearest.",
-    worldName: "Captain Denny",
-    age: "adult",
-    role: "rival",
-  },
-  {
-    key: "fenwick",
-    name: "Mr. Fenwick",
-    part: "an attorney of Meryton",
-    sheet: "Sixty, smooth, in a snuff-coloured coat. Speaks of 'arrangements' and 'the family's good' and keeps his hands folded over a closed ledger.",
-    worldName: null,
-    age: "adult",
-    role: "obstacle",
-  },
-  {
-    key: "charlotte",
-    name: "Charlotte Lucas",
-    part: "Harriet's friend, and practical",
-    sheet: "Twenty-seven, plain-spoken, kind in an unhurried way. Tells Harriet the truth about her own manner, and about everyone else's, in a level voice.",
-    worldName: "Charlotte Lucas",
-    age: "adult",
-    role: "confidant",
-  },
-];
-
-const shortActs: StoryPlan["acts"] = [
-  {
-    number: 1,
-    place: "The drawing-room at Netherfield, after dinner",
-    time: "A Thursday evening in December, after the cloth is drawn",
-    present: ["ashby", "denny", "charlotte"],
-    beats: [
-      "Harriet is seated beside Mr. Ashby at the card table, and finds his silences easier than other people's talk.",
-      "Captain Denny tells the room that Mr. Ashby has 'expectations elsewhere', and Mr. Ashby lets it pass without a word.",
-      "Charlotte catches Harriet's eye across the room and says nothing.",
-    ],
-    mustNot: ["Do not say why Mr. Ashby is at Netherfield or what he owes anyone.", "Do not show Harriet declaring or hiding what she feels."],
-    hook: "Mr. Ashby asks whether she walks out in the mornings, and withdraws the question before she can answer.",
-  },
-  {
-    number: 2,
-    place: "Purvis Lodge and the road to Meryton",
-    time: "The Saturday of the assembly, from noon until the candles are lit",
-    present: ["ashby", "denny", "fenwick"],
-    beats: [
-      "Mrs. Long has settled on the evening as the one for a proposal, and has told no one which.",
-      "Mr. Fenwick calls at the Lodge, and Harriet notices how Mr. Ashby crosses the lane to avoid him.",
-      "The assembly rooms fill; Captain Denny claims the first two dances.",
-    ],
-    mustNot: ["Do not explain what passes between Mr. Ashby and Mr. Fenwick.", "Do not settle whom Harriet will dance with last."],
-    hook: "The last dance is called, and Mr. Ashby is standing at the far end of the room looking straight at her.",
-  },
-  {
-    number: 3,
-    place: "The assembly rooms at Meryton, near midnight",
-    time: "The same night, as the fiddlers put up their bows",
-    present: ["ashby", "fenwick", "charlotte"],
-    beats: [
-      "The rooms empty; the candles are snuffed one by one along the wall.",
-      "Whatever Harriet has done or left undone since morning is known to the two of them and to Charlotte.",
-    ],
-    mustNot: [],
-    hook: null,
-  },
-];
 
 const mk = (a: Omit<StoryPlan["actions"][number], "requires" | "present" | "place"> & Partial<Pick<StoryPlan["actions"][number], "place" | "present">>): StoryPlan["actions"][number] => ({
   requires: { reveals: [], flags: [] },
@@ -104,138 +24,505 @@ const mk = (a: Omit<StoryPlan["actions"][number], "requires" | "present" | "plac
 
 const standing = (from: string, toward: string, axis: "trust" | "affection", word: string) => ({ from, toward, axis, word }) as const;
 
-/** The short plan: three chapters, and a way to each tone. The hopeful routes are (find-out, say-plainly), (find-out, write-to-him) and (walk, write-to-him). */
+/** The live romance@2 planner's short plan (four chapters, golden case short-wry), checked by hand. Its tests read its routes, not a list of them here. */
 export const ROMANCE_SHORT: StoryPlan = {
-  genre: ROMANCE,
-  title: "A Winter Assembly",
-  hook: "Three dances promised, one withdrawn question, and a gentleman who crosses the lane to avoid his own attorney.",
-  question: "Will Harriet Long and Mr. Ashby end up together before the Twelfth Night assembly?",
-  stakes: "Her mother has chosen the night of the assembly for a proposal, and Harriet has until the last dance to decide whose.",
-  blurb:
-    "Hertfordshire, the week before Christmas. Harriet Long is the eldest of five at Purvis Lodge, and her mother has a list. Captain Denny dances beautifully and says what the room wants to hear. Mr. Ashby, a guest at Netherfield, says little, and answers a question after a pause, as though he were weighing the whole neighbourhood in it. By Saturday's assembly, Harriet must decide who has meant what, and whether she can say so first.",
-  telling: { mode: "close", viewpoints: [{ name: "Harriet Long", about: ROMANCE_SETTINGS.protagonist.about }], person: "third", span: null },
-  cast,
-  threads: [
-    {
-      key: "will-they",
-      kind: "will-they",
-      question: "Will Harriet Long and Mr. Ashby end up together before the Twelfth Night assembly?",
-      answer: {
-        target: null,
-        text: "Mr. Ashby has loved Harriet since the first card game. His late brother left a debt to Mr. Fenwick, who will call it in unless Ashby marries Fenwick's niece, and Ashby, who has no money to answer it, believes he may not ask a woman without a portion to share a ruin.",
-        details: [
-          { key: "obstacle", text: "A debt his late brother left to Mr. Fenwick, who will call it in unless Ashby marries the attorney's niece." },
-          { key: "hidden-feeling", text: "Ashby loves Harriet, and is holding back out of a sense of what he may honourably ask." },
-        ],
-      },
-      suspects: [],
-      reveals: [
-        { key: "attorneys-door", text: "Harriet sees Mr. Ashby come out of the attorney's office in Meryton, white to the lips, with a folded paper he does not put away.", meaning: "The paper is Fenwick's demand for the old debt, which binds Ashby to the attorney's terms.", pointsTo: "the-obstacle" },
-        { key: "last-dance", text: "Mr. Ashby asks for the last dance and then is not at her side when it is called.", meaning: "He wants it more than he allows himself, and cannot take what he may not pay for.", pointsTo: "their-heart" },
-        { key: "lane-and-dog", text: "Harriet watches him lift her youngest sister over the stile and hand her up to the Lodge gate without a word of the compliments the others give.", meaning: "His shyness with her is not coldness: it is care held in check.", pointsTo: "their-heart" },
-        { key: "denny-hint", text: "Captain Denny assures her Mr. Ashby is spoken for, and says a lady in Derbyshire has been 'arranged' for him.", meaning: "It is Denny's spite and half-heard gossip, and it points at Fenwick's niece, not at any promise of Ashby's heart.", pointsTo: "the-misreading" },
-      ],
-      proofNeeded: 2,
-      opensIn: 1,
-      resolvesIn: 3,
-      outcomes: [
-        { key: "understood", when: { kind: "revealed", thread: "will-they", atLeast: "proof" }, line: "" },
-        { key: "by-events", when: { kind: "not", rule: { kind: "revealed", thread: "will-they", atLeast: "proof" } }, line: "Mr. Fenwick says it aloud at the foot of the stairs, in front of them both: the debt, the niece, the date by which Ashby must answer." },
-      ],
-    },
-  ],
-  acts: shortActs,
-  actions: [
-    mk({
-      key: "find-out",
-      after: 1,
-      kind: "deed",
-      label: "Harriet asks Mr. Ashby plainly what brings him to Hertfordshire",
-      effects: { reveals: ["last-dance", "lane-and-dog"], flags: [], cost: null, standings: [standing("ashby", "protagonist", "trust", "trusts")] },
-      outcome: "He answers, after his usual pause, more truthfully than she expects, and does not look at the fire while he does it.",
-    }),
-    mk({
-      key: "walk",
-      after: 1,
-      kind: "course",
-      label: "Walk out to Oakham Mount at dawn",
-      place: "Oakham Mount, at dawn",
-      effects: { reveals: ["attorneys-door", "last-dance"], flags: [], cost: null, standings: [standing("protagonist", "ashby", "affection", "fond")] },
-      outcome: "She meets him on the road back from Meryton, coming from the attorney's with a face she has not seen on him before.",
-    }),
-    mk({
-      key: "take-denny-arm",
-      after: 1,
-      kind: "deed",
-      label: "Harriet takes Captain Denny's arm for the rest of the evening",
-      effects: { reveals: ["denny-hint"], flags: [], cost: "Mr. Ashby keeps his distance for days", standings: [standing("ashby", "protagonist", "affection", "indifferent")] },
-      outcome: "Captain Denny talks a great deal; Mr. Ashby plays out his hand at the card table and does not look up.",
-    }),
-    mk({
-      key: "say-plainly",
-      after: 2,
-      kind: "deed",
-      label: "Harriet tells Mr. Ashby plainly what she feels",
-      effects: {
-        reveals: [],
-        flags: [],
-        cost: null,
-        standings: [standing("ashby", "protagonist", "affection", "fond"), standing("protagonist", "ashby", "affection", "loves")],
-      },
-      outcome: "She says it in the cloakroom, between one candle and the next, and for once he does not pause before he answers.",
-    }),
-    mk({
-      key: "answer-guardedly",
-      after: 2,
-      kind: "deed",
-      label: "Harriet answers him guardedly, and waits",
-      effects: { reveals: [], flags: [], cost: null, standings: [standing("ashby", "protagonist", "trust", "unsure")] },
-      outcome: "Her answer is civil and careful, and he takes it, as he takes most things, with a small bow.",
-    }),
-    mk({
-      key: "leave-early",
-      after: 2,
-      kind: "course",
-      label: "Leave the assembly before the last dance",
-      place: "The road home from Meryton, in the dark",
-      effects: { reveals: [], flags: [], cost: "Meryton talks of her leaving", standings: [standing("protagonist", "ashby", "affection", "indifferent"), standing("ashby", "protagonist", "affection", "indifferent")] },
-      outcome: "Charlotte hands her her pelisse and asks nothing, which is worse than if she had.",
-    }),
-    mk({
-      key: "ride-to-netherfield",
-      after: 2,
-      kind: "course",
-      label: "Ride to Netherfield in the morning, uninvited",
-      place: "The Netherfield gate, early",
-      effects: { reveals: [], flags: [], cost: null, standings: [standing("ashby", "protagonist", "trust", "doubts"), standing("protagonist", "ashby", "affection", "fond")] },
-      outcome: "The groom is surprised and Mr. Ashby is not; he is already dressed for the road.",
-    }),
-    mk({
-      key: "write-to-him",
-      after: 2,
-      kind: "course",
-      label: "Send him a note by Charlotte's brother",
-      place: "Lucas Lodge, by the fire",
-      effects: {
-        reveals: [],
-        flags: [],
-        cost: null,
-        standings: [standing("ashby", "protagonist", "affection", "fond"), standing("ashby", "protagonist", "trust", "trusts"), standing("protagonist", "ashby", "affection", "fond")],
-      },
-      outcome: "She writes it three times and sends the third, and the answer comes back before the tea is cold.",
-    }),
-  ],
-  endings: {
-    hopeful: "Mr. Ashby answers Mr. Fenwick in the open, with Harriet beside him and the debt still owing, and the neighbourhood has something to say about it for a month. They walk home in the dark, neither of them quite sure of the road and both of them certain of the company.",
-    bittersweet: "Something is understood and something is let go. Mr. Ashby goes back to Derbyshire at the New Year, and writes; Harriet keeps the letters in her workbox, and does not yet know what she will answer.",
-    dark: "The assembly ends, the rooms empty, and Mr. Ashby's carriage is at the door before the fiddlers have packed their cases. Harriet is told the news of his engagement at breakfast, and says that she wishes them joy.",
+  "genre": {
+    "id": "romance",
+    "version": 2
   },
-  signature: null,
-  length: "short",
-  canon: "keep",
+  "title": "A Private Understanding",
+  "hook": "In Meryton, even a harmless confidence can become the day's entertainment.",
+  "question": "Will Harriet Long and Elizabeth Bennet find a way to be together?",
+  "stakes": "An attachment may be lost before either woman has found a safe way to speak of it.",
+  "blurb": "Harriet Long, the eldest of five at Purvis Lodge, has a habit of deciding what people mean before they finish speaking. In the spring of 1811, a meeting at the Meryton library gives her an unexpectedly agreeable companion in Elizabeth Bennet. As their acquaintance grows, small confidences become harder to distinguish from matters of consequence. Will Harriet and Elizabeth find a way to be together?",
+  "telling": {
+    "mode": "close",
+    "viewpoints": [
+      {
+        "name": "Harriet Long",
+        "about": "At twenty-three, the eldest daughter of Purvis Lodge is quick to judge, sharp in company, and eager to make a life of her own."
+      }
+    ],
+    "person": "third",
+    "span": null
+  },
+  "endings": {
+    "hopeful": "Harriet and Elizabeth agree to a private attachment, with time together already arranged and no pretence that discretion is effortless. A cool friendship remains to be mended, but Harriet has someone with whom she can face the work.",
+    "bittersweet": "Harriet and Elizabeth part as friends, preserving their regard but not becoming lovers. Harriet returns to Purvis Lodge with a clearer understanding of Elizabeth and of the happiness she has let pass.",
+    "dark": "Their attempt at understanding comes too late, and Elizabeth withdraws from the intimacy they might have shared. Harriet resumes her place at Purvis Lodge; their subsequent meetings are polite, and neither mistakes politeness for what has been lost."
+  },
+  "acts": [
+    {
+      "number": 1,
+      "place": "Miss Pritchard's circulating library, Meryton",
+      "time": "Friday, 3 May 1811, eleven in the morning",
+      "present": [
+        "elizabeth",
+        "jane",
+        "pritchard",
+        "fenwick"
+      ],
+      "beats": [
+        "Harriet meets Jane and Elizabeth while Miss Pritchard searches for a promised volume; Elizabeth makes Harriet laugh at the competing claims of two subscribers.",
+        "Jane mentions a call at which she was overlooked. Elizabeth quietly asks Harriet not to repeat it, and Mrs. Fenwick reminds Harriet of an engagement for the following morning."
+      ],
+      "mustNot": [
+        "Explain Elizabeth's private feelings or the full reason she will later hold back.",
+        "Present Jane's neglected call as a grave scandal."
+      ],
+      "hook": "Miss Pritchard asks Harriet what the Bennet sisters were saying so earnestly."
+    },
+    {
+      "number": 2,
+      "place": "Miss Pritchard's circulating library, Meryton",
+      "time": "Saturday, 4 May 1811, eleven in the morning",
+      "present": [
+        "elizabeth",
+        "jane",
+        "pritchard"
+      ],
+      "beats": [
+        "The morning's separate errands bring Harriet and the Bennet sisters back to the library, where a new parcel has arrived.",
+        "Elizabeth and Harriet find an opportunity for conversation amid Miss Pritchard's business; Jane makes an easy, affectionate companion to them both."
+      ],
+      "mustNot": [
+        "Disclose the full obstacle or Elizabeth's unspoken love.",
+        "Assume that Harriet kept the confidence, took the walk, or repeated the story."
+      ],
+      "hook": "Elizabeth asks whether Harriet will be at home on Monday, and waits for her answer."
+    },
+    {
+      "number": 3,
+      "place": "The drawing room at Purvis Lodge",
+      "time": "Monday, 6 May 1811, eleven in the morning",
+      "present": [
+        "elizabeth",
+        "jane",
+        "fenwick"
+      ],
+      "beats": [
+        "Jane and Elizabeth call at Purvis Lodge; Mrs. Fenwick joins the party, and the conversation turns from books to the neighbourhood's talent for knowing everyone's affairs.",
+        "A few minutes of relative privacy leave Harriet and Elizabeth more conscious of each other than the ordinary visit would suggest.",
+        "After the visit, Jane brings Harriet a note: Elizabeth asks for a private word at Mrs. Fenwick's the next morning, or on Oakham Mount if Harriet prefers."
+      ],
+      "mustNot": [
+        "State the full obstacle or Elizabeth's unspoken love.",
+        "Assume which earlier confidence, walk, or errand Harriet chose."
+      ],
+      "hook": "Harriet has the note in her hand and must decide what answer, if any, to give."
+    },
+    {
+      "number": 4,
+      "place": "Mrs. Fenwick's parlour, Meryton",
+      "time": "Tuesday, 7 May 1811, ten in the morning",
+      "present": [
+        "elizabeth",
+        "jane",
+        "fenwick"
+      ],
+      "beats": [
+        "Elizabeth's folded note reaches Harriet before the afternoon is out.",
+        "Jane makes it possible for Harriet and Elizabeth to speak privately. Their meeting gives their acquaintance its final shape."
+      ],
+      "mustNot": [
+        "Assume that Harriet and Elizabeth become lovers.",
+        "Erase the hurt or inconvenience caused by Harriet's earlier choices.",
+        "Alter the later marriages or other established events of the book."
+      ],
+      "hook": null
+    }
+  ],
+  "actions": [
+    {
+      "key": "keep-confidence",
+      "after": 1,
+      "kind": "deed",
+      "label": "Harriet keeps Elizabeth's confidence",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Harriet refuses Miss Pritchard's friendly inquiry, and Elizabeth sees that Jane's disappointment has been kept private. Miss Pritchard is noticeably cooler when Harriet next enters the library.",
+      "place": null,
+      "present": [],
+      "effects": {
+        "reveals": [
+          "confidence"
+        ],
+        "flags": [],
+        "cost": "Miss Pritchard feels rebuffed when Harriet refuses to explain Jane's absence from the call, and cools towards her.",
+        "standings": [
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "trust",
+            "word": "trusts"
+          }
+        ]
+      }
+    },
+    {
+      "key": "mount-walk",
+      "after": 1,
+      "kind": "course",
+      "label": "Walk to Oakham Mount",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Elizabeth joins Harriet on the hill, and their easy conversation draws her closer to Harriet. Mrs. Fenwick waits in vain for the visit Harriet had promised.",
+      "place": "Oakham Mount",
+      "present": [
+        "fenwick"
+      ],
+      "effects": {
+        "reveals": [
+          "walk"
+        ],
+        "flags": [],
+        "cost": "Mrs. Fenwick is hurt when Harriet misses their arranged call in order to walk.",
+        "standings": [
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "affection",
+            "word": "fond"
+          }
+        ]
+      }
+    },
+    {
+      "key": "repeat-story",
+      "after": 1,
+      "kind": "deed",
+      "label": "Harriet repeats Jane's story",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "The story travels back to Jane, and Elizabeth becomes guarded with Harriet. At the library Harriet glimpses a letter that seems to concern an expected gentleman.",
+      "place": null,
+      "present": [],
+      "effects": {
+        "reveals": [
+          "letter"
+        ],
+        "flags": [],
+        "cost": "Jane's private disappointment becomes a subject of Meryton conversation, embarrassing her.",
+        "standings": [
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "trust",
+            "word": "doubts"
+          }
+        ]
+      }
+    },
+    {
+      "key": "speak-warmly",
+      "after": 2,
+      "kind": "deed",
+      "label": "Harriet tells Elizabeth she likes her company",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "In the garden at Purvis Lodge, Harriet's candid pleasure is met with Elizabeth's own evident delight. Elizabeth stays beside her until another visitor comes into view.",
+      "place": "The garden at Purvis Lodge",
+      "present": [],
+      "effects": {
+        "reveals": [
+          "invitation"
+        ],
+        "flags": [],
+        "cost": null,
+        "standings": [
+          {
+            "from": "protagonist",
+            "toward": "elizabeth",
+            "axis": "affection",
+            "word": "fond"
+          },
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "affection",
+            "word": "fond"
+          }
+        ]
+      }
+    },
+    {
+      "key": "promise-discretion",
+      "after": 2,
+      "kind": "deed",
+      "label": "Harriet promises Elizabeth her discretion",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Elizabeth proposes a walk that she would rather not have discussed around the neighbourhood. Harriet promises to keep it between them, and Elizabeth receives the promise with relief.",
+      "place": null,
+      "present": [],
+      "effects": {
+        "reveals": [
+          "request"
+        ],
+        "flags": [],
+        "cost": null,
+        "standings": [
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "trust",
+            "word": "trusts"
+          }
+        ]
+      }
+    },
+    {
+      "key": "library-errand",
+      "after": 2,
+      "kind": "course",
+      "label": "Visit the circulating library",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "At the library Harriet sees Jane hand Elizabeth a letter in a man's writing. The carriage returns too late for Harriet's sisters to make their call.",
+      "place": "Miss Pritchard's circulating library, Meryton",
+      "present": [
+        "pritchard"
+      ],
+      "effects": {
+        "reveals": [
+          "letter"
+        ],
+        "flags": [],
+        "cost": "Harriet keeps the family carriage for her errand, and her sisters miss a promised visit."
+      }
+    },
+    {
+      "key": "speak-plainly",
+      "after": 3,
+      "kind": "deed",
+      "label": "Harriet speaks plainly about her feelings",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Harriet goes to the proposed meeting at Mrs. Fenwick's and says what Elizabeth's company has come to mean to her. Elizabeth must answer a declaration that leaves little room for misunderstanding.",
+      "place": null,
+      "present": [],
+      "effects": {
+        "reveals": [],
+        "flags": [],
+        "cost": null,
+        "standings": [
+          {
+            "from": "protagonist",
+            "toward": "elizabeth",
+            "axis": "affection",
+            "word": "fond"
+          }
+        ]
+      }
+    },
+    {
+      "key": "meet-on-mount",
+      "after": 3,
+      "kind": "course",
+      "label": "Meet on Oakham Mount",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Harriet goes to the hill because she wants to be with Elizabeth, and lets Elizabeth choose where they can speak undisturbed. Their conversation begins on Elizabeth's preferred terms rather than with a declaration.",
+      "place": "Oakham Mount",
+      "present": [],
+      "effects": {
+        "reveals": [],
+        "flags": [],
+        "cost": null,
+        "standings": [
+          {
+            "from": "protagonist",
+            "toward": "elizabeth",
+            "axis": "affection",
+            "word": "fond"
+          },
+          {
+            "from": "protagonist",
+            "toward": "elizabeth",
+            "axis": "respect",
+            "word": "respects"
+          }
+        ]
+      }
+    },
+    {
+      "key": "go-home",
+      "after": 3,
+      "kind": "course",
+      "label": "Go home to Purvis Lodge",
+      "requires": {
+        "reveals": [],
+        "flags": []
+      },
+      "outcome": "Harriet returns home without answering the invitation. Elizabeth waits at Mrs. Fenwick's and doubts that Harriet will deal openly with her; Jane later helps arrange another meeting.",
+      "place": "Purvis Lodge",
+      "present": [],
+      "effects": {
+        "reveals": [],
+        "flags": [],
+        "cost": "Elizabeth waits at Mrs. Fenwick's for an answer that does not come, and Jane must explain the delay to their hostess.",
+        "standings": [
+          {
+            "from": "elizabeth",
+            "toward": "protagonist",
+            "axis": "trust",
+            "word": "doubts"
+          }
+        ]
+      }
+    }
+  ],
+  "cast": [
+    {
+      "key": "elizabeth",
+      "name": "Elizabeth Bennet",
+      "part": "A gentleman's daughter from Longbourn",
+      "sheet": "Lively-eyed and quick in conversation, Elizabeth enjoys a ridiculous observation and values the company of people who can answer one. She says, 'A person may be very dull indeed without ever being silent.'",
+      "worldName": "Elizabeth Bennet",
+      "age": "adult",
+      "role": "love-interest"
+    },
+    {
+      "key": "jane",
+      "name": "Jane Bennet",
+      "part": "Elizabeth's elder sister",
+      "sheet": "Beautiful and gentle in manner, Jane is generous in her opinion of others and wants those around her to be comfortable. She says, 'I am sure no unkindness was intended.'",
+      "worldName": "Jane Bennet",
+      "age": "adult",
+      "role": null
+    },
+    {
+      "key": "fenwick",
+      "name": "Mrs. Agnes Fenwick",
+      "part": "A widowed neighbour of Purvis Lodge",
+      "sheet": "A neat, brisk woman with a taste for plain dealing, Mrs. Fenwick values dependable company and a properly observed engagement. She says, 'One may forgive a late visitor and still require an explanation.'",
+      "worldName": null,
+      "age": "adult",
+      "role": "confidant"
+    },
+    {
+      "key": "pritchard",
+      "name": "Miss Anne Pritchard",
+      "part": "Keeper of the Meryton circulating library",
+      "sheet": "A watchful woman with ink on her fingers, Miss Pritchard likes a brisk trade and considers conversation an agreeable part of it. She says, 'A book returned on time is a pleasure I never expect.'",
+      "worldName": null,
+      "age": "adult",
+      "role": null
+    }
+  ],
+  "threads": [
+    {
+      "key": "will-they",
+      "kind": "will-they",
+      "question": "Will Harriet Long and Elizabeth Bennet find a way to be together?",
+      "answer": {
+        "target": null,
+        "text": "Elizabeth loves Harriet, but has held back because two women cannot marry or openly establish a recognized household together, and she fears that talk about their attachment would damage Harriet's prospects and distress her family. She wants a private attachment freely chosen by them both, not a declaration that Harriet has not understood the cost of making.",
+        "details": [
+          {
+            "key": "obstacle",
+            "text": "Their attachment cannot have the public standing of a marriage; discovery would invite gossip and could injure Harriet's prospects and family."
+          },
+          {
+            "key": "hidden-feeling",
+            "text": "Elizabeth loves Harriet and wishes to be with her privately, but will not ask her to accept that life without understanding its limits."
+          }
+        ]
+      },
+      "suspects": [],
+      "reveals": [
+        {
+          "key": "confidence",
+          "text": "Elizabeth asks Harriet not to repeat Jane's small disappointment over a neglected call; she remarks that a story grows remarkably quickly once it leaves one's own hands.",
+          "meaning": "Elizabeth is alert to the harm that even ordinary neighbourhood talk can do.",
+          "pointsTo": "the-obstacle"
+        },
+        {
+          "key": "walk",
+          "text": "On Oakham Mount, Elizabeth takes Harriet's hand over a rough patch and keeps it a moment longer than necessary, then looks towards the path below.",
+          "meaning": "Her tenderness is real, but she is conscious of who might see it.",
+          "pointsTo": "their-heart"
+        },
+        {
+          "key": "invitation",
+          "text": "After Harriet speaks warmly, Elizabeth chooses to remain with her in the garden, though Jane is ready to leave; when another visitor approaches, she steps a little farther away.",
+          "meaning": "Elizabeth seeks Harriet's company while guarding the appearance of their closeness.",
+          "pointsTo": "their-heart"
+        },
+        {
+          "key": "request",
+          "text": "Elizabeth asks Harriet to let a projected walk remain their own affair, adding that she would rather not hear it made into a neighbourhood anecdote.",
+          "meaning": "Elizabeth wants time alone with Harriet and fears the stories others might make of it.",
+          "pointsTo": "the-obstacle"
+        },
+        {
+          "key": "letter",
+          "text": "Harriet sees Jane pass Elizabeth a letter in a man's hand and hears Jane say, 'He quite expects you.'",
+          "meaning": "The letter concerns a bookseller's order, not a suitor or an engagement.",
+          "pointsTo": "the-misreading"
+        }
+      ],
+      "proofNeeded": 2,
+      "opensIn": 1,
+      "resolvesIn": 4,
+      "outcomes": [
+        {
+          "key": "understood",
+          "when": {
+            "kind": "revealed",
+            "thread": "will-they",
+            "atLeast": "proof"
+          },
+          "line": ""
+        },
+        {
+          "key": "by-events",
+          "when": {
+            "kind": "not",
+            "rule": {
+              "kind": "revealed",
+              "thread": "will-they",
+              "atLeast": "proof"
+            }
+          },
+          "line": "Elizabeth's note says plainly that she loves Harriet but cannot offer her a marriage or an acknowledged household. She asks no promise, only that Harriet understand why she has been afraid to speak and what their being together would require."
+        }
+      ]
+    }
+  ],
+  "signature": null,
+  "book": {
+    "bonds": [],
+    "notes": [
+      {
+        "key": "elizabeth",
+        "note": "The second Bennet daughter."
+      },
+      {
+        "key": "jane",
+        "note": "The eldest Bennet daughter."
+      }
+    ]
+  },
+  "length": "short",
+  "canon": "keep"
 };
-
-// --- the medium plan ---------------------------------------------------------------------------------------------------------
 
 const chapters: { place: string; time: string; present: string[]; beats: string[] }[] = [
   { place: "The Lodge parlour, breakfast", time: "A Monday in November, a grey morning", present: ["charlotte"], beats: ["Mrs. Long reads out the list of neighbours expected at Netherfield.", "Charlotte calls early with news of a stranger in the lane."] },

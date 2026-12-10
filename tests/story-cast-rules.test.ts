@@ -283,7 +283,7 @@ describe("castProblems over the routes, the whole text and the casting decided",
 
     // The mystery's form records the plot's roles only; a genre planned directly records every role of its pack.
     expect(carriedRoles(PACK)).toEqual(["culprit", "false-suspect"]);
-    expect(carriedRoles(getPack("genre", "romance", 1)!)).toEqual(["love-interest", "rival", "obstacle", "confidant"]);
+    expect(carriedRoles(getPack("genre", "romance")!)).toEqual(["love-interest", "rival", "obstacle", "confidant"]);
 
     const chosen = { picks: [{ role: "culprit", name: null, reason: "r" }, { role: "ally", name: "Sherlock Holmes", reason: "He knows the clients." }] };
     const mystery = castingSection(WORLD, undefined, { settings: {}, chosen });

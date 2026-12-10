@@ -48,7 +48,7 @@ import { ATTEMPTS as WRITE_ATTEMPTS, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, SCEN
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
 import { FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES } from "./checks/invariants";
 import { CHOICES_CAPS_AT_MOST } from "./telling/choices";
-import { LEAK_INPUT_CAP } from "./leaks";
+import { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
 import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
@@ -169,7 +169,7 @@ export const COST = {
   /** The same for a story in scenes. */
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests at both caps, and their spoiler checks on Luna. */
-  plan: 2 * primaryUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, 8_000),
+  plan: 2 * primaryUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
   /** A title's first chapter and the offer after it, which a new story writes in scenes: its writer's attempts at both caps, its polish call, the output check's reading of it (it streams live, so it is read and not repaired), and the preparation. */
   first: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
@@ -181,7 +181,7 @@ export const COST = {
  * included) and what a run may pass it by (one step), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the
  * briefs (two attempts, two rounds).
  */
-export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6);
+export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6);
 
 /** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches), and the check against the world's fixed facts that every new plan goes through. */
 export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length)) + FIXED_FACTS_USD;

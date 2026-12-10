@@ -4,7 +4,7 @@ import type { Db } from "@/src/db";
 import { tokenBound } from "@/src/llm/call";
 import type { Brief } from "@/src/story/brief";
 import type { CastingMaterial } from "@/src/story/casting";
-import { batchBriefs, LEAK_INPUT_CAP, modelLeaks } from "@/src/story/leaks";
+import { batchBriefs, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, modelLeaks } from "@/src/story/leaks";
 import { checkPlan, type StoryPlan } from "@/src/story/plan";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
 import { PACK, PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
@@ -325,7 +325,7 @@ describe("planning a long story", () => {
 
   it("states the most a plan can cost at its caps", () => {
     const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
-    const leak = (LEAK_INPUT_CAP * 0.1 + 8_000 * 0.5) / 1e6;
+    const leak = (LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6;
     expect(planCost("short")).toBeCloseTo(2 * call + 4 * leak, 6);
     // The spine and every part (three acts of a medium story, five of a novel), twice (the repair round), each at the cap of its
     // length (a part of the most chapters over the fewest parts); a call cut off in each round asked again at the raised cap; and the

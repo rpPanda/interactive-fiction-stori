@@ -12,7 +12,7 @@ import { getPack } from "@/src/packs";
 import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
-import { LEAK_INPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
+import { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
 import { Act, genreOf, Part, type StoryPlan } from "./plan";
 import type { PlanSpine } from "./plan-acts";
 import { ActionV2 as Action, Clue, fromV2, PlannedStoryV2, type ActionV2 } from "./plan-v2";
@@ -270,7 +270,6 @@ async function callPlanning<I, O>(ctx: CallContext & { maxOutputTokens: number }
 /** Prices per million tokens, as service.ts reserves them: Terra for planning, Luna for the spoiler check. */
 const TERRA = { input: 1, output: 5 };
 const LUNA = { input: 0.1, output: 0.5 };
-const LEAK_OUTPUT_CAP = 8_000;
 /** What one early brief and the fixed part of a spoiler request (cover, sheets, actions, instructions) can take, in bytes, for sizing the most batches. */
 const BRIEF_BYTES = 3_000;
 const LEAK_FIXED_BYTES = 30_000;

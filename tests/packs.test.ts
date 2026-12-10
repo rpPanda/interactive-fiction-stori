@@ -19,7 +19,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/mystery@2", "genre/romance@1", "genre/romance@2", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/mystery@2", "genre/romance@2", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -63,8 +63,8 @@ describe("the genre skills' Characters section", () => {
       expect(section!.split("\n").length, id).toBeLessThanOrEqual(40);
       for (const part of ["New people:", "Who comes back:", "Who tells it:", "Never:"]) expect(section, `${id} ${part}`).toContain(part);
       expect(section, id).toContain(`At most ${WORDS[soft]} new named ${soft === 1 ? "person" : "people"} in an act`);
-      expect(getPack("genre", id, 1)!.skill, id).not.toContain("## Characters");
     }
+    expect(getPack("genre", "mystery", 1)!.skill).not.toContain("## Characters");
     const mystery = getPack("genre", "mystery", 2)!.skill;
     expect(mystery).toContain("The culprit is introduced early and met at least twice");
     expect(getPack("genre", "romance", 2)!.skill).toContain("The rival and the confidant return");
@@ -82,7 +82,7 @@ describe("the pack loader", () => {
     expect(getPack("genre", "mystery", 3)).toBeUndefined();
     expect(getPack("genre", "world-voice")).toBeUndefined();
     expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
-    expect(listPacks("genre").map((p) => `${p.id}@${p.version}`)).toEqual(["mystery@1", "mystery@2", "romance@1", "romance@2"]);
+    expect(listPacks("genre").map((p) => `${p.id}@${p.version}`)).toEqual(["mystery@1", "mystery@2", "romance@2"]);
     expect(listPacks("author").map((p) => p.id)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(getPack("author", "gothic")).toMatchObject({ source: "pack", cadence: { noDialogueCap: 550 } });
   });
@@ -157,8 +157,8 @@ describe("mystery@1 holds what the engine does today", () => {
   });
 });
 
-describe("romance@1", () => {
-  const pack = getPack("genre", "romance", 1)!;
+describe("romance", () => {
+  const pack = getPack("genre", "romance")!;
 
   it("is a genre of its own: will-they threads, four roles of which the romantic ones are adults', and the crimson band", () => {
     expect(pack).toMatchObject({ label: "Romance", noun: "romance", band: { color: "#b3123a", ink: "#ffffff" } });
@@ -175,7 +175,7 @@ describe("romance@1", () => {
   });
 
   it("has the chapters and parts the engine asks of each length", () => {
-    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
+    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
     expect(pack.hope).toEqual({ routes: 3, openings: 2 });
   });
 
@@ -219,7 +219,7 @@ describe("the genre packs of version 2 carry the chapters and acts new stories h
     return { rest, planner: otherPlanner, rules: rules?.filter((r) => !r.startsWith("- standings:")), long: { shapes: shapes.long, choices: choices.long } };
   };
 
-  for (const id of ["mystery", "romance"]) {
+  for (const id of ["mystery"]) {
     it(`${id}@2 is ${id}@1 with the chapters of 4, 7 and 12, a medium story of two or three acts and a novel of four or five, and a short story planned for four chapters`, () => {
       const [one, two] = [getPack("genre", id, 1)!, getPack("genre", id, 2)!];
       expect(two.version).toBe(2);

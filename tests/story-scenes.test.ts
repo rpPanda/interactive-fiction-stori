@@ -45,7 +45,7 @@ vi.mock("@/src/story/memory/repair", async (original) => ({
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 
 const mystery = getPack("genre", "mystery", 1)!;
-const romance = getPack("genre", "romance", 1)!;
+const romance = getPack("genre", "romance")!;
 const SCENES: Settings = { ...SETTINGS, scenes: 1 };
 const at = (keys: string[] = [], settings: Settings = SCENES): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan: PLAN, settings });
 const world = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [], characters: [], places: [] } as never;

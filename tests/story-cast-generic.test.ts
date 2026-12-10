@@ -25,29 +25,36 @@ vi.mock("@/src/llm/call", async (original) => ({
 }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 
-const pack = getPack("genre", "romance", 1)!;
+const pack = getPack("genre", "romance")!;
 const casting = { ...romanceCasting(), candidates: romanceCasting().candidates.map((c) => ({ ...c, id: c.name })) };
 const answer = (swap?: [string, string]) => {
   const text = JSON.stringify({ reasoning: "Harriet and Ashby.", plan: plannedFrom(pack, ROMANCE_SHORT) });
   return JSON.parse(swap ? text.split(swap[0]).join(swap[1]) : text);
 };
-const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", packVersion: 1, ...extra }, "unit/cast-generic");
+const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", packVersion: 2, ...extra }, "unit/cast-generic");
 
 beforeEach(() => {
   model.calls = [];
   model.answers = [];
 });
 
+type Form = { plan: { cast: object[]; acts: { present: string[]; beats: string[] }[]; actions: { after: number; effects: { standings: object[] } }[] } };
+/** The fixture's plan with Captain Denny cast from the world and on stage in the first three chapters. */
+const withDenny = (form: Form) => {
+  form.plan.cast.push({ key: "denny", name: "Captain Denny", part: "An officer of the militia", sheet: "A lively officer and a great dancer, who talks the whole length of a walk. He says, 'I never sit out a set.'", worldName: "Captain Denny", age: "adult", role: null });
+  for (const act of form.plan.acts.slice(0, 3)) act.present.push("denny");
+  return form;
+};
+
 describe("the featured people the reader invested in, on every route of a plan of another genre", () => {
   it("sends back a plan in which a featured person the reader sided with is killed on a route, and accepts the plan without it", async () => {
     const settings = { ...ROMANCE_SETTINGS, cast: { default: "leads-present" as const, presence: { "Captain Denny": "featured" as const } } };
-    const text = JSON.stringify(answer());
-    const form = JSON.parse(text) as { plan: { acts: { beats: string[] }[]; actions: { after: number; effects: { standings: object[] } }[] } };
+    const form = withDenny(answer());
     form.plan.actions.find((a) => a.after === 1)!.effects.standings.push({ from: "protagonist", toward: "denny", axis: "trust", word: "trusts" });
     form.plan.acts[1].beats.push("Captain Denny is found dead in the lane behind the assembly rooms.");
-    model.answers = [form, answer()];
+    model.answers = [form, withDenny(answer())];
     const result = await planned(settings);
-    expect(model.calls.map((c) => c.id)).toEqual(["story.plan.romance", "story.plan.romance.repair", "story.plan.leaks.romance"]);
+    expect(model.calls.map((c) => c.id)).toEqual(["story.plan.romance", "story.plan.romance.repair", "story.plan.leaks.romance.long"]);
     expect(model.calls[1].text).toMatch(/Captain Denny.*featured at the reader's wish.*sided with.*killed in chapter 2 without the plan's say/);
     expect(result.ok).toBe(true);
   });
@@ -95,7 +102,7 @@ describe("a genre other than the mystery, planned for a reader who chose the cas
     model.answers = [answer()];
     const result = await planned({ ...ROMANCE_SETTINGS, cast: DEFAULT_CAST });
     expect(result.ok).toBe(true);
-    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", genericPrompts(pack).plan.version], ["story.plan.leaks.romance", leakPromptsFor(pack)[0].version]]);
+    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", genericPrompts(pack).plan.version], [`story.plan.leaks.romance${ROMANCE_SHORT.acts.length > 3 ? ".long" : ""}`, leakPromptsFor(pack)[ROMANCE_SHORT.acts.length > 3 ? 1 : 0].version]]);
     expect(model.calls[0].text).not.toMatch(/cast_choices|entry_point|chosen_cast/);
   });
 
@@ -103,8 +110,8 @@ describe("a genre other than the mystery, planned for a reader who chose the cas
     const entry = { id: "s1", role: "a guest at the assembly", at: "book/1", text: "An invitation arrives.", meets: ["Charlotte Lucas"] };
     const settings = { ...ROMANCE_SETTINGS, seat: "s1", cast: { default: "leads-present" as const, presence: { "Charlotte Lucas": "absent" as const, "Mr. Charles Bingley": "featured" as const } } };
     const chosen = { picks: [{ role: "love-interest", name: "Mr. Charles Bingley", reason: "A good-natured gentleman." }] };
-    // The first plan casts Charlotte Lucas; the second has her name taken out of the plan altogether.
-    model.answers = [answer(), answer(["Charlotte Lucas", "Miss Hartley"])];
+    // The first plan casts Charlotte Lucas in Jane's place; the second is the fixture's own, which has no Charlotte.
+    model.answers = [answer(["Jane Bennet", "Charlotte Lucas"]), answer()];
     const result = await planned(settings, { entry, chosen });
 
     const [first, second] = model.calls;

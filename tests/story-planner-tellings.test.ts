@@ -105,7 +105,7 @@ describe("the mystery planner that may write sections", () => {
       return [...own, ...Object.entries(o).flatMap(([k, v]) => required(v, `${path}.${k}`))];
     };
     expect(required(z.toJSONSchema(PlannedTellings), "tellings")).toEqual([]);
-    expect(required(z.toJSONSchema(plannedStorySchema(getPack("genre", "romance", 1)!, true)), "romance")).toEqual([]);
+    expect(required(z.toJSONSchema(plannedStorySchema(getPack("genre", "romance")!, true)), "romance")).toEqual([]);
     const { plan, ...rest } = { plan: { ...INVENTED_V2, book: undefined, length: undefined, canon: undefined }, reasoning: "ok", tellings: MYSTERY_TELLINGS };
     const parsed = PlannerTellingsOutput.parse(JSON.parse(JSON.stringify({ plan, ...rest })));
     const made = withTellings(fromV2({ ...parsed.plan, length: "short", canon: "keep" }), parsed.tellings);
@@ -200,17 +200,17 @@ describe("the mystery planner that may write sections", () => {
 });
 
 describe("the generic planner that may write sections", () => {
-  const pack = getPack("genre", "romance", 1)!;
+  const pack = getPack("genre", "romance")!;
   const world = romanceWorld();
-  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true, packVersion: 1 };
-  /** Chapter 1 of the romance: Harriet's own account, then Charlotte's letter to her sister of what she saw across the room. */
+  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true, packVersion: 2 };
+  /** Chapter 1 of the romance: Harriet's own account, then Mrs. Fenwick's letter of what she saw across the library. */
   const tellings: PlannedTellings = {
     chapters: [
       {
         chapter: 1,
         sections: [
-          { teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null }, form: "prose", person: "third", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 0, reveal: null, action: null }, { kind: "beat", index: 1, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
-          { teller: { kind: "cast", name: "Charlotte Lucas", howTheyKnow: "witnessed", source: null }, form: "letter", person: "first", vantage: "immediate", reliability: "partial", author: null, hand: null, covers: [{ kind: "beat", index: 2, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
+          { teller: { kind: "protagonist", name: null, howTheyKnow: "witnessed", source: null }, form: "prose", person: "third", vantage: "immediate", reliability: "reliable", author: null, hand: null, covers: [{ kind: "beat", index: 0, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
+          { teller: { kind: "cast", name: "Mrs. Agnes Fenwick", howTheyKnow: "witnessed", source: null }, form: "letter", person: "first", vantage: "immediate", reliability: "partial", author: null, hand: null, covers: [{ kind: "beat", index: 1, reveal: null, action: null }], mark: { kind: "form", text: null }, foreshadow: [] },
         ],
         closed: [],
       },
@@ -237,19 +237,19 @@ describe("the generic planner that may write sections", () => {
   });
 
   it("makes a plan with its tellings, checked as the plan's own rules check it, and kept whole", async () => {
-    model.answer = (id, given) => (id === "story.plan.romance" ? answer() : id === "story.plan.leaks.romance" ? leaksAnswer(given) : null);
+    model.answer = (id, given) => (id === "story.plan.romance" ? answer() : id.startsWith("story.plan.leaks.romance") ? leaksAnswer(given) : null);
     const result = await planStory({} as Db, input as never, "u");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.plan.tellings?.[0].sections.map((s) => [s.telling.narrator.teller.name, s.telling.form])).toEqual([[null, "prose"], ["Charlotte Lucas", "letter"]]);
+    expect(result.plan.tellings?.[0].sections.map((s) => [s.telling.narrator.teller.name, s.telling.form])).toEqual([[null, "prose"], ["Mrs. Agnes Fenwick", "letter"]]);
     expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: genericPrompts(pack, true).plan.version });
-    // A genre's spoiler check for a plan told in sections is a version of its own, with the note that a misreading is not a leak.
-    expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance", version: leakTellingPromptsFor(pack)[0].version });
-    expect(leakTellingPromptsFor(pack)[0].version).not.toBe(leakPromptsFor(pack)[0].version);
+    // A genre's spoiler check for a plan told in sections is a version of its own, with the note that a misreading is not a leak; the romance plan has four chapters, so it is the check for a story longer than three.
+    expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance.long", version: leakTellingPromptsFor(pack)[1].version });
+    expect(leakTellingPromptsFor(pack)[1].version).not.toBe(leakPromptsFor(pack)[1].version);
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(result.plan))).tellings).toEqual(result.plan.tellings);
     expect(() => plannedFrom(pack, result.plan)).not.toThrow();
     // A plan that is asked of for none, and writes none, is the plan without them.
-    model.answer = (id, given) => (id === "story.plan.romance" ? answer(false) : id === "story.plan.leaks.romance" ? leaksAnswer(given) : null);
+    model.answer = (id, given) => (id === "story.plan.romance" ? answer(false) : id.startsWith("story.plan.leaks.romance") ? leaksAnswer(given) : null);
     const none = await planStory({} as Db, { ...input, tellings: false } as never, "u");
     expect(none.ok && "tellings" in none.plan).toBe(false);
     expect(model.calls.at(-2)).toEqual({ id: "story.plan.romance", version: genericPrompts(pack).plan.version });
@@ -259,7 +259,7 @@ describe("the generic planner that may write sections", () => {
     const tooMany = structuredClone(answer());
     const twice = structuredClone(tellings.chapters[0].sections[1]);
     (tooMany as unknown as { tellings: PlannedTellings }).tellings.chapters[0].sections.push(twice, twice);
-    model.answer = (id, given) => (id.startsWith("story.plan.romance") ? tooMany : id === "story.plan.leaks.romance" ? leaksAnswer(given) : null);
+    model.answer = (id, given) => (id.startsWith("story.plan.romance") ? tooMany : id.startsWith("story.plan.leaks.romance") ? leaksAnswer(given) : null);
     const result = await planStory({} as Db, input as never, "u");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.problems.join("\n")).toMatch(/at most 3 a chapter/);
@@ -268,7 +268,7 @@ describe("the generic planner that may write sections", () => {
 
 describe("which plans are asked to try sections", () => {
   const mystery = getPack("genre", "mystery", 1)!;
-  const romance = getPack("genre", "romance", 1)!;
+  const romance = getPack("genre", "romance")!;
   const recent = (...sections: boolean[]): RecentPlan[] => sections.map((s) => ({ title: "", question: "", crime: null, hiding: null, mode: null, invented: [], ...(s ? { sections: true } : {}) }));
 
   it("is one in a few: when the genre favours sections and none of the latest plans has them", () => {

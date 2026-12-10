@@ -199,7 +199,7 @@ describe("the chapters a story of each length has", () => {
       for (const length of LENGTHS) {
         expect(getPack("genre", id)!.version).toBe(2);
         expect(getPack("genre", id)!.lengths[length].chapters, `${id}@2 ${length}`).toEqual(LENGTH_CHAPTERS[length]);
-        expect(getPack("genre", id, 1)!.lengths[length].chapters, `${id}@1 ${length}`).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
+        if (id === "mystery") expect(getPack("genre", id, 1)!.lengths[length].chapters, `${id}@1 ${length}`).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
       }
     }
     // A plan is held to the pack it records: the whole fixture plan of ten chapters was planned in version 1 and is a medium story there, and in version 2 it is too long.

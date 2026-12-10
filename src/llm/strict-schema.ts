@@ -4,7 +4,8 @@
 //   - every property is required; an optional one is also nullable, and a null in its place is dropped before the answer
 //     is checked, so the code that reads the answer sees what it always did (the key absent);
 //   - a union is `anyOf`, never `oneOf`, and every object is closed (`additionalProperties: false`);
-//   - the keywords strict mode does not take (`default`, `examples`) are left out.
+//   - the keywords strict mode does not take (`default`, `examples`) are left out, and so are numeric bounds (`minimum`,
+//     `maximum`), which some providers refuse on an integer; the answer is still checked against them.
 // What cannot be said in the subset (a record, a tuple, an intersection, a reference) throws, so a prompt that cannot be
 // asked is found when it is built, not by a refused call. `strictProblems` is the check of the subset itself, for tests.
 import { jsonSchema, type Schema } from "ai";
@@ -15,7 +16,7 @@ type Json = { [key: string]: unknown };
 const isObject = (x: unknown): x is Json => typeof x === "object" && x !== null && !Array.isArray(x);
 const NULL: Json = { type: "null" };
 /** Keywords of a schema that say nothing a strict call needs, and that strict mode may refuse. */
-const DROPPED = new Set(["default", "examples", "$comment", "readOnly", "writeOnly", "deprecated"]);
+const DROPPED = new Set(["default", "examples", "$comment", "readOnly", "writeOnly", "deprecated", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]);
 /** What the subset has no way to say: refused here so that no call is made with it. */
 const UNSUPPORTED = ["allOf", "not", "if", "then", "else", "dependentRequired", "dependentSchemas", "patternProperties", "propertyNames", "$ref", "$defs", "definitions", "uniqueItems", "prefixItems", "contains"];
 

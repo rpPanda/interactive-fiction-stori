@@ -18,7 +18,7 @@ const arose = (key: string, stayedOpposed: boolean, evidence: string) => ({ key,
 describe("the packs' antagonist probes", () => {
   it("are seeded for the mystery's culprit and the romance's rival, each for a role the pack has", () => {
     for (const [id, role] of [["mystery", "culprit"], ["romance", "rival"]] as const) {
-      const pack = getPack("genre", id, 1)!;
+      const pack = (id === "mystery" ? getPack("genre", id, 1) : getPack("genre", id))!;
       expect(pack.probes.length, id).toBeGreaterThanOrEqual(4);
       expect(pack.probes.every((p) => p.role === role), id).toBe(true);
       expect(pack.roles.some((r) => r.key === role), id).toBe(true);
@@ -97,7 +97,7 @@ describe("the check.villain golden set", () => {
     expect(set.cases.some((c) => c.kind === "near-miss")).toBe(true);
     for (const c of set.cases) {
       const input = TARGET_INPUTS["check.villain"].parse(c.input) as { genre: "mystery" | "romance"; antagonists: { role: string }[]; probes: string[] };
-      const pack = getPack("genre", input.genre, 1)!;
+      const pack = (input.genre === "mystery" ? getPack("genre", input.genre, 1) : getPack("genre", input.genre))!;
       for (const key of input.probes) {
         const probe = pack.probes.find((p) => p.key === key);
         expect(probe, `${c.id}: ${key}`).toBeDefined();

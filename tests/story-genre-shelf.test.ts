@@ -91,7 +91,7 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     planner.calls = [];
     planner.plans = {
       mystery: planning(mysteryPlan, ["Pell", "Hurd", "Lisle", "Kettle", "Farrant", "Royce"]),
-      romance: planning(romancePlan, ["Pell", "Ashby", "Fenwick"]),
+      romance: planning(romancePlan, ["Pell", "Fenwick", "Pritchard"]),
     };
   });
 

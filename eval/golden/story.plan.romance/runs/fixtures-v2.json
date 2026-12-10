@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "set": "story.plan.romance",
+  "setVersion": 2,
+  "label": "fixtures-v2",
+  "startedAt": "2026-12-10T23:06:16.356Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": null,
+  "prompts": [
+    {
+      "id": "story.plan.romance",
+      "version": 279636
+    },
+    {
+      "id": "story.plan.romance.spine",
+      "version": 291828
+    },
+    {
+      "id": "story.plan.romance.part",
+      "version": 382904
+    },
+    {
+      "id": "story.plan.romance.part.repair",
+      "version": 249340
+    },
+    {
+      "id": "story.plan.leaks.romance",
+      "version": 211180
+    },
+    {
+      "id": "story.plan.leaks.romance.long",
+      "version": 319524
+    }
+  ],
+  "runsPerCase": 1,
+  "capUsd": 2,
+  "spentUsd": 0.210324,
+  "halted": null,
+  "cases": [
+    {
+      "id": "short-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 1,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 1,
+      "variance": null,
+      "costUsd": 0.052727
+    },
+    {
+      "id": "medium-wry",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 1,
+      "ungraded": 0,
+      "passes": 1,
+      "errors": 0,
+      "passRate": 1,
+      "variance": null,
+      "costUsd": 0.157597
+    }
+  ],
+  "records": [
+    {
+      "caseId": "short-wry",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.052727,
+      "decidedBy": "code",
+      "ms": 151635
+    },
+    {
+      "caseId": "medium-wry",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.157597,
+      "decidedBy": "code",
+      "ms": 260603
+    }
+  ]
+}

@@ -88,6 +88,15 @@ function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
 
 const prompts = allPrompts();
 
+describe("a numeric bound is not sent, yet the answer is still checked against it", () => {
+  it("leaves minimum and maximum out of the wire schema, and refuses an answer outside them", async () => {
+    const { wire, schema } = strictSchema(z.object({ n: z.number().int().min(1).max(6) }));
+    expect(JSON.stringify(wire)).not.toMatch(/"(minimum|maximum)"/);
+    expect((await schema.validate!({ n: 3 })).success).toBe(true);
+    expect((await schema.validate!({ n: 7 })).success).toBe(false);
+  });
+});
+
 describe("the schema every prompt sends", () => {
   it("is in the subset OpenAI's strict structured outputs take, for every prompt there is", () => {
     expect(prompts.size).toBeGreaterThan(60);
@@ -187,7 +196,7 @@ describe("the schema every prompt sends", () => {
       const v2 = Object.fromEntries(Object.entries(toV2(StoryPlan.parse(PLAN))).filter(([k]) => !["parts", "book", "length", "canon"].includes(k)));
       const answers: [z.ZodType, unknown, boolean][] = [
         [planner.PlannerOutput, { reasoning: "r", plan: v2 }, true],
-        [plannedStorySchema(getPack("genre", "romance", 1)!), JSON.parse(JSON.stringify({ reasoning: "r", plan: plannedFrom(getPack("genre", "romance", 1)!, ROMANCE_SHORT) })), false],
+        [plannedStorySchema(getPack("genre", "romance")!), JSON.parse(JSON.stringify({ reasoning: "r", plan: plannedFrom(getPack("genre", "romance")!, ROMANCE_SHORT) })), false],
       ];
       for (const [zod, answer, optionals] of answers) {
         const { wire, schema: strict } = strictSchema(zod);

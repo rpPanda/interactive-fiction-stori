@@ -130,6 +130,8 @@ export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakO
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;
+/** The most the spoiler check writes back: a verdict and its reason for each brief, on the reasoning model. */
+export const LEAK_OUTPUT_CAP = 24_000;
 
 /** Where a plan's briefs come from. */
 export type BriefsOf = (plan: StoryPlan, settings: Settings) => Brief[];
@@ -298,7 +300,7 @@ async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, sig
   const callIds: string[] = [];
   for (let attempt = 1; attempt <= VERDICT_TRIES; attempt++) {
     const result = await callStructured(
-      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: 8_000, maxInputTokens: LEAK_INPUT_CAP, signal },
+      { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), maxOutputTokens: LEAK_OUTPUT_CAP, maxInputTokens: LEAK_INPUT_CAP, signal },
       promptFor(plan),
       leakInput(plan, briefs),
     );

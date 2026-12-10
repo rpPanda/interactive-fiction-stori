@@ -16,7 +16,8 @@ import type { BuildJob, Work, World } from "@/src/db/types";
 import { currentReader, type Reader } from "@/src/identity/reader";
 import { hasReaderKey } from "@/src/keys/store";
 import { readLinkKeys } from "@/src/publishing/links";
-import { visibilityOf, worldAccess, type Viewer, type WorldAccess, type WorldGate } from "@/src/publishing/visibility";
+import { TAKEN_DOWN } from "@/src/publishing/messages";
+import { mayTakeDown, PUBLIC_ID, storyAccess, visibilityOf, worldAccess, worldOpenToOthers, type StoryAccess, type StoryGate, type Viewer, type WorldAccess, type WorldGate } from "@/src/publishing/visibility";
 import { getWorld, listWorlds, UUID, viewerDb, type OwnerScope } from "@/src/viewer/queries";
 import { listBuilds } from "@/src/viewer/author";
 import { editingEnabled, EditingOff } from "@/src/world/edits";
@@ -24,19 +25,20 @@ import { editingEnabled, EditingOff } from "@/src/world/edits";
 export type Need = "view" | "edit" | "spend";
 
 const SIGN_IN = "Sign in to bring in a book.";
+const SIGN_IN_TO_SHARE = "Sign in to do that.";
 const NOT_AUTHOR = "Bringing in a book is for authors, by invitation.";
 export const NEEDS_KEY = "Add your own key in Settings to do this.";
 const EDITING_OFF = new EditingOff().message;
-const MISSING = { world: "We can't find this world.", book: "We can't find this book.", reading: "We can't find this reading." } as const;
+const MISSING = { world: "We can't find this world.", book: "We can't find this book.", reading: "We can't find this reading.", edition: "We can't find this edition." } as const;
 
-export type Refusal = { ok: false; reason: "editing_off" | "not_found" | "not_author" | "needs_key"; message: string };
+export type Refusal = { ok: false; reason: "editing_off" | "not_found" | "not_author" | "needs_key" | "taken_down" | "sign_in"; message: string };
 export type Allowed<T> = { ok: true; reader: Reader | null; row: T };
 export type Verdict<T> = Allowed<T> | Refusal;
 
 const refuse = (reason: Refusal["reason"], kind: keyof typeof MISSING): Refusal => ({
   ok: false,
   reason,
-  message: reason === "editing_off" ? EDITING_OFF : reason === "needs_key" ? NEEDS_KEY : reason === "not_author" ? NOT_AUTHOR : MISSING[kind],
+  message: reason === "editing_off" ? EDITING_OFF : reason === "needs_key" ? NEEDS_KEY : reason === "not_author" ? NOT_AUTHOR : reason === "sign_in" ? SIGN_IN_TO_SHARE : reason === "taken_down" ? TAKEN_DOWN : MISSING[kind],
 });
 
 /** The superadmin, or the row's owner. NULL matches nobody but the superadmin; compared here in JS on the loaded row. */
@@ -192,3 +194,71 @@ async function listScope(): Promise<OwnerScope> {
   const reader = await requireAuthor();
   return reader.isSuperadmin ? "all" : { ownerId: reader.id };
 }
+
+/** A story with what the reader gate decides on: its own gate, and the gate of the world it is set in. */
+export type GatedStory = StoryGate & { id: string; world_id: string; public_id: string | null; published_at: Date | null; removed_by: string | null; world: GatedWorld };
+
+async function loadGatedStory(db: Db, by: { publicId: string } | { storyId: string }): Promise<GatedStory | null> {
+  const row = await db
+    .selectFrom("story")
+    .innerJoin("world", "world.id", "story.world_id")
+    .select(["story.id", "story.world_id", "story.reader_id", "story.visibility", "story.public_id", "story.published_at", "story.removed_at", "story.removed_by", "world.name", "world.owner_id", "world.visibility as world_visibility", "world.share_key", "world.removed_at as world_removed_at"])
+    .$if("publicId" in by, (q) => q.where("story.public_id", "=", (by as { publicId: string }).publicId))
+    .$if("storyId" in by, (q) => q.where("story.id", "=", (by as { storyId: string }).storyId))
+    .executeTakeFirst();
+  if (!row) return null;
+  return {
+    id: row.id,
+    world_id: row.world_id,
+    reader_id: row.reader_id,
+    visibility: visibilityOf(row.visibility),
+    public_id: row.public_id,
+    published_at: row.published_at,
+    removed_at: row.removed_at,
+    removed_by: row.removed_by,
+    world: { id: row.world_id, name: row.name, owner_id: row.owner_id, visibility: visibilityOf(row.world_visibility), share_key: row.share_key, removed_at: row.world_removed_at },
+  };
+}
+
+/**
+ * The reader gate for a shared edition (docs/journeys/publishing.md, /e/[id]): the story with how this viewer may see it. The
+ * address is its public id, or (for its owner alone, who holds it already) the story's own id. A missing story, a closed one and a bad id are one answer.
+ */
+export async function readableStory(address: string, db: Db = viewerDb()): Promise<{ ok: true; access: StoryAccess; story: GatedStory } | Refusal> {
+  const by = PUBLIC_ID.test(address) ? { publicId: address } : UUID.test(address) ? { storyId: address } : null;
+  const story = by ? await loadGatedStory(db, by) : null;
+  const viewer = await currentViewer();
+  const access = story ? storyAccess(viewer, story, story.world) : null;
+  // The story's own id is its owner's capability, and nobody else's way in.
+  if (!story || !access || (by && "storyId" in by && access !== "owner")) return refuse("not_found", "edition");
+  return { ok: true, access, story };
+}
+
+export async function requireReadableStory(address: string) {
+  const found = await readableStory(address);
+  if (!found.ok) notFound();
+  return found;
+}
+
+/** A story the signed-in reader began, for what only its owner may do (share it, stop sharing it). Not for an admin: they may only take it down. */
+export async function authorizeStoryOwner(storyId: string, db: Db = viewerDb()): Promise<{ ok: true; reader: Reader; story: GatedStory } | Refusal> {
+  if (!UUID.test(storyId)) return refuse("not_found", "edition");
+  const reader = await signedIn();
+  if (!reader) return refuse("sign_in", "edition");
+  const story = await loadGatedStory(db, { storyId });
+  if (!story || story.reader_id !== reader.id) return refuse("not_found", "edition");
+  return { ok: true, reader, story };
+}
+
+/** A story the signed-in reader may take down: any, for the superadmin; one set in a world they own, for its author. */
+export async function authorizeTakeDown(storyId: string, db: Db = viewerDb()): Promise<{ ok: true; reader: Reader; story: GatedStory } | Refusal> {
+  if (!UUID.test(storyId)) return refuse("not_found", "edition");
+  const reader = await signedIn();
+  if (!reader) return refuse("sign_in", "edition");
+  const story = await loadGatedStory(db, { storyId });
+  if (!story || !mayTakeDown({ readerId: reader.id, isAdmin: reader.isSuperadmin, linkKeys: [] }, story.world)) return refuse("not_found", "edition");
+  return { ok: true, reader, story };
+}
+
+/** Whether a world is open to others: what a story needs of its world to be opened itself. */
+export const storyWorldOpenToOthers = (story: GatedStory) => worldOpenToOthers(story.world);

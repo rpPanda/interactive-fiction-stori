@@ -1,0 +1,149 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { Masthead } from "@/components/Masthead";
+import { YourBooksLink } from "@/components/YourBooksLink";
+import type { Paragraph } from "@/lib/story";
+import { currentViewer, readableStory } from "@/src/auth/access";
+import { currentReader } from "@/src/identity/reader";
+import { TAKEN_DOWN } from "@/src/publishing/messages";
+import { mayTakeDown, worldOpenToOthers } from "@/src/publishing/visibility";
+import { editionOf } from "@/src/story/edition";
+import { storyDb } from "@/src/story/service";
+import { worldSlug } from "@/src/story/titles";
+import { viewerDb } from "@/src/viewer/queries";
+import { RATING_LABEL } from "@/src/world/operations";
+import { readiness } from "@/src/world/ready";
+import { Moderate, ReportForm, ShareControl } from "../forms";
+import styles from "../edition.module.css";
+
+export const metadata: Metadata = { title: "An edition" };
+
+type Props = { params: Promise<{ id: string }> };
+
+export default function Edition({ params }: Props) {
+  return (
+    <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
+      <Shared params={params} />
+    </Suspense>
+  );
+}
+
+/** One paragraph as the page sets it: prose, or a mark of a letter, a heading or a break. */
+function Line({ p }: { p: Paragraph }) {
+  if (p.kind === "break") return <hr className={styles.break} />;
+  if (p.kind === "heading") return <h3 className={styles.heading}>{p.text}</h3>;
+  if (p.kind === "date") return <p className={styles.date}>{p.text}</p>;
+  if (p.kind === "salutation") return <p className={styles.salutation}>{p.text}</p>;
+  if (p.kind === "signature") return <p className={styles.signature}>{p.text}</p>;
+  return <p>{p.text}</p>;
+}
+
+async function Shared({ params }: Pick<Props, "params">) {
+  await connection();
+  const { id } = await params;
+  const found = await readableStory(id);
+  if (!found.ok) notFound();
+  const { access, story } = found;
+  const db = storyDb();
+  const [edition, ready, slug, viewer, reader] = await Promise.all([
+    editionOf(db, story.id),
+    readiness(viewerDb(), story.world_id),
+    worldSlug(db, story.world_id),
+    currentViewer(),
+    currentReader(),
+  ]);
+  const owns = access === "owner";
+  const downBy = story.removed_at !== null;
+  const canTakeDown = mayTakeDown(viewer, story.world);
+  const open = worldOpenToOthers(story.world);
+  const written = edition?.chapters.length ?? 0;
+
+  return (
+    <>
+      {/* A shared edition is for the people it was sent to: only a public one, open to anyone, is for search engines. */}
+      {story.visibility === "public" && access === "open" ? null : <meta name="robots" content="noindex" />}
+      <Masthead aside={<YourBooksLink />}>
+        <span>An edition</span>
+      </Masthead>
+      <main className={styles.page}>
+        <header className={styles.head}>
+          <h1 className={styles.title}>{edition?.title ?? "An edition"}</h1>
+          <p className={styles.where}>
+            Set in {slug && open ? <Link href={`/w/${slug}`} className="textlink">{story.world.name}</Link> : story.world.name}
+            {ready.rating ? ` · ${RATING_LABEL[ready.rating]}` : ""}
+          </p>
+          {edition ? (
+            <p className={styles.status}>
+              {edition.ending ? `${written} ${written === 1 ? "chapter" : "chapters"}. Finished.` : `Still being written: ${written} of about ${edition.target} chapters.`}
+            </p>
+          ) : null}
+        </header>
+
+        {downBy ? <p className={styles.status}>{owns ? TAKEN_DOWN : "This edition has been taken down."}</p> : null}
+
+        {edition ? (
+          <>
+            {edition.chapters.map((c) => (
+              <article key={c.number} className={styles.chapter} aria-labelledby={`c${c.number}`}>
+                <h2 id={`c${c.number}`} className={styles.chapterTitle}>
+                  <span className={styles.chapterNo}>{c.number}.</span> {c.title}
+                </h2>
+                <div className={styles.prose}>
+                  {c.paragraphs.map((p) => (
+                    <Line key={p.id} p={p} />
+                  ))}
+                </div>
+                {c.turn ? (
+                  <p className={styles.turn}>
+                    <span>Then:</span> {c.turn}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+            {edition.ending ? (
+              <section className={styles.ending} aria-label="How it ended">
+                <p className={styles.status}>{edition.ending.line}</p>
+                <div className={styles.prose}>
+                  {edition.ending.epilogue.map((p) => (
+                    <Line key={p.id} p={p} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <p className={styles.status}>Nothing of this edition has been written yet.</p>
+        )}
+
+        <footer className={styles.foot}>
+          {owns ? (
+            <div className={styles.owner}>
+              <p className={styles.status}>This is how others see it.</p>
+              <ShareControl storyId={story.id} current={story.visibility} publicId={story.public_id} worldOpen={open && !downBy} />
+            </div>
+          ) : null}
+          {slug && open ? (
+            <p>
+              <Link href={`/w/${slug}`} className="button">
+                Begin your own in this world
+              </Link>
+            </p>
+          ) : null}
+          {!owns && story.public_id ? (
+            reader?.kind === "user" ? (
+              <ReportForm address={story.public_id} />
+            ) : (
+              <Link href={`/sign-in?next=${encodeURIComponent(`/e/${story.public_id}`)}`} className="textlink">
+                Sign in to report it
+              </Link>
+            )
+          ) : null}
+          {canTakeDown ? <Moderate storyId={story.id} takenDown={downBy} mayRestore={viewer.isAdmin} /> : null}
+        </footer>
+      </main>
+    </>
+  );
+}

@@ -37,6 +37,21 @@ beforeEach(() => {
   model.answers = [];
 });
 
+describe("the featured people the reader invested in, on every route of a plan of another genre", () => {
+  it("sends back a plan in which a featured person the reader sided with is killed on a route, and accepts the plan without it", async () => {
+    const settings = { ...ROMANCE_SETTINGS, cast: { default: "leads-present" as const, presence: { "Captain Denny": "featured" as const } } };
+    const text = JSON.stringify(answer());
+    const form = JSON.parse(text) as { plan: { acts: { beats: string[] }[]; actions: { after: number; effects: { standings: object[] } }[] } };
+    form.plan.actions.find((a) => a.after === 1)!.effects.standings.push({ from: "protagonist", toward: "denny", axis: "trust", word: "trusts" });
+    form.plan.acts[1].beats.push("Captain Denny is found dead in the lane behind the assembly rooms.");
+    model.answers = [form, answer()];
+    const result = await planned(settings);
+    expect(model.calls.map((c) => c.id)).toEqual(["story.plan.romance", "story.plan.romance.repair", "story.plan.leaks.romance"]);
+    expect(model.calls[1].text).toMatch(/Captain Denny.*featured at the reader's wish.*sided with.*killed in chapter 2 without the plan's say/);
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe("a genre other than the mystery, planned for a reader who chose the cast", () => {
   it("is planned as it always was for the default cast: version 1, no cast sections", async () => {
     model.answers = [answer()];

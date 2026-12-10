@@ -180,6 +180,8 @@ export const StoryPlanV3 = z.object({
   castPolicy: CastSettings.optional(),
   /** The entry point (a seat of the world) the plan begins from; absent for the story's own opening. */
   seat: SeatId.nullable().optional(),
+  /** The part of the book (an address) the seat stands at: the story reads the world, its people and its book passages only up to there. Absent with no seat. */
+  asOf: z.string().min(1).max(200).optional(),
 });
 
 /** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */

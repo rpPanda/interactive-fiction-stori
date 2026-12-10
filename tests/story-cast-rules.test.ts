@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PLAN } from "@/fixtures/stories/settlement";
+import { PLAN, SETTINGS as SETTINGS_FOR_ROUTES } from "@/fixtures/stories/settlement";
 import { getPack } from "@/src/packs";
 import { castProblems, type CastRules } from "@/src/story/book";
 import { castPolicyOf, DEFAULT_CAST, isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { castingText, choicesText, entryText, rolesOf, shortlist, type CastingCandidate, type CastingMaterial, type EntryPoint, type RoleSpec } from "@/src/story/casting";
-import { determinantProblems, investmentsOf } from "@/src/story/determinant";
+import { determinantProblems, determinantRouteProblems, investmentsOf } from "@/src/story/determinant";
 import { castingSection, forCastChoices, plannerPrompt, repairPrompt } from "@/src/story/planner";
 import { genericPrompts, packFor } from "@/src/story/planner-generic";
 import { spinePrompt } from "@/src/story/planner-long";
@@ -80,6 +80,7 @@ describe("castProblems with the reader's cast", () => {
 
   it("keeps the world's leads out of the roles the pack spares them from, unless the reader put them at the centre", () => {
     const against = asPlan((p) => {
+      cast(p, "hurd").role = null;
       cast(p, "holmes").role = "culprit";
       cast(p, "watson").role = "false-suspect";
     });
@@ -89,7 +90,7 @@ describe("castProblems with the reader's cast", () => {
     // At the centre they are featured, so the third lead must be cast too; the roles are no longer spared them.
     expect(castProblems(against, WORLD, rules(policy({}, "leads-central")))).toEqual([expect.stringMatching(/Mrs\. Hudson.*featured/)]);
     // Someone who is not a lead may take the role.
-    expect(castProblems(asPlan((p) => ((cast(p, "roylott").role = "culprit"))), WORLD, rules())).toEqual([]);
+    expect(castProblems(asPlan((p) => ((cast(p, "hurd").role = null), (cast(p, "roylott").role = "culprit"))), WORLD, rules())).toEqual([]);
   });
 
   it("never casts, and never names in a chapter or a choice, someone the reader kept absent", () => {
@@ -142,10 +143,10 @@ describe("castProblems with the reader's cast", () => {
   });
 
   it("keeps a cameo to one chapter and the background out of the parts the plot turns on", () => {
-    expect(castProblems(plan(), WORLD, rules(policy({ holmes: "cameo" })))).toEqual([expect.stringMatching(/Sherlock Holmes.*cameo.*at most one chapter, not 2/)]);
+    expect(castProblems(plan(), WORLD, rules(policy({ holmes: "cameo" })))).toEqual([expect.stringMatching(/Sherlock Holmes.*cameo.*at most one chapter.*has them in 2/)]);
     const once = asPlan((p) => (p.acts[2].present = p.acts[2].present.filter((k) => k !== "holmes")));
     expect(castProblems(once, WORLD, rules(policy({ holmes: "cameo" })))).toEqual([]);
-    const behind = asPlan((p) => (cast(p, "roylott").role = "culprit"));
+    const behind = asPlan((p) => ((cast(p, "hurd").role = null), (cast(p, "roylott").role = "culprit")));
     expect(castProblems(behind, WORLD, rules(policy({ roylott: "background" })))).toEqual([expect.stringMatching(/Dr\. Grimesby Roylott.*background.*culprit role/)]);
     expect(castProblems(asPlan((p) => (cast(p, "roylott").role = "witness")), WORLD, rules(policy({ roylott: "background" })))).toEqual([]);
   });
@@ -172,6 +173,70 @@ describe("castProblems with the reader's cast", () => {
     });
     expect(castProblems(nobody, WORLD, rules(DEFAULT_CAST, { entry })).join("\n")).toMatch(/begins as a new client at Baker Street, where the reader meets Dr\. Watson and Mrs\. Hudson: cast at least one/);
     expect(castProblems(nobody, WORLD, { roles: ROLES.map((r) => ({ ...r, seat: false })), policy: DEFAULT_CAST, entry })).toEqual([]);
+  });
+});
+
+describe("castProblems over the routes, the whole text and the casting decided", () => {
+  const withActions = (edit: (p: StoryPlan) => void) => asPlan(edit);
+  const afterOne = (p: StoryPlan) => p.actions.filter((a) => a.after === 1);
+  const afterTwo = (p: StoryPlan) => p.actions.filter((a) => a.after === 2);
+
+  it("counts the choices that bring someone on stage: a cameo is one chapter on every route, and a featured person is in half the chapters whatever is chosen", () => {
+    const cameo = rules(policy({ holmes: "cameo" }));
+    const once = (p: StoryPlan) => (p.acts[2].present = p.acts[2].present.filter((k) => k !== "holmes"));
+    expect(castProblems(withActions(once), WORLD, cameo)).toEqual([]);
+    // One choice after chapter 1 brings Holmes on in chapter 2: some route has him in two chapters.
+    expect(castProblems(withActions((p) => (once(p), afterOne(p)[0].present.push("holmes"))), WORLD, cameo)).toEqual([expect.stringMatching(/Sherlock Holmes.*cameo.*some route.*has them in 2/)]);
+
+    const featured = rules(policy({ holmes: "featured" }));
+    const first = (p: StoryPlan) => (p.acts[2].present = p.acts[2].present.filter((k) => k !== "holmes"));
+    expect(castProblems(withActions(first), WORLD, featured)).toEqual([expect.stringMatching(/featured.*at least 2 of the 3 chapters whatever the reader chooses/)]);
+    // One of the choices that lead to chapter 3 is not enough; all of them are.
+    expect(castProblems(withActions((p) => (first(p), afterTwo(p)[0].present.push("holmes"))), WORLD, featured)).toHaveLength(1);
+    expect(castProblems(withActions((p) => (first(p), afterTwo(p).forEach((a) => a.present.push("holmes")))), WORLD, featured)).toEqual([]);
+  });
+
+  it("keeps an absent person, and anyone the book has not yet met, out of the threads, the endings and how the story is told as well as the chapters", () => {
+    const absent = rules(policy({ watson: "absent" }));
+    const without = (edit: (p: StoryPlan) => void) =>
+      asPlan((p) => {
+        p.cast = p.cast.filter((c) => c.key !== "watson");
+        p.acts.forEach((a) => (a.present = a.present.filter((k) => k !== "watson")));
+        p.cast.forEach((c) => (c.sheet = c.sheet.replace(/Watson/g, "the doctor")));
+        edit(p);
+      });
+    expect(castProblems(without(() => {}), WORLD, absent).filter((x) => x.includes("Watson"))).toEqual([]);
+    expect(castProblems(without((p) => (p.endings.dark = "Watson is left to explain it.")), WORLD, absent).join("\n")).toMatch(/Dr\. Watson.*named in the endings/);
+    expect(castProblems(without((p) => (p.threads[0].answer.text += " Watson saw it.")), WORLD, absent).join("\n")).toMatch(/Dr\. Watson.*named in the thread/);
+    expect(castProblems(without((p) => (p.threads[0].reveals[0].meaning += " Watson's coat.")), WORLD, absent).join("\n")).toMatch(/named in the thread/);
+    expect(castProblems(without((p) => (p.telling!.viewpoints[0].about += " A friend of Watson's.")), WORLD, absent).join("\n")).toMatch(/named in how the story is told/);
+
+    // Someone the book has not yet met where the story begins is not named in it either.
+    const later = { ...WORLD, later: ["Mr. Gregson"] };
+    const seat = rules();
+    expect(castProblems(asPlan((p) => p.acts[1].beats.push("Mr. Gregson arrives from the Yard.")), later, seat).join("\n")).toMatch(/Mr\. Gregson.*not met in the book until after this story begins.*named in chapter 2/);
+    expect(castProblems(plan(), later, seat)).toEqual([]);
+  });
+
+  it("holds the plan to the casting decided: the people picked are cast, in the part where the part carries the plot, and a part with no one is played by an invented person", () => {
+    const decided = (picks: { role: string | null; name: string | null }[]) => rules(DEFAULT_CAST, { chosen: { picks: picks.map((p) => ({ ...p, reason: "r" })) } });
+    expect(castProblems(plan(), WORLD, decided([{ role: "ally", name: "Sherlock Holmes" }, { role: "culprit", name: null }]))).toEqual([]);
+    // Picked and not cast.
+    expect(castProblems(plan(), WORLD, decided([{ role: "witness", name: "Wiggins" }]))).toEqual([expect.stringMatching(/casting decided.*"Wiggins" in the witness role: cast them/)]);
+    // The culprit carries the plot: the plan's culprit must be the person picked for it.
+    expect(castProblems(plan(), WORLD, decided([{ role: "culprit", name: "Dr. Grimesby Roylott" }]))).toEqual([expect.stringMatching(/"Dr\. Grimesby Roylott" in the culprit role, and the plan gives "Dr\. Grimesby Roylott" no role of the genre/)]);
+    expect(castProblems(asPlan((p) => ((cast(p, "hurd").role = null), (cast(p, "roylott").role = "culprit"))), WORLD, decided([{ role: "culprit", name: "Dr. Grimesby Roylott" }]))).toEqual([]);
+    // Nobody in the world fits the culprit role: an invented person plays it, not someone from the world.
+    expect(castProblems(plan(), WORLD, decided([{ role: "culprit", name: null }]))).toEqual([]);
+    expect(castProblems(asPlan((p) => ((cast(p, "hurd").role = null), (cast(p, "roylott").role = "culprit"))), WORLD, decided([{ role: "culprit", name: null }]))).toEqual([expect.stringMatching(/nobody in the world fits the culprit role.*"Dr\. Grimesby Roylott".*invent someone/)]);
+  });
+
+  it("allows one holder of a role the pack gives one, and asks a story that begins at a seat to open with someone the seat meets", () => {
+    expect(castProblems(asPlan((p) => (cast(p, "roylott").role = "culprit")), WORLD, rules())).toEqual([expect.stringMatching(/2 cast members have the culprit role; at most 1 may/)]);
+    const entry: EntryPoint = { id: "s1", role: "a locum", at: "book/1", text: "A practice to mind.", meets: ["Dr. Watson"] };
+    expect(castProblems(plan(), WORLD, rules(DEFAULT_CAST, { entry }))).toEqual([]);
+    const late = asPlan((p) => (p.acts[0].present = p.acts[0].present.filter((k) => k !== "watson")));
+    expect(castProblems(late, WORLD, rules(DEFAULT_CAST, { entry }))).toEqual([expect.stringMatching(/begins as a locum.*chapter 1 puts at least one of them on stage/)]);
   });
 });
 
@@ -243,6 +308,19 @@ describe("determinant characters", () => {
     expect(determinantProblems(killed, [first(killed)], featured)).toEqual([expect.stringMatching(/Sherlock Holmes.*killed in chapter 3/)]);
     const hedged = withInvestment((p) => p.acts[2].beats.push("Holmes is believed dead, and is not."));
     expect(determinantProblems(hedged, [first(hedged)], featured)).toEqual([]);
+  });
+
+  it("walks every route of a short plan for the featured people the reader asked for, and leaves a longer plan to the continuity check", () => {
+    const settings = { ...SETTINGS_FOR_ROUTES, cast: policy({ holmes: "featured" }) };
+    const killed = withInvestment((p) => p.acts[2].beats.push("Holmes is found dead in the river."));
+    expect(determinantRouteProblems(killed, settings, WORLD)).toEqual([expect.stringMatching(/Sherlock Holmes.*sided with.*killed in chapter 3/)]);
+    // The investing choice is one route of several: another route that never takes it is not a problem on its own.
+    expect(determinantRouteProblems(withInvestment(), settings, WORLD)).toEqual([]);
+    // Nobody featured, nothing to walk.
+    expect(determinantRouteProblems(killed, { ...settings, cast: DEFAULT_CAST }, WORLD)).toEqual([]);
+    // Too many chapters to list the routes.
+    const long = { ...killed, acts: [...killed.acts, ...killed.acts.slice(0, 2).map((a, i) => ({ ...a, number: 4 + i }))] };
+    expect(determinantRouteProblems(long, settings, WORLD)).toEqual([]);
   });
 });
 

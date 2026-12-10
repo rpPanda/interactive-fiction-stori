@@ -40,6 +40,7 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "sparesLeads": true,
           "canBeCanon": true,
           "mustBeInvented": false,
+          "max": 1,
           "score": {
             "weights": {
               "darkTensions": 2,
@@ -571,6 +572,7 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "sparesLeads": false,
           "canBeCanon": true,
           "mustBeInvented": false,
+          "max": 1,
           "score": {
             "weights": {
               "fondOf": 2,

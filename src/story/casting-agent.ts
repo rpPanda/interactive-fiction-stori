@@ -5,7 +5,9 @@
 //
 // Contract: input a pinned world, its casting material cut at the entry point, the genre pack, the reader's cast choices;
 // output picks (role, person or "nobody fits", one line); budget 14 steps, $0.15, 3 minutes; failure impact: none beyond
-// today's code-only casting. Prompt: agent.agent-casting v1 (CASTING_VERSION, bumped with any change to INSTRUCTIONS).
+// today's code-only casting. Prompt: agent.agent-casting v2 (CASTING_VERSION, bumped with any change to INSTRUCTIONS). An accepted casting binds the plan:
+// the planner is held to it (book.ts, CastRules.chosen): each person named is cast, in the part given where the part carries the plot,
+// and a plot part given with no one is played by someone invented. One repair of the plan follows a plan that does not keep it.
 //
 // Injection exposure: reads the world's sheets and book text (untrusted, wrapped as data by the tools) and the reader's choices
 // (entity IDs and four closed words); holds only read-only world tools bound to the run's view, loadSkill and submit, which
@@ -18,13 +20,13 @@ import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
 import type { ModelChoice } from "@/src/llm/providers";
 import type { LoadedPack } from "@/src/packs";
-import { castProblems, type CastRules } from "./book";
+import { castProblems, keptOut, namesOf, type CastRules } from "./book";
 import type { CastSettings } from "./cast-policy";
 import { castingText, choicesText, entryText, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { asData } from "./untrusted";
 
 export const CASTING_STAGE = "agent-casting";
-export const CASTING_VERSION = 1;
+export const CASTING_VERSION = 2;
 /** Most steps, spend and time one casting may take before the story is cast from the shortlist instead. */
 export const CASTING_LIMITS = { maxSteps: 14, maxCostUsd: 0.15, totalTimeoutMs: 180_000, stepTimeoutMs: 60_000 } as const;
 
@@ -48,12 +50,12 @@ export const CastingAnswer = z.object({
 });
 export type CastingAnswer = z.infer<typeof CastingAnswer>;
 
-const INSTRUCTIONS = `You cast one story set in an existing world: for each role of the genre you choose who in the world's own book plays it, with one line saying why. A planner writes the plot after you, from your casting, and code checks what you hand in: a casting that breaks a rule comes back to you with the problems to fix.
+const INSTRUCTIONS = `You cast one story set in an existing world: for each role of the genre you choose who in the world's own book plays it, with one line saying why. A planner writes the plot after you, from your casting, and code checks both: a casting that breaks a rule comes back to you with the problems to fix, and the plan is held to the casting you hand in, so give someone a part only where you mean it.
 
 How to work:
 - The shortlist in the task is where to start. Code scored every character from the book's sheets, tensions and bonds, so it is the first filter, not the last word. Look closer where the choice is close, where the reader's wishes need someone the shortlist left out, or where a reason does not hold up.
 - The world tools read the book as it stands at the point the story begins; what comes later in the book is not visible to you or to the story. Check a person's sheet, how they stand toward the others, and what they know before you place them. Use few calls: a sheet and a standing or two for the close choices is enough.
-- Name only people the world lists, exactly as listed. Where nobody fits a role, give the role with name null and the planner invents someone. A person takes one role; a person who is wanted but fits none takes role null.
+- Name only people the world lists, exactly as listed. Where nobody fits a role, give the role with name null and the planner invents someone; the plan then gives that part to an invented person. A person takes one role, and a role marked as taking one person takes one; a person who is wanted but fits none takes role null.
 - The reader's wishes are decisions, not hints. Featured people must be cast. People kept absent are never cast, and never named in a reason either. People in the background are never in a role the plot turns on.
 - Skills hold guidance on what each role is for. Load the genre skill once if you are unsure.
 - Hand in with submit when you are satisfied. If submit returns problems, fix every one of them and submit again.
@@ -150,6 +152,14 @@ export function castingProblems(answer: CastingAnswer, material: CastingMaterial
   const problems = [
     ...answer.picks.flatMap((p) => (p.role !== null && !known.has(p.role) ? [`"${p.role}" is not a role of this genre; the roles are ${roleKeys}`] : [])),
     ...pack.roles.filter((r) => r.required && !answer.picks.some((p) => p.role === r.key)).map((r) => `the ${r.key} role is one the story cannot do without: give it a person, or name null for an invented one`),
+    ...pack.roles.flatMap((r) => {
+      const given = answer.picks.filter((p) => p.role === r.key).length;
+      return r.max !== undefined && given > r.max ? [`${given} picks have the ${r.key} role; at most ${r.max} may`] : [];
+    }),
+    // A reason goes to the planner as data; it may not name someone the story keeps out or has not yet met.
+    ...answer.picks.flatMap((p) =>
+      keptOut(material, rules.policy).flatMap(({ name }) => (namesOf({ name }, material).test(p.reason) ? [`the reason for ${p.role ?? p.name} names ${name}, who is not in this story; write it without them`] : [])),
+    ),
     ...castProblems({ cast: named }, material, rules),
     ...answer.picks.flatMap((p) => {
       const flags = checkText(p.reason, p.name ?? "");
@@ -166,7 +176,7 @@ export function castingTask({ material, pack, policy, entry }: Pick<CastingAgent
   const wishes = choicesText(material, policy);
   return [
     `Cast a ${asData(pack.label.toLowerCase())}. The roles:`,
-    ...pack.roles.map((r) => `- ${r.key} (${asData(r.label)}${r.required ? ", the story cannot do without it" : ", optional"})`),
+    ...pack.roles.map((r) => `- ${r.key} (${asData(r.label)}${r.required ? ", the story cannot do without it" : ", optional"}${r.max !== undefined ? `, at most ${r.max}` : ""})`),
     `\n<shortlist>\n${castingText(list)}\n</shortlist>`,
     ...(wishes ? [`\n<reader_choices>\n${wishes}\n</reader_choices>`] : []),
     ...(entry ? [`\n<entry_point>\n${entryText(entry)}\n</entry_point>`] : []),

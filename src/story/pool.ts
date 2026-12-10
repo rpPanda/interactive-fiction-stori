@@ -7,7 +7,7 @@ import type { Db } from "@/src/db";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { castWithAgent } from "./casting-agent";
 import { isCustomCast, type CastSettings } from "./cast-policy";
-import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "./casting";
+import { atSeat, entryPointsOf, loadCastingMaterial } from "./casting";
 import { getPack } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
@@ -19,7 +19,7 @@ import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { readyWorlds } from "@/src/world/ready";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { appendIn, createStoryIn, loadStoryOperations } from "./store";
-import { loadWorldMaterial, type WorldMaterial } from "./world";
+import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
 export const PROTAGONIST = "{{protagonist}}";
@@ -108,16 +108,6 @@ export interface CastTerms {
   seat?: string | null;
 }
 
-/** A world's material for a story that begins at a seat: the people as the book had them there, and no whole-book description of a place. */
-function cutWorld(world: WorldMaterial, casting: CastingMaterial): WorldMaterial {
-  const known = new Map(casting.candidates.map((c) => [c.name, c]));
-  return {
-    ...world,
-    characters: world.characters.filter((c) => known.has(c.name)).map((c) => ({ name: c.name, description: known.get(c.name)!.summary })),
-    places: world.places.map((p) => ({ name: p.name, description: "" })),
-  };
-}
-
 /**
  * Plans a story with the placeholder protagonist and checks it against the world's recent plans. The plan is made from
  * the world at its pin (its material and its casting both), which is returned with it and kept with the plan, so the
@@ -136,9 +126,9 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   const custom = isCustomCast(terms);
   const entry = terms.seat ? ((await entryPointsOf(db, worldId, pin)).find((e) => e.id === terms.seat) ?? null) : null;
   if (terms.seat && !entry) return { ok: false, problems: ["the entry point chosen is not in this world"], callIds: [], pin };
-  const material = await loadWorldMaterial(db, worldId, pin);
+  // A story that begins at a seat reads the world, its people and its places as the book had them there.
+  const world = await loadWorldMaterial(db, worldId, pin, { asOf: entry?.at });
   const casting = await loadCastingMaterial(db, worldId, pin, { asOf: entry?.at });
-  const world = entry ? cutWorld(material, casting) : material;
   const recent = await recentPlans(db, worldId);
   const settings: Settings = {
     protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
@@ -160,7 +150,10 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   if (!custom) return { ...result, pin };
   const callIds = [...(agent?.callIds ?? []), ...result.callIds];
   // What was asked is kept on the plan, so the story that begins from it is under the same cast policy and seat.
-  if (result.ok) return { ...result, callIds, plan: { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id } : {}) }, pin };
+  if (result.ok) {
+    const stamped = { ...result.plan, ...(terms.cast ? { castPolicy: terms.cast } : {}), ...(entry ? { seat: entry.id, asOf: entry.at } : {}) };
+    return { ...result, callIds, plan: entry ? atSeat(stamped, entry) : stamped, pin };
+  }
   return { ...result, callIds, pin };
 }
 

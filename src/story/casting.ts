@@ -8,6 +8,7 @@ import { AXES, type Axis, type TensionSnapshot } from "@/src/world/operations";
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
 import { DEFAULT_CAST, optedInLeads, PRESENCES, type CastPicker, type CastSettings, type Presence } from "./cast-policy";
+import type { StoryPlan } from "./plan";
 import { asData } from "./untrusted";
 import { CHARACTERS } from "./world";
 
@@ -44,6 +45,8 @@ export interface CastingMaterial {
   bonds: WorldBond[];
   /** Every active character's name in the world, not only the candidates: an invented person may take none of them. */
   allNames?: string[];
+  /** For material cut at an entry seat: the names of the people the book has not yet met there, who must not be named in a story that begins there. */
+  later?: string[];
 }
 
 const MOMENT_MAX = 300;
@@ -123,6 +126,8 @@ interface CastingSource {
   interactions: InteractionRow[];
   /** Every active character's name. */
   everyone: string[];
+  /** In a cut view, the names of the people the book has not yet met there. */
+  later?: string[];
 }
 
 async function liveSource(db: Db, worldId: string): Promise<CastingSource> {
@@ -204,6 +209,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
     nameOf: (id) => state.entities[id]?.name,
     interactions: interactions.filter((i) => !lens || lens.see(i) !== null),
     everyone: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character").map((e) => e.name),
+    ...(lens ? { later: Object.values(state.entities).filter((e) => e.status === "active" && e.kind === "character" && !lens.met(e.id)).map((e) => e.name) } : {}),
   };
 }
 
@@ -213,7 +219,7 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
  */
 export async function loadCastingMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string } = {}): Promise<CastingMaterial> {
   if (opts.asOf && seq == null) throw new Error("a cast cut at a part of the book needs the pinned version of the world");
-  const { rows, tensions, nameOf, interactions, everyone } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf);
+  const { rows, tensions, nameOf, interactions, everyone, later } = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf);
 
   const candidates = rows.map((r): CastingCandidate => {
     const text = (value: string | null) => (value ?? "").trim();
@@ -253,7 +259,7 @@ export async function loadCastingMaterial(db: Db, worldId: string, seq?: number 
       moment: pair[pair.length - 1].summary.slice(0, MOMENT_MAX),
     };
   });
-  return { candidates, bonds, allNames: everyone };
+  return { candidates, bonds, allNames: everyone, ...(later ? { later } : {}) };
 }
 
 /** The bonds where both ends are among the names, in both directions. */
@@ -276,6 +282,8 @@ export interface RoleSpec {
   conditions?: { required: Condition[]; forbidden: Condition[] };
   /** The story cannot do without the role: a character set to the background never takes it. */
   core?: boolean;
+  /** The most people who may hold the role in one story. */
+  max?: number;
   /** False for a role only someone invented for the story may take. */
   canon?: boolean;
   /** Someone the reader's entry seat meets may take the role. */
@@ -291,6 +299,7 @@ export const rolesOf = (pack: Pick<GenrePack, "roles">): RoleSpec[] =>
     weights: r.score?.weights ?? {},
     ...(r.conditions.required.length || r.conditions.forbidden.length ? { conditions: r.conditions } : {}),
     ...(r.required ? { core: true } : {}),
+    ...(r.max !== undefined ? { max: r.max } : {}),
     ...(r.canBeCanon && !r.mustBeInvented ? {} : { canon: false }),
     ...(r.seat ? { seat: true } : {}),
   }));
@@ -448,6 +457,18 @@ export interface EntryPoint {
   at: string;
   text: string;
   meets: string[];
+}
+
+/**
+ * The plan of a story that begins at a seat, with its protagonist's line saying how they come into the story: the seat's
+ * role leads it, unless the planner's own line already names it. The role is the seat's, so code settles it, not the prompt.
+ */
+export function atSeat(plan: StoryPlan, entry: Pick<EntryPoint, "role">): StoryPlan {
+  const first = plan.telling?.viewpoints[0];
+  const role = entry.role.trim().replace(/[.!?]+$/, "");
+  if (!plan.telling || !first || first.about.toLowerCase().includes(role.replace(/^(?:a|an|the)\s+/i, "").toLowerCase())) return plan;
+  const about = `${role.replace(/^./, (c) => c.toUpperCase())}. ${first.about}`;
+  return { ...plan, telling: { ...plan.telling, viewpoints: plan.telling.viewpoints.map((v, i) => (i === 0 ? { ...v, about: about.length <= 400 ? about : `${about.slice(0, 399).trimEnd()}…` } : v)) } };
 }
 
 /** The world's entry seats as it stood at `seq`, in book order. */

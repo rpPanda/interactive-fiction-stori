@@ -41,6 +41,7 @@
       "sparesLeads": false,
       "canBeCanon": true,
       "mustBeInvented": false,
+      "max": 1,
       "score": { "weights": { "fondOf": 2, "trustedBy": 1, "respectedBy": 1, "tensions": 1, "wants": 1, "prominence": 1.5 } }
     },
     {

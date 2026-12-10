@@ -1,4 +1,5 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
+import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
 import { parseCadence, type Cadence } from "./telling/cadence";
@@ -58,21 +59,45 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
   return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, top };
 }
 
-async function snapshotSource(db: Db, worldId: string, seq: number): Promise<Source> {
+/**
+ * The world as a story that begins at a part of the book may read it (`asOf`): a line of the profile, the voice or a device
+ * only where its passages reach that far, and its book passages only up to there; only the people and places the book has
+ * met by then, each described by its sheet's summary as far as the book has told it, never by the whole-book description.
+ */
+async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: string): Promise<Source> {
   const { state, mentions } = await snapshotAt(db, worldId, seq);
+  const lens = asOf ? await worldLens(db, { worldId, seq, asOf }) : null;
+  const cut = (record: unknown) =>
+    !lens
+      ? record
+      : Object.fromEntries(
+          Object.entries((record ?? {}) as Record<string, { passages?: string[] }>).flatMap(([field, v]) => {
+            const passages = v?.passages ?? [];
+            return !passages.length || lens.evidence(passages) !== null ? [[field, { ...v, passages: passages.filter((a) => lens.paragraph(a)) }]] : [];
+          }),
+        );
+  const described = (id: string, description: string) => {
+    if (!lens) return description;
+    const line = state.sheets[id]?.summary;
+    return line && line.passages.length > 0 && lens.evidence(line.passages) !== null ? line.text : "";
+  };
   const top = async (kind: string, limit: number) =>
     Object.values(state.entities)
-      .filter((e) => e.status === "active" && e.kind === kind)
+      .filter((e) => e.status === "active" && e.kind === kind && (!lens || lens.met(e.id)))
       .sort((a, b) => (mentions[b.id] ?? 0) - (mentions[a.id] ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
-      .map(({ name, description }) => ({ name, description }));
-  return { rating: state.rating ?? null, profile: state.profile, voice: state.voice, devices: state.devices, top };
+      .map((e) => ({ name: e.name, description: described(e.id, e.description) }));
+  return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), top };
 }
 
-/** A world's material at the seq a story pinned, or from the live projection for a story that pinned none. */
-export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | string | null): Promise<WorldMaterial> {
+/**
+ * A world's material at the seq a story pinned, or from the live projection for a story that pinned none. For a story that
+ * begins at an entry seat, `asOf` is that seat's part of the book: nothing the book tells later is in the material.
+ */
+export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string | null } = {}): Promise<WorldMaterial> {
+  if (opts.asOf && seq == null) throw new Error("a world read as of a part of the book needs the pinned version of the world");
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirstOrThrow();
-  const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq));
+  const source = seq == null ? await liveSource(db, worldId) : await snapshotSource(db, worldId, Number(seq), opts.asOf ?? undefined);
   const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
   const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>
@@ -105,12 +130,20 @@ export async function passageTexts(db: Db, addresses: string[]): Promise<string[
 /** The cadence a world's anchor line states, or null when it has none (or an editor reworded it past reading). */
 export const cadenceOfWorld = (world: Pick<WorldMaterial, "anchor">): Cadence | null => (world.anchor ? parseCadence(world.anchor.text) : null);
 
-/** A world's cadence read from its anchor line alone, at the seq a story pinned or (with none) from the live projection. */
-export async function loadCadence(db: Db, worldId: string, seq?: number | string | null): Promise<Cadence | null> {
+/**
+ * A world's cadence read from its anchor line alone, at the seq a story pinned or (with none) from the live projection. A
+ * story that begins at a seat has an anchor only where some of the anchor's own passages lie at or before the seat's part.
+ */
+export async function loadCadence(db: Db, worldId: string, seq?: number | string | null, opts: { asOf?: string | null } = {}): Promise<Cadence | null> {
   const voice =
     seq == null
       ? (await db.selectFrom("world_profile").select("voice").where("world_id", "=", worldId).executeTakeFirst())?.voice
       : (await snapshotAt(db, worldId, Number(seq))).state.voice;
-  const anchor = (voice as Record<string, { text?: string }> | undefined)?.[ANCHOR_ASPECT];
-  return anchor?.text ? parseCadence(anchor.text) : null;
+  const anchor = (voice as Record<string, { text?: string; passages?: string[] }> | undefined)?.[ANCHOR_ASPECT];
+  if (!anchor?.text) return null;
+  if (opts.asOf && seq != null && anchor.passages?.length) {
+    const lens = await worldLens(db, { worldId, seq: Number(seq), asOf: opts.asOf });
+    if (lens.evidence(anchor.passages) === null) return null;
+  }
+  return parseCadence(anchor.text);
 }

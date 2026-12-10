@@ -4,7 +4,9 @@
 import { namesOf } from "./book";
 import { castPolicyOf, type CastSettings } from "./cast-policy";
 import { deadOf, leadsOf, presenceOf, type CastingMaterial } from "./casting";
+import { allRoutes, LISTABLE_CHAPTERS } from "./headless";
 import type { StoryPlan } from "./plan";
+import type { Settings } from "./state";
 
 /** The standing words that say someone is on the protagonist's side: trusted, liked or respected. */
 const WARM = new Set(["trusts", "confides", "fond", "loves", "respects", "admires"]);
@@ -55,4 +57,17 @@ export function determinantProblems(
     if (told) problems.push(`"${name}", featured at the reader's wish and ${how} by their choice after chapter ${after}, is killed in chapter ${told.number} without the plan's say`);
   }
   return problems;
+}
+
+/**
+ * determinantProblems over every route of a plan, for the featured people the reader asked for: what a planner is held to
+ * before a plan is kept. A plan of more chapters than allRoutes can list has too many routes to walk here; for it the
+ * continuity check (Engine E) asks determinantProblems of the route actually read, at each act.
+ */
+export function determinantRouteProblems(plan: StoryPlan, settings: Settings, material: CastingMaterial): string[] {
+  const policy = castPolicyOf(settings);
+  const leads = leadsOf(material);
+  if (plan.acts.length > LISTABLE_CHAPTERS || !material.candidates.some((c) => presenceOf(c, policy, leads) === "featured")) return [];
+  const { routes } = allRoutes(plan, settings);
+  return [...new Set(routes.flatMap((r) => determinantProblems(plan, r.actions, { material, settings })))];
 }

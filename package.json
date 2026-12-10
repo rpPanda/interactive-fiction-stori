@@ -36,6 +36,8 @@
     "plants-score": "tsx scripts/plants-score.ts",
     "narrow-guard": "tsx scripts/narrow-guard.ts",
     "bot-run": "tsx scripts/bot-run.ts",
+    "botrun": "tsx scripts/botrun.ts",
+    "optimize": "tsx scripts/optimize.ts",
     "eval": "tsx scripts/eval-run.ts",
     "profile": "tsx scripts/profile.ts",
     "relationships": "tsx scripts/relationships.ts",

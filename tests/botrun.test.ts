@@ -1,0 +1,182 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runBot, type BotDeps } from "@/src/botrun/bot";
+import { pick, seeded } from "@/src/botrun/choose";
+import { realClock, VirtualClock } from "@/src/botrun/clock";
+import { DEFAULT_WPM, readingMs } from "@/src/botrun/pace";
+import { percentile, renderReport, stat } from "@/src/botrun/report";
+import { runBots } from "@/src/botrun/run";
+import { BotBudget, botScope } from "@/src/botrun/spend";
+import { StubEngine, type StubOptions } from "@/src/botrun/stub";
+import type { BeginSpec, Clock, RunConfig } from "@/src/botrun/types";
+
+// No model, database or network anywhere: the stub engine stands in for the story service, on a virtual clock.
+const run = promisify(execFile);
+
+const config = (over: Partial<RunConfig> = {}): RunConfig => ({
+  world: "stub",
+  genre: "mystery",
+  length: "short",
+  stories: 1,
+  concurrency: 1,
+  seed: 7,
+  pace: { wpm: DEFAULT_WPM },
+  policy: [],
+  model: "stub",
+  dryRun: true,
+  capUsd: null,
+  ...over,
+});
+
+function setup(over: Partial<RunConfig> = {}, stub: Partial<StubOptions> = {}, cap: number | null = null) {
+  const clock = new VirtualClock();
+  const budget = cap === null ? null : new BotBudget(cap);
+  const engine = new StubEngine({ clock, budget, ...stub });
+  const cfg = config({ capUsd: cap, ...over });
+  const bot = { engine, clock, pace: cfg.pace, pollMs: 2_500, stallMs: 20 * 60_000, maxRetries: 2, settleMs: 1_000, policy: cfg.policy };
+  const start = cfg.length === "short" ? ("shelf" as const) : ("ask" as const);
+  return { clock, engine, budget, cfg, bot, start, go: () => runBots({ config: cfg, runId: "t", start, bot, budget }) };
+}
+
+describe("a bot run on the stub engine", () => {
+  it("reads a short story from its first paragraph to its ending, choosing at each chapter", async () => {
+    const { go } = setup();
+    const report = await go();
+    const [story] = report.stories;
+    expect(story).toMatchObject({ status: "ended", error: null, start: "shelf", planMs: null });
+    expect(story.chapters.map((c) => c.number)).toEqual([1, 2, 3]);
+    expect(story.route).toHaveLength(2);
+    expect(["hopeful", "bittersweet", "dark"]).toContain(story.ending);
+    expect(report.totals).toMatchObject({ stories: 1, ended: 1, failed: 0, chaptersRead: 3 });
+    // Three chapters at the stub's $0.03.
+    expect(story.audit?.costUsd).toBeCloseTo(0.09, 6);
+    expect(report.totals.endings[story.ending!]).toBe(1);
+  });
+
+  it("stops before the cap would be passed: nothing more is begun, the stories in flight stop where they are, and what was spent stays under it", async () => {
+    const { go, budget } = setup({ length: "medium", stories: 6, concurrency: 3 }, {}, 0.5);
+    const report = await go();
+    expect(report.halted).toMatchObject({ reason: "cap" });
+    expect(report.spentUsd).toBeLessThanOrEqual(0.5);
+    expect(budget!.spentUsd).toBeLessThanOrEqual(0.5);
+    expect(report.totals.failed).toBe(0);
+    expect(report.totals.halted).toBeGreaterThan(0);
+    // The bots that were in flight stopped at a chapter they had come to; later stories were not begun.
+    expect(report.stories.length).toBeLessThanOrEqual(3);
+    expect(report.stories.every((s) => s.status === "halted" && s.chapters.length < 10)).toBe(true);
+  });
+
+  it("computes the report: cost per chapter and per act break, waits, holds, retries, endings and the failures behind them", async () => {
+    // A slow act plan makes an interlude at each of a medium story's two act breaks; chapter 3 is held once.
+    const { go } = setup({ length: "medium", stories: 2, concurrency: 2 }, { actPlanMs: 900_000, holds: [3] });
+    const report = await go();
+    const t = report.totals;
+    expect(t).toMatchObject({ stories: 2, ended: 2, chaptersRead: 20, holds: 2, readerRetries: 2 });
+    // Each story: an ask's plan, ten chapters, a held chapter written again, two act plans.
+    const perStory = 0.05 + 11 * 0.03 + 2 * 0.06;
+    expect(t.costUsd).toBeCloseTo(2 * perStory, 6);
+    expect(t.costPerStoryUsd).toBeCloseTo(perStory, 4);
+    expect(t.costPerChapterUsd).toBeCloseTo((2 * perStory) / 20, 4);
+    expect(t.costPerActBreakUsd).toBeCloseTo(0.06, 6);
+    expect(t.costPerActUsd).toBeCloseTo(perStory / 3, 4);
+    expect(t.interludes.count).toBe(4);
+    expect(t.interludes.totalMs).toBeGreaterThan(4 * 600_000);
+    expect(t.actPlanMs).toMatchObject({ n: 4, p50: 900_000, p95: 900_000 });
+    expect(t.actBreakWaitMs.n).toBe(4);
+    expect(t.actBreakWaitMs.p95!).toBeGreaterThan(600_000);
+    expect(t.planMs.p50).toBe(90_000);
+    expect(t.runMs.n).toBe(2);
+    const kinds = report.failures.map((f) => f.kind);
+    expect(kinds.filter((k) => k === "interlude")).toHaveLength(4);
+    expect(kinds).toContain("hold");
+    // Chapters that open an act are the two the plan is waited on for.
+    expect(report.stories[0].chapters.filter((c) => c.opensPart).map((c) => c.number)).toEqual([4, 7]);
+    expect(renderReport(report)).toMatch(/DRY RUN.*\n[\s\S]*interlude waits: 4/);
+  });
+
+  it("has no interlude when the act plan is ready before the reader needs it", async () => {
+    const { go } = setup({ length: "medium", stories: 2, concurrency: 2 }, { actPlanMs: 20_000 });
+    const report = await go();
+    expect(report.totals.interludes.count).toBe(0);
+    expect(report.failures).toEqual([]);
+  });
+
+  it("is repeatable from its seed and follows a policy list before choosing at random", async () => {
+    const routes = async (seed: number, policy: string[] = []) => (await setup({ length: "medium", seed, policy, stories: 2, concurrency: 2 }).go()).stories.map((s) => s.route);
+    expect(await routes(5)).toEqual(await routes(5));
+    expect(await routes(5)).not.toEqual(await routes(6));
+    const [first] = (await routes(5, ["first", "last", "2", "ask for"]))[0];
+    expect(first).toBe("1-a");
+    expect((await routes(5, ["first", "last", "2", "ask for"]))[0].slice(0, 4)).toEqual(["1-a", "2-b", "3-b", "4-b"]);
+    const random = seeded(1);
+    const choices = [{ id: "x", label: "One" }, { id: "y", label: "Two" }];
+    expect(pick(choices, "no such words", random)).toBeDefined();
+    expect(pick(choices, "last", random).id).toBe("y");
+  });
+
+  it("reads each chapter for the time its words take at the reading speed, or the fixed time given", async () => {
+    const wpm = (await setup({}, { words: 1_190 }).go()).stories[0];
+    for (const c of wpm.chapters) expect(c.readMs).toBe(readingMs(c.words, { wpm: DEFAULT_WPM }));
+    expect(wpm.chapters[0].readMs).toBeGreaterThan(250_000);
+    const fixed = (await setup({ pace: { wpm: DEFAULT_WPM, fixedSeconds: 45 } }).go()).stories[0];
+    expect(fixed.chapters.map((c) => c.readMs)).toEqual([45_000, 45_000, 45_000]);
+    expect(fixed.totalMs).toBeGreaterThanOrEqual(3 * 45_000);
+  });
+});
+
+describe("reading-time pacing under fake timers", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("does not choose before the reading time has passed", async () => {
+    vi.useFakeTimers();
+    const clock: Clock = realClock;
+    const engine = new StubEngine({ clock });
+    const deps: Omit<BotDeps, "halted"> = { engine, clock, pace: { wpm: DEFAULT_WPM, fixedSeconds: 30 }, pollMs: 1_000, stallMs: 600_000, maxRetries: 1, settleMs: 0, policy: [] };
+    const spec: BeginSpec = { index: 0, seed: 3, readerId: "botrun:t:0", length: "short", genre: "mystery", start: "shelf" };
+    const started = Date.now();
+    const done = runBot(spec, { ...deps, halted: () => null });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(engine.choices).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(engine.choices).toHaveLength(1);
+    expect(engine.choices[0].at - started).toBeGreaterThanOrEqual(30_000);
+    await vi.advanceTimersByTimeAsync(400_000);
+    const report = await done;
+    expect(report.status).toBe("ended");
+    expect(engine.choices[1].at - engine.choices[0].at).toBeGreaterThanOrEqual(30_000);
+  });
+});
+
+describe("report statistics", () => {
+  it("takes nearest-rank percentiles", () => {
+    expect(percentile([], 95)).toBeNull();
+    expect(percentile([5], 95)).toBe(5);
+    expect(percentile(Array.from({ length: 20 }, (_, i) => i + 1), 95)).toBe(19);
+    expect(stat([3, 1, 2])).toEqual({ n: 3, p50: 2, p95: 3, max: 3 });
+  });
+});
+
+describe("the command lines", () => {
+  const env = { ...process.env, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" };
+
+  it("refuse a paid run without --max-usd, before a key is read or the database is opened, and walk a dry run without one", async () => {
+    const refused = await run("npx", ["tsx", "scripts/botrun.ts", "--world", "any", "--length", "short"], { env, cwd: process.cwd() }).then(
+      () => null,
+      (e: { stderr: string; code: number }) => e,
+    );
+    expect(refused?.stderr).toMatch(/--max-usd is required/);
+    const dry = await run("npx", ["tsx", "scripts/botrun.ts", "--dry-run", "--stories", "2"], { env, cwd: process.cwd() });
+    expect(dry.stdout).toMatch(/DRY RUN/);
+    expect(dry.stdout).toMatch(/2 ended/);
+    expect(dry.stdout).toMatch(/no file written/);
+  }, 90_000);
+});
+
+describe("the spend scope", () => {
+  it("is owned by 'botrun', uses one model for every role when overridden, and needs a key", () => {
+    expect(() => botScope(null, {})).toThrow(/no key for openai/);
+    const scope = botScope({ provider: "anthropic", model: "claude-haiku-5-5", effort: null }, { ANTHROPIC_API_KEY: "sk-ant-test-0123456789" });
+    expect(scope).toMatchObject({ owner: "botrun", provider: "anthropic", models: { strong: "claude-haiku-5-5", prose: "claude-haiku-5-5", small: "claude-haiku-5-5" } });
+  });
+});

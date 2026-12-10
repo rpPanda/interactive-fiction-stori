@@ -1,0 +1,113 @@
+// What a bot run reports: per story and in aggregate, the numbers J8 keeps as release gates (cost per chapter and per act
+// break, p95 time to first paragraph and to act plan, p95 run time, retries) and what the optimizer (J7) reads.
+import type { Failure, Halt, RunConfig, RunReport, Stat, StoryReport } from "./types";
+
+/** The nearest-rank percentile of a list; null when it is empty. */
+export function percentile(values: number[], p: number): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))];
+}
+
+export const stat = (values: number[]): Stat => ({ n: values.length, p50: percentile(values, 50), p95: percentile(values, 95), max: values.length ? Math.max(...values) : null });
+
+const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
+const per = (total: number, count: number) => (count ? total / count : null);
+const round = (v: number | null, digits = 4) => (v === null ? null : Number(v.toFixed(digits)));
+
+/** The acts a story's chapters spanned: the highest part, or one for a story of one part. */
+const actsOf = (s: StoryReport) => Math.max(1, ...s.chapters.map((c) => c.part ?? 1));
+
+export function summarize(config: RunConfig, stories: StoryReport[], spentUsd: number, halted: Halt | null, createdAt = new Date().toISOString()): RunReport {
+  const audited = stories.filter((s) => s.audit);
+  const costUsd = sum(audited.map((s) => s.audit!.costUsd));
+  const chaptersRead = sum(stories.map((s) => s.chapters.length));
+  const chaptersAudited = sum(audited.map((s) => s.chapters.length));
+  const actPlans = audited.flatMap((s) => s.audit!.actPlans);
+  const breakWaits = stories.flatMap((s) => s.actBreakWaitsMs);
+  const endings: Record<string, number> = {};
+  for (const s of stories) if (s.ending) endings[s.ending] = (endings[s.ending] ?? 0) + 1;
+  const failures: Failure[] = stories.flatMap((s) => s.failures);
+  return {
+    format: 1,
+    createdAt,
+    config,
+    spentUsd: round(spentUsd, 6)!,
+    halted,
+    stories,
+    totals: {
+      stories: stories.length,
+      ended: stories.filter((s) => s.status === "ended").length,
+      failed: stories.filter((s) => s.status === "failed").length,
+      halted: stories.filter((s) => s.status === "halted").length,
+      chaptersRead,
+      costUsd: round(costUsd, 6)!,
+      costPerStoryUsd: round(per(costUsd, audited.length)),
+      costPerChapterUsd: round(per(costUsd, chaptersAudited)),
+      costPerActUsd: round(per(costUsd, sum(audited.map(actsOf)))),
+      costPerActBreakUsd: round(per(sum(actPlans.map((a) => a.costUsd)), actPlans.length)),
+      firstParagraphMs: stat(stories.flatMap((s) => s.chapters.map((c) => c.firstParagraphMs))),
+      planMs: stat(stories.flatMap((s) => (s.planMs === null ? [] : [s.planMs]))),
+      actPlanMs: stat(actPlans.length ? actPlans.map((a) => a.ms) : breakWaits),
+      actBreakWaitMs: stat(breakWaits),
+      runMs: stat(stories.filter((s) => s.status === "ended").map((s) => s.totalMs)),
+      interludes: { count: sum(stories.map((s) => s.interludes.count)), totalMs: sum(stories.map((s) => s.interludes.totalMs)) },
+      retries: sum(audited.map((s) => s.audit!.retries)),
+      readerRetries: sum(stories.map((s) => s.retriesByReader)),
+      holds: sum(audited.map((s) => s.audit!.holds)),
+      outputRepairs: sum(audited.map((s) => s.audit!.outputRepairs)),
+      contradictionRepairs: sum(audited.map((s) => s.audit!.contradictionRepairs)),
+      contradictionsLeft: sum(audited.map((s) => s.audit!.contradictionsLeft)),
+      endings,
+    },
+    failures,
+  };
+}
+
+const sec = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
+const usd = (v: number | null) => (v === null ? "-" : `$${v.toFixed(3)}`);
+const cell = (v: string | number, width: number) => String(v).padEnd(width);
+const statLine = (name: string, s: Stat) => `${cell(name, 26)} n=${s.n}  p50 ${sec(s.p50)}  p95 ${sec(s.p95)}  max ${sec(s.max)}`;
+
+/** The report as a table for a terminal: a row per story, then the aggregate. */
+export function renderReport(report: RunReport): string {
+  const { config: c, totals: t } = report;
+  const rows = report.stories.map((s) => {
+    const a = s.audit;
+    return [
+      cell(s.index + 1, 3),
+      cell(s.status, 7),
+      cell(s.ending ?? "-", 11),
+      cell(s.chapters.length, 4),
+      cell(usd(a ? a.costUsd : null), 8),
+      cell(usd(a && s.chapters.length ? a.costUsd / s.chapters.length : null), 8),
+      cell(sec(s.firstParagraphMs), 7),
+      cell(`${s.interludes.count}/${sec(s.interludes.totalMs)}`, 10),
+      cell(a ? a.retries : "-", 4),
+      cell(a ? a.holds : "-", 4),
+      cell(a ? a.contradictionRepairs : "-", 4),
+      cell(sec(s.totalMs), 8),
+      s.error ? `  ${s.error.slice(0, 60)}` : "",
+    ].join(" ");
+  });
+  const head = ["#  ", "status ", "ending     ", "ch  ", "cost    ", "$/ch    ", "1st par", "interlude ", "retr", "hold", "fix ", "run     "].join(" ");
+  return [
+    `bot run: ${c.stories} ${c.length} stories, genre ${c.genre}, world ${c.world}, model ${c.model}${c.dryRun ? " (DRY RUN: stub model, virtual time)" : ""}`,
+    `reading: ${c.pace.fixedSeconds !== undefined ? `${c.pace.fixedSeconds} s a chapter` : `${c.pace.wpm} words a minute`}, concurrency ${c.concurrency}, seed ${c.seed}`,
+    "",
+    head,
+    ...rows,
+    "",
+    `stories: ${t.ended} ended, ${t.failed} failed, ${t.halted} halted; ${t.chaptersRead} chapters read; endings ${Object.entries(t.endings).map(([k, v]) => `${k} ${v}`).join(", ") || "-"}`,
+    `cost: ${usd(t.costUsd)} (${usd(t.costPerStoryUsd)} a story, ${usd(t.costPerChapterUsd)} a chapter read, ${usd(t.costPerActUsd)} an act, ${usd(t.costPerActBreakUsd)} an act break plan); spent under the cap ${usd(report.spentUsd)}${c.capUsd !== null ? ` of $${c.capUsd.toFixed(2)}` : ""}`,
+    statLine("time to first paragraph", t.firstParagraphMs),
+    statLine("ask planning", t.planMs),
+    statLine("act plan", t.actPlanMs),
+    statLine("act break wait (reader)", t.actBreakWaitMs),
+    statLine("run time per story", t.runMs),
+    `interlude waits: ${t.interludes.count} (${sec(t.interludes.totalMs)} in all)`,
+    `call retries ${t.retries}, reader pressed Retry ${t.readerRetries} times, chapters held or failed ${t.holds}, output repairs ${t.outputRepairs}, contradiction repairs ${t.contradictionRepairs}, contradictions left ${t.contradictionsLeft}`,
+    `failures recorded: ${report.failures.length}`,
+    ...(report.halted ? [`STOPPED: ${report.halted.message} (${report.halted.reason}); stories in flight were left as far as they had come`] : []),
+  ].join("\n");
+}

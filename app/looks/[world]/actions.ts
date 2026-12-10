@@ -43,6 +43,8 @@ const WorldId = z.uuid();
 const Source = z.string().trim().min(1).max(NAME_MAX).catch("by hand");
 
 const OFF = "Editing is switched off on this server.";
+/** A whole kit as JSON is a few kilobytes; anything near this is not one. */
+const KIT_JSON_MAX = 30_000;
 
 /** Who pays for a model call here: their own key when they have one that opens, else the site's, but only for the superadmin or an author the superadmin has allowed it. */
 async function payerOf(db: Db, reader: Reader | null) {
@@ -60,7 +62,9 @@ export async function saveKitAction(_prev: SaveState, form: FormData): Promise<S
     if (!editingEnabled()) return { ok: false, error: OFF };
     let sent: unknown;
     try {
-      sent = JSON.parse(String(form.get("kit") ?? ""));
+      const raw = String(form.get("kit") ?? "");
+      if (raw.length > KIT_JSON_MAX) return { ok: false, error: "That is too large to be a kit." };
+      sent = JSON.parse(raw);
     } catch {
       return { ok: false, error: "The kit could not be read; reload the page." };
     }
@@ -114,7 +118,7 @@ export async function draftKitsAction(_prev: DraftState, form: FormData): Promis
 }
 
 /** The most pictures one redraw asks for; the picture cap (PLATE_CAP_USD) holds on top of it. */
-export const REDRAW_MAX = 3;
+const REDRAW_MAX = 3;
 
 /**
  * Draws the world's pictures again in the art direction it now has, never on its own: first as a count (nothing is

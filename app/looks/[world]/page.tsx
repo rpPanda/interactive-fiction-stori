@@ -11,7 +11,7 @@ import { plateContextForWorld } from "@/src/looks/preview";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { KitEditor } from "./KitEditor";
-import { isCatalogueWorld, resolveWorld } from "./resolve";
+import { isCatalogueWorld, authorizeKitEditor } from "./resolve";
 import styles from "./looks.module.css";
 import "@/lib/font-faces.css";
 
@@ -19,7 +19,7 @@ import "@/lib/font-faces.css";
 export const instant = false;
 
 const PREVIEW_NOTE =
-  "The preview is the reading page itself, set with the kit as it is now, on a sample story and not your world’s text. It draws today’s variables: inks, faces, size, leading, line length, choice marks, chapter closes, picture frame and blend, and the arrival. Any other variable you set is saved with the kit and shows once the page draws it.";
+  "The preview is the reading page itself, set with the kit as it is now, on a sample story and not your world’s text. It draws today’s variables: inks (day and night), faces, size, leading, line length, choice marks, chapter closes, and the picture frame and blend. Every other variable is saved with the kit and shows once the page draws it.";
 
 export function generateStaticParams() {
   return Object.keys(WORLDS).map((world) => ({ world }));
@@ -43,7 +43,7 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
 /** The kit is in the world's log and the drafts in its drafting runs, so both are read per request, by the world's author or the owner. */
 async function Editor({ id }: { id: string }) {
   await connection();
-  const found = await resolveWorld(id);
+  const found = await authorizeKitEditor(id);
   if (found === "unbuilt") {
     return (
       <>

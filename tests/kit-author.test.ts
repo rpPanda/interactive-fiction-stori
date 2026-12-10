@@ -127,6 +127,19 @@ describe("kit.set and kit.lock", () => {
     expect(() => apply(emptyWorld(), at(1, { kind: "kit.lock", path: "motion.tempo", lock: { open: ["slow", "measured"] } }))).toThrow(/needs a look/);
   });
 
+  it("applies several locks as one batch, undone as one", () => {
+    const state = withKit();
+    const body = savedAs(state.look.look!.look as Kit, { ...holmesKit(), locks: { "motion.tempo": { open: ["slow", "measured"] }, "paper.vignette": { open: [0, 0.5] } } } as Kit, SOURCE)!;
+    expect(body.kind).toBe("batch");
+    const locked = apply(state, at(2, body));
+    expect(Object.keys((locked.look.look?.look as Kit).locks)).toEqual(["motion.tempo", "paper.vignette"]);
+    // One bad lock refuses the whole decision.
+    const bad = { ...body, bodies: [...(body as Extract<OperationBody, { kind: "batch" }>).bodies, { kind: "kit.lock" as const, path: "motion.tempo", lock: { open: ["slow", "frantic"] } as never }] };
+    expect(() => apply(state, at(2, bad as OperationBody))).toThrow();
+    const undone = apply(locked, at(3, { kind: "undo", seq: 2, changes: diffStates(state, locked) }));
+    expect((undone.look.look?.look as Kit).locks).toEqual({});
+  });
+
   it("turns an old look into a kit at its defaults when a lock is set, and undoes that too", () => {
     const old = apply(emptyWorld(), at(1, { kind: "look.set", look: PUBLISHED.holmes, source: "published" }));
     const locked = apply(old, at(2, { kind: "kit.lock", path: "motion.tempo", lock: { open: ["slow", "measured", "brisk"] } }));
@@ -201,6 +214,15 @@ describe("the kit drafter's candidate", () => {
     expect(kit.locks).toEqual({});
     const sneaky = toKit({ ...candidateOf(holmesKit()), locks: { "motion.tempo": "fixed" }, pictures: { style: "other", frequency: "place", cover: "plate" } } as never);
     expect(sneaky.pictures.style).toBe("plate-landscape");
+  });
+
+  it("drops an answer that is not shaped like a kit, rather than ending the run", async () => {
+    const { settleCandidates } = await import("@/src/looks/draft");
+    const repair = vi.fn(async () => null);
+    const { kept, dropped } = await settleCandidates([{ name: "Broken" } as never], repair);
+    expect(kept).toEqual([]);
+    expect(dropped).toEqual([{ name: "Broken", problems: ["$: the answer was not shaped like a kit"] }]);
+    expect(repair).toHaveBeenCalledTimes(1);
   });
 
   it("is told the rules once, in the system text, and the brief and the world only in the rendered input, as data", () => {
@@ -334,6 +356,53 @@ describe("drafting three kits", () => {
     expect(mocked.seen[1].prompt).toMatch(/colors\.ink2: Secondary ink on the page is/);
     // With no brief the drafter works from the profile alone.
     expect(mocked.seen[0].prompt).not.toContain("<brief>");
+  });
+});
+
+describe("the look.draft golden set", () => {
+  const plain = () => holmesKit();
+  const ornate = () => {
+    let kit = holmesKit();
+    for (const [path, value] of [["paper.texture", "laid"], ["paper.vignette", 0.4], ["openings.initial", "dropped"], ["openings.headpiece", "ornament"], ["openings.epigraph", "source"], ["breaks.scene", "fleuron"], ["type.firstLine", "small-caps"]] as const) kit = withPath(kit, path, value);
+    return kit;
+  };
+
+  it("measures what the drafter made: the checks grade a plain draft plain and an ornate one ornate, and a draft that fails the floor is never offered", async () => {
+    const { loadGoldenSet } = await import("@/eval/runner/golden");
+    const { runChecks } = await import("@/eval/runner/checks");
+    const { lookDraftTarget } = await import("@/eval/golden/look.draft/target");
+    const set = await loadGoldenSet("eval/golden", "look.draft");
+    const checks = (id: string) => set.cases.find((c) => c.id === id)!.checks;
+    const target = lookDraftTarget(db);
+    expect(target.prompts()).toEqual([{ id: "looks.draft", version: 2 }, { id: "looks.repair", version: 3 }]);
+
+    mocked.drafts = [candidateOf(plain(), "One"), candidateOf(withPath(plain(), "motion.tempo", "slow"), "Two"), candidateOf(withPath(plain(), "type.justify", "justified"), "Three")];
+    const asPlain = await target.run({ world: "holmes", brief: { text: "Plain print.", dials: { ornament: -2 }, references: [] } }, { unit: "eval/test/plain" });
+    expect(asPlain.ok).toBe(true);
+    const result = (r: typeof asPlain, id: string, check: string) => runChecks((r as { output: unknown }).output, checks(id)).find((c) => c.id === check)!.pass;
+    expect(result(asPlain, "very-plain", "few-ornaments")).toBe(true);
+    expect(result(asPlain, "very-ornate", "many-ornaments")).toBe(false);
+    expect(result(asPlain, "holmes-no-brief", "every-kit-passes")).toBe(true);
+    expect(result(asPlain, "holmes-no-brief", "a-reason-for-every-group")).toBe(true);
+    expect(result(asPlain, "holmes-no-brief", "drafts-differ")).toBe(false);
+    expect(result(asPlain, "cold-rain-long-brief", "cooler-than-neutral")).toBe(false);
+    expect(mocked.seen[0].prompt).toContain("Plain to ornate: very plain");
+
+    mocked.drafts = [candidateOf(ornate(), "One"), candidateOf(withPath(ornate(), "motion.tempo", "slow"), "Two")];
+    const asOrnate = await target.run({ world: "austen" }, { unit: "eval/test/ornate" });
+    expect(result(asOrnate, "very-ornate", "many-ornaments")).toBe(true);
+    expect(result(asOrnate, "very-plain", "few-ornaments")).toBe(false);
+    expect((asOrnate as { output: { count: number } }).output.count).toBe(2);
+  });
+
+  it("has ten cases, a held-out slice, an adversarial case and a near-miss, and every input a brief the log would accept", async () => {
+    const { loadGoldenSet } = await import("@/eval/runner/golden");
+    const set = await loadGoldenSet("eval/golden", "look.draft");
+    expect(set.cases).toHaveLength(10);
+    expect(set.cases.some((c) => c.heldOut)).toBe(true);
+    expect(set.cases.filter((c) => c.adversarial).length).toBeGreaterThanOrEqual(1);
+    expect(set.cases.some((c) => c.kind === "near-miss")).toBe(true);
+    for (const c of set.cases) expect(() => (c.input as { brief?: unknown }).brief && VibeBrief.parse((c.input as { brief: unknown }).brief), c.id).not.toThrow();
   });
 });
 

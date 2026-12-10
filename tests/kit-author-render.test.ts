@@ -1,0 +1,85 @@
+// The kit editor as the server first sends it: every group has a panel, each variable its lock and effect, the drafts their
+// tiles and reasons, and a kit that fails the floor is told by variable and rule. Rendered to a string; the browser check
+// is for the preview and the controls' behaviour.
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { VARIABLES, type Kit } from "@/lib/kit";
+import { GROUP_LABELS } from "@/lib/kit-vocab";
+import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { VARIABLE_INFO } from "@/src/looks/variables";
+import type { DraftKit } from "@/src/looks/author";
+import { faintKit, holmesKit, withPath } from "./kit-author-fixture";
+
+vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("next/navigation", () => ({ notFound: () => {}, redirect: () => {}, useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
+
+/** The page as text: React's separators between adjacent strings taken out, and a short failure that does not print the whole page. */
+const page = (html: string) => ({
+  html: html.replace(/<!-- -->/g, ""),
+  has(text: string) {
+    expect(this.html.includes(text), `the editor says: ${text}`).toBe(true);
+  },
+  lacks(text: string) {
+    expect(this.html.includes(text), `the editor does not say: ${text}`).toBe(false);
+  },
+});
+
+const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/[world]/KitEditor").KitEditor>[0]> = {}) => ({
+  worldId: "00000000-0000-4000-8000-000000000001",
+  routeId: "holmes",
+  worldName: "Baker Street",
+  saved,
+  source: "published",
+  brief: null,
+  drafts: [] as DraftKit[],
+  canEdit: true,
+  plate: { rating: "teens" as const, era: { period: null, setting: null }, subjects: [{ name: "The rooms", details: ["A sitting room."] }], sample: true },
+  previewNote: "A note.",
+  ...extra,
+});
+
+describe("the kit editor, rendered", () => {
+  it("has a panel for each group, and each variable's effect and lock", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit()))));
+    for (const label of Object.values(GROUP_LABELS)) out.has(label);
+    for (const v of VARIABLES) out.has(VARIABLE_INFO[v.path].effect.replace(/'/g, "&#x27;"));
+    out.has("Fixed: the director cannot move it");
+    out.has("Passes the reading checks");
+    out.has("Draft three kits");
+    out.has("Save the kit");
+    out.has('src="/looks/holmes/preview?preview=draft"');
+  });
+
+  it("shows an open lock in words, and the drafts with their reasons and the whole-group takers", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const kit = { ...holmesKit(), locks: { "motion.tempo": { open: ["slow", "measured"] } } } as Kit;
+    const drafts: DraftKit[] = [
+      { name: "Lamp-black", from: "draft", kit: withPath(holmesKit(), "motion.tempo", "slow"), rationale: "It answers the fog.", reasons: { motion: "A hushed book arrives slowly." } },
+      { name: "Fog proof", from: "published", kit: PUBLISHED_KITS.holmes, rationale: "The house's own.", reasons: {} },
+    ];
+    const out = page(renderToString(createElement(KitEditor, props(kit, { drafts, brief: { text: "rain on cobbles", dials: { warmth: 2 }, references: [] } }))));
+    out.has("Open to the director: Slow, Measured");
+    out.has("A: Lamp-black");
+    out.lacks("B: Fog proof"); // only drafts are lettered; the published look is not a draft
+    out.has("A hushed book arrives slowly.");
+    out.has("Take this whole group from");
+    out.has("rain on cobbles");
+    out.has('<option value="2" selected="">very cold</option>');
+  });
+
+  it("tells a kit that fails the floor by variable and rule, and links to its panel", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const out = page(renderToString(createElement(KitEditor, props(faintKit(holmesKit())))));
+    out.has("Not readable enough to save yet");
+    expect(out.html.match(/<a href="#group-paper"[^>]*>colors\.ink2<\/a>: Secondary ink on the page is [\d.]+:1; it needs 4\.5:1/)).not.toBeNull();
+  });
+
+  it("can be looked at with editing off, but not saved", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { canEdit: false }))));
+    out.has("Editing is switched off here");
+    expect(out.html.match(/<fieldset class="[^"]*bare[^"]*" disabled=""/)).not.toBeNull();
+  });
+});

@@ -54,11 +54,20 @@ export async function worldBrief(db: Db, worldId: string, worldName: string): Pr
   };
 }
 
-const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
+const oneLine = (text: string | undefined, max: number) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** The reason for each group, one line each, from whatever the model wrote. */
 function reasonsOf(candidate: Candidate): Record<string, string> {
-  return Object.fromEntries(GROUP_ORDER.flatMap((g) => (candidate.reasons[g]?.trim() ? [[g, oneLine(candidate.reasons[g], REASON_CHARS)]] : [])));
+  return Object.fromEntries(GROUP_ORDER.flatMap((g) => (candidate.reasons?.[g]?.trim() ? [[g, oneLine(candidate.reasons[g], REASON_CHARS)]] : [])));
+}
+
+/** A candidate checked as the kit it describes; one that is not shaped like a kit at all fails like any other, rather than ending the run. */
+function checked(candidate: Candidate): ReturnType<typeof checkKit> {
+  try {
+    return checkKit(toKit(candidate));
+  } catch {
+    return { kit: null, problems: [{ field: "$", message: "the answer was not shaped like a kit" }] };
+  }
 }
 
 const problemLines = (problems: { field: string; message: string }[]) => problems.map((p) => `${p.field}: ${p.message}`);
@@ -71,12 +80,12 @@ export async function settleCandidates(
   const settled = await Promise.all(
     candidates.map(async (candidate) => {
       const rationale = oneLine(candidate.rationale, RATIONALE_CHARS);
-      const first = checkKit(toKit(candidate));
+      const first = checked(candidate);
       if (first.kit && !first.problems.length) return { kept: { look: first.kit, rationale, reasons: reasonsOf(candidate), repaired: false } };
       const problems = problemLines(first.problems);
       const fixed = await repair(candidate, problems);
       if (!fixed) return { dropped: { name: candidate.name, problems } };
-      const second = checkKit(toKit(fixed));
+      const second = checked(fixed);
       // The repair is told to keep the idea, so the first reasons stand unless the repaired kit wrote its own.
       if (second.kit && !second.problems.length) return { kept: { look: second.kit, rationale, reasons: { ...reasonsOf(candidate), ...reasonsOf(fixed) }, repaired: true } };
       return { dropped: { name: candidate.name, problems: problemLines(second.problems) } };
@@ -121,6 +130,36 @@ export async function draftWorldLooks(db: Db, worldId: string, options: { steer?
   return draftLooksFrom(db, world, { label: world.id, ...options });
 }
 
+/**
+ * The model's three kits for one input, each checked and given its one repair. The same path production takes and the
+ * golden set runs (eval/golden/look.draft), so what is measured is what ships. `unit` names the calls for the run's cost.
+ */
+export async function draftKits(
+  db: Db,
+  input: DraftInput,
+  ctx: { runId?: string; unit?: string; reuse?: string[]; signal?: AbortSignal; log?: (message: string) => void },
+): Promise<{ kept: Drafted[]; dropped: { name: string; problems: string[] }[] }> {
+  const log = ctx.log ?? (() => {});
+  const reuse = ctx.reuse ?? [];
+  const prefix = ctx.unit ? `${ctx.unit}/` : "";
+  const drafted = await callOrReuse({ db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}draft`, signal: ctx.signal }, draftPrompt, input, reuse);
+  if (!drafted.ok) throw new Error(`The draft call failed: ${drafted.error}`);
+  const raw = drafted.output.candidates.slice(0, CANDIDATES);
+  if (!raw.length) throw new Error("The model drafted no kits.");
+  log(`  ${raw.length} of ${CANDIDATES} candidates drafted`);
+
+  return settleCandidates(raw, async (candidate, problems) => {
+    log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
+    const fixed = await callOrReuse(
+      { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}repair:${candidate.name.slice(0, 40)}`, signal: ctx.signal },
+      repairPrompt,
+      { candidate, problems },
+      reuse,
+    );
+    return fixed.ok ? fixed.output : null;
+  });
+}
+
 async function draftLooksFrom(
   db: Db,
   source: { id: string; name: string },
@@ -148,23 +187,7 @@ async function draftLooksFrom(
     .execute();
   log(`run ${runId}: drafting for ${source.name} (${source.id})`);
 
-  const reuse = options.reuseRunIds ?? [];
-  const drafted = await callOrReuse({ db, stage: STAGE, tier: "strong", runId, unit: "draft" }, draftPrompt, { ...brief, steer, brief: vibe }, reuse);
-  if (!drafted.ok) throw new Error(`The draft call failed: ${drafted.error}`);
-  const raw = drafted.output.candidates.slice(0, CANDIDATES);
-  if (!raw.length) throw new Error("The model drafted no kits.");
-  log(`  ${raw.length} of ${CANDIDATES} candidates drafted`);
-
-  const { kept, dropped } = await settleCandidates(raw, async (candidate, problems) => {
-    log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
-    const fixed = await callOrReuse(
-      { db, stage: STAGE, tier: "strong", runId, unit: `repair:${candidate.name.slice(0, 40)}` },
-      repairPrompt,
-      { candidate, problems },
-      reuse,
-    );
-    return fixed.ok ? fixed.output : null;
-  });
+  const { kept, dropped } = await draftKits(db, { ...brief, steer, brief: vibe }, { runId, reuse: options.reuseRunIds ?? [], log });
 
   const calls: CallLine[] = (
     await db

@@ -24,7 +24,7 @@ export interface ResolvedWorld {
 }
 
 /** The world, 404 for a reader who may not edit it; "unbuilt" for a catalogue world nobody has built here. */
-export async function resolveWorld(id: string): Promise<ResolvedWorld | "unbuilt"> {
+export async function authorizeKitEditor(id: string): Promise<ResolvedWorld | "unbuilt"> {
   if (isCatalogueWorld(id)) {
     await requireSuperadmin();
     const built = await builderWorldFor(viewerDb(), id);

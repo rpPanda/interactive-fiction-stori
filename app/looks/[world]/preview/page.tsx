@@ -8,7 +8,7 @@ import { PLACES } from "@/lib/reading-text";
 import { savedKit } from "@/src/looks/author";
 import { viewerDb } from "@/src/viewer/queries";
 import { LivePreview } from "./LivePreview";
-import { resolveWorld } from "../resolve";
+import { authorizeKitEditor } from "../resolve";
 import "@/lib/font-faces.css";
 
 export const metadata = { title: "Preview" };
@@ -28,7 +28,7 @@ export default function PreviewPage({ params }: PageProps<"/looks/[world]/previe
 
 async function Frame({ params }: Pick<PageProps<"/looks/[world]/preview">, "params">) {
   await connection();
-  const found = await resolveWorld((await params).world);
+  const found = await authorizeKitEditor((await params).world);
   const title = found === "unbuilt" ? null : getTitle(found.sample);
   if (found === "unbuilt" || !title) notFound();
   const kit = await savedKit(viewerDb(), found.worldId, found.baseline);

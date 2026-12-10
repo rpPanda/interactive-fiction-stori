@@ -49,9 +49,11 @@ export interface CastRules {
   entry?: EntryPoint | null;
   /** A casting the casting agent decided and code accepted: the plan casts those people in those parts. */
   chosen?: ChosenCast | null;
+  /** The roles the plan's own form can record on a cast member (a whodunit's form records the culprit and the false suspects; a genre's own form, every role): the casting's assignments to them are held exactly. Where absent, the roles the pack marks as the story's own (core). */
+  carried?: string[];
 }
 
-/** What book.ts reads of a plan, whatever the shape of the plan: its cast, and when it has them the chapters, choices, threads, endings and telling, whose text must not name an absent person. */
+/** What book.ts reads of a plan, whatever the shape of the plan: its cast, and when it has them the chapters and choices. planTexts reads every other field of the plan as text too. */
 type Casts = {
   cast: { key: string; name: string; worldName: string | null; role?: string | null; part?: string; sheet?: string }[];
   title?: string;
@@ -79,26 +81,41 @@ export function namesOf(person: Pick<CastingCandidate, "name">, material: Castin
   return new RegExp(`(?<![\\p{L}])(?:${forms.map(escaped).join("|")})(?![\\p{L}])`, "iu");
 }
 
-/** The places in a plan's text where a story speaks to a model or a reader: what a brief is made of, the cover, the threads and endings, and how it is told. */
-function briefTexts(plan: Casts): { where: string; text: string }[] {
-  return [
-    { where: "the title", text: plan.title ?? "" },
-    { where: "the hook", text: plan.hook ?? "" },
-    { where: "the question", text: plan.question ?? "" },
-    { where: "the stakes", text: plan.stakes ?? "" },
-    { where: "the blurb", text: plan.blurb ?? "" },
-    ...plan.cast.flatMap((c) => [{ where: `the cast sheet of "${c.name}"`, text: `${c.part ?? ""} ${c.sheet ?? ""}` }]),
-    ...(plan.telling ? [{ where: "how the story is told", text: [...plan.telling.viewpoints.flatMap((v) => [v.name, v.about]), plan.telling.span ?? ""].join("\n") }] : []),
-    ...(plan.threads ?? []).map((t) => ({
-      where: "the thread",
-      text: [t.question ?? "", t.answer?.text ?? "", ...(t.answer?.details ?? []).map((d) => d.text), ...(t.reveals ?? []).flatMap((r) => [r.text, r.meaning]), ...(t.outcomes ?? []).map((o) => o.line)].join("\n"),
-    })),
-    ...(plan.endings ? [{ where: "the endings", text: Object.values(plan.endings).join("\n") }] : []),
-    ...(plan.acts ?? []).flatMap((a) => [
-      { where: `chapter ${a.number}`, text: [a.place, a.time, a.hook ?? "", ...a.beats, ...(a.mustNot ?? [])].join("\n") },
-    ]),
-    ...(plan.actions ?? []).map((a) => ({ where: `the choice "${a.label}"${a.key ? ` (action "${a.key}")` : ""}`, text: [a.label, a.outcome, a.place ?? "", a.effects?.cost ?? ""].join("\n") })),
-  ];
+/** Plan fields that are not the story's own text: what code copies in from the world (the book's notes), and what only names a thing. */
+const NOT_TEXT = new Set(["book", "genre", "castPolicy", "seat", "asOf", "length", "canon", "signature"]);
+/** A string that only names something (a key, a kind, a pack id), as the plan's keys are written: no text a brief is made of. */
+const IDENTIFIER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Every string in a value, wherever it sits, except (unless `named`) ones that only name something, and the fields `skip` names. */
+function strings(value: unknown, skip: ReadonlySet<string> = new Set(), named = false): string[] {
+  if (typeof value === "string") return !named && IDENTIFIER.test(value) ? [] : [value];
+  if (Array.isArray(value)) return value.flatMap((v) => strings(v, skip, named));
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => (skip.has(k) ? [] : strings(v, skip, named)));
+  return [];
+}
+
+/**
+ * Where a plan holds text a story is made of, as the story speaks it to a model or a reader: every string of the plan,
+ * field by field, so a field a later engine adds (a telling's sections, their marks and foreshadowing, a misreading, a
+ * document) is read without anyone listing it. The cast's names are not text (who is cast is checked on its own).
+ */
+function planTexts(plan: Casts): { where: string; text: string }[] {
+  const named: Record<string, (item: Record<string, unknown>, i: number) => string> = {
+    cast: (c) => `the cast sheet of "${String(c.name)}"`,
+    acts: (a) => `chapter ${String(a.number)}`,
+    actions: (a) => `the choice "${String(a.label)}"${a.key ? ` (action "${String(a.key)}")` : ""}`,
+    tellings: (t) => `the telling of chapter ${String(t.chapter)}`,
+    misreadings: (_, i) => `the misreading ${i + 1}`,
+    parts: (p) => `the part "${String(p.title)}"`,
+    threads: () => "the thread",
+  };
+  const whole: Record<string, string> = { telling: "how the story is told", endings: "the endings" };
+  const skipped = new Set(["key", "worldName"]);
+  return Object.entries(plan as Record<string, unknown>).flatMap(([field, value]) => {
+    if (NOT_TEXT.has(field) || value == null) return [];
+    if (Array.isArray(value) && named[field]) return value.map((item, i) => ({ where: named[field](item as Record<string, unknown>, i), text: strings(item, field === "cast" ? new Set([...skipped, "name"]) : skipped).join("\n") }));
+    return [{ where: whole[field] ?? (typeof value === "string" ? `the ${field}` : `the plan's ${field}`), text: strings(value, skipped).join("\n") }];
+  });
 }
 
 /**
@@ -130,6 +147,18 @@ export function keptOut(material: CastingMaterial, policy: CastSettings): { name
     ...material.candidates.flatMap((p) => (!p.dead && presenceOf(p, policy, leads) === "absent" ? [{ name: p.name, why: "is absent from this book at the reader's wish, and" }] : [])),
     ...(material.later ?? []).map((name) => ({ name, why: "is not met in the book until after this story begins, and" })),
   ];
+}
+
+/**
+ * The briefs that name someone kept out: the text each chapter's brief holds, on every route it was made for, read string by
+ * string, so what code and the plan's marks, foreshadowing, documents and misreadings put into a brief is read as it stands.
+ */
+export function briefNaming(briefs: { chapter: { number: number } }[], material: CastingMaterial, policy: CastSettings): string[] {
+  return keptOut(material, policy).flatMap(({ name, why }) => {
+    const form = namesOf({ name }, material);
+    const brief = briefs.find((b) => strings(b, new Set(), true).some((t) => form.test(t)));
+    return brief ? [`"${name}" ${why} is named in the brief for chapter ${brief.chapter.number}`] : [];
+  });
 }
 
 /** Problems with how present the plan's cast is, against what the reader asked: who is absent, featured, a cameo or in the background, the leads, the casting decided, and the seat. */
@@ -174,19 +203,20 @@ function presenceProblems(plan: Casts, material: CastingMaterial, rules: CastRul
   }
 
   // Nobody the reader kept out of the book, and nobody the book has not yet met where the story begins, is named in the story's text.
-  const texts = briefTexts(plan);
+  const texts = planTexts(plan);
   for (const { name, why } of keptOut(material, policy)) {
     const where = texts.find((t) => namesOf({ name }, material).test(t.text));
     if (where) problems.push(`"${name}" ${why} is named in ${where.where}`);
   }
 
+  // Every assignment the casting made is held: each person is cast, and given the role wherever the plan's form can record one.
+  const held = (role: string | null) => role !== null && (rules.carried ?? roles.filter((r) => r.core).map((r) => r.role)).includes(role);
   for (const pick of rules.chosen?.picks ?? []) {
-    const spec = pick.role ? roles.find((r) => r.role === pick.role) : undefined;
     if (pick.name) {
       const member = plan.cast.find((c) => c.worldName === pick.name);
       if (!member) problems.push(`the casting decided for this story has "${pick.name}" in ${pick.role ? `the ${pick.role} role` : "the cast"}: cast them, with worldName set to the name exactly`);
-      else if (spec?.core && member.role !== pick.role) problems.push(`the casting decided for this story has "${pick.name}" in the ${pick.role} role, and the plan gives "${member.name}" ${member.role ? `the ${member.role} role` : "no role of the genre"}`);
-    } else if (spec?.core) {
+      else if (held(pick.role) && member.role !== pick.role) problems.push(`the casting decided for this story has "${pick.name}" in the ${pick.role} role, and the plan gives "${member.name}" ${member.role ? `the ${member.role} role` : "no role of the genre"}`);
+    } else if (held(pick.role)) {
       const held = plan.cast.find((c) => c.role === pick.role && c.worldName !== null);
       if (held) problems.push(`the casting decided that nobody in the world fits the ${pick.role} role, and the plan gives it to "${held.name}", from the world: invent someone`);
     }

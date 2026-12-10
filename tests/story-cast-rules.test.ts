@@ -4,8 +4,8 @@ import { getPack } from "@/src/packs";
 import { castProblems, type CastRules } from "@/src/story/book";
 import { castPolicyOf, DEFAULT_CAST, isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { castingText, choicesText, entryText, rolesOf, shortlist, type CastingCandidate, type CastingMaterial, type EntryPoint, type RoleSpec } from "@/src/story/casting";
-import { determinantProblems, determinantRouteProblems, investmentsOf } from "@/src/story/determinant";
-import { castingSection, forCastChoices, plannerPrompt, repairPrompt } from "@/src/story/planner";
+import { determinantProblems, determinantRouteProblems, investmentsOf, routeBriefProblems } from "@/src/story/determinant";
+import { carriedRoles, castingSection, forCastChoices, plannerPrompt, repairPrompt } from "@/src/story/planner";
 import { genericPrompts, packFor } from "@/src/story/planner-generic";
 import { spinePrompt } from "@/src/story/planner-long";
 import { StoryPlan } from "@/src/story/plan";
@@ -231,6 +231,65 @@ describe("castProblems over the routes, the whole text and the casting decided",
     expect(castProblems(asPlan((p) => ((cast(p, "hurd").role = null), (cast(p, "roylott").role = "culprit"))), WORLD, decided([{ role: "culprit", name: null }]))).toEqual([expect.stringMatching(/nobody in the world fits the culprit role.*"Dr\. Grimesby Roylott".*invent someone/)]);
   });
 
+  it("reads every string of the plan for an absent person: a telling's sections, their headings and foreshadowing, a misreading, whatever a later engine adds", () => {
+    const absent = rules(policy({ watson: "absent" }));
+    const without = (edit: (p: Record<string, unknown>) => void) =>
+      asPlan((p) => {
+        p.cast = p.cast.filter((c) => c.key !== "watson");
+        p.acts.forEach((a) => (a.present = a.present.filter((k) => k !== "watson")));
+        p.cast.forEach((c) => (c.sheet = c.sheet.replace(/Watson/g, "the doctor")));
+        edit(p as unknown as Record<string, unknown>);
+      });
+    const telling = (section: object) => [{ chapter: 2, telling: null, closed: [], sections: [{ telling: null, covers: [0], mark: { kind: "heading", text: "A quiet chapter" }, foreshadow: null, ...section }] }];
+    expect(castProblems(without((p) => (p.tellings = telling({}))), WORLD, absent).filter((x) => x.includes("Watson"))).toEqual([]);
+    expect(castProblems(without((p) => (p.tellings = telling({ mark: { kind: "heading", text: "Watson's report" } }))), WORLD, absent).join("\n")).toMatch(/Dr\. Watson.*named in the telling of chapter 2/);
+    expect(castProblems(without((p) => (p.tellings = telling({ foreshadow: "As Watson would later learn." }))), WORLD, absent).join("\n")).toMatch(/named in the telling of chapter 2/);
+    expect(castProblems(without((p) => (p.misreadings = [{ reveal: "green-ink", teller: "Ned Kettle", how: "He takes the ink for Watson's.", correctedIn: 3 }])), WORLD, absent).join("\n")).toMatch(/named in the misreading 1/);
+    // A field nobody has listed: the whole plan is read, but not the keys, kinds and ids that only name things, nor the book's notes copied in by code.
+    expect(castProblems(without((p) => (p.documents = [{ chapter: 2, title: "A letter", text: "Dear Watson," }])), WORLD, absent).join("\n")).toMatch(/named in the plan's documents/);
+    expect(castProblems(without((p) => ((p.documents = [{ id: "watson-letter", kind: "letter" }]), (p.book = { notes: [{ key: "holmes", note: "Watson's friend." }], bonds: [] }))), WORLD, absent).filter((x) => x.includes("Watson"))).toEqual([]);
+  });
+
+  it("reads the briefs of every route of a short plan, as they stand, for the people kept out", () => {
+    const settings = { ...SETTINGS_FOR_ROUTES, cast: policy({ watson: "absent" }) };
+    const fine = asPlan((p) => {
+      p.cast = p.cast.filter((c) => c.key !== "watson");
+      p.acts.forEach((a) => (a.present = a.present.filter((k) => k !== "watson")));
+    });
+    expect(routeBriefProblems(fine, settings, WORLD)).toEqual([]);
+    // A lowercase word that is only a place's name in the plan (and so no text to the plan's own scan) is the setting of the brief the writer reads.
+    const place = asPlan((p) => {
+      p.cast = p.cast.filter((c) => c.key !== "watson");
+      p.acts.forEach((a) => (a.present = a.present.filter((k) => k !== "watson")));
+      p.acts[0].place = "watson";
+    });
+    expect(castProblems(place, WORLD, rules(settings.cast)).filter((x) => x.includes("Watson"))).toEqual([]);
+    expect(routeBriefProblems(place, settings, WORLD)).toEqual([`"Dr. Watson" is absent from this book at the reader's wish, and is named in the brief for chapter 1`]);
+    // Nobody kept out, nothing to read; a longer plan is read in its own text instead.
+    expect(routeBriefProblems(place, { ...settings, cast: DEFAULT_CAST }, WORLD)).toEqual([]);
+    expect(routeBriefProblems({ ...place, acts: [...place.acts, ...place.acts.slice(0, 2).map((a, i) => ({ ...a, number: 4 + i }))] }, settings, WORLD)).toEqual([]);
+  });
+
+  it("holds every assignment of the casting where the plan's form can record the role, and tells the planner which parts are suggestions", () => {
+    const decided = (carried: string[]) => rules(DEFAULT_CAST, { chosen: { picks: [{ role: "ally", name: "Sherlock Holmes", reason: "He knows the clients." }, { role: "pressure", name: null, reason: "Nobody fits." }] }, carried });
+    // A form that records only the plot's roles: the ally is a suggestion, the person is cast.
+    expect(castProblems(plan(), WORLD, decided(["culprit", "false-suspect"]))).toEqual([]);
+    // A form that records the ally too: Holmes is cast with no role, so the plan is sent back; with the role it is accepted. A pressure no one in the world fits is an invented person's.
+    expect(castProblems(plan(), WORLD, decided(["culprit", "false-suspect", "ally"]))).toEqual([expect.stringMatching(/"Sherlock Holmes" in the ally role, and the plan gives "Sherlock Holmes" no role of the genre/)]);
+    expect(castProblems(asPlan((p) => (cast(p, "holmes").role = "ally")), WORLD, decided(["culprit", "false-suspect", "ally", "pressure"]))).toEqual([]);
+    expect(castProblems(asPlan((p) => ((cast(p, "holmes").role = "ally"), (cast(p, "roylott").role = "pressure"))), WORLD, decided(["ally", "pressure"]))).toEqual([expect.stringMatching(/nobody in the world fits the pressure role.*"Dr\. Grimesby Roylott"/)]);
+
+    // The mystery's form records the plot's roles only; a genre planned directly records every role of its pack.
+    expect(carriedRoles(PACK)).toEqual(["culprit", "false-suspect"]);
+    expect(carriedRoles(getPack("genre", "romance", 1)!)).toEqual(["love-interest", "rival", "obstacle", "confidant"]);
+
+    const chosen = { picks: [{ role: "culprit", name: null, reason: "r" }, { role: "ally", name: "Sherlock Holmes", reason: "He knows the clients." }] };
+    const mystery = castingSection(WORLD, undefined, { settings: {}, chosen });
+    expect(mystery).toContain("- culprit: nobody in the world fits; invent someone: r");
+    expect(mystery).toContain("- ally (a suggested part, not a role your cast records; still cast the person): Sherlock Holmes: He knows the clients.");
+    expect(mystery).toContain("held to all of it");
+  });
+
   it("allows one holder of a role the pack gives one, and asks a story that begins at a seat to open with someone the seat meets", () => {
     expect(castProblems(asPlan((p) => (cast(p, "roylott").role = "culprit")), WORLD, rules())).toEqual([expect.stringMatching(/2 cast members have the culprit role; at most 1 may/)]);
     const entry: EntryPoint = { id: "s1", role: "a locum", at: "book/1", text: "A practice to mind.", meets: ["Dr. Watson"] };
@@ -269,7 +328,7 @@ describe("the shortlist under the reader's cast", () => {
     const text = castingSection(WORLD, undefined, { settings, entry, chosen: { picks: [{ role: "ally", name: "Dr. Watson", reason: "knows the practice" }, { role: "culprit", name: null, reason: "nobody fits" }] } });
     expect(text).toMatch(/<cast_choices>[\s\S]*Featured[^\n]*Sherlock Holmes[\s\S]*Cameo[^\n]*Dr\. Watson[\s\S]*Absent[^\n]*Dr\. Grimesby Roylott[\s\S]*<\/cast_choices>/);
     expect(text).toMatch(/<entry_point>[\s\S]*a locum for ‹b›Watson‹\/b›[\s\S]*<\/entry_point>/);
-    expect(text).toContain("- ally: Dr. Watson: knows the practice");
+    expect(text).toContain("- ally (a suggested part, not a role your cast records; still cast the person): Dr. Watson: knows the practice");
     expect(text).toContain("- culprit: nobody in the world fits; invent someone: nobody fits");
     expect(choicesText(WORLD, DEFAULT_CAST)).toBe("");
     expect(entryText(entry)).toContain("nothing the book tells after it has happened yet");

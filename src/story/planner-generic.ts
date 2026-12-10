@@ -12,7 +12,7 @@ import type { GenrePack, KindOutcome } from "@/src/packs/schema";
 import { packRules } from "@/src/packs/tone";
 import { AXES, STANDINGS } from "@/src/world/operations";
 import { bookFor, castProblems, type CastRules } from "./book";
-import { determinantRouteProblems } from "./determinant";
+import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
 import { PlannedTellings, plannedTellingsOf, withTellings, withTellingsVersion } from "./planner-tellings";
@@ -557,7 +557,7 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
   const check = async (plan: StoryPlan) => {
     const problems = genericProblems(plan, input.settings, casting, castRulesOf(input, pack));
     if (problems.length) return problems;
-    const alike = [...castSheetProblems(plan), ...determinantRouteProblems(plan, input.settings, casting), ...repeatNames(plan, input.recent ?? [])];
+    const alike = [...castSheetProblems(plan), ...determinantRouteProblems(plan, input.settings, casting), ...routeBriefProblems(plan, input.settings, casting), ...repeatNames(plan, input.recent ?? [])];
     if (alike.length) return alike;
     const leaks = await modelLeaks(db, plan, input.settings, unit);
     callIds.push(...leaks.callIds);

@@ -8,11 +8,13 @@
 //   is; a record whose passages all lie later is hidden;
 // - a record with no passages is placed by its part alone, and shown only when the whole part ends at or before the cutoff;
 // - a tension or entry point stands from its part, so it is shown once that part has begun;
-// - rules and confirmed fixed facts (invariants) are shown while some passage that supports them is at or before the
-//   cutoff, with only those passages;
+// - a line the world wrote about the book (a rule, a confirmed fixed fact, a sheet line, a tension's stake, an entry point's
+//   text) is shown only if every passage it cites lies at or before the cutoff: a line that cites one early and one late
+//   passage may say what the late one shows, so it is withheld whole; a rule, fixed fact or sheet line that cites nothing
+//   is withheld too (a tension or entry point with no passages is placed by its part alone);
 // - an entity is shown once some part it was found in has begun (one with no recorded part is always shown); its
-//   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if its
-//   passages support it up to the cutoff. Names and kinds are not cut;
+//   description, a summary of the whole book, and its mention count are withheld, and a sheet line is shown only if every
+//   passage that supports it lies at or before the cutoff. Names and kinds are not cut;
 // - a name is shown, and found by a lookup, only once a paragraph at or before the cutoff names it, the entity's own
 //   name no less than an alias (the log keeps only the latest name as its own, and the one it had before as an alias).
 //   An entity is labelled with its own name if the book has named it by then, else with the alias the book used first;
@@ -196,8 +198,10 @@ interface Lens {
   started: (at: string) => boolean;
   /** Whether a part has ended by the cutoff. */
   ended: (at: string) => boolean;
-  /** The passages at or before the cutoff; null when it has some and all lie later. */
+  /** The passages at or before the cutoff; null when it has some and all lie later. For a record's evidence, which is cut to what lies early; a line the world wrote is shown by `wholly`. */
   evidence: (passages: string[]) => string[] | null;
+  /** Whether a line the world wrote (a sheet line, a profile or voice line, a rule) may be shown: every passage it cites lies at or before the cutoff, and it cites some. True for a view that is not cut. */
+  wholly: (passages: string[]) => boolean;
   /** Whether an entity is already met as of the view. */
   met: (id: string) => boolean;
   /** The entity an ID stands for in the view, or null: a view that is cut follows no merge. */
@@ -251,6 +255,7 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     const kept = passages.filter(lies);
     return passages.length && !kept.length ? null : kept;
   };
+  const wholly = (passages: string[]) => cutoff === Infinity || (passages.length > 0 && passages.every(lies));
   const see = (r: Placed): Seen | null => {
     if (!book.spans.has(r.at)) return null;
     if (cutoff === Infinity) return { passages: r.passages, quote: r.quote };
@@ -326,6 +331,7 @@ async function lens(db: Db, view: WorldView): Promise<Lens> {
     started,
     ended,
     evidence,
+    wholly,
     met,
     identity,
     forFacts,
@@ -397,7 +403,7 @@ export async function worldEntity(db: Db, view: WorldView, ref: string) {
   if (isError(found)) return found;
   const entity = l.state.entities[found.id];
   const lines = Object.entries(l.state.sheets[entity.id] ?? {})
-    .filter(([, line]) => !l.scoped || (line.passages.length > 0 && l.evidence(line.passages) !== null))
+    .filter(([, line]) => l.wholly(line.passages))
     .sort(([a], [b]) => (a < b ? -1 : 1));
   const { age, status, ...sheet } = Object.fromEntries(lines.map(([field, line]) => [field, d(line.text)]));
   return {
@@ -553,7 +559,9 @@ export async function worldMaterial(db: Db, view: WorldView) {
   // What stands from a part is shown once the part has begun, with the evidence that lies behind the view.
   const standing = <T extends { at: string; passages: string[] }>(r: T) => {
     const passages = l.evidence(r.passages);
-    return l.started(r.at) && passages ? [{ ...r, passages }] : [];
+    // A tension or an entry point says what the book shows only through the passages it cites: one that cites a later passage as well is withheld.
+    const early = !l.scoped || !r.passages.length || l.wholly(r.passages);
+    return l.started(r.at) && passages && early ? [{ ...r, passages }] : [];
   };
   return {
     tensions: capped(
@@ -573,7 +581,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p, a], [q, b]) => (a.binding === b.binding ? (p < q ? -1 : 1) : a.binding === "hard" ? -1 : 1))
         .flatMap(([id, r]) => {
           const passages = l.evidence(r.passages);
-          return passages && l.grounded(r.passages) ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
+          return passages && l.grounded(r.passages) && l.wholly(r.passages) ? [{ id, binding: r.binding, text: d(r.text), passages }] : [];
         }),
       share,
     ),
@@ -583,7 +591,7 @@ export async function worldMaterial(db: Db, view: WorldView) {
         .sort(([p], [q]) => (p < q ? -1 : 1))
         .flatMap(([id, i]) => {
           const passages = l.evidence(i.passages);
-          return passages && l.grounded(i.passages) ? [{ id, text: d(i.text), passages }] : [];
+          return passages && l.grounded(i.passages) && l.wholly(i.passages) ? [{ id, text: d(i.text), passages }] : [];
         }),
       share,
     ),

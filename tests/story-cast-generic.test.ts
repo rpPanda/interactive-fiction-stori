@@ -52,6 +52,19 @@ describe("the featured people the reader invested in, on every route of a plan o
   });
 });
 
+describe("the briefs of a plan of another genre, read for the people kept out", () => {
+  it("sends back a plan whose brief names someone the reader kept out, wherever in the plan the name came from", async () => {
+    const settings = { ...ROMANCE_SETTINGS, cast: { default: "leads-present" as const, presence: { "Georgiana Darcy": "absent" as const } } };
+    const form = answer() as { plan: { acts: { place: string }[] } };
+    form.plan.acts[0].place = "darcy";
+    model.answers = [form, answer()];
+    const result = await planned(settings);
+    expect(model.calls[1].id).toBe("story.plan.romance.repair");
+    expect(model.calls[1].text).toContain(`"Georgiana Darcy" is absent from this book at the reader's wish, and is named in the brief for chapter 1`);
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe("a genre other than the mystery, planned for a reader who chose the cast", () => {
   it("is planned as it always was for the default cast: version 1, no cast sections", async () => {
     model.answers = [answer()];

@@ -1,7 +1,7 @@
 // Determinant characters (INA, Telltale; plan/book-engine/d-cast-and-canon.md, D6): someone the reader asked to have
 // featured and then invested in, by what their choices did for them, is not killed, sidelined or written out later
 // without the plan's say. Code reads the plan and the route; continuity (Engine E) asks it at each act.
-import { namesOf } from "./book";
+import { briefNaming, keptOut, namesOf } from "./book";
 import { castPolicyOf, type CastSettings } from "./cast-policy";
 import { deadOf, leadsOf, presenceOf, type CastingMaterial } from "./casting";
 import { allRoutes, LISTABLE_CHAPTERS } from "./headless";
@@ -70,4 +70,16 @@ export function determinantRouteProblems(plan: StoryPlan, settings: Settings, ma
   if (plan.acts.length > LISTABLE_CHAPTERS || !material.candidates.some((c) => presenceOf(c, policy, leads) === "featured")) return [];
   const { routes } = allRoutes(plan, settings);
   return [...new Set(routes.flatMap((r) => determinantProblems(plan, r.actions, { material, settings })))];
+}
+
+/**
+ * The briefs of every route of a short plan, read for the people the reader kept out and those the book has not yet met at the
+ * seat: what is named in a brief reaches the writer, whichever field of the plan it came from. A longer plan has too many routes
+ * to list, so for it the plan's own text is read field by field (book.ts) and its briefs when they are made.
+ */
+export function routeBriefProblems(plan: StoryPlan, settings: Settings, material: CastingMaterial): string[] {
+  if (plan.acts.length > LISTABLE_CHAPTERS) return [];
+  const policy = castPolicyOf(settings);
+  if (!keptOut(material, policy).length) return [];
+  return briefNaming(allRoutes(plan, settings).briefs, material, policy);
 }

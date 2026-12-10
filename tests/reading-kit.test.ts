@@ -106,8 +106,10 @@ describe("a default kit is today's page", () => {
     expect(kitData(PUBLISHED_KITS.holmes)["data-night"]).toBe("available");
     expect(kitWorn(PUBLISHED.holmes)).toBe(PUBLISHED_KITS.holmes);
     expect(kitWorn(PUBLISHED.austen)).toBe(PUBLISHED_KITS.austen);
-    expect(kitWorn(structuredClone(PUBLISHED.holmes)).night).toBeUndefined(); // a logged look wears the defaults
-    expect(kitWorn(structuredClone(PUBLISHED.holmes)).words).toEqual(DEFAULT_GROUPS.words);
+    expect(kitWorn(structuredClone(PUBLISHED.holmes))).toBe(PUBLISHED_KITS.holmes); // the same look, read by another module
+    const logged = { ...structuredClone(PUBLISHED.holmes), name: "A logged look" };
+    expect(kitWorn(logged).night).toBeUndefined(); // any other look wears the defaults
+    expect(kitWorn(logged).words).toEqual(DEFAULT_GROUPS.words);
   });
 });
 

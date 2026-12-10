@@ -432,6 +432,28 @@ export interface StoryOperation {
   story_id: string;
 }
 
+export interface AuthorStory {
+  attempts: Generated<number>;
+  author_id: string | null;
+  claim_token: string | null;
+  claimed_until: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  genre: string;
+  id: string;
+  plan: Json | null;
+  pool_id: string | null;
+  premise: string;
+  problems: Json | null;
+  published_at: Timestamp | null;
+  request_key: string;
+  state: Generated<string>;
+  story_id: string | null;
+  tone: string | null;
+  updated_at: Generated<Timestamp>;
+  world_id: string;
+  world_seq: Int8;
+}
+
 export interface StoryPlanPool {
   begin_key: string | null;
   created_at: Generated<Timestamp>;
@@ -582,6 +604,7 @@ export interface DB {
   auth_session: AuthSession;
   auth_user: AuthUser;
   author_invite: AuthorInvite;
+  author_story: AuthorStory;
   auth_verification: AuthVerification;
   block: Block;
   build_job: BuildJob;

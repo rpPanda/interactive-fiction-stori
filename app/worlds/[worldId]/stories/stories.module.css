@@ -1,0 +1,150 @@
+/* Stories: the author's private candidates, asked for from a premise. Tokens (--ink, --ink-2, --wash, --rule) come from the room. */
+
+.head {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--wash);
+  color: var(--ink);
+  font: inherit;
+}
+
+.select:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.actions p {
+  max-width: 34rem;
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  gap: 0.25rem 1.5rem;
+  align-items: start;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.state {
+  padding-top: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.body h3 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.premise {
+  max-width: 40rem;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.next {
+  max-width: 40rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.side {
+  display: grid;
+  justify-items: start;
+}
+
+.publish {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  max-width: 16rem;
+}
+
+.empty {
+  max-width: 40rem;
+  padding: 1.25rem 0;
+  color: var(--ink-2);
+}
+
+/* The text of a story as the author reads it before publishing: a reading measure, not a card. */
+.reading {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.reading ::selection {
+  background: var(--ink);
+  color: var(--proof);
+}
+
+@media (max-width: 700px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+
+  .row {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .actions {
+    align-items: start;
+  }
+}

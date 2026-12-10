@@ -8,7 +8,7 @@ import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
-import { coverOf, FOR, lengthNote, sourceLine } from "@/lib/titles";
+import { coverOf, FOR, lengthNote, planningTime, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -63,8 +63,11 @@ async function Tonight() {
         {worlds.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
             <div className={styles.head}>
-              <h2 id="worlds">The worlds</h2>
-              <p>Every title is set in one of these. Each was built from a book, and stories set in it keep to it.</p>
+              <h2 id="worlds">Or start your own, in a world</h2>
+              <p>
+                Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story planned for you alone: a short story takes{" "}
+                {planningTime("short")} to plan, a novel {planningTime("novel")}.
+              </p>
             </div>
             <ul className={styles.list}>
               {worlds.map((w) => {

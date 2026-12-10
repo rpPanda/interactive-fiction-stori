@@ -10,7 +10,7 @@ export function Welcome() {
   if (records && bookCount(sortBooks(records)) > 0) return null;
   return (
     <p className={styles.welcome}>
-      Short novels, each written for one reader while they read it.{" "}
+      Short novels, ready to choose from tonight, or start your own in a world.{" "}
       <strong>At the end of every chapter you choose what happens next,</strong> and every story comes to a proper end.
     </p>
   );

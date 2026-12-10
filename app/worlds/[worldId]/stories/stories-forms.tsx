@@ -1,0 +1,89 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { publishAuthorStoryAction, requestAuthorStoryAction, type AuthorStoryResult } from "../../author-story-actions";
+import a from "../../author.module.css";
+import s from "./stories.module.css";
+
+type Option = { value: string; label: string };
+
+function Problem({ error, lead }: { error: string | undefined; lead: string }) {
+  return error ? (
+    <p className={a.problem} role="alert">
+      <strong>{lead}</strong> {error}
+    </p>
+  ) : null;
+}
+
+export function StoryAsk({ worldId, genres, tones, time }: { worldId: string; genres: Option[]; tones: Option[]; time: string }) {
+  const [state, action, pending] = useActionState(requestAuthorStoryAction, null);
+  // A new request gets a new form, so a story asked for is not asked for again by a second press.
+  return <AskFields key={state?.ok ? state.id : "fresh"} worldId={worldId} genres={genres} tones={tones} time={time} state={state} action={action} pending={pending} />;
+}
+
+function AskFields({ worldId, genres, tones, time, state, action, pending }: { worldId: string; genres: Option[]; tones: Option[]; time: string; state: AuthorStoryResult; action: (payload: FormData) => void; pending: boolean }) {
+  const [premise, setPremise] = useState("");
+  const [requestKey] = useState(() => crypto.randomUUID());
+  return (
+    <form action={action} aria-busy={pending} className={s.form}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <label className={a.field}>
+        <span>Premise</span>
+        <input name="premise" required maxLength={300} value={premise} onChange={(e) => setPremise(e.target.value)} autoComplete="off" className={a.input} aria-describedby="premise-count" placeholder="e.g. A lodger who reads other people's letters" />
+      </label>
+      <p id="premise-count" className={a.hint}>
+        {premise.length} of 300 letters, on one line.
+      </p>
+      <div className={s.choices}>
+        <label className={a.field}>
+          <span>Genre</span>
+          <select name="genre" className={s.select} defaultValue={genres[0]?.value}>
+            {genres.map((g) => (
+              <option key={g.value} value={g.value}>
+                {g.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={a.field}>
+          <span>Tone</span>
+          <select name="tone" className={s.select} defaultValue="">
+            {tones.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className={s.actions}>
+        <button type="submit" className={a.button} disabled={pending}>
+          {pending ? "Asking…" : "Ask for a story"}
+        </button>
+        <p className={a.hint}>A short story takes {time} to plan, then is written. It is paid for with your own key, or the site&apos;s keys if you have been given them.</p>
+      </div>
+      {state?.ok ? (
+        <p className={a.hint} role="status">
+          Asked. It is planned and written in the background; you can leave this page and come back to it here.
+        </p>
+      ) : null}
+      <Problem error={state?.ok === false ? state.error : undefined} lead="Not asked." />
+    </form>
+  );
+}
+
+export function PublishStory({ worldId, storyId }: { worldId: string; storyId: string }) {
+  const [state, action, pending] = useActionState(publishAuthorStoryAction, null);
+  return (
+    <form action={action} aria-busy={pending} className={s.publish}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="storyId" value={storyId} />
+      <button type="submit" className={a.button} disabled={pending}>
+        {pending ? "Putting it on the shelf…" : "Publish to shelf"}
+      </button>
+      <p className={a.hint}>Once it is on the shelf, readers can begin it, as they begin any title.</p>
+      <Problem error={state?.ok === false ? state.error : undefined} lead="Not on the shelf." />
+    </form>
+  );
+}

@@ -33,7 +33,8 @@ import { repairCaps } from "./memory/repair";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
-import { ASK_PREFIX, planAhead, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
+import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, releaseCandidate, startTry, writeCandidate } from "./author-story";
+import { ASK_PREFIX, planAhead, planFromPremise, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
 import { shelfSlots, type ShelfSlot } from "./genres";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
@@ -61,7 +62,7 @@ export const storyDb = () => (globalForDb.storyDb ??= createDb());
 const running = () => (globalForDb.storyWork ??= new Set());
 
 /** Free titles kept ready for each slot of a world's shelf: each genre it offers, in each shelf length (genres.ts). */
-export const POOL_TARGET = 3;
+export const POOL_TARGET = 1;
 const monthlyUsd = limitFromEnv("STORY_MONTHLY_USD");
 export const LIMITS = {
   /** Site-key model spend on stories in the last 24 hours, in US dollars: STORY_DAILY_USD, else 5 unless a monthly limit is set (null: no daily limit). */
@@ -474,6 +475,82 @@ export async function planAsked(askKey: string) {
       if (await worldIsReady(db, waiting.worldId)) await writeFirstChapter(db, first);
     });
   });
+}
+
+/** Why paid work for a payer was refused, as the reader is told it (planAsked). */
+async function refusedWhy(db: Db, payer: Payer): Promise<string> {
+  return payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";
+}
+
+/**
+ * Plans, then writes, a candidate story an author asked for (author-story.ts), paid by the author: on their own key, or the
+ * site's for an author the superadmin allowed them. Returns "retry" when a planning try failed and another is left, so the
+ * caller runs it again (at most AUTHOR_ATTEMPTS tries in all). A candidate is on no shelf and read by no one until published.
+ */
+export async function advanceAuthorStory(id: string): Promise<"done" | "retry"> {
+  const db = storyDb();
+  const seen = await candidateRow(db, id);
+  if (!seen?.author_id || (seen.state !== "planning" && seen.state !== "writing")) return "done";
+  // One run at a time for a candidate: a run that finds it held does nothing, and the run holding it does the work.
+  const claim = await claimCandidate(db, id);
+  if (!claim) return "done";
+  try {
+    // Read again under the claim: the row read before it may have changed while the claim was being taken.
+    const row = await candidateRow(db, id);
+    if (!row?.author_id || (row.state !== "planning" && row.state !== "writing")) return "done";
+    return await runAuthorStory(db, claim, { ...row, author_id: row.author_id });
+  } catch (e: unknown) {
+    // A planner that throws is a try, handled inside the run. Anything else fails the candidate, so nothing retries it forever.
+    console.error(`author story ${id} stopped`, safeMessage(e));
+    await failCandidate(db, claim, ["the story could not be made; ask again"]);
+    return "done";
+  } finally {
+    await releaseCandidate(db, claim);
+  }
+}
+
+async function runAuthorStory(db: Db, claim: Claim, row: CandidateRow & { author_id: string }): Promise<"done" | "retry"> {
+  const payer = await payerFor(db, row.author_id, { readerId: row.author_id });
+  if (!payer.readerPaid && !(await readerFlags(db, row.author_id)).canBuildOnSiteKeys) {
+    await failCandidate(db, claim, ["the site's keys are not open to this author; add a key of your own to plan a story"]);
+    return "done";
+  }
+  let outcome: "done" | "retry" = "done";
+  await paid(`author/${claim.id}`, payer.readerPaid ? null : 0, async () => {
+    if (row.state === "planning") {
+      const planned = await pay(payer, planReserve("short"), async () => {
+        // Checked again with the reservation held, just before the paid call: a run that has lost its claim makes no call.
+        if (!(await holdsClaim(db, claim))) return;
+        const problem = await candidateProblem(db, row);
+        if (problem) return failCandidate(db, claim, [problem]);
+        const tries = await startTry(db, claim);
+        if (tries === null) return;
+        const made = await planFromPremise(db, row.world_id, row.premise, { genre: row.genre, tone: row.tone ?? undefined }).catch((e: unknown) => {
+          console.error(`author story ${claim.id} could not be planned`, safeMessage(e));
+          return { ok: false as const, problems: ["the plan could not be made"] };
+        });
+        if (!made.ok) {
+          outcome = (await missedTry(db, claim, tries, made.problems)) ? "retry" : "done";
+          return;
+        }
+        await keepCandidatePlan(db, claim, row.world_id, made.plan, made.pin);
+      });
+      if (planned !== "ran") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+    }
+    const next = await candidateRow(db, claim.id);
+    if (next?.state !== "writing") return;
+    const written = await pay(payer, COST.first, async () => {
+      if (!(await holdsClaim(db, claim))) return;
+      const problem = await candidateProblem(db, next);
+      if (problem) return failCandidate(db, claim, [problem]);
+      await writeCandidate(db, claim).catch(async (e: unknown) => {
+        console.error(`author story ${claim.id} failed`, safeMessage(e));
+        await failCandidate(db, claim, ["the first chapter could not be written"]);
+      });
+    });
+    if (written !== "ran") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+  });
+  return outcome;
 }
 
 /**

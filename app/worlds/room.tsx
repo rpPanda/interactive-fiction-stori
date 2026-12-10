@@ -35,7 +35,7 @@ type Props = {
   house?: { href: string; label: string };
 };
 
-type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "history";
+type AuthorTab = "overview" | "questions" | "people" | "places" | "story" | "ready" | "stories" | "history";
 /** Pages for the people who run ifstori; reached through Workings, not the author's nav. */
 type WorkingsTab = "material" | "profile" | "proposals" | "quality" | "report" | "workings";
 type Tab = AuthorTab | WorkingsTab;
@@ -48,6 +48,7 @@ const TABS: [AuthorTab, string, string][] = [
   ["places", "Places", "/places"],
   ["story", "The story", "/story"],
   ["ready", "Ready for a story", "/ready"],
+  ["stories", "Stories", "/stories"],
   ["history", "History", "/history"],
 ];
 

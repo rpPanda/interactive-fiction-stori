@@ -16,7 +16,7 @@ import type { Kit } from "@/lib/kit";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
 import { viewerDb } from "@/src/viewer/queries";
-import { AGES, lengthNote, sourceLine } from "@/lib/titles";
+import { AGES, lengthNote, planningTime, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
@@ -181,35 +181,47 @@ function Hero({ page, look, facts, genres }: { page: WorldPage; look: Look | Kit
 
 function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startTerms: ReturnType<typeof startCastOf> & ReturnType<typeof startExtrasOf>; genres: string[] }) {
   return (
-    <section className={styles.block} aria-labelledby="ready">
-      <div className={styles.blockHead}>
-        <h2 className={styles.sectionTitle} id="ready">
-          Ready to read
-        </h2>
-        <p>
-          {page.titles.length
-            ? "Each one is planned in full before you open it. Turn a cover over to see what it is about."
-            : "No stories are waiting in this world yet. Ask for one, and it is planned for you."}
-        </p>
-      </div>
-      <ol className={styles.ready}>
-        {page.titles.map((t) => (
-          <li key={t.slug}>
-            <Link href={`/t/${t.slug}`} className={styles.coverLink} aria-label={`${t.title}. ${t.hook} Read the back cover.`}>
-              <Cover title={t} picture={plates[t.slug] ?? null} heading="h3" sizes="(max-width: 560px) 45vw, 15rem" />
-            </Link>
-            <p className={styles.caption}>
-              <b>{t.tellingLine}</b>
-              <small>
-                {GENRES[t.genre].label} · {lengthNote(t.length)}
-              </small>
-            </p>
-          </li>
-        ))}
-        <li>
+    <>
+      {page.titles.length ? (
+        <section className={styles.block} aria-labelledby="ready">
+          <div className={styles.blockHead}>
+            <h2 className={styles.sectionTitle} id="ready">
+              Ready to read
+            </h2>
+            <p>Each one is planned in full before you open it. Turn a cover over to see what it is about.</p>
+          </div>
+          <ol className={styles.ready}>
+            {page.titles.map((t) => (
+              <li key={t.slug}>
+                <Link href={`/t/${t.slug}`} className={styles.coverLink} aria-label={`${t.title}. ${t.hook} Read the back cover.`}>
+                  <Cover title={t} picture={plates[t.slug] ?? null} heading="h3" sizes="(max-width: 560px) 45vw, 15rem" />
+                </Link>
+                <p className={styles.caption}>
+                  <b>{t.tellingLine}</b>
+                  <small>
+                    {GENRES[t.genre].label} · {lengthNote(t.length)}
+                  </small>
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+      <section className={styles.block} aria-labelledby="own">
+        <div className={styles.blockHead}>
+          <h2 className={styles.sectionTitle} id="own">
+            Start your own
+          </h2>
+          <p>
+            {page.titles.length
+              ? `A story planned for you alone, set in this world. A short story takes ${planningTime("short")} to plan, a novel ${planningTime("novel")}.`
+              : "No stories are waiting in this world yet. Ask for one, and it is planned for you."}
+          </p>
+        </div>
+        <div className={styles.own}>
           <Another world={slug} worldName={page.name} startWith={start} startTerms={startTerms} genres={genres} />
-        </li>
-      </ol>
-    </section>
+        </div>
+      </section>
+    </>
   );
 }

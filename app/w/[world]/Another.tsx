@@ -1,6 +1,6 @@
 "use client";
 
-// "None of these? Ask for another": a ruled slot at the end of Ready to read. Asking plans a title for this reader
+// "Start your own": a ruled slot under the world's ready titles. Asking plans a title for this reader
 // alone; a blank cover develops in the slot while it is planned, and turns into the title's cover when it is ready.
 // The ask is kept in this browser as an edition record under askSlug(key), so leaving and coming back finds it and
 // Your books lists it; once the title is ready the record becomes the title's own edition.
@@ -94,14 +94,13 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
 
   return (
     <div className={styles.slot}>
-      <p>None of these? A new title is planned for you alone, in about three minutes. A medium story or a novel takes longer.</p>
       {problem ? (
         <p className={styles.slotNote} role="status">
           {problem}
         </p>
       ) : null}
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
-        Ask for another
+        Ask for a story
       </button>
       {GENRE_BANDS.filter((g) => g.id !== "mystery" && genres.includes(g.id)).map((g) => (
         <button key={g.id} type="button" className={`textlink ${styles.ask}`} onClick={() => again({ genre: g.id })}>

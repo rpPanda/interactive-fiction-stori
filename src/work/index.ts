@@ -10,13 +10,14 @@ import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
 import { beatsInto, runWallclockSpike, SPIKE_KIND, SpikeWork } from "@/src/spike/wallclock";
-import { drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
+import { advanceAuthorStory, drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
   z.object({ kind: z.literal("begun"), storyId: z.uuid(), worldId: z.uuid() }),
   z.object({ kind: z.literal("refill"), worldId: z.uuid() }),
   z.object({ kind: z.literal("ask"), askKey: z.uuid() }),
+  z.object({ kind: z.literal("author"), authorStoryId: z.uuid() }),
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
   z.object({ kind: z.literal("frontispiece"), storyId: z.uuid() }),
   z.object({ kind: z.literal("headpieces"), storyId: z.uuid() }),
@@ -36,6 +37,8 @@ export async function runWork(work: Work): Promise<void> {
       return refillPool(work.worldId);
     case "ask":
       return plan(work.askKey);
+    case "author":
+      return authorStory(work.authorStoryId);
     case "frontispiece":
       return drawEditionFrontispiece(work.storyId);
     case "headpieces":
@@ -46,6 +49,13 @@ export async function runWork(work: Work): Promise<void> {
       await runWallclockSpike(work, beatsInto(storyDb()));
       return;
   }
+}
+
+/** Plans and writes an author's candidate story; a planning try that failed is run again while tries are left (author-story.ts). */
+async function authorStory(authorStoryId: string) {
+  let next: "done" | "retry";
+  do next = await advanceAuthorStory(authorStoryId);
+  while (next === "retry");
 }
 
 /** Plans a waiting request; once it is a title, draws its cover picture as its owner (capped, and a no-op for a place already drawn). */

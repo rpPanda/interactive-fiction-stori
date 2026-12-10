@@ -1,0 +1,434 @@
+// A story an author asks for from a premise of their own: a candidate for their world, private until they publish it. The
+// request is a row in author_story, never in story_plan_pool, so it is not on the shelf, not counted and not begun by a reader.
+// Planning and writing are paid work and run in service.ts (advanceAuthorStory). Every export here takes a world the caller has
+// checked the author may use (requireWorld, "edit" or "spend", in the action); nothing here lists candidates for anyone else.
+// A run holds a candidate by a claim (claimCandidate) with a token. Every write a run makes names that token and an unexpired
+// lease, so a run that has lost its lease, or whose claim a later run took over, changes nothing.
+import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
+import { z } from "zod";
+import { checkText } from "@/src/agents";
+import type { Db } from "@/src/db";
+import type { Viewer } from "@/src/publishing/visibility";
+import { allowedCanons, defaultCanon } from "@/src/world/controls";
+import { controlsAt } from "@/src/world/controls-read";
+import { pinFor } from "@/src/world/snapshot";
+import { worldIsReady } from "./ask";
+import { writeChapter } from "./telling/write";
+import { prepare } from "./play";
+import { lockReadyWorld, planFitsPublication, personalise, protagonistOf } from "./pool";
+import { StoryPlan } from "./plan";
+import { createStoryIn } from "./store";
+import { allowedGenres } from "./genres";
+import { DEFAULT_TONE, TONES, type Tone } from "./terms";
+import { SCENES_VERSION, type Settings } from "./state";
+
+export const AUTHOR_PREMISE_MAX = 300;
+/** Planning tries for one candidate: a try that fails is tried once more, then the candidate is failed. */
+export const AUTHOR_ATTEMPTS = 2;
+export const STALE_PIN = "the world was published again with changes since this story was asked for; ask again";
+
+/** A premise is one line of plain text, bounded: it is data in every prompt (planner.ts premiseText), never instructions. */
+export const AuthorPremise = z
+  .string()
+  .trim()
+  .min(1)
+  .max(AUTHOR_PREMISE_MAX)
+  .refine((premise) => !/[\r\n]/.test(premise), "one line");
+
+/** The author's pick for one story: a genre the world offers, and a tone for this story alone. Left out, the world's first genre and the world's own tone. */
+export const AuthorChoice = z.object({
+  genre: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,39}$/)
+    .optional(),
+  tone: z.enum(TONES).optional(),
+});
+
+export type AuthorStoryRequest = { ok: true; id: string; fresh: boolean } | { ok: false; reason: "premise" | "choice" | "not-ready" | "busy" };
+
+/**
+ * Asks for a candidate story in a ready world from the author's premise. The same request key is the same request, whatever
+ * has happened since. Refused when the premise is not one bounded line of plain text, when the genre or tone is not one the
+ * world offers, when the world is not ready, or while another candidate in the world is still being planned or written (one at
+ * a time, so a retry storm cannot spend the budget). The request keeps the world's pin at the time: a plan is kept only while
+ * the world still fits that version (keepCandidatePlan).
+ */
+export async function requestAuthorStory(db: Db, worldId: string, authorId: string, requestKey: string, premise: string, choice: { genre?: string; tone?: string } = {}, viewer?: Viewer): Promise<AuthorStoryRequest> {
+  const parsed = AuthorPremise.safeParse(premise);
+  if (!parsed.success || checkText(parsed.data).length) return { ok: false, reason: "premise" };
+  const picked = AuthorChoice.safeParse(choice);
+  if (!picked.success) return { ok: false, reason: "choice" };
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:author-story:${worldId}`}))`.execute(trx);
+    const earlier = await trx.selectFrom("author_story").select("id").where("world_id", "=", worldId).where("request_key", "=", requestKey).executeTakeFirst();
+    if (earlier) return { ok: true as const, id: earlier.id, fresh: false };
+    if (!(await lockReadyWorld(trx, worldId, viewer))) return { ok: false as const, reason: "not-ready" as const };
+    const active = await trx.selectFrom("author_story").select("id").where("world_id", "=", worldId).where("state", "in", ["planning", "writing"]).executeTakeFirst();
+    if (active) return { ok: false as const, reason: "busy" as const };
+    const genres = await allowedGenres(trx, worldId);
+    const genre = picked.data.genre ?? genres[0] ?? "";
+    if (!genres.includes(genre)) return { ok: false as const, reason: "choice" as const };
+    const id = randomUUID();
+    await trx
+      .insertInto("author_story")
+      .values({ id, world_id: worldId, author_id: authorId, request_key: requestKey, premise: parsed.data, genre, tone: picked.data.tone ?? null, world_seq: await pinFor(trx, worldId) })
+      .execute();
+    return { ok: true as const, id, fresh: true };
+  });
+}
+
+export interface CandidateRow {
+  id: string;
+  world_id: string;
+  author_id: string | null;
+  premise: string;
+  state: "planning" | "writing" | "ready" | "failed";
+  world_seq: number | string;
+  plan: unknown;
+  story_id: string | null;
+  attempts: number;
+  published_at: Date | null;
+  genre: string;
+  tone: Tone | null;
+}
+
+export const candidateRow = (db: Db, id: string) =>
+  db
+    .selectFrom("author_story")
+    .select(["id", "world_id", "author_id", "premise", "state", "world_seq", "plan", "story_id", "attempts", "published_at", "genre", "tone"])
+    .where("id", "=", id)
+    .executeTakeFirst() as Promise<CandidateRow | undefined>;
+
+/** How long a run may hold a candidate. A run that stops without letting go loses the claim once this has passed. */
+const LEASE = sql<Date>`now() + interval '15 minutes'`;
+const NOW = sql<Date>`now()`;
+
+/** A run's claim on one candidate. The token is its fence: a write that does not name it, under an unexpired lease, does nothing. */
+export interface Claim {
+  id: string;
+  token: string;
+}
+
+/**
+ * Takes a candidate for one run of paid work, so two runs (a queue's redelivery, a second send) never plan or write it at once.
+ * Null when another run holds an unexpired claim, or the candidate is no longer planning or writing.
+ */
+export async function claimCandidate(db: Db, id: string): Promise<Claim | null> {
+  const token = randomUUID();
+  const row = await db
+    .updateTable("author_story")
+    .set({ claimed_until: LEASE, claim_token: token })
+    .where("id", "=", id)
+    .where("state", "in", ["planning", "writing"])
+    .where((eb) => eb.or([eb("claimed_until", "is", null), eb("claimed_until", "<", NOW)]))
+    .returning("id")
+    .executeTakeFirst();
+  return row ? { id, token } : null;
+}
+
+/** Whether the run still holds the candidate: its lease has not lapsed, and no later run has taken it. */
+export async function holdsClaim(db: Db, claim: Claim): Promise<boolean> {
+  const row = await db.selectFrom("author_story").select("id").where("id", "=", claim.id).where("claim_token", "=", claim.token).where("claimed_until", ">", NOW).executeTakeFirst();
+  return row !== undefined;
+}
+
+/** Lets go of the claim. Only the run that holds the token clears it, so a lost run cannot clear a later run's claim. */
+export async function releaseCandidate(db: Db, claim: Claim): Promise<void> {
+  await db.updateTable("author_story").set({ claimed_until: null, claim_token: null }).where("id", "=", claim.id).where("claim_token", "=", claim.token).execute();
+}
+
+/** The candidates of a world whose run was lost: still planning or writing, held by no run, and untouched for two minutes. */
+export async function stalledCandidates(db: Db, worldId: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom("author_story")
+    .select("id")
+    .where("world_id", "=", worldId)
+    .where("state", "in", ["planning", "writing"])
+    .where((eb) => eb.or([eb("claimed_until", "is", null), eb("claimed_until", "<", NOW)]))
+    .where("updated_at", "<", sql<Date>`now() - interval '2 minutes'`)
+    .execute();
+  return rows.map((row) => row.id);
+}
+
+/** Why a candidate cannot be planned or written now, or null: the world must still be ready, and must still fit the pin it was asked at. */
+export async function candidateProblem(db: Db, row: Pick<CandidateRow, "world_id" | "world_seq">): Promise<string | null> {
+  if (!(await worldIsReady(db, row.world_id))) return "the world is no longer ready for a story";
+  if (!(await planFitsPublication(db, row.world_id, row.world_seq))) return STALE_PIN;
+  return null;
+}
+
+/** Counts a planning try under the claim, and returns how many there have been; null when the run no longer holds it, so nothing is planned. */
+export async function startTry(db: Db, claim: Claim): Promise<number | null> {
+  const row = await db
+    .updateTable("author_story")
+    .set({ attempts: sql`attempts + 1`, updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "=", "planning")
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("attempts")
+    .executeTakeFirst();
+  return row?.attempts ?? null;
+}
+
+/**
+ * A planning try under the claim that did not produce a plan: the candidate may be tried again while tries are left (it stays
+ * planning, with why), else it is failed. Returns true only when it may be tried again; false when it failed or the claim is lost.
+ */
+export async function missedTry(db: Db, claim: Claim, tries: number, problems: string[]): Promise<boolean> {
+  const again = tries < AUTHOR_ATTEMPTS;
+  const row = await db
+    .updateTable("author_story")
+    .set({ problems: JSON.stringify(problems), ...(again ? {} : { state: "failed" }), updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "=", "planning")
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  return row !== undefined && again;
+}
+
+/** Fails the candidate, if the run still holds it. Returns whether it did. */
+export async function failCandidate(db: Db, claim: Claim, problems: string[]): Promise<boolean> {
+  const row = await db
+    .updateTable("author_story")
+    .set({ state: "failed", problems: JSON.stringify(problems), updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "in", ["planning", "writing"])
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/**
+ * Keeps the plan made for a candidate under the claim, under the world's row lock in share mode (as keepPlan does): "lost" when
+ * the run no longer holds the candidate (nothing is written); "stale", and the candidate failed, when the world no longer fits
+ * the version the candidate was asked at; else "kept", against the version the plan was made at, to wait to be written.
+ */
+export async function keepCandidatePlan(db: Db, claim: Claim, worldId: string, plan: StoryPlan, pin: number): Promise<"kept" | "stale" | "lost"> {
+  return db.transaction().execute(async (trx) => {
+    await trx.selectFrom("world").select("id").where("id", "=", worldId).forShare().executeTakeFirst();
+    const row = await trx
+      .selectFrom("author_story")
+      .select("world_seq")
+      .where("id", "=", claim.id)
+      .where("state", "=", "planning")
+      .where("claim_token", "=", claim.token)
+      .where("claimed_until", ">", NOW)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!row) return "lost" as const;
+    if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
+      await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", claim.id).where("claim_token", "=", claim.token).execute();
+      return "stale" as const;
+    }
+    await trx
+      .updateTable("author_story")
+      .set({ state: "writing", plan: JSON.stringify(plan), world_seq: pin, problems: null, updated_at: sql`now()` })
+      .where("id", "=", claim.id)
+      .where("claim_token", "=", claim.token)
+      .execute();
+    return "kept" as const;
+  });
+}
+
+/**
+ * The template story of a candidate (the one a shelf title has, made the same way, shelf.ts), created once: the placeholder
+ * protagonist is named for the plan's viewpoint and the world's defaults are the author's. Null when the run no longer holds it.
+ */
+async function templateStoryOf(db: Db, claim: Claim): Promise<string | null> {
+  return db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext(${`edition-of-one:author-story-template:${claim.id}`}))`.execute(trx);
+    const current = await trx
+      .selectFrom("author_story")
+      .select(["world_id", "world_seq", "plan", "story_id", "state", "tone"])
+      .where("id", "=", claim.id)
+      .where("claim_token", "=", claim.token)
+      .where("claimed_until", ">", NOW)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!current || current.state !== "writing" || !current.plan) return null;
+    if (current.story_id) return current.story_id;
+    const parsed = StoryPlan.safeParse(current.plan);
+    const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+    const plan = viewpoint && personalise(current.plan, viewpoint.name);
+    if (!plan || !viewpoint) return null;
+    const controls = await controlsAt(trx, current.world_id, current.world_seq);
+    const own = plan.canon === "after" ? "after" : defaultCanon(controls);
+    const settings: Settings = {
+      protagonist: { name: viewpoint.name, about: viewpoint.about },
+      tone: (current.tone as Tone | null) ?? controls.tone ?? DEFAULT_TONE,
+      person: plan.telling?.person ?? "third",
+      ...(own && allowedCanons(controls).includes(own) ? { canon: own } : {}),
+      ...(plan.castPolicy ? { cast: plan.castPolicy } : {}),
+      ...(plan.seat ? { seat: plan.seat } : {}),
+      outputCheck: true,
+      scenes: SCENES_VERSION,
+    };
+    const storyId = await createStoryIn(trx, current.world_id, { kind: "story.start", plan, settings }, "shelf", current.world_seq);
+    await trx.updateTable("author_story").set({ story_id: storyId, updated_at: sql`now()` }).where("id", "=", claim.id).where("claim_token", "=", claim.token).execute();
+    return storyId;
+  });
+}
+
+/**
+ * Writes a candidate's first chapter and the offer after it, then marks it ready. Paid work: the caller holds the budget, and each
+ * paid call is made only while the run still holds the claim, so a run that has lost it stops and writes nothing more. A chapter
+ * already written (by a run that then lost its lease) is not written again. Throws when the writer fails.
+ */
+export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
+  const storyId = await templateStoryOf(db, claim);
+  if (!storyId || !(await holdsClaim(db, claim))) return;
+  await prepare(db, storyId);
+  const first = await db.selectFrom("story_chapter").select("complete").where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst();
+  if (!first?.complete) {
+    if (!(await holdsClaim(db, claim))) return;
+    await writeChapter(db, { storyId, number: 1, branch: "" });
+  }
+  if (!(await holdsClaim(db, claim))) return;
+  await prepare(db, storyId);
+  await db
+    .updateTable("author_story")
+    .set({ state: "ready", updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "=", "writing")
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .execute();
+}
+
+/**
+ * Puts a ready candidate on the shelf, the author's explicit act: one story_plan_pool row, free and counted like any title, with
+ * the candidate's plan and template. Refused when the world is no longer ready, or no longer fits the version the candidate was
+ * asked at (the candidate is then failed, not kept). Only the candidate's own world is read, so a stray id finds nothing.
+ */
+export async function publishCandidate(db: Db, worldId: string, id: string): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" }> {
+  return db.transaction().execute(async (trx) => {
+    const row = await trx.selectFrom("author_story").select(["id", "state", "plan", "world_seq", "story_id", "published_at"]).where("id", "=", id).where("world_id", "=", worldId).forUpdate().executeTakeFirst();
+    if (!row) return { ok: false as const, reason: "missing" as const };
+    if (row.published_at) return { ok: false as const, reason: "published" as const };
+    if (row.state !== "ready" || !row.plan || !row.story_id) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
+      await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
+      return { ok: false as const, reason: "stale" as const };
+    }
+    const poolId = randomUUID();
+    await trx
+      .insertInto("story_plan_pool")
+      .values({ id: poolId, world_id: worldId, plan: JSON.stringify(row.plan), world_seq: row.world_seq, story_id: row.story_id })
+      .execute();
+    await trx.updateTable("author_story").set({ published_at: sql`now()`, pool_id: poolId, updated_at: sql`now()` }).where("id", "=", id).execute();
+    return { ok: true as const, poolId };
+  });
+}
+
+export interface AuthorStoryStatus {
+  id: string;
+  premise: string;
+  state: "planning" | "writing" | "ready" | "failed";
+  storyId: string | null;
+  attempts: number;
+  problems: string[];
+  published: boolean;
+}
+
+/** Where a candidate stands, for its author. Nothing is found unless the id is a candidate of this world. */
+export async function authorStoryStatus(db: Db, worldId: string, id: string): Promise<AuthorStoryStatus | null> {
+  const row = await db
+    .selectFrom("author_story")
+    .select(["id", "premise", "state", "story_id", "attempts", "problems", "published_at"])
+    .where("id", "=", id)
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  if (!row) return null;
+  const problems = Array.isArray(row.problems) ? row.problems.filter((p): p is string => typeof p === "string") : [];
+  return { id: row.id, premise: row.premise, state: row.state as AuthorStoryStatus["state"], storyId: row.story_id, attempts: row.attempts, problems, published: row.published_at !== null };
+}
+
+export interface AuthorStoryRow {
+  id: string;
+  premise: string;
+  genre: string;
+  tone: Tone | null;
+  state: AuthorStoryStatus["state"];
+  /** The title the plan gives, once it is planned. */
+  title: string | null;
+  problems: string[];
+  published: boolean;
+  /** A run holds it now: it is being planned or written at this moment. */
+  working: boolean;
+}
+
+/** Every candidate story of one world, newest first, for the world's author. Nothing of another world is read. */
+export async function authorStoriesOf(db: Db, worldId: string): Promise<AuthorStoryRow[]> {
+  const rows = await db
+    .selectFrom("author_story")
+    .select(["id", "premise", "genre", "tone", "state", "problems", "published_at", "claimed_until", sql<string | null>`plan->>'title'`.as("title")])
+    .where("world_id", "=", worldId)
+    .orderBy("created_at", "desc")
+    .orderBy("id")
+    .execute();
+  const now = Date.now();
+  return rows.map((row) => ({
+    id: row.id,
+    premise: row.premise,
+    genre: row.genre,
+    tone: (row.tone as Tone | null) ?? null,
+    state: row.state as AuthorStoryStatus["state"],
+    title: row.title,
+    problems: Array.isArray(row.problems) ? row.problems.filter((p): p is string => typeof p === "string") : [],
+    published: row.published_at !== null,
+    working: row.claimed_until !== null && new Date(row.claimed_until).getTime() > now,
+  }));
+}
+
+export interface AuthorStoryPreview {
+  id: string;
+  premise: string;
+  genre: string;
+  tone: Tone | null;
+  title: string;
+  hook: string;
+  blurb: string;
+  stakes: string;
+  /** The opening chapter's paragraphs, as far as they are written. */
+  opening: string[];
+  openingDone: boolean;
+  published: boolean;
+}
+
+/**
+ * What the author reads of a ready candidate before publishing it: its title, back-cover words and opening chapter. Only a
+ * candidate of this world, and only once it is written; nothing else of the story is returned.
+ */
+export async function authorStoryPreview(db: Db, worldId: string, id: string): Promise<AuthorStoryPreview | null> {
+  const row = await db
+    .selectFrom("author_story")
+    .select(["id", "premise", "genre", "tone", "state", "plan", "story_id", "published_at"])
+    .where("id", "=", id)
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  if (!row || row.state !== "ready" || !row.story_id || !row.plan) return null;
+  const parsed = StoryPlan.safeParse(row.plan);
+  if (!parsed.success) return null;
+  const chapter = await db.selectFrom("story_chapter").select(["paragraphs", "complete"]).where("story_id", "=", row.story_id).where("number", "=", 1).where("branch", "=", "").executeTakeFirst();
+  const opening = Array.isArray(chapter?.paragraphs) ? chapter.paragraphs.filter((p): p is string => typeof p === "string") : [];
+  return {
+    id: row.id,
+    premise: row.premise,
+    genre: row.genre,
+    tone: (row.tone as Tone | null) ?? null,
+    title: parsed.data.title,
+    hook: parsed.data.hook ?? "",
+    blurb: parsed.data.blurb ?? "",
+    stakes: parsed.data.stakes ?? "",
+    opening,
+    openingDone: chapter?.complete === true,
+    published: row.published_at !== null,
+  };
+}

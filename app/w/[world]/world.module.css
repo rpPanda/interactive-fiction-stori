@@ -129,7 +129,7 @@
   letter-spacing: -0.015em;
 }
 
-/* Ready to read: the titles as covers, then the slot to ask for another. */
+/* Ready to read: the titles as covers. */
 .ready {
   --cover-w: clamp(12rem, 17vw, 15rem);
   display: flex;
@@ -185,11 +185,13 @@
   border-bottom: 2px solid var(--ink);
 }
 
-.ready > li:only-child {
-  width: min(100%, 24rem);
+/* Start your own: the one planned title develops at a reader's width under the ask, not at shelf size. */
+.own {
+  max-width: 24rem;
+  margin-top: 1.75rem;
 }
 
-.ready > li:only-child .slot {
+.own .slot {
   aspect-ratio: auto;
 }
 

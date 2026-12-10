@@ -101,6 +101,29 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(await shelfSlots(db, worldId)).toEqual([MYSTERY, ROMANCE]);
   });
 
+  it("by default tops each offered genre's shelf up to one title, and a refill at once or again plans no more", async () => {
+    const { refillPool } = await import("@/src/story/service");
+    const worldId = await world("Default refill world");
+    await Promise.all([refillPool(worldId), refillPool(worldId)]);
+    expect(planner.calls).toHaveLength(2);
+    expect(planner.calls.filter((c) => c.genre === "romance")).toHaveLength(1);
+    expect(await eligibleTitles(db, worldId, MYSTERY)).toBe(1);
+    expect(await eligibleTitles(db, worldId, ROMANCE)).toBe(1);
+
+    await refillPool(worldId);
+    expect(planner.calls).toHaveLength(2);
+  });
+
+  it("plans the default one only in the genres a world offers", async () => {
+    const { refillPool } = await import("@/src/story/service");
+    const worldId = await world("Romance only world");
+    await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { genres: ["romance"] } }], actor);
+    await refillPool(worldId);
+    expect(planner.calls.map((c) => c.genre)).toEqual(["romance"]);
+    expect(await eligibleTitles(db, worldId, MYSTERY)).toBe(0);
+    expect(await eligibleTitles(db, worldId, ROMANCE)).toBe(1);
+  });
+
   it("plans a romance title for a world when its romance inventory is below target, and no more of a genre that is stocked", async () => {
     const { refillPool } = await import("@/src/story/service");
     const worldId = await world("Refill world");

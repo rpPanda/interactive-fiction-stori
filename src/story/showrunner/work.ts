@@ -9,15 +9,16 @@ import type { StoryState } from "../state";
 
 /** The most tries an act's plan gets before it is given up on (and the story shows the failure instead of waiting for ever). */
 export const ACT_TRIES = 3;
-/** Of those, the tries that run the showrunner agent first; the later ones go straight to the part planner, which is quick, so a story never waits on an agent that keeps failing. */
-export const ACT_AGENT_TRIES = 2;
+/** Of those, the first try runs the showrunner agent; the later ones go straight to the part planner, so a story never waits on an agent that has already timed out or died. */
+export const ACT_AGENT_TRIES = 1;
 /**
  * The whole of one try (the agent, the part planner that stands in for it, its repair and the spoiler checks) has this long from the moment it holds the act, and no
- * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. The agent may take 270 seconds (ACT_LIMITS) and the part
- * planner that stands in for it then needs its own: one call on the strong model at high effort took 144 seconds at the median, 178 at the 90th percentile and 271 at the most
- * (100 calls), and the spoiler check after it about 30. So 480: an agent that ran out of time still leaves the planner its 90th percentile.
+ * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. The agent may take 200 seconds (ACT_LIMITS), which leaves
+ * the part planner that stands in for it 160: one call on the strong model at high effort took 144 seconds at the median, 178 at the 90th percentile and 271 at the most
+ * (100 calls), and the spoiler check after it about 30. So 360: with the opening written after it in the same queue job (at most 240 seconds), 600 fits the measured 606. A try whose
+ * agent used all 200 seconds can run out in the planner or the check; the next try then plans with the part planner alone.
  */
-export const ACT_DEADLINE_SECONDS = 480;
+export const ACT_DEADLINE_SECONDS = 360;
 /** How long a run holds the act at a time: the lease, which a live run renews every ACT_HEARTBEAT_SECONDS, and only while the try is inside its deadline, so a dead run is taken over within it and a run past its deadline is not kept alive. */
 export const ACT_LEASE_SECONDS = 90;
 export const ACT_HEARTBEAT_SECONDS = 30;

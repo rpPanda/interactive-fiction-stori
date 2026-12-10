@@ -4,7 +4,7 @@ import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { validatePlan } from "./headless";
 import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
-import { evaluate, readsOfAll, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
+import { evaluate, latestStanding, readsOfAll, standingRefs, type Rule, type RuleContext, type StandingReading, type StandingRef, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
@@ -165,8 +165,9 @@ interface PlanInfo {
   ruleReveals: Set<string>;
   /** The most costs any rule compares with: beyond it, more costs make no difference. */
   costCap: number;
-  /** Whether any rule reads standings. */
-  readsStandings: boolean;
+  /** The standings the rules read, and the role each cast member has (a rule may name a role): what of how people stand tells states apart. */
+  standingRefs: StandingRef[];
+  roles: Record<string, string>;
   /** For each thread, the most reveals any rule counts, of whatever kind: how many a state has found matters up to this. */
   counts: [string, number][];
   /** The threads whose naming any rule reads. */
@@ -184,7 +185,8 @@ function infoOf(plan: StoryPlan): PlanInfo {
       ruleFlags: new Set(reads.flags),
       ruleReveals: new Set(pack.stageRules.flatMap((s) => (s.does.kind === "add" || s.does.kind === "replace" ? s.does.effects.reveals : []))),
       costCap: reads.costs,
-      readsStandings: reads.standings,
+      standingRefs: rules.flatMap(standingRefs).filter((r, i, all) => all.findIndex((x) => x.a === r.a && x.b === r.b && x.axis === r.axis) === i),
+      roles: Object.fromEntries(plan.cast.flatMap((c) => (c.role ? [[c.key, c.role]] : []))),
       counts: Object.entries(reads.counts),
       // The last choice ends the story, so a naming only tells states apart when an action before it can name.
       readsNamed: reads.named.filter((thread) => plan.actions.some((a) => a.after < lastChoice(plan) && a.effects.names?.thread === thread)),
@@ -226,7 +228,8 @@ function contextOf(plan: StoryPlan, taken: Action[], reveals: string[], flags: s
       ...(naming?.effects.names ? { named: naming.effects.names.target } : {}),
     };
   }
-  return { threads, flags, costs: costsPaid(taken).length, standings };
+  const roles = Object.fromEntries(plan.cast.flatMap((c) => (c.role ? [[c.key, c.role]] : [])));
+  return { threads, flags, costs: costsPaid(taken).length, standings, roles };
 }
 
 const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
@@ -381,7 +384,8 @@ export function stateSignature(state: StoryState): string {
         .join(";")}`
     : "";
   const named = info.readsNamed.length ? `|${JSON.stringify(info.readsNamed.map((key) => taken.findLast((a) => a.effects.names?.thread === key)?.effects.names?.target))}` : "";
-  const standings = info.readsStandings ? `|${JSON.stringify(state.standings.map((s) => [s.from, s.toward, s.axis, s.word]))}` : "";
+  // How people stand matters only as the rules read it: the latest word of each standing a rule asks about, not the history of how it got there.
+  const standings = info.standingRefs.length ? `|${JSON.stringify(info.standingRefs.map((r) => latestStanding(state.standings, info.roles, r) ?? null))}` : "";
   const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${counted}${named}${standings}`;
   signatures.set(state, signature);
   return signature;

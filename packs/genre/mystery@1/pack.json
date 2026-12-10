@@ -3,6 +3,8 @@
   "id": "mystery",
   "version": 1,
   "label": "Mystery",
+  "plural": "Mysteries",
+  "band": { "color": "#f2b705", "ink": "#111111" },
   "noun": "mystery",
   "withheld": "culprit, motive or means",
   "planner": {

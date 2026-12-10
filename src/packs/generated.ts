@@ -13,6 +13,11 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "id": "mystery",
       "version": 1,
       "label": "Mystery",
+      "plural": "Mysteries",
+      "band": {
+        "color": "#f2b705",
+        "ink": "#111111"
+      },
       "noun": "mystery",
       "withheld": "culprit, motive or means",
       "planner": {
@@ -493,6 +498,569 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
         "naming": [
           "Hester names Mr. Hurd to Mr. Farrant",
           "Hester confronts Mr. Hurd"
+        ]
+      },
+      "hope": {
+        "routes": 3,
+        "openings": 2
+      }
+    }
+  },
+  {
+    "kind": "genre",
+    "id": "romance",
+    "version": 1,
+    "description": "Load when planning, directing, writing or checking a romance, a \"will they end up together?\" story with choices: how its roles, shape, choices and endings are meant to work, and how to tell it.",
+    "skill": "# Romance\n\nGuidance for a romance here. The rules (roles and their scoring, lengths and act shapes, tone, offers, spoilers, pacing, word ranges) live in `pack.json`; this page is the craft behind them.\n\nA romance here is a novel with choices, not a game. Every route is a whole story: there is no losing and no early end, what stood between the two always comes out in the last chapter, and what the choices cost is felt in the story, never stated. What differs from route to route is how the two stand toward each other at the end, what the protagonist understood, and what it cost.\n\n## The question\n\n\"Will they end up together?\" A question about the protagonist and one other person in this world: what draws them, and what stands between them. The answer is not a person to name. It is what stands between them and what the other truly feels, a situation the world makes plausible: a promise, a rank, a debt, a misreading, a duty that cannot be said aloud.\n\n## Roles\n\n- love-interest: the one the protagonist may come to love. An adult, in the world's period and manner, with a want of their own and a reason to hold back that the protagonist does not know at first.\n- rival (optional): someone else with a real claim on the love interest or on the protagonist's hopes. Not a villain: the reader should half understand them.\n- obstacle (optional): a person who stands in the way, knowingly or not: a guardian, a parent, a duty or a rank made flesh.\n- confidant (optional): someone the protagonist tells things to, who sees what the protagonist cannot.\n\nA romantic role (the love interest and the rival) is only ever an adult's. Code refuses anyone who is a minor, or whose age the book does not give, however the book has them stand toward the protagonist. Cast people from the book into the roles they fit, and invent a newcomer only where nobody fits.\n\n## Shape\n\n1. Meeting: the protagonist and the love interest meet, or meet again. What draws them and what holds them apart are felt, not explained.\n2. Complication (or, in a longer story, the courtship): the protagonist follows courses chosen by the reader, and has moments of understanding by them, or misses them. The rival and the obstacle press. In a longer story the story widens, a trust is made or broken, something turns; each part has its own purpose and ends on a turn.\n3. Reckoning: the outcome of the reader's last choice. What stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not, and a short closing passage follows. Every ending is a real ending.\n\nOnly the last chapter answers the central question. The second to last chapter, and every part's purpose before the last part's end, builds toward the reckoning and stops short of it: no beat, hook or purpose of an earlier chapter says that what stood between them comes out, is settled or is revealed. The reckoning choice is made while the question is still open.\n\n## Choices\n\n- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- Before the last choice the choices are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.\n- The reckoning offers what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. No action names anyone.\n- A label is the choice as a moment of the story, in a few plain words: a deed in the present tense with the name of whoever acts in the chapter it leads to, a course as a short imperative. Never put a risk, a warning, a cost or a hint of what will follow in a label.\n- Actions after the same chapter must each lead somewhere different: no two may be alike in all of these at once: the moments they find, the flags they set, whether they cost something, how they move the two of them, and where the next chapter opens.\n- Keep at least two actions after each chapter open whatever happened before, among them at least one deed and one course. The pack's offer rules say what an offer must still hold, among them that the protagonist always has a way to open their heart; write the choices so that they can.\n\n## Standings\n\nAn action may move how one person stands toward another, in words and never numbers: trust (distrusts, doubts, unsure, trusts, confides), affection (hates, dislikes, indifferent, fond, loves), respect and fear. The ending's tone is read from the standings between the protagonist and the love interest, so the choices are where the story's warmth is made or lost. Move a standing a real step, only when the choice shows it, and never set one the story does not earn.\n\n## Costs\n\nA cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it (\"Charlotte is hurt that she was not told\", \"Meryton talks of her walk\", \"Mr. Bennet is cooler to her for a week\"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.\n\n## How the story ends\n\nCode works out how the story ends, from the pack's tone rules; the plan does not. What stood between them comes out in every ending. The tone darkens a shade for each of these: the love interest is not fond of the protagonist at the end; does not trust them; the protagonist has held their own heart back; the protagonist has not understood what stood between them; and the choices have cost a good deal along the way. No shade is hopeful, one or two bittersweet, three or more dark.\n\nHope is found more than one way, and no one choice decides it. So more than one first-chapter action should lead toward warmth or understanding, by different means (speaking, listening, going somewhere, confiding in someone), and there should be more than one way to open one's heart at the reckoning, each leaving the two of them somewhere different. Dark and bittersweet stay reachable. The beats of the last chapter happen in every ending, so they must fit all three tones.\n\nWrite each ending as story in two or three sentences with no conditions or rules in it, a real ending that closes the story: hopeful is earned and not free; bittersweet keeps something and loses something; dark is a real loss, but still an ending, not a stop. The line for by-events says how what stood between them comes to light when the protagonist has not understood it for themselves.\n\n## Moments and secrets\n\n- The secret (what stands between them, what the other truly feels) says exactly what is the case. It is hidden from the writer until the last chapter. A moment of understanding's text is what the protagonist comes upon, written so it does not give the answer away; its meaning is what it shows. It points at the obstacle, at the other's heart, or at a misreading that seems to say they cannot be together and does not. Every moment is found by at least one action.\n- proofNeeded is how many moments pointing at the obstacle or the other's heart the protagonist needs for the understanding to be theirs. Some route must reach it; some must not, so that each tone is reached by some route.\n- The cover (title, hook, question, stakes and blurb) is seen before anyone reads: it must not say what stands between them, nor what the other truly feels, nor how it ends.\n\n## Borderline cases\n\n- proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.\n- A label like \"Elizabeth tells Mr. Darcy she loves him, though he may turn away\" carries a warning: write \"Elizabeth tells Mr. Darcy what she feels\" and let the cost show in the story.\n- A chapter 1 hook like \"the colonel is secretly engaged to another\" says what stands between them before the reader has chosen anything: too strong. \"The colonel keeps turning his letters face down\" keeps every obstacle open.\n- A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's.\n\n## Telling it\n\nFor the writer:\n\nRomance, told as a novel: dwell on what is said and what is held back, on looks, gestures and the small business of manners, because the reader is invited to feel before anyone says so. Warmth and trust are shown in what people do, never as a tally. Let each of them want something of their own besides the other. A moment of understanding is placed in plain sight among other details and never explained when it is planted; the rival and the obstacle are people with reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak to each other and what has changed. Keep it tender: nothing explicit.",
+    "data": {
+      "kind": "genre",
+      "id": "romance",
+      "version": 1,
+      "label": "Romance",
+      "plural": "Romances",
+      "band": {
+        "color": "#b3123a",
+        "ink": "#ffffff"
+      },
+      "noun": "romance",
+      "withheld": "obstacle between them, what the other truly feels, or how it ends",
+      "planner": {
+        "roles": "- love-interest: the one the protagonist may come to love. An adult, in the world's period and manner, with a want of their own and a reason to hold back that the protagonist does not know at first.\n- rival (optional): someone else with a real claim on the love interest or on the protagonist's hopes: a suitor, a former love, a friend who wants the same. Not a villain: the reader should half understand them.\n- obstacle (optional): a person who stands in the way, knowingly or not: a guardian, a parent, a duty or a rank made flesh.\n- confidant (optional): someone the protagonist tells things to, who sees what the protagonist cannot.",
+        "shapes": {
+          "short": "1. Meeting: the protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.\n2. Complication: the protagonist follows one course, chosen by the reader, and has moments of understanding by it, or misses them. The rival or the obstacle presses. A hook that draws the story tighter.\n3. Reckoning: the outcome of the reader's last choice; what really stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not; and a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from how the two stand toward each other at the end (affection and trust), whether the protagonist understood, and what their choices cost along the way.",
+          "long": "1. Meeting (the first part): the protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.\n2. Courtship (the parts between): the protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.\n3. Reckoning (the final part): its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from how the two stand toward each other at the end (affection and trust), whether the protagonist understood, and what their choices cost along the way."
+        },
+        "choices": {
+          "short": "- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- After chapter 1, offer three deeds or courses, each coming upon different moments, or leaving the two warmer or more guarded than they were. None finds everything.\n- After chapter 2, offer the reckoning: what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. Each leaves the two of them somewhere different. No action names anyone.\n- Fair play: every moment of understanding can be had by some route, and the protagonist can understand what stands between them on some route. Every route ends in a whole ending.",
+          "long": "- After every chapter but the last, offer two or three story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- Choices before the last are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.\n- After the second to last chapter, offer the reckoning: what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. Each leaves the two of them somewhere different. No action names anyone.\n- Fair play: every moment of understanding can be had by some route, and the protagonist can understand what stands between them on some route. Every route ends in a whole ending."
+        },
+        "rules": [
+          "- roles: exactly one cast member has the role love-interest. Give each cast member at most one role: love-interest, rival, obstacle or confidant, and role null to anyone else. The love interest is never the protagonist's kin.",
+          "- threads: exactly one thread, kind \"will-they\". answer.target is null and suspects is empty: what stands between them is a situation, not a person to name. answer.text says exactly what stands between them and why, as the last chapter may tell it. answer.details are its parts: one with key \"obstacle\" (what stands between them) and one with key \"hidden-feeling\" (what the love interest truly feels or wants and has not said).",
+          "- reveals: 3 to 8 moments of understanding. text is what the protagonist comes upon or is shown, written so that it does not give the answer away; meaning is what it shows once it is understood; pointsTo is the-obstacle, their-heart or the-misreading (a moment that seems to say they cannot be together, or that the love interest belongs to someone else, and does not). At least one moment points at the-obstacle and one at their-heart.",
+          "- proofNeeded: how many moments pointing at the-obstacle or their-heart the protagonist needs for the understanding to be theirs. Some route must reach it; some must not, so that each of the three tones is reached by some route.",
+          "- outcomeLines: by-events is how what stood between them comes to light in the last chapter when the protagonist has not understood it by themselves: someone else says it, a letter arrives, a moment forces it. Two or three sentences of story.",
+          "- standings: an action's effects.standings moves how one person stands toward another: from and toward are cast keys, or \"protagonist\" for the protagonist; axis and word are from the ladders given. They are the story's heart, and the ending's tone is read from them: only the standings between the protagonist and the love interest count. Most actions move nothing; an action that moves one moves it a real step up or down, in what the choice does, not a leap. Never set a standing the choice does not show."
+        ],
+        "leakExamples": [
+          "Chapter 1: \"Mr. Darcy watches Elizabeth across the room and looks away when she turns\", while Miss Bingley also watches her: no leak.",
+          "Any chapter: \"Elizabeth learns that Mr. Darcy parted Bingley from Jane out of a fear for his friend, not from pride\": leaks, it explains what stands between them.",
+          "Chapter 2 of 3: \"Elizabeth hears that Mr. Darcy refused Miss King, and finds a letter in his hand she cannot read\": no leak, the reader must understand it.",
+          "Chapter 1: \"Colonel Fitzwilliam says Darcy has told him he cannot marry where he loves\": leaks, it names what is in the way."
+        ]
+      },
+      "roles": [
+        {
+          "key": "love-interest",
+          "label": "Love interest",
+          "required": true,
+          "adultOnly": true,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "fondOf": 2,
+              "trustedBy": 1,
+              "respectedBy": 1,
+              "tensions": 1,
+              "wants": 1,
+              "prominence": 1.5
+            }
+          }
+        },
+        {
+          "key": "rival",
+          "label": "Rival",
+          "required": false,
+          "adultOnly": true,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "dislikedBy": 1,
+              "tensions": 1.5,
+              "wants": 1,
+              "distrustedBy": 0.5,
+              "midProminence": 1
+            }
+          }
+        },
+        {
+          "key": "obstacle",
+          "label": "Obstacle",
+          "required": false,
+          "adultOnly": false,
+          "sparesLeads": true,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "darkTensions": 1.5,
+              "disdainedBy": 1,
+              "wants": 1,
+              "prominence": 1
+            }
+          }
+        },
+        {
+          "key": "confidant",
+          "label": "Confidant",
+          "required": false,
+          "adultOnly": false,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "trustedBy": 2,
+              "fondOf": 1,
+              "respectedBy": 1,
+              "bonds": 0.5
+            }
+          }
+        }
+      ],
+      "threadKinds": [
+        {
+          "key": "will-they",
+          "question": "\"Will they end up together?\" A question about the protagonist and one other person in this world: what draws them, and what stands between them.",
+          "answerShape": "What stands between them and what the other truly feels: a situation the world makes plausible, not a person to name.",
+          "revealKinds": [
+            {
+              "key": "the-obstacle",
+              "proof": true
+            },
+            {
+              "key": "their-heart",
+              "proof": true
+            },
+            {
+              "key": "the-misreading",
+              "proof": false
+            }
+          ],
+          "outcomes": [
+            {
+              "key": "understood",
+              "when": {
+                "kind": "revealed",
+                "thread": "will-they",
+                "atLeast": "proof"
+              },
+              "line": "none"
+            },
+            {
+              "key": "by-events",
+              "when": {
+                "kind": "not",
+                "rule": {
+                  "kind": "revealed",
+                  "thread": "will-they",
+                  "atLeast": "proof"
+                }
+              },
+              "line": "written"
+            }
+          ],
+          "terms": {
+            "reveal": "moment",
+            "answer": "obstacle",
+            "naming": "declaration",
+            "names": "declares"
+          },
+          "briefs": {
+            "reveal": "{hero} comes to understand something, and the reader sees it plainly, without anyone explaining what it means: {text}",
+            "recall": "{hero} may recall: {text}",
+            "outcomes": {
+              "understood": "What {hero} has come to see holds the answer, and {hero} understands it: the central question is answered on the page: {question} What stood between them: {truth}",
+              "by-events": "{hero} has not understood it, but what stood between them comes to light all the same: {line} The central question is answered on the page: {question} What stood between them: {truth}"
+            },
+            "namedOther": "{name} is shown not to be what stood between them, and the hurt of the mistake is felt."
+          }
+        }
+      ],
+      "shape": "branch-and-bottleneck",
+      "lengths": {
+        "short": {
+          "chapters": {
+            "min": 3,
+            "max": 3,
+            "target": 3
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "key": "complication",
+              "purpose": "The protagonist follows one course, chosen by the reader, and has moments of understanding by it, or misses them. The rival or the obstacle presses. A hook that draws the story tighter.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "The outcome of the reader's last choice; what really stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not; and a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            }
+          ]
+        },
+        "medium": {
+          "chapters": {
+            "min": 9,
+            "max": 11,
+            "target": 10
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            },
+            {
+              "key": "courtship",
+              "purpose": "The protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              },
+              "count": {
+                "min": 1,
+                "max": 2,
+                "target": 2
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "Its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            }
+          ]
+        },
+        "novel": {
+          "chapters": {
+            "min": 18,
+            "max": 22,
+            "target": 20
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            },
+            {
+              "key": "courtship",
+              "purpose": "The protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              },
+              "count": {
+                "min": 3,
+                "max": 4,
+                "target": 4
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "Its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            }
+          ]
+        }
+      },
+      "toneRules": {
+        "tones": [
+          {
+            "key": "hopeful",
+            "upTo": 0
+          },
+          {
+            "key": "bittersweet",
+            "upTo": 2
+          },
+          {
+            "key": "dark"
+          }
+        ],
+        "darken": [
+          {
+            "key": "they-do-not-care",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "love-interest",
+                "b": "protagonist",
+                "axis": "affection",
+                "atLeast": "fond"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the love interest is not fond of the protagonist."
+          },
+          {
+            "key": "they-do-not-trust",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "love-interest",
+                "b": "protagonist",
+                "axis": "trust",
+                "atLeast": "trusts"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the love interest does not trust the protagonist."
+          },
+          {
+            "key": "own-heart-unsure",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "protagonist",
+                "b": "love-interest",
+                "axis": "affection",
+                "atLeast": "fond"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the protagonist is not fond of the love interest: they have held their own heart back."
+          },
+          {
+            "key": "not-understood",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "revealed",
+                "thread": "will-they",
+                "atLeast": "proof"
+              }
+            },
+            "shades": 1,
+            "why": "The protagonist came by too few moments of understanding; what stood between them comes out by events."
+          },
+          {
+            "key": "heavy-costs-short",
+            "when": {
+              "kind": "costs",
+              "atLeast": 2
+            },
+            "shades": 1,
+            "lengths": [
+              "short"
+            ],
+            "why": "The choices cost a good deal along the way: two or more in a short story."
+          },
+          {
+            "key": "heavy-costs-medium",
+            "when": {
+              "kind": "costs",
+              "atLeast": 4
+            },
+            "shades": 1,
+            "lengths": [
+              "medium"
+            ],
+            "why": "The choices cost a good deal along the way: four or more in a medium story."
+          },
+          {
+            "key": "heavy-costs-novel",
+            "when": {
+              "kind": "costs",
+              "atLeast": 7
+            },
+            "shades": 1,
+            "lengths": [
+              "novel"
+            ],
+            "why": "The choices cost a good deal along the way: seven or more in a novel."
+          }
+        ]
+      },
+      "offerRules": [
+        {
+          "kind": "distinct",
+          "message": "two offered choices come to the same thing"
+        },
+        {
+          "kind": "continues",
+          "message": "\"{action}\" leads to a chapter with no real choice after it"
+        },
+        {
+          "kind": "keeps-endings",
+          "message": "the offer takes away every way to a {tones} ending"
+        },
+        {
+          "kind": "mix",
+          "of": [
+            "deed",
+            "course"
+          ],
+          "message": "the offer has no {kind}"
+        },
+        {
+          "kind": "includes",
+          "key": "open-heart",
+          "rule": {
+            "kind": "standing",
+            "a": "protagonist",
+            "b": "love-interest",
+            "axis": "affection",
+            "atLeast": "fond"
+          },
+          "message": "the offer leaves the protagonist no way to open their heart"
+        }
+      ],
+      "stageRules": [
+        {
+          "key": "keep-it-tender",
+          "stage": "report",
+          "when": {
+            "kind": "standing",
+            "a": "love-interest",
+            "b": "protagonist",
+            "axis": "affection",
+            "atLeast": "fond"
+          },
+          "does": {
+            "kind": "note",
+            "text": "What they feel for each other is plain to both of them now. Show it in what they do and leave unsaid, never in a declaration the chapter has not earned; keep it tender, nothing explicit."
+          }
+        }
+      ],
+      "spoilers": [
+        {
+          "thread": "will-they",
+          "hides": [
+            "answer",
+            "reveal-meanings"
+          ],
+          "mustNot": [
+            "Do not say what really stands between them, or why the other holds back, and do not explain what any moment means: the story keeps that for its last chapter.",
+            "Do not resolve the central question: no declaration that settles it and no parting that closes it."
+          ]
+        }
+      ],
+      "pacing": {
+        "short": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [],
+          "rest": []
+        },
+        "medium": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [
+            "part-close"
+          ],
+          "rest": [
+            "part-open"
+          ]
+        },
+        "novel": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [
+            "part-close"
+          ],
+          "rest": [
+            "part-open"
+          ]
+        }
+      },
+      "telling": {
+        "tellings": [
+          "close",
+          "alternating",
+          "narrator",
+          "time-jumps"
+        ],
+        "switches": [],
+        "maxSections": 1,
+        "minSectionWords": 1200
+      },
+      "wordRanges": {
+        "chapter": [
+          1300,
+          1700
+        ],
+        "final": [
+          1500,
+          1900
+        ]
+      },
+      "cadence": {
+        "dialogue": [
+          35,
+          65
+        ],
+        "sentenceMean": [
+          10,
+          24
+        ],
+        "noDialogueCap": 450
+      },
+      "writerNotes": [
+        "Romance, told as a novel: dwell on what is said and what is held back, on looks, gestures and the small business of manners, because the reader is invited to feel before anyone says so. Warmth and trust are shown in what people do, never as a tally. Let each of them want something of their own besides the other. A moment of understanding is placed in plain sight among other details and never explained when it is planted; the rival and the obstacle are people with reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak to each other and what has changed. Keep it tender: nothing explicit."
+      ],
+      "borderline": [
+        "proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.",
+        "A label like \"Elizabeth tells Mr. Darcy she loves him, though he may turn away\" carries a warning: write \"Elizabeth tells Mr. Darcy what she feels\" and let the cost show in the story.",
+        "A chapter 1 hook like \"the colonel is secretly engaged to another\" says what stands between them before the reader has chosen anything: too strong. \"The colonel keeps turning his letters face down\" keeps every obstacle open.",
+        "A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's."
+      ],
+      "choiceExamples": {
+        "deed": [
+          "Elizabeth tells Mr. Darcy what she overheard",
+          "Elizabeth keeps her own counsel at the ball",
+          "Elizabeth writes to Jane about him"
+        ],
+        "course": [
+          "Walk out to Oakham Mount at dawn",
+          "Go to the Netherfield dance",
+          "Follow the Gardiners to Derbyshire"
+        ],
+        "reckoning": [
+          "Elizabeth tells Mr. Darcy plainly what she feels",
+          "Elizabeth answers him guardedly, and waits",
+          "Elizabeth lets him go without a word"
         ]
       },
       "hope": {

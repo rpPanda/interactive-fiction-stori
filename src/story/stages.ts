@@ -112,7 +112,7 @@ export function applyEffects(ctx: RuleContext, effects: Effects): RuleContext {
       return [key, { ...t, found, ...(effects.names?.thread === key ? { named: effects.names.target } : {}) }];
     }),
   );
-  return { threads, flags: union(ctx.flags, effects.flags), costs: ctx.costs + (effects.cost ? 1 : 0), standings: [...ctx.standings, ...(effects.standings ?? [])] };
+  return { ...ctx, threads, flags: union(ctx.flags, effects.flags), costs: ctx.costs + (effects.cost ? 1 : 0), standings: [...ctx.standings, ...(effects.standings ?? [])] };
 }
 
 /**

@@ -3,15 +3,21 @@
 import type { Db } from "@/src/db";
 import { currentState } from "@/src/world/edits";
 import { MATERIAL_STATUS, type MaterialStatus, type PairStanding, type SeedSnapshot, type SituationSnapshot } from "@/src/world/operations";
-import { resolveEntity, type WorldState } from "@/src/world/reducer";
+import { resolveEntity } from "@/src/world/reducer";
 
 const rank = (s: { status: MaterialStatus }) => MATERIAL_STATUS.indexOf(s.status);
 
-export async function getReviewed(db: Db, worldId: string) {
+/**
+ * The three kinds with their status. `review` says the caller may see what is not approved (mayReviewMaterial decides, and has
+ * no default here so no caller can forget to ask): without it a proposed or hidden record is cut before anything about it, its
+ * passages and the names it is about included, is read.
+ */
+export async function getReviewed(db: Db, worldId: string, review: boolean) {
   const state = await currentState(db, worldId);
-  const situations = Object.entries(state.situations ?? {}).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || a.name.localeCompare(b.name) || (ia < ib ? -1 : 1));
-  const seeds = Object.entries(state.seeds ?? {}).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || a.premise.localeCompare(b.premise) || (ia < ib ? -1 : 1));
-  const standings = Object.entries(state.standings ?? {}).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || (ia < ib ? -1 : 1));
+  const visible = <T extends { status: MaterialStatus }>(records: Record<string, T> | undefined) => Object.entries(records ?? {}).filter(([, r]) => review || r.status === "approved");
+  const situations = visible(state.situations).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || a.name.localeCompare(b.name) || (ia < ib ? -1 : 1));
+  const seeds = visible(state.seeds).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || a.premise.localeCompare(b.premise) || (ia < ib ? -1 : 1));
+  const standings = visible(state.standings).sort(([ia, a], [ib, b]) => rank(a) - rank(b) || (ia < ib ? -1 : 1));
   const addresses = [...new Set([...situations, ...seeds].flatMap(([, r]) => r.passages))];
   const parts = [...new Set(standings.flatMap(([, s]) => s.moments.flatMap((m) => (state.interactions[m] ? [state.interactions[m].at] : []))))];
   const [blocks, divisions] = await Promise.all([
@@ -28,6 +34,5 @@ export async function getReviewed(db: Db, worldId: string) {
     moment: (id: string) => state.interactions[id] ?? null,
     /** Whether a record a seed rests on is still in the world. */
     holds: (seed: SeedSnapshot) => seed.facts.every((x) => state.facts[x]) && seed.events.every((x) => state.events[x]) && seed.knowledge.every((x) => state.knowledge[x]) && seed.tensions.every((x) => state.tensions[x]),
-    state: state as WorldState,
   };
 }

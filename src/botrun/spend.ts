@@ -45,7 +45,7 @@ export class BotBudget extends RunBudget {
  * The key scope every bot call runs in: one model for every role when `model` is given, else the models the site runs
  * each role on, on OpenAI. Embeddings (story memory) use the OpenAI key either way. The key is read here and goes no further than the scope.
  */
-export function botScope(model: ModelSpec | null, env: NodeJS.ProcessEnv = process.env, owner = BOT_OWNER): KeyScope {
+export function botScope(model: ModelSpec | null, env: Record<string, string | undefined> = process.env, owner = BOT_OWNER): KeyScope {
   const provider = model?.provider ?? "openai";
   const apiKey = env[KEY_ENV[provider]];
   if (!apiKey) throw new Error(`no key for ${provider}: set ${KEY_ENV[provider]}`);

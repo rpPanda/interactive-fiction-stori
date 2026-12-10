@@ -51,7 +51,6 @@ interface Call {
 }
 
 interface Story {
-  spec: BeginSpec;
   total: number;
   acts: number;
   chapters: Chapter[];
@@ -70,8 +69,8 @@ const paragraphsOf = (count: number) => {
 
 export class StubEngine implements ReaderEngine {
   private stories = new Map<string, Story>();
-  private opts: Required<Omit<StubOptions, "budget" | "clock" | "usd" | "holds" | "chapters" | "acts">> & StubOptions;
-  /** Every story begun, in order: for a test to read what the bots did. */
+  private opts: StubOptions & typeof DEFAULTS;
+  /** Every choice made, with the time it was made: for a test to read what the bots did. */
   readonly choices: { storyId: string; at: number; action: string }[] = [];
 
   constructor(options: StubOptions) {
@@ -111,7 +110,6 @@ export class StubEngine implements ReaderEngine {
     const planMs = spec.start === "ask" ? this.opts.planMs : null;
     const storyId = `stub-${spec.index}-${spec.seed}`;
     const story: Story = {
-      spec,
       total: this.opts.chapters?.[spec.length] ?? LENGTH_CHAPTERS[spec.length].target,
       acts: this.opts.acts?.[spec.length] ?? ACTS[spec.length],
       chapters: [],

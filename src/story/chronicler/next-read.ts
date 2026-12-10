@@ -22,7 +22,7 @@ import { getReaderWorld, loadReaderOperations, readerSnapshot, type NextRead } f
 import { asData } from "@/src/story/untrusted";
 import { approvedSeeds } from "@/src/world/material";
 import { SEED_PATTERNS, type SeedPattern } from "@/src/world/operations";
-import { resolveEntity } from "@/src/world/reducer";
+import { resolveEntity, type WorldState } from "@/src/world/reducer";
 import { CHRONICLER_STAGE, withDeadline } from "./chronicle";
 import { readerEvents } from "./reflect";
 
@@ -91,6 +91,17 @@ ${seeds?.length ? `\n<seeds>\n${seeds.map((x) => `${x.ref}: ${asData(SEED_PATTER
 What could the reader read next?`,
 };
 
+/** The approved seeds that are about people the reader has met (by the ref the digest gave each), and only them: up to five, under refs of their own. */
+export function offeredSeeds(state: WorldState, refOf: Map<string, string>) {
+  return approvedSeeds(state)
+    .flatMap(([id, s]) => {
+      const who = s.entities.map((e) => resolveEntity(state, e));
+      return who.every((e): e is string => !!e && refOf.has(e)) ? [{ id, pattern: s.pattern, premise: s.premise, people: who.map((e) => state.entities[e].name) }] : [];
+    })
+    .slice(0, 5)
+    .map((s, i) => ({ ...s, ref: `s${i + 1}` }));
+}
+
 export interface NextResult {
   status: "no-world" | "failed" | "none" | "stored" | "waiting";
   suggestion?: NextRead;
@@ -128,14 +139,7 @@ async function suggest(db: Db, storyId: string, opts: { choice?: ModelChoice; si
     .map((f) => `${name(f.says!)} says: ${f.note || `${name(f.subjectId)} ${f.link} ${name(f.objectId)}`}`);
   const recent = events.slice(-6).map((e) => e.summary);
   if (!met.length) return { status: "none" };
-  // The author's approved seeds that are about people this reader has met, and only them.
-  const seeds = approvedSeeds(state)
-    .flatMap(([id, s]) => {
-      const who = s.entities.map((e) => resolveEntity(state, e));
-      return who.every((e): e is string => !!e && refOf.has(e)) ? [{ id, pattern: s.pattern, premise: s.premise, people: who.map(name) }] : [];
-    })
-    .slice(0, 5)
-    .map((s, i) => ({ ...s, ref: `s${i + 1}` }));
+  const seeds = offeredSeeds(state, refOf);
 
   const called = await callStructured(
     { db, stage: CHRONICLER_STAGE, tier: "small", unit: `next-read/${storyId}`, choice: opts.choice ?? roleChoice("small", "medium"), ...NEXT_CAPS, signal: withDeadline(opts.signal, opts.timeoutMs ?? NEXT_TIMEOUT_MS) },

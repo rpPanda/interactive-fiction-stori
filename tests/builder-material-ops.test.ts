@@ -3,6 +3,7 @@
 // any with the hash it had, and the readers give stories and agents only what the author approved. No database, no model.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { offeredSeeds } from "@/src/story/chronicler/next-read";
 import { describeOperation } from "@/src/world/describe";
 import { approvedSeeds, approvedSituations, changesReviewedMaterial, judgedStandings } from "@/src/world/material";
 import { OperationBody, SEED_PATTERNS, standingKey, type OperationBody as Body } from "@/src/world/operations";
@@ -138,6 +139,18 @@ describe("story seeds", () => {
     expect(approvedSeeds(approved).map(([id]) => id)).toEqual([add.seedId]);
     const gone = step(approved, { kind: "knowledge.remove", knowledgeId });
     expect(approvedSeeds(gone)).toEqual([]);
+  });
+});
+
+describe("the seeds the next-read step is offered", () => {
+  it("are the approved ones about people the reader has met, under refs of their own", () => {
+    const add = seed();
+    const approved = step(step(world(), add), { kind: "seed.revise", ...without(add), status: "approved" });
+    const proposed = step(approved, seed({ premise: "A seed no one approved.", status: "proposed" }));
+    expect(offeredSeeds(proposed, new Map([[ann, "p1"], [ben, "p2"]]))).toEqual([{ id: add.seedId, pattern: "secret-and-seeker", premise: add.premise, people: ["Ann", "Ben"], ref: "s1" }]);
+    // Someone the reader has not met makes it a seed they cannot be offered.
+    expect(offeredSeeds(proposed, new Map([[ann, "p1"]]))).toEqual([]);
+    expect(offeredSeeds(world(), new Map([[ann, "p1"], [ben, "p2"]]))).toEqual([]);
   });
 });
 

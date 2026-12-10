@@ -16,7 +16,7 @@ import { DEFAULT_GENRE, type ShelfSlot } from "./genres";
 import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
-import type { Settings, StoryOperationBody } from "./state";
+import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
@@ -393,6 +393,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(parsed.data.seat ? { seat: parsed.data.seat } : {}),
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
       outputCheck: true,
+      scenes: SCENES_VERSION,
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.

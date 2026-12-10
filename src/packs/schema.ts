@@ -223,6 +223,10 @@ export const Spoilers = z.strictObject({
 
 /** Where in a story a chapter falls, as pacing names it. */
 export const MARKERS = ["first", "part-open", "part-close", "last-choice", "last"] as const;
+/** A least and a most, as the pacing names them. */
+const Span = (floor: number, ceiling: number) =>
+  z.strictObject({ min: z.number().int().min(floor).max(ceiling), max: z.number().int().min(floor).max(ceiling) }).refine((s) => s.min < s.max, { message: "a span runs from less to more" });
+
 export const Pacing = z.strictObject({
   /** Chapters that earn the strong model (Engine E). */
   key: z.array(z.enum(MARKERS)),
@@ -230,6 +234,10 @@ export const Pacing = z.strictObject({
   tighten: z.array(z.enum(MARKERS)),
   /** Chapters that rest. */
   rest: z.array(z.enum(MARKERS)),
+  /** The words a chapter of a story written in scenes has, at the upper end of a conventional novel chapter; a pack without it has scenes.ts's default. Stories begun before scenes keep `wordRanges`. */
+  chapterWords: Span(500, 20000).optional(),
+  /** The scenes such a chapter is made of, each set apart by a scene break, written one at a time. */
+  scenes: Span(2, 8).optional(),
 });
 
 /** How the genre likes to be told, and what keeps switches within a chapter a design (Engine C). */

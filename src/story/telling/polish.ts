@@ -76,6 +76,8 @@ export async function polishChapter(
   paragraphs: string[],
   from: number,
   signal?: AbortSignal,
+  /** False for the paragraphs of a chapter so far (a scene written live), whose last paragraph is a scene's and not the chapter's: it is not held to landing the hook. */
+  endsChapter = true,
 ): Promise<string[]> {
   const flagged: FlaggedParagraph[] = [];
   // The last paragraph of every chapter but the one that ends the story must land the hook and stop; the ending's closing passage may look back.
@@ -84,7 +86,7 @@ export async function polishChapter(
   paragraphs.forEach((paragraph, index) => {
     // A mark (a scene break, a letter's date) is not prose: no stock phrase is looked for in it.
     if (index < from || parseMark(paragraph)) return;
-    const closing = lands && index === paragraphs.length - 1;
+    const closing = lands && endsChapter && index === paragraphs.length - 1;
     const hits = hitsIn(paragraph, closing);
     if (hits.length) flagged.push({ index, paragraph, before: paragraphs[index - 1] ?? null, after: paragraphs[index + 1] ?? null, hits, closing, ...(sections ? { section: sections[index] + 1 } : {}) });
   });

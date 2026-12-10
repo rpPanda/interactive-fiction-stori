@@ -3,9 +3,10 @@
 // then what changes per chapter, so most of it can be cached (PLAN.md, "Protect the cache").
 import { z } from "zod";
 import type { PromptModule } from "@/src/llm/call";
-import type { Brief, Narration } from "@/src/story/brief";
+import type { Brief, Narration, SceneBrief } from "@/src/story/brief";
 import { asData } from "@/src/story/untrusted";
 import type { StockHit } from "./stock-phrases";
+import { plainChapter } from "./typeset";
 
 /** One section of a chapter told under the telling profile: its own voice sheet, what it lands, and what its teller can draw on. */
 export interface SectionVoice {
@@ -212,9 +213,9 @@ Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` 
 
 const numbered = (items: string[]) => (items.length ? items.map((i, n) => `${n + 1}. ${data(i)}`).join("\n") : "- (none)");
 
-function sectionText(s: SectionVoice, of: number): string {
+function sectionText(s: SectionVoice, of: number, scenes = false): string {
   return `<section number="${s.number}" of="${of}">
-${s.opens ? `Opens with this line, on a line of its own: ${data(s.opens)}` : s.number === 1 ? "Opens the chapter." : "Opens with the form's own marks."}
+${scenes ? (s.opens ? "The page sets its opening line, which you never write." : s.number === 1 ? "Opens the chapter." : "Opens with the form's own marks.") : s.opens ? `Opens with this line, on a line of its own: ${data(s.opens)}` : s.number === 1 ? "Opens the chapter." : "Opens with the form's own marks."}
 Minimum length: ${s.minWords} words.
 ${s.voice.map((l) => data(l)).join("\n")}
 Lands must items: ${s.lands.map((n) => n).join(", ") || "(none)"}.${s.may.length ? `\nMay:\n${list(s.may)}` : ""}${s.foreshadow.length ? `\nMay foreshadow, in these lines only:\n${list(s.foreshadow)}` : ""}${s.knows.length ? `\nWhat this teller can draw on from the story's record, besides the brief:\n${list(s.knows)}` : ""}
@@ -258,7 +259,7 @@ ${sections.map((s) => sectionText(s, sections.length)).join("\n")}`
 const sheetOf = (c: ChapterContext) => (c.voice.telling ? voiceSheetTelling(c) : voiceSheet(c));
 const briefOf = (c: ChapterContext) => (c.voice.telling ? briefTextTelling(c) : briefText(c.brief));
 
-function chapterInput(c: ChapterContext): string {
+function chapterInput(c: ChapterContext, brief: string = briefOf(c)): string {
   return `${sheetOf(c)}
 
 ${worldMaterial(c)}
@@ -285,7 +286,7 @@ Each character knows only what they have seen, heard, been told or concluded on 
 `
       : ""
   }
-${briefOf(c)}`;
+${brief}`;
 }
 
 /**
@@ -303,6 +304,131 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   return c.voice.telling
     ? { id: "telling.chapter", version: 12, system: WRITER_SYSTEM_TELLING, prompt: `${chapterInput(c)}${planned}${begun}` }
     : { id: "telling.chapter", version: 11, system: WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+}
+
+// Scenes (src/story/scenes.ts): a chapter of a story begun with the scene form is written one scene at a time. The system text is the
+// chapter writer's with the lines that are about the whole chapter made about one scene of it, so a story told under the telling
+// profile keeps its sections, forms and voices in the scene.
+const replaced = (text: string, from: string, to: string) => {
+  if (!text.includes(from)) throw new Error(`the writer's instructions have changed: "${from.slice(0, 50)}" is gone, and the scene writer's are made from it`);
+  return text.replace(from, to);
+};
+
+const sceneSystem = (base: string, telling: boolean) => {
+  let out = replaced(
+    base,
+    "You write one chapter of a novel that a single reader is reading as it is written.",
+    "You write one scene of a chapter of a novel that a single reader is reading as it is written. A chapter is three or four scenes, written one at a time and set apart by a scene break: you are given the chapter's brief, the scenes already written, and the scene to write now.",
+  );
+  out = replaced(
+    out,
+    "- Open inside the scene, with someone doing or saying something. Do not open with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"); a first chapter may orient the reader first, briefly, but still starts from a person.",
+    "- Open inside the scene, with someone doing or saying something, and never with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"). The first scene opens the chapter (the first chapter may orient the reader first, briefly, but still starts from a person). Any later scene follows a scene break: it begins in a new place or at a later time, and gets the reader there in a line, without a recap of the scene before.",
+  );
+  out = replaced(
+    out,
+    "- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.",
+    "- Write to the length the scene brief gives. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. Do not pad to reach the bottom. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last.",
+  );
+  out = replaced(
+    out,
+    "- End on the hook. The last paragraph lands it and stops, on an image or a line of action or speech: no summary, no reflection afterwards, no moral, no hint of what the reader might choose next.",
+    "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. Only the people the scene brief lists as on stage take part in it. A scene ends where its own business ends, on an image or a line of action or speech, and stops: no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next.",
+  );
+  out = replaced(
+    out,
+    telling ? "Output only the chapter's prose: paragraphs separated by a blank line. No title, chapter number, markdown, notes or commentary, except the mark lines the voice sheet or a section gives (`@break`, `@heading …`, `@date …`, `@salutation …`, `@signature …`), each on a line of its own." : "Output only the chapter's prose: paragraphs separated by a blank line. No title, heading, chapter number, markdown, notes or commentary.",
+    telling
+      ? "Output only the scene's prose: paragraphs separated by a blank line. No title, chapter number, markdown, notes or commentary, except a form's own marks (`@date …`, `@salutation …`, `@signature …`), each on a line of its own. The page sets the scene breaks and the headings between scenes and sections: never write them."
+      : "Output only the scene's prose: paragraphs separated by a blank line. No scene break, title, heading, chapter number, markdown, notes or commentary: the page sets the scene breaks.",
+  );
+  if (telling) {
+    out = replaced(
+      out,
+      "The first section opens the chapter; each later one opens with the line the brief gives it, on a line of its own.",
+      "A scene is written in the voice sheet of the one section the scene brief names, and a section may be told in more than one scene; the page sets the break or heading that opens a scene or a section, so you never write it. A section that has only a form's own marks to open it opens with them.",
+    );
+  }
+  return out;
+};
+
+const SCENE_SYSTEM = sceneSystem(WRITER_SYSTEM, false);
+const SCENE_SYSTEM_TELLING = sceneSystem(WRITER_SYSTEM_TELLING, true);
+
+/** The chapter's brief as a scene writer reads it: every must, should and may item numbered, so each scene can name the ones it takes. */
+function briefTextScenes(c: ChapterContext): string {
+  const b = c.brief;
+  const sections = c.voice.telling?.sections;
+  return `<brief>
+Chapter ${b.chapter.number} of ${b.chapter.of}, in ${b.scenes!.length} scenes.
+Place: ${data(b.setting.place)}
+Time: ${data(b.setting.time)}
+Present: ${data(b.present.join(", "))}
+
+Must:
+${numbered(b.must)}
+
+Should:
+${numbered(b.should)}
+
+May:
+${numbered(b.may)}
+
+Must not:
+${list(b.mustNot)}
+
+Hook, for the last scene alone: ${data(b.hook)}
+Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`} for the whole chapter.${
+    sections?.length
+      ? `
+
+Sections: this chapter changes teller, form or author inside itself, at these boundaries and nowhere else. Each scene is in one of them, in its voice sheet.
+${sections.map((s) => sectionText(s, sections.length, true)).join("\n")}`
+      : ""
+  }
+</brief>`;
+}
+
+const numbers = (items: number[]) => items.map((i) => i + 1).join(", ");
+
+function sceneText(c: ChapterContext, scene: SceneBrief): string {
+  const of = c.brief.scenes!.length;
+  const where =
+    scene.number === 1
+      ? "The first scene: it opens the chapter, at the place and time the brief gives, and keeps the opening rules. It does not land the hook."
+      : scene.number === of
+        ? "The last scene: it ends the chapter, and its last paragraph lands the hook and stops."
+        : "A middle scene: it follows a scene break, in a new place or at a later time, and does not land the hook.";
+  const section = scene.section ? `\nIn section ${scene.section} of ${c.voice.telling?.sections?.length ?? 1}: write it in that section's voice sheet.` : "";
+  return `<scene number="${scene.number}" of="${of}">
+${where}${section}
+On stage: ${data(scene.present.join(", "))}.
+Lands must items: ${scene.must.length ? numbers(scene.must) : "none of its own: it carries the story on, and moves the people toward what comes next."}
+${scene.should.length ? `Should items it may use: ${numbers(scene.should)}.\n` : ""}${scene.may.length ? `May items it may use: ${numbers(scene.may)}.\n` : ""}Length: ${scene.wordRange.min} to ${scene.wordRange.max} words.
+</scene>`;
+}
+
+/**
+ * The prompt for one scene of a chapter written in scenes (src/story/scenes.ts): the chapter's brief, the scenes already written,
+ * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
+ * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops.
+ * Version 13 is the scene writer of a story told as the chapter writer of version 11 tells it, 14 of one told under the telling profile.
+ */
+export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = []): PromptText {
+  const scene = c.brief.scenes![number - 1];
+  const earlier = before.length
+    ? `\n\n<chapter_so_far>\n${before.map((paragraphs, i) => `<scene number="${i + 1}">\n${data(plainChapter(paragraphs).text)}\n</scene>`).join("\n")}\n</chapter_so_far>`
+    : "";
+  const begun = partial.length
+    ? `\n\n<already_written>\n${data(plainChapter(partial).text)}\n</already_written>\n\nThe scene is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the scene, without repeating or changing anything already written. Output only the new paragraphs.`
+    : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.`;
+  const telling = Boolean(c.voice.telling);
+  return {
+    id: "telling.chapter",
+    version: telling ? 14 : 13,
+    system: telling ? SCENE_SYSTEM_TELLING : SCENE_SYSTEM,
+    prompt: `${chapterInput(c, briefTextScenes(c))}${earlier}\n\n${sceneText(c, scene)}${begun}`,
+  };
 }
 
 export function plannerPrompt(c: ChapterContext): PromptText {

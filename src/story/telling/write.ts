@@ -21,6 +21,13 @@
 // repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
 // as ever and is left to the memory step; an attempt cut off stores what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
+//
+// A chapter of a story begun with the scene form (src/story/scenes.ts, brief.scenes) is written one scene at a time, each scene
+// its own streamed call that is given the chapter's brief, the scenes before it and its own scene brief; code sets the scene break
+// before each scene after the first. A live chapter stores each scene's paragraphs as they complete and polishes each scene as it
+// ends, so the reader is read to scene after scene. A held chapter writes all its scenes in memory, polishes the whole once, and
+// goes through the one gate above, then the one fenced write: nothing of it is ever stored before. A call that fails is tried again
+// from the scene it failed in, the chapter's attempts being counted over all its scenes; the scenes written before it stand.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
@@ -28,6 +35,7 @@ import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
 import { isKeyChapter } from "@/src/story/director";
+import { inScenes, openingLines, scenesWhole, storedScenes } from "@/src/story/scenes";
 import { directorOf, takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
@@ -36,13 +44,14 @@ import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall"
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { polishChapter, releasable } from "./polish";
-import { writerPrompt } from "./prompt";
+import { scenePrompt, writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
-import { plainChapter, separateMarks, typeset } from "./typeset";
+import { parseMark, plainChapter, separateMarks, typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
-/** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). */
+/** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). A chapter in scenes is three or four times as long, so the writer gets one. */
 const VERBATIM = 2;
+const VERBATIM_IN_SCENES = 1;
 const RECALL_MS = 20_000;
 const HEARTBEAT_MS = 20_000;
 /** How long the output check of a chapter may take, its repair and second reading included: a slower one holds a chapter that is held, as one that cannot be made does, and a live chapter is left unread. */
@@ -55,6 +64,10 @@ export const ATTEMPTS = 2;
 export const CHAPTER_OUTPUT_CAP = 10_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
+/** A scene of about 1,000 to 1,400 words, the reasoning included. */
+export const SCENE_OUTPUT_CAP = 8_000;
+/** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
+export const SCENE_INPUT_CAP = 100_000;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
 /** The writer of a chapter: the strong model for a key chapter of a story the version 2 director briefs (the pack's pacing names them), else the prose model. */
@@ -92,6 +105,12 @@ export function wholeParagraphs(text: string, finished: boolean): string[] {
   const parts = separateMarks(text, finished).split(/\n\s*\n/).map((p) => p.trim());
   return (finished ? parts : parts.slice(0, -1)).filter(Boolean).map(typeset);
 }
+
+/** A scene's own paragraphs: the scene break and heading between scenes are code's to set, so any the writer wrote anyway are dropped. */
+const ownParagraphs = (paragraphs: string[]) => paragraphs.filter((p) => {
+  const mark = parseMark(p)?.mark;
+  return mark !== "break" && mark !== "heading";
+});
 
 /** Milliseconds only, so the token survives the round trip through a JavaScript Date exactly. */
 const newLease = () => sql<Date>`date_trunc('milliseconds', clock_timestamp() + make_interval(secs => ${LEASE_SECONDS}))`;
@@ -136,7 +155,7 @@ export async function fenced(db: Db, k: ChapterKey, token: Date, changes: { para
  * The chapters before this one, in order, for the writer's story so far. Chapter n was reached by the (n-1)th choice,
  * so chosen must hold the choices up to the chapter before. Null if any of them is not yet complete.
  */
-async function storySoFar(db: Db, storyId: string, chosen: { after: number; action: string }[], upTo: number): Promise<string | null> {
+async function storySoFar(db: Db, storyId: string, chosen: { after: number; action: string }[], upTo: number, verbatim: number): Promise<string | null> {
   if (upTo <= 1) return "This is the first chapter.";
   const branches = ["", ...chosen.map((c) => c.action)];
   if (branches.length < upTo - 1) return null;
@@ -148,7 +167,7 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
     .execute();
   const chapters: string[] = [];
   // The last two chapters verbatim; earlier ones reach the writer through recalled facts.
-  for (let i = Math.max(0, upTo - 1 - VERBATIM); i < upTo - 1; i++) {
+  for (let i = Math.max(0, upTo - 1 - verbatim); i < upTo - 1; i++) {
     const r = rows.find((x) => x.number === i + 1 && x.branch === branches[i]);
     if (!r?.complete) return null;
     chapters.push(`Chapter ${i + 1}: ${r.title}\n\n${plainChapter(r.paragraphs as string[]).text}`);
@@ -165,7 +184,7 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
  */
 export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   const state = await loadStory(db, k.storyId);
-  const soFar = await storySoFar(db, k.storyId, state.chosen, k.number);
+  const soFar = await storySoFar(db, k.storyId, state.chosen, k.number, inScenes(state.settings) ? VERBATIM_IN_SCENES : VERBATIM);
   if (soFar === null) return;
   let token = await claim(db, k);
   if (!token) return;
@@ -262,6 +281,106 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     }
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
     const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
+    const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
+    /** What follows a chapter's text, however it was written: the gate for a held chapter, the one fenced write, the output check of a live one. */
+    const release = async () => {
+      // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
+      // contradiction check and at most one repair against the ledger (the director's), then the output check against the
+      // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
+      // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
+      if (holding) {
+        if (repairing) {
+          const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
+          written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;
+          if (!held) return;
+        }
+        const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
+        if (!held) return;
+        if (!released.ok) {
+          await write({ paragraphs: [], error: released.message });
+          return;
+        }
+        written = released.paragraphs;
+      }
+      const done = await write({ paragraphs: written, complete: true, ...(holding ? { gate: "released" as const } : {}) });
+      // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
+      // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
+      if (done && !holding) {
+        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
+          if (e instanceof BuildHalt) return;
+          console.error(`output review of chapter ${k.number} of ${k.storyId} failed`, e);
+        });
+      }
+    };
+
+    // A chapter in scenes: each scene is a call of its own, from the first scene not yet written.
+    if (brief.scenes) {
+      const scenes = brief.scenes;
+      let failures = 0;
+      // The scenes whole: for a live chapter those its stored paragraphs hold, for a held one those written so far in this run.
+      let whole = scenesWhole(brief, written);
+      while (whole < scenes.length && held) {
+        const stored = storedScenes(written);
+        const before = stored.slice(0, whole);
+        const partial = stored[whole] ?? [];
+        const head = [...before.flat(), ...partial];
+        const lead = partial.length ? [] : openingLines(brief, whole + 1);
+        const attempt = failures + 1;
+        const onFallback = attempt > ATTEMPTS;
+        const last = whole + 1 === scenes.length;
+        let seen: string[] = [];
+        abort = new AbortController();
+        const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
+        const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial), {
+          stage: "story-chapter",
+          unit: `${unit}/scene-${whole + 1}`,
+          maxOutputTokens: SCENE_OUTPUT_CAP,
+          maxInputTokens: SCENE_INPUT_CAP,
+          noRetry: true,
+          attempt,
+          fallbackUsed: onFallback,
+          signal: abort.signal,
+          onText: async (text) => {
+            const own = ownParagraphs(wholeParagraphs(text, false));
+            const fresh = own.slice(0, releasable(own));
+            if (fresh.length === seen.length || !held) return;
+            seen = fresh;
+            // The scene break goes with the scene's first paragraph, so a break is never stored with nothing after it.
+            if (!holding) await write({ paragraphs: [...head, ...lead, ...seen] });
+          },
+        }).finally(() => clearTimeout(deadline));
+        if (!held) return;
+        if (result.error) {
+          error = result.error;
+          failures++;
+          // A held chapter stores nothing: the scene that failed is discarded and written again, and the scenes before it stand. A live one keeps whatever it stored.
+          written = holding ? before.flat() : [...head, ...(seen.length ? lead : []), ...seen];
+          if (!holding && !(await write({ paragraphs: written }))) return;
+          if (failures >= attempts) break;
+          continue;
+        }
+        const drafted = [...seen, ...ownParagraphs(wholeParagraphs(result.text, true)).slice(seen.length)];
+        written = [...head, ...lead, ...drafted];
+        // A live chapter's scene is polished as it ends and stored at once; a held chapter is polished whole, below, with the gate.
+        if (!holding) {
+          written = await polishChapter(db, ctx, `${unit}/polish/${whole + 1}`, written, head.length + lead.length + seen.length, abort.signal, last);
+          if (!held) return;
+          if (!last && !(await write({ paragraphs: written }))) return;
+        }
+        whole++;
+      }
+      if (!held) return;
+      if (whole < scenes.length) {
+        await write({ error });
+        return;
+      }
+      if (holding) {
+        written = await polishChapter(db, ctx, `${unit}/polish`, written, 0, abort.signal);
+        if (!held) return;
+      }
+      await release();
+      return;
+    }
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
       const onFallback = attempt > ATTEMPTS;
       const prefix = written;
@@ -304,34 +423,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       const drafted = [...prefix, ...seen, ...finished.slice(seen.length)];
       written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, prefix.length + seen.length, abort.signal);
       if (!held) return;
-      // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
-      // contradiction check and at most one repair against the ledger (the director's), then the output check against the
-      // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
-      // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
-      const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
-      if (holding) {
-        if (repairing) {
-          const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
-          written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;
-          if (!held) return;
-        }
-        const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
-        if (!held) return;
-        if (!released.ok) {
-          await write({ paragraphs: [], error: released.message });
-          return;
-        }
-        written = released.paragraphs;
-      }
-      const done = await write({ paragraphs: written, complete: true, ...(holding ? { gate: "released" as const } : {}) });
-      // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
-      // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
-      if (done && !holding) {
-        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
-          if (e instanceof BuildHalt) return;
-          console.error(`output review of chapter ${k.number} of ${k.storyId} failed`, e);
-        });
-      }
+      await release();
       return;
     }
     if (held) await write({ error });

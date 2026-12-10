@@ -1,9 +1,10 @@
 // What a reader may see of a story, in the shape the reading page reads (lib/story.ts): chapters as far as the
 // reader has come, whole paragraphs only, the choices as moments of the story, and the ending once the last chapter is
 // written. Nothing the protagonist could not know: no plan, no secrets, no unchosen branches, no costs.
+import { z } from "zod";
 import type { Db } from "@/src/db";
-import { parseMark } from "./telling/typeset";
-import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
+import { FORMS } from "./plan-telling";
+import { typeParagraphs, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
 import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
 import { isClosed, loadStoryOperations, type StoredOperation } from "./store";
@@ -141,12 +142,16 @@ function legacy(ops: StoredOperation[]): Shape {
   };
 }
 
-/** Paragraphs without the marks of the page (telling/typeset.ts): scene breaks go, other marks keep their words. Unmarked paragraphs are unchanged. */
-const withoutMarks = (paragraphs: string[]) =>
-  paragraphs.flatMap((p) => {
-    const m = parseMark(p);
-    return !m ? [p] : m.mark === "break" || !m.text ? [] : [m.text];
-  });
+/** What the page needs of a chapter's brief: the form of each section and the part the chapter belongs to. Anything else in the brief is never read here. */
+const BriefForPage = z.object({
+  sections: z.array(z.object({ telling: z.object({ form: z.enum(FORMS) }) })).optional(),
+  part: z.object({ number: z.number().int().positive() }).optional(),
+});
+
+/** A chapter's stored paragraphs as the page sets them (lib/story.ts, typeParagraphs), the form of each section from the brief where it has one. */
+export function setParagraphs(stored: string[], number: number, forms: SectionView["form"][] = [], prefix = ""): { paragraphs: Paragraph[]; sections?: SectionView[] } {
+  return typeParagraphs(stored.map((text, i): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text })), forms);
+}
 
 /** The story as its reader may see it, or null if there is no such story. */
 export async function storyView(db: Db, storyId: string): Promise<ReaderStory | null> {
@@ -157,7 +162,7 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
   const state = closed ? legacy(ops) : current(ops);
   const rows = await db
     .selectFrom("story_chapter")
-    .select(["number", "branch", "title", "paragraphs", "complete", "error"])
+    .select(["number", "branch", "title", "paragraphs", "complete", "error", "brief"])
     .where("story_id", "=", storyId)
     .where("number", "<=", state.chapter)
     .execute();
@@ -181,10 +186,10 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       const mark = texts.findIndex(isMark);
       if (mark >= 0) [texts, epilogue] = [texts.slice(0, mark), texts.slice(mark + 1)];
     }
-    // Until the reading page sets marks as print (UI-9), a scene break is dropped and a heading or a letter's date reads as a line of its own.
-    texts = withoutMarks(texts);
-    epilogue = withoutMarks(epilogue);
-    const para = (text: string, i: number, prefix = ""): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text });
+    // The marks of a chapter told in sections or forms go to the page typed, to be set as print (the reading page); the form of each section comes from the brief.
+    const brief = BriefForPage.safeParse(row.brief);
+    const body = setParagraphs(texts, number, brief.success ? (brief.data.sections ?? []).map((s) => s.telling.form) : []);
+    const after = setParagraphs(epilogue, number, [], "e");
     const offered = state.offered[number] ?? [];
     const made = state.chosen.find((c) => c.after === number);
     const madeChoice = made ? offered.find((c) => c.action === made.action) : undefined;
@@ -192,14 +197,16 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       number,
       title: row.title,
       last,
-      paragraphs: texts.map((t, i) => para(t, i)),
+      paragraphs: body.paragraphs,
+      ...(body.sections ? { sections: body.sections } : {}),
+      ...(brief.success && brief.data.part ? { part: brief.data.part.number } : {}),
       complete: row.complete,
       // Choices show once the chapter is written and every chapter behind them is planned; a closed story offers none.
       choices: !closed && row.complete && offered.every((c) => planned.has(`${number + 1}/${c.action}`)) ? offered.map((c) => ({ id: c.action, label: c.label })) : [],
       chosen: madeChoice ? { id: madeChoice.action, told: madeChoice.told ?? madeChoice.label } : null,
     });
     if (last && row.complete) {
-      ending = { tone: state.ending!.tone, line: firstSentence(state.ending!.line), epilogue: epilogue.map((t, i) => para(t, i, "e")) };
+      ending = { tone: state.ending!.tone, line: firstSentence(state.ending!.line), epilogue: after.paragraphs, ...(after.sections ? { sections: after.sections } : {}) };
     }
   }
 

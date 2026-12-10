@@ -37,13 +37,13 @@ import { useCheckedDraft } from "@/lib/looks";
 import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
-import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
+import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF } from "./Journal";
-import { legendOf, peopleMet, runningHead, startsScene, type ChapterExtras } from "./kit-marks";
-import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, SceneBreak } from "./KitParts";
+import { epigraphOf, legendOf, notesOf, peopleMet, platesHere, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
+import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, SceneBreak, SectionRun } from "./KitParts";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -748,21 +748,39 @@ function Book({
   }, [journalOpen, closeJournal, openJournal, canContinue]);
 
   const seenPlaces = new Set<string>();
+  // The chapters and parts a plate has been set in, for the kit's picture frequency (the places seen are above).
+  const plated = { chapters: new Set<number>(), parts: new Set<number>() };
   const read: Paragraph[] = view
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
     : [];
   const met = g.marginalia.whosWho === "margin" ? peopleMet(read, view, t.cast) : [];
   const worldName = edition?.world ?? (t.world ? WORLDS[t.world].name : null);
 
+  /**
+   * The place whose plate is set at a paragraph of a chapter, by the kit's picture frequency: by place, the first time the
+   * reader arrives; by chapter, once in each; by part, once in each part (a story of one part has one). Only a plate that
+   * exists is set. `take` notes that it is set, for the paragraphs after it.
+   */
+  function plateAt(placeId: string | undefined, ch: ChapterView, take: boolean) {
+    const place = placeId ? places[placeId] : undefined;
+    if (!placeId || !place?.plate) return undefined;
+    const part = ch.part ?? 1;
+    if (!platesHere(g.pictures.frequency, { hasPlate: true, placeSeen: seenPlaces.has(placeId), chapterPlated: plated.chapters.has(ch.number), partPlated: plated.parts.has(part) })) return undefined;
+    if (take) {
+      plated.chapters.add(ch.number);
+      plated.parts.add(part);
+    }
+    return place;
+  }
+
   /** `scene`: a new scene begins at this paragraph, which the kit marks (a plate already marks one). */
-  function renderBeat(b: Paragraph, scene = false) {
-    const place = b.place ? places[b.place] : undefined;
-    const firstHere = b.place && !seenPlaces.has(b.place);
+  function renderBeat(b: Paragraph, ch: ChapterView, scene = false) {
+    const place = plateAt(b.place, ch, true);
     if (b.place) seenPlaces.add(b.place);
     return (
       <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
-        {scene && !(firstHere && place?.plate) ? <SceneBreak kind={g.breaks.scene} /> : null}
-        {firstHere && place?.plate ? (
+        {scene && !place ? <SceneBreak kind={g.breaks.scene} /> : null}
+        {place?.plate ? (
           <figure className={styles.plate}>
             <Image
               src={place.plate.src}
@@ -779,20 +797,65 @@ function Book({
     );
   }
 
+  /**
+   * A chapter's paragraphs, or its epilogue's, as the reader has been given them. A chapter told in sections or forms
+   * (`sections`) is set section by section, each as its form is set; any other chapter is plain paragraphs, with a scene
+   * break where it moves to another place. `opens` is the paragraph the kit's first line and initial belong to.
+   */
+  function renderBody(
+    list: Paragraph[],
+    sections: SectionView[] | undefined,
+    ch: ChapterView,
+    { opens, keptAt, epilogue = false }: { opens?: string; keptAt?: number; epilogue?: boolean },
+  ) {
+    if (sections) {
+      const kit = { scene: g.breaks.scene, sections: g.breaks.sections, documents: g.documents };
+      return sectionRuns(list).map((run) => (
+        <SectionRun
+          key={run.items[0].id}
+          items={run.items}
+          section={sections[run.section] ?? { form: "prose", teller: null }}
+          kit={kit}
+          fresh={(p) => fresh.includes(p)}
+          prose={(p) => renderBeat(p, ch)}
+          say={(text) => fill(text, name)}
+          opens={opens}
+        />
+      ));
+    }
+    // A chapter's paragraphs stand each in a wrapper, with the note of a kept place beside; an epilogue's, bare.
+    if (epilogue) return list.map((b) => renderBeat(b, ch));
+    let lastPlace: string | undefined;
+    return list.map((b, j) => {
+      const scene = startsScene(lastPlace, b.place);
+      if (b.place) lastPlace = b.place;
+      return (
+        <div key={b.id} data-opens={j === 0 || undefined}>
+          {renderBeat(b, ch, scene)}
+          {j === keptAt ? (
+            <p className={styles.kept} ref={keptRef}>
+              {sample === "elsewhere" ? "You last read this on another device. Your place is kept here." : "Your place is kept here."}
+            </p>
+          ) : null}
+        </div>
+      );
+    });
+  }
+
   function renderChapter(chapter: ChapterView, i: number) {
     const ch = chapter as ChapterView & ChapterExtras;
     const isCurrent = i === ci;
-    let lastPlace: string | undefined;
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
     const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer);
     // The place of the paragraph being written is known from the brief, so its plate can be
     // set before the prose; the paragraph then arrives under it. Read after the paragraphs
     // above have marked their places seen.
-    const upcoming = () => {
-      const next = seq[shown]?.place;
-      return next && !seenPlaces.has(next) && places[next]?.plate ? places[next] : undefined;
-    };
+    const upcoming = () => plateAt(seq[shown]?.place, ch, false);
+    // The chapter's own opening in prose, which the kit's first line and initial belong to, even when a heading or a letter comes first.
+    const opens = ch.paragraphs.find((p) => (p.kind ?? "prose") === "prose" && (ch.sections?.[p.section ?? 0]?.form ?? "prose") === "prose")?.id;
+    // Notes stand at the foot of a chapter, once it is written and read to its end.
+    const notes = g.marginalia.footnotes === "on" && ch.complete && (!isCurrent || shown >= ch.paragraphs.length) ? notesOf(ch) : [];
     return (
       <section key={ch.number} className={styles.chapter} aria-labelledby={`chapter-${ch.number}`}>
         {i > 0 ? <CloseMark kind={closeMark} /> : null}
@@ -809,37 +872,22 @@ function Book({
           ) : null}
           {isCurrent && met.length ? <MarginPeople people={met} /> : null}
         </div>
-        <Epigraph kind={g.openings.epigraph} epigraph={ch.epigraph} />
+        <Epigraph kind={g.openings.epigraph} epigraph={epigraphOf(ch)} />
         {i === 0 && samples && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
         <div className={styles.beats}>
-          {paragraphs.map((b, j) => {
-            const scene = startsScene(lastPlace, b.place);
-            if (b.place) lastPlace = b.place;
-            return (
-            <div key={b.id}>
-              {renderBeat(b, scene)}
-              {i === 0 && j === KEPT_AT - 1 && (sample === "resume" || sample === "elsewhere") ? (
-                <p className={styles.kept} ref={keptRef}>
-                  {sample === "elsewhere"
-                    ? "You last read this on another device. Your place is kept here."
-                    : "Your place is kept here."}
-                </p>
-              ) : null}
-            </div>
-            );
-          })}
+          {renderBody(paragraphs, ch.sections, ch, { opens, keptAt: i === 0 && (sample === "resume" || sample === "elsewhere") ? KEPT_AT - 1 : undefined })}
         </div>
 
         {epilogue.length ? (
           <div className={styles.epilogue}>
             <CloseMark kind={closeMark} />
             <h2 className={styles.epilogueHeading}>Epilogue</h2>
-            <div className={styles.beats}>{epilogue.map((b) => renderBeat(b))}</div>
+            <div className={styles.beats}>{renderBody(epilogue, ending?.sections, ch, { epilogue: true })}</div>
           </div>
         ) : null}
 
-        {g.marginalia.footnotes === "on" && ch.notes?.length ? <Footnotes notes={ch.notes} /> : null}
+        {notes.length ? <Footnotes notes={notes} /> : null}
 
         {isCurrent && blank
           ? (() => {

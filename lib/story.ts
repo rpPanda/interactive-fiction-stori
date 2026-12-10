@@ -3,14 +3,33 @@
 // samples in lib/reading.ts are compiled to this shape by compile() below, so real
 // chapters can take their place without the page changing.
 
+import { parseMark, sectionIndexes } from "@/src/story/telling/typeset";
 import { namedIn } from "./reading-text";
+
+/**
+ * What a stored paragraph is when a chapter is told in sections or forms (src/story/telling/typeset.ts): prose, a heading
+ * naming the teller, a date, a salutation or a signature (the parts of a letter, a diary or a statement), or a scene break.
+ * A chapter written before marks has none of this: every paragraph is prose, and carries no kind.
+ */
+export type ParagraphKind = "prose" | "heading" | "date" | "salutation" | "signature" | "break";
+
+/** The forms a section is set in (src/story/plan-telling.ts). */
+export const SECTION_FORMS = ["prose", "letter", "diary", "case-notes", "testimony", "document"] as const;
+export type SectionForm = (typeof SECTION_FORMS)[number];
+
+/** A section of a chapter as the page sets it: its form, and the teller its heading names (null where it names none). */
+export type SectionView = { form: SectionForm; teller: string | null };
 
 export type Paragraph = {
   id: string;
-  text: string; // {name} is the reader's full name, {first} the first word of it
+  text: string; // {name} is the reader's full name, {first} the first word of it; for a mark, its words (a break has none)
   place?: string; // the first paragraph set in a place carries its plate
   learns?: string; // a fact the protagonist now knows
   meets?: string[]; // people met, by name
+  /** Set, with `section`, only in a chapter told in sections or forms: what this paragraph is. */
+  kind?: ParagraphKind;
+  /** The section of the chapter it belongs to, counted from 0; a scene break, a heading or a letter's date opens the next. */
+  section?: number;
 };
 
 export type ChapterView = {
@@ -19,6 +38,10 @@ export type ChapterView = {
   last: boolean; // the engine has made this the final chapter
   paragraphs: Paragraph[]; // whole paragraphs written so far, in order
   complete: boolean; // the writer has finished: no more paragraphs, and choices (or the ending) are final
+  /** For each section a chapter told in sections or forms has, how it is set; absent in a chapter that has none. */
+  sections?: SectionView[];
+  /** The part of a longer book this chapter belongs to, from 1; absent in a story of one part. */
+  part?: number;
   choices: { id: string; label: string }[]; // empty on the last chapter; a moment of the story, never a stated risk
   chosen: { id: string; told: string } | null;
 };
@@ -30,6 +53,7 @@ export type EndingView = {
   tone: EndingTone;
   line: string; // how it came out, in one sentence
   epilogue: Paragraph[];
+  sections?: SectionView[]; // as in a chapter, for an epilogue that has marks
 };
 
 export type StoryView = {
@@ -40,6 +64,35 @@ export type StoryView = {
   /** Each person met, by name, to what the protagonist knows of them from the chapters before this one, as short lines in story order. */
   peopleKnown?: Record<string, string[]>;
 };
+
+/**
+ * Paragraphs as the page sets them, from paragraphs stored as the engine stores them (telling/typeset.ts): a paragraph
+ * with a mark becomes a paragraph of that kind, with the mark's words, and every paragraph of a chapter told in sections
+ * or forms carries its kind and the section it belongs to. `forms` holds each section's form where the brief says;
+ * a section it does not cover is a letter if it holds a salutation or a signature, and prose otherwise. A section's teller
+ * is the name its heading shows, never anything else (a brief may name whom the page does not). A mark with no words has
+ * nothing to set, but a scene break. Paragraphs with no marks, in a chapter with no sections of another form, are returned
+ * as they came, whole, and no sections: what every chapter written before marks reads as. Used for the engine's stories
+ * and the samples alike, so a sample with marks takes the same path.
+ */
+export function typeParagraphs<T extends Paragraph>(items: T[], forms: (SectionForm | undefined)[] = []): { paragraphs: T[]; sections?: SectionView[] } {
+  const stored = items.map((p) => p.text);
+  const marks = stored.map(parseMark);
+  if (!marks.some(Boolean) && forms.every((f) => f === undefined || f === "prose")) return { paragraphs: items };
+  const index = sectionIndexes(stored);
+  const paragraphs = items.flatMap((p, i): T[] => {
+    const m = marks[i];
+    if (m && m.mark !== "break" && !m.text) return [];
+    return [{ ...p, text: m ? m.text : p.text, kind: m ? m.mark : "prose", section: index[i] }];
+  });
+  const count = (index.at(-1) ?? 0) + 1;
+  const sections = Array.from({ length: count }, (_, i): SectionView => {
+    const mine = paragraphs.filter((p) => p.section === i);
+    const letter = mine.some((p) => p.kind === "salutation" || p.kind === "signature");
+    return { form: forms[i] ?? (letter ? "letter" : "prose"), teller: mine.find((p) => p.kind === "heading")?.text ?? null };
+  });
+  return { paragraphs, sections };
+}
 
 // The synthetic sample: a small graph of chapters, walked by the reader's choices.
 
@@ -102,11 +155,13 @@ export function compile(story: SampleStory, made: string[]): StoryView {
     const choice: SampleChoice | null = c.choices?.find((x) => x.id === made[i]) ?? null;
     const here = c.paragraphs.filter((p) => keep(p, walked));
     kept.push(here);
+    const typed = typeParagraphs(here.map(strip));
     chapters.push({
       number: i + 1,
       title: c.title,
       last: Boolean(c.ending),
-      paragraphs: here.map(strip),
+      paragraphs: typed.paragraphs,
+      ...(typed.sections ? { sections: typed.sections } : {}),
       complete: true,
       choices: (c.choices ?? []).map(({ id, label }) => ({ id, label })),
       chosen: choice ? { id: choice.id, told: choice.told } : null,
@@ -115,7 +170,10 @@ export function compile(story: SampleStory, made: string[]): StoryView {
       const which =
         typeof c.ending === "string" ? c.ending : walked.includes(c.ending.ifMade) ? c.ending.then : c.ending.otherwise;
       const e = story.endings[which];
-      if (e) ending = e;
+      if (e) {
+        const epilogue = typeParagraphs(e.epilogue);
+        ending = epilogue.sections ? { ...e, epilogue: epilogue.paragraphs, sections: epilogue.sections } : e;
+      }
     }
     if (choice) walked.push(choice.id);
     id = choice?.next;
@@ -138,7 +196,7 @@ const PASSAGE_WORDS = 70;
 
 /**
  * Where each passage ends, as a count of paragraphs. A passage closes once it holds about
- * seventy words; a new place and the epilogue always open a new one. Boundaries depend only
+ * seventy words; a new place, a new section and the epilogue always open a new one. Boundaries depend only
  * on what comes before them, so they hold still while the rest of the chapter streams in.
  * The last, short passage counts only once the chapter is wholly set.
  */
@@ -147,12 +205,14 @@ export function passageEnds(paras: Paragraph[], set: number, epilogueAt: number,
   let start = 0;
   let words = 0;
   for (let i = 0; i < set; i++) {
-    if (i > start && (paras[i].place || i === epilogueAt)) {
+    const section = paras[i].section;
+    // A new place, a new section (another teller, a scene break, a letter's date) and the epilogue each begin a passage.
+    if (i > start && (paras[i].place || i === epilogueAt || (section !== undefined && section !== paras[i - 1].section))) {
       ends.push(i);
       start = i;
       words = 0;
     }
-    words += paras[i].text.split(/\s+/).length;
+    words += paras[i].kind === "break" ? 0 : paras[i].text.split(/\s+/).length;
     if (words >= PASSAGE_WORDS) {
       ends.push(i + 1);
       start = i + 1;

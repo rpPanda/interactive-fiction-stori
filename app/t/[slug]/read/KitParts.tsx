@@ -2,8 +2,10 @@
 // variant drawn from a closed list, set by the kit's data attributes on the page's root (lib/kit-style.ts) and the
 // rules of read.module.css; none takes markup or style from a model. Ornaments are authored geometry (kit-marks.ts).
 
+import type { ReactNode } from "react";
 import type { DOCUMENT_FORMS, DOCUMENT_TEMPLATES, Groups } from "@/lib/kit-vocab";
-import { chapterNumber, markOrnament, ORNAMENTS, type Epigraph as EpigraphText, type Footnote, type OrnamentName } from "./kit-marks";
+import type { Paragraph, SectionForm, SectionView } from "@/lib/story";
+import { chapterNumber, documentFormOf, markOrnament, ORNAMENTS, SECTION_LABEL, type Epigraph as EpigraphText, type Footnote, type OrnamentName } from "./kit-marks";
 import styles from "./read.module.css";
 
 export function Ornament({ name, className }: { name: OrnamentName; className?: string }) {
@@ -96,8 +98,8 @@ export function Footnotes({ notes }: { notes: Footnote[] }) {
   return (
     <aside className={styles.footnotes} aria-label="Notes">
       <ol>
-        {notes.map((n) => (
-          <li key={n.mark}>
+        {notes.map((n, i) => (
+          <li key={i}>
             <span className={styles.footnoteMark}>{n.mark}</span> {n.text}
           </li>
         ))}
@@ -130,10 +132,16 @@ const FORM_LABEL: Record<(typeof DOCUMENT_FORMS)[number], string> = {
   caseFile: "A case file",
 };
 
-/**
- * A document set as print, from a fixed template (UI-9 will place these inside chapters). Its tint and rule come from
- * the page's data attributes; its template from the kit's, passed by whoever places it.
- */
+/** A document set as print, from a fixed template: the frame its lines stand in. Its tint and rule come from the page's data attributes. */
+export function DocumentFrame({ form, template, label, children }: { form: (typeof DOCUMENT_FORMS)[number]; template: (typeof DOCUMENT_TEMPLATES)[number]; label?: string; children: ReactNode }) {
+  return (
+    <div className={styles.document} data-form={form} data-template={template} role="group" aria-label={label ?? FORM_LABEL[form]}>
+      {children}
+    </div>
+  );
+}
+
+/** A document from typed parts, for whatever sets one that is not a section of a chapter. */
 export type DocumentProps = {
   form: (typeof DOCUMENT_FORMS)[number];
   template: (typeof DOCUMENT_TEMPLATES)[number];
@@ -148,7 +156,7 @@ export type DocumentProps = {
 
 export function DocumentLeaf({ form, template, head, address, paragraphs, signed }: DocumentProps) {
   return (
-    <section className={styles.document} data-form={form} data-template={template} aria-label={FORM_LABEL[form]}>
+    <DocumentFrame form={form} template={template}>
       {head ? <p className={styles.documentHead}>{head}</p> : null}
       {address ? <p className={styles.documentAddress}>{address}</p> : null}
       {paragraphs.map((text, i) => (
@@ -157,6 +165,143 @@ export function DocumentLeaf({ form, template, head, address, paragraphs, signed
         </p>
       ))}
       {signed ? <p className={styles.documentSigned}>{signed}</p> : null}
-    </section>
+    </DocumentFrame>
+  );
+}
+
+export type RunProps = {
+  /** The paragraphs of one section the reader has been given, in order. */
+  items: Paragraph[];
+  section: SectionView;
+  kit: { scene: Groups["breaks"]["scene"]; sections: Groups["breaks"]["sections"]; documents: Groups["documents"] };
+  /** Whether the paragraph has just appeared. */
+  fresh: (p: Paragraph) => boolean;
+  /** A prose paragraph as the page sets it (with its plate, in the reader's name). */
+  prose: (p: Paragraph) => ReactNode;
+  /** The words of a paragraph, in the reader's name. */
+  say: (text: string) => string;
+  /** The paragraph that opens the chapter, whose first line and initial the kit may set. */
+  opens?: string;
+};
+
+/**
+ * One section of a chapter told in sections or forms, set as the page sets it: a heading naming the teller (an h3, one
+ * level below the chapter's heading, so a reader can move from teller to teller), a scene break in the kit's mark, and
+ * a letter, diary entry, statement, case notes or document in the kit's template for its form. Each paragraph has an
+ * element with its id, for the page to bring into view. A section in prose is plain paragraphs, as every chapter once was.
+ */
+export function SectionRun({ items, section, kit, fresh, prose, say, opens }: RunProps) {
+  const doc = documentFormOf(section.form);
+  const own = (p: Paragraph) => ({ id: `beat-${p.id}`, "data-new": fresh(p) || undefined });
+  const mark = (p: Paragraph) =>
+    p.kind === "heading" && kit.sections === "scene" ? <SceneBreak kind={kit.scene} /> : null;
+
+  if (!doc) {
+    return (
+      <>
+        {items.map((p, j) => {
+          const flush = j === 0 || items[j - 1].kind !== "prose";
+          const wrap = (node: ReactNode) => <div key={p.id}>{node}</div>;
+          switch (p.kind) {
+            case "break":
+              return wrap(
+                <div className={styles.beat} {...own(p)}>
+                  <SceneBreak kind={kit.scene} />
+                </div>,
+              );
+            case "heading":
+              return wrap(
+                <div className={styles.beat} {...own(p)}>
+                  {mark(p)}
+                  <h3 className={styles.sectionHeading}>{say(p.text)}</h3>
+                </div>,
+              );
+            case "date":
+            case "salutation":
+            case "signature":
+              return wrap(
+                <div className={styles.beat} {...own(p)}>
+                  <p className={styles.sectionLine} data-kind={p.kind}>
+                    {say(p.text)}
+                  </p>
+                </div>,
+              );
+            default:
+              return (
+                <div key={p.id} data-flush={flush || undefined} data-opens={p.id === opens || undefined}>
+                  {prose(p)}
+                </div>
+              );
+          }
+        })}
+      </>
+    );
+  }
+
+  // A scene break that opens a document stands outside it, and the form's own marks stand inside. A document ends at its
+  // signature: what follows, in the same section, is the narrator's again, in plain paragraphs.
+  const lead = items.findIndex((p) => p.kind !== "break");
+  const outside = lead < 0 ? items : items.slice(0, lead);
+  const signed = items.findLastIndex((p) => p.kind === "signature");
+  const inside = lead < 0 ? [] : items.slice(lead, signed >= lead ? signed + 1 : undefined);
+  const after = signed >= lead && lead >= 0 ? items.slice(signed + 1) : [];
+  return (
+    <>
+      {outside.map((p) => (
+        <div key={p.id}>
+          <div className={styles.beat} {...own(p)}>
+            <SceneBreak kind={kit.scene} />
+          </div>
+        </div>
+      ))}
+      {inside.length ? (
+        <div key={inside[0].id}>
+          <DocumentFrame form={doc} template={kit.documents[doc]} label={SECTION_LABEL[section.form as Exclude<SectionForm, "prose">]}>
+            {inside.map((p) => {
+              const line = (name: string) => `${styles[name]} ${styles.line}`;
+              switch (p.kind) {
+                case "heading":
+                  return (
+                    <h3 key={p.id} className={line("documentTeller")} {...own(p)}>
+                      {say(p.text)}
+                    </h3>
+                  );
+                case "date":
+                  return (
+                    <p key={p.id} className={line("documentHead")} {...own(p)}>
+                      {say(p.text)}
+                    </p>
+                  );
+                case "salutation":
+                  return (
+                    <p key={p.id} className={line("documentAddress")} {...own(p)}>
+                      {say(p.text)}
+                    </p>
+                  );
+                case "signature":
+                  return (
+                    <p key={p.id} className={line("documentSigned")} {...own(p)}>
+                      {say(p.text)}
+                    </p>
+                  );
+                case "break":
+                  return <div key={p.id} className={line("documentBreak")} role="separator" {...own(p)} />;
+                default:
+                  return (
+                    <p key={p.id} className={line("documentBody")} {...own(p)}>
+                      {say(p.text)}
+                    </p>
+                  );
+              }
+            })}
+          </DocumentFrame>
+        </div>
+      ) : null}
+      {after.map((p) => (
+        <div key={p.id} data-flush={p === after[0] || undefined}>
+          {prose(p)}
+        </div>
+      ))}
+    </>
   );
 }

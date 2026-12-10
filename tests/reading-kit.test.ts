@@ -18,6 +18,7 @@ import {
   FIGURES,
   FIRST_LINES,
   HEADING_ALIGNS,
+  SECTION_MARKS,
   HEADING_CASES,
   HEADPIECES,
   INITIALS,
@@ -121,6 +122,7 @@ describe("every value of every variable is a fixed variant", () => {
     "data-scene": SCENE_BREAKS,
     "data-number": ["roman", "arabic"], // only the text differs (the ornamental number is styled)
     "data-legend": ["name"],
+    "data-sections": ["scene"], // a scene mark above a section's heading
     "data-arrival": ["none"], // the page sets no arrival at all
     "data-whos-who": ["margin"], // the people aside is set only when the kit asks, and shown from 1180px
   };
@@ -130,7 +132,7 @@ describe("every value of every variable is a fixed variant", () => {
     ["data-heading-case", HEADING_CASES], ["data-heading-align", HEADING_ALIGNS], ["data-figures", FIGURES], ["data-number", CHAPTER_NUMBERS],
     ["data-initial", INITIALS], ["data-epigraph", ["none", "source", "invented"]], ["data-headpiece", HEADPIECES], ["data-scene", SCENE_BREAKS],
     ["data-close-mark", [...CLOSE_MARKS.filter((m) => m !== "base"), ...CLOSES]], ["data-choice-mark", [...CHOICE_MARKS_EXTRA.filter((m) => m !== "base"), ...CHOICE_MARKS]],
-    ["data-legend", ["question", "name"]], ["data-told", TOLD_STYLES], ["data-doc-tint", DOCUMENT_TINTS], ["data-doc-rule", DOCUMENT_RULES],
+    ["data-sections", SECTION_MARKS], ["data-legend", ["question", "name"]], ["data-told", TOLD_STYLES], ["data-doc-tint", DOCUMENT_TINTS], ["data-doc-rule", DOCUMENT_RULES],
     ["data-arrival", ARRIVALS], ["data-reveal", REVEALS], ["data-whos-who", WHOS_WHO],
   ];
 
@@ -278,7 +280,9 @@ describe("motion has a reduced form for every value", () => {
 
   it("covers every value of data-arrival and data-reveal with a selector that outranks its variant", () => {
     expect(reduced).toContain(".page[data-arrival][data-arrive=\"settle\"]");
-    expect(reduced).toContain(".page[data-reveal] :is(.beat[data-new], .choices, .chapter + .chapter)");
+    expect(reduced).toContain(".page[data-reveal] :is(:is(.beat, .line)[data-new], .choices, .chapter + .chapter)");
+    // The running head and Continue fade in over the reduced duration, whatever the tempo.
+    expect(reduced).toMatch(/\.page\[data-arrival\]\[data-arrive="settle"\] :is\(\.running, \.samples, \.continue, \.band\) \{\s*transition: opacity var\(--reduced-ms, 300ms\) linear 0ms/);
     expect(reduced).toMatch(/animation: fade var\(--reduced-ms, 300ms\) linear both/);
     expect(reduced).toContain("var(--settle-reduced-ms, 450ms)");
     // Each motion the stylesheet defines is a keyframe the reduced form replaces: rise, fade and bleed.
@@ -295,10 +299,16 @@ describe("motion has a reduced form for every value", () => {
 });
 
 describe("what the page asks of a kit for pictures it cannot yet draw", () => {
-  it("leaves a picture initial and headpiece a dropped cap and a rule, and ignores the pictures' frequency and cover", () => {
+  it("leaves a picture initial and headpiece a dropped cap and a rule, and sets plates by the kit's frequency in the markup", () => {
     expect(css).toContain('[data-initial="picture"]');
-    expect(css).not.toContain("data-picture-frequency");
+    expect(css).not.toContain("data-picture-frequency"); // the policy is the page's code (platesHere), not a style
     expect(lookData(PUBLISHED_KITS.holmes)["data-picture-frequency"]).toBe("place");
+  });
+
+  it("holds the wash arrival to colours the floor already checks, not a mix the kit's inks were never held to", () => {
+    const wash = blockOf(css, '.page[data-arrival="wash"][data-arrive="flood"]');
+    expect(wash).toContain("background: var(--leaf)");
+    expect(wash).not.toContain("color-mix");
   });
 });
 
@@ -315,6 +325,6 @@ describe("the kit's components", () => {
     expect(html(createElement(kitParts.Headpiece, { kind: "none" }))).toBe("");
     expect(html(createElement(kitParts.Epigraph, { kind: "none", epigraph: { text: "x" } }))).toBe(""); // set only when the kit asks and the story gives
     expect(html(createElement(kitParts.Epigraph, { kind: "source", epigraph: undefined }))).toBe("");
-    expect(html(createElement(kitParts.DocumentLeaf, { form: "letter", template: "boxed", head: "12 March", paragraphs: ["Dear sir,"], signed: "A.P." }))).toMatch(/data-form="letter" data-template="boxed" aria-label="A letter"/);
+    expect(html(createElement(kitParts.DocumentLeaf, { form: "letter", template: "boxed", head: "12 March", paragraphs: ["Dear sir,"], signed: "A.P." }))).toMatch(/data-form="letter" data-template="boxed" role="group" aria-label="A letter"/);
   });
 });

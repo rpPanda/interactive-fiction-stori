@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "@/src/db";
-import { assertLocalDatabase, localDatabaseUrl, LOCK_ENV, lockToLocalDatabase } from "@/src/db/local-only";
+import { assertLocalDatabase, canonicalHost, localDatabaseUrl, LOCK_ENV, lockToLocalDatabase } from "@/src/db/local-only";
 
 // The developer tools that make paid calls, build fixtures and delete them open the local development database only: a shell
 // that sourced scripts/cloud/env.sh has DATABASE_URL (and CLOUD_DATABASE_URL) pointing at the cloud, and a golden eval target
@@ -122,6 +122,104 @@ describe("which database a developer tool may open", () => {
         else process.env[name] = value;
       }
     }
+  });
+});
+
+/** Every way of writing this machine, which the resolver and the driver take for it. */
+const LOOPBACK_ALIASES = [
+  "localhost",
+  "LOCALHOST",
+  "localhost.",
+  "127.0.0.1",
+  "127.0.0.2",
+  "127.255.255.254",
+  "127.1",
+  "0x7f.0.0.1",
+  "0177.0.0.1",
+  "2130706433",
+  "0.0.0.0",
+  "[::1]",
+  "[::]",
+  "[0:0:0:0:0:0:0:1]",
+  "[0000::0001]",
+  "[::ffff:127.0.0.1]",
+  "[::ffff:7f00:1]",
+  "[::ffff:127.9.9.9]",
+  "[::ffff:0.0.0.0]",
+  "[0:0:0:0:0:ffff:7f00:1]",
+];
+
+describe("a tunnel to the cloud, written any way this machine can be", () => {
+  const refusedAs = (candidate: string, cloud: string) => expect(() => assertLocalDatabase(candidate, cloud, { env: CLEAN }), `${candidate} against ${cloud}`).toThrow(/refusing to use CLOUD_DATABASE_URL/);
+  const passes = (candidate: string, cloud: string) => expect(() => assertLocalDatabase(candidate, cloud, { env: CLEAN }), `${candidate} against ${cloud}`).not.toThrow();
+
+  it("has one form for every alias of this machine, and another for anything else", () => {
+    for (const host of LOOPBACK_ALIASES) expect(canonicalHost(host), host).toEqual({ kind: "loopback", value: "loopback" });
+    for (const host of ["128.0.0.1", "126.255.255.255", "10.0.0.1", "[::2]", "[::ffff:128.0.0.1]", "127.0.0.1.example.com", "localhost.example.com", "0.0.0.5", "db.example.com", "08.0.0.1"]) {
+      expect(canonicalHost(host).kind, host).toBe("name");
+    }
+    // An address of another machine has one form too, however it is written.
+    const same = ["203.0.113.9", "0xcb.0.0x71.9", "[::ffff:203.0.113.9]", "[::ffff:cb00:7109]", "203.0.113.9."].map((h) => canonicalHost(h));
+    for (const c of same) expect(c).toEqual({ kind: "name", value: "203.0.113.9" });
+    expect(canonicalHost("DB.Example.COM.")).toEqual({ kind: "name", value: "db.example.com" });
+    expect(canonicalHost("/tmp")).toEqual({ kind: "socket", value: "/tmp" });
+    expect(canonicalHost("[2001:db8::1]")).toEqual({ kind: "name", value: "2001:db8:0:0:0:0:0:1" });
+  });
+
+  it("is the cloud's however the candidate is written, when the cloud's URL says localhost (and the other way round)", () => {
+    const cloud = "postgres://owner:pw@localhost:5433/neondb";
+    for (const host of LOOPBACK_ALIASES) refusedAs(`postgres://u:p@${host}:5433/neondb`, cloud);
+    // In the parameters, which the driver reads over the URL's host and port.
+    refusedAs("postgres://u@localhost/neondb?host=127.0.0.5&port=5433", cloud);
+    refusedAs("postgres://u@db/neondb?host=%5B::1%5D&port=5433", cloud);
+    for (const host of LOOPBACK_ALIASES) refusedAs("postgres://u:p@localhost:5433/neondb", `postgres://owner:pw@${host}:5433/neondb`);
+    // Aliases on both sides.
+    refusedAs("postgres://u@[::ffff:127.0.0.1]:5433/neondb", "postgres://o@0.0.0.0:5433/neondb");
+    // The database's name is compared without regard to case: the safe side.
+    refusedAs("postgres://u@127.0.0.1:5433/NeonDB", cloud);
+  });
+
+  it("is the cloud's when the cloud's URL gives no port: the default, and the environment's PGPORT, are the same", () => {
+    const cloud = "postgres://owner:pw@localhost/neondb";
+    refusedAs("postgres://u@127.0.0.1:5432/neondb", cloud);
+    refusedAs("postgres://u@[::1]/neondb", cloud);
+    refusedAs("postgres://u@0.0.0.0/neondb?port=5432", cloud);
+    passes("postgres://u@127.0.0.1:5433/neondb", cloud);
+    const saved = process.env.PGPORT;
+    try {
+      process.env.PGPORT = "5433";
+      // The cloud's URL, read here, says 5433; read where PGPORT is not set it says 5432: both are the cloud's.
+      refusedAs("postgres://u@127.0.0.1:5432/neondb", cloud);
+      refusedAs("postgres://u@127.0.0.1:5433/neondb", cloud);
+      passes("postgres://u@127.0.0.1:5434/neondb", cloud);
+    } finally {
+      if (saved === undefined) delete process.env.PGPORT;
+      else process.env.PGPORT = saved;
+    }
+  });
+
+  it("is conservative when the cloud's URL is on this machine: any endpoint on this machine with its port and database is taken for it, a socket as well", () => {
+    const cloud = "postgres://owner:pw@localhost:5433/neondb";
+    refusedAs("postgres://u@localhost/neondb?host=/tmp&port=5433", cloud);
+    refusedAs("postgres://u@localhost:5433/neondb?host=/var/run/postgresql", cloud);
+    refusedAs("postgres://u@127.0.0.1:5433/neondb", "postgres://o@localhost/neondb?host=/tmp&port=5433");
+    // A cloud URL with a list of hosts is every one of them.
+    refusedAs("postgres://u@127.0.0.1:5433/neondb", "postgres://o@localhost/neondb?host=db.example.com,localhost&port=5433");
+  });
+
+  it("is not the cloud when the port or the database is another, whatever the host", () => {
+    const cloud = "postgres://owner:pw@localhost:5433/neondb";
+    for (const host of LOOPBACK_ALIASES) {
+      passes(`postgres://u:p@${host}:54391/neondb`, cloud);
+      passes(`postgres://u:p@${host}:5433/eoo`, cloud);
+      passes(`postgres://u:p@${host}:54391/eoo`, cloud);
+    }
+    // The development database as it is, against a tunnel on its own machine's other port.
+    passes(LOCAL, "postgres://owner:pw@127.0.0.1:5433/neondb");
+    // A cloud on another machine is not the loopback's, nor the loopback its.
+    passes(LOCAL, "postgres://owner:pw@db.example.com:54391/eoo");
+    // And the very URL is the cloud's when it is the cloud's, as ever.
+    refusedAs(LOCAL, LOCAL);
   });
 });
 

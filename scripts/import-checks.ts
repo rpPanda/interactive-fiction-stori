@@ -1,6 +1,7 @@
 // Usage: npm run quality:import-checks -- --file <checks.json>
 // Inserts sample verdicts a person gave elsewhere, in the rows the sample page writes ({ token, record } snapshots).
 // A verdict whose fingerprint no longer matches its item counts as stale on the Quality page, as one given there would.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -18,6 +19,8 @@ const Rows = z.array(
 );
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { file: { type: "string" } } });
   if (!values.file) throw new Error("--file <checks.json> is required");
   const rows = Rows.parse(JSON.parse(await readFile(values.file, "utf8")));

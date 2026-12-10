@@ -1,6 +1,7 @@
 // Usage: npm run quality -- --world <world id>
 // Scores a world against the answer keys for its books (entities, relationships, facts) and saves the result as the
 // world's quality run, which the Quality page shows beside the measures it computes itself.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -12,6 +13,8 @@ import { loadInteractions } from "@/src/viewer/relationships";
 import { CORE_LINKS } from "@/src/world/operations";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { world: { type: "string" } } });
   if (!values.world) throw new Error("--world <id> is required");
   const worldId = values.world;

@@ -1,6 +1,7 @@
 // Re-checks every title on the shelf against the public-text rule (src/story/headless.ts publicTextProblems) and says
 // whether it would be listed. Reads only; no model is called.
 // npm run recheck-titles
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { createDb } from "@/src/db";
 import { publicFields, publicTextProblems } from "@/src/story/headless";
 import { StoryPlan } from "@/src/story/plan";
@@ -9,6 +10,8 @@ import { listing } from "@/src/story/titles";
 import { firstSentence } from "@/src/story/view";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const db = createDb();
   try {
     const rows = await db.selectFrom("story_plan_pool").select(["id", "world_id", "plan", "created_at", "story_id", "begin_key"]).where(openable).orderBy("created_at").execute();

@@ -3,6 +3,7 @@
 // first chapter).
 // npm run plan-pool -- (--world "<world name>" | --world-id <id>) [--count 3] [--genre <id>]
 // The count is per genre: each genre the world offers is topped up to it (every one, unless --genre names the one).
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { shelfSlots, SHELF_LENGTHS, offersGenre } from "@/src/story/genres";
 import { eligibleTitles } from "@/src/story/titles";
@@ -10,6 +11,8 @@ import { refillPool, storyDb } from "@/src/story/service";
 import { startTelemetry } from "@/src/telemetry";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { world: { type: "string" }, "world-id": { type: "string" }, count: { type: "string", default: "3" }, genre: { type: "string" } } });
   if (!values.world && !values["world-id"]) throw new Error("--world or --world-id is required");
   const stopTelemetry = startTelemetry("edition-of-one-plan-pool");

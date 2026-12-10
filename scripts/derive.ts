@@ -1,12 +1,15 @@
 // Usage: npm run derive -- --world <world id> [--characters 16] [--places 8] [--force] [--reuse-run <run id>[,...]] [--concurrency 6]
 // Writes sheets for the entities that matter most, then entry seats, tensions, event dependencies and proposed invariants.
 // Run after the facts stage (npm run facts, npm run chronology).
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { derive } from "@/src/builder/derive/run";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-derive");
   const { values } = parseArgs({
     options: {

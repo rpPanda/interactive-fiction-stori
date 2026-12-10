@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "@/src/db";
 import { assertLocalDatabase, localDatabaseUrl, LOCK_ENV, lockToLocalDatabase } from "@/src/db/local-only";
@@ -8,34 +10,105 @@ import { assertLocalDatabase, localDatabaseUrl, LOCK_ENV, lockToLocalDatabase } 
 // deletes the fixture data it built. Each tool's first act is to check the URL, before an argument is read or a pool is opened.
 
 const LOCAL = "postgres://eoo:eoo@localhost:54391/eoo";
-const CLOUD = "postgres://owner:secret@ep-cool-darkness-123456.eu-central-1.aws.neon.tech/neondb?sslmode=require";
+const CLOUD = "postgres://owner:secret@ep-cool-darkness-123456.eu-central-1.aws.neon.tech/neondb";
+
+/** Nothing in the environment that the driver or libpq would read. */
+const CLEAN: Record<string, string | undefined> = {};
 
 describe("which database a developer tool may open", () => {
   it("is one on this machine, by any name for it", () => {
-    for (const url of [LOCAL, "postgres://u:p@127.0.0.1:5432/x", "postgres://u:p@[::1]:5432/x", "postgresql://localhost/x?sslmode=disable", "postgres://u:p@localhost/x?host=/var/run/postgresql"]) {
-      expect(() => assertLocalDatabase(url, undefined), url).not.toThrow();
+    for (const url of [
+      LOCAL,
+      "postgres://u:p@127.0.0.1:5432/x",
+      "postgres://u:p@[::1]:5432/x",
+      "postgresql://localhost/x?sslmode=disable",
+      "postgres://u:p@localhost/x?host=/var/run/postgresql",
+      "postgres://u:p@localhost/x?host=%2Ftmp",
+      "postgres://%2Fvar%2Frun%2Fpostgresql/x",
+      "postgres://u:p@localhost/x?hostaddr=127.0.0.1&sslmode=disable&application_name=a",
+      "postgres://u:p@localhost:5432/x?host=localhost&port=54391",
+    ]) {
+      expect(() => assertLocalDatabase(url, undefined, { env: CLEAN }), url).not.toThrow();
       expect(localDatabaseUrl(url, undefined)).toBe(url);
+    }
+    // The environment that names this machine is no change of endpoint.
+    expect(() => assertLocalDatabase(LOCAL, undefined, { env: { PGHOST: "localhost", PGHOSTADDR: "127.0.0.1" } })).not.toThrow();
+  });
+
+  it("reads the URL as the driver does: the effective host, port and database, the last of a repeated parameter among them", () => {
+    // The premise of the checks below: the driver takes the LAST host of a URL that gives it twice, over the host of the URL.
+    const driver = (url: string) => new pg.Client({ connectionString: url }).host;
+    expect(driver("postgres://u@localhost/db?host=a.example&host=cloud.example")).toBe("cloud.example");
+    expect(driver("postgres://u@localhost/db?host=cloud.example&host=localhost")).toBe("localhost");
+    expect(driver("postgres://u@localhost/db?host=cloud.example")).toBe("cloud.example");
+    // An empty host is the driver's default, this machine.
+    expect(driver("postgres:///eoo")).toBe("localhost");
+    expect(() => assertLocalDatabase("postgres:///eoo", undefined, { env: CLEAN })).not.toThrow();
+  });
+
+  it("is never the cloud's: another host, a managed database named anywhere in the URL, or CLOUD_DATABASE_URL", () => {
+    const refused = (url: string, why: RegExp, cloud: string | undefined = undefined, env = CLEAN) => expect(() => assertLocalDatabase(url, cloud, { env }), url).toThrow(why);
+    refused(CLOUD, /refusing to use a database at neon\.tech/);
+    refused("postgres://u:p@10.0.0.7:5432/eoo", /refusing to use 10\.0\.0\.7/);
+    refused("postgres://u:p@db.example.com/eoo", /refusing to use db\.example\.com/);
+    refused("postgres://u:p@db.supabase.co:5432/postgres", /supabase\.co/);
+    // The host of the URL is the user's: "localhost@evil" is evil.
+    refused("postgres://localhost@db.example.com/eoo", /db\.example\.com/);
+    // Equal to CLOUD_DATABASE_URL: the same string, or the same place with other credentials, even if it is on this machine (a tunnel).
+    refused(LOCAL, /CLOUD_DATABASE_URL/, LOCAL);
+    refused("postgres://other:pw@localhost:54391/eoo", /CLOUD_DATABASE_URL/, LOCAL);
+    refused(CLOUD, /CLOUD_DATABASE_URL/, CLOUD);
+    refused("not a url", /not a URL/);
+    // The secret in the URL is never in the message.
+    expect(() => assertLocalDatabase(CLOUD, undefined, { env: CLEAN })).not.toThrow(/secret/);
+  });
+
+  it("is never sent elsewhere by a host given twice, in either order, or another way to name the server", () => {
+    const refused = (url: string, why: RegExp, env = CLEAN) => expect(() => assertLocalDatabase(url, undefined, { env }), url).toThrow(why);
+    // The reviewer's: the first host is local and the last, which the driver uses, is not; and the other way round.
+    refused("postgres://u@localhost/db?host=a&host=cloud.example", /gives host twice/);
+    refused("postgres://u@localhost/db?host=localhost&host=cloud.example", /gives host twice/);
+    refused("postgres://u@localhost/db?host=cloud.example&host=localhost", /gives host twice/);
+    refused("postgres://u@localhost/db?port=1&port=2", /gives port twice/);
+    refused("postgres://u@localhost/db?hostaddr=127.0.0.1&hostaddr=203.0.113.9", /gives hostaddr twice/);
+    refused("postgres://u@localhost/db?dbname=a&dbname=b", /gives dbname twice/);
+    refused("postgres://u@localhost/db?sslmode=disable&sslmode=require", /gives sslmode twice/);
+    // A parameter that moves the connection by itself.
+    refused("postgres://u@localhost/db?host=cloud.example", /the host the driver would use|cloud\.example/);
+    refused("postgres://u@localhost/db?host=db.example.com", /db\.example\.com/);
+    refused("postgres://u@localhost/db?host=ep-x.neon.tech", /neon\.tech/);
+    refused("postgres://u@localhost/db?hostaddr=203.0.113.9", /hostaddr/);
+    refused("postgres://u@localhost/db?service=cloud", /service/);
+    // Several hosts: in the URL, or in the parameter.
+    refused("postgres://localhost,db.example.com/db", /list of hosts|db\.example\.com/);
+    refused("postgres://u@localhost,localhost/db", /list of hosts/);
+    refused("postgres://u@localhost/db?host=localhost,db.example.com", /list of hosts/);
+    // A socket outside the local server's directories, or one that climbs out of them.
+    refused("postgres://u@localhost/db?host=/mnt/forwarded", /\/mnt\/forwarded/);
+    refused("postgres://u@localhost/db?host=/tmp/../mnt/forwarded", /\.\./);
+    refused("postgres://u@localhost/db?host=/tmpx", /\/tmpx/);
+  });
+
+  it("is never sent elsewhere by the environment: PGHOST, PGHOSTADDR, PGSERVICE", () => {
+    const refused = (env: Record<string, string>, why: RegExp, url = LOCAL) => expect(() => assertLocalDatabase(url, undefined, { env }), JSON.stringify(env)).toThrow(why);
+    refused({ PGHOST: "db.example.com" }, /PGHOST/);
+    refused({ PGHOST: "ep-x.eu.aws.neon.tech" }, /PGHOST/);
+    refused({ PGHOSTADDR: "203.0.113.9" }, /PGHOSTADDR/);
+    refused({ PGSERVICE: "cloud" }, /PGSERVICE/);
+    refused({ PGSERVICEFILE: "/home/me/.pg_service.conf" }, /PGSERVICEFILE/);
+    // A URL with no host takes the driver's from PGHOST; the check sees the same host the driver would.
+    const saved = process.env.PGHOST;
+    try {
+      process.env.PGHOST = "db.example.com";
+      expect(() => assertLocalDatabase("postgres:///eoo", undefined, { env: CLEAN })).toThrow(/db\.example\.com/);
+      expect(() => assertLocalDatabase("postgres:///eoo", undefined)).toThrow(/PGHOST/);
+    } finally {
+      if (saved === undefined) delete process.env.PGHOST;
+      else process.env.PGHOST = saved;
     }
   });
 
-  it("is never the cloud's: another host, a managed database named anywhere in the URL, a host the driver would read from the query, or CLOUD_DATABASE_URL", () => {
-    expect(() => assertLocalDatabase(CLOUD, undefined)).toThrow(/refusing to use a database at neon\.tech/);
-    expect(() => assertLocalDatabase("postgres://u:p@10.0.0.7:5432/eoo", undefined)).toThrow(/refusing to use 10\.0\.0\.7/);
-    expect(() => assertLocalDatabase("postgres://u:p@db.example.com/eoo", undefined)).toThrow(/refusing to use db\.example\.com/);
-    expect(() => assertLocalDatabase("postgres:///eoo", undefined)).toThrow(/refusing/);
-    // The URL says localhost; the driver reads ?host= over it, and the user may be called anything.
-    expect(() => assertLocalDatabase("postgres://u:p@localhost/eoo?host=ep-x.neon.tech", undefined)).toThrow(/neon\.tech/);
-    expect(() => assertLocalDatabase("postgres://u:p@localhost/eoo?host=db.example.com", undefined)).toThrow(/the host of the URL/);
-    expect(() => assertLocalDatabase("postgres://u:p@localhost/eoo?hostaddr=203.0.113.9", undefined)).toThrow(/hostaddr/);
-    expect(() => assertLocalDatabase("postgres://u:p@db.supabase.co:5432/postgres", undefined)).toThrow(/supabase\.co/);
-    // Equal to CLOUD_DATABASE_URL: the same string, or the same place with other credentials, even if it is on this machine (a tunnel).
-    expect(() => assertLocalDatabase(LOCAL, LOCAL)).toThrow(/CLOUD_DATABASE_URL/);
-    expect(() => assertLocalDatabase("postgres://other:pw@localhost:54391/eoo", LOCAL)).toThrow(/CLOUD_DATABASE_URL/);
-    expect(() => assertLocalDatabase(CLOUD, CLOUD)).toThrow(/CLOUD_DATABASE_URL/);
-    expect(() => assertLocalDatabase("not a url", undefined)).toThrow(/not a URL/);
-    // The secret in the URL is never in the message.
-    expect(() => assertLocalDatabase(CLOUD, undefined)).not.toThrow(/secret/);
-    // The check reads the process's own DATABASE_URL and CLOUD_DATABASE_URL by default.
+  it("reads the process's own DATABASE_URL, CLOUD_DATABASE_URL and environment by default", () => {
     const saved = { db: process.env.DATABASE_URL, cloud: process.env.CLOUD_DATABASE_URL };
     try {
       process.env.DATABASE_URL = CLOUD;
@@ -69,6 +142,8 @@ describe("a process that locked itself to the local database", () => {
     expect(() => createDb(CLOUD)).toThrow(/refusing to use a database at neon\.tech/);
     expect(() => createDb("postgres://u:p@db.example.com/eoo")).toThrow(/refusing/);
     await createDb(LOCAL).destroy();
+    // A host given twice is refused here as everywhere.
+    expect(() => createDb("postgres://u@localhost/db?host=a&host=cloud.example")).toThrow(/gives host twice/);
     // A pool opened from the process's own DATABASE_URL (storyDb, the auth and viewer pools) is the one that was checked.
     process.env.DATABASE_URL = CLOUD;
     expect(() => createDb()).toThrow(/refusing/);
@@ -91,10 +166,39 @@ describe("a process that locked itself to the local database", () => {
   });
 });
 
+// Every script that opens a pool, but the cloud's. A script is found by what it imports, so a new one is held to the rule without
+// being added to a list; the cloud's are named, each with the reason it may open the cloud (docs/DEPLOY.md).
+const OPENS_A_POOL = /createDb|new Pool|from "pg"|storyDb|viewerDb|lookDb|authDb|@\/src\/story\/service|@\/src\/work|@\/src\/auth\/server|migrateToLatest/;
+const CLOUD_TOOLS: Record<string, string> = {
+  migrate: "db:migrate is run against the cloud with DATABASE_URL=$CLOUD_DATABASE_URL",
+  "auth-grant": "auth:grant is run against the cloud",
+  "auth-password": "auth:password is run against the cloud",
+  "auth-user": "auth:user makes accounts, in the cloud as well",
+  "cloud-copy": "cloud:copy is given its own source and target",
+  "spike-report": "spike:report reads the cloud's heartbeats, read-only, from CLOUD_DATABASE_URL",
+};
+const scripts = readdirSync("scripts").filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
+const TOOLS = scripts.filter((name) => !(name in CLOUD_TOOLS) && OPENS_A_POOL.test(readFileSync(`scripts/${name}.ts`, "utf8")));
+
+describe("every developer tool that opens a pool", () => {
+  it("is found, and is all of them but the cloud's: record-agent, eval-run, botrun, optimize, villain, material, ingest and the rest", () => {
+    expect(TOOLS).toEqual(expect.arrayContaining(["eval-run", "eval-clean", "botrun", "bot-run", "optimize", "villain", "material", "spike-llm", "stress", "bench", "record-agent", "ingest", "shelve", "plan-pool", "play"]));
+    expect(TOOLS.length).toBeGreaterThan(40);
+    for (const cloud of Object.keys(CLOUD_TOOLS)) expect(scripts, cloud).toContain(cloud);
+  });
+
+  it("begins with the check: lockToLocalDatabase() is the first statement of its main", () => {
+    for (const name of TOOLS) {
+      const text = readFileSync(`scripts/${name}.ts`, "utf8");
+      const main = text.slice(text.indexOf("async function main() {"));
+      const first = main.replace(/^async function main\(\) \{\n(?:\s*\/\/.*\n)*/, "").split("\n")[0];
+      expect(first, name).toMatch(/^  (?:const url = )?lockToLocalDatabase\(\);$/);
+    }
+  });
+});
+
 // Each tool as it is run: the script starts, and its first act is the check. Before it reads an argument, so no argument is needed,
 // and before a pool is opened, so what it prints is the refusal and not a connection error.
-const TOOLS = ["eval-run", "eval-clean", "botrun", "bot-run", "optimize", "villain", "material", "spike-llm", "stress", "bench"];
-
 function run(script: string, env: Record<string, string>): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
     execFile("npx", ["tsx", `scripts/${script}.ts`], { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env, NODE_ENV: "test" }, timeout: 90_000 }, (error, stdout, stderr) => {
@@ -103,21 +207,39 @@ function run(script: string, env: Record<string, string>): Promise<{ code: numbe
   });
 }
 
+/** Runs the tools a few at a time, so the machine is not made to compile fifty scripts at once. */
+async function inBatches<T, R>(items: T[], size: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(work))));
+  return out;
+}
+
 describe("each developer tool's entry", () => {
   it("refuses a cloud-looking DATABASE_URL before it reads an argument or opens a pool", async () => {
-    const results = await Promise.all(TOOLS.map(async (tool) => [tool, await run(tool, { DATABASE_URL: CLOUD })] as const));
+    const results = await inBatches(TOOLS, 16, async (tool) => [tool, await run(tool, { DATABASE_URL: CLOUD })] as const);
     for (const [tool, { code, out }] of results) {
       expect(code, `${tool}: ${out}`).toBe(1);
       expect(out, tool).toMatch(/refusing to use a database at neon\.tech/);
       expect(out, tool).not.toMatch(/ENOTFOUND|ECONNREFUSED|secret/);
     }
-  }, 180_000);
+  }, 300_000);
 
   it("refuses a DATABASE_URL that is equal to CLOUD_DATABASE_URL, though it is on this machine", async () => {
-    const results = await Promise.all(TOOLS.map(async (tool) => [tool, await run(tool, { DATABASE_URL: LOCAL, CLOUD_DATABASE_URL: LOCAL })] as const));
+    const results = await inBatches(TOOLS, 16, async (tool) => [tool, await run(tool, { DATABASE_URL: LOCAL, CLOUD_DATABASE_URL: LOCAL })] as const);
     for (const [tool, { code, out }] of results) {
       expect(code, `${tool}: ${out}`).toBe(1);
       expect(out, tool).toMatch(/refusing to use CLOUD_DATABASE_URL/);
     }
-  }, 180_000);
+  }, 300_000);
+
+  it("refuses a host given twice and a PGHOST that names another machine, though DATABASE_URL looks local", async () => {
+    const twice = "postgres://u@localhost/db?host=a&host=cloud.example";
+    const results = await inBatches(["record-agent", "eval-run", "botrun", "ingest"], 4, async (tool) => [tool, await run(tool, { DATABASE_URL: twice }), await run(tool, { DATABASE_URL: LOCAL, PGHOST: "db.example.com" })] as const);
+    for (const [tool, byUrl, byEnv] of results) {
+      expect(byUrl.code, `${tool}: ${byUrl.out}`).toBe(1);
+      expect(byUrl.out, tool).toMatch(/gives host twice/);
+      expect(byEnv.code, `${tool}: ${byEnv.out}`).toBe(1);
+      expect(byEnv.out, tool).toMatch(/PGHOST/);
+    }
+  }, 300_000);
 });

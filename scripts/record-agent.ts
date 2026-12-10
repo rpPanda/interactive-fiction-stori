@@ -3,6 +3,7 @@
 // Recorded outputs may quote the world's book text: record only from a world whose text may be committed (a public-domain book).
 //   npm run record-agent -- --agent casting --world "The Adventures of Sherlock Holmes" --pack mystery --max-usd 0.3 --model openai/gpt-6-luna --out tests/fixtures/agents/casting-holmes.json
 // Only the casting agent is wired. The showrunner's fixtures are authored (tests/showrunner.test.ts); recording it needs a planned spine.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -20,6 +21,8 @@ import { startTelemetry } from "@/src/telemetry";
 import { pinFor } from "@/src/world/snapshot";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { agent: { type: "string" }, world: { type: "string" }, pack: { type: "string", default: "mystery" }, model: { type: "string", default: "openai/gpt-6-luna" }, "max-usd": { type: "string" }, out: { type: "string" } } });
   if (process.env.VITEST) throw new Error("recording makes paid calls and never runs in a test");
   if (values.agent !== "casting") throw new Error("--agent casting is the only agent wired for recording");

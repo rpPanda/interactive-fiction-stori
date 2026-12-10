@@ -3,12 +3,15 @@
 // npm run draw-plates -- [--world <world id>] [--limit 5] [--dry-run]
 // npm run draw-plates -- --redraw <place id> --world <world id> [--dry-run]   (draws that place again, over its picture)
 // npm run draw-plates -- --backfill-ratings   (no model call: records the rating existing pictures count as drawn under)
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { backfillRatings } from "@/src/plates/backfill";
 import { drawPlates, PLATE_CAP_USD, redrawPlace } from "@/src/plates/draw";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { world: { type: "string" }, redraw: { type: "string" }, limit: { type: "string", default: "5" }, "dry-run": { type: "boolean", default: false }, "backfill-ratings": { type: "boolean", default: false } } });
   const limit = Number(values.limit);
   if (!Number.isInteger(limit) || limit < 1) throw new Error("--limit must be a whole number, 1 or more");

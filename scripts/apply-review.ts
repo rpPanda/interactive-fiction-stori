@@ -2,6 +2,7 @@
 // Applies a person's review decisions, written in a file, through the same functions as the Review tab: an accept
 // becomes a logged, undoable edit; a reject can be reopened. A rejection that names a better ladder word
 // ("betterWord": "affection:fond") also records the moment by hand with that word, as its own undoable edit.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -19,6 +20,8 @@ const Decisions = z.object({
 });
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { file: { type: "string" } } });
   if (!values.file) throw new Error("--file <decisions.json> is required");
   const file = Decisions.parse(JSON.parse(await readFile(values.file, "utf8")));

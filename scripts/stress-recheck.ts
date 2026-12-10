@@ -2,6 +2,7 @@
 // chapter's text and the ledger as it stood before that chapter, and sorts them: now repaired, now excluded, or
 // still flagged. Makes model calls (Luna; a few cents).
 // npm run -s stress-recheck -- --labels eval/stress/run1-labels.json --report eval/stress/runs/<run>.json
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -22,6 +23,8 @@ interface Label {
 }
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: { labels: { type: "string" }, report: { type: "string" }, out: { type: "string" }, "force-repair": { type: "boolean", default: false } },
   });

@@ -3,12 +3,15 @@
 // ends; an ending that passes its checks closes the stay at that part, a doubted one goes to Review. Run after facts
 // has read every part (its proposals are stored in the facts stage, unit "stays:..."), and once: a second run proposes
 // the same doubted endings again.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { endStays } from "@/src/builder/facts/stays";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-stays");
   const { values } = parseArgs({ options: { world: { type: "string" }, parts: { type: "string" }, "reuse-run": { type: "string" }, concurrency: { type: "string" } } });
   if (!values.world) throw new Error("--world <id> is required");

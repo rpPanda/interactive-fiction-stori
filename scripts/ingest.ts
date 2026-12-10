@@ -1,10 +1,13 @@
 // Usage: npm run ingest -- <file> [--slug <slug>] [--rights public_domain_us|uploader_confirmed]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { ingestBook } from "@/src/corpus/store";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { slug: { type: "string" }, rights: { type: "string", default: "public_domain_us" } },

@@ -1,11 +1,14 @@
 // Usage: npm run facts -- --world <world id> [--parts 1,13,34] [--reuse-run <run id>[,<run id>...]] [--concurrency 6]
 // Extracts events, facts and knowledge, part by part, checks the evidence, merges the facts, and applies what passes.
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { extractFacts } from "@/src/builder/facts/run";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const stopTelemetry = startTelemetry("edition-of-one-facts");
   const { values } = parseArgs({
     options: {

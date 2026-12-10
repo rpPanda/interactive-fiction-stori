@@ -2,12 +2,15 @@
 // cost per chapter and per act break, p95 time to the first paragraph and to an act plan, retry rate per stage.
 // Exits non-zero when a gate is over its limit. A gate with too few samples is "no-data", which does not fail unless --require-data.
 // npm run gates -- [--days 7] [--story <id>] [--thresholds gates.json] [--require-data] [--json]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
 import { checkGates, loadActTimings, loadGateRows, measure, Thresholds } from "@/src/quality/gates";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({
     options: { days: { type: "string" }, story: { type: "string" }, thresholds: { type: "string", default: "gates.json" }, "require-data": { type: "boolean", default: false }, json: { type: "boolean", default: false } },
   });

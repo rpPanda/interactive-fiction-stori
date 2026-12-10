@@ -2,6 +2,7 @@
 // complete pool plan in the local database, as plan JSON and nothing else (no story ids, readers, settings or prose),
 // de-duplicated and in a stable order, to fixtures/golden/db-plans.json. Read-only; no model calls.
 // npm run export-golden            (DATABASE_URL, or the Compose database)
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createDb } from "@/src/db";
@@ -17,6 +18,8 @@ const isPlan = (plan: unknown): plan is Record<string, unknown> => {
 const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v);
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const db = createDb();
   try {
     const pool = await db.selectFrom("story_plan_pool").select("plan").orderBy("created_at").execute();

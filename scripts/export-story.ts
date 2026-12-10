@@ -1,6 +1,7 @@
 // Writes a played story out as Markdown for a person to vet: its chapters along the chosen route, the choices offered
 // after each, the ending, what it cost, and the plan's secrets folded away at the end. No model calls.
 // npm run export-story -- --story <id> --out docs/stories-to-vet/<name>.md [--heading "Story 1 of 3 · Holmes"]
+import { lockToLocalDatabase } from "@/src/db/local-only";
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { createDb } from "@/src/db";
@@ -10,6 +11,8 @@ import { loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
 
 async function main() {
+  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
+  lockToLocalDatabase();
   const { values } = parseArgs({ options: { story: { type: "string" }, out: { type: "string" }, heading: { type: "string", default: "" }, partial: { type: "boolean", default: false } } });
   if (!values.story || !values.out) throw new Error("--story and --out are required");
   const db = createDb();

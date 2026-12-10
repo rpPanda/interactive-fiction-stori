@@ -49,6 +49,10 @@ vi.mock("@/src/looks/draft", () => ({
     mocked.drafted++;
     return { drafts: { candidates: [], dropped: [] } };
   },
+  draftWorldLooks: async () => {
+    mocked.drafted++;
+    return { drafts: { candidates: [], dropped: [] } };
+  },
 }));
 vi.mock("@/src/looks/store", async (original) => ({ ...(await original<typeof import("@/src/looks/store")>()), writeLookDrafts: async () => {} }));
 vi.mock("@/app/bench/runs", async (original) => ({
@@ -502,18 +506,19 @@ describe("11 and 12. a book's own text", () => {
 });
 
 describe("27. the owner's own pages", () => {
-  it("are 404 to anyone but an admin: the look editor, the bench and what each does", async () => {
+  it("are 404 to anyone but an admin: the house's look editor, the bench and what each does", async () => {
     const looks = () => import("@/app/looks/[world]/page");
     const bench = () => import("@/app/bench/page");
-    const { draftLooksAction } = await import("@/app/looks/[world]/actions");
+    const { draftKitsAction } = await import("@/app/looks/[world]/actions");
     const { revealRun } = await import("@/app/bench/actions");
-    const draft = form({ world: "holmes", steer: "" });
+    // A world nobody owns is the house's, as the two sample worlds are.
+    const draft = form({ worldId: worlds.orphan, text: "" });
 
     for (const nobody of [noReader, user(ids.A)]) {
       as(nobody);
       await expect(show(looks, pageProps({ world: "holmes" }))).rejects.toThrow(NOT_FOUND);
       await expect(show(bench, {})).rejects.toThrow(NOT_FOUND);
-      expect(await draftLooksAction(null, draft)).toMatchObject({ ok: false });
+      expect(await draftKitsAction(null, draft)).toMatchObject({ ok: false });
       expect(await revealRun(randomUUID())).toBeNull();
     }
     expect([mocked.drafted, mocked.revealed]).toEqual([0, 0]);
@@ -521,7 +526,7 @@ describe("27. the owner's own pages", () => {
     ADM();
     await expect(show(looks, pageProps({ world: "holmes" }))).resolves.toBeTypeOf("string");
     await expect(show(bench, {})).resolves.toBeTypeOf("string");
-    expect(await draftLooksAction(null, draft)).toMatchObject({ ok: true });
+    expect(await draftKitsAction(null, draft)).toMatchObject({ ok: true });
     await revealRun(randomUUID());
     expect([mocked.drafted, mocked.revealed]).toEqual([1, 1]);
   });

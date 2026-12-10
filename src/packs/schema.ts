@@ -2,7 +2,7 @@
 // live only here; the SKILL.md beside a pack is prose for agents and the writer. Every object is strict, so a misspelt
 // field fails the build instead of being ignored.
 import { z } from "zod";
-import { Key, Rule, threadsRead } from "@/src/story/rules";
+import { Key, PROTAGONIST, Rule, standingsNamed, threadsRead } from "@/src/story/rules";
 import { StageRule } from "@/src/story/stages";
 import { LENGTHS } from "@/src/story/terms";
 import { ImagePack } from "./image";
@@ -85,6 +85,15 @@ const BriefLine = Text.refine((t) => [...t.matchAll(/\{([a-z]+)\}/g)].every((m) 
   message: `only ${BRIEF_FIELDS.map((f) => `{${f}}`).join(", ")} may stand for what code fills in`,
 });
 
+/** How a thread can come out when a planner writes the thread directly (a genre that is not a whodunit): the rule that decides it, and whether the planner writes a line about it. */
+export const KindOutcome = z.strictObject({
+  key: Key,
+  when: Rule,
+  /** "written": the planner writes the line the chapter that resolves the thread is told, as the mystery's reveal; "none": the outcome carries no line. */
+  line: z.enum(["none", "written"]),
+});
+export type KindOutcome = z.infer<typeof KindOutcome>;
+
 /** The kind of question a story is built around, and what its reveals can do. */
 export const ThreadKind = z.strictObject({
   key: Key,
@@ -93,6 +102,8 @@ export const ThreadKind = z.strictObject({
   answerShape: Text,
   /** What a reveal of this thread can point at; `proof` ones point toward the truth, the others away from it. */
   revealKinds: z.array(z.strictObject({ key: Key, proof: z.boolean() })).min(1),
+  /** The ways a thread of this kind can come out, tried in order. Needed by a genre whose planner writes threads directly; the mystery's planner writes a whodunit form instead (plan-v2.ts) and has none. */
+  outcomes: z.array(KindOutcome).min(1).optional(),
   /** The words plan checks and prompts use for this kind of thread: a reveal ("clue"), whoever the answer is ("culprit"), naming them ("accusation") and what a choice does about it ("accuses"). */
   terms: z.strictObject({ reveal: Label, answer: Label, naming: Label, names: Label }),
   /** The lines a chapter's brief carries for this kind of thread. */
@@ -196,8 +207,12 @@ export const Pacing = z.strictObject({
 export const TellingRules = z.strictObject({
   /** The ways of telling the genre takes (the plan's telling modes). */
   tellings: z.array(Key).min(1),
-  /** Switches of teller or author inside a chapter the genre favours (several witnesses on one event). */
-  switches: z.array(Key),
+  /**
+   * The switches of teller, form or author inside a chapter the genre favours (several witnesses on one event), and the
+   * only ones it allows: "teller:<kind>", "form:<form>", "author:any", "person:<1|2|3>", "tense:<past|present>". Empty
+   * where the genre has no switch inside a chapter.
+   */
+  switches: z.array(z.string().regex(/^(?:teller:(?:protagonist|cast|third-party|chronicler|frame)|form:(?:prose|letter|diary|case-notes|testimony|document)|author:any|person:[123]|tense:(?:past|present))$/, "a switch such as teller:third-party or form:diary")),
   /** The most sections a chapter has; one means no switch inside a chapter. */
   maxSections: z.number().int().min(1).max(8),
   /** The fewest words a section has. */
@@ -207,12 +222,19 @@ export const TellingRules = z.strictObject({
 /** Prose a planner's prompt is built from, as written (the rules are in the rest of the pack). */
 const PlannerBlock = z.string().trim().min(1).max(3000);
 
+/** A colour as the page sets it: #rrggbb. */
+const Hex = z.string().regex(/^#[0-9a-f]{6}$/, "a colour as #rrggbb, in lowercase");
+
 export const GenrePack = z
   .strictObject({
     kind: z.literal("genre"),
     id: Id,
     version: z.number().int().min(1),
     label: Label,
+    /** What the genre's stories are called in a list of them ("Mysteries"). */
+    plural: Label,
+    /** The band that marks the genre's covers, and the ink on it (checkLook holds the pair to the readability floor). */
+    band: z.strictObject({ color: Hex, ink: Hex }),
     /** What the stories are called in a prompt ("mystery"), and what a cover, a title and a choice must never give away ("culprit, motive or means"). */
     noun: Label,
     withheld: Text,
@@ -221,6 +243,10 @@ export const GenrePack = z
       roles: PlannerBlock,
       shapes: z.strictObject({ short: PlannerBlock, long: PlannerBlock }),
       choices: z.strictObject({ short: PlannerBlock, long: PlannerBlock }),
+      /** The genre's own rules for writing the plan, one bullet each, for a planner that writes threads directly. */
+      rules: z.array(PlannerBlock).optional(),
+      /** Cases for the spoiler check of such a planner, each decided by the rules. */
+      leakExamples: z.array(Text).optional(),
     }),
     roles: z.array(Role).min(1),
     threadKinds: z.array(ThreadKind).min(1),
@@ -260,6 +286,24 @@ export const GenrePack = z
     p.stageRules.forEach((s, i) => s.when && known(["stageRules", i, "when"], s.when));
     if (!unique(p.stageRules.map((s) => s.key))) issue(["stageRules"], "stage rule keys are used twice");
     p.spoilers.forEach((s, i) => threads.has(s.thread) || issue(["spoilers", i, "thread"], `names thread "${s.thread}", which the pack has no kind for`));
+    // A standing rule names the people it reads by role (the protagonist as "protagonist"): a plan's own cast keys are not the pack's to know.
+    const roles = new Set([PROTAGONIST, ...p.roles.map((r) => r.key)]);
+    const people = (path: (string | number)[], rule: Rule) => {
+      for (const who of standingsNamed(rule)) if (!roles.has(who)) issue(path, `names "${who}", which is neither "${PROTAGONIST}" nor a role of the pack`);
+    };
+    p.toneRules.darken.forEach((d, i) => people(["toneRules", "darken", i, "when"], d.when));
+    p.offerRules.forEach((o, i) => o.kind === "includes" && people(["offerRules", i, "rule"], o.rule));
+    p.stageRules.forEach((s, i) => s.when && people(["stageRules", i, "when"], s.when));
+    p.threadKinds.forEach((k, i) =>
+      k.outcomes?.forEach((o, j) => {
+        known(["threadKinds", i, "outcomes", j, "when"], o.when);
+        people(["threadKinds", i, "outcomes", j, "when"], o.when);
+      }),
+    );
+    p.threadKinds.forEach((k, i) => {
+      if (k.outcomes && !unique(k.outcomes.map((o) => o.key))) issue(["threadKinds", i, "outcomes"], "outcome keys are used twice");
+      if (k.outcomes && !(Object.keys(k.briefs.outcomes).sort().join() === k.outcomes.map((o) => o.key).sort().join())) issue(["threadKinds", i, "outcomes"], "the outcomes and the briefs' outcomes are not the same keys");
+    });
   });
 export type GenrePack = z.infer<typeof GenrePack>;
 

@@ -5,7 +5,9 @@ import { castProblems, type CastRules } from "@/src/story/book";
 import { castPolicyOf, DEFAULT_CAST, isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { castingText, choicesText, entryText, rolesOf, shortlist, type CastingCandidate, type CastingMaterial, type EntryPoint, type RoleSpec } from "@/src/story/casting";
 import { determinantProblems, investmentsOf } from "@/src/story/determinant";
-import { castingSection } from "@/src/story/planner";
+import { castingSection, forCastChoices, plannerPrompt, repairPrompt } from "@/src/story/planner";
+import { genericPrompts, packFor } from "@/src/story/planner-generic";
+import { spinePrompt } from "@/src/story/planner-long";
 import { StoryPlan } from "@/src/story/plan";
 import { Settings } from "@/src/story/state";
 
@@ -196,10 +198,10 @@ describe("the shortlist under the reader's cast", () => {
   });
 
   it("tells a planner what the reader chose and where the story begins, and nothing for the default", () => {
-    expect(castingSection(WORLD, { settings: {} })).toBe(castingSection(WORLD));
+    expect(castingSection(WORLD, undefined, { settings: {} })).toBe(castingSection(WORLD));
     const settings = { cast: policy({ holmes: "featured", watson: "cameo", roylott: "absent" }) };
     const entry: EntryPoint = { id: "s1", role: "a locum for <b>Watson</b>", at: "book/1", text: "A practice to mind.", meets: ["Dr. Watson"] };
-    const text = castingSection(WORLD, { settings, entry, chosen: { picks: [{ role: "ally", name: "Dr. Watson", reason: "knows the practice" }, { role: "culprit", name: null, reason: "nobody fits" }] } });
+    const text = castingSection(WORLD, undefined, { settings, entry, chosen: { picks: [{ role: "ally", name: "Dr. Watson", reason: "knows the practice" }, { role: "culprit", name: null, reason: "nobody fits" }] } });
     expect(text).toMatch(/<cast_choices>[\s\S]*Featured[^\n]*Sherlock Holmes[\s\S]*Cameo[^\n]*Dr\. Watson[\s\S]*Absent[^\n]*Dr\. Grimesby Roylott[\s\S]*<\/cast_choices>/);
     expect(text).toMatch(/<entry_point>[\s\S]*a locum for ‹b›Watson‹\/b›[\s\S]*<\/entry_point>/);
     expect(text).toContain("- ally: Dr. Watson: knows the practice");
@@ -241,5 +243,30 @@ describe("determinant characters", () => {
     expect(determinantProblems(killed, [first(killed)], featured)).toEqual([expect.stringMatching(/Sherlock Holmes.*killed in chapter 3/)]);
     const hedged = withInvestment((p) => p.acts[2].beats.push("Holmes is believed dead, and is not."));
     expect(determinantProblems(hedged, [first(hedged)], featured)).toEqual([]);
+  });
+});
+
+describe("the planner prompts of a custom cast", () => {
+  const settings = (over: object = {}) => ({ protagonist: { name: "H", about: "" }, tone: "tense", person: "third" as const, ...over });
+
+  it("keep their version and text for the default cast, and take the next version, with the same system text, when the reader chose the cast or a seat", () => {
+    const plain = { settings: settings() };
+    for (const prompt of [plannerPrompt, repairPrompt, spinePrompt]) expect(forCastChoices(prompt, plain)).toBe(prompt);
+    expect(forCastChoices(plannerPrompt, { settings: settings({ cast: DEFAULT_CAST, seat: null }) })).toBe(plannerPrompt);
+
+    const entry = { id: "s1", role: "r", at: "a/1", text: "t", meets: [] };
+    const custom = [{ settings: settings({ cast: policy({ holmes: "featured" }) }) }, { settings: settings({ seat: "s1" }) }, { settings: settings(), entry }, { settings: settings(), chosen: { picks: [] } }];
+    for (const input of custom) {
+      const planner = forCastChoices(plannerPrompt, input);
+      expect([planner.id, planner.version, planner.system]).toEqual([plannerPrompt.id, 10, plannerPrompt.system]);
+      expect(forCastChoices(repairPrompt, input).version).toBe(10);
+      expect(forCastChoices(spinePrompt, input).version).toBe(4);
+    }
+    const generic = genericPrompts(packFor("romance"));
+    expect(forCastChoices(generic.plan, plain).version).toBe(1);
+    expect(forCastChoices(generic.plan, custom[0]).version).toBe(2);
+    expect(forCastChoices(generic.repair, custom[0]).version).toBe(2);
+    // The original is never changed: a later default plan is still version 9.
+    expect(plannerPrompt.version).toBe(9);
   });
 });

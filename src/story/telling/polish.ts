@@ -4,9 +4,9 @@
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
-import { rewritePrompt, type ChapterContext, type FlaggedParagraph } from "./prompt";
+import { rewritePrompt, rewriteTellingPrompt, type ChapterContext, type FlaggedParagraph } from "./prompt";
 import { findClosingSummary, findStockPhrases } from "./stock-phrases";
-import { typeset } from "./typeset";
+import { parseMark, sectionIndexes, typeset } from "./typeset";
 
 /** In bytes, as tokenBound measures: the voice sheet, the brief, and each flagged paragraph with its two neighbours. */
 export const POLISH_INPUT_CAP = 40_000;
@@ -28,7 +28,7 @@ const isFlagged = (paragraph: string, closing = false) => hitsIn(paragraph, clos
 
 /** How many of a chapter's new paragraphs are safe to store now: those before the first with a stock phrase. */
 export function releasable(paragraphs: string[]): number {
-  const first = paragraphs.findIndex((p) => isFlagged(p));
+  const first = paragraphs.findIndex((p) => !parseMark(p) && isFlagged(p));
   return first === -1 ? paragraphs.length : first;
 }
 
@@ -80,11 +80,13 @@ export async function polishChapter(
   const flagged: FlaggedParagraph[] = [];
   // The last paragraph of every chapter but the one that ends the story must land the hook and stop; the ending's closing passage may look back.
   const lands = context.brief.chapter.number < context.brief.chapter.of;
+  const sections = context.voice.telling?.sections ? sectionIndexes(paragraphs) : null;
   paragraphs.forEach((paragraph, index) => {
-    if (index < from) return;
+    // A mark (a scene break, a letter's date) is not prose: no stock phrase is looked for in it.
+    if (index < from || parseMark(paragraph)) return;
     const closing = lands && index === paragraphs.length - 1;
     const hits = hitsIn(paragraph, closing);
-    if (hits.length) flagged.push({ index, paragraph, before: paragraphs[index - 1] ?? null, after: paragraphs[index + 1] ?? null, hits, closing });
+    if (hits.length) flagged.push({ index, paragraph, before: paragraphs[index - 1] ?? null, after: paragraphs[index + 1] ?? null, hits, closing, ...(sections ? { section: sections[index] + 1 } : {}) });
   });
   if (!flagged.length) return paragraphs;
   try {
@@ -100,7 +102,7 @@ export async function polishChapter(
         maxInputTokens: POLISH_INPUT_CAP,
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(POLISH_MS)]) : AbortSignal.timeout(POLISH_MS),
       },
-      rewritePrompt,
+      context.voice.telling ? rewriteTellingPrompt : rewritePrompt,
       { context, flagged },
     );
     if (!result.ok) return paragraphs;

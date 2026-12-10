@@ -2,7 +2,7 @@
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
 import { closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
 import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
-import { CANONS, LENGTHS, TONE_LABEL, TONES, type Canon, type Length, type Tone } from "@/src/story/terms";
+import { CANONS, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
 
 /** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
 export const OFFERED_CANONS = CANONS.filter((c) => c !== "after");
@@ -92,4 +92,50 @@ export function castLine({ cast, seat, picker }: { cast: CastSettings; seat: str
     place ? `Coming in as ${place.role}` : null,
   ].filter((x): x is string => x !== null);
   return parts.length ? `${parts.join(". ")}.` : null;
+}
+
+/**
+ * The persons and tenses the edition page offers for how a story is told (plan/book-engine/c-author-and-narrator.md, C9).
+ * The engine writes them all; second person and present tense raise the stock-phrase rate, so they are offered only once
+ * the prose bench clears them (the plan's own risk): widen these two lists then, and the page shows the choices.
+ */
+export const OFFERED_PERSONS: readonly (typeof NARRATION_PERSONS)[number][] = ["third"];
+export const OFFERED_TENSES: readonly (typeof NARRATION_TENSES)[number][] = ["past"];
+
+export const PERSON_LABEL = { third: "Third person", second: "Second person" } as const;
+export const TENSE_LABEL = { past: "Past tense", present: "Present tense" } as const;
+
+/** What the page knows of how a title may be told, worked out on the server from the title's plan and the author packs. */
+export interface NarrationChoices {
+  /** Who may tell the whole story, as the plan allows: the protagonist, and a chronicler or a third party from its cast. */
+  tellers: { kind: "protagonist" | "chronicler" | "third-party"; name: string | null }[];
+  /** The author packs a story may be written in; the world's own voice first. */
+  authors: { id: string; label: string }[];
+}
+
+/** The value a teller option carries in the form. */
+export const tellerValue = (t: { kind: string; name: string | null }) => (t.name ? `${t.kind}:${t.name}` : t.kind);
+
+/** The words of a teller option: "The protagonist", "Dr. Watson, writing it up", "Mr. Farrant, who saw it". */
+export function tellerLabel(t: { kind: string; name: string | null }) {
+  if (t.kind === "protagonist" || !t.name) return "As the story is told";
+  return t.kind === "chronicler" ? `${t.name}, writing it up afterwards` : `${t.name}, who was there`;
+}
+
+/** What the reader picked, as the engine takes it: only what differs from the title's own, so a default begins the title as it stands. */
+export function narrationTerms(picked: { person: string; tense: string; teller: string; author: string }, choices: NarrationChoices): NarrationTerms | undefined {
+  const teller = choices.tellers.find((t) => tellerValue(t) === picked.teller);
+  const terms: NarrationTerms = {
+    ...(picked.person !== "third" && (NARRATION_PERSONS as readonly string[]).includes(picked.person) ? { person: picked.person as NarrationTerms["person"] } : {}),
+    ...(picked.tense !== "past" && (NARRATION_TENSES as readonly string[]).includes(picked.tense) ? { tense: picked.tense as NarrationTerms["tense"] } : {}),
+    ...(teller && teller.kind !== "protagonist" ? { teller } : {}),
+    ...(picked.author && picked.author !== "world-voice" && choices.authors.some((a) => a.id === picked.author) ? { author: picked.author } : {}),
+  };
+  return Object.keys(terms).length ? terms : undefined;
+}
+
+/** What the page offers for a title: who may tell it, as its plan allows, and the author packs, the world's own voice first. */
+export function narrationChoices(tellers: NarrationChoices["tellers"], authors: { id: string; label: string }[]): NarrationChoices {
+  const own = authors.filter((a) => a.id === "world-voice").map((a) => ({ id: a.id, label: "The book’s own voice" }));
+  return { tellers, authors: [...own, ...authors.filter((a) => a.id !== "world-voice")] };
 }

@@ -1,5 +1,6 @@
 // Synthetic catalogue. Every title, cover and passage here is a design sample,
 // not output from a built world. Replace with real worlds when they exist.
+import { GENRE_BANDS } from "../src/packs/genres.generated";
 
 export type Genre = "mystery" | "romance" | "adventure";
 export type Tone = "light" | "wry" | "tense" | "dark";
@@ -38,11 +39,19 @@ export type Title = {
   live?: true;
 };
 
+/** A genre's name as its pack gives it; adventure has no pack yet. */
+const genreLabel = (id: Genre, fallback: string) => GENRE_BANDS.find((g) => g.id === id)?.label ?? fallback;
+
 export const GENRES: Record<Genre, { label: string }> = {
-  mystery: { label: "Mystery" },
-  romance: { label: "Romance" },
+  mystery: { label: genreLabel("mystery", "Mystery") },
+  romance: { label: genreLabel("romance", "Romance") },
   adventure: { label: "Adventure" },
 };
+
+/** The genres a world offers its readers, in the plural ("Mysteries, Romances"): its allowed genre packs, which is every built genre pack for now. */
+export function genresOffered(): string {
+  return GENRE_BANDS.map((g) => g.plural).join(", ");
+}
 
 export const WORLDS: Record<WorldId, { name: string; source: string }> = {
   holmes: {

@@ -11,7 +11,7 @@ export const RECALL_LIMIT = 15;
 export type RecalledFact = Fact & { chapter: number; score: number };
 
 /** How a fact reads in a prompt. */
-export const factLine = (f: Fact) => (f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
+export const factLine = (f: Fact) => (f.says ? `${f.says} says: ${f.text}` : f.kind === "belief" ? `${f.holder} believes: ${f.text}` : `${f.subject}: ${f.text}`);
 
 /**
  * How a recalled fact reads in a prompt: the chapter's own words, which are the record, and the fact as noted from

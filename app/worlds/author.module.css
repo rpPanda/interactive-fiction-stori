@@ -1530,3 +1530,29 @@
   display: grid;
   gap: 0.125rem;
 }
+
+/* The feel an author describes for the page's kit. */
+.brief {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.briefHeading {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.dials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+
+@media (max-width: 700px) {
+  .dials {
+    grid-template-columns: 1fr;
+  }
+}

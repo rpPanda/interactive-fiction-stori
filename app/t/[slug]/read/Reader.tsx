@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
-import { allTitles, formatNumber } from "@/lib/catalogue";
+import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
 import {
   ARRIVE_KEY,
   beginNewEdition,
@@ -16,16 +16,25 @@ import {
   readEdition,
   readProgress,
   saveEdition,
+  setNightChoice,
+  setTextStep,
   setWholeChapter,
   useEdition,
   useEditions,
+  useNightChoice,
+  useTextStep,
   useWholeChapter,
   type Edition,
+  type NightChoice,
 } from "@/lib/edition";
 import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
-import { lookStyle, type Look } from "@/lib/look";
+import type { Kit } from "@/lib/kit";
+import { groupsOf } from "@/lib/kit-style";
+import { motionMs } from "@/lib/kit-vocab";
+import { lookData, lookStyle, lookWords, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
+import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type StoryView } from "@/lib/story";
@@ -33,6 +42,8 @@ import type { ReaderStory } from "@/src/story/view";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF } from "./Journal";
+import { legendOf, peopleMet, runningHead, startsScene, type ChapterExtras } from "./kit-marks";
+import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, SceneBreak } from "./KitParts";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -52,7 +63,6 @@ const SAMPLE_LINKS: { state: SampleState | null; label: string }[] = [
   { state: "dark", label: "A dark ending" },
 ];
 
-const ROMAN = ["I", "II", "III", "IV"];
 const KEPT_AT = 5; // the resumed samples stopped after this many paragraphs
 
 // Timing of a chapter being written, after the S1 bench for the chosen writer (Terra, high
@@ -114,17 +124,26 @@ function noop() {
   return () => {};
 }
 
-function useReducedMotion() {
+function useMedia(query: string) {
   return useSyncExternalStore(
     (onChange) => {
-      const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const q = window.matchMedia(query);
       q.addEventListener("change", onChange);
       return () => q.removeEventListener("change", onChange);
     },
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
+
+const useReducedMotion = () => useMedia("(prefers-reduced-motion: reduce)");
+const useDeviceDark = () => useMedia("(prefers-color-scheme: dark)");
+
+/**
+ * The page's dress as it stands before the reader's own choices are known: the look's variables, the night inks and the
+ * kit's attributes. The page follows the device's light until the reader chooses (read.module.css).
+ */
+const dress = (look: Look | Kit) => ({ style: { ...lookStyle(look), ...nightStyle(look) }, "data-mode": "auto", ...lookData(look) });
 
 /** True only when the title page has just opened this book in this tab. */
 function useArriving(slug: string) {
@@ -149,7 +168,7 @@ type Props = {
   slug: string;
   title: ReadTitle | null;
   story: SampleStory | null;
-  look: Look;
+  look: Look | Kit;
   samples?: boolean;
   /** The sample world's place plates and each sample's state paths: sent only by the samples route, so a real reading page carries none. */
   sampleData?: { places: Record<string, Place>; paths: SamplePaths };
@@ -160,8 +179,8 @@ const NO_PLACES: Record<string, Place> = {};
 const NO_PATHS: SamplePaths = {};
 
 /** The page's still ground, shown only while a first load works out its address. */
-export function ReaderShell({ look }: { look: Look }) {
-  return <main className={styles.page} style={lookStyle(look)} />;
+export function ReaderShell({ look }: { look: Look | Kit }) {
+  return <main className={styles.page} {...dress(look)} />;
 }
 
 export function Reader(props: Props) {
@@ -181,9 +200,9 @@ export function Reader(props: Props) {
 }
 
 /** A title that is neither on the shelf nor kept in this browser's edition. */
-function Gone({ look }: { look: Look }) {
+function Gone({ look }: { look: Look | Kit }) {
   return (
-    <main className={styles.page} style={lookStyle(look)}>
+    <main className={styles.page} {...dress(look)}>
       <article className={styles.column}>
         <h1 className={styles.waiting}>This title is no longer on the shelf.</h1>
         <Link href="/" className={styles.textControl}>
@@ -223,6 +242,8 @@ function Book({
   const [arrived, setArrived] = useState(false); // the arrival has played out
   const [local, setLocal] = useState<Progress>(() => sampleProgress(sample, t.slug, samplePaths));
   const [localWhole, setLocalWhole] = useState<boolean | null>(null);
+  const [localNight, setLocalNight] = useState<NightChoice | null>(null);
+  const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
@@ -260,6 +281,19 @@ function Book({
   const who = (liveView as { viewpoint?: string | null } | null)?.viewpoint ?? edition?.viewpoint ?? t.viewpoint;
   const number = edition?.number;
   const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
+  // The reader's comfort wins over the kit, within the floor: the page's light follows the device until it is chosen.
+  const storedNight = useNightChoice();
+  const storedStep = useTextStep();
+  const deviceDark = useDeviceDark();
+  const nightChoice: NightChoice = (persist ? storedNight : (localNight ?? storedNight)) ?? "auto";
+  const textStep: TextStep = (persist ? storedStep : (localStep ?? storedStep)) ?? "standard";
+  const night = nightChoice === "night" || (nightChoice === "auto" && deviceDark);
+  const g = groupsOf(look);
+  const words = lookWords(look);
+  const data = lookData(look);
+  const closeMark = data["data-close-mark"];
+  const choiceMark = data["data-choice-mark"];
+  const arriveMs = motionMs(g.motion).arrival;
 
   // The stored edition is the truth, so another tab's progress is never overwritten.
   const stored = readProgress(edition);
@@ -324,6 +358,7 @@ function Book({
   // A live chapter read to its end whose choices the engine has not offered yet: the page holds a ruled blank where they will be set.
   const awaitingOffer = isLive && offerPending && chapterRead && !unavailable;
   const question = isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name);
+  const legend = legendOf(g.choices.legend, question, who ? fill("{first}", who) : isLive ? null : fill("{first}", name));
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
@@ -346,7 +381,7 @@ function Book({
     let retry = 0;
     let gone = false;
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
-    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), printedFor: edition.name };
+    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
     const attempt = async () => {
       const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;
@@ -431,13 +466,13 @@ function Book({
     const timer = window.setTimeout(() => {
       forget();
       setArrived(true);
-    }, 2500);
+    }, arriveMs + 600);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       forget();
     };
-  }, [arriving]);
+  }, [arriving, arriveMs]);
 
   // A write is made against the choices this page was showing. If another tab has moved the
   // story on since, the write is dropped and this page follows the other tab instead.
@@ -668,16 +703,19 @@ function Book({
     });
   }, []);
 
-  // The browser's own surfaces (overscroll, scrollbar) take the world's colours too.
+  // The browser's own surfaces (overscroll, scrollbar, form controls) take the world's colours too, by day or night.
   useEffect(() => {
     const root = document.documentElement;
-    root.style.background = look.colors.ground;
-    root.style.scrollbarColor = `${look.colors.ink2} ${look.colors.ground}`;
+    const { ground, ink2 } = night ? nightOf(look).colors : look.colors;
+    root.style.background = ground;
+    root.style.scrollbarColor = `${ink2} ${ground}`;
+    root.style.colorScheme = night ? "dark" : "";
     return () => {
       root.style.background = "";
       root.style.scrollbarColor = "";
+      root.style.colorScheme = "";
     };
-  }, [look]);
+  }, [look, night]);
 
   // Space continues and J opens the journal. Typing is left alone; a focused control keeps
   // its own Space. The journal as a sheet is modal and takes every key; as a leaf beside the
@@ -707,13 +745,17 @@ function Book({
   const read: Paragraph[] = view
     ? [...view.chapters.slice(0, ci).flatMap((c) => c.paragraphs), ...seq.slice(0, shown)]
     : [];
+  const met = g.marginalia.whosWho === "margin" ? peopleMet(read, view, t.cast) : [];
+  const worldName = edition?.world ?? (t.world ? WORLDS[t.world].name : null);
 
-  function renderBeat(b: Paragraph) {
+  /** `scene`: a new scene begins at this paragraph, which the kit marks (a plate already marks one). */
+  function renderBeat(b: Paragraph, scene = false) {
     const place = b.place ? places[b.place] : undefined;
     const firstHere = b.place && !seenPlaces.has(b.place);
     if (b.place) seenPlaces.add(b.place);
     return (
       <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
+        {scene && !(firstHere && place?.plate) ? <SceneBreak kind={g.breaks.scene} /> : null}
         {firstHere && place?.plate ? (
           <figure className={styles.plate}>
             <Image
@@ -731,8 +773,10 @@ function Book({
     );
   }
 
-  function renderChapter(ch: ChapterView, i: number) {
+  function renderChapter(chapter: ChapterView, i: number) {
+    const ch = chapter as ChapterView & ChapterExtras;
     const isCurrent = i === ci;
+    let lastPlace: string | undefined;
     const paragraphs = isCurrent ? seq.slice(0, Math.min(shown, ch.paragraphs.length)) : ch.paragraphs;
     const epilogue = isCurrent && ending ? seq.slice(ch.paragraphs.length, shown) : [];
     const beingSet = isCurrent && !unavailable && (!allSet || awaitingOffer);
@@ -745,27 +789,30 @@ function Book({
     };
     return (
       <section key={ch.number} className={styles.chapter} aria-labelledby={`chapter-${ch.number}`}>
+        {i > 0 ? <CloseMark kind={closeMark} /> : null}
         {i === 0 ? <div className={styles.band} aria-hidden="true" /> : null}
+        <Headpiece kind={g.openings.headpiece} />
         <div className={styles.headingRow}>
           <h2 className={styles.heading} id={`chapter-${ch.number}`}>
-            <span className={styles.chapterNo}>
-              Chapter {numberWord(ch.number)}
-              {ch.last ? ", the last" : ""}
-            </span>{" "}
-            <span>{ch.title}</span>
+            <ChapterNumber style={g.openings.number} n={ch.number} last={ch.last} /> <span>{ch.title}</span>
           </h2>
           {beingSet ? (
             <p className={styles.slug} aria-hidden="true">
               Being set
             </p>
           ) : null}
+          {isCurrent && met.length ? <MarginPeople people={met} /> : null}
         </div>
+        <Epigraph kind={g.openings.epigraph} epigraph={ch.epigraph} />
         {i === 0 && samples && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
         <div className={styles.beats}>
-          {paragraphs.map((b, j) => (
+          {paragraphs.map((b, j) => {
+            const scene = startsScene(lastPlace, b.place);
+            if (b.place) lastPlace = b.place;
+            return (
             <div key={b.id}>
-              {renderBeat(b)}
+              {renderBeat(b, scene)}
               {i === 0 && j === KEPT_AT - 1 && (sample === "resume" || sample === "elsewhere") ? (
                 <p className={styles.kept} ref={keptRef}>
                   {sample === "elsewhere"
@@ -774,15 +821,19 @@ function Book({
                 </p>
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {epilogue.length ? (
           <div className={styles.epilogue}>
+            <CloseMark kind={closeMark} />
             <h2 className={styles.epilogueHeading}>Epilogue</h2>
-            <div className={styles.beats}>{epilogue.map(renderBeat)}</div>
+            <div className={styles.beats}>{epilogue.map((b) => renderBeat(b))}</div>
           </div>
         ) : null}
+
+        {g.marginalia.footnotes === "on" && ch.notes?.length ? <Footnotes notes={ch.notes} /> : null}
 
         {isCurrent && blank
           ? (() => {
@@ -851,7 +902,7 @@ function Book({
               advance();
             }}
           >
-            Continue <span className={styles.key}>Space</span>
+            {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
 
@@ -864,7 +915,14 @@ function Book({
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
             <legend className={styles.choicesLegend} tabIndex={-1}>
-              {question}
+              {legend === question ? (
+                question
+              ) : (
+                <>
+                  <span aria-hidden="true">{legend}</span>
+                  <span className="visually-hidden">{question}</span>
+                </>
+              )}
             </legend>
             {isLive && liveNote ? (
               <p className={styles.waiting} role="status">
@@ -877,7 +935,7 @@ function Book({
                   <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp))}
                   >
                     <span className={styles.marker} aria-hidden="true">
-                      {look.marks.choice === "ledger" ? ROMAN[k] : null}
+                      <ChoiceMark kind={choiceMark} index={k} />
                     </span>
                     <span className={styles.choiceText}>
                       <span className={styles.choiceLabel}>{fill(c.label, name)}</span>
@@ -905,11 +963,12 @@ function Book({
   return (
     <main
       className={styles.page}
-      style={{ ...lookStyle(look), ...bandStyle(t) }}
-      data-choice={look.marks.choice}
-      data-close={look.marks.close}
+      style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
+      {...data}
       data-frame={look.marks.plateFrame}
-      data-arrive={arriving && !arrived ? (settled ? "settle" : "flood") : undefined}
+      data-mode={nightChoice}
+      data-dark={night || undefined}
+      data-arrive={arriving && !arrived && g.motion.arrival !== "none" ? (settled ? "settle" : "flood") : undefined}
       data-ready={ready || undefined}
       data-journal={journalOpen || undefined}
     >
@@ -917,7 +976,9 @@ function Book({
         <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}
         </Link>
-        <p className={styles.runningTitle}>{t.title}</p>
+        <p className={styles.runningTitle}>
+          {runningHead(g.words.runningHead, { title: t.title, world: worldName, chapter: current?.title ?? null })}
+        </p>
         <button
           type="button"
           className={styles.journalButton}
@@ -927,7 +988,7 @@ function Book({
           aria-keyshortcuts="J"
           onClick={() => (journalOpen ? closeJournal() : openJournal())}
         >
-          Journal
+          {words.journal}
         </button>
       </header>
 
@@ -956,8 +1017,9 @@ function Book({
         ) : (
           <section className={styles.chapter} aria-labelledby="chapter-1">
             <div className={styles.band} aria-hidden="true" />
+            <Headpiece kind={g.openings.headpiece} />
             <h2 className={styles.heading} id="chapter-1">
-              <span className={styles.chapterNo}>Chapter one</span>
+              <ChapterNumber style={g.openings.number} n={1} last={false} />
               {t.chapterOne ? <> <span>{t.chapterOne}</span></> : null}
             </h2>
             {isLive ? (
@@ -1003,6 +1065,7 @@ function Book({
             name={name}
             number={number}
             look={look}
+            end={words.end}
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
             after={after}
@@ -1032,7 +1095,7 @@ function Book({
       {/* A live region, always in the page: a short cue for what has changed (a passage, a wait, the choices, the end). The prose itself is read in the column. */}
       <p className="visually-hidden" role="status">
         {finished
-          ? `${fresh.length ? "Passage added. " : ""}The end. The bound edition follows.`
+          ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
           : choosing
             ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
             : waiting && blank
@@ -1071,6 +1134,12 @@ function Book({
               }
         }
         reduced={reduced}
+        journalName={words.journal}
+        night={night}
+        nightChoice={nightChoice}
+        onNight={persist ? setNightChoice : setLocalNight}
+        textStep={textStep}
+        onTextStep={persist ? setTextStep : setLocalStep}
       />
     </main>
   );
@@ -1122,6 +1191,7 @@ function BoundEdition({
   name,
   number,
   look,
+  end,
   endedOn,
   onNewEdition,
   after,
@@ -1135,7 +1205,8 @@ function BoundEdition({
   ending: EndingView;
   name: string;
   number?: number;
-  look: Look;
+  look: Look | Kit;
+  end: string;
   endedOn?: string;
   onNewEdition?: () => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -1152,7 +1223,7 @@ function BoundEdition({
   return (
     <section className={styles.bound} aria-labelledby="bound-heading">
       <p className={styles.endLine} style={step()}>
-        The end.
+        {end}
       </p>
 
       <div className={styles.boundPage}>

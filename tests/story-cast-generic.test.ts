@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ROMANCE_SETTINGS, ROMANCE_SHORT, romanceCasting, romanceWorld } from "@/fixtures/stories/romance";
+import type { Db } from "@/src/db";
+import { getPack } from "@/src/packs";
+import { DEFAULT_CAST } from "@/src/story/cast-policy";
+import { planStory } from "@/src/story/planner";
+import { plannedFrom } from "@/src/story/planner-generic";
+import type { Brief } from "@/src/story/brief";
+
+// The generic planner (a genre that is not the mystery) is held to the reader's cast and seat as the mystery's is.
+const model = vi.hoisted(() => ({ calls: [] as { id: string; version: number; text: string }[], answers: [] as unknown[] }));
+vi.mock("@/src/llm/call", async (original) => ({
+  ...(await original<typeof import("@/src/llm/call")>()),
+  callStructured: vi.fn(async (_ctx: unknown, prompt: { id: string; version: number; render: (i: never) => string }, input: never) => {
+    model.calls.push({ id: prompt.id, version: prompt.version, text: prompt.render(input) });
+    if (prompt.id.startsWith("story.plan.leaks")) {
+      const given = input as { briefs: Brief[] };
+      const output = { briefs: given.briefs.map((_, index) => ({ index, reasoning: "fine", leaks: false, quote: "" })), sheets: { reasoning: "fine", leaks: false, quote: "" } };
+      return { ok: true, output, callId: "c", costUsd: null, attemptIds: ["leak"] };
+    }
+    const output = model.answers.shift();
+    return output ? { ok: true, output, callId: "c", costUsd: null, attemptIds: [`${prompt.id}#${model.calls.length}`] } : { ok: false, error: "no answer", callId: "c", attemptIds: [] };
+  }),
+}));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
+
+const pack = getPack("genre", "romance", 1)!;
+const casting = { ...romanceCasting(), candidates: romanceCasting().candidates.map((c) => ({ ...c, id: c.name })) };
+const answer = (swap?: [string, string]) => {
+  const text = JSON.stringify({ reasoning: "Harriet and Ashby.", plan: plannedFrom(pack, ROMANCE_SHORT) });
+  return JSON.parse(swap ? text.split(swap[0]).join(swap[1]) : text);
+};
+const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", ...extra }, "unit/cast-generic");
+
+beforeEach(() => {
+  model.calls = [];
+  model.answers = [];
+});
+
+describe("a genre other than the mystery, planned for a reader who chose the cast", () => {
+  it("is planned as it always was for the default cast: version 1, no cast sections", async () => {
+    model.answers = [answer()];
+    const result = await planned({ ...ROMANCE_SETTINGS, cast: DEFAULT_CAST });
+    expect(result.ok).toBe(true);
+    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", 1], ["story.plan.leaks.romance", 1]]);
+    expect(model.calls[0].text).not.toMatch(/cast_choices|entry_point|chosen_cast/);
+  });
+
+  it("shows the planner the reader's choices, the seat and the casting under a version of its own, and sends back a plan that casts someone kept absent", async () => {
+    const entry = { id: "s1", role: "a guest at the assembly", at: "book/1", text: "An invitation arrives.", meets: ["Charlotte Lucas"] };
+    const settings = { ...ROMANCE_SETTINGS, seat: "s1", cast: { default: "leads-present" as const, presence: { "Charlotte Lucas": "absent" as const, "Mr. Charles Bingley": "featured" as const } } };
+    const chosen = { picks: [{ role: "love-interest", name: "Mr. Charles Bingley", reason: "A good-natured gentleman." }] };
+    // The first plan casts Charlotte Lucas; the second has her name taken out of the plan altogether.
+    model.answers = [answer(), answer(["Charlotte Lucas", "Miss Hartley"])];
+    const result = await planned(settings, { entry, chosen });
+
+    const [first, second] = model.calls;
+    expect([first.id, first.version, second.id, second.version]).toEqual(["story.plan.romance", 2, "story.plan.romance.repair", 2]);
+    for (const text of [first.text, second.text]) {
+      expect(text).toMatch(/<cast_choices>[\s\S]*Featured[^\n]*Mr\. Charles Bingley[\s\S]*Absent[^\n]*Charlotte Lucas[\s\S]*<\/cast_choices>/);
+      expect(text).toContain("<entry_point>");
+      expect(text).toContain("<chosen_cast>");
+      expect(text).toContain("- love-interest: Mr. Charles Bingley: A good-natured gentleman.");
+    }
+    expect(second.text).toContain("is absent from this book at the reader's wish");
+    // Bingley was asked for and neither plan casts him: the featured rule reached the generic check too, so the plan is refused.
+    expect(second.text).toMatch(/Mr\. Charles Bingley.*featured/);
+    expect(result.ok).toBe(false);
+  });
+});

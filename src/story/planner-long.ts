@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
+import type { GenrePack } from "@/src/packs/schema";
 import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
@@ -22,6 +23,7 @@ import {
   castingSection,
   castRulesOf,
   DATA_NOTE,
+  forCastChoices,
   hintText,
   OPEN_ACTIONS,
   PLAN_INPUT_CAP,
@@ -35,7 +37,7 @@ import {
   type PlannerInput,
   type PlanResult,
 } from "./planner";
-import { repeatProblems } from "./recent";
+import { repeatProblems, type RecentPlan } from "./recent";
 import type { Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
 import { asData } from "./untrusted";
@@ -73,7 +75,7 @@ export const PartOutput = z.object({
 export type PartOutput = z.infer<typeof PartOutput>;
 
 
-const LONG_ALTERNATING = `  - "alternating": by turns through two people. viewpoints holds the protagonist, then a second viewpoint who is a cast member (name exactly as in the cast, with their about line) and not a suspect. The odd chapters are seen through the protagonist, the even chapters through the second viewpoint; both are on stage throughout. A choice is what whoever acts in the next chapter does or says, so the actions after an odd chapter are the second viewpoint's (their name in each deed's label) and those after an even chapter are the protagonist's. span is null.`;
+export const LONG_ALTERNATING = `  - "alternating": by turns through two people. viewpoints holds the protagonist, then a second viewpoint who is a cast member (name exactly as in the cast, with their about line) and not a suspect. The odd chapters are seen through the protagonist, the even chapters through the second viewpoint; both are on stage throughout. A choice is what whoever acts in the next chapter does or says, so the actions after an odd chapter are the second viewpoint's (their name in each deed's label) and those after an even chapter are the protagonist's. span is null.`;
 
 const SPINE_SYSTEM = `You plan the spine of one long mystery set in an existing story world, to be read like a novel with choices: the request says how many chapters and parts, and after every chapter but the last the reader chooses what happens next. It is a story, not a game: there is no losing and no early end; every route reads every chapter, the truth always comes out in the last one, and what differs is what it cost and where it leaves the protagonist. You decide what is true and what can happen. The spine is the cover, the cast, the fixed secrets, the clues, the parts and each chapter in coarse beats. Another call then plans each part's chapters and choices in detail from your spine, and another model writes the prose later, from briefs made out of the plan, and never sees the secrets until the last chapter.
 
@@ -132,7 +134,7 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   schemaName: "story_spine",
   schema: SpineOutput,
   render: (input) =>
-    `${worldText(input.world)}${castingSection(input.casting, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
+    `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length)}.`,
 };
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
@@ -159,8 +161,8 @@ ${BORDERLINE}
 
 Write the reasoning first, briefly, then the chapters and the actions.`;
 
-export interface PartInput {
-  spine: Spine;
+export interface PartInput<S = Spine> {
+  spine: S;
   /** The part to plan, from 0. */
   index: number;
   settings: Settings;
@@ -186,9 +188,9 @@ function spineData(spine: Spine, index: number) {
   };
 }
 
-const chaptersOf = (spine: Spine) => spine.parts.at(-1)!.to;
+export const chaptersOf = (spine: { parts: { to: number }[] }) => spine.parts.at(-1)!.to;
 /** The last chapter an action is offered after in a part: the second to last chapter of the story ends them. */
-const lastAfter = (spine: Spine, index: number) => Math.min(spine.parts[index].to, chaptersOf(spine) - 1);
+export const lastAfter = (spine: { parts: { to: number }[] }, index: number) => Math.min(spine.parts[index].to, chaptersOf(spine) - 1);
 
 function partRequest({ spine, index, settings, world }: PartInput): string {
   const part = spine.parts[index];
@@ -369,11 +371,22 @@ export function partOutputProblems(spine: Spine, index: number, out: PartOutput)
   return problems;
 }
 
-interface Span {
+export interface Span {
   from: number;
   to: number;
   findsClues: string[];
 }
+
+/** The words a genre's plan messages use (a thread kind's terms, and the genre's name), which decide how a problem is told apart. */
+export interface ProblemTerms {
+  reveal: string;
+  answer: string;
+  naming: string;
+  names: string;
+  /** The genre's name, lowercase, as "a mystery needs at least two suspects" says it. */
+  noun: string;
+}
+export const MYSTERY_TERMS: ProblemTerms = { reveal: "clue", answer: "culprit", naming: "accusation", names: "accuses", noun: "mystery" };
 
 /** Problems that belong to the spine and cannot be fixed by the parts, by how they begin. */
 const SPINE_FIRST = [
@@ -384,9 +397,12 @@ const SPINE_FIRST = [
   /^a short story has no parts/,
   /^a (?:short|medium|novel) story has \d/,
 ];
-const SPINE_OWN = [
+const spineOwn = (t: ProblemTerms) => [
   /^cast member /,
   /^two cast members/,
+  /^no cast member has the role/,
+  /^more than one cast member has/,
+  /^"protagonist" stands for/,
   /^the protagonist is in the cast/,
   /^the viewpoint character/,
   /^the (?:narrator|second viewpoint) /,
@@ -394,11 +410,10 @@ const SPINE_OWN = [
   /^a narrated story/,
   /^only a story told across time jumps/,
   /^a story told across time jumps names its span/,
-  /^the culprit is not among/,
-  /^unknown cast key "/,
-  /^a mystery needs at least two suspects/,
-  /^(?:cast|clue) key "[^"]*" is used twice/,
-  /^no clue points at/,
+  new RegExp(`^the ${t.answer} is not among`),
+  new RegExp(`^a ${t.noun} needs at least two suspects`),
+  new RegExp(`^(?:cast|${t.reveal}) key "[^"]*" is used twice`),
+  new RegExp(`^no ${t.reveal} points at`),
   /^proofNeeded is/,
   /^the book's material/,
   /^the invented character /,
@@ -420,7 +435,8 @@ const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}']+/gu) 
  * kinds, the signature or the cover, to the spine, which no part can change; any other, a fact about the whole plan
  * (no route reaches an ending), to every part. The result has an entry for every part.
  */
-export function attributeProblems(problems: string[], plan: Pick<StoryPlan, "acts" | "actions">, spans: Span[]): { spine: string[]; byPart: Map<number, string[]> } {
+export function attributeProblems(problems: string[], plan: Pick<StoryPlan, "acts" | "actions">, spans: Span[], terms: ProblemTerms = MYSTERY_TERMS): { spine: string[]; byPart: Map<number, string[]> } {
+  const SPINE_OWN = spineOwn(terms);
   const spine: string[] = [];
   const byPart = new Map<number, string[]>(spans.map((_, i) => [i, []]));
   const total = spans.at(-1)?.to ?? 0;
@@ -462,14 +478,14 @@ export function attributeProblems(problems: string[], plan: Pick<StoryPlan, "act
       spine.push(p);
       continue;
     }
-    const clue = /^clue "([^"]*)" can never be found/.exec(p);
+    const clue = new RegExp(`^${terms.reveal} "([^"]*)" can never be found`).exec(p);
     if (clue) {
       if (!give(p, [spans.findIndex((s) => s.findsClues.includes(clue[1]))])) spine.push(p);
       continue;
     }
     const flag = /^flag "([^"]*)" is set but nothing requires it/.exec(p);
     if (flag && give(p, plan.actions.filter((a) => a.effects.flags.includes(flag[1])).map((a) => partOfKey(a.key)))) continue;
-    if (/^no action (?:accuses the culprit|makes a wrong accusation)/.test(p) && total) {
+    if (new RegExp(`^no action (?:${terms.names} the ${terms.answer}|makes a wrong ${terms.naming})`).test(p) && total) {
       byPart.get(spans.length - 1)!.push(p);
       continue;
     }
@@ -488,11 +504,64 @@ export interface LongDeps {
 const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [...validatePlan(plan, settings), ...planningProblems(plan, settings)];
 
 /**
+ * What a genre's long planner differs in: its prompts and the shapes they return, and the checks that read the spine and
+ * the parts (which clues or moments each part finds). The mystery's is the whodunit form; planner-generic.ts has the
+ * form of a genre whose planner writes threads directly. The calls and the repair round are the same (runLong).
+ */
+export interface LongForm<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }> {
+  spinePrompt: PromptModule<SpineInput, { reasoning: string; spine: S }>;
+  partPrompt: PromptModule<PartInput<S>, O>;
+  partRepairPrompt: PromptModule<PartInput<S> & { previous: O; problems: string[] }, O>;
+  spineProblems(spine: S, length: LongLength): string[];
+  skeleton(spine: S, casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan;
+  assemble(spine: S, outputs: (O | null)[], casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan;
+  partProblems(spine: S, index: number, out: O): string[];
+  spans(spine: S): Span[];
+  /** What of the plan's own cast and roles only the genre checks, against the world's characters. */
+  castProblems(plan: StoryPlan, casting: CastingMaterial): string[];
+  /** Why the plan is too like the world's recent plans. */
+  repeats(plan: StoryPlan, recent: RecentPlan[]): string[];
+  terms: ProblemTerms;
+  /** The pack whose roles the cast is held to: the genre's own. */
+  pack: Pick<GenrePack, "roles">;
+}
+
+const MYSTERY_FORM: LongForm<Spine, PartOutput> = {
+  spinePrompt,
+  partPrompt,
+  partRepairPrompt,
+  spineProblems,
+  skeleton,
+  assemble: assembleLong,
+  partProblems: partOutputProblems,
+  spans: (spine) => spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues })),
+  castProblems: () => [],
+  repeats: repeatProblems,
+  terms: MYSTERY_TERMS,
+  pack: PACK,
+};
+
+/**
  * Plans a medium or novel story: the spine, then every part at once, then the checks. The parts with problems are
  * planned again once, with the problems listed. At most one spine call, one call for each part, and one for each part
- * with a problem; a problem only the spine could fix ends the attempt.
+ * with a problem; a problem only the spine could fix ends the attempt. A genre that is not the mystery is planned in the
+ * form its pack gives (planner-generic.ts); the mystery's is as it always was.
  */
 export async function planLongStory(db: Db, given: PlannerInput, unit: string, deps: LongDeps = {}): Promise<PlanResult> {
+  if (given.genre && given.genre !== PACK.id) {
+    const { genericLongForm, packFor } = await import("./planner-generic");
+    return runLong(genericLongForm(packFor(given.genre)), db, given, unit, deps);
+  }
+  return runLong(MYSTERY_FORM, db, given, unit, deps);
+}
+
+async function runLong<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }>(
+  form: LongForm<S, O>,
+  db: Db,
+  given: PlannerInput,
+  unit: string,
+  deps: LongDeps,
+): Promise<PlanResult> {
   const length = given.length;
   if (!length) throw new Error("planLongStory plans a medium or novel story");
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
@@ -502,26 +571,26 @@ export async function planLongStory(db: Db, given: PlannerInput, unit: string, d
   const callIds: string[] = [];
   const fail = (problems: string[]): PlanResult => ({ ok: false, problems: [...new Set(problems)], callIds });
 
-  const first = await callStructured(ctx, spinePrompt, input);
+  const first = await callStructured(ctx, forCastChoices(form.spinePrompt, input), input);
   callIds.push(...first.attemptIds);
   if (!first.ok) return fail([first.error]);
   const spine = first.output.spine;
 
-  const early = [...spineProblems(spine, length)];
+  const early = [...form.spineProblems(spine, length)];
   if (!early.length) {
-    const bare = skeleton(spine, casting, settings, length);
-    early.push(...castProblems(bare, casting, castRulesOf(given)), ...repeatProblems(bare, recent));
+    const bare = form.skeleton(spine, casting, settings, length);
+    early.push(...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
   }
   if (early.length) return fail(early);
 
-  const spans: Span[] = spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues }));
-  const runPart = async (index: number, previous: PartOutput | null, problems: string[]): Promise<PartOutput | string> => {
+  const spans = form.spans(spine);
+  const runPart = async (index: number, previous: O | null, problems: string[]): Promise<O | string> => {
     const request = { spine, index, settings, world: given.world };
-    const result = previous ? await callStructured(ctx, partRepairPrompt, { ...request, previous, problems }) : await callStructured(ctx, partPrompt, request);
+    const result = previous ? await callStructured(ctx, form.partRepairPrompt, { ...request, previous, problems }) : await callStructured(ctx, form.partPrompt, request);
     callIds.push(...result.attemptIds);
     return result.ok ? result.output : result.error;
   };
-  const planParts = async (indexes: number[], previous: (PartOutput | null)[], problems: Map<number, string[]>) => {
+  const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>) => {
     const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [])));
     const outputs = [...previous];
     const errors = new Map<number, string[]>();
@@ -534,7 +603,7 @@ export async function planLongStory(db: Db, given: PlannerInput, unit: string, d
   };
 
   /** Everything wrong with the parts as they stand: what a part got wrong, what the whole plan breaks, and what the spoiler check finds. */
-  const examine = async (outputs: (PartOutput | null)[], errors: Map<number, string[]>) => {
+  const examine = async (outputs: (O | null)[], errors: Map<number, string[]>) => {
     const byPart = new Map<number, string[]>(spans.map((_, i) => [i, [...(errors.get(i) ?? [])]]));
     const spineFound: string[] = [];
     const merge = (found: { spine: string[]; byPart: Map<number, string[]> }) => {
@@ -543,14 +612,14 @@ export async function planLongStory(db: Db, given: PlannerInput, unit: string, d
     };
     // A part that did not answer has nothing to check; asking it again comes first.
     if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart };
-    const plan = assembleLong(spine, outputs, casting, settings, length);
-    outputs.forEach((o, i) => byPart.get(i)!.push(...partOutputProblems(spine, i, o!)));
-    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, settings), ...castSheetProblems(plan)];
-    merge(attributeProblems(whole, plan, spans));
+    const plan = form.assemble(spine, outputs, casting, settings, length);
+    outputs.forEach((o, i) => byPart.get(i)!.push(...form.partProblems(spine, i, o!)));
+    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, settings), ...castSheetProblems(plan), ...form.castProblems(plan, casting)];
+    merge(attributeProblems(whole, plan, spans, form.terms));
     if (!spineFound.length && ![...byPart.values()].some((ps) => ps.length)) {
       const leaks = await modelLeaks(db, plan, settings, unit, deps.briefsOf);
       callIds.push(...leaks.callIds);
-      merge(attributeProblems(leaks.problems, plan, spans));
+      merge(attributeProblems(leaks.problems, plan, spans, form.terms));
     }
     return { plan, spine: spineFound, byPart };
   };

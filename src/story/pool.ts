@@ -8,9 +8,10 @@ import { NOBODY, type Who } from "@/src/keys/run";
 import { castWithAgent } from "./casting-agent";
 import { isCustomCast, type CastSettings } from "./cast-policy";
 import { entryPointsOf, loadCastingMaterial, type CastingMaterial } from "./casting";
+import { getPack } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
-import { StoryPlan, TELLING_MODES } from "./plan";
+import { isDefaultNarration, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { leastUsedMode, recentPlans, repeatProblems } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length } from "./terms";
@@ -124,9 +125,12 @@ function cutWorld(world: WorldMaterial, casting: CastingMaterial): WorldMaterial
  *
  * With default cast settings and no seat this is the shelf's plan, cast by code. With the reader's own cast or seat (a plan
  * made on demand) the world is read as it stood at the seat, a casting agent researches the shortlist (casting-agent.ts),
- * and the story is cast from the shortlist alone when the agent does not finish.
+ * and the story is cast from the shortlist alone when the agent does not finish. A genre other than the mystery is planned
+ * in its own pack (planner-generic.ts); the casting agent, the roles and the cast rules are then the pack's.
  */
-async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
+async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, unit?: string, genre?: string): Promise<Awaited<ReturnType<typeof planStory>> & { pin: number }> {
+  const pack = genre && genre !== PACK.id ? getPack("genre", genre) : PACK;
+  if (!pack) return { ok: false, problems: [`the genre ${genre} is not one this build has`], callIds: [], pin: await pinFor(db, worldId) };
   const pin = await pinFor(db, worldId);
   const planUnit = unit ?? `pool/${worldId}/${Date.now()}`;
   const custom = isCustomCast(terms);
@@ -145,12 +149,12 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
     ...(entry ? { seat: entry.id } : {}),
   };
   const agent = custom
-    ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack: PACK, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
+    ? await castWithAgent({ db, worldId, seq: pin, material: casting, pack, policy: terms.cast ?? { default: "leads-present", presence: {} }, entry, unit: `${planUnit}/casting`, reuse: Boolean(unit) })
     : null;
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}) },
     planUnit,
   );
   if (!custom) return { ...result, pin };
@@ -196,8 +200,8 @@ export async function planAhead(db: Db, worldId: string): Promise<boolean> {
  * Plans the story a reader asked for (ask.ts), into the row that holds their request. Never put on the shelf.
  * Returns why not when it could not be planned.
  */
-export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}): Promise<{ ok: true } | { ok: false; problems: string[] }> {
-  const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined);
+export async function planAsked(db: Db, rowId: string, worldId: string, canon?: Canon, length?: Length, terms: CastTerms = {}, genre?: string): Promise<{ ok: true } | { ok: false; problems: string[] }> {
+  const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) ? `ask/${rowId}` : undefined, genre);
   if (!result.ok) return { ok: false, problems: result.problems };
   const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
     await trx.updateTable("story_plan_pool").set({ plan: JSON.stringify(result.plan), world_seq: result.pin }).where("id", "=", rowId).execute();
@@ -287,10 +291,14 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const template = await templateOf(trx, row.story_id);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : DEFAULT_CANON;
+    // How the reader asked for it to be told, where the plan allows it; every new story records it, so it is written under the telling profile.
+    const told = narrationToBegin(parsed.data, terms.narration);
+    if (!told) return { none: "terms" as const };
     const settings: Settings = {
       protagonist: { name: viewpoint.name, about: viewpoint.about },
       tone,
-      person: plan?.telling?.person ?? "third",
+      person: told.person,
+      narration: told.narration,
       canon,
       length,
       ...(parsed.data.castPolicy ? { cast: parsed.data.castPolicy } : {}),
@@ -304,7 +312,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     if (who.readerId) await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId }).where("id", "=", storyId).execute();
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
     // offer after it, in rows of its own. On any other terms it is written fresh.
-    if (template.first && template.offer && tone === template.tone && canon === planned) {
+    if (template.first && template.offer && tone === template.tone && canon === planned && isDefaultNarration(told.narration) && told.person === (plan?.telling?.person ?? "third")) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

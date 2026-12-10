@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { getPack, listPacks, skillSource } from "@/src/packs";
-import { GENERATED_FILE, parseSkill, readPacks, renderGenerated, SKILL_MAX } from "@/src/packs/build";
+import { GENERATED_FILE, GENRES_FILE, GLOBALS_FILE, parseSkill, readPacks, renderGenerated, renderGenres, renderGlobals, SKILL_MAX } from "@/src/packs/build";
+import { GENRE_BANDS } from "@/src/packs/genres.generated";
+import { genresOffered } from "@/lib/catalogue";
+import { BANDS, contrast, MIN_CONTRAST } from "@/lib/look";
 import { GENERATED_PACKS } from "@/src/packs/generated";
 import { LookPack } from "@/src/packs/look";
 import { GenrePack } from "@/src/packs/schema";
@@ -15,8 +18,23 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/romance@1", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/fog-proof@1", "look/silhouette@1", "image/plate-landscape@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
+  });
+
+  it("generates the genres' names and bands the pages read, and prints the bands in globals.css", async () => {
+    const packs = await readPacks();
+    expect(await readFile(GENRES_FILE, "utf8")).toBe(renderGenres(packs));
+    expect(await readFile(GLOBALS_FILE, "utf8")).toBe(renderGlobals(await readFile(GLOBALS_FILE, "utf8"), packs));
+    expect(GENRE_BANDS.map((g) => [g.id, g.plural, g.band, g.ink])).toEqual([
+      ["mystery", "Mysteries", "#f2b705", "#111111"],
+      ["romance", "Romances", "#b3123a", "#ffffff"],
+    ]);
+    for (const g of GENRE_BANDS) expect(contrast(g.ink, g.band), g.id).toBeGreaterThanOrEqual(MIN_CONTRAST);
+    // checkLook's band check reads the packs' bands (adventure, with no pack yet, keeps its own), and a world's page lists the genres built.
+    expect(BANDS.romance).toEqual({ band: "#b3123a", ink: "#ffffff" });
+    expect(Object.keys(BANDS)).toEqual(["mystery", "romance", "adventure"]);
+    expect(genresOffered()).toBe("Mysteries, Romances");
   });
 
   it("reads a SKILL.md's frontmatter and refuses one without a name or description", () => {
@@ -43,15 +61,15 @@ describe("the pack loader", () => {
     expect(getPack("genre", "mystery", 2)).toBeUndefined();
     expect(getPack("genre", "world-voice")).toBeUndefined();
     expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
-    expect(listPacks("genre").map((p) => p.id)).toEqual(["mystery"]);
-    expect(listPacks("author").map((p) => p.id)).toEqual(["world-voice"]);
+    expect(listPacks("genre").map((p) => p.id)).toEqual(["mystery", "romance"]);
+    expect(listPacks("author").map((p) => p.id)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
+    expect(getPack("author", "gothic")).toMatchObject({ source: "pack", cadence: { noDialogueCap: 550 } });
   });
 
   it("serves packs as skills: the latest version by name, any by id@version, and says which version it loaded", () => {
     const skills = skillSource(["genre", "author"]);
     expect(skills.list()).toEqual([
-      { name: "mystery", description: expect.stringMatching(/^Load when /), version: 1 },
-      { name: "world-voice", description: expect.stringMatching(/^Load when /), version: 1 },
+      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "romance", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: 1 })),
     ]);
     expect(skills.load("mystery")).toBe(getPack("genre", "mystery")!.skill);
     expect(skills.load("mystery@1")).toBe(skills.load("mystery"));
@@ -59,7 +77,7 @@ describe("the pack loader", () => {
     expect(skills.load("nothing")).toBeNull();
     expect(skills.version("mystery")).toEqual({ kind: "genre", id: "mystery", version: 1 });
     expect(skills.version("nothing")).toBeNull();
-    expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["world-voice"]);
+    expect(skillSource(["author"]).list().map((s) => s.name)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(skillSource(["author"]).load("mystery")).toBeNull();
   });
 });
@@ -113,6 +131,41 @@ describe("mystery@1 holds what the engine does today", () => {
       expect(parts, length).toEqual(length === "short" ? { min: 3, max: 3, target: 3 } : PART_COUNT[length]);
     }
     expect(pack.hope).toEqual({ routes: 3, openings: 2 });
+  });
+});
+
+describe("romance@1", () => {
+  const pack = getPack("genre", "romance", 1)!;
+
+  it("is a genre of its own: will-they threads, four roles of which the romantic ones are adults', and the crimson band", () => {
+    expect(pack).toMatchObject({ label: "Romance", noun: "romance", band: { color: "#b3123a", ink: "#ffffff" } });
+    expect(pack.threadKinds.map((k) => k.key)).toEqual(["will-they"]);
+    expect(pack.roles.map((r) => [r.key, r.adultOnly])).toEqual([["love-interest", true], ["rival", true], ["obstacle", false], ["confidant", false]]);
+    expect(pack.skill).toMatch(/^# Romance/);
+    for (const note of [...pack.writerNotes, ...pack.borderline]) expect(pack.skill).toContain(note);
+  });
+
+  it("reads how the two stand by their words, on the ladders, never by numbers", () => {
+    const standings = JSON.stringify([pack.toneRules, pack.offerRules, pack.stageRules]);
+    expect(standings).toContain('"kind":"standing"');
+    expect(standings).not.toMatch(/\d+(\.\d+)?\s*points|score/i);
+  });
+
+  it("has the chapters and parts the engine asks of each length", () => {
+    for (const length of LENGTHS) expect(pack.lengths[length].chapters, length).toEqual(LENGTH_CHAPTERS[length]);
+    expect(pack.hope).toEqual({ routes: 3, openings: 2 });
+  });
+
+  it("is planned directly, where the mystery is planned as a whodunit", () => {
+    expect(pack.threadKinds.every((k) => k.outcomes)).toBe(true);
+    expect(getPack("genre", "mystery", 1)!.threadKinds.some((k) => k.outcomes)).toBe(false);
+  });
+
+  it("refuses a standing rule about a role it does not have", () => {
+    const data = structuredClone(GENERATED_PACKS.find((p) => p.id === "romance")!.data) as { stageRules: { when: { a: string } }[] };
+    expect(GenrePack.safeParse(data).success).toBe(true);
+    data.stageRules[0].when.a = "stranger";
+    expect(GenrePack.safeParse(data).error?.issues[0].message).toMatch(/names "stranger", which is neither "protagonist" nor a role of the pack/);
   });
 });
 

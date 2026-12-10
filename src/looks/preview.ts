@@ -19,11 +19,20 @@ export interface PlateContext {
 
 /** "Teens" is what a world not yet rated is previewed at. */
 export async function plateContext(world: WorldId, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<PlateContext> {
+  return plateContextOf(async (d) => (await builderWorldFor(d, world))?.id ?? null, db, limitMs);
+}
+
+/** The same, for a built world by its own id (an author's world has no catalogue entry). */
+export async function plateContextForWorld(worldId: string, db: Db = lookDb(), limitMs = LIMIT_MS): Promise<PlateContext> {
+  return plateContextOf(async () => worldId, db, limitMs);
+}
+
+async function plateContextOf(builtId: (db: Db) => Promise<string | null>, db: Db, limitMs: number): Promise<PlateContext> {
   const read = async () => {
-    const built = await builderWorldFor(db, world);
-    if (!built) return null;
-    const rated = await db.selectFrom("operation").select("payload").where("world_id", "=", built.id).where("kind", "=", "world.rating.set").orderBy("seq", "desc").executeTakeFirst();
-    const { places, sheets, era } = await plateWorld(db, built.id);
+    const id = await builtId(db);
+    if (!id) return null;
+    const rated = await db.selectFrom("operation").select("payload").where("world_id", "=", id).where("kind", "=", "world.rating.set").orderBy("seq", "desc").executeTakeFirst();
+    const { places, sheets, era } = await plateWorld(db, id);
     const top = [...places].sort((a, b) => b.mentions - a.mentions).slice(0, PREVIEW_PLACES);
     return { rating: (rated?.payload as { rating?: Rating } | undefined)?.rating ?? "teens", era, subjects: top.length ? top.map((p) => subjectOf(p, sheets[p.id])) : null };
   };

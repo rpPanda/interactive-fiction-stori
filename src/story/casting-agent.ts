@@ -77,6 +77,15 @@ export interface CastingAgentInput {
   signal?: AbortSignal;
   /** A named model instead of the small role's (tests). */
   choice?: ModelChoice;
+  /** Filled with every tool call the run makes (and every casting submitted, with the problems sent back), for an eval or a test to read what the agent did. */
+  trace?: ToolTrace[];
+}
+
+export interface ToolTrace {
+  name: string;
+  input: unknown;
+  /** What the tool returned; for submit, the problems sent back (empty when it was accepted). */
+  output: unknown;
 }
 
 export type CastingOutcome = AgentOutcome | "skipped";
@@ -99,6 +108,26 @@ export const castingView = (worldId: string, seq: number, entry?: EntryPoint | n
 export function castingTools(db: Db, view: WorldView) {
   const { world_entity, world_facts, world_standing, world_knowledge, world_material, world_search } = worldTools(db, view);
   return { world_entity, world_facts, world_standing, world_knowledge, world_material, world_search };
+}
+
+/** The tools, each writing its call to the trace as well; submit is traced where its check runs. */
+function traced(tools: ReturnType<typeof castingTools>, trace: ToolTrace[] | undefined) {
+  if (!trace) return tools;
+  const wrapped = Object.entries(tools).map(([name, t]) => {
+    const run = t.execute as unknown as (input: unknown, options: unknown) => unknown;
+    return [
+      name,
+      {
+        ...t,
+        execute: async (input: unknown, options: unknown) => {
+          const output = await run(input, options);
+          trace.push({ name, input, output });
+          return output;
+        },
+      },
+    ];
+  });
+  return Object.fromEntries(wrapped) as unknown as typeof tools;
 }
 
 /** The genre pack's SKILL.md as the only skill: guidance on the roles, loaded on demand. */
@@ -156,7 +185,11 @@ export async function castWithAgent(input: CastingAgentInput): Promise<CastingRe
   const submit = submitTool({
     description: "Hand in the casting. Returns accepted, or the problems to fix before you submit again.",
     schema: CastingAnswer,
-    check: (answer) => castingProblems(answer, material, pack, rules),
+    check: (answer) => {
+      const problems = castingProblems(answer, material, pack, rules);
+      input.trace?.push({ name: "submit", input: answer, output: problems });
+      return problems;
+    },
   });
   try {
     const run = await runAgent({
@@ -165,7 +198,7 @@ export async function castWithAgent(input: CastingAgentInput): Promise<CastingRe
       effort: "low",
       instructions: INSTRUCTIONS,
       prompt: castingTask({ material, pack, policy, entry }),
-      tools: { ...castingTools(db, view), submit },
+      tools: { ...traced(castingTools(db, view), input.trace), submit },
       skills: genreSkill(pack),
       output: CastingAnswer,
       stage: CASTING_STAGE,

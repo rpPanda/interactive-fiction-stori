@@ -6,8 +6,9 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { bookFor, castProblems } from "./book";
 import { getPack } from "@/src/packs";
+import type { GenrePack } from "@/src/packs/schema";
 import { heavyCostsOf } from "@/src/packs/tone";
-import { castPolicyOf } from "./cast-policy";
+import { castPolicyOf, isCustomCast } from "./cast-policy";
 import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
@@ -145,20 +146,31 @@ export interface PlannerInput {
   entry?: EntryPoint | null;
   /** The casting a casting agent decided for this story, when one ran and its answer was accepted. */
   chosen?: ChosenCast | null;
+  /** The id of the genre pack to plan in; the mystery when absent. A genre that is not the mystery is planned by planner-generic.ts. */
+  genre?: string;
 }
 
 /** What a planner's casting section reads beyond the world's people: the reader's cast choices, the seat, and a casting already decided. */
 export type CastingExtras = Pick<PlannerInput, "entry" | "chosen"> & { settings?: Pick<Settings, "cast"> };
 
 /** The rules a new plan's cast is held to: the genre's roles, what the reader asked of the cast, and the seat. */
-export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry">) => ({ roles: rolesOf(PACK), policy: castPolicyOf(input.settings), entry: input.entry ?? null });
+export const castRulesOf = (input: Pick<PlannerInput, "settings" | "entry">, pack: Pick<GenrePack, "roles"> = PACK) => ({ roles: rolesOf(pack), policy: castPolicyOf(input.settings), entry: input.entry ?? null });
+
+/**
+ * Whether a planner's prompt carries the reader's cast choices, the seat or a casting already decided: the sections
+ * (cast_choices, entry_point, chosen_cast) appear only then, and the prompt is then a variant of its own.
+ */
+export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" | "chosen">) => isCustomCast(input.settings) || Boolean(input.entry) || Boolean(input.chosen);
+
+/** The prompt as a planner's call sends it: the same prompt, and for a custom cast or seat its next version, so a run of one is never compared with a run of the other (J9). */
+export const forCastChoices = <P extends { version: number }>(prompt: P, input: Pick<PlannerInput, "settings" | "entry" | "chosen">): P => (hasCastSections(input) ? { ...prompt, version: prompt.version + 1 } : prompt);
 
 /** What the casting step found, and how the book has those people stand toward each other. */
-export function castingSection(casting: CastingMaterial | undefined, extras: CastingExtras = {}): string {
+export function castingSection(casting: CastingMaterial | undefined, pack: Pick<GenrePack, "roles"> = PACK, extras: CastingExtras = {}): string {
   if (!casting) return "";
   const policy = castPolicyOf(extras.settings ?? {});
   const entry = extras.entry ?? null;
-  const list = shortlist(casting, { roles: rolesOf(PACK), policy, entry });
+  const list = shortlist(casting, { roles: rolesOf(pack), policy, entry });
   const named = [...new Set(list.roles.flatMap((r) => r.picks.map((p) => p.candidate.name)))];
   const bonds = bondsAmong(casting, named);
   const wishes = choicesText(casting, policy);
@@ -217,7 +229,7 @@ export const plannerPrompt: PromptModule<PlannerInput, PlannerOutput> = {
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
-  render: (input) => `${worldText(input.world)}${castingSection(input.casting, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the story.`,
+  render: (input) => `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the story.`,
 };
 
 export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
@@ -226,7 +238,7 @@ export const repairPrompt: PromptModule<PlannerInput & { previous: StoryPlan; pr
   system: SYSTEM,
   schemaName: "story_plan",
   schema: PlannerOutput,
-  render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen }) => `${worldText(world)}${castingSection(casting, { settings, entry, chosen })}
+  render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen }) => `${worldText(world)}${castingSection(casting, PACK, { settings, entry, chosen })}
 
 ${protagonistText(settings)}${hintText({ mode, settings })}${recentText(recent)}
 
@@ -260,8 +272,9 @@ export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  * A medium or novel story is planned in parts (planner-long.ts).
  */
 export async function planStory(db: Db, given: PlannerInput, unit: string): Promise<PlanResult> {
-  // Imported when needed: planner-long.ts reads this module's rules as it loads.
+  // Imported when needed: planner-long.ts and planner-generic.ts read this module's rules as they load.
   if (given.length) return (await import("./planner-long")).planLongStory(db, given, unit);
+  if (given.genre && given.genre !== PACK.id) return (await import("./planner-generic")).planGenericStory(db, given, unit);
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input = { ...given, casting };
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
@@ -278,15 +291,15 @@ export async function planStory(db: Db, given: PlannerInput, unit: string): Prom
     return leaks.problems;
   };
 
-  const first = await callStructured(ctx, plannerPrompt, input);
+  const first = await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
   callIds.push(...first.attemptIds);
   const firstPlan = first.ok ? finish(first.output.plan) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
   const second = firstPlan
-    ? await callStructured(ctx, repairPrompt, { ...input, previous: firstPlan, problems })
-    : await callStructured(ctx, plannerPrompt, input);
+    ? await callStructured(ctx, forCastChoices(repairPrompt, input), { ...input, previous: firstPlan, problems })
+    : await callStructured(ctx, forCastChoices(plannerPrompt, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
   const secondPlan = finish(second.output.plan);

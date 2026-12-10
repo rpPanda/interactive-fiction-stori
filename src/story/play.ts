@@ -6,10 +6,13 @@
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
 import type { Db } from "@/src/db";
 import { safeMessage } from "@/src/llm/redact";
+import { Brief } from "./brief";
 import { briefFor } from "./director";
 import type { StoryPlan } from "./plan";
 import { StoryOperationRejected, takeAction, type Settings, type StoryState } from "./state";
 import { appendStoryOperations, createStory, loadStory } from "./store";
+import { toldIn } from "./telling/accounts";
+import { plainChapter } from "./telling/typeset";
 import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
 import { givenUp, remember } from "./memory/record";
@@ -35,7 +38,7 @@ async function chaptersRead(db: Db, storyId: string, state: StoryState): Promise
   for (let number = 1; number <= state.chapter; number++) {
     const row = rows.find((r) => r.number === number && r.branch === branches[number - 1]);
     if (!row?.complete) return null;
-    read.push((row.paragraphs as string[]).join("\n\n"));
+    read.push(plainChapter(row.paragraphs as string[]).text);
   }
   return read;
 }
@@ -169,7 +172,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
     if (await givenUp(db, storyId, number)) continue;
     const row = await db
       .selectFrom("story_chapter")
-      .select(["paragraphs"])
+      .select(["paragraphs", "brief"])
       .where("story_id", "=", storyId)
       .where("number", "=", number)
       .where("branch", "=", branches[number - 1])
@@ -177,8 +180,10 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
       .executeTakeFirst();
     if (!row) return;
     done++;
+    // Memory reads the chapter as plain text, and, where it is told in sections, whose account each part is.
+    const { text, told } = toldIn(row.paragraphs as string[], Brief.safeParse(row.brief).data, state.settings!.protagonist.name);
     // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
-    const result = await remember(db, storyId, number, (row.paragraphs as string[]).join("\n\n")).catch((e: unknown) => {
+    const result = await remember(db, storyId, number, text, { told }).catch((e: unknown) => {
       console.error(`memory for chapter ${number} of ${storyId} failed`, safeMessage(e));
       return null;
     });

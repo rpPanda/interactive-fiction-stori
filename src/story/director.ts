@@ -5,7 +5,7 @@
 import type { GenrePack } from "@/src/packs/schema";
 import type { Brief } from "./brief";
 import { midWords, wordRange } from "./playbooks/words";
-import { actorOf, genreOf, kindOf, namedBy, partOf, revealsOf, tellerOf, threadOfReveal, type Action, type Bond, type StoryPlan, type Thread } from "./plan";
+import { actorOf, chapterTelling, genreOf, kindOf, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type Reveal, type StoryPlan, type Thread } from "./plan";
 import { actionsTaken, reckoning, type StoryState } from "./state";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
@@ -46,6 +46,58 @@ function bondLine(plan: StoryPlan, b: Bond): string {
   return `In the book, ${from} stands toward ${toward}: ${words}${b.moment ? ` (${b.moment})` : ""}. Let it show in how they speak and act toward each other, never stated as a rating.`;
 }
 
+/** What a misreading looks like in a section's brief: the teller's error, carried and never corrected there, and never the answer. */
+const misreadingLine = (teller: string, reveal: Reveal, how: string) =>
+  `${teller} misreads what this shows (${reveal.text.replace(/[.!]+$/, "")}): ${how.replace(/[.!]+$/, "")}. Let the account carry the error without correcting it or hinting that it is wrong.`;
+
+/**
+ * The sections of a chapter's brief, from the plan's telling for it (C2): each planned section with the must items it
+ * lands, found by their place in `must`. A cover that is nothing on this route (a reveal not found) lands nothing; a
+ * section whose covers all land nothing is left out. The opening outcome no section claims goes to the first section,
+ * every other unclaimed item to the last, so every must item is landed by someone.
+ */
+function sectionsFor(
+  plan: StoryPlan,
+  pack: GenrePack,
+  number: number,
+  where: { outcome: number | null; beats: number[]; reveals: Map<string, number>; musts: number },
+  found: Reveal[],
+  protagonist: string,
+): BriefSection[] | null {
+  const ct = chapterTelling(plan, number);
+  if (!ct) return null;
+  const minWords = pack.telling.minSectionWords;
+  const indexOf = (ref: CoverRef): number | null => (ref.kind === "outcome" ? where.outcome : ref.kind === "beat" ? (where.beats[ref.index] ?? null) : (where.reveals.get(ref.key) ?? null));
+  const knower = (t: BriefSection["telling"]["narrator"]["teller"]) => (t.kind === "protagonist" ? protagonist : t.name);
+  const all = Array.from({ length: where.musts }, (_, i) => i);
+  if (ct.telling && !ct.sections.length) {
+    const t = ct.telling.narrator.teller;
+    return [{ telling: ct.telling, covers: all, knower: knower(t), howTheyKnow: t.howTheyKnow, mark: { kind: "form", text: null }, minWords, foreshadow: [], may: [] }];
+  }
+  const planned = ct.sections
+    .map((s) => ({ s, covers: s.covers.flatMap((c) => indexOf(c) ?? []) }))
+    .filter((x) => !x.s.covers.length || x.covers.length);
+  if (!planned.length) return null;
+  const claimed = new Set(planned.flatMap((x) => x.covers));
+  const first = planned[0];
+  const last = planned.at(-1)!;
+  if (where.outcome !== null && !claimed.has(where.outcome)) first.covers.push(where.outcome);
+  for (const i of all) if (!claimed.has(i) && i !== where.outcome) last.covers.push(i);
+  return planned.map(({ s, covers }) => {
+    const t = s.telling.narrator.teller;
+    const own = (m: NonNullable<StoryPlan["misreadings"]>[number]) => t.name !== null && sameName(t.name, m.teller) && number < m.correctedIn && found.some((r) => r.key === m.reveal);
+    const may = (plan.misreadings ?? []).filter(own).map((m) => misreadingLine(m.teller, found.find((r) => r.key === m.reveal)!, m.how));
+    return { telling: s.telling, covers: [...new Set(covers)].sort((a, b) => a - b), knower: knower(t), howTheyKnow: t.howTheyKnow, mark: s.mark, minWords, foreshadow: s.foreshadow, may };
+  });
+}
+
+/** Who must be on stage for the chapter's tellers to have witnessed it: the people the plan's telling for it has witnessing, and a third party the reader chose to tell the whole story. */
+function witnessesOf(plan: StoryPlan, number: number, chosen?: { kind: string; name: string | null }): string[] {
+  const ct = chapterTelling(plan, number);
+  const tellers = [...(ct?.telling ? [ct.telling] : []), ...(ct?.sections.map((s) => s.telling) ?? [])].map((t) => t.narrator.teller);
+  return [...tellers.flatMap((t) => (t.howTheyKnow === "witnessed" && t.kind !== "protagonist" && t.name ? [t.name] : [])), ...(chosen?.kind === "third-party" && chosen.name ? [chosen.name] : [])];
+}
+
 /** The brief for the chapter the state is now on: chapter 1 at the start, or the chapter after the last choice. */
 export function briefFor(state: StoryState): Brief {
   const { plan, settings } = state;
@@ -67,7 +119,7 @@ export function briefFor(state: StoryState): Brief {
   const knownReveals = reveals.filter((r) => state.reveals.includes(r.key) && !newReveals.includes(r));
   const kindOfReveal = (revealKey: string) => kindOfThread(pack, threadOfReveal(plan, revealKey)!);
   const stage = [...new Set([...act.present, ...(action?.present ?? [])])];
-  const on = [hero, protagonist, ...(teller ? [teller] : []), ...names(plan, stage)];
+  const on = [hero, protagonist, ...(teller ? [teller] : []), ...witnessesOf(plan, number, settings.narration?.teller), ...names(plan, stage)];
   const present = [...new Set(on)];
   const stageKeys = new Set(plan.cast.filter((c) => present.includes(c.name)).map((c) => c.key));
   const gap = plan.telling?.mode === "time-jumps" && number > 1;
@@ -77,6 +129,7 @@ export function briefFor(state: StoryState): Brief {
     ...newReveals.map((r) => fill(kindOfReveal(r.key).briefs.reveal, { hero, text: r.text })),
   ];
   // A cost is felt in the story, never announced: first in the chapter the choice leads to, then as a callback.
+  const where = { outcome: action ? 0 : null, beats: [] as number[], reveals: new Map(newReveals.map((r, i) => [r.key, (action ? 1 : 0) + i])), musts: 0 };
   if (action?.effects.cost && !final) must.push(`What this choice costs begins to be felt, shown through people and events rather than stated: ${action.effects.cost}`);
   const should = callbacks(earlier).map((a) =>
     a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
@@ -97,6 +150,7 @@ export function briefFor(state: StoryState): Brief {
   const mustNot = [...act.mustNot];
   if (final) {
     const end = reckoning(state);
+    where.beats = act.beats.map((_, i) => must.length + i);
     must.push(...act.beats);
     // Each thread is resolved as the outcome it came to: what the hero found, or how the truth comes to light without it.
     for (const t of plan.threads) {
@@ -129,13 +183,21 @@ export function briefFor(state: StoryState): Brief {
       `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
     );
   } else {
+    where.beats = act.beats.map((_, i) => must.length + i);
     must.push(...act.beats);
     // Until a thread resolves, the genre keeps its answer and what its reveals mean from the writer.
     for (const t of plan.threads) if (number < t.resolvesIn) mustNot.push(...pack.spoilers.filter((s) => s.thread === t.kind).flatMap((s) => s.mustNot));
   }
   should.push(...state.notes);
+  // A misreading is corrected in the chapter the plan says: the account's error is shown for what it was, never the answer.
+  for (const m of plan.misreadings ?? []) {
+    const wrong = [...newReveals, ...knownReveals].find((r) => r.key === m.reveal);
+    if (wrong && m.correctedIn === number) should.push(`${m.teller}'s earlier account of this (${wrong.text.replace(/[.!]+$/, "")}) was mistaken: ${m.teller} took it to mean ${m.how.replace(/[.!]+$/, "")}. Let the story show it was mistaken.`);
+  }
 
   const range = wordRange(pack, final);
+  where.musts = must.length;
+  const sections = sectionsFor(plan, pack, number, where, [...newReveals, ...knownReveals], protagonist);
   return {
     chapter: { number, of: plan.acts.length },
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
@@ -148,5 +210,6 @@ export function briefFor(state: StoryState): Brief {
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),
     wordRange: range,
+    ...(sections ? { sections } : {}),
   };
 }

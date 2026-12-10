@@ -5,9 +5,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { DIRTY_KEY, editionsView, isSyncedKey, OWNER_KEY, parseDirty } from "@/src/library/keys";
+import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, TEXT_STEP_KEY } from "@/src/library/keys";
 import type { CastSettings } from "@/src/story/cast-policy";
+import type { NarrationTerms } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
+import type { TextStep } from "./reading-kit";
 
 export type Edition = {
   name?: string;
@@ -17,6 +19,7 @@ export type Edition = {
   tone?: Tone;
   length?: Length;
   canon?: Canon;
+  narration?: NarrationTerms; // how the reader asked to have it told: person, tense, teller and author (only what they changed)
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
   chapter?: number; // set once the book is opened; the chapter the reader is in
@@ -209,11 +212,11 @@ export function beginNewEdition(slug: string): number | null {
     const copy = JSON.stringify(earlier);
     if (!write(key, copy) || read(key) !== copy) return null;
   }
-  const { name, background, want, flaw, tone, length, canon, number: old, title, hook, question, world, telling } = earlier ?? {};
+  const { name, background, want, flaw, tone, length, canon, narration, number: old, title, hook, question, world, telling } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), title, hook, question, world, telling };
+  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), narration, title, hook, question, world, telling };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
@@ -237,7 +240,7 @@ type Opening = {
 };
 
 /** The terms a reader sets on Your edition; left out, they are the title's own defaults. */
-type OpenTerms = { name?: string; tone?: Tone; canon?: Canon };
+type OpenTerms = { name?: string; tone?: Tone; canon?: Canon; narration?: NarrationTerms };
 
 /**
  * Opens the book on the title's defaults: its own length, close to the books, the title's tone, printed for "a reader"
@@ -259,6 +262,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     tone: terms.tone ?? was?.tone ?? t.tone,
     length: t.length ?? "short",
     canon: terms.canon ?? unbegunCanon(was?.canon) ?? t.canon,
+    ...(terms.narration ? { narration: terms.narration } : {}),
     set: true,
   });
   issueNumber(t.slug);
@@ -338,6 +342,36 @@ export function useWholeChapter(): boolean | undefined {
     () => undefined,
   );
   return raw === undefined ? undefined : raw === "1";
+}
+
+/** The page's light: "auto" follows the device until the reader chooses; then it is remembered, per browser and per account. */
+export type NightChoice = "auto" | "day" | "night";
+
+export function setNightChoice(choice: NightChoice) {
+  write(NIGHT_KEY, choice === "auto" ? "" : choice);
+}
+
+export function useNightChoice(): NightChoice | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(NIGHT_KEY) ?? "",
+    () => undefined,
+  );
+  return raw === undefined ? undefined : raw === "day" || raw === "night" ? raw : "auto";
+}
+
+export function setTextStep(step: TextStep) {
+  write(TEXT_STEP_KEY, step === "standard" ? "" : step);
+}
+
+/** The reader's text size, a step from the look's own; "standard" is the look's own size. */
+export function useTextStep(): TextStep | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(TEXT_STEP_KEY) ?? "",
+    () => undefined,
+  );
+  return raw === undefined ? undefined : raw === "small" || raw === "large" ? raw : "standard";
 }
 
 export function useCurrentSlug(): string | null | undefined {

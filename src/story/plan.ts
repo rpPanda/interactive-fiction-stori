@@ -6,7 +6,8 @@
 import { z } from "zod";
 import { getPack, type LoadedPack } from "@/src/packs";
 import type { GenrePack } from "@/src/packs/schema";
-import { Rule, readsOf, readsOfAll, threadsRead } from "./rules";
+import { packRules } from "@/src/packs/tone";
+import { PROTAGONIST, Rule, readsOf, readsOfAll, threadsRead } from "./rules";
 import { StandingEffect } from "./stages";
 import {
   ACTION_KINDS,
@@ -25,6 +26,7 @@ import {
 } from "./plan-parts";
 import { CastSettings, SeatId } from "./cast-policy";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
+import { ChapterTelling, Misreading, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS } from "./terms";
 
 export {
@@ -50,6 +52,7 @@ export {
   warns,
 } from "./plan-parts";
 export type { EndingKind, TellingMode } from "./plan-parts";
+export * from "./plan-telling";
 
 /** The pack a plan was made in, so the story replays under the same rules. */
 export const PackRef = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), version: z.number().int().min(1) });
@@ -153,6 +156,10 @@ export const StoryPlanV3 = z.object({
   blurb: Blurb.nullable().default(null),
   /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
   telling: Telling.nullable().default(null),
+  /** How chapters are told where it is not the story's default: a chapter's own telling, or its sections (plan/book-engine/c-author-and-narrator.md, C2). Absent on plans made before it. */
+  tellings: z.array(ChapterTelling).max(24).optional(),
+  /** What a teller gets wrong about a reveal, and the chapter that corrects it (C4). Absent on plans made before it. */
+  misreadings: z.array(Misreading).max(12).optional(),
   cast: z.array(CastMember).min(2).max(8),
   threads: z.array(Thread).min(1).max(4),
   acts: z.array(Act).min(3).max(24),
@@ -203,6 +210,10 @@ export const threadOfReveal = (plan: Pick<StoryPlan, "threads">, revealKey: stri
 
 /** The kind a thread is, in its pack. */
 export const kindOf = (pack: Pick<GenrePack, "threadKinds">, thread: Pick<Thread, "kind">) => pack.threadKinds.find((k) => k.key === thread.kind);
+
+/** Whether any rule of the genre reads whom the protagonist named, so that a thread's answer is a person and actions may name one. */
+export const namesPeople = (pack: Pick<GenrePack, "toneRules" | "offerRules" | "stageRules" | "threadKinds">): boolean =>
+  readsOfAll([...packRules(pack, "short"), ...pack.threadKinds.flatMap((k) => (k.outcomes ?? []).map((o) => o.when))]).named.length > 0;
 
 /** Whether a reveal points toward the truth rather than away from it, by its thread kind's reveal kinds. */
 export function isProof(pack: Pick<GenrePack, "threadKinds">, thread: Thread, reveal: Reveal): boolean {
@@ -263,7 +274,9 @@ export function partOf(plan: Pick<StoryPlan, "parts">, chapter: number): { part:
 export const consequence = (plan: StoryPlan, a: Action, held: string[] = []) => {
   const set = (xs: string[]) => [...new Set(xs)].sort();
   const flags = a.after === lastChoice(plan) ? [] : a.effects.flags.filter((f) => !held.includes(f));
-  return JSON.stringify([set(a.effects.reveals), set(flags), a.effects.cost !== null, namedBy(a), a.place ?? plan.acts[a.after]?.place ?? null]);
+  // How an action moves people's standings is part of what it does (a plan without standings reads as it always did).
+  const moves = (a.effects.standings ?? []).map((s) => `${s.from}>${s.toward}:${s.axis}:${s.word}`).sort();
+  return JSON.stringify([set(a.effects.reveals), set(flags), a.effects.cost !== null, namedBy(a), a.place ?? plan.acts[a.after]?.place ?? null, ...(moves.length ? [moves] : [])]);
 };
 
 /** Problems with how a plan is told. The second viewpoint and the narrator are in the cast and never a suspect. */
@@ -354,6 +367,17 @@ function threadProblems(plan: StoryPlan, pack: LoadedPack<"genre">): string[] {
   return problems;
 }
 
+/** Problems with who has which role: a romantic role (adultOnly) is only ever an adult's, and the protagonist's own name in standings is not a cast key. */
+function roleProblems(plan: StoryPlan, pack: LoadedPack<"genre">): string[] {
+  const problems: string[] = [];
+  for (const c of plan.cast) {
+    if (c.key === PROTAGONIST) problems.push(`"${PROTAGONIST}" stands for the protagonist in the genre's rules: no cast member may have it as a key`);
+    const role = pack.roles.find((r) => r.key === c.role);
+    if (role?.adultOnly && c.age !== "adult") problems.push(`cast member "${c.key}" is ${c.age === "minor" ? "a minor" : "of unknown age"}, so cannot have the romantic role ${role.key}: only an adult may`);
+  }
+  return problems;
+}
+
 /** Every rule code can check on a plan before a reader sees it. Returns the problems; empty means usable. */
 export function checkPlan(plan: StoryPlan): string[] {
   const problems: string[] = [];
@@ -374,8 +398,10 @@ export function checkPlan(plan: StoryPlan): string[] {
   dup(plan.actions.map((a) => a.key), "action key");
   const roles = new Set(pack.roles.map((r) => r.key));
   for (const c of plan.cast) if (c.role !== null && !roles.has(c.role)) problems.push(`cast member "${c.key}" has role "${c.role}", which the ${pack.label.toLowerCase()} genre does not have`);
+  problems.push(...roleProblems(plan, pack));
 
   problems.push(...tellingProblems(plan));
+  problems.push(...tellingProfileProblems(plan, pack));
   for (const k of [...(plan.book?.bonds ?? []).flatMap((b) => [b.from, b.toward]), ...(plan.book?.notes ?? []).map((n) => n.key)]) if (!cast.has(k)) problems.push(`the book's material names unknown cast key "${k}"`);
 
   problems.push(...threadProblems(plan, pack));
@@ -407,6 +433,9 @@ export function checkPlan(plan: StoryPlan): string[] {
         if (a.after !== last) problems.push(`${where}: ${noun.naming}s come after chapter ${last}, the last choice`);
         if (!cast.has(names.target)) problems.push(`${where}: ${noun.names} unknown "${names.target}"`);
       }
+    }
+    for (const s of a.effects.standings ?? []) {
+      for (const k of [s.from, s.toward]) if (k !== PROTAGONIST && !cast.has(k)) problems.push(`${where}: a standing names "${k}", who is not in the cast (the protagonist is "${PROTAGONIST}")`);
     }
     if (a.after > last) problems.push(`${where}: offered after chapter ${a.after}, but the last choice is after chapter ${last}`);
     // A condition reads only what some earlier action writes (INA's Quicktest: read-without-write).

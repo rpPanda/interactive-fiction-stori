@@ -2,6 +2,7 @@
 // reader has come, whole paragraphs only, the choices as moments of the story, and the ending once the last chapter is
 // written. Nothing the protagonist could not know: no plan, no secrets, no unchosen branches, no costs.
 import type { Db } from "@/src/db";
+import { parseMark } from "./telling/typeset";
 import type { ChapterView, EndingTone, EndingView, Paragraph, StoryView } from "@/lib/story";
 import { nameIn } from "@/lib/reading-text";
 import { EPILOGUE_MARK } from "./director";
@@ -140,6 +141,13 @@ function legacy(ops: StoredOperation[]): Shape {
   };
 }
 
+/** Paragraphs without the marks of the page (telling/typeset.ts): scene breaks go, other marks keep their words. Unmarked paragraphs are unchanged. */
+const withoutMarks = (paragraphs: string[]) =>
+  paragraphs.flatMap((p) => {
+    const m = parseMark(p);
+    return !m ? [p] : m.mark === "break" || !m.text ? [] : [m.text];
+  });
+
 /** The story as its reader may see it, or null if there is no such story. */
 export async function storyView(db: Db, storyId: string): Promise<ReaderStory | null> {
   const story = await db.selectFrom("story").select("id").where("id", "=", storyId).executeTakeFirst();
@@ -173,6 +181,9 @@ export async function storyView(db: Db, storyId: string): Promise<ReaderStory | 
       const mark = texts.findIndex(isMark);
       if (mark >= 0) [texts, epilogue] = [texts.slice(0, mark), texts.slice(mark + 1)];
     }
+    // Until the reading page sets marks as print (UI-9), a scene break is dropped and a heading or a letter's date reads as a line of its own.
+    texts = withoutMarks(texts);
+    epilogue = withoutMarks(epilogue);
     const para = (text: string, i: number, prefix = ""): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text });
     const offered = state.offered[number] ?? [];
     const made = state.chosen.find((c) => c.after === number);

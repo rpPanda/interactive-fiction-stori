@@ -13,6 +13,11 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
       "id": "mystery",
       "version": 1,
       "label": "Mystery",
+      "plural": "Mysteries",
+      "band": {
+        "color": "#f2b705",
+        "ink": "#111111"
+      },
       "noun": "mystery",
       "withheld": "culprit, motive or means",
       "planner": {
@@ -448,9 +453,20 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
           "narrator",
           "time-jumps"
         ],
-        "switches": [],
-        "maxSections": 1,
-        "minSectionWords": 1200
+        "switches": [
+          "teller:cast",
+          "teller:third-party",
+          "teller:chronicler",
+          "teller:frame",
+          "form:diary",
+          "form:letter",
+          "form:case-notes",
+          "form:testimony",
+          "form:document",
+          "author:any"
+        ],
+        "maxSections": 4,
+        "minSectionWords": 300
       },
       "wordRanges": {
         "chapter": [
@@ -504,11 +520,777 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
     }
   },
   {
+    "kind": "genre",
+    "id": "romance",
+    "version": 1,
+    "description": "Load when planning, directing, writing or checking a romance, a \"will they end up together?\" story with choices: how its roles, shape, choices and endings are meant to work, and how to tell it.",
+    "skill": "# Romance\n\nGuidance for a romance here. The rules (roles and their scoring, lengths and act shapes, tone, offers, spoilers, pacing, word ranges) live in `pack.json`; this page is the craft behind them.\n\nA romance here is a novel with choices, not a game. Every route is a whole story: there is no losing and no early end, what stood between the two always comes out in the last chapter, and what the choices cost is felt in the story, never stated. What differs from route to route is how the two stand toward each other at the end, what the protagonist understood, and what it cost.\n\n## The question\n\n\"Will they end up together?\" A question about the protagonist and one other person in this world: what draws them, and what stands between them. The answer is not a person to name. It is what stands between them and what the other truly feels, a situation the world makes plausible: a promise, a rank, a debt, a misreading, a duty that cannot be said aloud.\n\n## Roles\n\n- love-interest: the one the protagonist may come to love. An adult, in the world's period and manner, with a want of their own and a reason to hold back that the protagonist does not know at first.\n- rival (optional): someone else with a real claim on the love interest or on the protagonist's hopes. Not a villain: the reader should half understand them.\n- obstacle (optional): a person who stands in the way, knowingly or not: a guardian, a parent, a duty or a rank made flesh.\n- confidant (optional): someone the protagonist tells things to, who sees what the protagonist cannot.\n\nA romantic role (the love interest and the rival) is only ever an adult's. Code refuses anyone who is a minor, or whose age the book does not give, however the book has them stand toward the protagonist. Cast people from the book into the roles they fit, and invent a newcomer only where nobody fits.\n\n## Shape\n\n1. Meeting: the protagonist and the love interest meet, or meet again. What draws them and what holds them apart are felt, not explained.\n2. Complication (or, in a longer story, the courtship): the protagonist follows courses chosen by the reader, and has moments of understanding by them, or misses them. The rival and the obstacle press. In a longer story the story widens, a trust is made or broken, something turns; each part has its own purpose and ends on a turn.\n3. Reckoning: the outcome of the reader's last choice. What stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not, and a short closing passage follows. Every ending is a real ending.\n\nOnly the last chapter answers the central question. The second to last chapter, and every part's purpose before the last part's end, builds toward the reckoning and stops short of it: no beat, hook or purpose of an earlier chapter says that what stood between them comes out, is settled or is revealed. The reckoning choice is made while the question is still open.\n\n## Choices\n\n- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- Before the last choice the choices are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.\n- The reckoning offers what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. No action names anyone.\n- A label is the choice as a moment of the story, in a few plain words: a deed in the present tense with the name of whoever acts in the chapter it leads to, a course as a short imperative. Never put a risk, a warning, a cost or a hint of what will follow in a label.\n- Actions after the same chapter must each lead somewhere different: no two may be alike in all of these at once: the moments they find, the flags they set, whether they cost something, how they move the two of them, and where the next chapter opens.\n- Keep at least two actions after each chapter open whatever happened before, among them at least one deed and one course. The pack's offer rules say what an offer must still hold, among them that the protagonist always has a way to open their heart; write the choices so that they can.\n\n## Standings\n\nAn action may move how one person stands toward another, in words and never numbers: trust (distrusts, doubts, unsure, trusts, confides), affection (hates, dislikes, indifferent, fond, loves), respect and fear. The ending's tone is read from the standings between the protagonist and the love interest, so the choices are where the story's warmth is made or lost. Move a standing a real step, only when the choice shows it, and never set one the story does not earn.\n\n## Costs\n\nA cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it (\"Charlotte is hurt that she was not told\", \"Meryton talks of her walk\", \"Mr. Bennet is cooler to her for a week\"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.\n\n## How the story ends\n\nCode works out how the story ends, from the pack's tone rules; the plan does not. What stood between them comes out in every ending. The tone darkens a shade for each of these: the love interest is not fond of the protagonist at the end; does not trust them; the protagonist has held their own heart back; the protagonist has not understood what stood between them; and the choices have cost a good deal along the way. No shade is hopeful, one or two bittersweet, three or more dark.\n\nHope is found more than one way, and no one choice decides it. So more than one first-chapter action should lead toward warmth or understanding, by different means (speaking, listening, going somewhere, confiding in someone), and there should be more than one way to open one's heart at the reckoning, each leaving the two of them somewhere different. Dark and bittersweet stay reachable. The beats of the last chapter happen in every ending, so they must fit all three tones.\n\nWrite each ending as story in two or three sentences with no conditions or rules in it, a real ending that closes the story: hopeful is earned and not free; bittersweet keeps something and loses something; dark is a real loss, but still an ending, not a stop. The line for by-events says how what stood between them comes to light when the protagonist has not understood it for themselves.\n\n## Moments and secrets\n\n- The secret (what stands between them, what the other truly feels) says exactly what is the case. It is hidden from the writer until the last chapter. A moment of understanding's text is what the protagonist comes upon, written so it does not give the answer away; its meaning is what it shows. It points at the obstacle, at the other's heart, or at a misreading that seems to say they cannot be together and does not. Every moment is found by at least one action.\n- proofNeeded is how many moments pointing at the obstacle or the other's heart the protagonist needs for the understanding to be theirs. Some route must reach it; some must not, so that each tone is reached by some route.\n- The cover (title, hook, question, stakes and blurb) is seen before anyone reads: it must not say what stands between them, nor what the other truly feels, nor how it ends.\n\n## Borderline cases\n\n- proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.\n- A label like \"Elizabeth tells Mr. Darcy she loves him, though he may turn away\" carries a warning: write \"Elizabeth tells Mr. Darcy what she feels\" and let the cost show in the story.\n- A chapter 1 hook like \"the colonel is secretly engaged to another\" says what stands between them before the reader has chosen anything: too strong. \"The colonel keeps turning his letters face down\" keeps every obstacle open.\n- A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's.\n\n## Telling it\n\nFor the writer:\n\nRomance, told as a novel: dwell on what is said and what is held back, on looks, gestures and the small business of manners, because the reader is invited to feel before anyone says so. Warmth and trust are shown in what people do, never as a tally. Let each of them want something of their own besides the other. A moment of understanding is placed in plain sight among other details and never explained when it is planted; the rival and the obstacle are people with reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak to each other and what has changed. Keep it tender: nothing explicit.",
+    "data": {
+      "kind": "genre",
+      "id": "romance",
+      "version": 1,
+      "label": "Romance",
+      "plural": "Romances",
+      "band": {
+        "color": "#b3123a",
+        "ink": "#ffffff"
+      },
+      "noun": "romance",
+      "withheld": "obstacle between them, what the other truly feels, or how it ends",
+      "planner": {
+        "roles": "- love-interest: the one the protagonist may come to love. An adult, in the world's period and manner, with a want of their own and a reason to hold back that the protagonist does not know at first.\n- rival (optional): someone else with a real claim on the love interest or on the protagonist's hopes: a suitor, a former love, a friend who wants the same. Not a villain: the reader should half understand them.\n- obstacle (optional): a person who stands in the way, knowingly or not: a guardian, a parent, a duty or a rank made flesh.\n- confidant (optional): someone the protagonist tells things to, who sees what the protagonist cannot.",
+        "shapes": {
+          "short": "1. Meeting: the protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.\n2. Complication: the protagonist follows one course, chosen by the reader, and has moments of understanding by it, or misses them. The rival or the obstacle presses. A hook that draws the story tighter.\n3. Reckoning: the outcome of the reader's last choice; what really stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not; and a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from how the two stand toward each other at the end (affection and trust), whether the protagonist understood, and what their choices cost along the way.",
+          "long": "1. Meeting (the first part): the protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.\n2. Courtship (the parts between): the protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.\n3. Reckoning (the final part): its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending. Its tone (hopeful, bittersweet or dark) is decided by rules from how the two stand toward each other at the end (affection and trust), whether the protagonist understood, and what their choices cost along the way."
+        },
+        "choices": {
+          "short": "- After each chapter, offer a mix of story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- After chapter 1, offer three deeds or courses, each coming upon different moments, or leaving the two warmer or more guarded than they were. None finds everything.\n- After chapter 2, offer the reckoning: what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. Each leaves the two of them somewhere different. No action names anyone.\n- Fair play: every moment of understanding can be had by some route, and the protagonist can understand what stands between them on some route. Every route ends in a whole ending.",
+          "long": "- After every chapter but the last, offer two or three story moments: deeds, what the protagonist does or says (\"Elizabeth tells Charlotte what she overheard\"), and courses, where the story goes (\"Walk out to Oakham Mount at dawn\"). Each leads somewhere different: it moves how the two of them stand, or what the protagonist understands, or neither yet. Some cost something (a friend hurt, a name talked of, a chance let go), which later chapters remember; the reader is never told which.\n- Choices before the last are about the courtship: whom to confide in, what to say, where to go, what to risk of oneself. None finds everything; every moment of understanding can be had by some route.\n- After the second to last chapter, offer the reckoning: what the protagonist does about what they feel and what they have understood: say it plainly, say it guardedly, say nothing, leave. Each leaves the two of them somewhere different. No action names anyone.\n- Fair play: every moment of understanding can be had by some route, and the protagonist can understand what stands between them on some route. Every route ends in a whole ending."
+        },
+        "rules": [
+          "- roles: exactly one cast member has the role love-interest. Give each cast member at most one role: love-interest, rival, obstacle or confidant, and role null to anyone else. The love interest is never the protagonist's kin.",
+          "- threads: exactly one thread, kind \"will-they\". answer.target is null and suspects is empty: what stands between them is a situation, not a person to name. answer.text says exactly what stands between them and why, as the last chapter may tell it. answer.details are its parts: one with key \"obstacle\" (what stands between them) and one with key \"hidden-feeling\" (what the love interest truly feels or wants and has not said).",
+          "- reveals: 3 to 8 moments of understanding. text is what the protagonist comes upon or is shown, written so that it does not give the answer away; meaning is what it shows once it is understood; pointsTo is the-obstacle, their-heart or the-misreading (a moment that seems to say they cannot be together, or that the love interest belongs to someone else, and does not). At least one moment points at the-obstacle and one at their-heart.",
+          "- proofNeeded: how many moments pointing at the-obstacle or their-heart the protagonist needs for the understanding to be theirs. Some route must reach it; some must not, so that each of the three tones is reached by some route.",
+          "- outcomeLines: by-events is how what stood between them comes to light in the last chapter when the protagonist has not understood it by themselves: someone else says it, a letter arrives, a moment forces it. Two or three sentences of story.",
+          "- standings: an action's effects.standings moves how one person stands toward another: from and toward are cast keys, or \"protagonist\" for the protagonist; axis and word are from the ladders given. They are the story's heart, and the ending's tone is read from them: only the standings between the protagonist and the love interest count. Most actions move nothing; an action that moves one moves it a real step up or down, in what the choice does, not a leap. Never set a standing the choice does not show."
+        ],
+        "leakExamples": [
+          "Chapter 1: \"Mr. Darcy watches Elizabeth across the room and looks away when she turns\", while Miss Bingley also watches her: no leak.",
+          "Any chapter: \"Elizabeth learns that Mr. Darcy parted Bingley from Jane out of a fear for his friend, not from pride\": leaks, it explains what stands between them.",
+          "Chapter 2 of 3: \"Elizabeth hears that Mr. Darcy refused Miss King, and finds a letter in his hand she cannot read\": no leak, the reader must understand it.",
+          "Chapter 1: \"Colonel Fitzwilliam says Darcy has told him he cannot marry where he loves\": leaks, it names what is in the way."
+        ]
+      },
+      "roles": [
+        {
+          "key": "love-interest",
+          "label": "Love interest",
+          "required": true,
+          "adultOnly": true,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "fondOf": 2,
+              "trustedBy": 1,
+              "respectedBy": 1,
+              "tensions": 1,
+              "wants": 1,
+              "prominence": 1.5
+            }
+          }
+        },
+        {
+          "key": "rival",
+          "label": "Rival",
+          "required": false,
+          "adultOnly": true,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "dislikedBy": 1,
+              "tensions": 1.5,
+              "wants": 1,
+              "distrustedBy": 0.5,
+              "midProminence": 1
+            }
+          }
+        },
+        {
+          "key": "obstacle",
+          "label": "Obstacle",
+          "required": false,
+          "adultOnly": false,
+          "sparesLeads": true,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "darkTensions": 1.5,
+              "disdainedBy": 1,
+              "wants": 1,
+              "prominence": 1
+            }
+          }
+        },
+        {
+          "key": "confidant",
+          "label": "Confidant",
+          "required": false,
+          "adultOnly": false,
+          "sparesLeads": false,
+          "canBeCanon": true,
+          "mustBeInvented": false,
+          "score": {
+            "weights": {
+              "trustedBy": 2,
+              "fondOf": 1,
+              "respectedBy": 1,
+              "bonds": 0.5
+            }
+          }
+        }
+      ],
+      "threadKinds": [
+        {
+          "key": "will-they",
+          "question": "\"Will they end up together?\" A question about the protagonist and one other person in this world: what draws them, and what stands between them.",
+          "answerShape": "What stands between them and what the other truly feels: a situation the world makes plausible, not a person to name.",
+          "revealKinds": [
+            {
+              "key": "the-obstacle",
+              "proof": true
+            },
+            {
+              "key": "their-heart",
+              "proof": true
+            },
+            {
+              "key": "the-misreading",
+              "proof": false
+            }
+          ],
+          "outcomes": [
+            {
+              "key": "understood",
+              "when": {
+                "kind": "revealed",
+                "thread": "will-they",
+                "atLeast": "proof"
+              },
+              "line": "none"
+            },
+            {
+              "key": "by-events",
+              "when": {
+                "kind": "not",
+                "rule": {
+                  "kind": "revealed",
+                  "thread": "will-they",
+                  "atLeast": "proof"
+                }
+              },
+              "line": "written"
+            }
+          ],
+          "terms": {
+            "reveal": "moment",
+            "answer": "obstacle",
+            "naming": "declaration",
+            "names": "declares"
+          },
+          "briefs": {
+            "reveal": "{hero} comes to understand something, and the reader sees it plainly, without anyone explaining what it means: {text}",
+            "recall": "{hero} may recall: {text}",
+            "outcomes": {
+              "understood": "What {hero} has come to see holds the answer, and {hero} understands it: the central question is answered on the page: {question} What stood between them: {truth}",
+              "by-events": "{hero} has not understood it, but what stood between them comes to light all the same: {line} The central question is answered on the page: {question} What stood between them: {truth}"
+            },
+            "namedOther": "{name} is shown not to be what stood between them, and the hurt of the mistake is felt."
+          }
+        }
+      ],
+      "shape": "branch-and-bottleneck",
+      "lengths": {
+        "short": {
+          "chapters": {
+            "min": 3,
+            "max": 3,
+            "target": 3
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "key": "complication",
+              "purpose": "The protagonist follows one course, chosen by the reader, and has moments of understanding by it, or misses them. The rival or the obstacle presses. A hook that draws the story tighter.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "The outcome of the reader's last choice; what really stood between them comes out, by the protagonist's own understanding if they came by enough, or by events if not; and a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 1,
+                "max": 1
+              }
+            }
+          ]
+        },
+        "medium": {
+          "chapters": {
+            "min": 9,
+            "max": 11,
+            "target": 10
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            },
+            {
+              "key": "courtship",
+              "purpose": "The protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              },
+              "count": {
+                "min": 1,
+                "max": 2,
+                "target": 2
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "Its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            }
+          ]
+        },
+        "novel": {
+          "chapters": {
+            "min": 18,
+            "max": 22,
+            "target": 20
+          },
+          "acts": [
+            {
+              "key": "meeting",
+              "purpose": "The protagonist and the love interest meet, or meet again; what draws them and what holds them apart are felt, not explained; a hook into the story.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            },
+            {
+              "key": "courtship",
+              "purpose": "The protagonist follows courses chosen by the reader and has moments of understanding by them, or misses them. The story widens: more people, more places, the rival and the obstacle press, a trust is made or broken, something turns. Each part has its own purpose and ends on a turn.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              },
+              "count": {
+                "min": 3,
+                "max": 4,
+                "target": 4
+              }
+            },
+            {
+              "key": "reckoning",
+              "purpose": "Its last two chapters are the reader's last choice (what the protagonist does about what they feel and what they have understood) and the chapter that tells what stood between them, by the protagonist's own understanding if they came by enough, or by events if not, with a short closing passage. Every ending is a real ending.",
+              "chapters": {
+                "min": 2,
+                "max": 8
+              }
+            }
+          ]
+        }
+      },
+      "toneRules": {
+        "tones": [
+          {
+            "key": "hopeful",
+            "upTo": 0
+          },
+          {
+            "key": "bittersweet",
+            "upTo": 2
+          },
+          {
+            "key": "dark"
+          }
+        ],
+        "darken": [
+          {
+            "key": "they-do-not-care",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "love-interest",
+                "b": "protagonist",
+                "axis": "affection",
+                "atLeast": "fond"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the love interest is not fond of the protagonist."
+          },
+          {
+            "key": "they-do-not-trust",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "love-interest",
+                "b": "protagonist",
+                "axis": "trust",
+                "atLeast": "trusts"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the love interest does not trust the protagonist."
+          },
+          {
+            "key": "own-heart-unsure",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "standing",
+                "a": "protagonist",
+                "b": "love-interest",
+                "axis": "affection",
+                "atLeast": "fond"
+              }
+            },
+            "shades": 1,
+            "why": "By the end the protagonist is not fond of the love interest: they have held their own heart back."
+          },
+          {
+            "key": "not-understood",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "revealed",
+                "thread": "will-they",
+                "atLeast": "proof"
+              }
+            },
+            "shades": 1,
+            "why": "The protagonist came by too few moments of understanding; what stood between them comes out by events."
+          },
+          {
+            "key": "heavy-costs-short",
+            "when": {
+              "kind": "costs",
+              "atLeast": 2
+            },
+            "shades": 1,
+            "lengths": [
+              "short"
+            ],
+            "why": "The choices cost a good deal along the way: two or more in a short story."
+          },
+          {
+            "key": "heavy-costs-medium",
+            "when": {
+              "kind": "costs",
+              "atLeast": 4
+            },
+            "shades": 1,
+            "lengths": [
+              "medium"
+            ],
+            "why": "The choices cost a good deal along the way: four or more in a medium story."
+          },
+          {
+            "key": "heavy-costs-novel",
+            "when": {
+              "kind": "costs",
+              "atLeast": 7
+            },
+            "shades": 1,
+            "lengths": [
+              "novel"
+            ],
+            "why": "The choices cost a good deal along the way: seven or more in a novel."
+          }
+        ]
+      },
+      "offerRules": [
+        {
+          "kind": "distinct",
+          "message": "two offered choices come to the same thing"
+        },
+        {
+          "kind": "continues",
+          "message": "\"{action}\" leads to a chapter with no real choice after it"
+        },
+        {
+          "kind": "keeps-endings",
+          "message": "the offer takes away every way to a {tones} ending"
+        },
+        {
+          "kind": "mix",
+          "of": [
+            "deed",
+            "course"
+          ],
+          "message": "the offer has no {kind}"
+        },
+        {
+          "kind": "includes",
+          "key": "open-heart",
+          "rule": {
+            "kind": "standing",
+            "a": "protagonist",
+            "b": "love-interest",
+            "axis": "affection",
+            "atLeast": "fond"
+          },
+          "message": "the offer leaves the protagonist no way to open their heart"
+        }
+      ],
+      "stageRules": [
+        {
+          "key": "keep-it-tender",
+          "stage": "report",
+          "when": {
+            "kind": "standing",
+            "a": "love-interest",
+            "b": "protagonist",
+            "axis": "affection",
+            "atLeast": "fond"
+          },
+          "does": {
+            "kind": "note",
+            "text": "What they feel for each other is plain to both of them now. Show it in what they do and leave unsaid, never in a declaration the chapter has not earned; keep it tender, nothing explicit."
+          }
+        }
+      ],
+      "spoilers": [
+        {
+          "thread": "will-they",
+          "hides": [
+            "answer",
+            "reveal-meanings"
+          ],
+          "mustNot": [
+            "Do not say what really stands between them, or why the other holds back, and do not explain what any moment means: the story keeps that for its last chapter.",
+            "Do not resolve the central question: no declaration that settles it and no parting that closes it."
+          ]
+        }
+      ],
+      "pacing": {
+        "short": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [],
+          "rest": []
+        },
+        "medium": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [
+            "part-close"
+          ],
+          "rest": [
+            "part-open"
+          ]
+        },
+        "novel": {
+          "key": [
+            "first",
+            "last-choice",
+            "last"
+          ],
+          "tighten": [
+            "part-close"
+          ],
+          "rest": [
+            "part-open"
+          ]
+        }
+      },
+      "telling": {
+        "tellings": [
+          "close",
+          "alternating",
+          "narrator",
+          "time-jumps"
+        ],
+        "switches": [],
+        "maxSections": 1,
+        "minSectionWords": 1200
+      },
+      "wordRanges": {
+        "chapter": [
+          1300,
+          1700
+        ],
+        "final": [
+          1500,
+          1900
+        ]
+      },
+      "cadence": {
+        "dialogue": [
+          35,
+          65
+        ],
+        "sentenceMean": [
+          10,
+          24
+        ],
+        "noDialogueCap": 450
+      },
+      "writerNotes": [
+        "Romance, told as a novel: dwell on what is said and what is held back, on looks, gestures and the small business of manners, because the reader is invited to feel before anyone says so. Warmth and trust are shown in what people do, never as a tally. Let each of them want something of their own besides the other. A moment of understanding is placed in plain sight among other details and never explained when it is planted; the rival and the obstacle are people with reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak to each other and what has changed. Keep it tender: nothing explicit."
+      ],
+      "borderline": [
+        "proofNeeded is 2 and the protagonist found a moment that only seems to point away and one that points at the-obstacle, then tells the love interest what she feels: only one counts, so the protagonist has not understood what stands between them; it comes out by events, and that darkens the ending a shade.",
+        "A label like \"Elizabeth tells Mr. Darcy she loves him, though he may turn away\" carries a warning: write \"Elizabeth tells Mr. Darcy what she feels\" and let the cost show in the story.",
+        "A chapter 1 hook like \"the colonel is secretly engaged to another\" says what stands between them before the reader has chosen anything: too strong. \"The colonel keeps turning his letters face down\" keeps every obstacle open.",
+        "A character the book gives as sixteen, or whose age the book does not give, cannot be the love interest or the rival, however the book has them stand toward the protagonist: a romantic role is only ever an adult's."
+      ],
+      "choiceExamples": {
+        "deed": [
+          "Elizabeth tells Mr. Darcy what she overheard",
+          "Elizabeth keeps her own counsel at the ball",
+          "Elizabeth writes to Jane about him"
+        ],
+        "course": [
+          "Walk out to Oakham Mount at dawn",
+          "Go to the Netherfield dance",
+          "Follow the Gardiners to Derbyshire"
+        ],
+        "reckoning": [
+          "Elizabeth tells Mr. Darcy plainly what she feels",
+          "Elizabeth answers him guardedly, and waits",
+          "Elizabeth lets him go without a word"
+        ]
+      },
+      "hope": {
+        "routes": 3,
+        "openings": 2
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "chronicler",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section told by an in-world writer setting it down after the fact (a Watson, a compiler of papers), or when asked what the Chronicler author voice is meant to sound like.",
+    "skill": "# Chronicler\n\nAn author voice for an in-world writer who sets the story down afterwards. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Measured and orderly; honest about what the writer saw, what they were told and what they only suppose.\n- The writer says how they know when it matters (\"as Miss Dunn afterwards told me\", \"I did not see this myself\") and never claims a scene they were not in.\n- Modest about themselves, exact about others, with a habit of fair report that gives each person's side its due.\n- The voice looks back, so it may be wry about its own earlier mistakes, but it foreshadows only where the brief gives it the line.\n\n## What the prose dwells on\n\nSources, who said what and when; the order in which things were learned, set against the order they happened; the writer's own small errors of judgment; habits of speech, hands and dress a careful observer records.\n\n## What it avoids\n\nHindsight that no source supports (\"little did I know\", \"in retrospect it was clear\", \"as fate would have it\"), and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA chronicler's account inside another author's frame is recorded by story memory as the chronicler's claim, never as fact, until narration or a second teller confirms it.\n\n## Bands\n\nDialogue about 25 to 50 percent of the words; sentences average 14 to 26 words; narration may run up to about 500 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "chronicler",
+      "version": 1,
+      "label": "Chronicler",
+      "source": "pack",
+      "notes": [
+        "An in-world writer setting it down after the fact: measured, orderly, honest about what they saw, what they were told and what they only suppose.",
+        "They say how they know when it matters (\"as Miss Dunn afterwards told me\", \"I did not see this myself\") and never claim a scene they were not in.",
+        "Modest about themselves, exact about others; a habit of fair report that gives each person's side its due.",
+        "The voice looks back, so it may be wry about its own earlier mistakes, but it foreshadows only where the brief gives it the line."
+      ],
+      "dwellsOn": [
+        "Sources: who said what, and when",
+        "The order in which things were learned, set against the order they happened",
+        "The writer's own small errors of judgment",
+        "Habits of speech, hands and dress that a careful observer records"
+      ],
+      "preferred": [
+        "a sentence that names its source",
+        "a plain statement of what the writer did not see",
+        "an exact time, place or object where a vaguer writer would use an adjective"
+      ],
+      "banned": [
+        "unbeknownst to",
+        "as fate would have it",
+        "I could not help but",
+        "little did I know",
+        "it was as if the very",
+        "in retrospect it was clear"
+      ],
+      "cadence": {
+        "dialogue": [
+          25,
+          50
+        ],
+        "sentenceMean": [
+          14,
+          26
+        ],
+        "noDialogueCap": 500
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "comic",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the comic manner (precision, understatement and timing; fond of its people), or when asked what the Comic author voice is meant to sound like.",
+    "skill": "# Comic\n\nAn author voice for light stories: comedy from the exact detail, the understatement and the calm voice describing a mounting disaster. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- A joke is never announced and never explained; the line after the funny line moves on.\n- The people are kept fond of, even when ridiculous. The comedy is at the expense of pretension and circumstance, never of anyone's pain.\n- Escalation is built in steps, each a little more reasonable-sounding than it should be.\n\n## What the prose dwells on\n\nThe gap between what is said and what is meant; small vanities and the plans made around them; rules, forms and procedures taken too seriously; a tidy detail in the middle of a mess.\n\n## What it avoids\n\nAnnounced jokes (\"hilarity ensued\", \"needless to say\", \"to say the least\"), winks to the reader, exclamation as a joke, and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA comic section inside a darker frame reads as that teller's own relief and is kept short; the frame's rating and house rules hold.\n\n## Bands\n\nDialogue about 35 to 65 percent of the words; sentences average 10 to 20 words; narration may run up to about 350 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "comic",
+      "version": 1,
+      "label": "Comic",
+      "source": "pack",
+      "notes": [
+        "Comedy comes from precision and timing: the exact absurd detail, the understatement, the calm voice describing a mounting disaster.",
+        "A joke is never announced and never explained; the line after the funny line moves on.",
+        "The people are kept fond of, even when they are ridiculous; the comedy is at the expense of pretension and circumstance, not of anyone's pain.",
+        "Escalation is built in steps, each a little more reasonable-sounding than it should be."
+      ],
+      "dwellsOn": [
+        "The gap between what is said and what is meant",
+        "Small vanities and the plans made around them",
+        "Rules, forms and procedures taken too seriously",
+        "A tidy detail in the middle of a mess"
+      ],
+      "preferred": [
+        "understatement over exclamation",
+        "a list that ends one item too far",
+        "a character's dignity kept intact while everything around it fails"
+      ],
+      "banned": [
+        "hilarity ensued",
+        "little did he know",
+        "to say the least",
+        "needless to say",
+        "in a hilarious turn",
+        "she couldn't help but laugh",
+        "a wink to the reader"
+      ],
+      "cadence": {
+        "dialogue": [
+          35,
+          65
+        ],
+        "sentenceMean": [
+          10,
+          20
+        ],
+        "noDialogueCap": 350
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "gothic",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the gothic manner (dread made of rooms, weather and the long wait), or when asked what the Gothic author voice is meant to sound like.",
+    "skill": "# Gothic\n\nAn author voice for stories of old houses, closed rooms and the slow approach of something not yet seen. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Long, periodic sentences that build through subordinate clauses to the thing they hold back, then a short sentence that lands it.\n- Formal, period-true diction. The house, the weather and the light do the feeling: what a place does to the person standing in it.\n- Dread is suggested, never announced. Nothing supernatural is confirmed on the page unless the brief says so; the reader is left with the character's own uncertainty.\n\n## What the prose dwells on\n\nHouses, thresholds, stairs and locked rooms; damp, candle and lamp light, the draught that moves a flame; portraits, heirlooms and the dead's belongings; the body's small, exact reactions to a place.\n\n## What it avoids\n\nThe stock vocabulary of the genre (\"an ancient evil\", \"shrouded in darkness\", \"the air was thick with\", \"a chill ran down\", \"little did she know\"), and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA gothic letter or diary inside another author's frame keeps its own sentences and diction but obeys the frame's house rules. As the story's author, it is the whole book's voice.\n\n## Bands\n\nDialogue about 20 to 45 percent of the words; sentences average 16 to 30 words; narration may run up to about 550 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "gothic",
+      "version": 1,
+      "label": "Gothic",
+      "source": "pack",
+      "notes": [
+        "Dread is made of rooms, weather and the long wait before a door opens; it is suggested and never announced.",
+        "Sentences are long and periodic, building through subordinate clauses to the thing they hold back; a short sentence lands the blow.",
+        "Diction is formal and period-true. Description does the work of feeling: what the house does to the person standing in it.",
+        "Nothing supernatural is confirmed on the page unless the brief says it is; the reader is left to the person's own uncertainty."
+      ],
+      "dwellsOn": [
+        "Houses, thresholds, stairs and locked rooms",
+        "Weather, damp, candle and lamp light, the draught that moves a flame",
+        "Portraits, heirlooms and the dead's belongings",
+        "The body's small, exact reactions to a place"
+      ],
+      "preferred": [
+        "a draught that moved the flame sideways",
+        "a door that gave on its hinge before it was touched",
+        "a smell of cold stone and old linen"
+      ],
+      "banned": [
+        "an ancient evil",
+        "shrouded in darkness",
+        "the air was thick with",
+        "a chill ran down",
+        "little did she know",
+        "sent shivers",
+        "unspeakable horror"
+      ],
+      "cadence": {
+        "dialogue": [
+          20,
+          45
+        ],
+        "sentenceMean": [
+          16,
+          30
+        ],
+        "noDialogueCap": 550
+      }
+    }
+  },
+  {
+    "kind": "author",
+    "id": "hardboiled",
+    "version": 1,
+    "description": "Load when writing, polishing or judging a story, chapter or section in the hardboiled manner (short declarative sentences, dry wit, speech that carries the scene), or when asked what the Hardboiled author voice is meant to sound like.",
+    "skill": "# Hardboiled\n\nAn author voice for stories told by someone who reports and does not explain. It imitates no living author and no one book: it is a manner, written down.\n\n## What it sounds like\n\n- Short, declarative sentences. The narrator says what was there and what was done; feeling shows in what is noticed and what is left out.\n- Wit is dry and rationed: one sharp comparison to a page, drawn from the room the narrator is standing in, never from a stock of them.\n- Dialogue carries the chapter, in clipped turns that answer the question beneath the one asked.\n\n## What the prose dwells on\n\nWhat things cost and who pays; hands, coats, shoes and the small tells of a lie; offices, stairs, kitchens, corridors and the hour; what a person does not say.\n\n## What it avoids\n\nThe genre's own cliches (\"rain-slicked streets\", \"the city never sleeps\", \"a dame with trouble\", \"trouble walked in\") and the stock phrases of machine-written fiction the house style already bans.\n\n## As a section's author\n\nA hardboiled frame holds its house rules in every section. A diary in its teller's own hand inside it may be plainer or warmer, but never breaks a banned phrase. As a section's author inside another frame, it adds its sentences and leaves the frame's rating and house style alone.\n\n## Bands\n\nDialogue about 40 to 65 percent of the words; sentences average 7 to 14 words; narration may run up to about 300 words without a line of speech.",
+    "data": {
+      "kind": "author",
+      "id": "hardboiled",
+      "version": 1,
+      "label": "Hardboiled",
+      "source": "pack",
+      "notes": [
+        "Short, declarative sentences; the narrator reports and does not explain, and feeling shows in what is noticed and what is left out.",
+        "Wit is dry and rationed: one sharp comparison to a page, drawn from the scene and never from a stock of them.",
+        "Dialogue carries the chapter, in clipped turns that answer a different question from the one asked.",
+        "The world is tired, particular and well observed: money, drink, weather, work, what a room says about who pays for it."
+      ],
+      "dwellsOn": [
+        "What things cost and who pays",
+        "Hands, coats, shoes and the small tells of a lie",
+        "Offices, stairs, kitchens, corridors, the hour",
+        "What a person does not say"
+      ],
+      "preferred": [
+        "a plain verb over an adverb",
+        "a comparison drawn from the room the narrator is standing in",
+        "a turn of speech that answers the question beneath the one asked"
+      ],
+      "banned": [
+        "rain-slicked streets",
+        "the city never sleeps",
+        "a dame with trouble",
+        "trouble walked in",
+        "I should have known",
+        "nothing was ever simple",
+        "gritty"
+      ],
+      "cadence": {
+        "dialogue": [
+          40,
+          65
+        ],
+        "sentenceMean": [
+          7,
+          14
+        ],
+        "noDialogueCap": 300
+      }
+    }
+  },
+  {
     "kind": "author",
     "id": "world-voice",
     "version": 1,
     "description": "Load when writing, polishing or judging a chapter's voice, or when asked how the default author sounds: the world's own voice, where it comes from, and what the prose avoids.",
-    "skill": "# The world's own voice\n\nGuidance for the default author, and today the only one. A story written by it sounds like the book its world comes from, in the reader's chosen person and a past tense. It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.\n\n## Where the voice comes from\n\n- The world's profile: its period and setting.\n- The world's voice notes: rhythm and diction, as the world's builder recorded them. Its own point of view and tense are left out, because the narration comes from the reader's settings and from how the plan tells the story.\n- The world's audience line (everyone, teens, adults), which sets how dark the story may be, and the line for how close the story keeps to the book (close to it, departing from it, or begun after it ends).\n- A few paragraphs of the book that show its voice, one from each aspect first, as material to match for cadence and diction and never as events to retell.\n- One prose anchor: a passage worked out in code from the book's own paragraphs, once, when the world is built, that shows how long its sentences and paragraphs run and how much of it is speech.\n- The genre's own notes for the writer.\n\n## What the prose is held to\n\nThe book's cadence sets the bands a chapter is held to: the share of words that are speech, how long sentences run, and the longest stretch of narration without a line of speech. A world with too little speech or text to tell has no cadence, and the genre's own bands apply. Match the cadence and the share of dialogue, never the passage's events, people or phrases.\n\n## Narration\n\nPerson comes from the reader's settings, except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. The tense is past. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.\n\n## What the writer avoids\n\nThe stock phrases of machine-written fiction (\"a testament to\", \"the weight of\", \"a shiver ran down\", \"the silence stretched\", \"barely above a whisper\", \"something shifted\", \"in that moment\", \"it was not X, it was Y\"). A check finds them in a draft in code, and a polish pass rewrites them into something specific to the scene. Prefer the specific to the general, let the reader infer feeling from action, speech and the body, and vary sentence and paragraph length. Quotation marks and dashes are set in one typography for every writer, so no reader can tell models apart by them.\n\n## What it is not\n\nIt does not imitate any living author, and it has no house style of its own. A story that wants one asks for another author pack.",
+    "skill": "# The world's own voice\n\nGuidance for the default author. Other authors (gothic, hardboiled, comic, chronicler) are packs of their own; this one is the world's. A story written by it sounds like the book its world comes from, in the reader's chosen person and tense (third person and past by default). It carries no voice of its own: everything it knows of how to sound comes from the world. This pack has no rules of its own; its `pack.json` only says the voice comes from the world.\n\n## Where the voice comes from\n\n- The world's profile: its period and setting.\n- The world's voice notes: rhythm and diction, as the world's builder recorded them. Its own point of view and tense are left out, because the narration comes from the reader's settings and from how the plan tells the story.\n- The world's audience line (everyone, teens, adults), which sets how dark the story may be, and the line for how close the story keeps to the book (close to it, departing from it, or begun after it ends).\n- A few paragraphs of the book that show its voice, one from each aspect first, as material to match for cadence and diction and never as events to retell.\n- One prose anchor: a passage worked out in code from the book's own paragraphs, once, when the world is built, that shows how long its sentences and paragraphs run and how much of it is speech.\n- The genre's own notes for the writer.\n\n## What the prose is held to\n\nThe book's cadence sets the bands a chapter is held to: the share of words that are speech, how long sentences run, and the longest stretch of narration without a line of speech. A world with too little speech or text to tell has no cadence, and the genre's own bands apply. Match the cadence and the share of dialogue, never the passage's events, people or phrases.\n\n## Narration\n\nPerson and tense come from the reader's settings (third person, past tense, unless the reader chose otherwise), except that a story told by a narrator from the cast is first person for the narrator and third for everyone else. Stay with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.\n\n## What the writer avoids\n\nThe stock phrases of machine-written fiction (\"a testament to\", \"the weight of\", \"a shiver ran down\", \"the silence stretched\", \"barely above a whisper\", \"something shifted\", \"in that moment\", \"it was not X, it was Y\"). A check finds them in a draft in code, and a polish pass rewrites them into something specific to the scene. Prefer the specific to the general, let the reader infer feeling from action, speech and the body, and vary sentence and paragraph length. Quotation marks and dashes are set in one typography for every writer, so no reader can tell models apart by them.\n\n## What it is not\n\nIt does not imitate any living author, and it has no house style of its own. A story that wants one asks for another author pack.",
     "data": {
       "kind": "author",
       "id": "world-voice",

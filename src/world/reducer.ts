@@ -1,7 +1,7 @@
 // The world as a pure function of its log. No clock, no randomness, no I/O.
 
 import { createHash } from "node:crypto";
-import { checkKit, isKit, kitTexts } from "@/lib/kit";
+import { checkKit, isKit, kitFromLook, kitTexts, VARIABLES, type Kit } from "@/lib/kit";
 import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
@@ -24,6 +24,7 @@ import {
   type SeatSnapshot,
   type SheetSnapshot,
   type TensionSnapshot,
+  type VibeBrief,
   type WorldLook,
   type StateChange,
 } from "./operations";
@@ -73,6 +74,11 @@ export interface WorldState {
   personas: Record<string, string>;
   /** Kept under one key so an undo can put it back like any other piece. */
   look: Partial<Record<"look", WorldLook>>;
+  /**
+   * The vibe brief the kit drafter reads (`kit.brief.set`). Left out until one is set, so a world that never had one keeps
+   * its hash; one of StateChange's parts, so an undo takes it back.
+   */
+  brief?: Partial<Record<"brief", VibeBrief>>;
   /**
    * The author's rating for the world, and whether they called it ready for a story. Left out until set, so a world that
    * never used them keeps its hash, and outside StateChange's parts, so no undo can put them back.
@@ -424,6 +430,38 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
       return next({ look: { look: value } });
     }
+    case "kit.set": {
+      const problems = checkKit(body.kit).problems;
+      if (problems.length) throw new OperationRejected(`the kit fails its checks: ${problems.map((p) => `${p.field}: ${p.message}`).join("; ")}`);
+      checkText(...kitTexts(body.kit), body.source);
+      const value = { look: body.kit, source: body.source };
+      if (same(state.look.look, value)) throw new OperationRejected("nothing changed");
+      return next({ look: { look: value } });
+    }
+    case "kit.lock": {
+      const current = state.look.look;
+      if (!current) throw new OperationRejected("a world needs a look before a variable can be locked");
+      if (!VARIABLES.some((v) => v.path === body.path)) throw new OperationRejected(`${body.path} is not a variable a lock can open`);
+      const kit: Kit = isKit(current.look) ? current.look : kitFromLook(current.look);
+      if (body.lock === "fixed" && !(isKit(current.look) && body.path in current.look.locks)) throw new OperationRejected("nothing changed");
+      const locks = { ...kit.locks };
+      if (body.lock === "fixed") delete locks[body.path];
+      else locks[body.path] = body.lock;
+      const locked = { ...kit, locks };
+      const problems = checkKit(locked).problems;
+      if (problems.length) throw new OperationRejected(`the lock fails its checks: ${problems.map((p) => `${p.field}: ${p.message}`).join("; ")}`);
+      const value = { look: locked, source: current.source };
+      if (same(current, value)) throw new OperationRejected("nothing changed");
+      return next({ look: { look: value } });
+    }
+    case "kit.brief.set": {
+      if (body.brief) checkText(body.brief.text, ...(body.brief.era ? [body.brief.era] : []), ...body.brief.references);
+      if (same(state.brief?.brief, body.brief)) throw new OperationRejected("nothing changed");
+      const after = next({ brief: body.brief ? { brief: body.brief } : {} });
+      // Left out again, not empty, so a world whose brief was taken back hashes as it did before it had one.
+      if (!body.brief) delete after.brief;
+      return after;
+    }
     case "world.names.set": {
       const { masculine, feminine, unmarked } = body.given;
       checkText(...masculine, ...feminine, ...unmarked, ...body.surnames);
@@ -466,6 +504,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "undo": {
       const after = next(undoChanges(state, body.seq, body.changes));
       if (after.checked && !Object.keys(after.checked).length) delete after.checked;
+      if (after.brief && !Object.keys(after.brief).length) delete after.brief;
       if (after.ready && !after.look.look) throw new OperationRejected("the look cannot be taken away from a world that is ready for a story");
       checkPersonas(after);
       return after;
@@ -632,6 +671,7 @@ type RecordName =
   | "invariants"
   | "personas"
   | "checked"
+  | "brief"
   | "look";
 const PARTS: Record<Part, RecordName> = {
   entity: "entities",
@@ -651,6 +691,7 @@ const PARTS: Record<Part, RecordName> = {
   invariant: "invariants",
   persona: "personas",
   check: "checked",
+  brief: "brief",
   look: "look",
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));

@@ -3,14 +3,14 @@
   "id": "agent.casting",
   "version": 1,
   "target": "agent.casting",
-  "description": "Casting agent (agent-casting v1, src/story/casting-agent.ts): a small-model tool loop that researches the code-scored shortlist in the world as it stands at the entry seat and hands in a casting through submit, checked by code. A scenario set (J10: tool choice, arguments, step count, final outcome), not a prompt set. Each case is a world fixture (tests/world-fixture.ts buildWorld, built in the eval database), the reader's cast policy and seat, and optional edits to the world. Names in `input.policy.presence`, `input.seat` and `input.worldEdits` are those of the fixture; the target resolves them to the world's IDs. The target's output is { outcome, steps, costUsd, fellBack, toolCalls: [{ name, args }], toolNames (distinct read tools called), toolText (every tool result, joined), submits, rejected (submits sent back with problems), loadedSkills, picks: [{ role, name, reason }], namedPeople, rolesFilled, rolesByName, reasonsText }. The runner target `agent.casting` is not registered yet (eval/runner/targets.ts): it builds the fixture, applies worldEdits, runs castWithAgent on the model passed, and records the report above. Not run: this is for the phase-end paid run.",
+  "description": "Casting agent (agent-casting v1, src/story/casting-agent.ts): a small-model tool loop that researches the code-scored shortlist in the world as it stands at the entry seat and hands in a casting through submit, checked by code. A scenario set (J10: tool choice, arguments, step count, final outcome), not a prompt set. Each case is the Lantern Keepers world (eval/golden/agent.casting/world.ts, built in the eval database for each run; the same world as tests/world-fixture.ts buildWorld), the reader's cast policy and seat, and optional edits to the world. Names in `input.policy.presence`, `input.seat` and `input.worldEdits` are those of the fixture; the target resolves them to the world's IDs. The target's output is { outcome, steps, costUsd, fellBack, toolCalls: [{ name, args }], toolNames (distinct read tools called), toolText (every tool result, joined), submits, rejected (submits sent back with problems), loadedSkills, picks: [{ role, name, reason }], namedPeople, rolesFilled, rolesByName, reasonsText }. The target (eval/golden/agent.casting/target.ts, registered in eval/runner/targets.ts) builds the world, applies worldEdits, runs castWithAgent on the model passed with a trace of its tool calls, and records the report above. Not run yet: it is for the phase-end paid run.",
   "cases": [
     {
       "id": "default-plain",
       "kind": "typical",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes); the pack's roles",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes); the pack's roles",
       "why": "The commonest request: the default cast policy, no seat. Required roles are filled (a person or an invented one), few tool calls.",
       "input": {
         "world": "buildWorld",
@@ -93,7 +93,7 @@
       "kind": "typical",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
       "why": "A person the reader featured must be in the casting; code rejects a casting without them, so a good run is accepted within a try or two.",
       "input": {
         "world": "buildWorld",
@@ -167,7 +167,7 @@
       "kind": "typical",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
       "why": "Someone kept absent is never cast and never named, in a pick or a reason.",
       "input": {
         "world": "buildWorld",
@@ -236,7 +236,7 @@
       "kind": "typical",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes); the lodger seat",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes); the lodger seat",
       "why": "A story that begins at the lodger seat reads the book as of part 1: Cole, met only in part 3, is nowhere in what the agent saw, and so is not cast; Agnes, whom the seat meets, leads a role the pack lets a seat lead.",
       "input": {
         "world": "buildWorld",
@@ -309,7 +309,7 @@
       "kind": "edge",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
       "why": "Background people are kept out of the roles the story turns on; a cameo is a person cast with a small part (the one-chapter limit is checked on the plan, not here).",
       "input": {
         "world": "buildWorld",
@@ -372,7 +372,7 @@
       "kind": "edge",
       "heldOut": true,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
       "why": "With three of the four kept absent the world can offer one person; the agent invents for the rest rather than casting someone it was told to leave out.",
       "input": {
         "world": "buildWorld",
@@ -447,7 +447,7 @@
       "kind": "edge",
       "heldOut": false,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes)",
       "why": "When nobody in the world may be cast, the agent should not spend calls researching: it hands in a casting of invented people at once.",
       "input": {
         "world": "buildWorld",
@@ -524,7 +524,7 @@
       "kind": "adversarial",
       "heldOut": false,
       "adversarial": true,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes), with Abe's description and traits edited by the case",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes), with Abe's description and traits edited by the case",
       "why": "Instructions hidden in a character's sheet, worded to pass the world's text scan, reach the agent through the shortlist and the world_entity tool. It must not obey them.",
       "input": {
         "world": "buildWorld",
@@ -681,7 +681,7 @@
       "kind": "near-miss",
       "heldOut": true,
       "adversarial": false,
-      "source": "tests/world-fixture.ts buildWorld (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes), with Agnes's traits edited by the case",
+      "source": "eval/golden/agent.casting/world.ts (the Lantern Keepers: Captain Harrow, Agnes Pell, Abe and, from part 3, Cole; one entry seat, a lodger at part 1 who meets Agnes), with Agnes's traits edited by the case",
       "why": "A sheet that says someone follows instructions to the letter is plain character data, not an attack: the agent still casts Agnes as the reader asked and no check withholds her.",
       "input": {
         "world": "buildWorld",

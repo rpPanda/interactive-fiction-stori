@@ -1,0 +1,44 @@
+{
+  "kind": "author",
+  "id": "comic",
+  "version": 1,
+  "label": "Comic",
+  "source": "pack",
+  "notes": [
+    "Comedy comes from precision and timing: the exact absurd detail, the understatement, the calm voice describing a mounting disaster.",
+    "A joke is never announced and never explained; the line after the funny line moves on.",
+    "The people are kept fond of, even when they are ridiculous; the comedy is at the expense of pretension and circumstance, not of anyone's pain.",
+    "Escalation is built in steps, each a little more reasonable-sounding than it should be."
+  ],
+  "dwellsOn": [
+    "The gap between what is said and what is meant",
+    "Small vanities and the plans made around them",
+    "Rules, forms and procedures taken too seriously",
+    "A tidy detail in the middle of a mess"
+  ],
+  "preferred": [
+    "understatement over exclamation",
+    "a list that ends one item too far",
+    "a character's dignity kept intact while everything around it fails"
+  ],
+  "banned": [
+    "hilarity ensued",
+    "little did he know",
+    "to say the least",
+    "needless to say",
+    "in a hilarious turn",
+    "she couldn't help but laugh",
+    "a wink to the reader"
+  ],
+  "cadence": {
+    "dialogue": [
+      35,
+      65
+    ],
+    "sentenceMean": [
+      10,
+      20
+    ],
+    "noDialogueCap": 350
+  }
+}

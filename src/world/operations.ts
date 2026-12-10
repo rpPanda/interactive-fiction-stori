@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { LookOrKit } from "@/lib/kit";
+import { KitSchema, LockSchema, LookOrKit } from "@/lib/kit";
+import { VibeBrief } from "@/lib/vibe";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -239,6 +240,12 @@ export type NameLists = z.infer<typeof NameLists>;
 export const WorldLook = z.object({ look: LookOrKit, source: z.string().trim().min(1).max(NAME_MAX) });
 export type WorldLook = z.infer<typeof WorldLook>;
 
+/** The kit the author set whole (kit.set), and where it came from: "draft: <name>", "mixed" or "by hand". */
+export const WorldKit = z.object({ kit: KitSchema, source: z.string().trim().min(1).max(NAME_MAX) });
+
+/** What the author told the kit drafter about the feel they want (lib/vibe.ts): untrusted words, scanned like any text in the log. */
+export { VibeBrief };
+
 /** One piece of world state as it was before and after an operation; null where it did not exist. */
 export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("entity"), key: id, before: EntitySnapshot.nullable(), after: EntitySnapshot.nullable() }),
@@ -258,6 +265,7 @@ export const StateChange = z.discriminatedUnion("part", [
   z.object({ part: z.literal("persona"), key: id, before: id.nullable(), after: id.nullable() }),
   z.object({ part: z.literal("check"), key: id, before: z.literal(true).nullable(), after: z.literal(true).nullable() }),
   z.object({ part: z.literal("look"), key: z.literal("look"), before: WorldLook.nullable(), after: WorldLook.nullable() }),
+  z.object({ part: z.literal("brief"), key: z.literal("brief"), before: VibeBrief.nullable(), after: VibeBrief.nullable() }),
   z.object({ part: z.literal("link"), key: z.string().regex(LINK_NAME), before: LinkType.omit({ name: true }).nullable(), after: LinkType.omit({ name: true }).nullable() }),
 ]);
 
@@ -331,6 +339,12 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("entity.persona"), personaId: id, wearerId: id.nullable() }),
   /** The look the builder chose for the world: checked for contrast and fonts, versioned and published with it. */
   z.object({ kind: z.literal("look.set"), ...WorldLook.shape }),
+  /** The whole kit, as the author set it (a draft taken whole, variables mixed from drafts, or edited by hand): checked by checkKit. Replaces the look the world has. Undone like look.set. */
+  z.object({ kind: z.literal("kit.set"), ...WorldKit.shape }),
+  /** One variable's lock: fixed, or open to the director within a range or a list of values. The world needs a look; an old look becomes a kit at its defaults. Undone like look.set. */
+  z.object({ kind: z.literal("kit.lock"), path: z.string().max(40), lock: LockSchema }),
+  /** The vibe brief the kit drafter reads (null takes it back). Untrusted words: scanned here and sent to a model only as data. */
+  z.object({ kind: z.literal("kit.brief.set"), brief: VibeBrief.nullable() }),
   /** Replaces the world's name lists whole. Written by the names miner, which is code only; an undo does not put it back. */
   z.object({ kind: z.literal("world.names.set"), ...NameLists.shape }),
   /** Puts back what operation `seq` changed. Applies only while that state is still current. */

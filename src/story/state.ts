@@ -4,8 +4,9 @@ import { heavyCostsOf, packRules, toneOf } from "@/src/packs/tone";
 import type { OfferRule } from "@/src/packs/schema";
 import { CastSettings, SeatId } from "./cast-policy";
 import { validatePlan } from "./headless";
+import { NarrationSettings, sameName } from "./plan-telling";
 import { consequence, genreOf, isProof, lastChoice, outcomeOrder, StoryPlan, type Action, type EndingKind, type Thread } from "./plan";
-import { evaluate, readsOfAll, type Rule, type RuleContext, type StandingReading, type ThreadReading } from "./rules";
+import { evaluate, latestStanding, readsOfAll, standingRefs, type Rule, type RuleContext, type StandingReading, type StandingRef, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
 import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
 
@@ -37,6 +38,8 @@ export const Settings = z.object({
   seat: SeatId.nullable().optional(),
   /** The name the edition is printed for. For the colophon only: never put in a prompt. */
   printedFor: z.string().trim().min(1).max(PRINTED_FOR_MAX).optional(),
+  /** How the reader asked to have it told: tense, kind of teller and author (the edition page, C9). Absent on stories begun before it, which are told as they always were. */
+  narration: NarrationSettings.optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -72,6 +75,12 @@ export const Fact = z.object({
    * recorded before quotes were kept.
    */
   quote: z.string().trim().max(400).default(""),
+  /**
+   * A claim: the teller who states it, when the chapter's section was an account told by someone in the story (a
+   * witness, a chronicler, a diarist), never by the narration. Absent for a fact. A claim is not taken as true until
+   * narration or a second teller confirms it (`fact.confirm`), as the world's claims are (src/world/operations.ts, `says`).
+   */
+  says: z.string().trim().min(1).max(80).nullable().optional(),
 });
 export type Fact = z.infer<typeof Fact>;
 
@@ -99,6 +108,8 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fact.record"), chapter: z.number().int().positive(), facts: z.array(Fact).max(40) }),
   /** A fact no longer true from this chapter on, replaced by another (a status changes, a belief is given up). */
   z.object({ kind: z.literal("fact.retire"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
+  /** A claim confirmed: narration (by null) or a second teller (by their name) states it too, so it is a fact from this chapter on. */
+  z.object({ kind: z.literal("fact.confirm"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
   /** What the checks found in a chapter. Recorded once per chapter, even when empty, so a checked chapter is known. */
   z.object({ kind: z.literal("finding.record"), chapter: z.number().int().positive(), findings: z.array(Finding).max(40) }),
 ]);
@@ -170,8 +181,9 @@ interface PlanInfo {
   ruleReveals: Set<string>;
   /** The most costs any rule compares with: beyond it, more costs make no difference. */
   costCap: number;
-  /** Whether any rule reads standings. */
-  readsStandings: boolean;
+  /** The standings the rules read, and the role each cast member has (a rule may name a role): what of how people stand tells states apart. */
+  standingRefs: StandingRef[];
+  roles: Record<string, string>;
   /** For each thread, the most reveals any rule counts, of whatever kind: how many a state has found matters up to this. */
   counts: [string, number][];
   /** The threads whose naming any rule reads. */
@@ -189,7 +201,8 @@ function infoOf(plan: StoryPlan): PlanInfo {
       ruleFlags: new Set(reads.flags),
       ruleReveals: new Set(pack.stageRules.flatMap((s) => (s.does.kind === "add" || s.does.kind === "replace" ? s.does.effects.reveals : []))),
       costCap: reads.costs,
-      readsStandings: reads.standings,
+      standingRefs: rules.flatMap(standingRefs).filter((r, i, all) => all.findIndex((x) => x.a === r.a && x.b === r.b && x.axis === r.axis) === i),
+      roles: Object.fromEntries(plan.cast.flatMap((c) => (c.role ? [[c.key, c.role]] : []))),
       counts: Object.entries(reads.counts),
       // The last choice ends the story, so a naming only tells states apart when an action before it can name.
       readsNamed: reads.named.filter((thread) => plan.actions.some((a) => a.after < lastChoice(plan) && a.effects.names?.thread === thread)),
@@ -231,7 +244,8 @@ function contextOf(plan: StoryPlan, taken: Action[], reveals: string[], flags: s
       ...(naming?.effects.names ? { named: naming.effects.names.target } : {}),
     };
   }
-  return { threads, flags, costs: costsPaid(taken).length, standings };
+  const roles = Object.fromEntries(plan.cast.flatMap((c) => (c.role ? [[c.key, c.role]] : [])));
+  return { threads, flags, costs: costsPaid(taken).length, standings, roles };
 }
 
 const stateContext = (state: StoryState): RuleContext => contextOf(state.plan!, actionsTaken(state), state.reveals, state.flags, state.standings);
@@ -386,7 +400,8 @@ export function stateSignature(state: StoryState): string {
         .join(";")}`
     : "";
   const named = info.readsNamed.length ? `|${JSON.stringify(info.readsNamed.map((key) => taken.findLast((a) => a.effects.names?.thread === key)?.effects.names?.target))}` : "";
-  const standings = info.readsStandings ? `|${JSON.stringify(state.standings.map((s) => [s.from, s.toward, s.axis, s.word]))}` : "";
+  // How people stand matters only as the rules read it: the latest word of each standing a rule asks about, not the history of how it got there.
+  const standings = info.standingRefs.length ? `|${JSON.stringify(info.standingRefs.map((r) => latestStanding(state.standings, info.roles, r) ?? null))}` : "";
   const signature = `${state.chapter}|${reveals}|${settled}|${flags}|${costs}${counted}${named}${standings}`;
   signatures.set(state, signature);
   return signature;
@@ -583,6 +598,13 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`fact ${body.id} cannot be retired in chapter ${body.chapter}`);
       if (body.by !== null && !state.facts[body.by]) throw new StoryOperationRejected(`fact ${body.by} does not exist`);
       return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter } } });
+    }
+    case "fact.confirm": {
+      const fact = state.facts[body.id];
+      if (!fact || fact.retiredIn !== null || !fact.says) throw new StoryOperationRejected(`fact ${body.id} is not a claim`);
+      if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`claim ${body.id} cannot be confirmed in chapter ${body.chapter}`);
+      if (body.by !== null && sameName(body.by, fact.says)) throw new StoryOperationRejected(`${fact.says} cannot confirm their own account`);
+      return next({ facts: { ...state.facts, [body.id]: { ...fact, says: null } } });
     }
     case "finding.record": {
       if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);

@@ -11,7 +11,11 @@ import { leakPrompt, leakLongPrompt } from "@/src/story/leaks";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
 import { coverPromptFor } from "@/src/story/cover";
 import { gradePrompt } from "@/src/story/grade";
-import { StoryPlan } from "@/src/story/plan";
+import { StoryPlan, type StoryPlan as Plan } from "@/src/story/plan";
+import { briefFor } from "@/src/story/director";
+import { emptyStory, takeAction, type StoryState } from "@/src/story/state";
+import { chapterContext } from "@/src/story/telling/context";
+import { plannerPrompt as chapterPlannerPrompt, polishPrompt, rewritePrompt, writerPrompt } from "@/src/story/telling/prompt";
 
 const world = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [], characters: [{ name: "Holmes", description: "d" }], places: [] } as never;
 const input = { world, settings: SETTINGS, mode: "close", recent: [] } as never;
@@ -102,5 +106,204 @@ const expected: Record<string, unknown[]> = {
 describe("the prompts of the mystery genre", () => {
   it("read as they did before the port: the same text and version, whatever pack they are built from", () => {
     expect(Object.fromEntries(Object.entries(prompts).map(([k, v]) => [k, v.map(hash)]))).toEqual(expected);
+  });
+});
+
+// A chapter of a story begun before the telling profile gets the writer's prompt it was begun with: version 11, word for
+// word, and the same plan, polish and rewrite prompts beside it. Each entry is, for one way of telling and one chapter:
+// the writer prompt's id, version, system hash, and the hashes of the writer prompt (resumed, with a plan and the story's
+// record), the writer prompt as it first goes, the chapter planner, the polish prompt and the rewrite prompt. The hashes
+// are of what the code wrote before the telling profile was added (0a11cca).
+const WRITER_BEFORE: Record<string, unknown[]> = {
+  "close/first/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "8ae57f1bfc6797e7",
+    "be1c96724032bafc",
+    "5666db02b36258d4",
+    "fd2789fad9dd8adc",
+    "5039610abff1231a"
+  ],
+  "close/first/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "03f13695748a4919",
+    "7be33a6f83758d8d",
+    "b3e24e8b47a6026c",
+    "9d63d6867d11209f",
+    "bab2f23e13feb200"
+  ],
+  "close/second/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "6a80e948f6ed7c84",
+    "2fbf26a8b29d17f9",
+    "249305568cf94220",
+    "be0b3cf159457d5c",
+    "9591feffc88780b0"
+  ],
+  "close/second/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "0d96fc32d97562b2",
+    "f93e59c486d53381",
+    "25d76e08e9588a2c",
+    "700d1e9c4bf8fb6b",
+    "978863ed694abd14"
+  ],
+  "alternating/first/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "8ae57f1bfc6797e7",
+    "be1c96724032bafc",
+    "5666db02b36258d4",
+    "fd2789fad9dd8adc",
+    "5039610abff1231a"
+  ],
+  "alternating/first/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "03f13695748a4919",
+    "7be33a6f83758d8d",
+    "b3e24e8b47a6026c",
+    "9d63d6867d11209f",
+    "bab2f23e13feb200"
+  ],
+  "alternating/second/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "2ac94e7df4f6b86f",
+    "d588214240350424",
+    "96bae0495fba65ef",
+    "02ba3933b4b3055f",
+    "705be4a6083b4252"
+  ],
+  "alternating/second/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "f96fb71cfb41c4bf",
+    "d5cd7493860850da",
+    "096537b86c64bf5d",
+    "ef616d3cec09101d",
+    "a6338edacc9e23de"
+  ],
+  "narrator/first/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "cab952f50893d16b",
+    "dc69b51a2d1bd95e",
+    "1a58bda7a57c9e8e",
+    "47e3bb8f6f63d153",
+    "5c5de4a4a137b73a"
+  ],
+  "narrator/first/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "cab952f50893d16b",
+    "dc69b51a2d1bd95e",
+    "1a58bda7a57c9e8e",
+    "47e3bb8f6f63d153",
+    "5c5de4a4a137b73a"
+  ],
+  "narrator/second/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "272ada0f0d9f9292",
+    "cc66e845a8b007ed",
+    "522e7f477776dc80",
+    "af425ce3605be4fd",
+    "6955185f86543ac6"
+  ],
+  "narrator/second/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "272ada0f0d9f9292",
+    "cc66e845a8b007ed",
+    "522e7f477776dc80",
+    "af425ce3605be4fd",
+    "6955185f86543ac6"
+  ],
+  "jumping/first/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "caebc64d1c599d05",
+    "87c33fa3b4ad265f",
+    "9bff6edd2a166d32",
+    "e0144cc01ca85a00",
+    "a2ba5345c2e65e0f"
+  ],
+  "jumping/first/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "f062bbeeab81a497",
+    "01480d4fafbbd11f",
+    "cb71c637b93e81a9",
+    "d93f0b6f8685d3a2",
+    "16bff86fcb89c5ab"
+  ],
+  "jumping/second/third": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "5d9e81a6325cf1b4",
+    "0aa0a8294042bbdf",
+    "cc1bba153bbcf40b",
+    "e8748fca2a15441e",
+    "dcdf870fa0cf7ef4"
+  ],
+  "jumping/second/second": [
+    "telling.chapter",
+    11,
+    "5c6faeb06423abad",
+    "2d2ef60337d7edab",
+    "1d419acb72703b63",
+    "7b171ef8bb4b85ad",
+    "689990b247754398",
+    "1c097c488d41fd38"
+  ]
+};
+
+describe("the writer's prompts for stories begun before the telling profile", () => {
+  const base = PLAN.telling!;
+  const second = { ...base, viewpoints: [base.viewpoints[0], { name: "Dr. Watson", about: "Holmes's friend, a doctor." }] };
+  const told = (telling: Plan["telling"], over: Partial<Plan> = {}): Plan => ({ ...PLAN, telling, ...over });
+  const plans: Record<string, Plan> = {
+    close: PLAN,
+    alternating: told({ ...second, mode: "alternating", person: "third", span: null }),
+    narrator: told({ ...second, mode: "narrator", person: "third", span: null }),
+    jumping: told({ mode: "time-jumps", viewpoints: [base.viewpoints[0]], person: "third", span: "Across twenty years" }, { acts: PLAN.acts.map((a, i) => ({ ...a, time: `${1880 + i * 10}, winter` })) }),
+  };
+  const at = (plan: Plan, keys: string[], settings = SETTINGS): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan, settings });
+  const material = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [{ field: "diction", text: "plain", passages: [] }], characters: [], places: [], anchor: null } as never;
+
+  it("are the same text, version 11, whatever the way of telling or the person", () => {
+    const got: Record<string, unknown[]> = {};
+    for (const [name, plan] of Object.entries(plans)) {
+      for (const [label, keys] of [["first", []], ["second", ["follow-ned"]]] as const) {
+        for (const person of ["third", "second"] as const) {
+          const state = at(plan, [...keys], { ...SETTINGS, person });
+          const ctx = chapterContext(state, briefFor(state), material, ["voice passage"], "so far", false, ["anchor"]);
+          const full = { ...ctx, memory: ["Chapter 1: a fact"], knowledge: ["Lisle believes: x"] };
+          const w = writerPrompt(full, "a plan", ["written one"]);
+          const flagged = [{ index: 0, paragraph: "p", before: null, after: null, hits: [] }];
+          got[`${name}/${label}/${person}`] = [w.id, w.version, hash(w.system), hash(w.prompt), hash(writerPrompt(ctx).prompt), hash(chapterPlannerPrompt(ctx).prompt), hash(polishPrompt(ctx, "draft", []).prompt), hash(rewritePrompt.render({ context: ctx, flagged }))];
+        }
+      }
+    }
+    expect(got).toEqual(WRITER_BEFORE);
   });
 });

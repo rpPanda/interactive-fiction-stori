@@ -134,6 +134,19 @@ describe("a custom cast or seat is planned on demand", () => {
     expect(shelved.every((r) => !("castPolicy" in (r.plan as object)) && !("seat" in (r.plan as object)))).toBe(true);
   });
 
+  it("plans a genre other than the mystery in its own pack: the agent casts its roles and the planner is told the genre", async () => {
+    const waiting = await request(randomUUID(), { cast });
+    expect(await planAsked(db, waiting.id, w.worldId, undefined, undefined, { cast }, "romance")).toEqual({ ok: true });
+    expect(vi.mocked(castWithAgent).mock.calls[0][0].pack).toMatchObject({ id: "romance" });
+    expect(input()).toMatchObject({ genre: "romance", settings: { cast } });
+    // The mystery is the planner's own default and is not named.
+    await ready();
+    const plain = await request(randomUUID(), { cast });
+    expect(await planAsked(db, plain.id, w.worldId, undefined, undefined, { cast }, "mystery")).toEqual({ ok: true });
+    expect(input()).not.toHaveProperty("genre");
+    expect(await planAsked(db, plain.id, w.worldId, undefined, undefined, { cast }, "no-such-genre")).toEqual({ ok: false, problems: ["the genre no-such-genre is not one this build has"] });
+  });
+
   it("refuses a seat the world does not have", async () => {
     const waiting = await request(randomUUID(), { seat: "no-such-seat" });
     expect(await planAsked(db, waiting.id, w.worldId, undefined, undefined, { seat: "no-such-seat" })).toEqual({ ok: false, problems: ["the entry point chosen is not in this world"] });

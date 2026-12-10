@@ -7,36 +7,17 @@ import { PLATE_FORMAT, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
 import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
+import { candidateOf, holmesKit } from "./kit-author-fixture";
 
-const good: Candidate = {
-  name: "Proof",
-  rationale: "Fits.",
-  ground: "#f2eadb",
-  leaf: "#e9ddc8",
-  ink: "#28231e",
-  ink2: "#514334",
-  hair: "#c7b89e",
-  headingFamily: "Zilla Slab",
-  headingWeight: 700,
-  headingTracking: 0,
-  bodyFamily: "Literata",
-  bodySize: 1.125,
-  bodyLeading: 1.6,
-  bodyMeasure: 30,
-  choiceMark: "rule",
-  close: "rule",
-  plateFrame: "bare",
-  plateDirection: "A wood engraving in one ink. Wide landscape format.",
-  plateBlend: "multiply",
-};
-const faint = { ...good, name: "Faint", ink2: "#b0a590" };
-const heavy = { ...good, name: "Heavy", headingWeight: 900 };
+const good: Candidate = candidateOf(holmesKit(), "Proof");
+const faint: Candidate = { ...good, name: "Faint", colors: { ...good.colors, ink2: "#b0a590" } };
+const heavy: Candidate = { ...good, name: "Heavy", heading: { ...good.heading, weight: 900 } };
 
 describe("drafted looks", () => {
   it("keeps passing candidates, repairs a failing one once, and drops it if the repair still fails", async () => {
     const repair = vi.fn(async (c: Candidate, problems: string[]) => {
       expect(problems.length).toBeGreaterThan(0);
-      return c.name === "Faint" ? { ...c, ink2: "#514334" } : { ...c, headingWeight: 800 };
+      return c.name === "Faint" ? { ...c, colors: { ...c.colors, ink2: "#3f4a55" } } : { ...c, heading: { ...c.heading, weight: 800 } };
     });
     const { kept, dropped } = await settleCandidates([good, faint, heavy], repair);
     expect(repair).toHaveBeenCalledTimes(2);

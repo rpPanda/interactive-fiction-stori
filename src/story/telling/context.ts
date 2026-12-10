@@ -1,13 +1,16 @@
 // What the writer gets for one chapter: the voice sheet, the sheets of those on stage, the world's places and
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
+import { getPack } from "@/src/packs";
 import type { Brief } from "@/src/story/brief";
 import { repeatsSecret } from "@/src/story/headless";
-import { actorOf, genreOf, tellerOf } from "@/src/story/plan";
+import { actorOf, genreOf, markLine, profileOf, tellerOf, type TellingProfile } from "@/src/story/plan";
 import { currentFacts, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
 import { targetsFor } from "./cadence";
-import type { ChapterContext } from "./prompt";
+import { knowledgeLines } from "./knowledge";
+import type { ChapterContext, SectionVoice, TellingVoice } from "./prompt";
+import { authorLines, FORM_LINES, houseRules, narratorLine } from "./voice";
 
 /** The narration comes from the reader's settings, so the world's own point of view and tense are left out. */
 const NARRATION_FIELDS = new Set(["pointOfView", "tense"]);
@@ -52,6 +55,47 @@ export function whoKnowsWhat(state: StoryState, onStage: string[], hero: string)
     });
 }
 
+/** A telling's voice sheet lines: its narration, its form, and its author pack's lines, under the frame author's house rules. */
+function voiceLines(profile: TellingProfile, focus: string, protagonist: string, house: string[]): string[] {
+  const pack = getPack("author", profile.author.pack.id, profile.author.pack.version);
+  return [narratorLine(profile, focus, protagonist), ...(FORM_LINES[profile.form] ? [FORM_LINES[profile.form]] : []), ...authorLines(pack, profile.author.voice), ...house];
+}
+
+/** The voice sheet of each section of a brief: its narration, form and author lines (under the frame author's house rules), what it lands, and what its teller can draw on. */
+export function sectionVoices(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): SectionVoice[] | undefined {
+  const house = houseRules(getPack("author", base.author.pack.id, base.author.pack.version));
+  return brief.sections?.map((s, i) => ({
+    number: i + 1,
+    // The first section opens the chapter: a scene break before it would be a break from nothing.
+    opens: i === 0 && s.mark.kind === "break" ? null : markLine(s.mark),
+    voice: voiceLines(s.telling, hero, protagonist, house),
+    lands: s.covers.map((c) => c + 1),
+    may: s.may,
+    foreshadow: s.foreshadow,
+    minWords: s.minWords,
+    knows: knows(s.telling.narrator.teller),
+  }));
+}
+
+/** The story's own telling for a chapter, and a voice sheet for each section of it. */
+export function tellingVoiceOf(brief: Brief, hero: string, protagonist: string, base: TellingProfile, knows: (teller: TellingProfile["narrator"]["teller"]) => string[]): TellingVoice {
+  const sections = sectionVoices(brief, hero, protagonist, base, knows);
+  return { narration: narratorLine(base, hero, protagonist), author: authorLines(getPack("author", base.author.pack.id, base.author.pack.version), base.author.voice), ...(sections ? { sections } : {}) };
+}
+
+/**
+ * The telling of a story begun under the telling profile (C3): its own narration and author, and a voice sheet for each
+ * section of this chapter, with the lines of the record that section's teller could know. Undefined for a story begun
+ * before: such a story is written from the prompt it was begun with.
+ */
+function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoice | undefined {
+  const { plan, settings } = state;
+  if (!plan || !settings || (!settings.narration && !brief.sections)) return undefined;
+  const protagonist = settings.protagonist.name;
+  const base = profileOf(plan.telling, protagonist, brief.chapter.number, settings.person, settings.narration);
+  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, protagonist));
+}
+
 export function chapterContext(
   state: StoryState,
   brief: Brief,
@@ -81,13 +125,23 @@ export function chapterContext(
     const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
     return { name, sheet: hidden ? member.name : sheet, ...(worldNote && !hidden ? { worldNote } : {}) };
   });
+  // A teller who is not on stage (one who was told, or read it) still needs a sheet, so the writer knows who is telling.
+  for (const s of brief.sections ?? []) {
+    const t = s.telling.narrator.teller;
+    const member = t.name ? plan.cast.find((c) => c.name === t.name) : undefined;
+    const sheet = member ? `${member.name}: ${member.part}. ${member.sheet}` : "";
+    if (member && !characters.some((c) => c.name === member.name)) characters.push({ name: member.name, sheet: !last && repeatsSecret(plan, sheet) ? member.name : `${sheet} (Tells part of this chapter; not on stage.)` });
+  }
   const where = brief.setting.place.toLowerCase();
   const places = world.places
     .filter((p) => where.includes(p.name.toLowerCase().replace(/^the /, "")))
     .map((p) => ({ name: p.name, description: p.description, passages: [] }));
   const cadence = cadenceOfWorld(world);
   const pack = genreOf(plan);
-  const cap = targetsFor(pack.cadence, cadence).noDialogueCap;
+  // An author the reader chose from the packs has bands of its own; the world's own voice has the book's.
+  const author = settings.narration && getPack("author", settings.narration.author.id, settings.narration.author.version);
+  const cap = (author && author.source === "pack" && author.cadence?.noDialogueCap) || targetsFor(pack.cadence, cadence).noDialogueCap;
+  const telling = tellingVoice(state, brief, hero);
   return {
     voice: {
       profile: `${voiceProfile(world)}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
@@ -96,7 +150,8 @@ export function chapterContext(
       ],
       genreNotes: pack.writerNotes,
       tone: settings.tone,
-      narration: { person: teller ? "third" : settings.person, tense: "past", focus: hero, teller },
+      narration: { person: teller ? "third" : settings.person, tense: settings.narration?.tense ?? "past", focus: hero, teller },
+      ...(telling ? { telling } : {}),
     },
     characters,
     places,

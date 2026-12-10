@@ -4,80 +4,85 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
-import { WORLDS, type WorldId } from "@/lib/catalogue";
+import { WORLDS } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading-text";
-import { requireSuperadmin } from "@/src/auth/access";
-import { currentLook } from "@/src/looks/current";
-import { plateContext } from "@/src/looks/preview";
-import { readLookDrafts } from "@/src/looks/store";
+import { editorData } from "@/src/looks/author";
+import { plateContextForWorld } from "@/src/looks/preview";
+import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
-import { LookEditor } from "./LookEditor";
+import { KitEditor } from "./KitEditor";
+import { isCatalogueWorld, authorizeKitEditor } from "./resolve";
 import styles from "./looks.module.css";
 import "@/lib/font-faces.css";
 
-// The whole page depends on the world, and every world is prerendered, so navigation may wait for it.
+// The whole page depends on the world and on who is reading, and the two sample worlds are prerendered, so navigation may wait for it.
 export const instant = false;
 
-const SAMPLE_TITLE: Record<WorldId, string> = { holmes: "lamplighters-ledger", austen: "winter-engagement" };
-
-function worldOf(id: string) {
-  return id in WORLDS ? (id as WorldId) : null;
-}
+const PREVIEW_NOTE =
+  "The preview is the reading page itself, set with the kit as it is now, on a sample story and not your world’s text. It draws today’s variables: inks (day and night), faces, size, leading, line length, choice marks, chapter closes, and the picture frame and blend. Every other variable is saved with the kit and shows once the page draws it.";
 
 export function generateStaticParams() {
   return Object.keys(WORLDS).map((world) => ({ world }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/looks/[world]">): Promise<Metadata> {
-  const world = worldOf((await params).world);
-  return { title: world ? `The look of ${WORLDS[world].name}` : "Not found" };
+  const id = (await params).world;
+  return { title: isCatalogueWorld(id) ? `The kit of ${WORLDS[id].name}` : "The kit of a world" };
 }
 
 export default async function LookPage({ params }: PageProps<"/looks/[world]">) {
-  const world = worldOf((await params).world);
-  if (!world) notFound();
+  const id = (await params).world;
+  if (!isCatalogueWorld(id) && !UUID.test(id)) notFound();
   return (
     <Suspense fallback={<main className={styles.layout} />}>
-      <Editor world={world} />
+      <Editor id={id} />
     </Suspense>
   );
 }
 
-/** Drafted looks are files a drafting run rewrites, and the world's logged look is in the database, so both are read per request. */
-async function Editor({ world }: { world: WorldId }) {
+/** The kit is in the world's log and the drafts in its drafting runs, so both are read per request, by the world's author or the owner. */
+async function Editor({ id }: { id: string }) {
   await connection();
-  // The look editor writes server files and drafts on the site's model keys: the owner's alone.
-  await requireSuperadmin();
-  const [drafts, published, context] = await Promise.all([readLookDrafts(world), currentLook(world), plateContext(world)]);
+  const found = await authorizeKitEditor(id);
+  if (found === "unbuilt") {
+    return (
+      <>
+        <Masthead aside={<Link href="/" className="textlink">Tonight’s titles</Link>}>
+          <span>Kit editor</span>
+        </Masthead>
+        <main className={styles.layout}>
+          <p className={styles.lede}>No world has been built from this book here yet, so there is nowhere to keep a kit.</p>
+        </main>
+      </>
+    );
+  }
+  const db = viewerDb();
+  const [data, context] = await Promise.all([editorData(db, found.worldId, found.baseline), plateContextForWorld(found.worldId, db)]);
+  const sample = isCatalogueWorld(id) ? Object.values(PLACES[id]).map((p) => ({ name: p.name, details: [p.subject] })) : [];
   return (
     <>
       <Masthead
         aside={
-          <Link href="/" className="textlink">
-            Tonight’s titles
+          <Link href={`/worlds/${found.worldId}/ready`} className="textlink">
+            Ready for a story
           </Link>
         }
       >
-        <span>Look editor</span>
-        <span>{WORLDS[world].name}</span>
+        <span>Kit editor</span>
+        <span>{found.name}</span>
       </Masthead>
-      <LookEditor
-        key={world}
-        world={world}
-        worldName={WORLDS[world].name}
-        published={published}
-        sampleSlug={SAMPLE_TITLE[world]}
-        plateContext={{
-          rating: context.rating,
-          era: context.era,
-          subjects: context.subjects ?? Object.values(PLACES[world]).map((p) => ({ name: p.name, details: [p.subject] })),
-          sample: !context.subjects,
-        }}
-        otherWorlds={(Object.keys(WORLDS) as WorldId[])
-          .filter((w) => w !== world)
-          .map((w) => ({ id: w, name: WORLDS[w].name }))}
-        drafts={drafts ? { drafted: drafts.drafted, steer: drafts.steer, candidates: drafts.candidates, dropped: drafts.dropped.length } : null}
-        canDraft={editingEnabled()}
+      <KitEditor
+        key={found.worldId}
+        worldId={found.worldId}
+        routeId={id}
+        worldName={found.name}
+        saved={data.kit}
+        source={data.source}
+        brief={data.brief}
+        drafts={data.drafts}
+        canEdit={editingEnabled()}
+        plate={{ rating: context.rating, era: context.era, subjects: context.subjects ?? sample, sample: !context.subjects }}
+        previewNote={PREVIEW_NOTE}
       />
     </>
   );

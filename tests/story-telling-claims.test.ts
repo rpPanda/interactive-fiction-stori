@@ -89,7 +89,7 @@ describe("the who's who and claims", () => {
       await remember(db, id, 2, paragraphs.join("\n\n"), { checked: [], told });
       return (await loadStory(db, id)).facts.f1;
     }
-    const sections = (tellers: (string | null)[], sources: (string | null)[] = tellers.map(() => null)): ChapterTold => ({ sectionOf: tellers.map((_, i) => i), tellers, sources, aligned: true, marked: "" });
+    const sections = (tellers: (string | null)[], sources: (string | null)[] = tellers.map(() => null)): ChapterTold => ({ sectionOf: tellers.map((_, i) => i), tellers, sources: sources.map((s) => (s ? [s] : [])), aligned: true, marked: "" });
 
     it("confirms it on the recorder's verdict, on narration's own words: the evidence is kept with the confirmation", async () => {
       const claimed = await judged(["Mr. Hurd left by the side door at nine, and the porter saw him go."], "Mr. Hurd left by the side door at nine");

@@ -41,7 +41,7 @@ export function chapterOf(input: ConfirmCase): { text: string; told: ChapterTold
   const parts = input.sections.flatMap((s, i) => s.paragraphs.map((p) => ({ p, i })));
   const tellers = input.sections.map((s) => s.teller);
   const marked = parts.map(({ p, i }, n) => (n === 0 || parts[n - 1].i !== i ? `[Section ${i + 1}: ${tellers[i] ? `told by ${tellers[i]}, an account` : "narration"}]\n${p}` : p)).join("\n\n");
-  return { text: parts.map(({ p }) => p).join("\n\n"), marked, told: { sectionOf: parts.map(({ i }) => i), tellers, sources: input.sections.map((s) => s.source), aligned: true, marked } };
+  return { text: parts.map(({ p }) => p).join("\n\n"), marked, told: { sectionOf: parts.map(({ i }) => i), tellers, sources: input.sections.map((s) => (s.source ? [s.source] : [])), aligned: true, marked } };
 }
 
 async function costOf(db: Db, unit: string): Promise<number> {

@@ -225,23 +225,24 @@ describe("the versions of the mystery's planner prompts", () => {
   /**
    * What each version of the mystery's planner prompts is. Never edit an entry: a prompt whose text changed has a new version,
    * and a new entry. (The tellings variant's 13, 14 and 16 were pinned only on a branch, never run, and its text changed before
-   * release; it took 17 to 19 when phase 3 was integrated.)
+   * release; it took 17 to 19 when phase 3 was integrated. Those were never run outside a branch either, and a document's
+   * author was added to its answer and its rule, so the variant took 20 to 22, which replace them.)
    */
   const LEDGER: Record<string, string> = {
     "story.plan.repair@10": "740034dfa03eb484",
     "story.plan.repair@15": "6d836c03fd2ddc13",
-    "story.plan.repair@17": "5fdb7cef3bbbbc95",
-    "story.plan.repair@18": "383f87730d57869b",
-    "story.plan.repair@19": "0a6f55f5be92baa0",
+    "story.plan.repair@20": "f5c7713d3344b03f",
+    "story.plan.repair@21": "26ff0aa159966d4f",
+    "story.plan.repair@22": "8c79e82534a1c24a",
     "story.plan.repair@9": "3f89d6153b3566d7",
     "story.plan.spine@3": "eb64bba838e8c204",
     "story.plan.spine@4": "c6f64e14d249f4a2",
     "story.plan.spine@5": "62213f5e4e0c1a10",
     "story.plan@10": "872742d5647e14bb",
     "story.plan@15": "df6eb0d70243094f",
-    "story.plan@17": "395d459fddf9b6a8",
-    "story.plan@18": "de5d1c74cf217d44",
-    "story.plan@19": "48e7a49a133e4ca4",
+    "story.plan@20": "440ee3f16233ea03",
+    "story.plan@21": "8d0bbd136864c57c",
+    "story.plan@22": "f544f39297637880",
     "story.plan@9": "4275bf730a6bb39c",
   };
 
@@ -253,7 +254,7 @@ describe("the versions of the mystery's planner prompts", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
     expect(versions(plannerPrompt)).toMatchObject({ plain: 9, cast: 10, entry: 10, "cast+entry": 10, chosen: 15, "cast+chosen": 15, "entry+chosen": 15, "cast+entry+chosen": 15 });
     expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
-    expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 17, cast: 18, chosen: 19 });
+    expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 20, cast: 21, chosen: 22 });
     expect(versions(spinePrompt)).toMatchObject({ plain: 3, cast: 4, chosen: 5 });
   });
 });

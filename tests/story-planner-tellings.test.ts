@@ -81,19 +81,19 @@ const leaksAnswer = (given: unknown) => ({
 });
 
 describe("the mystery planner that may write sections", () => {
-  it("is a variant of its own, version 17, and leaves the planner everyone else is asked as it was", () => {
+  it("is a variant of its own, version 20, and leaves the planner everyone else is asked as it was", () => {
     expect([plannerPrompt.id, plannerPrompt.version, repairPrompt.id, repairPrompt.version]).toEqual(["story.plan", 9, "story.plan.repair", 9]);
-    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 17, "story.plan.repair", 17]);
+    expect([plannerTellingsPrompt.id, plannerTellingsPrompt.version, repairTellingsPrompt.id, repairTellingsPrompt.version]).toEqual(["story.plan", 20, "story.plan.repair", 20]);
     expect(plannerPrompt.system).not.toContain("tellings and misreadings");
     expect(plannerTellingsPrompt.system).toContain("- tellings and misreadings:");
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
-    // The reader's cast choices make a version of each: 10 for the planner, 18 for the one that asks for tellings; a casting decided beforehand, 15 and 19.
+    // The reader's cast choices make a version of each: 10 for the planner, 21 for the one that asks for tellings; a casting decided beforehand, 15 and 22.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
-    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 18]);
+    expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 21]);
     const decided = { settings: SETTINGS, chosen: { picks: [] } } as never;
-    expect([forCastChoices(plannerPrompt, decided).version, forCastChoices(plannerTellingsPrompt, decided).version]).toEqual([15, 19]);
+    expect([forCastChoices(plannerPrompt, decided).version, forCastChoices(plannerTellingsPrompt, decided).version]).toEqual([15, 22]);
   });
 
   it("is a strict schema, and its answer makes a plan the engine accepts, kept whole through the plan's own parse", () => {
@@ -139,11 +139,11 @@ describe("the mystery planner that may write sections", () => {
         },
       ],
       misreadings: [],
-      documents: [{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1, reveal: null, action: null } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }],
+      documents: [{ key: "draft", title: "Hester's draft settlement", author: "protagonist", authorSource: null, holds: [{ chapter: 2, item: { kind: "beat", index: 1, reveal: null, action: null } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }],
     };
     expect(PlannedTellings.parse(planned)).toEqual(planned);
     const made = withTellings(INVENTED, planned);
-    expect(made.documents).toEqual([{ key: "draft", title: "Hester's draft settlement", holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }]);
+    expect(made.documents).toEqual([{ key: "draft", title: "Hester's draft settlement", author: "protagonist", authorSource: null, holds: [{ chapter: 2, item: { kind: "beat", index: 1 } }], obtainedBy: { kind: "chapter", chapter: 1, key: null } }]);
     expect(validatePlan(made, SETTINGS)).toEqual([]);
     expect(plannedTellingsOf(made)).toEqual(planned);
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(made))).documents).toEqual(made.documents);
@@ -171,7 +171,7 @@ describe("the mystery planner that may write sections", () => {
     expect(asked.ok).toBe(true);
     if (asked.ok) expect(asked.plan.tellings).toEqual(tellingsFrom(MYSTERY_TELLINGS).tellings);
     // The plan's tellings are in the spoiler check's own variant, which allows a misreading and never the answer.
-    expect(model.calls).toEqual([{ id: "story.plan", version: 17 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
+    expect(model.calls).toEqual([{ id: "story.plan", version: 20 }, { id: "story.plan.leaks", version: leakTellingPrompt.version }]);
 
     model.calls = [];
     model.answer = (id, given) => (id === "story.plan" ? { reasoning: "ok", plan: INVENTED_V2 } : id === "story.plan.leaks" ? leaksAnswer(given) : null);
@@ -195,7 +195,7 @@ describe("the mystery planner that may write sections", () => {
     const result = await planStory({} as Db, { ...(MYSTERY_INPUT as object), tellings: true } as never, "u");
     expect(problems.join("\n")).toMatch(/Mr\. Josiah Hurd.*answer to the story's question/);
     expect(result.ok).toBe(true);
-    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 17 }]);
+    expect(model.calls.filter((c) => c.id === "story.plan.repair")).toEqual([{ id: "story.plan.repair", version: 20 }]);
   });
 });
 

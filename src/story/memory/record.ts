@@ -415,8 +415,8 @@ export function claimOutcomes(input: {
       refuse("its words are not whole in one section of one paragraph");
       continue;
     }
-    if ((span.teller !== null && sameName(span.teller, claim.says)) || (span.source !== null && sameName(span.source, claim.says))) {
-      refuse(`its words are ${claim.says}'s own, or told by ${claim.says}`);
+    if ((span.teller !== null && sameName(span.teller, claim.says)) || span.sources.some((from) => sameName(from, claim.says!))) {
+      refuse(`its words are ${claim.says}'s own, or told by ${claim.says} (or taken from what they wrote)`);
       continue;
     }
     const ruled = v.verdict === "confirms" ? cannotConfirm(claim, evidence, input.people) : null;

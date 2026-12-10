@@ -18,6 +18,11 @@ import { buildWorld } from "./world-fixture";
 
 // How an ask reaches the showrunner: the planner and the casting agent are answered below, so nothing reaches a model.
 const planner = vi.hoisted(() => ({ result: null as unknown }));
+// The fixed-facts check reads a model; tests never reach one.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn(async () => planner.result) }));
 vi.mock("@/src/story/casting-agent", async (original) => ({ ...(await original<typeof import("@/src/story/casting-agent")>()), castWithAgent: vi.fn(async () => ({ chosen: null, outcome: "capped", steps: 1, costUsd: 0, callIds: [] })) }));
 

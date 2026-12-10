@@ -23,6 +23,11 @@ import { askHref, castLine, castNote } from "@/app/t/[slug]/edition/terms";
 
 // Nothing here reaches a model: the planner and the casting agent are answered below.
 const planner = vi.hoisted(() => ({ result: null as unknown }));
+// The fixed-facts check reads a model; tests never reach one.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn(async () => planner.result) }));
 const agent = vi.hoisted(() => ({ chosen: null as null | { picks: { role: string | null; name: string | null; reason: string }[] } }));
 vi.mock("@/src/story/casting-agent", () => ({ castWithAgent: vi.fn(async () => ({ chosen: agent.chosen, outcome: agent.chosen ? "submitted" : "capped", steps: 3, costUsd: 0, callIds: ["c1"] })) }));

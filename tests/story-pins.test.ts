@@ -22,6 +22,11 @@ import { buildWorld, para, part } from "./world-fixture";
 
 // The planner answers at once with the plan a test sets; `during` runs first, standing for the minutes a real plan takes.
 const planner = vi.hoisted(() => ({ plan: null as unknown, during: null as null | (() => Promise<void>) }));
+// The fixed-facts check reads a model; tests never reach one.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
 vi.mock("@/src/story/planner", async (original) => ({
   ...(await original<typeof import("@/src/story/planner")>()),
   planStory: vi.fn(async () => {

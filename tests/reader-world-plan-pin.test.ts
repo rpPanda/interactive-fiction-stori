@@ -21,6 +21,11 @@ import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
 
 const late = vi.hoisted(() => ({ during: null as null | (() => Promise<void>), plan: null as unknown, readerWorldOps: [] as (number | null | undefined)[] }));
+// The fixed-facts check reads a model; tests never reach one.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn(async () => ({ ok: true, plan: late.plan, callIds: [] })) }));
 vi.mock("@/src/story/casting-agent", async (original) => ({
   ...(await original<typeof import("@/src/story/casting-agent")>()),

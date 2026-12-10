@@ -29,6 +29,11 @@ import { buildWorld } from "./world-fixture";
 import { A, answering, B, C, chapters, chronicle, fact, facts, HERO, playStory, plan, refs } from "./reader-world-fixture";
 
 const planner = vi.hoisted(() => ({ inputs: [] as { world: { characters: { name: string }[] }; casting: { candidates: { name: string }[]; bonds: { from: string; toward: string; moment: string }[] } }[], plan: null as unknown, agent: [] as (string | null | undefined)[] }));
+// The fixed-facts check reads a model; tests never reach one.
+vi.mock("@/src/story/checks/invariants", async (original) => ({
+  ...(await original<typeof import("@/src/story/checks/invariants")>()),
+  checkFixedFacts: vi.fn(async () => ({ problems: [], callIds: [], checked: [] })),
+}));
 vi.mock("@/src/story/planner", async (original) => ({
   ...(await original<typeof import("@/src/story/planner")>()),
   planStory: vi.fn(async (_db: unknown, input: (typeof planner.inputs)[number]) => {

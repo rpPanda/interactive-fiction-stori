@@ -6,6 +6,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
+import { isKit } from "@/lib/kit";
+import { briefFromForm, briefIsEmpty } from "@/lib/vibe";
 import { acceptProposal, createEditRun, INSTRUCTION_MAX, proposeEdits, rejectProposal } from "@/src/builder/edit/run";
 import { passageForQuote } from "@/src/builder/extract/common";
 import { answerQuestion, keepStrengthDoubts, undoAnswers, type Undo } from "@/src/builder/extract/answer";
@@ -142,6 +144,11 @@ function bodyFor(intent: string, form: FormData, state: WorldState): OperationBo
     }
     case "rule.remove":
       return { kind: "world.rule.remove", ruleId: id.parse(get("ruleId")) };
+    case "brief.set": {
+      // The author's words about the feel they want: kept in the log, read by the kit drafter, never by the page.
+      const brief = briefFromForm(get, state.brief?.brief?.references ?? []);
+      return { kind: "kit.brief.set", brief: briefIsEmpty(brief) ? null : brief };
+    }
     default:
       throw new OperationRejected(`Unknown edit: ${intent}`);
   }
@@ -402,7 +409,9 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
       // Read again on the server: the form names a choice, never the look itself.
       const offered = (await looksFor(db, worldId)).choices.find((c) => c.choice === form.get("choice"));
       if (!offered) return { ok: false, error: "That look is no longer on offer; reload." };
-      const result = await applyEdits(db, worldId, [{ kind: "look.set", look: offered.look, source: offered.source }], "builder:form");
+      // A kit is set as a kit, so the log says so; a look from before kits as the look it is.
+      const body: OperationBody = isKit(offered.look) ? { kind: "kit.set", kit: offered.look, source: offered.source } : { kind: "look.set", look: offered.look, source: offered.source };
+      const result = await applyEdits(db, worldId, [body], "builder:form");
       if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, names) };
       // The chosen look's button goes, so the edit's line with Undo shows at the top of the page it came from (the Profile page unless it says).
       return back(result.applied[0].seq, "profile");

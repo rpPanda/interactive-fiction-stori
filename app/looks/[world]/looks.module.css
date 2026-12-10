@@ -498,3 +498,112 @@ select.blank {
     order: -1;
   }
 }
+
+/* The kit editor. */
+.bare {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.subHeading {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.dials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.1rem;
+}
+
+.variable {
+  padding: 1rem 0;
+  border-top: 1px solid var(--greyboard-deep);
+}
+
+.variable:first-of-type {
+  margin-top: 0.75rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.chip {
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--greyboard-lift);
+}
+
+.lock {
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+}
+
+.lock summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.lock[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
+.rangeLock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0 1rem;
+  background: var(--greyboard);
+  border-top: 2px solid var(--ink);
+}
+
+.saveBar .actions {
+  margin-top: 0;
+}
+
+.preview > .note {
+  margin-top: 0.5rem;
+  max-width: 44rem;
+}
+
+.segmented button:disabled {
+  color: var(--ink-2);
+  cursor: not-allowed;
+}

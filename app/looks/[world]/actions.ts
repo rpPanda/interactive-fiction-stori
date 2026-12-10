@@ -1,38 +1,168 @@
 "use server";
-// Drafting looks with a model. A public POST endpoint that spends money, so it runs only where
-// world editing is switched on, and checks its input.
+// The kit editor's actions. Each is a public POST endpoint: each checks the editing switch and that the reader may edit (or
+// spend on) this world, and validates its input. A save is checked by checkKit here and again by the world's reducer; a
+// draft spends the author's key or the site's, and a redraw does too, so neither runs without a key that may pay.
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { authorizeSuperadmin } from "@/src/auth/access";
-import { draftLooks } from "@/src/looks/draft";
-import { STEER_MAX } from "@/src/looks/prompt";
-import { isWorldId, writeLookDrafts } from "@/src/looks/store";
+import { checkKit, kitOf } from "@/lib/kit";
+import { briefFromForm } from "@/lib/vibe";
+import { authorizeWorld, NEEDS_KEY } from "@/src/auth/access";
+import type { Db } from "@/src/db";
+import type { Reader } from "@/src/identity/reader";
+import { whoBuilds } from "@/src/keys/reader";
+import { payerFor } from "@/src/keys/run";
+import { draftWorldLooks } from "@/src/looks/draft";
+import { artChanged, savedAs } from "@/src/looks/kit-edit";
+import { isDrawn } from "@/src/plates/files";
+import { plateWorld } from "@/src/plates/context";
+import { PLATE_CEILING_USD, redrawPlace } from "@/src/plates/draw";
+import { imageStyleOf, storedLook, styleRef } from "@/src/plates/style";
 import { viewerDb } from "@/src/viewer/queries";
-import { editingEnabled } from "@/src/world/edits";
+import { applyEdits, currentState, editingEnabled } from "@/src/world/edits";
+import { describeOperation, inWords } from "@/src/world/describe";
+import { OperationRejected } from "@/src/world/reducer";
+import { publishedPin } from "@/src/world/snapshot";
+import { NAME_MAX } from "@/src/world/operations";
+
+export type Problem = { field: string; message: string };
+
+export type SaveState =
+  | { ok: true; message: string; undoSeq: number; art: boolean }
+  | { ok: false; error: string; problems?: Problem[] }
+  | null;
 
 export type DraftState = { ok: true; message: string } | { ok: false; error: string } | null;
 
-const Input = z.object({
-  world: z.string(),
-  steer: z.string().trim().max(STEER_MAX, `Keep the direction under ${STEER_MAX} characters.`).default(""),
-});
+export type RedrawState =
+  | { ok: true; message: string; wouldDraw?: number; confirm?: boolean }
+  | { ok: false; error: string }
+  | null;
 
-export async function draftLooksAction(_prev: DraftState, form: FormData): Promise<DraftState> {
-  const allowed = await authorizeSuperadmin();
-  if (!allowed.ok) return { ok: false, error: allowed.message };
-  if (!editingEnabled()) return { ok: false, error: "Drafting is switched off on this server." };
-  const input = Input.safeParse({ world: form.get("world") ?? undefined, steer: form.get("steer") ?? undefined });
-  if (!input.success) return { ok: false, error: input.error.issues[0].message };
-  const { world, steer } = input.data;
-  if (!isWorldId(world)) return { ok: false, error: "Unknown world." };
+const WorldId = z.uuid();
+const Source = z.string().trim().min(1).max(NAME_MAX).catch("by hand");
+
+const OFF = "Editing is switched off on this server.";
+
+/** Who pays for a model call here: their own key when they have one that opens, else the site's, but only for the superadmin or an author the superadmin has allowed it. */
+async function payerOf(db: Db, reader: Reader | null) {
+  const who = await whoBuilds(db);
+  const payer = await payerFor(db, who.keyOwner, { readerId: who.readerId });
+  return who.keyOwner ? (payer.readerPaid ? payer : null) : reader?.canBuildOnSiteKeys ? payer : null;
+}
+
+/** Saves the kit as the author left it: the whole kit, or only the locks when only they changed. Undoable like look.set. */
+export async function saveKitAction(_prev: SaveState, form: FormData): Promise<SaveState> {
   try {
-    const { drafts } = await draftLooks(viewerDb(), { world, steer });
-    await writeLookDrafts(world, drafts);
+    const worldId = WorldId.parse(form.get("worldId"));
+    const allowed = await authorizeWorld(worldId, "edit");
+    if (!allowed.ok) return { ok: false, error: allowed.message };
+    if (!editingEnabled()) return { ok: false, error: OFF };
+    let sent: unknown;
+    try {
+      sent = JSON.parse(String(form.get("kit") ?? ""));
+    } catch {
+      return { ok: false, error: "The kit could not be read; reload the page." };
+    }
+    // The same check the page ran as the author edited, and the reducer runs again: a failing kit is named by variable and rule.
+    const checked = checkKit(sent);
+    if (!checked.kit || checked.problems.length) {
+      const problems = checked.problems.map((p) => ({ field: p.field, message: p.message }));
+      return { ok: false, error: `Not saved. ${problems[0].field}: ${problems[0].message}`, problems };
+    }
+    const db = viewerDb();
+    const source = Source.parse(String(form.get("source") ?? ""));
+    const logged = (await currentState(db, worldId)).look.look;
+    const saved = logged ? kitOf(logged.look) : null;
+    const body = saved ? savedAs(saved, checked.kit, source) : { kind: "kit.set" as const, kit: checked.kit, source };
+    if (!body) return { ok: false, error: "Nothing has changed since the last save." };
+    const result = await applyEdits(db, worldId, [body], "builder:form");
+    if (result.rejected.length) return { ok: false, error: inWords(result.rejected[0].reason, {}) };
+    refresh();
+    return { ok: true, message: describeOperation(body, {}), undoSeq: result.applied[0].seq, art: saved ? artChanged(saved, checked.kit) : false };
+  } catch (e) {
+    if (e instanceof OperationRejected) return { ok: false, error: e.message };
+    if (e instanceof z.ZodError) return { ok: false, error: e.issues.map((i) => i.message).join("; ") };
+    throw e;
+  }
+}
+
+/** Keeps the brief the form holds and drafts three kits from it. Spends: the author's key, or the site's where the author may use it. */
+export async function draftKitsAction(_prev: DraftState, form: FormData): Promise<DraftState> {
+  try {
+    const worldId = WorldId.parse(form.get("worldId"));
+    const allowed = await authorizeWorld(worldId, "spend");
+    if (!allowed.ok) return { ok: false, error: allowed.message };
+    if (!editingEnabled()) return { ok: false, error: OFF };
+    const db = viewerDb();
+    const payer = await payerOf(db, allowed.reader);
+    if (!payer) return { ok: false, error: NEEDS_KEY };
+    const held = (await currentState(db, worldId)).brief?.brief ?? null;
+    const brief = briefFromForm((k) => form.get(k), held?.references ?? []);
+    const empty = !brief.text && !brief.era && !Object.keys(brief.dials).length;
+    // The brief is kept in the world's log first, so what the kits were drafted from is on record and can be undone.
+    const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: empty ? null : brief }], "builder:form");
+    if (kept.rejected.length && kept.rejected[0].reason !== "nothing changed") return { ok: false, error: inWords(kept.rejected[0].reason, {}) };
+    const { drafts } = await payer.run(() => draftWorldLooks(db, worldId, { brief: empty ? null : brief }));
     refresh();
     const dropped = drafts.dropped.length ? ` ${drafts.dropped.length} failed the reading checks and ${drafts.dropped.length === 1 ? "was" : "were"} dropped.` : "";
-    return { ok: true, message: `${drafts.candidates.length} looks drafted.${dropped}` };
+    return { ok: true, message: `${drafts.candidates.length} kits drafted${empty ? " from the world alone" : " from your description"}.${dropped}` };
   } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: e.issues.map((i) => i.message).join("; ") };
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** The most pictures one redraw asks for; the picture cap (PLATE_CAP_USD) holds on top of it. */
+export const REDRAW_MAX = 3;
+
+/**
+ * Draws the world's pictures again in the art direction it now has, never on its own: first as a count (nothing is
+ * spent), then, on the author's confirmation, up to REDRAW_MAX of them through the same redraw path as the command line.
+ * Pictures follow the published version of a world, so an unpublished change is not drawn from until it is published.
+ */
+export async function redrawPicturesAction(_prev: RedrawState, form: FormData): Promise<RedrawState> {
+  try {
+    const worldId = WorldId.parse(form.get("worldId"));
+    const allowed = await authorizeWorld(worldId, "spend");
+    if (!allowed.ok) return { ok: false, error: allowed.message };
+    if (!editingEnabled()) return { ok: false, error: OFF };
+    const db = viewerDb();
+    const confirmed = form.get("confirm") === "yes";
+    const payer = confirmed ? await payerOf(db, allowed.reader) : null;
+    if (confirmed && !payer) return { ok: false, error: NEEDS_KEY };
+
+    const pin = await publishedPin(db, worldId);
+    const latest = await db.selectFrom("operation").select((eb) => eb.fn.max("seq").as("seq")).where("world_id", "=", worldId).executeTakeFirst();
+    if (pin !== null && Number(latest?.seq ?? 0) !== pin) {
+      return { ok: false, error: "Pictures are drawn from the published version of a world. Publish a version on the Ready page first, then redraw them." };
+    }
+    const style = styleRef(imageStyleOf(await storedLook(db, worldId, pin)));
+    const { places } = await plateWorld(db, worldId, pin);
+    const drawn: typeof places = [];
+    for (const place of [...places].sort((a, b) => b.mentions - a.mentions)) if (await isDrawn(worldId, place.id, undefined, style)) drawn.push(place);
+    if (!drawn.length) return { ok: true, message: "No pictures have been drawn for this world yet, so there is nothing to redraw." };
+    const chosen = drawn.slice(0, REDRAW_MAX);
+    const atMost = `at most $${(PLATE_CEILING_USD * chosen.length).toFixed(2)}`;
+    if (!confirmed) {
+      const more = drawn.length > chosen.length ? ` (${drawn.length} in all; the most one redraw asks for is ${REDRAW_MAX})` : "";
+      return { ok: true, confirm: true, wouldDraw: chosen.length, message: `${chosen.length} ${chosen.length === 1 ? "picture" : "pictures"} would be drawn again${more}, ${atMost}, within the picture cap.` };
+    }
+    const reports = await payer!.run(async () => {
+      const out = [];
+      for (const place of chosen) out.push(await redrawPlace(db, worldId, place.id));
+      return out;
+    });
+    refresh();
+    const made = reports.reduce((n, r) => n + r.drawn.length, 0);
+    const failed = reports.flatMap((r) => r.failed.map((f) => f.error));
+    const capped = reports.some((r) => r.stoppedBy === "cap");
+    return {
+      ok: true,
+      message: `${made} of ${chosen.length} ${chosen.length === 1 ? "picture" : "pictures"} drawn again.${capped ? " The picture cap stopped the rest." : ""}${failed.length ? ` ${failed[0]}` : ""}`,
+    };
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: e.issues.map((i) => i.message).join("; ") };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }

@@ -1,0 +1,175 @@
+// The back cover and the first-chapter page for a visitor with no account (app/t/[slug]/page.tsx and first/page.tsx). A visitor with
+// no account is shown a title only as previewOf allows, and anything else (missing, private, taken off the shelf, not theirs, a chapter
+// withheld) gets the same sign-in redirect. A signed-in owner of an ask still gets the back cover of their own title.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
+import type { Db } from "@/src/db";
+import { askForTitle } from "@/src/story/ask";
+import { PROTAGONIST } from "@/src/story/pool";
+import { titleSlug } from "@/src/story/titles";
+import { applyEdits } from "@/src/world/edits";
+import { markReady } from "@/src/world/ready";
+import { ensureReaderWorld } from "@/src/world/reader-world";
+import { pinFor } from "@/src/world/snapshot";
+import { writeTemplate } from "./shelf-fixture";
+import { createTestDb } from "./test-db";
+import { buildWorld } from "./world-fixture";
+import BackCover from "@/app/t/[slug]/page";
+import FirstChapter from "@/app/t/[slug]/first/page";
+
+const mocked = vi.hoisted(() => ({
+  reader: null as unknown,
+  user: null as unknown,
+  jar: new Map<string, string>(),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
+  },
+}));
+vi.mock("next/server", () => ({ after: () => {}, connection: async () => {} }));
+vi.mock("next/headers", async (original) => ({
+  ...(await original<typeof import("next/headers")>()),
+  cookies: async () => ({
+    get: (name: string) => (mocked.jar.has(name) ? { name, value: mocked.jar.get(name) } : undefined),
+    set: (name: string, value: string) => void mocked.jar.set(name, value),
+  }),
+}));
+vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
+vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => mocked.user }));
+
+const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
+const shelfPlan = (title: string, surname: string) => ({
+  ...placeholdered,
+  title,
+  cast: placeholdered.cast.map((c, i) => (i === 2 ? { ...c, name: `Mr. ${surname}` } : c)),
+  telling: { mode: "close", viewpoints: [{ name: PROTAGONIST, about: "A typewriter girl at a City shipping office." }], person: "third" },
+});
+const SENTENCE = `${PROTAGONIST} opened the ledger at nine, and the lamps went out on Brook Street.`;
+const SIGN_IN = (slug: string) => `NEXT_REDIRECT /sign-in?next=${encodeURIComponent(`/t/${slug}`)}`;
+
+/** What a page answers: its element (the default export), and the text of the element it puts inside its Suspense. */
+async function answer(page: (props: never) => unknown, slug: string) {
+  const element = (await page({ params: Promise.resolve({ slug }) } as never)) as { props: { children: { type: (p: unknown) => unknown; props: unknown } } };
+  const child = element.props.children;
+  return strings(await child.type(child.props));
+}
+function strings(node: unknown): string[] {
+  if (typeof node === "string") return [node];
+  if (Array.isArray(node)) return node.flatMap(strings);
+  if (node && typeof node === "object" && "props" in node) return strings((node as { props: { children?: unknown } }).props.children);
+  return [];
+}
+
+describe("the back cover and first chapter for a visitor with no account", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let w: Awaited<ReturnType<typeof buildWorld>>;
+  const owner = `anon_${"1".repeat(32)}`;
+  const stranger = `anon_${"3".repeat(32)}`;
+  const ownerUser = { id: owner, email: "owner@example.com", name: "Owner", role: "reader", siteKeys: false };
+  const saved = { SITE_SIGNIN_REQUIRED: process.env.SITE_SIGNIN_REQUIRED };
+  let listedSlug: string;
+  let leakySlug: string;
+  let askSlug: string;
+  let ownAskSlug: string;
+  let shutSlug: string;
+
+  async function listed(title: string, paragraphs?: string[]) {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(shelfPlan(title, "Quill")), world_seq: await pinFor(db, w.worldId) }).execute();
+    await writeTemplate(db, id, SENTENCE);
+    if (paragraphs) {
+      const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", id).executeTakeFirstOrThrow();
+      await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(paragraphs) }).where("story_id", "=", row.story_id).where("number", "=", 1).execute();
+    }
+    return titleSlug(title, id);
+  }
+
+  async function asked(readerId: string, title: string) {
+    const key = randomUUID();
+    expect(await askForTitle(db, w.worldId, key, Infinity, { readerId, keyOwner: null })).toMatchObject({ ok: true });
+    const row = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${key}`).executeTakeFirstOrThrow();
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(shelfPlan(title, "Pell")), world_seq: await pinFor(db, w.worldId) }).where("id", "=", row.id).execute();
+    await writeTemplate(db, row.id, SENTENCE);
+    return titleSlug(title, row.id);
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb = db;
+    (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb = db;
+    w = await buildWorld(db);
+    const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => expect((await applyEdits(db, w.worldId, bodies, w.actor)).rejected).toEqual([]);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await edit({ kind: "world.profile.set", field: "summary", text: "A harbour town and its lamps.", passages: [] });
+    await markReady(db, w.worldId, w.actor);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+
+    listedSlug = await listed("The Lamp Room");
+    leakySlug = await listed("The Leaky Room", [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`]);
+    shutSlug = await listed("The Shut Room");
+    await edit({ kind: "title.desk.set", planId: (await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", w.worldId).where("plan", "@>", JSON.stringify({ title: "The Shut Room" })).executeTakeFirstOrThrow()).id, desk: { status: "unlisted" } });
+    askSlug = await asked(stranger, "The Stranger's Ask");
+    await ensureReaderWorld(db, owner, w.worldId);
+    ownAskSlug = await asked(owner, "The Owner's Ask");
+  });
+  beforeEach(() => {
+    mocked.jar.clear();
+    process.env.SITE_SIGNIN_REQUIRED = "on";
+  });
+  afterAll(async () => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    delete (globalThis as { viewerDb?: Db }).viewerDb;
+    await drop();
+  });
+
+  const signedOut = () => {
+    mocked.reader = { id: randomUUID(), kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
+    mocked.user = null;
+  };
+  const signedIn = () => {
+    mocked.reader = { id: owner, kind: "user", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
+    mocked.user = ownerUser;
+  };
+
+  it("shows a listed title's back cover, and its first chapter, to a visitor with no account", async () => {
+    signedOut();
+    expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Read the first chapter");
+    expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("opened the ledger");
+  });
+
+  it("answers the same, a sign-in redirect, for a missing title, an ask, a title taken off the shelf and a chapter withheld", async () => {
+    signedOut();
+    for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) {
+      await expect(BackCover({ params: Promise.resolve({ slug }) } as never), slug).rejects.toThrow(SIGN_IN(slug));
+      await expect(FirstChapter({ params: Promise.resolve({ slug }) } as never), slug).rejects.toThrow(SIGN_IN(slug));
+    }
+  });
+
+  it("sends a signed-out visitor who holds an ask from before the gate to sign in, not to a not-found page", async () => {
+    mocked.reader = { id: stranger, kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
+    mocked.user = null;
+    await expect(BackCover({ params: Promise.resolve({ slug: askSlug }) } as never)).rejects.toThrow(SIGN_IN(askSlug));
+  });
+
+  it("keeps a signed-in reader's own ask on its back cover", async () => {
+    signedIn();
+    expect(await answer(BackCover, ownAskSlug)).toContain("Cast");
+  });
+
+  it("answers a signed-in visitor to a missing title with not found, as before", async () => {
+    signedIn();
+    await expect(answer(BackCover, "no-such-title-00000000")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});

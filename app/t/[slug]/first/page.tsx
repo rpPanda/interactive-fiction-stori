@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
@@ -8,33 +8,35 @@ import { YourBooksLink } from "@/components/YourBooksLink";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
-import { previewOf } from "@/src/story/prepared";
+import { previewOf, type Preview } from "@/src/story/prepared";
 import { storyDb } from "@/src/story/service";
 import styles from "./first.module.css";
 
 export const metadata: Metadata = { title: "The first chapter" };
 
-export default function FirstChapter({ params }: PageProps<"/t/[slug]/first">) {
+/**
+ * The first chapter a shelf title was prepared with, read as it stands. Nothing here begins, writes or generates a story, so a
+ * visitor with no account may read it; the rest of the book needs one, and the page says so where the next chapter would be.
+ * A visitor with no account who is not shown the chapter is sent to sign in, whatever the reason (missing, private, not theirs).
+ */
+export default async function FirstChapter({ params }: PageProps<"/t/[slug]/first">) {
+  await connection();
+  const slug = (await params).slug;
+  const signedOut = siteSigninRequired() && !(await getSessionUser());
+  const preview = await previewOf(storyDb(), slug, await currentViewer());
+  if (!preview) {
+    if (signedOut) redirect(`/sign-in?next=${encodeURIComponent(`/t/${slug}`)}`);
+    notFound();
+  }
   return (
     <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
-      <Chapter params={params} />
+      <Chapter slug={slug} preview={preview} signedOut={signedOut} />
     </Suspense>
   );
 }
 
-/**
- * The first chapter a shelf title was prepared with, read as it stands. Nothing here begins, writes or generates a story, so a
- * visitor with no account may read it; the rest of the book needs one, and the page says so where the next chapter would be.
- */
-async function Chapter({ params }: Pick<PageProps<"/t/[slug]/first">, "params">) {
-  await connection();
-  const { slug } = await params;
-  const preview = await previewOf(storyDb(), slug, await currentViewer());
-  if (!preview) notFound();
-  const { title, paragraphs } = preview;
-  const signedOut = siteSigninRequired() && !(await getSessionUser());
+function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: string; preview: Preview; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
-
   return (
     <>
       <Masthead aside={<YourBooksLink />}>

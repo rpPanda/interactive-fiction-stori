@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
@@ -22,25 +22,27 @@ import styles from "./back-cover.module.css";
 
 export const metadata: Metadata = { title: "The back cover" };
 
-export default function BackCover({ params }: PageProps<"/t/[slug]">) {
+export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
+  await connection();
+  const slug = (await params).slug;
+  const signedOut = siteSigninRequired() && !(await getSessionUser());
+  // A visitor with no account sees a title only as its prepared first chapter lets them (previewOf). A title that is missing, private,
+  // taken off the shelf or not theirs gets the same answer as any other: sign in, then come back.
+  if (signedOut && !(await previewOf(storyDb(), slug, await currentViewer()))) redirect(`/sign-in?next=${encodeURIComponent(`/t/${slug}`)}`);
   return (
     <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
-      <Title params={params} />
+      <Title slug={slug} signedOut={signedOut} />
     </Suspense>
   );
 }
 
 /** A title is read per request: it is on the shelf only while its plan is free and its world is ready. */
-async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
+async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) {
   await connection();
   const db = storyDb();
-  const slug = (await params).slug;
   const viewer = await currentViewer();
   const found = await titleBySlug(db, slug, { readerId: viewer.readerId });
   if (!found || !worldAccess(viewer, found.world.gate)) notFound();
-  // A visitor with no account sees a title only as its prepared first chapter lets them (previewOf: never an asked-for one).
-  const signedOut = siteSigninRequired() && !(await getSessionUser());
-  if (signedOut && !(await previewOf(db, slug, viewer))) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
 

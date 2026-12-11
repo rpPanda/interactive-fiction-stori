@@ -18,7 +18,8 @@ import { siteSigninRequired } from "@/src/auth/site";
  *
  * Three kinds of page a visitor with no real session may read, by GET or HEAD only: the front page, "/", which shows them what
  * ifstori is (app/page.tsx checks the full session); a title's back cover, "/t/<slug>"; and its prepared first chapter,
- * "/t/<slug>/first". The pages check the title is on the shelf, and nothing on them begins, writes or generates a story.
+ * "/t/<slug>/first". Those two pages show such a visitor only what previewOf lets them read, and send anyone else to sign in, so a
+ * missing title and one that is not theirs get the same answer. Nothing on them begins, writes or generates a story.
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with

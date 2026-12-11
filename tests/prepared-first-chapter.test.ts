@@ -144,6 +144,39 @@ describe("the prepared first chapter a visitor with no account may read", () => 
     expect(await preparedFirstChapter(db, unwritten)).toBeNull();
   });
 
+  /** A listed title whose first chapter is the given paragraphs (the template's first paragraph is replaced). */
+  async function withChapter(title: string, paragraphs: string[]) {
+    const id = await listed(title, "Quill");
+    const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", id).executeTakeFirstOrThrow();
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(paragraphs) }).where("story_id", "=", row.story_id).where("number", "=", 1).execute();
+    return id;
+  }
+
+  it("reads an opening that shows a reveal as the protagonist comes upon it, as chapter one may", async () => {
+    const reveal = placeholdered.threads[0].reveals[0].text;
+    const id = await withChapter("The Plain Opening", [SENTENCE, `${reveal} She put the paper back in the drawer, and said nothing.`, "The rain came on before supper."]);
+    expect(await previewOf(db, titleSlug("The Plain Opening", id), anonymous)).not.toBeNull();
+    expect(await preparedFirstChapter(db, id)).not.toBeNull();
+  });
+
+  it("withholds a chapter that shows a fixed secret, a reveal's meaning or later material, and fails closed", async () => {
+    const thread = placeholdered.threads[0];
+    const leaks: Record<string, string> = {
+      "a clue's secret detail": thread.answer.details[0].text,
+      "what a reveal means": thread.reveals[0].meaning,
+      "a beat from a later chapter": placeholdered.acts[1].beats[0],
+      "a choice's outcome": placeholdered.actions[0].outcome,
+    };
+    let n = 0;
+    for (const [what, leak] of Object.entries(leaks)) {
+      n++;
+      const title = `The Screened Room ${n}`;
+      const id = await withChapter(title, [SENTENCE, `She read it twice, and then she read the line again. ${leak} The lamps were lit.`]);
+      expect(await previewOf(db, titleSlug(title, id), anonymous), what).toBeNull();
+      expect(await preparedFirstChapter(db, id), what).toBeNull();
+    }
+  });
+
   it("reads nothing for a slug that names no title", async () => {
     expect(await previewOf(db, "no-such-title-00000000", anonymous)).toBeNull();
   });

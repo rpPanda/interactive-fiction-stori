@@ -3,6 +3,9 @@
 // may open it, and only then the chapter. Server only.
 import type { Db } from "@/src/db";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
+import { publicTextProblems, repeatsSecret } from "./headless";
+import { StoryPlan } from "./plan";
+import { personalise, protagonistOf } from "./pool";
 import { displayCopy, titleBySlug, type Title } from "./titles";
 
 export type Preview = { title: Title; paragraphs: string[] };
@@ -28,7 +31,7 @@ export async function previewOf(db: Db, slug: string, viewer: Viewer): Promise<P
 export async function preparedFirstChapter(db: Db, planId: string): Promise<string[] | null> {
   const pool = await db
     .selectFrom("story_plan_pool")
-    .select("story_id")
+    .select(["story_id", "plan"])
     .where("id", "=", planId)
     .where("taken_at", "is", null)
     .where("reader_world_id", "is", null)
@@ -42,5 +45,24 @@ export async function preparedFirstChapter(db: Db, planId: string): Promise<stri
     .where("branch", "=", "")
     .executeTakeFirst();
   if (!chapter?.complete || chapter.error) return null;
-  return (chapter.paragraphs as string[]).map(displayCopy);
+  const paragraphs = chapter.paragraphs as string[];
+  if (leaksBeforeChoice(pool.plan, paragraphs)) return null;
+  return paragraphs.map(displayCopy);
+}
+
+/**
+ * Whether the chapter shows a reader something the story keeps for later, so it is withheld (fail closed). The plan is read as the
+ * shelf reads it (protagonist's name in place of the placeholder), and the chapter is checked two ways, each with the existing rule:
+ * copiedSecrets' fixed secrets (clue answers and details, reveal meanings: repeatsSecret), and publicTextProblems' later material (the
+ * beats of chapter two on, endings, thread outcome lines, choice outcomes). A reveal's text is what the protagonist comes upon, which
+ * chapter one may show, so publicTextProblems is run with no reveals; a reveal's meaning is still screened by repeatsSecret.
+ */
+function leaksBeforeChoice(rawPlan: unknown, paragraphs: string[]): boolean {
+  const parsed = StoryPlan.safeParse(rawPlan);
+  const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+  const plan = viewpoint ? personalise(parsed.data, viewpoint.name) : null;
+  if (!plan) return true;
+  const text = paragraphs.join(" ");
+  const withoutReveals = { ...plan, threads: plan.threads.map((t) => ({ ...t, reveals: [] })) };
+  return repeatsSecret(plan, text) || publicTextProblems(withoutReveals, [text]).length > 0;
 }

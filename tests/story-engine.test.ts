@@ -6,6 +6,7 @@ import type { Db } from "@/src/db";
 import { briefFor, EPILOGUE_MARK } from "@/src/story/director";
 import { allRoutes, castSheetProblems, hopeProblems, validatePlan } from "@/src/story/headless";
 import { planningProblems } from "@/src/story/planner";
+import { repeatNames as genericRepeatNames } from "@/src/story/planner-generic";
 import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { PlannedStoryV2 } from "@/src/story/plan-v2";
 import { repeatProblems, summarise, surname } from "@/src/story/recent";
@@ -193,6 +194,16 @@ describe("story plan", () => {
     expect(repeatProblems(fresh, recent)).toEqual([]);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "on-a-person" } }, recent)[0]).toMatch(/repeats the recent plan "The Lost Deed"/);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "outdoors" } }, recent)[0]).toMatch(/same kind of wrong \(forgery\) as the latest plan/);
+  });
+
+  it("does not treat the shelf protagonist placeholder as an invented surname in either genre", () => {
+    const plan = { ...PLAN, telling: { ...PLAN.telling!, viewpoints: [{ name: "{{protagonist}}", about: "A clerk." }] } };
+    const recent = [{ ...summarise(PLAN), invented: ["{{protagonist}}", "Mrs. Hurd"], crime: null }];
+    expect(summarise(plan).invented).not.toContain("{{protagonist}}");
+    for (const problems of [repeatProblems(plan, recent), genericRepeatNames(plan, recent)]) {
+      expect(problems.some((p) => p.includes("{{protagonist}}"))).toBe(false);
+      expect(problems.some((p) => p.includes("Hurd"))).toBe(true);
+    }
   });
 });
 

@@ -2,6 +2,9 @@
 // engine owns the keys and neutral labels; the page words them as it likes ("Close to Doyle’s stories").
 import { z } from "zod";
 
+/** Replaced by the reader's chosen protagonist when a shelf plan is opened. */
+export const PROTAGONIST = "{{protagonist}}";
+
 /** How long a story is: plans record the length they were planned for, and begin checks it. */
 export const LENGTHS = ["short", "medium", "novel"] as const;
 export type Length = (typeof LENGTHS)[number];

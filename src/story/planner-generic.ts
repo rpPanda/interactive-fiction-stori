@@ -45,7 +45,7 @@ import {
   type PlannerInput,
   type PlanResult,
 } from "./planner";
-import { surname, type RecentPlan } from "./recent";
+import { repeatNames, type RecentPlan } from "./recent";
 import { standingRefs } from "./rules";
 import { chaptersOf, lastAfter, LONG_ALTERNATING, partCount, type LongForm, type LongLength, type PartInput, type ProblemTerms, type SpineInput } from "./planner-long";
 import type { Settings } from "./state";
@@ -582,16 +582,7 @@ export function roleCastProblems(plan: StoryPlan, pack: Pack, casting: CastingMa
   return problems;
 }
 
-/** The invented characters' surnames may not be ones the world's recent plans invented: the only sameness a genre with no signature is held to. */
-export function repeatNames(plan: StoryPlan, recent: RecentPlan[]): string[] {
-  const used = new Map<string, string>();
-  for (const r of recent) for (const name of r.invented) if (!used.has(surname(name))) used.set(surname(name), r.title);
-  const invented = [...plan.cast.filter((x) => x.worldName === null).map((x) => x.name), ...(plan.telling?.viewpoints.map((v) => v.name) ?? [])];
-  return invented.flatMap((name) => {
-    const title = used.get(surname(name));
-    return title ? [`the invented character "${name}" has a surname used in the recent plan "${title}": invent a different surname`] : [];
-  });
-}
+export { repeatNames } from "./recent";
 
 /** Every check of a generic plan that is not the plan's own rules (checkPlan, via validatePlan), run for a new plan only. */
 export const genericProblems = (plan: StoryPlan, settings: Settings, casting: CastingMaterial, rules?: CastRules): string[] => [

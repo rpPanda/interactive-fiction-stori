@@ -17,7 +17,7 @@ import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
-import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
+import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
@@ -31,7 +31,7 @@ import { loadPlannerSeeds } from "./seeds";
 import { loadWorldMaterial } from "./world";
 
 /** Stands for the protagonist's name in a plan made ahead; replaced when a reader takes the plan. */
-export const PROTAGONIST = "{{protagonist}}";
+export { PROTAGONIST } from "./terms";
 
 const AHEAD: Settings = { protagonist: { name: PROTAGONIST, about: "" }, tone: "tense", person: "third" };
 

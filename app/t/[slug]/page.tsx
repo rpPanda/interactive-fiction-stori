@@ -14,7 +14,7 @@ import { siteSigninRequired } from "@/src/auth/site";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
-import { preparedFirstChapter } from "@/src/story/prepared";
+import { previewOf } from "@/src/story/prepared";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
 import { OpenBook } from "./OpenBook";
@@ -34,11 +34,13 @@ export default function BackCover({ params }: PageProps<"/t/[slug]">) {
 async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   await connection();
   const db = storyDb();
-  const found = await titleBySlug(db, (await params).slug, { readerId: (await currentViewer()).readerId });
-  if (!found || !worldAccess(await currentViewer(), found.world.gate)) notFound();
-  // A visitor with no account sees only a title with its prepared first chapter on the shelf (never an asked-for one).
+  const slug = (await params).slug;
+  const viewer = await currentViewer();
+  const found = await titleBySlug(db, slug, { readerId: viewer.readerId });
+  if (!found || !worldAccess(viewer, found.world.gate)) notFound();
+  // A visitor with no account sees a title only as its prepared first chapter lets them (previewOf: never an asked-for one).
   const signedOut = siteSigninRequired() && !(await getSessionUser());
-  if (signedOut && !(await preparedFirstChapter(db, found.planId))) notFound();
+  if (signedOut && !(await previewOf(db, slug, viewer))) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
 

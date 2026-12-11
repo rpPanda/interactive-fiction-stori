@@ -8,10 +8,8 @@ import { YourBooksLink } from "@/components/YourBooksLink";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
-import { worldAccess } from "@/src/publishing/visibility";
-import { preparedFirstChapter } from "@/src/story/prepared";
+import { previewOf } from "@/src/story/prepared";
 import { storyDb } from "@/src/story/service";
-import { titleBySlug } from "@/src/story/titles";
 import styles from "./first.module.css";
 
 export const metadata: Metadata = { title: "The first chapter" };
@@ -31,12 +29,9 @@ export default function FirstChapter({ params }: PageProps<"/t/[slug]/first">) {
 async function Chapter({ params }: Pick<PageProps<"/t/[slug]/first">, "params">) {
   await connection();
   const { slug } = await params;
-  const db = storyDb();
-  const viewer = await currentViewer();
-  const title = await titleBySlug(db, slug, { readerId: viewer.readerId });
-  if (!title || !worldAccess(viewer, title.world.gate)) notFound();
-  const paragraphs = await preparedFirstChapter(db, title.planId);
-  if (!paragraphs) notFound();
+  const preview = await previewOf(storyDb(), slug, await currentViewer());
+  if (!preview) notFound();
+  const { title, paragraphs } = preview;
   const signedOut = siteSigninRequired() && !(await getSessionUser());
   const backCover = `/t/${slug}`;
 

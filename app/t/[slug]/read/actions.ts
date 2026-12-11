@@ -11,7 +11,7 @@ import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
-import { begin, choose, needsWriting, read, retryFailed, storyDb } from "@/src/story/service";
+import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import { storyView, type ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
@@ -50,7 +50,15 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   if (await closed(storyId)) return { closed: true };
   const view = await read(storyId);
   // A story begun under the old rules is read as written and never continued.
-  if (view && !view.closed && !view.blocked && (await needsWriting(storyId))) later({ kind: "write", storyId });
+  if (view && !view.closed) {
+    const writing = await needsWriting(storyId);
+    // Writing the budget holds back is said so to the reader, and started only once the budget allows it.
+    if (writing || view.failed) {
+      const blocked = await pausedBy(storyId, view);
+      if (blocked) view.blocked = blocked;
+      else if (writing) later({ kind: "write", storyId });
+    }
+  }
   // Once the story has ended, its frontispiece is drawn (once, under its cap, as a cover is) for the bound page to show.
   if (view?.ending && view.frontispiecePending) later({ kind: "frontispiece", storyId });
   // A part page's headpiece picture, where the kit asks for one: drawn once for the place, as the reader comes to the part.

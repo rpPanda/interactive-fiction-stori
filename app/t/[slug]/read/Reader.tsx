@@ -90,7 +90,7 @@ const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
 const paused = (why: string, failed: boolean) =>
-  `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "Try again once there is room." : "Writing starts again by itself once there is room."}`;
+  `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
@@ -486,7 +486,7 @@ function Book({
         setBeginStuck(false);
       } else {
         // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
-        setLiveNote("busy" in result ? "The press is busy just now. Try again in a minute." : result.error);
+        setLiveNote("busy" in result ? "The press is busy just now." : result.error);
         setBeginStuck(true);
       }
     };
@@ -1072,17 +1072,19 @@ function Book({
             {isLive ? (
               <>
                 {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
-                <button
-                  type="button"
-                  className={styles.textControl}
-                  onClick={async () => {
-                    const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
-                    setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
-                    setRefresh((n) => n + 1);
-                  }}
-                >
-                  Try again
-                </button>
+                {blockedWhy ? null : (
+                  <button
+                    type="button"
+                    className={styles.textControl}
+                    onClick={async () => {
+                      const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
+                      setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
+                      setRefresh((n) => n + 1);
+                    }}
+                  >
+                    Try again
+                  </button>
+                )}
               </>
             ) : (
               <Link href={`${root}/${t.slug}/read?state=turn`} className={styles.textControl}>
@@ -1160,14 +1162,17 @@ function Book({
         ) : null}
 
         {isCurrent && pending && partEnd ? (
-          <PartEnd
-            recap={recapOf(chapters).map((line) => fill(line, name))}
-            people={here.map((p) => ({ name: p.name, entry: told.some((x) => x.name === p.name) }))}
-            picture={view?.interludeArt}
-            stage={view?.actBreak?.stage}
-            onWho={openWho}
-            blankRef={follow}
-          />
+          <>
+            <PartEnd
+              recap={recapOf(chapters).map((line) => fill(line, name))}
+              people={here.map((p) => ({ name: p.name, entry: told.some((x) => x.name === p.name) }))}
+              picture={view?.interludeArt}
+              stage={view?.actBreak?.stage}
+              onWho={openWho}
+              blankRef={follow}
+            />
+            {blockedWhy ? <p className={styles.waiting} role="status">{paused(blockedWhy, false)}</p> : null}
+          </>
         ) : isCurrent && pending ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />

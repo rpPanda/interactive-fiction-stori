@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const writeOn = vi.fn(async () => {});
 const needsWriting = vi.fn(async () => true);
+const pausedBy = vi.fn(async (): Promise<string | null> => null);
 const view = { target: 3, chapters: [], ending: null, people: {}, failed: false, closed: false };
 
 vi.mock("next/server", () => ({ after: (work: () => unknown) => void work() }));
 vi.mock("@/src/story/service", () => ({
   read: vi.fn(async () => view),
   needsWriting,
+  pausedBy,
   writeOn,
   begin: vi.fn(),
   choose: vi.fn(),
@@ -32,6 +34,14 @@ describe("reading a story's progress", () => {
   it("leaves the reading page to keep a story being written", async () => {
     await readLiveStory(id);
     expect(writeOn).toHaveBeenCalledWith(id);
+  });
+
+  it("does not start writing a story the budget holds back, and tells the reader why", async () => {
+    pausedBy.mockResolvedValueOnce("writing on the site's keys is paused for now");
+    const shown = await readLiveStory(id);
+    expect(shown).toMatchObject({ blocked: "writing on the site's keys is paused for now" });
+    expect(writeOn).not.toHaveBeenCalled();
+    delete (view as { blocked?: string }).blocked;
   });
 
   it("refuses an id that is not a story id", async () => {

@@ -204,16 +204,30 @@ async function roomFor(db: Db, usd: number): Promise<boolean> {
 }
 
 /**
- * Why paid work for a story is paused by the budget, as the reader is told it; null when its next writing may start. Checked
- * the way reserve and pay check it, so a reader is never told of a pause that is not there, nor shown none while writing refuses.
+ * Why paid work of `usd` for a story is paused by the budget, as the reader is told it (no operator figures); null when it may
+ * start. Checked the way reserve and pay check it, so a reader is never told of a pause that is not there, nor shown none while
+ * the work would be refused. A reader's own key is held only to its monthly limit.
  */
-export async function budgetBlock(storyId: string): Promise<string | null> {
+async function budgetBlock(storyId: string, usd: number): Promise<string | null> {
   const db = storyDb();
   const payer = await payerOf(db, await storyWho(db, storyId));
   if (payer.readerPaid) return (await payer.capReached()) ? "the monthly limit you set for your own key is reached" : null;
-  if (await readerOverShare(db, payer.readerId)) return "you have used what the site's keys allow each reader in a day";
-  const { current } = await writeReserve(db, storyId);
-  return (await roomFor(db, current)) ? null : "the site's budget for new stories is spent for now";
+  if (await readerOverShare(db, payer.readerId)) return "you have reached your share of the site's writing for now";
+  return (await roomFor(db, usd)) ? null : "writing on the site's keys is paused for now";
+}
+
+/**
+ * Why the writing a reader waits for is paused by the budget (null when it may start). The act due at a break is priced at what
+ * planning it reserves (ACT_USD); otherwise the chapter the reader is on is priced at its own reservation. A plan already running
+ * holds its own reservation, so it is not counted again.
+ */
+export async function pausedBy(storyId: string, view: ReaderStory): Promise<string | null> {
+  const db = storyDb();
+  if (view.actBreak?.stage === "planning") {
+    const running = await db.selectFrom("story_act_plan").select("act").where("story_id", "=", storyId).where(sql<boolean>`lease_until > clock_timestamp()`).executeTakeFirst();
+    return running ? null : budgetBlock(storyId, ACT_USD);
+  }
+  return budgetBlock(storyId, (await writeReserve(db, storyId)).current);
 }
 
 /**
@@ -730,7 +744,8 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
     .executeTakeFirstOrThrow();
   if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2) return false;
-  if (await budgetBlock(storyId)) return false;
+  // A retry clears the chapter's error, so it is held to the chapter's own reservation; an act due is for the act's own reservation.
+  if (await budgetBlock(storyId, (await writeReserve(db, storyId)).current)) return false;
   const cleared = await db
     .updateTable("story_chapter")
     .set({ error: null, retries: sql<number>`case when retried_at > now() - interval '24 hours' then retries + 1 else 1 end`, retried_at: sql<Date>`now()` })
@@ -744,15 +759,8 @@ export async function retryFailed(storyId: string): Promise<boolean> {
   return Boolean(cleared);
 }
 
-/**
- * The story as the reader sees it. Writing that is waiting (or a failed chapter) that the budget holds back is told as `blocked`,
- * so the page says so rather than waiting for words that will not come; a story that is ended or closed never is.
- */
 export async function read(storyId: string): Promise<ReaderStory | null> {
-  const view = await storyView(storyDb(), storyId);
-  if (!view || view.closed || view.ending || !(view.failed || (await needsWriting(storyId)))) return view;
-  const blocked = await budgetBlock(storyId);
-  return blocked ? { ...view, blocked } : view;
+  return storyView(storyDb(), storyId);
 }
 
 /**

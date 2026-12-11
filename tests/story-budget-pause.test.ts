@@ -1,6 +1,7 @@
-// What a reader is told when the site's budget holds back the writing a story waits for (src/story/service.ts budgetBlock, read).
-// A pause is reported only while the budget really refuses the next chapter, is never shown as a failed chapter, and a capped retry
-// is refused and keeps its error. Nothing here reaches a model: the day's limit is spent in the database, and no writer runs.
+// What a reader is told when the site's budget holds back the writing a story waits for (src/story/service.ts pausedBy). The
+// pause is priced at what the waiting work reserves: the chapter the reader is on, or the act due at a break (ACT_USD). It is
+// reported only while the budget really refuses that reservation, is never shown as a failed chapter, and a retry is held to the
+// chapter's own reservation. Nothing here reaches a model: the day's limit is spent in the database, and no writer runs.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -49,25 +50,59 @@ async function newStory() {
   return id;
 }
 
+/** The view a reader is shown at a break whose act is due: the story's own view, with its act break at planning. */
+async function atPlanning(id: string) {
+  return { ...(await service.read(id))!, actBreak: { stage: "planning" as const, since: new Date().toISOString() } };
+}
+
+/** Well inside the rounding of a money column, so a spend that is one step below or above a limit is not lost to it. */
+const EDGE = 0.00001;
+
 describe("a story whose writing the day's budget holds back", () => {
   it("tells the reader the writing is paused, and does not show the chapter as failed", async () => {
     await spend(5);
-    const view = await service.read(await newStory());
-    expect(view?.blocked).toBe("the site's budget for new stories is spent for now");
+    const id = await newStory();
+    const view = await service.read(id);
     expect(view?.failed).toBe(false);
+    expect(await service.pausedBy(id, view!)).toBe("writing on the site's keys is paused for now");
   });
 
   it("says nothing of a pause while the day has room for the next chapter", async () => {
-    expect((await service.read(await newStory()))?.blocked).toBeUndefined();
+    const id = await newStory();
+    expect(await service.pausedBy(id, (await service.read(id))!)).toBeNull();
   });
 
-  it("refuses a retry of a failed chapter while the cap holds, and keeps its error until the day has room", async () => {
+  it("prices a due act at its own reservation: paused exactly when the act would not fit, though the chapter would", async () => {
+    const act = service.ACT_USD;
+    // The premise: the act reserves more than the chapter, so the act alone can be refused while the chapter is admitted.
+    expect(act).toBeGreaterThan(service.COST.writeScenes);
+    const id = await newStory();
+    const view = await service.read(id);
+
+    // The act's reservation ends one step inside the limit: it fits, so nothing is paused.
+    await spend(Number((5 - act - EDGE).toFixed(6)));
+    expect(await service.pausedBy(id, (await atPlanning(id)))).toBeNull();
+
+    // One step past it: the act is refused, so the reader is told, while the chapter the reader is on would still fit. Priced as a chapter alone, the
+    // pause was missed and the act stalled without a word.
+    await db.deleteFrom("model_call").execute();
+    await spend(Number((5 - act + EDGE).toFixed(6)));
+    expect(await service.pausedBy(id, view!)).toBeNull();
+    expect(await service.pausedBy(id, await atPlanning(id))).toBe("writing on the site's keys is paused for now");
+  });
+
+  it("holds a retry to the chapter's own reservation: a due act that does not fit does not refuse a retry the chapter can make", async () => {
+    const act = service.ACT_USD;
     const id = await newStory();
     await db.updateTable("story_chapter").set({ error: "the prose call failed" }).where("story_id", "=", id).execute();
-    await spend(5);
+
+    await spend(Number((5 - act + EDGE).toFixed(6)));
+    expect(await service.retryFailed(id)).toBe(true);
+
+    await db.updateTable("story_chapter").set({ error: "the prose call failed" }).where("story_id", "=", id).execute();
+    await db.deleteFrom("model_call").execute();
+    await spend(Number((5 - service.COST.writeScenes + EDGE).toFixed(6)));
     expect(await service.retryFailed(id)).toBe(false);
     expect((await db.selectFrom("story_chapter").select("error").where("story_id", "=", id).executeTakeFirst())?.error).toBe("the prose call failed");
-    await db.deleteFrom("model_call").execute();
-    expect(await service.retryFailed(id)).toBe(true);
   });
 });

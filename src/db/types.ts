@@ -204,6 +204,17 @@ export interface ModelCall {
   unit: string | null;
 }
 
+export interface ModerationAction {
+  action: string;
+  actor_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  report_id: string | null;
+  scope: string;
+  story_id: string | null;
+  world_id: string | null;
+}
+
 export interface Operation {
   actor: string;
   created_at: Generated<Timestamp>;
@@ -404,6 +415,38 @@ export interface StoryChapter {
   title: string;
 }
 
+export interface BlockEmbedding {
+  block_id: string;
+  created_at: Generated<Timestamp>;
+  embedding: string;
+  model: string;
+  sha256: string;
+  work_id: string;
+}
+
+export interface WorldIndexReservation {
+  created_at: Generated<Timestamp>;
+  id: string;
+  site: string | null;
+  usd: Numeric;
+  work_id: string;
+}
+
+export interface WorldIndexFailure {
+  failures: Generated<number>;
+  last_error: string | null;
+  updated_at: Generated<Timestamp>;
+  work_id: string;
+}
+
+export interface WorkEmbeddingConsent {
+  granted_at: Generated<Timestamp>;
+  granted_by: string;
+  revoked_at: Timestamp | null;
+  revoked_by: string | null;
+  work_id: string;
+}
+
 export interface StoryFactEmbedding {
   embedding: string;
   fact_id: string;
@@ -480,6 +523,8 @@ export interface Work {
   owner_id: string | null;
   report: Json;
   rights_basis: string;
+  rights_confirmed_at: Timestamp | null;
+  rights_confirmed_by: string | null;
   slug: string;
   source_url: string | null;
   title: string;
@@ -614,6 +659,7 @@ export interface DB {
   entity_alias: EntityAlias;
   entity_mention: EntityMention;
   model_call: ModelCall;
+  moderation_action: ModerationAction;
   operation: Operation;
   projection_state: ProjectionState;
   proposal: Proposal;
@@ -631,6 +677,10 @@ export interface DB {
   story_chapter: StoryChapter;
   story_fact_embedding: StoryFactEmbedding;
   story_grade: StoryGrade;
+  block_embedding: BlockEmbedding;
+  work_embedding_consent: WorkEmbeddingConsent;
+  world_index_reservation: WorldIndexReservation;
+  world_index_failure: WorldIndexFailure;
   story_operation: StoryOperation;
   story_plan_pool: StoryPlanPool;
   work: Work;

@@ -4,10 +4,13 @@
 import { refresh } from "next/cache";
 import { sql } from "kysely";
 import { z } from "zod";
-import { authorizeWorld, type Need } from "@/src/auth/access";
+import type { Db } from "@/src/db";
+import { authorizeWork, authorizeWorld, type Need } from "@/src/auth/access";
+import { isRightsAnswer } from "@/src/corpus/upload";
 import { currentReader } from "@/src/identity/reader";
 import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
-import { newShareKey } from "@/src/publishing/visibility";
+import { confirmRights, rightsRefusal, unconfirmedSources } from "@/src/publishing/rights";
+import { newShareKey, type Visibility } from "@/src/publishing/visibility";
 import { retireStaleTitles } from "@/src/story/pool";
 import { viewerDb } from "@/src/viewer/queries";
 import { inWords } from "@/src/world/describe";
@@ -104,18 +107,39 @@ export async function rollBackToVersion(_: ReadyResult, form: FormData): Promise
 
 const VISIBILITIES = ["private", "unlisted", "public"] as const;
 
-/** A world may be opened to others when it is ready for a story, with a rating, and built from at least one book whose rights are answered. */
-async function readyToOpen(worldId: string): Promise<boolean> {
-  const db = viewerDb();
+/**
+ * Why a world may not be opened to others yet, or null when it may: ready for a story with a rating, built from at least one book,
+ * and every book's rights confirmed by an author, who and when recorded (src/publishing/rights.ts). Fails closed on a book with no confirmation.
+ */
+async function openingRefusal(db: Db, worldId: string): Promise<string | null> {
   const { rating, readyAt } = await readiness(db, worldId);
-  if (!rating || !readyAt) return false;
-  const sources = await db
-    .selectFrom("world_source")
-    .innerJoin("work", "work.id", "world_source.work_id")
-    .select(["work.rights_basis"])
-    .where("world_source.world_id", "=", worldId)
-    .execute();
-  return sources.length > 0 && sources.every((s) => s.rights_basis !== "");
+  if (!rating || !readyAt) return MARK_READY_FIRST;
+  const sources = await db.selectFrom("world_source").select("work_id").where("world_id", "=", worldId).execute();
+  if (!sources.length) return MARK_READY_FIRST;
+  const unconfirmed = await unconfirmedSources(db, worldId);
+  return unconfirmed.length ? rightsRefusal(unconfirmed) : null;
+}
+
+/**
+ * Sets who can read the world, in one transaction that holds the world's row lock. The opening reads its books' confirmations under
+ * that lock, and a book joining the world takes the same lock (world_source_rights_guard), so neither can slip between the check and the write.
+ */
+async function changeVisibility(worldId: string, next: Visibility): Promise<string | null> {
+  return viewerDb().transaction().execute(async (trx) => {
+    const row = await trx.selectFrom("world").select("removed_at").where("id", "=", worldId).forUpdate().executeTakeFirst();
+    if (!row) return "We can't find this world.";
+    if (row.removed_at) return TAKEN_DOWN;
+    if (next !== "private") {
+      const refusal = await openingRefusal(trx, worldId);
+      if (refusal) return refusal;
+    }
+    await trx
+      .updateTable("world")
+      .set(next === "private" ? { visibility: next } : { visibility: next, share_key: sql<string>`coalesce(share_key, ${newShareKey()})` })
+      .where("id", "=", worldId)
+      .execute();
+    return null;
+  });
 }
 
 /**
@@ -131,13 +155,8 @@ export async function setWorldVisibility(worldId: string, visibility: string): P
     const allowed = await authorizeWorld(id, "edit");
     if (!allowed.ok) return { ok: false, error: allowed.message };
     if (allowed.row.removed_at) return { ok: false, error: TAKEN_DOWN };
-    if (next !== "private" && !(await readyToOpen(id))) return { ok: false, error: MARK_READY_FIRST };
-    await viewerDb()
-      .updateTable("world")
-      .set(next === "private" ? { visibility: next } : { visibility: next, share_key: sql<string>`coalesce(share_key, ${newShareKey()})` })
-      .where("id", "=", id)
-      .where("removed_at", "is", null)
-      .execute();
+    const refusal = await changeVisibility(id, next);
+    if (refusal) return { ok: false, error: refusal };
   } catch (e) {
     if (e instanceof EditingOff) return { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: "That is not one of the choices." };
@@ -145,6 +164,25 @@ export async function setWorldVisibility(worldId: string, visibility: string): P
   }
   refresh();
   return { ok: true };
+}
+
+/**
+ * Confirms the rights to one book this world is built from, as the signed-in author answers now: the answer, who answered and when
+ * are recorded on the book. The world's author and the book's owner (or the superadmin) only; a book not in this world is refused.
+ */
+export async function confirmSourceRights(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    const workId = z.uuid().parse(form.get("workId"));
+    const answer = form.get("rights");
+    if (!isRightsAnswer(answer)) throw new OperationRejected("Choose whose book it is.");
+    const db = viewerDb();
+    const source = await db.selectFrom("world_source").select("work_id").where("world_id", "=", worldId).where("work_id", "=", workId).executeTakeFirst();
+    if (!source) throw new OperationRejected("That book is not in this world.");
+    const book = await authorizeWork(workId, "edit", db);
+    if (!book.ok) throw new OperationRejected(book.message);
+    if (!book.reader) throw new OperationRejected("Sign in to confirm the rights.");
+    await confirmRights(db, workId, answer, book.reader.id);
+  });
 }
 
 /** Saves the world's defaults and limits (Engine H4): replaced whole, as a curator edit. What was already so changes nothing. */

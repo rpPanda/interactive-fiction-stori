@@ -9,9 +9,12 @@ import type { Db } from "@/src/db";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
-vi.hoisted(() => {
+// The service reads its limits once, at import, so the env is set before it loads and put back when this file ends.
+const env = vi.hoisted(() => {
+  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD };
   delete process.env.STORY_MONTHLY_USD;
   process.env.STORY_DAILY_USD = "5";
+  return before;
 });
 
 type Service = typeof import("@/src/story/service");
@@ -25,8 +28,15 @@ beforeAll(async () => {
   service = await import("@/src/story/service");
 });
 afterAll(async () => {
-  delete (globalThis as { storyDb?: Db }).storyDb;
-  await drop();
+  try {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    await drop();
+  } finally {
+    for (const [name, value] of [["STORY_DAILY_USD", env.daily], ["STORY_MONTHLY_USD", env.monthly]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });
 beforeEach(async () => {
   await db.deleteFrom("spend_reservation").execute();

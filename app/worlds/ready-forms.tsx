@@ -3,7 +3,8 @@
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { ask } from "./actions";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
-import { chooseRating, markWorldReady, publishVersion, rollBackToVersion, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
+import { chooseRating, confirmSourceRights, markWorldReady, publishVersion, rollBackToVersion, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
+import { RIGHTS } from "./rights-options";
 import a from "./author.module.css";
 
 function Problem({ error }: { error: string | undefined }) {
@@ -151,6 +152,47 @@ function SendLink({ path }: { path: string }) {
         {copied ? "Copied" : "Copy"}
       </button>
     </div>
+  );
+}
+
+/** A book the world is built from whose rights no author has confirmed: its author answers the rights question again, and the answer is recorded with their name and the time. */
+export function ConfirmRights({ worldId, sources }: { worldId: string; sources: { id: string; title: string }[] }) {
+  return (
+    <>
+      <p className={a.hint}>A world can be open to others only once its author has confirmed the rights to each of its books. Your name and the time are kept with each answer.</p>
+      {sources.map((source) => (
+        <ConfirmRightsForm key={source.id} worldId={worldId} source={source} />
+      ))}
+    </>
+  );
+}
+
+function ConfirmRightsForm({ worldId, source }: { worldId: string; source: { id: string; title: string } }) {
+  const [state, action, pending] = useActionState(confirmSourceRights, null);
+  return (
+    <form action={action} aria-busy={pending} className={a.ratingForm}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="workId" value={source.id} />
+      <fieldset>
+        <legend>Whose book “{source.title}” is</legend>
+        <div className={a.options}>
+          {RIGHTS.map((o) => (
+            <label key={o.value} className={a.option}>
+              <input type="radio" name="rights" value={o.value} required />
+              <b>{o.title}</b>
+              <small>{o.note}</small>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className={a.actions}>
+        <button type="submit" className={a.button} disabled={pending}>
+          {pending ? "Saving…" : "Confirm the rights"}
+        </button>
+        {state?.ok ? <span className={a.hint}>Confirmed.</span> : null}
+      </div>
+      <Problem error={state?.ok === false ? state.error : undefined} />
+    </form>
   );
 }
 

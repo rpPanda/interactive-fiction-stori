@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { frontispieceFor } from "@/src/art/frontispiece";
-import { ingestBook } from "@/src/corpus/store";
+import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { writePlate } from "@/src/plates/files";
 import type { Visibility } from "@/src/publishing/visibility";
@@ -38,8 +38,9 @@ describe("a story's frontispiece, served", () => {
   /** A world rated teens, and a story the reader began in it, with its frontispiece drawn (a file) under the story's art token. */
   async function drawn(visibility: { world?: Visibility; story?: Visibility } = {}) {
     const worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: `World ${worldId}`, owner_id: ids.author, visibility: visibility.world ?? "public" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: `World ${worldId}`, owner_id: ids.author }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await db.updateTable("world").set({ visibility: visibility.world ?? "public" }).where("id", "=", worldId).execute();
     await setRating(db, worldId, "teens", "author:test");
     const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
     const token = randomUUID();
@@ -58,7 +59,7 @@ describe("a story's frontispiece, served", () => {
     (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb = db;
     (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb = db;
     dir = await mkdtemp(path.join(tmpdir(), "story-art-"));
-    ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
+    ({ workId } = await ingestConfirmedBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
     vi.stubEnv("PLATES_DIR", dir);
     for (const [key, id] of Object.entries(ids)) {
       await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: false }).execute();

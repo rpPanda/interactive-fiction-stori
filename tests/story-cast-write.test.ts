@@ -12,6 +12,7 @@ import { writeChapter } from "@/src/story/telling/write";
 import { passageTexts } from "@/src/story/world";
 import { applyEdits } from "@/src/world/edits";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 import { buildWorld, para, part } from "./world-fixture";
 
 const models = vi.hoisted(() => ({ primary: null as unknown }));
@@ -26,7 +27,7 @@ const writing = () =>
         chunks: [
           { type: "stream-start" as const, warnings: [] },
           { type: "text-start" as const, id: "t" },
-          { type: "text-delta" as const, id: "t", delta: "The cab stopped at the corner.\n\nHester paid the driver." },
+          { type: "text-delta" as const, id: "t", delta: "The cab stopped at the corner of Holt Lane in the grey light.\n\nHester paid the driver and went in." },
           { type: "text-end" as const, id: "t" },
           { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage },
         ],
@@ -62,7 +63,7 @@ describe("a chapter written for a story that begins at a seat", () => {
     const model = writing();
     models.primary = { provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "high", transport: "openai-compatible", keyOwner: null, languageModel: model } satisfies ModelChoice;
     const storyId = await createStory(db, worldId, { kind: "story.start", plan: { ...PLAN, ...(asOf ? { asOf } : {}) }, settings: SETTINGS }, "test");
-    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(await loadStory(db, storyId))), title: "One" }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(await loadStory(db, storyId)))), title: "One" }).execute();
     await writeChapter(db, { storyId, number: 1, branch: "" });
     expect((await db.selectFrom("story_chapter").select("complete").where("story_id", "=", storyId).executeTakeFirstOrThrow()).complete).toBe(true);
     return JSON.stringify(model.doStreamCalls[0].prompt);

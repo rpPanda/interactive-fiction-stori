@@ -7,6 +7,7 @@ import { siteFallback, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { STORY_STAGES } from "@/src/llm/spend";
+import { wordsIn } from "@/src/story/chapter-size";
 import type { PromptText } from "./prompt";
 
 /** A prose call over all its attempts: tokens, cost and time include any retry, since the retry was paid for and waited on. */
@@ -22,6 +23,11 @@ export interface StreamedCall {
   /** From the first attempt's start to the first text of the attempt that is kept. */
   firstTextMs: number | null;
   error: string | null;
+  /**
+   * The last attempt was cut off: it ended without a stop of its own (the output cap, a dropped stream, a provider error), so its text
+   * may be gone on from. A normal stop, short or empty, and a refusal are the model's own ending, and are never gone on from.
+   */
+  cutOff: boolean;
 }
 
 /**
@@ -49,6 +55,8 @@ export async function streamProse(
     fallbackUsed?: boolean;
     /** An input ceiling: a request estimated above it is refused without a call. */
     maxInputTokens?: number;
+    /** The fewest words this attempt's text must have: a stop before them is a short text, not a finished one (write.ts, its floor). */
+    minWords?: number;
   },
 ): Promise<StreamedCall> {
   const total: StreamedCall = {
@@ -62,9 +70,10 @@ export async function streamProse(
     latencyMs: 0,
     firstTextMs: null,
     error: null,
+    cutOff: false,
   };
   if (meta.maxInputTokens !== undefined && tokenBound(prompt.system, prompt.prompt) > meta.maxInputTokens) {
-    return { callIds: [], text: "", attempts: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0, latencyMs: 0, firstTextMs: null, error: `request too long: over ${meta.maxInputTokens} input tokens` };
+    return { callIds: [], text: "", attempts: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0, latencyMs: 0, firstTextMs: null, error: `request too long: over ${meta.maxInputTokens} input tokens`, cutOff: false };
   }
   const firstStarted = performance.now();
   const budget = currentBudget();
@@ -119,9 +128,12 @@ export async function streamProse(
           rejected = isRejected(streamError);
         }
         else if (finishReason === "length") error = "truncated: finish reason length";
+        // The provider's refusal: Anthropic's refusal stop reason arrives as content-filter.
+        else if (finishReason === "content-filter") error = "refused: finish reason content-filter";
         // Only a normal stop is a finished text: a dropped connection can end the stream with "other" and no error.
         else if (finishReason !== "stop") error = `unfinished: finish reason ${finishReason}`;
         else if (!text.trim()) error = "empty output";
+        else if (meta.minWords !== undefined && wordsIn(text) < meta.minWords) error = `short: ${wordsIn(text)} words, at least ${meta.minWords}`;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
         rejected = isRejected(e);
@@ -160,6 +172,7 @@ export async function streamProse(
       total.latencyMs = Math.round(started - firstStarted) + latencyMs;
       total.text = text.trim();
       total.error = error;
+      total.cutOff = finishReason !== "stop" && finishReason !== "content-filter";
       if (!error) return total;
     } finally {
       admission.release();

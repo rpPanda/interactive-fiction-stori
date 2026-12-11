@@ -30,6 +30,7 @@ import { raisedOutputCap } from "@/src/llm/raise";
 import { CHAPTER_INPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
 import { setParagraphs } from "@/src/story/view";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 
 const models = vi.hoisted(() => {
   process.env.STORY_OUTPUT_CHECK_MS = "150";
@@ -247,7 +248,8 @@ const THREE = ["The clerk had gone and the lamp was out.", "Hester went down the
 const SCRIPT = [ONE, TWO, THREE];
 const CHAPTER = [...ONE, "@break", ...TWO, "@break", ...THREE];
 
-const calls = vi.hoisted(() => ({ prompts: [] as string[], caps: [] as number[], stored: [] as unknown[][], script: [] as { text: string; ends: "stop" | "error" | "length" }[], read: null as null | (() => Promise<unknown[]>) }));
+type Ends = "stop" | "error" | "length" | "refused";
+const calls = vi.hoisted(() => ({ prompts: [] as string[], caps: [] as number[], stored: [] as unknown[][], script: [] as { text: string; ends: Ends }[], read: null as null | (() => Promise<unknown[]>) }));
 const scenesWriter = () =>
   new MockLanguageModelV4({
     doStream: async (options) => {
@@ -263,14 +265,14 @@ const scenesWriter = () =>
             { type: "text-start" as const, id: "t" },
             ...text.split(/(?<=\n\n)/).map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
             { type: "text-end" as const, id: "t" },
-            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: ends === "length" ? ("length" as const) : ("stop" as const), raw: undefined }, usage }]),
+            ...(ends === "error" ? [{ type: "error" as const, error: new Error("overloaded") }] : [{ type: "finish" as const, finishReason: { unified: ends === "length" ? ("length" as const) : ends === "refused" ? ("content-filter" as const) : ("stop" as const), raw: undefined }, usage }]),
           ],
           chunkDelayInMs: null,
         }),
       };
     },
   });
-const scripted = (scenes: string[][], ends: "stop" | "error" | "length" = "stop") => scenes.map((s) => ({ text: s.join("\n\n"), ends }));
+const scripted = (scenes: string[][], ends: Ends = "stop") => scenes.map((s) => ({ text: s.join("\n\n"), ends }));
 
 const none = { found: false, paragraph: 0, quote: "" };
 const verdict = { reasoning: "Read it.", rating: none, minorRomance: none, secret: none };
@@ -301,14 +303,14 @@ beforeEach(() => {
 
 const NEXT = "follow-ned";
 /** A story with chapter `number` planned in scenes and ready to be written: the first, or the second behind a choice (written ahead of a reader still on the first). */
-async function planned(settings: object, number: 1 | 2 = 1) {
+async function planned(settings: object, number: 1 | 2 = 1, plannedBrief: (b: Brief) => Brief = shortBrief) {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Scenic world" }).execute();
   const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SCENES, ...settings } }, "test");
   const start = await loadStory(db, storyId);
   const first = number === 1 ? {} : { paragraphs: JSON.stringify(["Earlier."]), complete: true };
-  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(start)), title: "One", ...first }).execute();
-  if (number === 2) await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(briefFor(takeAction(start, NEXT))), title: "Two" }).execute();
+  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(plannedBrief(briefFor(start))), title: "One", ...first }).execute();
+  if (number === 2) await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(plannedBrief(briefFor(takeAction(start, NEXT)))), title: "Two" }).execute();
   calls.read = async () => (await chapter(storyId, number)).paragraphs as string[];
   return storyId;
 }
@@ -366,6 +368,40 @@ describe("a live chapter, read as it is written", () => {
     expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("overloaded"), paragraphs: ONE });
   });
 
+  it("does not complete a scene that stops short of the planned range's floor: it is asked again, and a chapter that stays short is an error with nothing stored", async () => {
+    // Planned at its real length (3,500 words over three scenes), so the floor is the range's, not the fixture's: a few words that stop are a short scene.
+    calls.script = [{ text: "The cab stopped.", ends: "stop" }];
+    const storyId = await planned({}, 1, (b) => b);
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(2);
+    expect(calls.stored).toEqual([[], []]);
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("short:"), paragraphs: [] });
+  });
+
+  it("drops a refused scene: nothing it wrote is stored or carried into the next attempt, which writes the scene again from its start", async () => {
+    calls.script = [{ text: "I can't write this scene.\n\nIt is not something I will do.", ends: "refused" }, ...scripted(SCRIPT)];
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(4);
+    expect(calls.prompts[1]).toContain("Write scene 1 of 3");
+    expect(calls.prompts[1]).not.toContain("I can't write this scene.");
+    // Nothing of the refused draft was stored before the scene was asked again.
+    expect(calls.stored[1]).toEqual([]);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
+  });
+
+  it("asks a scene that stopped short again from its start: neither its first paragraph nor anything else it wrote goes into the next attempt", async () => {
+    // Two paragraphs under the scene's floor: a first paragraph a cut-off would have kept is the one a short stop must not carry.
+    calls.script = [{ text: "Cab stopped.\n\nHe paid.", ends: "stop" }, ...scripted(SCRIPT)];
+    const storyId = await planned({});
+    await write(storyId);
+    expect(calls.prompts).toHaveLength(4);
+    expect(calls.prompts[1]).toContain("Write scene 1 of 3");
+    expect(calls.prompts[1]).not.toContain("Cab stopped.");
+    expect(calls.stored[1]).toEqual([]);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
+  });
+
   it("resumes a chapter cut off after its first scene at the second", async () => {
     const storyId = await planned({});
     const brief = Brief.parse((await db.selectFrom("story_chapter").select("brief").where("story_id", "=", storyId).executeTakeFirstOrThrow()).brief);
@@ -382,28 +418,28 @@ describe("where a scene begins is code's, never read back from the writer's text
   const BODY = Array.from({ length: 1000 }, () => "word").join(" ");
   const starts = async (storyId: string) => (await db.selectFrom("story_chapter").select("scene_starts").where("story_id", "=", storyId).executeTakeFirstOrThrow()).scene_starts;
 
-  it("keeps every paragraph a cut-off chapter stored when its first scene holds form headings, and goes on after them", async () => {
+  it("keeps the scenes stored before a cut-off scene, whose form headings stay, and writes the cut-off scene again from its start", async () => {
     // Scene one is a statement with two heads of its own; scene two is cut off after one paragraph, then again with none, and the run gives up.
     const first = [BODY, "@heading Statement of Mrs. Hudson", ONE[0], "@heading Statement of Dr. Watson", ONE[1]];
     calls.script = [...scripted([first]), { text: `${TWO[0]}\n\nHalf a paragraph, then`, ends: "error" }, { text: "Half", ends: "error" }];
     const storyId = await planned({});
     await write(storyId);
-    const stored = [...first, "@break", TWO[0]];
-    expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("overloaded"), paragraphs: stored });
-    expect(await starts(storyId)).toEqual([0, 5]);
+    // Scene two never reached its words, so none of it is stored: the scene before it stands, and nothing stored is taken back.
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: expect.stringContaining("overloaded"), paragraphs: first });
+    expect(await starts(storyId)).toEqual([0]);
 
-    // The reader asks again: nothing stored is taken back, and the second scene goes on from its own paragraph.
+    // The reader asks again: scene two is written again from its start, with the scene before it as the writer's context.
     await db.updateTable("story_chapter").set({ error: null }).where("story_id", "=", storyId).execute();
     calls.prompts = [];
     calls.script = scripted([[TWO[1]], THREE]);
     await write(storyId);
-    expect(calls.prompts[0]).toContain("already_written");
-    expect(calls.prompts[0]).toContain(TWO[0]);
-    expect(calls.prompts[0]).not.toContain("Write scene 2 of 3");
+    expect(calls.prompts[0]).toContain(ONE[0]);
+    expect(calls.prompts[0]).not.toContain(TWO[0]);
+    expect(calls.prompts[0]).toContain("Write scene 2 of 3");
     expect(calls.prompts[1]).toContain("Write scene 3 of 3");
     expect(calls.prompts[1]).toContain(TWO[1]);
-    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: [...stored, TWO[1], "@break", ...THREE] });
-    expect(await starts(storyId)).toEqual([0, 5, 8]);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: [...first, "@break", TWO[1], "@break", ...THREE] });
+    expect(await starts(storyId)).toEqual([0, 5, 7]);
   });
 
   it("never lets the writer's own marks make a scene boundary: a break it writes is dropped, and a stored one is no start", async () => {

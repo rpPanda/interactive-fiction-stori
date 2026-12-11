@@ -9,7 +9,7 @@ import { GET } from "@/app/plates/[world]/[place]/route";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { plateInstruction, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
 import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
-import { ingestBook } from "@/src/corpus/store";
+import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { imageCostOf } from "@/src/llm/prices";
 import { plateWorld, subjectOf } from "@/src/plates/context";
@@ -112,12 +112,13 @@ describe("drawing place pictures", () => {
 
   beforeAll(async () => {
     ({ db, drop, url } = await createTestDb());
-    ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
+    ({ workId } = await ingestConfirmedBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
     dir = await mkdtemp(path.join(tmpdir(), "plates-"));
     (globalThis as { storyDb?: Db }).storyDb = db;
     worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Plate world", visibility: "public" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Plate world" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
     await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
     await setRating(db, worldId, "teens", actor);
     await markReady(db, worldId, actor);
@@ -397,8 +398,9 @@ describe("drawing place pictures", () => {
   it("does not serve a picture to a world rated stricter than the one it was drawn under", async () => {
     vi.stubEnv("PLATES_DIR", dir);
     const strict = randomUUID();
-    await db.insertInto("world").values({ id: strict, name: "Strict world", visibility: "public" }).execute();
+    await db.insertInto("world").values({ id: strict, name: "Strict world" }).execute();
     await db.insertInto("world_source").values({ world_id: strict, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", strict).execute();
     await setRating(db, strict, "everyone", actor);
     await writePlate(strict, ids.baker, WEBP, "adults", dir);
     const get = (world: string, name: string) => GET(new Request("http://x/plates/w/p.webp?r=teens"), { params: Promise.resolve({ world, place: name }) } as never);

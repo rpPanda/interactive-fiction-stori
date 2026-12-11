@@ -4,11 +4,15 @@
 // fenced on it, so a writer that stalled and lost its lease can never overwrite the one that took over. A heartbeat
 // renews the lease while the model thinks; if a renewal finds the token gone, the stream is aborted.
 //
-// Paragraphs once stored are never taken back: the reader may have seen them. A write that is cut off (a failed
-// attempt, a crash, a lost lease) is resumed from the stored paragraphs, and the writer continues from there.
+// Paragraphs once stored are never taken back: the reader may have seen them. Nothing a writer streams is stored until the
+// scene, or the whole chapter, is complete and has reached its word floor (WORD_FLOOR): a refused, cut-off or short attempt
+// stores nothing. A live writer carries what a cut-off attempt wrote in memory into the next attempt, so the writer continues
+// from it. A normal stop, short or empty, and a refusal are the model's own ending and are never gone on from: the next attempt
+// begins again from what is stored. A crash or a lost lease loses that memory, and the chapter is written again
+// from its stored paragraphs.
 //
-// Paragraphs with a stock phrase are held back, with all that follow, until the stream ends; then they are polished
-// (polish.ts) and stored with the rest. The paragraphs of a resumed attempt's prefix are never checked.
+// A scene, or a whole chapter, is polished (polish.ts) once it is complete, before it is stored. The paragraphs of a resumed
+// chapter's stored prefix are never checked.
 //
 // A chapter written ahead in a story the version 2 director briefs is held back whole until it has been checked against
 // the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
@@ -19,15 +23,15 @@
 // Only an explicit retry (service.ts retryFailed) clears a chapter's error, so a writer that finds one leaves the chapter alone. A chapter written ahead in a story
 // begun with the output check is held the same way, and goes through the one release gate: the contradiction check and its
 // repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
-// as ever and is left to the memory step; an attempt cut off stores what it wrote. A live
+// as ever and is left to the memory step; an attempt cut off stores nothing of what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
 //
 // A chapter of a story begun with the scene form (src/story/scenes.ts, brief.scenes) is written one scene at a time, each scene
 // its own streamed call that is given the chapter's brief, the scenes before it and its own scene brief; code sets the scene break
-// before each scene after the first. A live chapter stores each scene's paragraphs as they complete and polishes each scene as it
-// ends, so the reader is read to scene after scene. A held chapter writes all its scenes in memory, polishes the whole once, and
-// goes through the one gate above, then the one fenced write: nothing of it is ever stored before. A call that fails is tried again
-// from the scene it failed in, the chapter's attempts being counted over all its scenes; the scenes written before it stand.
+// before each scene after the first. A live chapter stores each scene once it is complete and polished, so the reader is read to scene after
+// scene. A held chapter writes all its scenes in memory, polishes the whole once, and goes through the one gate above, then the
+// one fenced write: nothing of it is ever stored before. A call that fails is tried again from the scene it failed in, carrying
+// what it wrote of that scene in memory when it was cut off, the chapter's attempts being counted over all its scenes; the scenes written before it stand.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
@@ -35,7 +39,7 @@ import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
-import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole } from "@/src/story/scenes";
+import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, wordsOf } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
@@ -43,7 +47,7 @@ import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
-import { polishChapter, releasable } from "./polish";
+import { polishChapter } from "./polish";
 import { scenePrompt, writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
 import { parseMark, plainChapter, separateMarks, typeset } from "./typeset";
@@ -76,6 +80,14 @@ export const CHAPTER_INPUT_CAP = 80_000;
 export const SCENE_OUTPUT_CAP = 24_000;
 /** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
 export const SCENE_INPUT_CAP = 100_000;
+/**
+ * The least share of its range a chapter or a scene must reach before its text is kept: the grader's own line (grade.ts, LENGTH_SLACK.under),
+ * which is also the share a scene is kept whole at (scenes.ts). A refusal, or a stop too early, is far shorter, so nothing below it is
+ * stored or completed, and an attempt that stops short is tried again. A brief from before the range had only a target, which the grader let fall to 60%.
+ */
+const WORD_FLOOR = 0.75;
+const LEGACY_WORD_FLOOR = 0.6;
+const floorOf = (brief: Brief) => (brief.wordRange ? Math.ceil(brief.wordRange.min * WORD_FLOOR) : Math.ceil(brief.targetWords * LEGACY_WORD_FLOOR));
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
 
@@ -330,61 +342,65 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       // The scenes with text in `written`, and of those the whole ones: for a live chapter what its stored paragraphs hold, for a held one what this run has written.
       let ledger = sceneStartsOf(written, current.scene_starts);
       let whole = scenesWhole(brief, written, ledger);
+      // What the chapter holds when the last scene was kept: stored for a live chapter, written and gated for a held one. An attempt that is not
+      // a cut-off begins again from here, so no text of its own ending (a refusal, a stop too early) is gone on from.
+      let kept = { written, ledger };
       while (whole < scenes.length && held) {
         const stored = scenesByStarts(written, ledger);
         const before = stored.slice(0, whole);
-        // A scene begun and cut off goes on after its stored paragraphs, which all stay.
+        // A scene begun and cut off goes on from its own text: stored text, or what a live writer carries in memory from a cut-off attempt.
         const partial = stored[whole] ?? [];
-        const head = written;
+        const base = written.slice(0, ledger[whole] ?? written.length);
         const lead = partial.length ? [] : openingLines(brief, whole + 1);
-        const startsNow = partial.length ? ledger : [...ledger, head.length];
+        const startsNow = partial.length ? ledger : [...ledger, base.length];
         const attempt = failures + 1;
         const onFallback = attempt > ATTEMPTS;
         const last = whole + 1 === scenes.length;
-        let seen: string[] = [];
         abort = new AbortController();
         const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
+        const owed = Math.max(0, Math.ceil(scenes[whole].wordRange.min * WORD_FLOOR) - wordsOf(partial));
         const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial), {
           stage: "story-chapter",
           unit: `${unit}/scene-${whole + 1}`,
           maxOutputTokens: sceneCap,
           maxInputTokens: SCENE_INPUT_CAP,
+          minWords: owed,
           noRetry: true,
           attempt,
           fallbackUsed: onFallback,
           signal: abort.signal,
-          onText: async (text) => {
-            const own = ownParagraphs(wholeParagraphs(text, false));
-            const fresh = own.slice(0, releasable(own));
-            if (fresh.length === seen.length || !held) return;
-            seen = fresh;
-            // The scene break goes with the scene's first paragraph, so a break is never stored with nothing after it.
-            if (!holding) await write({ paragraphs: [...head, ...lead, ...seen], sceneStarts: startsNow });
-          },
         }).finally(() => clearTimeout(deadline));
         if (!held) return;
         if (result.error) {
           error = result.error;
           failures++;
           if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
-          // A held chapter stores nothing: the scene that failed is discarded and written again, and the scenes before it stand. A live one keeps whatever it stored.
-          if (!holding) {
-            written = [...head, ...(seen.length ? lead : []), ...seen];
-            if (seen.length) ledger = startsNow;
-            if (!(await write({ paragraphs: written, sceneStarts: ledger }))) return;
+          // A cut-off scene carries what it wrote, in memory, into the next attempt, which goes on from it. Any other ending is no text
+          // to go on from: the next attempt begins again from what was kept. A held chapter always begins again from what was kept.
+          if (!holding && result.cutOff) {
+            const carried = ownParagraphs(wholeParagraphs(result.text, false));
+            const scene = [...partial, ...(partial.length || !carried.length ? [] : lead), ...carried];
+            written = [...base, ...scene];
+            if (scene.length) ledger = startsNow;
+          } else {
+            written = kept.written;
+            ledger = kept.ledger;
           }
+          if (!holding && !(await write({}))) return;
           if (failures >= attempts) break;
           continue;
         }
-        const drafted = [...seen, ...ownParagraphs(wholeParagraphs(result.text, true)).slice(seen.length)];
-        written = [...head, ...lead, ...drafted];
+        const drafted = ownParagraphs(wholeParagraphs(result.text, true));
+        written = [...base, ...partial, ...lead, ...drafted];
         ledger = startsNow;
         // A live chapter's scene is polished as it ends and stored at once; a held chapter is polished whole, below, with the gate.
         if (!holding) {
-          written = await polishChapter(db, ctx, `${unit}/polish/${whole + 1}`, written, head.length + lead.length + seen.length, abort.signal, last);
+          // From what was kept: the stored paragraphs of a resumed scene are never checked again.
+          written = await polishChapter(db, ctx, `${unit}/polish/${whole + 1}`, written, kept.written.length, abort.signal, last);
           if (!held) return;
           if (!last && !(await write({ paragraphs: written, sceneStarts: ledger }))) return;
         }
+        kept = { written, ledger };
         whole++;
         sceneCap = SCENE_OUTPUT_CAP;
       }
@@ -406,45 +422,38 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
       const onFallback = attempt > ATTEMPTS;
       const prefix = written;
-      // The paragraphs this attempt has stored, from the raw stream, so a failure cannot take any of them back.
-      let seen: string[] = [];
       abort = new AbortController();
       const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
+      const owed = Math.max(0, floorOf(brief) - wordsOf(prefix));
       const result = await streamProse(db, onFallback ? fallback! : primary, writerPrompt(ctx, undefined, prefix), {
         stage: "story-chapter",
         unit: `story/${k.storyId}/${k.number}/${k.branch || "start"}`,
         maxOutputTokens: cap,
         maxInputTokens: CHAPTER_INPUT_CAP,
+        minWords: owed,
         noRetry: true,
         attempt,
         fallbackUsed: onFallback,
         signal: abort.signal,
-        onText: async (text) => {
-          const whole = wholeParagraphs(text, false);
-          const fresh = whole.slice(0, releasable(whole));
-          if (fresh.length === seen.length || !held) return;
-          seen = fresh;
-          // A chapter held for its check stores nothing until the check is done (the heartbeat keeps the lease).
-          if (!holding) await write({ paragraphs: [...prefix, ...seen] });
-        },
       }).finally(() => clearTimeout(deadline));
       if (!held) return;
       if (result.error) {
         error = result.error;
         if (wasCutOff(result.error)) cap = raisedOutputCap(CHAPTER_OUTPUT_CAP);
-        // A held chapter's unfinished draft was never stored and never will be: it is discarded, and the next attempt writes the chapter again from its start.
+        // A held chapter's draft is discarded and written again from its start. A cut-off chapter carries what it wrote, in memory, into the
+        // next attempt, which goes on from it; any other ending begins again from what is stored.
         if (holding) {
           written = [];
           continue;
         }
-        // Whatever was stored, even in a failed attempt, is kept, and the next attempt continues after it.
-        written = [...prefix, ...seen];
-        if (!(await write({ paragraphs: written }))) return;
+        written = result.cutOff ? [...prefix, ...wholeParagraphs(result.text, false)] : (current.paragraphs as string[]);
+        if (!(await write({}))) return;
         continue;
       }
       const finished = wholeParagraphs(result.text, true);
-      const drafted = [...prefix, ...seen, ...finished.slice(seen.length)];
-      written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, prefix.length + seen.length, abort.signal);
+      const drafted = [...prefix, ...finished];
+      // A held chapter is polished whole from its first paragraph; a live one never checks the paragraphs it had stored before this run.
+      written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, holding ? 0 : (current.paragraphs as string[]).length, abort.signal);
       if (!held) return;
       await release();
       return;

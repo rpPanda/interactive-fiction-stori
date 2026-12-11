@@ -17,6 +17,7 @@ import { fallbackPick } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 
 const models = vi.hoisted(() => {
   // A check that hangs is cut off after this long, so a test of it need not wait the real deadline.
@@ -105,10 +106,10 @@ async function planned(settings: object, number: 1 | 2 = 1) {
   const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...settings } }, "test");
   const start = await loadStory(db, storyId);
   if (number === 1) {
-    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(start)), title: "One" }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(start))), title: "One" }).execute();
   } else {
-    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(start)), title: "One", paragraphs: JSON.stringify(["Earlier."]), complete: true }).execute();
-    await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(briefFor(takeAction(start, NEXT))), title: "Two" }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(start))), title: "One", paragraphs: JSON.stringify(["Earlier."]), complete: true }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(shortBrief(briefFor(takeAction(start, NEXT)))), title: "Two" }).execute();
   }
   return storyId;
 }
@@ -254,7 +255,7 @@ describe("a chapter that already has paragraphs stored is never moved to held", 
     // The story is still on chapter 1, as the second writer read it: chapter 2 looks written ahead. The row is as the live writer's halt left it: N paragraphs, no lease, no gate.
     const storyId = await planned({ outputCheck: true }, 2);
     await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(PREFIX), lease_until: null }).where("story_id", "=", storyId).where("number", "=", 2).execute();
-    const model = scripted([{ text: "A light burned upstairs.", ends: "stop" }]);
+    const model = scripted([{ text: "A light burned upstairs in the room where the lamp had been left.", ends: "stop" }]);
     models.primary = choice(model);
     const stored: unknown[] = [];
     vi.mocked(callStructured).mockImplementationOnce((async () => {
@@ -265,8 +266,8 @@ describe("a chapter that already has paragraphs stored is never moved to held", 
     // It carried on after the prefix, as a live chapter: the prefix was told to the writer, never cleared, and the chapter was never marked held.
     expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain("already_written");
     expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain("Hester paid the driver.");
-    expect(stored).toEqual([[...PREFIX, "A light burned upstairs."]]);
-    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: [...PREFIX, "A light burned upstairs."] });
+    expect(stored).toEqual([[...PREFIX, "A light burned upstairs in the room where the lamp had been left."]]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: [...PREFIX, "A light burned upstairs in the room where the lamp had been left."] });
     // Read once, after it was complete, and the finding recorded; nothing repaired, nothing taken back.
     expect(ids()).toEqual(["story.output.check"]);
     expect(await flags(storyId)).toEqual([expect.objectContaining({ note: expect.stringContaining("Chapter 2 was released as it was written") })]);

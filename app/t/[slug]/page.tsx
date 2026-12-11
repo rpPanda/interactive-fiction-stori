@@ -21,6 +21,7 @@ import { OpenBook } from "./OpenBook";
 import styles from "./back-cover.module.css";
 
 export const metadata: Metadata = { title: "The back cover" };
+export const instant = false;
 
 export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
   await connection();

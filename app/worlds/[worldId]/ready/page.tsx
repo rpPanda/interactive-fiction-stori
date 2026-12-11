@@ -22,7 +22,8 @@ import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
 import { visibilityOf } from "@/src/publishing/visibility";
-import { MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
+import { ConfirmRights, MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
+import { unconfirmedSources } from "@/src/publishing/rights";
 import { ControlsForm } from "../../controls-form";
 import { PACK_CHOICES } from "../../controls-data";
 import { Masthead } from "../../room";
@@ -59,6 +60,7 @@ async function Ready({ params, searchParams }: Props) {
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
+  const unconfirmed = await unconfirmedSources(db, worldId);
   const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest, held, characters, desk] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
@@ -372,13 +374,16 @@ async function Ready({ params, searchParams }: Props) {
             Who can read it
           </h2>
           {editing ? (
-            <WhoCanRead
-              worldId={worldId}
-              current={visibilityOf(world.visibility)}
-              shareKey={world.share_key}
-              worldPath={slug ? `/w/${slug}` : null}
-              takenDown={Boolean(world.removed_at)}
-            />
+            <>
+              {unconfirmed.length && !world.removed_at ? <ConfirmRights worldId={worldId} sources={unconfirmed} /> : null}
+              <WhoCanRead
+                worldId={worldId}
+                current={visibilityOf(world.visibility)}
+                shareKey={world.share_key}
+                worldPath={slug ? `/w/${slug}` : null}
+                takenDown={Boolean(world.removed_at)}
+              />
+            </>
           ) : (
             <p className={a.lede}>{world.removed_at ? TAKEN_DOWN : WHO_CAN_READ.find((o) => o.value === visibilityOf(world.visibility))?.label}</p>
           )}

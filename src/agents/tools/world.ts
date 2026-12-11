@@ -48,7 +48,9 @@ import { CORE_LINKS } from "@/src/world/operations";
 import { loadMentionBlocks, locator } from "@/src/world/projection";
 import { linkType, resolveEntity, resolveForFacts, storyOrderOf, type EntityState, type WorldState } from "@/src/world/reducer";
 import { readerSnapshot } from "@/src/world/reader-world";
+import { hasIndex, nearestPassages, SEARCH_STAGE } from "@/src/world/passage-index";
 import { snapshotAt, type WorldSnapshot } from "@/src/world/snapshot";
+import { embedTexts } from "@/src/story/memory/embed";
 
 export interface WorldView {
   worldId: string;
@@ -59,6 +61,12 @@ export interface WorldView {
   knower?: string;
   /** Lets a knower's view read the book's own words. Off unless set; a view with no knower always may. */
   allowBookText?: boolean;
+  /**
+   * Lets a search send its query to the embedding service, for paragraphs of indexed books (passage-index.ts). Set only by an
+   * author-side run whose authority covers that: the query is model-written and may carry context the view does not show, and
+   * a reader's view (a reader's world, or a knower) never sends one. Nothing sets it yet, so searches match words.
+   */
+  semantic?: boolean;
   /**
    * A reader's own world (src/world/reader-world.ts): the world as that reader's stories have left it, the base at the reader
    * world's edition (`seq` then names nothing) with their operations on top. Set by the run, never by the model.
@@ -679,9 +687,27 @@ function excerpt(text: string, tokens: string[]) {
 }
 
 /**
- * Searches the cast, facts, events, knowledge and (where the view holds book text) paragraphs for the words of a query.
- * This is a plain text match, not a meaning search: no block or fact of a world has an embedding stored (only a story's
- * own facts do). What the view hides is left out before any limit is applied.
+ * The paragraphs nearest the query, of works their owner has opted in to an index (passage-index.ts). Nothing is sent to the
+ * embedding service unless the view may read book text and an index holds a paragraph it may show; a failed call leaves
+ * the search to its words.
+ */
+async function nearest(db: Db, view: WorldView, l: Lens, query: string) {
+  if (!view.semantic || view.readerWorldId || view.knower || !l.bookText) return [];
+  try {
+    if (!(await hasIndex(db, view.worldId, l.limit))) return [];
+    const [vector] = (await embedTexts(db, [query], `world/${view.worldId}/search`, undefined, { stage: SEARCH_STAGE, promptId: "world.search" })) ?? [];
+    return vector ? await nearestPassages(db, view.worldId, vector, l.limit) : [];
+  } catch (e) {
+    // The index is optional: a database without the migration, or a failed read, leaves the search to its words.
+    console.warn(`world_search: no semantic index (${e instanceof Error ? e.message : "unknown error"})`);
+    return [];
+  }
+}
+
+/**
+ * Searches the cast, facts, events, knowledge and (where the view holds book text) paragraphs for the words of a query, and
+ * paragraphs of an indexed work for its meaning (passage-index.ts), falling back to the words alone where there is no index,
+ * no key or a failed call. What the view hides is left out before any ranking or any call that sends the query.
  */
 export async function worldSearch(db: Db, view: WorldView, query: string, limit = SEARCH_LIMIT) {
   const l = await lens(db, view);
@@ -691,6 +717,12 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
   const hits: { kind: string; ref: string; at?: string; score: number; text: string }[] = [];
   const add = (kind: string, ref: string, score: number, text: string, at?: string) => {
     if (score) hits.push({ kind, ref, score, text: d(cut(text, 300)), ...(at ? { at } : {}) });
+  };
+  // A passage found by both the words and the meaning keeps its higher score, once.
+  const passage = (address: string, score: number, text: string) => {
+    const prior = hits.find((h) => h.kind === "passage" && h.ref === address);
+    if (prior) prior.score = Math.max(prior.score, score);
+    else add("passage", address, score, text, address.replace(/\/p\d+$/, ""));
   };
 
   for (const e of l.known()) {
@@ -739,7 +771,8 @@ export async function worldSearch(db: Db, view: WorldView, query: string, limit 
       .orderBy("block.position")
       .limit(200)
       .execute();
-    for (const r of rows) if (r.address && l.paragraph(r.address)) add("passage", r.address, scoreOf(r.text, tokens, phrase), excerpt(r.text, tokens), r.address.replace(/\/p\d+$/, ""));
+    for (const r of rows) if (r.address && l.paragraph(r.address)) passage(r.address, scoreOf(r.text, tokens, phrase), excerpt(r.text, tokens));
+    for (const h of await nearest(db, view, l, query)) if (l.paragraph(h.address)) passage(h.address, h.similarity, cut(h.text, 300));
   }
   const order = (h: (typeof hits)[number]) => (h.kind === "passage" ? paragraphNumber(h.ref) : l.rank(h.ref));
   const top = hits

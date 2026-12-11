@@ -6,7 +6,7 @@ import { Suspense, type ReactElement } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
-import { ingestBook } from "@/src/corpus/store";
+import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { mayTakeDown, newShareKey, storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { FIRST_CHAPTER_FIRST, TOO_MANY_REPORTS, WORLD_PRIVATE } from "@/src/publishing/stories";
@@ -49,8 +49,9 @@ const personalised = (title: string) => {
 /** A ready world and a story the reader began in it, with its first chapter written (a copy of the title's). */
 async function setup(name: string, visibility: Visibility = "public") {
   const worldId = randomUUID();
-  await db.insertInto("world").values({ id: worldId, name, owner_id: ids.owner, visibility, share_key: `${name}`.padEnd(22, "x").slice(0, 22).replace(/[^A-Za-z0-9_-]/g, "x") }).execute();
+  await db.insertInto("world").values({ id: worldId, name, owner_id: ids.owner, share_key: `${name}`.padEnd(22, "x").slice(0, 22).replace(/[^A-Za-z0-9_-]/g, "x") }).execute();
   await db.insertInto("world_source").values({ world_id: worldId, work_id: bookId, publication_order: 1, in_world_order: 1 }).execute();
+  await db.updateTable("world").set({ visibility }).where("id", "=", worldId).execute();
   await applyEdits(db, worldId, [{ kind: "look.set", look, source: "published" }], actor);
   await setRating(db, worldId, "teens", actor);
   await markReady(db, worldId, actor);
@@ -72,7 +73,7 @@ beforeAll(async () => {
   for (const [key, id] of Object.entries(ids)) {
     await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: false }).execute();
   }
-  bookId = (await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" })).workId;
+  bookId = (await ingestConfirmedBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" })).workId;
 });
 
 afterAll(async () => {

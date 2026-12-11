@@ -176,6 +176,7 @@ export async function ingestUpload(db: Db, request: UploadRequest): Promise<({ o
     raw: read.text,
     slug,
     ownerId,
+    rightsConfirmedBy: ownerId,
     rightsBasis: rightsBasisOf(request.rights),
     format: read.format,
     title,

@@ -16,6 +16,7 @@ import { appendReaderOperations, ensureReaderWorld, readerOpsNow, readerWorldAtP
 import { pinFor } from "@/src/world/snapshot";
 import { A, B, plan } from "./reader-world-fixture";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 import { buildWorld } from "./world-fixture";
 
 const models = vi.hoisted(() => ({ primary: null as unknown }));
@@ -64,7 +65,7 @@ describe("the chapter writer in a reader's world", () => {
   async function story(readerWorldId: string | null) {
     const id = await createStory(db, w.worldId, { kind: "story.start", plan: second, settings: SETTINGS }, "reader");
     if (readerWorldId) await db.updateTable("story").set({ reader_world_id: readerWorldId, read_world_id: readerWorldId, read_world_ops: await readerOpsNow(db, readerWorldId), reader_id: reader }).where("id", "=", id).execute();
-    const brief = { ...briefFor(await loadStory(db, id)), present: [A.name, B.name, NELL] };
+    const brief = { ...shortBrief(briefFor(await loadStory(db, id))), present: [A.name, B.name, NELL] };
     await db.insertInto("story_chapter").values({ story_id: id, number: 1, branch: "", brief: JSON.stringify(brief), title: "One" }).execute();
     return id;
   }

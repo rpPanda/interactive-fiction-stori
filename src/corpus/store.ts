@@ -14,6 +14,8 @@ export interface IngestRequest {
   author?: string | null;
   /** The account the book belongs to. Absent for scripts and the corpus, which leave it with nobody (admin only). */
   ownerId?: string | null;
+  /** The signed-in author who answered the rights question, when there is one; the time of the answer is now. */
+  rightsConfirmedBy?: string | null;
 }
 
 export type IngestOutcome =
@@ -64,6 +66,8 @@ export async function ingestBook(db: Db, request: IngestRequest): Promise<Ingest
         file_sha256: fileSha256,
         owner_id: request.ownerId ?? null,
         rights_basis: request.rightsBasis,
+        rights_confirmed_by: request.rightsConfirmedBy ?? null,
+        rights_confirmed_at: request.rightsConfirmedBy ? new Date() : null,
         report: JSON.stringify(parsed.report),
       })
       .execute();

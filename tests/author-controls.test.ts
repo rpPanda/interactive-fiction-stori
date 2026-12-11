@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createHash } from "node:crypto";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
-import { ingestBook } from "@/src/corpus/store";
+import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { newShareKey } from "@/src/publishing/visibility";
 import { callStructured } from "@/src/llm/call";
@@ -79,8 +79,9 @@ let bookId = "";
 /** A ready world whose owner is `ids.owner`, built from the one book, with a look. */
 async function readyWorld(name: string, visibility: "private" | "public" = "public") {
   const id = randomUUID();
-  await db.insertInto("world").values({ id, name, owner_id: ids.owner, visibility, share_key: newShareKey() }).execute();
+  await db.insertInto("world").values({ id, name, owner_id: ids.owner, share_key: newShareKey() }).execute();
   await db.insertInto("world_source").values({ world_id: id, work_id: bookId, publication_order: 1, in_world_order: 1 }).execute();
+  await db.updateTable("world").set({ visibility }).where("id", "=", id).execute();
   await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], actor);
   await setRating(db, id, "teens", actor);
   await markReady(db, id, actor);
@@ -102,7 +103,7 @@ beforeAll(async () => {
   for (const [key, id] of Object.entries(ids)) {
     await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: true }).execute();
   }
-  bookId = (await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" })).workId;
+  bookId = (await ingestConfirmedBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" })).workId;
 });
 
 afterAll(async () => {

@@ -32,7 +32,7 @@ Run from a checkout whose gates pass (`npm run typecheck`, `npm run lint`, `npm 
 
 `npm run cf:preview` builds and runs the Worker locally on port 3461 (Hyperdrive points at the local Postgres on 54391).
 
-The latest migration in the repository is `0036`. Migrations 0004 and 0031 are not in the repository (0031 was never used). The next one is `0037`. Open question: the cloud database's migration level is not recorded here; step 1 reports it (it says "up to date" if the cloud is at 0036).
+The latest migrations are `0039_rights_confirmation.sql` and `0040_world_source_embedding.sql`. Migrations 0004 and 0031 are not in the repository (0031 was never used). Migration 0039 closes no existing public world, and its rollout list (`db/rollout/0039-close-unconfirmed-worlds.sql`) is read-only; the migrator does not run it. The cloud database's migration level is not recorded here; step 1 reports it. Apply 0040 before deploying code that reads its indexing reservation table.
 
 ## Rolling back
 

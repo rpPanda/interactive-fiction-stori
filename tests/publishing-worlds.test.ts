@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Suspense, type ReactElement } from "react";
+import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
@@ -17,7 +18,9 @@ import { writePlate } from "@/src/plates/files";
 import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import { confirmRights } from "@/src/publishing/rights";
 import { shelvePlan } from "./shelf-fixture";
+import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
 
 type TestReader = { id: string; kind: "user" | "anonymous"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
@@ -153,6 +156,7 @@ beforeAll(async () => {
     await db.insertInto("auth_user").values({ id, name: key, email: `${key}@example.com`, role: key === "admin" ? "superadmin" : "author", site_keys: false }).execute();
   }
   const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" });
+  await confirmRights(db, workId, "public_domain_us", ids.owner);
 
   const plan = (title: string) => {
     const copy = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
@@ -550,6 +554,52 @@ describe("setWorldVisibility", () => {
     expect(await set("not-an-id", "public")).toEqual({ ok: false, error: "That is not one of the choices." });
     expect((await row(id)).visibility).toBe("private");
   });
+
+  // A book with no recorded confirmation, as every book brought in before the rights record is: nothing is made up for it.
+  const unconfirmedBook = async (slug: string, ownerId: string | null = ids.owner) => {
+    const { workId } = await ingestBook(db, { raw: `${readFileSync("fixtures/books/synthetic-small.txt", "utf8")}\n${slug}`, slug, rightsBasis: "uploader_confirmed", ownerId });
+    return workId;
+  };
+  const confirm = async (who: Who, worldId: string, workId: string) => {
+    as(who);
+    const form = new FormData();
+    form.set("worldId", worldId);
+    form.set("workId", workId);
+    form.set("rights", "wrote_it");
+    return (await import("@/app/worlds/ready-actions")).confirmSourceRights(null, form);
+  };
+  const confirmedAt = async (workId: string) => (await db.selectFrom("work").select(["rights_confirmed_by", "rights_confirmed_at"]).where("id", "=", workId).executeTakeFirstOrThrow());
+
+  it("opens a world only once its author has confirmed the rights to each book in it, and records who and when", async () => {
+    const id = await make();
+    const legacy = await unconfirmedBook("legacy-book");
+    await db.insertInto("world_source").values({ world_id: id, work_id: legacy, publication_order: 2, in_world_order: 2 }).execute();
+    as("owner");
+    const refused = await set(id, "public");
+    expect(refused).toMatchObject({ ok: false, error: expect.stringMatching(/^Confirm the rights to “/) });
+    expect(await row(id)).toEqual({ visibility: "private", share_key: null });
+
+    expect(await confirm("owner", id, legacy)).toEqual({ ok: true });
+    const recorded = await confirmedAt(legacy);
+    expect(recorded.rights_confirmed_by).toBe(ids.owner);
+    expect(recorded.rights_confirmed_at).toBeInstanceOf(Date);
+    as("owner");
+    expect(await set(id, "public")).toEqual({ ok: true });
+  });
+
+  it("refuses a confirmation for another's world, another's book, or a book not in this world, and records nothing", async () => {
+    const id = await make();
+    const others = await unconfirmedBook("others-book", ids.admin);
+    const loose = await unconfirmedBook("loose-book", ids.owner);
+    await db.insertInto("world_source").values({ world_id: id, work_id: others, publication_order: 2, in_world_order: 2 }).execute();
+    expect(await confirm("another user", id, others)).toEqual({ ok: false, error: "We can't find this world." });
+    expect(await confirm("owner", id, others)).toEqual({ ok: false, error: "We can't find this book." });
+    expect(await confirm("owner", id, loose)).toEqual({ ok: false, error: "That book is not in this world." });
+    expect((await confirmedAt(others)).rights_confirmed_at).toBeNull();
+    expect((await confirmedAt(loose)).rights_confirmed_at).toBeNull();
+    as("owner");
+    expect(await set(id, "unlisted")).toMatchObject({ ok: false, error: expect.stringMatching(/^Confirm the rights to “/) });
+  });
 });
 
 describe("the backfill in the migration", () => {
@@ -557,6 +607,7 @@ describe("the backfill in the migration", () => {
     const { db: fresh, drop } = await createTestDb();
     try {
       const open = await ingestBook(fresh, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "open", rightsBasis: "public_domain_us" });
+      await confirmFixtureBook(fresh, open.workId);
       const manuscript = await ingestBook(fresh, { raw: `${readFileSync("fixtures/books/synthetic-small.txt", "utf8")}\nmine`, slug: "mine", rightsBasis: "uploader_confirmed" });
       const make = async (name: string, works: string[], state: "ready" | "unready" | "taken-off") => {
         const id = randomUUID();
@@ -587,6 +638,63 @@ describe("the backfill in the migration", () => {
       expect(of(ids.ready).visibility).toBe("public");
       expect(of(ids.ready).share_key).toMatch(/^[A-Za-z0-9_-]{22}$/);
       for (const id of [ids.manuscript, ids.mixed, ids.unready, ids.takenOff]) expect(of(id)).toEqual({ id, visibility: "private", share_key: null });
+    } finally {
+      await drop();
+    }
+  });
+});
+
+describe("the rights rollout for migration 0039", () => {
+  it("the rollout file is a read-only list: no statement in it changes data", () => {
+    const rollout = readFileSync("db/rollout/0039-close-unconfirmed-worlds.sql", "utf8");
+    const statements = rollout
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("--"))
+      .join("\n");
+    expect(statements).not.toMatch(/\b(update|delete|insert|alter|drop|truncate|set)\b/i);
+    expect(statements).toMatch(/^select w\.id/m);
+  });
+
+  it("lists the worlds open to others with an unconfirmed book, and changes none of them, legacy rows included", async () => {
+    const { db: fresh, drop } = await createTestDb();
+    try {
+      await fresh.insertInto("auth_user").values({ id: ids.owner, name: "owner", email: "owner@example.com", role: "author", site_keys: false }).execute();
+      const text = readFileSync("fixtures/books/synthetic-small.txt", "utf8");
+      const legacy = await ingestBook(fresh, { raw: text, slug: "legacy", rightsBasis: "public_domain_us" });
+      const confirmed = await ingestBook(fresh, { raw: `${text}\nconfirmed`, slug: "confirmed", rightsBasis: "public_domain_us" });
+      await confirmRights(fresh, confirmed.workId, "public_domain_us", ids.owner);
+      // A world open before migration 0039 is the state the guard never saw: the guard is switched off to make it.
+      const legacyOpen = async (name: string, visibility: "public" | "unlisted", workId: string) => {
+        const id = randomUUID();
+        await fresh.insertInto("world").values({ id, name, owner_id: ids.owner }).execute();
+        await fresh.insertInto("world_source").values({ world_id: id, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+        await sql.raw("alter table world disable trigger world_visibility_rights_guard").execute(fresh);
+        await fresh.updateTable("world").set({ visibility }).where("id", "=", id).execute();
+        await sql.raw("alter table world enable trigger world_visibility_rights_guard").execute(fresh);
+        return id;
+      };
+      const worlds = {
+        legacyPublic: await legacyOpen("Legacy, public", "public", legacy.workId),
+        legacyUnlisted: await legacyOpen("Legacy, unlisted", "unlisted", legacy.workId),
+        confirmedPublic: await legacyOpen("Confirmed, public", "public", confirmed.workId),
+      };
+      const privateWorld = randomUUID();
+      await fresh.insertInto("world").values({ id: privateWorld, name: "Legacy, private", owner_id: ids.owner }).execute();
+      await fresh.insertInto("world_source").values({ world_id: privateWorld, work_id: legacy.workId, publication_order: 1, in_world_order: 1 }).execute();
+
+      const rollout = readFileSync("db/rollout/0039-close-unconfirmed-worlds.sql", "utf8");
+      const listing = rollout.slice(rollout.indexOf("select w.id"), rollout.indexOf(";", rollout.indexOf("select w.id")) + 1);
+      const listed = (await sql.raw<{ id: string }>(listing).execute(fresh)).rows.map((r) => r.id).sort();
+      expect(listed).toEqual([worlds.legacyPublic, worlds.legacyUnlisted].sort());
+
+      const state = await fresh.selectFrom("world").select(["id", "visibility"]).execute();
+      const of = (id: string) => state.find((r) => r.id === id)!.visibility;
+      expect(of(worlds.legacyPublic)).toBe("public");
+      expect(of(worlds.legacyUnlisted)).toBe("unlisted");
+      expect(of(worlds.confirmedPublic)).toBe("public");
+      expect(of(privateWorld)).toBe("private");
+      const book = await fresh.selectFrom("work").select(["rights_confirmed_by", "rights_confirmed_at"]).where("id", "=", legacy.workId).executeTakeFirstOrThrow();
+      expect(book).toEqual({ rights_confirmed_by: null, rights_confirmed_at: null });
     } finally {
       await drop();
     }

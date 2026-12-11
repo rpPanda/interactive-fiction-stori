@@ -26,6 +26,10 @@ Checked in code against `main` at `9a4080f`. Sections A to C below are the 9 Dec
 - **J9 (the review gate for each phase) is open.**
 - **Still open:** S2's bar, the novel gate, blending genres (S7), W5, and the section C decisions unless a line above says otherwise.
 
+## Follow-up, 11 December 2026 (main at `368c7d5`)
+
+Main has moved since the note above. Committed on main: signed-out reading of a prepared first chapter (`84c4d29`, `0fca7e4`, `368c7d5`) and the budget pause and Try again (`3e7b32e`, `d6a7005`). Uncommitted in the main checkout, not deployed: per-book rights confirmation, the admin takedown and report queue, migration `0039` (which closes no existing public world; its rollout list changes nothing), the semantic index `0040` (opt-in, $5 ceiling, search disabled because no caller sets `semantic`), and prose buffering (a scene is stored only when complete and above the word floor). Each is described with its file and its limits in [ARCHITECTURE.md](ARCHITECTURE.md), "Follow-up, 11 December 2026". Open: the reader-privacy choice behind semantic search, the refusal limitation in plain text, and the unmeasured latency of buffered prose.
+
 ## Status note, 10 December 2026
 
 This page is the 9 December snapshot. Sections A and C describe that day; where they differ from the code they are out of date. The current state is in [plan/book-engine/00-overview.md](../plan/book-engine/00-overview.md) and in [ARCHITECTURE.md](ARCHITECTURE.md), under "The book engine". As of `main` at `6514d80`, with book-engine phases 1 to 5 deployed at `c94ad91`:

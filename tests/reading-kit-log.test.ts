@@ -1,6 +1,7 @@
 // The reading page wears the kit the author set in the world's log (kit.set, kit.lock, look.set), as of the version the story
 // pinned: a kit set later never changes a book already begun, a stored kit that fails the floor is not worn, and the story's
 // mood is moved on top of the kit it is read in.
+import { confirmFixtureBook } from "./rights-fixture";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -42,9 +43,11 @@ describe("the kit the reading page wears", () => {
     // A world built from the book Austen's published look is for, with a profile (which marks a built world), open to readers.
     const workId = randomUUID();
     await db.insertInto("work").values({ id: workId, slug: SOURCES.austen, title: "A book", file_sha256: "0".repeat(64), rights_basis: "public_domain_us", report: {} }).execute();
+    await confirmFixtureBook(db, workId);
     worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Built", visibility: "public" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Built" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
     seqs.start = await edit({ kind: "world.profile.set", field: "period", text: "A winter.", passages: [] });
   });
   afterAll(async () => {

@@ -109,7 +109,7 @@ decides (section 8).
 per user per UTC day). The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
 
 **Site switches** (`src/auth/site.ts`, read per request): `SITE_SIGNIN_REQUIRED=on` makes every page except the sign-in
-pages and the auth API need a signed-in user (off by default; production sets it on in `wrangler.jsonc`). `proxy.ts` checks only the session cookie's signature
+pages and the auth API need a signed-in user (off by default; production sets it on in `wrangler.jsonc`). The signed-out exceptions are the front page, a title's back cover and its prepared first chapter, for GET and HEAD only (`PUBLIC_READ` in `proxy.ts`, committed in `84c4d29`, `0fca7e4` and `368c7d5`); see [ARCHITECTURE](ARCHITECTURE.md), "Follow-up, 11 December 2026". `proxy.ts` checks only the session cookie's signature
 (`src/auth/cookie-gate.ts`, Web Crypto, no database: the proxy may import nothing that touches pg or Better Auth, or the
 Cloudflare build fails every request). A session revoked on the server, e.g. by a password change elsewhere, still passes
 that gate until its cookie expires; every author page, server action and account page does the full database session

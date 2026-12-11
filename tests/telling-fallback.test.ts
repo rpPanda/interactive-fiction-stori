@@ -10,6 +10,7 @@ import { briefFor } from "@/src/story/director";
 import { createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 
 const models = vi.hoisted(() => ({ primary: null as unknown, fallback: null as unknown }));
 vi.mock("@/src/llm/providers", async (original) => ({
@@ -22,7 +23,7 @@ vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<t
 const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
 
 /** A model whose each call streams the next scripted text, then stops normally or fails the way a dropped connection does. */
-const streaming = (script: { text: string; ends: "stop" | "error" }[]) => {
+const streaming = (script: { text: string; ends: "stop" | "error" | "refused" }[]) => {
   let i = 0;
   return new MockLanguageModelV4({
     doStream: async () => {
@@ -36,7 +37,7 @@ const streaming = (script: { text: string; ends: "stop" | "error" }[]) => {
             { type: "text-end" as const, id: "t" },
             ...(ends === "error"
               ? [{ type: "error" as const, error: new Error("overloaded") }]
-              : [{ type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage }]),
+              : [{ type: "finish" as const, finishReason: { unified: ends === "refused" ? ("content-filter" as const) : ("stop" as const), raw: undefined }, usage }]),
           ],
           chunkDelayInMs: null,
         }),
@@ -68,7 +69,7 @@ async function planned() {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Fallback world" }).execute();
   const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
-  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(briefFor(await loadStory(db, storyId))), title: "One" }).execute();
+  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(await loadStory(db, storyId)))), title: "One" }).execute();
   return storyId;
 }
 const chapter = (storyId: string) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until"]).where("story_id", "=", storyId).executeTakeFirstOrThrow();
@@ -120,17 +121,17 @@ describe("a chapter that cannot be written on the writer's own model", () => {
     models.fallback = choice(fallback, "anthropic", "claude-haiku-5-5");
     const primary = streaming([
       { text: "One.\n\nTwo is cut", ends: "error" },
-      { text: "Three.\n\nFour.", ends: "stop" },
+      { text: "Three was a long walk up the stair to the landing.\n\nFour came after, and the door stayed shut.", ends: "stop" },
     ]);
     models.primary = choice(primary, "openai", "gpt-6.1-terra");
     const storyId = await planned();
     await writeChapter(db, { storyId, number: 1, branch: "" });
-    expect(await chapter(storyId)).toMatchObject({ complete: true, paragraphs: ["One.", "Three.", "Four."] });
+    expect(await chapter(storyId)).toMatchObject({ complete: true, paragraphs: ["One.", "Three was a long walk up the stair to the landing.", "Four came after, and the door stayed shut."] });
     expect(fallback.doStreamCalls).toHaveLength(0);
     expect((await calls(storyId)).map((c) => c.fallback_used)).toEqual([false, false]);
   });
 
-  it("on a reader's own key, stops after two attempts and keeps what was stored: that key pays for its own provider only", async () => {
+  it("on a reader's own key, stops after two attempts and stores nothing of the failed attempts: that key pays for its own provider only", async () => {
     const primary = streaming([
       { text: "Kept one.\n\nCut off", ends: "error" },
       { text: "Kept two.\n\nCut off", ends: "error" },
@@ -144,7 +145,7 @@ describe("a chapter that cannot be written on the writer's own model", () => {
 
     expect(fallback.doStreamCalls).toHaveLength(0);
     expect(primary.doStreamCalls).toHaveLength(2);
-    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: ["Kept one.", "Kept two."], lease_until: null });
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: [], lease_until: null });
     expect((await calls(storyId)).map((c) => [c.provider, c.fallback_used, c.key_owner])).toEqual([["openai", false, "reader-1"], ["openai", false, "reader-1"]]);
   });
 
@@ -157,7 +158,42 @@ describe("a chapter that cannot be written on the writer's own model", () => {
     const storyId = await planned();
     await writeChapter(db, { storyId, number: 1, branch: "" });
     expect(primary.doStreamCalls).toHaveLength(2);
-    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: ["Kept one.", "Kept two."] });
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: [] });
+  });
+
+  it("does not carry a short clean stop into the next attempt: the chapter goes on from its start, and nothing of the short one is stored", async () => {
+    // Nine words in two paragraphs: under the chapter's floor, and a normal stop, so it is the model's own ending and no text to go on from.
+    const primary = streaming([
+      { text: "Hester paid the driver.\n\nShe was gone by then.", ends: "stop" },
+      { text: "Three was a long walk up the stair to the landing.\n\nFour came after, and the door stayed shut.", ends: "stop" },
+    ]);
+    models.primary = choice(primary, "openai", "gpt-6.1-terra");
+    const storyId = await planned();
+    await writeChapter(db, { storyId, number: 1, branch: "" });
+    expect(primary.doStreamCalls).toHaveLength(2);
+    expect(JSON.stringify(primary.doStreamCalls[1].prompt)).not.toContain("Hester paid the driver.");
+    expect(await chapter(storyId)).toMatchObject({
+      complete: true,
+      error: null,
+      paragraphs: ["Three was a long walk up the stair to the landing.", "Four came after, and the door stayed shut."],
+    });
+  });
+
+  it("does not carry a refusal into the next attempt, and stores none of it", async () => {
+    const primary = streaming([
+      { text: "I can't write this chapter.\n\nIt is not something I will do.", ends: "refused" },
+      { text: "Three was a long walk up the stair to the landing.\n\nFour came after, and the door stayed shut.", ends: "stop" },
+    ]);
+    models.primary = choice(primary, "openai", "gpt-6.1-terra");
+    const storyId = await planned();
+    await writeChapter(db, { storyId, number: 1, branch: "" });
+    expect(primary.doStreamCalls).toHaveLength(2);
+    expect(JSON.stringify(primary.doStreamCalls[1].prompt)).not.toContain("I can't write this chapter.");
+    expect(await chapter(storyId)).toMatchObject({
+      complete: true,
+      error: null,
+      paragraphs: ["Three was a long walk up the stair to the landing.", "Four came after, and the door stayed shut."],
+    });
   });
 
   it("keeps the error when the fallback fails too", async () => {
@@ -173,7 +209,7 @@ describe("a chapter that cannot be written on the writer's own model", () => {
     models.fallback = choice(fallback, "anthropic", "claude-haiku-5-5");
     const storyId = await planned();
     await writeChapter(db, { storyId, number: 1, branch: "" });
-    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: ["Kept one.", "Kept two.", "Kept three."] });
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: [] });
     expect((await calls(storyId)).map((c) => [c.attempt, c.fallback_used])).toEqual([[1, false], [2, false], [3, true]]);
   });
 });

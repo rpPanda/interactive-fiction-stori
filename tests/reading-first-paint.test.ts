@@ -1,6 +1,7 @@
 // The reading page's first paint is already the reader's own: the kit their story pinned (named by a cookie, not the newest kit
 // the author has set since) and the light they chose (not the device's), both in the markup the server sends, and in the static
 // shell shown before the server has answered. Rendered to a string; the browser check is for the swap that no longer happens.
+import { confirmFixtureBook } from "./rights-fixture";
 import { randomUUID, createHash } from "node:crypto";
 import runInNewContext from "node:vm";
 import { createElement } from "react";
@@ -66,9 +67,11 @@ describe("the first paint wears the story's own kit", () => {
     (globalThis as { lookDb?: Db }).lookDb = db;
     const workId = randomUUID();
     await db.insertInto("work").values({ id: workId, slug: SOURCES.austen, title: "A book", file_sha256: "0".repeat(64), rights_basis: "public_domain_us", report: {} }).execute();
+    await confirmFixtureBook(db, workId);
     worldId = randomUUID();
-    await db.insertInto("world").values({ id: worldId, name: "Built", visibility: "public" }).execute();
+    await db.insertInto("world").values({ id: worldId, name: "Built" }).execute();
     await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
     await edit({ kind: "world.profile.set", field: "period", text: "A winter.", passages: [] });
     const first = await edit({ kind: "kit.set", kit: kitNamed("First kit", "laid"), source: "by hand" });
     await edit({ kind: "version.publish", label: "First" });

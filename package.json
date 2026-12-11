@@ -61,6 +61,7 @@
     "review:apply": "tsx scripts/apply-review.ts",
     "review:promote": "tsx scripts/promote-accepted-claims.ts",
     "world:copy": "tsx scripts/copy-world.ts",
+    "world:index": "tsx scripts/world-index.ts",
     "export-story": "tsx scripts/export-story.ts",
     "auth:user": "tsx scripts/auth-user.ts",
     "auth:grant": "tsx scripts/auth-grant.ts",

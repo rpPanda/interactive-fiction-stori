@@ -104,7 +104,7 @@ export async function claimAct(db: Db, storyId: string, act: number): Promise<Ac
     .where("act", "=", act)
     .where("status", "in", ["queued", "running"])
     .where("attempts", "<", ACT_TRIES)
-    .where(sql<boolean>`lease_until is null or lease_until <= clock_timestamp()`)
+    .where(sql<boolean>`(lease_until is null or lease_until <= clock_timestamp())`)
     .returning(["attempts", "lease_token"])
     .executeTakeFirst();
   return row?.lease_token ? { attempt: row.attempts, token: row.lease_token, deadlineMs: ACT_DEADLINE_SECONDS * 1000 } : null;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import { ingestBook } from "@/src/corpus/store";
+import { confirmFixtureBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { applyEdits } from "@/src/world/edits";
 import { appendOperations } from "@/src/world/log";
@@ -22,6 +23,7 @@ export async function buildWorld(db: Db) {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Quell" }).execute();
   await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  await confirmFixtureBook(db, workId);
 
   const id = {
     harrow: randomUUID(),
@@ -178,6 +180,7 @@ ${Array.from({ length: filler }, (_, i) => `The ferry carried the letter at noon
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Salt" }).execute();
   await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  await confirmFixtureBook(db, workId);
   const id = {
     ana: randomUUID(),
     bo: randomUUID(),

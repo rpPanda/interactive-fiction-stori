@@ -13,6 +13,7 @@ import { storyDb } from "@/src/story/service";
 import styles from "./first.module.css";
 
 export const metadata: Metadata = { title: "The first chapter" };
+export const instant = false;
 
 /**
  * The first chapter a shelf title was prepared with, read as it stands. Nothing here begins, writes or generates a story, so a

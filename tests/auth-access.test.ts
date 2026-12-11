@@ -1,5 +1,6 @@
 // docs/AUTH.md section 7, tests 1-12, 27, 28: who may open or change a world, a book or a build. Pages are async server
 // components, called as functions with the request's params; the reader is whatever the test says it is.
+import { confirmFixtureBook } from "./rights-fixture";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -129,6 +130,7 @@ beforeAll(async () => {
   works.B = (await ingestBook(db, { raw: `${raw}\nB`, slug: "b-book", rightsBasis: "uploader_confirmed", ownerId: ids.B })).workId;
   works.C = (await ingestBook(db, { raw: `${raw}\nC`, slug: "c-book", rightsBasis: "uploader_confirmed", ownerId: ids.C })).workId;
   works.orphan = (await ingestBook(db, { raw: `${raw}\nO`, slug: "orphan-book", rightsBasis: "uploader_confirmed" })).workId;
+  for (const workId of Object.values(works)) await confirmFixtureBook(db, workId);
 
   const world = async (id: string, name: string, owner: string | null, workId: string) => {
     await db.insertInto("world").values({ id, name, owner_id: owner }).execute();

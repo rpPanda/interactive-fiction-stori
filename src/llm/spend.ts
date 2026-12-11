@@ -34,6 +34,12 @@ export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "sto
  */
 export const UNKNOWN_CALL_USD = 0.2;
 
+/** The world index's stage, and the worst case of one of its requests whose cost was not recorded (embed.ts EMBED_MAX_USD; a test checks they agree). */
+export const INDEX_STAGE = "world-index";
+export const INDEX_UNKNOWN_CALL_USD = 0.008;
+/** The lock every monthly admission takes, story and index alike, so each counts the other's holds. */
+export const SITE_SPEND_LOCK = "edition-of-one:site-spend";
+
 /**
  * A dollar limit from the environment, read when asked: null when unset or empty. A value that is not a number is a
  * limit of nothing, so a typo stops spending instead of lifting the limit.
@@ -64,7 +70,7 @@ export async function siteSpend(db: Db, window: "day" | "month", now = new Date(
   const site = process.env.SPEND_SITE;
   if (site) query = query.where("site", "=", site);
   const row = await query
-    .select(sql<string>`coalesce(sum(coalesce(cost_usd, case when stage in (${sql.join(STORY_STAGES)}) then ${UNKNOWN_CALL_USD}::numeric else 0 end)), 0)`.as("usd"))
+    .select(sql<string>`coalesce(sum(coalesce(cost_usd, case when stage in (${sql.join(STORY_STAGES)}) then ${UNKNOWN_CALL_USD}::numeric when stage = ${INDEX_STAGE} then ${INDEX_UNKNOWN_CALL_USD}::numeric else 0 end)), 0)`.as("usd"))
     .executeTakeFirstOrThrow();
   return Number(row.usd);
 }
@@ -95,7 +101,10 @@ export const RESERVATION_MINUTES = 30;
 
 const siteOfThisServer = () => process.env.SPEND_SITE || null;
 
-/** What the unexpired reservations of this site (SPEND_SITE; none set means the rows with no site) hold of its budget. */
+/**
+ * What the unexpired reservations of this site (SPEND_SITE; none set means the rows with no site) hold of its budget: story
+ * reservations, and the world index's requests not yet released (which never expire until released or a restart leaves them).
+ */
 export async function reservedSpend(db: Db): Promise<number> {
   const site = siteOfThisServer();
   const row = await db
@@ -104,7 +113,12 @@ export async function reservedSpend(db: Db): Promise<number> {
     .where("expires_at", ">", sql<Date>`now()`)
     .where("site", site === null ? "is" : "=", site)
     .executeTakeFirstOrThrow();
-  return Number(row.usd);
+  const index = await db
+    .selectFrom("world_index_reservation")
+    .select(sql<string>`coalesce(sum(usd), 0)`.as("usd"))
+    .where("site", site === null ? "is" : "=", site)
+    .executeTakeFirstOrThrow();
+  return Number(row.usd) + Number(index.usd);
 }
 
 /**
@@ -121,7 +135,7 @@ export async function reserveSiteSpend(
 ): Promise<(() => Promise<void>) | null> {
   if (limits.dailyUsd === null && limits.monthlyUsd === null) return async () => {};
   // Everything runs in the lock's own transaction: no second connection is needed while others wait for the lock.
-  return withAdvisoryLock(db, "edition-of-one:site-spend", { wait: true }, async (trx) => {
+  return withAdvisoryLock(db, SITE_SPEND_LOCK, { wait: true }, async (trx) => {
     // Reservations first: work that ends in between has recorded its cost before it releases, so it is counted twice at worst, never not at all.
     const held = await reservedSpend(trx);
     const day = limits.dailyUsd === null ? 0 : await siteSpend(trx, "day");

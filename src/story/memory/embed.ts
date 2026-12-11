@@ -32,9 +32,16 @@ export function cutToBytes(text: string, bytes: number): string {
  * Embeds texts in one request, each attempt logged in model_call like every other call. Null if both attempts failed, or
  * if the embedding would be paid by the site's key for a reader whose own key pays for the rest (an Anthropic or OpenCode
  * key cannot embed) and the site's monthly limit has less room than one call can cost. On a reader's own OpenAI key under
- * a budget, every attempt is admitted against it first, as callStructured admits its attempts.
+ * a budget, every attempt is admitted against it first, as callStructured admits its attempts. `purpose` names the stage and
+ * prompt the attempts are recorded under, so each caller's spend is attributed to it.
  */
-export async function embedTexts(db: Db, texts: string[], unit: string, signal?: AbortSignal): Promise<number[][] | null> {
+export async function embedTexts(
+  db: Db,
+  texts: string[],
+  unit: string,
+  signal?: AbortSignal,
+  purpose: { stage: string; promptId: string } = { stage: "story-memory", promptId: "story.embed" },
+): Promise<number[][] | null> {
   if (!texts.length) return [];
   const values = texts.map((t) => cutToBytes(t, EMBED_LIMITS.textBytes));
   if (values.length > EMBED_LIMITS.texts || Buffer.byteLength(values.join(""), "utf8") > EMBED_LIMITS.requestBytes) {
@@ -59,7 +66,7 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       try {
         embedder = embeddingModel();
         sent = true;
-        const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: "story.embed", recordInputs: false, recordOutputs: false } });
+        const result = await embedMany({ model: embedder.model, values, maxRetries: 0, abortSignal: signal, telemetry: { functionId: purpose.promptId, recordInputs: false, recordOutputs: false } });
         embeddings = result.embeddings;
         tokens = result.usage.tokens;
       } catch (e) {
@@ -80,9 +87,9 @@ export async function embedTexts(db: Db, texts: string[], unit: string, signal?:
       // it is charged what was reserved for it, so the run's cap does not lend that headroom out again.
       const chargeUsd = sent ? admission.chargeUsd(EMBEDDING_MODEL, usage, rejected) : undefined;
       const { costUsd } = await recordCall(db, {
-        stage: "story-memory",
+        stage: purpose.stage,
         unit,
-        promptId: "story.embed",
+        promptId: purpose.promptId,
         promptVersion: 1,
         choice: { provider: embedder?.provider ?? "openai", model: EMBEDDING_MODEL, reasoningEffort: null, keyOwner: embedder?.keyOwner ?? null, languageModel: null as never },
         request: { system: "", prompt: `${values.length} texts` },

@@ -242,6 +242,12 @@ async function Admin() {
       </section>
 
       <p className={a.hint}>
+        <Link href="/admin/reports" className={a.link}>
+          Reports and takedowns
+        </Link>
+      </p>
+
+      <p className={a.hint}>
         <Link href="/worlds" className={a.link}>
           Your worlds
         </Link>

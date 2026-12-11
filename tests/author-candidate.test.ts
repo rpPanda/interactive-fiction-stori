@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
@@ -12,6 +15,12 @@ import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import { plateFor, plateForAuthorCandidate } from "@/src/plates";
+import { drawPlatesForAuthorCandidate } from "@/src/plates/draw";
+import { writePlate } from "@/src/plates/files";
+import { styleAt, styleRef } from "@/src/plates/style";
+import { worldPlaces } from "@/src/plates/resolve";
+import { StoryPlan } from "@/src/story/plan";
 import { createTestDb } from "./test-db";
 
 // Nothing here may reach a model: the planner, the writer and every small call are answered below.
@@ -65,6 +74,7 @@ describe("an author's candidate story: a request from a premise, private until p
   let db: Db;
   let drop: () => Promise<void>;
   let workId: string;
+  let platesDir: string;
   const world = async (name: string, ready = true) => {
     const id = randomUUID();
     await db.insertInto("world").values({ id, name, owner_id: AUTHOR }).execute();
@@ -78,6 +88,7 @@ describe("an author's candidate story: a request from a premise, private until p
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
+    platesDir = await mkdtemp(path.join(tmpdir(), "author-candidate-covers-"));
     ({ workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), rightsBasis: "public_domain_us" }));
     await author(AUTHOR, "author", true);
     await author(OTHER_AUTHOR, "author", false);
@@ -85,6 +96,8 @@ describe("an author's candidate story: a request from a premise, private until p
   });
   afterAll(async () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
+    vi.unstubAllEnvs();
+    await rm(platesDir, { recursive: true, force: true });
     await drop();
   });
   beforeEach(() => {
@@ -187,15 +200,56 @@ describe("an author's candidate story: a request from a premise, private until p
     const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
     if (!made.ok) throw new Error("the request was refused");
     await advanceAuthorStory(made.id);
-    const published = await publishCandidate(db, worldId, made.id);
+    const published = await publishCandidate(db, worldId, made.id, false);
     expect(published.ok).toBe(true);
+    if (published.ok) expect(published.poolId).not.toBe(made.id);
     const status = await authorStoryStatus(db, worldId, made.id);
     expect(status).toMatchObject({ state: "ready", published: true });
     const rows = await db.selectFrom("story_plan_pool").select(["story_id", "taken_at"]).where("world_id", "=", worldId).execute();
     expect(rows).toEqual([{ story_id: status?.storyId, taken_at: null }]);
     expect(await freePlans(db, worldId)).toBe(1);
-    expect(await publishCandidate(db, worldId, made.id)).toEqual({ ok: false, reason: "published" });
-    expect(await publishCandidate(db, randomUUID(), made.id)).toEqual({ ok: false, reason: "missing" });
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "published" });
+    expect(await publishCandidate(db, randomUUID(), made.id, false)).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("lets the author include the exact one-time candidate cover, while rejecting a missing image", async () => {
+    const worldId = await world("Candidate cover world", false);
+    const openingPlace = "The candidate's test square";
+    await applyEdits(db, worldId, [{ kind: "entity.add", entityId: randomUUID(), entityKind: "place", name: openingPlace, description: "", aliases: [], sourceDivisions: [] }], actor);
+    await markReady(db, worldId, actor);
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    await advanceAuthorStory(made.id);
+    vi.stubEnv("PLATES_DIR", platesDir);
+    expect(await publishCandidate(db, worldId, made.id, true)).toEqual({ ok: false, reason: "cover-missing" });
+
+    const candidate = await db.selectFrom("author_story").select(["world_seq", "plan"]).where("id", "=", made.id).executeTakeFirstOrThrow();
+    const parsed = StoryPlan.safeParse(candidate.plan);
+    const place = (await worldPlaces(db, worldId, candidate.world_seq))[0];
+    if (!parsed.success || !place) throw new Error("the test world has no opening place");
+    expect(place.name).toBe(openingPlace);
+    const plan = { ...parsed.data, acts: [{ ...parsed.data.acts[0], place: place.name }, ...parsed.data.acts.slice(1)] };
+    await db.updateTable("author_story").set({ plan: JSON.stringify(plan) }).where("id", "=", made.id).execute();
+    const style = styleRef(await styleAt(db, worldId, candidate.world_seq));
+    const dryRun = await drawPlatesForAuthorCandidate(db, worldId, made.id, { dryRun: true, dir: platesDir });
+    expect(dryRun.wouldDraw).toHaveLength(1);
+    expect(dryRun.wouldDraw[0]).toMatchObject({ worldId, placeKey: made.id, style });
+    const image = Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buffer.from("WEBPVP8 ")]);
+    await writePlate(worldId, made.id, image, "teens", platesDir, style);
+    const before = await plateForAuthorCandidate(db, worldId, made.id, platesDir);
+    expect(before).not.toBeNull();
+
+    expect(await publishCandidate(db, worldId, made.id, true)).toEqual({ ok: true, poolId: made.id });
+    const after = await plateFor(
+      db,
+      {
+        planId: made.id,
+        world: { id: worldId, name: "Candidate cover world", slug: "candidate-cover-world", gate: { owner_id: AUTHOR, visibility: "private", share_key: null, removed_at: null } },
+        rating: "teens",
+      },
+      platesDir,
+    );
+    expect(after).toEqual(before);
   });
 
   it("retries a failed planning try once, then fails the candidate with why, and never refills the shelf with it", async () => {
@@ -228,7 +282,7 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await advanceAuthorStory(made.id)).toBe("done");
     expect(planner.calls).toEqual([]);
     expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", problems: [STALE_PIN] });
-    expect(await publishCandidate(db, worldId, made.id)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
   });
 
   it("carries the premise into a repair of the plan, as data, so a repaired plan keeps the author's ask", () => {

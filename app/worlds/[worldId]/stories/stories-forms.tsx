@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { publishAuthorStoryAction, requestAuthorStoryAction, type AuthorStoryResult } from "../../author-story-actions";
+import { drawAuthorStoryCoverAction, publishAuthorStoryAction, requestAuthorStoryAction, type AuthorStoryResult } from "../../author-story-actions";
 import a from "../../author.module.css";
 import s from "./stories.module.css";
 
@@ -73,12 +73,48 @@ function AskFields({ worldId, genres, tones, time, state, action, pending }: { w
   );
 }
 
-export function PublishStory({ worldId, storyId }: { worldId: string; storyId: string }) {
+export function DrawStoryCover({ worldId, storyId }: { worldId: string; storyId: string }) {
+  const [state, action, pending] = useActionState(drawAuthorStoryCoverAction, null);
+  return (
+    <form action={action} aria-busy={pending} className={s.publish}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="storyId" value={storyId} />
+      <button type="submit" className={a.button} disabled={pending}>
+        {pending ? "Drawing…" : "Draw a cover image"}
+      </button>
+      <p className={a.hint}>Each draw uses the existing image budget and your key if available. A successful cover is not redrawn; if a draw fails, you can try again or publish type-only.</p>
+      {state?.ok ? <p className={a.hint} role="status">The cover is ready to review below.</p> : null}
+      <Problem error={state?.ok === false ? state.error : undefined} lead="No cover drawn." />
+    </form>
+  );
+}
+
+export function PublishStory({ worldId, storyId, hasCover }: { worldId: string; storyId: string; hasCover: boolean }) {
   const [state, action, pending] = useActionState(publishAuthorStoryAction, null);
   return (
     <form action={action} aria-busy={pending} className={s.publish}>
       <input type="hidden" name="worldId" value={worldId} />
       <input type="hidden" name="storyId" value={storyId} />
+      <fieldset className={s.coverChoice}>
+        <legend>Cover for readers</legend>
+        {hasCover ? (
+          <>
+            <label className={s.choice}>
+              <input type="radio" name="coverChoice" value="include" required />
+              Include this exact cover image
+            </label>
+            <label className={s.choice}>
+              <input type="radio" name="coverChoice" value="without" />
+              Publish type-only
+            </label>
+          </>
+        ) : (
+          <label className={s.choice}>
+            <input type="radio" name="coverChoice" value="without" required />
+            Publish type-only, without a cover image
+          </label>
+        )}
+      </fieldset>
       <button type="submit" className={a.button} disabled={pending}>
         {pending ? "Putting it on the shelf…" : "Publish to shelf"}
       </button>

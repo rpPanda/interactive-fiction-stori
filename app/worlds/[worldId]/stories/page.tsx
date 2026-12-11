@@ -15,7 +15,7 @@ import { planningTime } from "@/lib/titles";
 import { Masthead } from "../../room";
 import { RefreshWhileWorking } from "../../refresh-while";
 import a from "../../author.module.css";
-import { PublishStory, StoryAsk } from "./stories-forms";
+import { StoryAsk } from "./stories-forms";
 import s from "./stories.module.css";
 
 export const metadata: Metadata = { title: "Stories" };
@@ -108,17 +108,12 @@ async function Stories({ params }: Props) {
                     {r.state === "ready" ? (
                       <p>
                         <Link href={`/worlds/${worldId}/stories/${r.id}`} className={a.link}>
-                          Read the opening
+                          {r.published ? "Read the opening" : "Review the story"}
                         </Link>
                       </p>
                     ) : null}
                     {r.state === "failed" ? <p className={s.next}>{nextStep(r.problems)}</p> : null}
                   </div>
-                  {r.state === "ready" && !r.published ? (
-                    <div className={s.side}>
-                      <PublishStory worldId={worldId} storyId={r.id} />
-                    </div>
-                  ) : null}
                 </li>
               ))}
             </ol>

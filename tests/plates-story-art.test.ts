@@ -152,4 +152,35 @@ describe("a story's frontispiece, served", () => {
     expect(found!.src).not.toContain(art.storyId);
     expect(JSON.stringify(found)).not.toContain(art.storyId);
   });
+
+  it("keeps an unpublished candidate cover private to its author, then serves it only when that exact cover is published", async () => {
+    const world = await drawn();
+    const candidateId = randomUUID();
+    await db
+      .insertInto("author_story")
+      .values({ id: candidateId, world_id: world.worldId, author_id: ids.author, request_key: randomUUID(), premise: "A lodger finds a letter", genre: "mystery", world_seq: 0, state: "ready" })
+      .execute();
+    const name = `${candidateId}.plate-pieces.1.webp`;
+    await writePlate(world.worldId, candidateId, WEBP, "teens", dir, STYLE);
+
+    as("author");
+    const preview = await get(world.worldId, name);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("cache-control")).toBe("private, no-store");
+    as("other");
+    expect((await get(world.worldId, name)).status).toBe(404);
+
+    await db.insertInto("story_plan_pool").values({ id: candidateId, world_id: world.worldId, plan: JSON.parse(JSON.stringify(PLAN)), world_seq: 0, story_id: null }).execute();
+    await db.updateTable("author_story").set({ published_at: new Date(), pool_id: candidateId }).where("id", "=", candidateId).execute();
+    expect((await get(world.worldId, name)).status).toBe(200);
+    as("signed out");
+    expect((await get(world.worldId, name)).status).toBe(200);
+
+    const otherPoolId = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: otherPoolId, world_id: world.worldId, plan: JSON.parse(JSON.stringify(PLAN)), world_seq: 0, story_id: null }).execute();
+    await db.updateTable("author_story").set({ pool_id: otherPoolId }).where("id", "=", candidateId).execute();
+    expect((await get(world.worldId, name)).status).toBe(404);
+    const elsewhere = await drawn();
+    expect((await get(elsewhere.worldId, name)).status).toBe(404);
+  });
 });

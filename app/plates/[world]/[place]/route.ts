@@ -26,12 +26,25 @@ export async function GET(request: Request, { params }: RouteContext<"/plates/[w
   const row = exact && !art ? await db.selectFrom("world").select(["owner_id", "visibility", "share_key", "removed_at"]).where("id", "=", world).executeTakeFirst().catch(() => undefined) : undefined;
   const gate = row ? { ...row, visibility: visibilityOf(row.visibility) } : undefined;
   const listed = gate ? worldListed(gate) : false;
-  const mayOpen = art ? await readableStoryArt(named.place, world, db).catch(() => false) : gate ? listed || worldAccess(await currentViewer(), gate) !== null : false;
+  const viewer = art ? null : await currentViewer();
+  let candidate: { id: string; author_id: string | null; pool_id: string | null; published_at: Date | null; state: string } | undefined;
+  if (exact && named.kind === "place") {
+    try {
+      candidate = await db.selectFrom("author_story").select(["id", "author_id", "pool_id", "published_at", "state"]).where("id", "=", named.place).where("world_id", "=", world).executeTakeFirst();
+    } catch {
+      return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+    }
+  }
+  const worldOpen = Boolean(gate && viewer && (listed || worldAccess(viewer, gate) !== null));
+  const candidateDraft = Boolean(candidate && candidate.state === "ready" && !candidate.published_at);
+  const candidateOwnPreview = Boolean(candidateDraft && candidate && viewer && worldOpen && (viewer.isAdmin || (candidate.author_id !== null && viewer.readerId === candidate.author_id)));
+  const candidatePublished = Boolean(candidate && candidate.published_at && candidate.pool_id === candidate.id && worldOpen);
+  const mayOpen = art ? await readableStoryArt(named.place, world, db).catch(() => false) : candidate ? candidateOwnPreview || candidatePublished : worldOpen;
   const rating = exact && mayOpen ? (await readiness(db, world).catch(() => null))?.rating : null;
   const bytes = exact && rating && (await plateFitsRating(world, named.place, rating, undefined, named.style, named.kind)) ? await readPlate(world, named.place, undefined, named.style, named.kind).catch(() => null) : null;
   if (!bytes?.length) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
   const etag = `"${createHash("sha1").update(bytes).digest("hex").slice(0, 20)}"`;
-  const headers = { etag, "cache-control": listed ? "no-cache" : "private, no-cache", "x-content-type-options": "nosniff" };
+  const headers = { etag, "cache-control": candidateOwnPreview ? "private, no-store" : listed ? "no-cache" : "private, no-cache", "x-content-type-options": "nosniff" };
   if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
   return new Response(new Uint8Array(bytes), { headers: { ...headers, "content-type": "image/webp" } });
 }

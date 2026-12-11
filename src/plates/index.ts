@@ -3,6 +3,8 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
+import { StoryPlan } from "@/src/story/plan";
+import { readyWorlds } from "@/src/world/ready";
 import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 import { styleAt, styleRef } from "./style";
@@ -33,9 +35,8 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
 /**
  * The picture drawn for this title in the image style its world asks for (`style`, id@version), if it fits the world's rating.
  */
-async function drawnPlate(world: Title["world"], rating: Title["rating"], planId: string, place: WorldPlace | null, style: string, dir?: string): Promise<Plate | null> {
+async function drawnPlate(worldId: string, rating: Title["rating"], planId: string, place: WorldPlace | null, style: string, dir?: string): Promise<Plate | null> {
   if (!place) return null;
-  const worldId = world.id;
   const drawnUnder = await plateRating(worldId, planId, dir, style);
   if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
   const version = await plateVersion(worldId, planId, drawnUnder, dir, style);
@@ -53,7 +54,26 @@ export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world"
 export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir?: string): Promise<Plate | null> {
   const opening = (await planOpenings(db, [title.planId])).get(title.planId);
   const place = opening?.line ? matchPlace(await worldPlaces(db, title.world.id, opening.seq), opening.line) : null;
-  return drawnPlate(title.world, title.rating, title.planId, place, place ? styleRef(await styleAt(db, title.world.id, opening!.seq)) : "", dir);
+  return drawnPlate(title.world.id, title.rating, title.planId, place, place ? styleRef(await styleAt(db, title.world.id, opening!.seq)) : "", dir);
+}
+
+/** A ready candidate's cover for its authorized author preview; after publication it is shown only if that exact asset was included. */
+export async function plateForAuthorCandidate(db: Db, worldId: string, candidateId: string, dir?: string): Promise<Plate | null> {
+  const row = await db
+    .selectFrom("author_story")
+    .select(["plan", "world_seq", "state", "published_at", "pool_id"])
+    .where("id", "=", candidateId)
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  if (!row || row.state !== "ready" || !row.plan || (row.published_at && row.pool_id !== candidateId)) return null;
+  const plan = StoryPlan.safeParse(row.plan);
+  const first = plan.success ? plan.data.acts[0] : undefined;
+  if (!first) return null;
+  const world = (await readyWorlds(db)).find((w) => w.id === worldId);
+  if (!world) return null;
+  const seq = Number(row.world_seq);
+  const place = matchPlace(await worldPlaces(db, worldId, seq), first.place);
+  return drawnPlate(worldId, world.rating, candidateId, place, styleRef(await styleAt(db, worldId, seq)), dir);
 }
 
 /** plateFor for several titles at once, by slug. */
@@ -69,7 +89,7 @@ export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | 
       places.set(key, await worldPlaces(db, title.world.id, opening.seq));
       styles.set(key, styleRef(await styleAt(db, title.world.id, opening.seq)));
     }
-    out[title.slug] = await drawnPlate(title.world, title.rating, title.planId, opening?.line ? matchPlace(places.get(key)!, opening.line) : null, styles.get(key) ?? "", dir);
+    out[title.slug] = await drawnPlate(title.world.id, title.rating, title.planId, opening?.line ? matchPlace(places.get(key)!, opening.line) : null, styles.get(key) ?? "", dir);
   }
   return out;
 }

@@ -22,6 +22,7 @@ import { createStoryIn } from "./store";
 import { allowedGenres } from "./genres";
 import { DEFAULT_TONE, TONES, type Tone } from "./terms";
 import { SCENES_VERSION, type Settings } from "./state";
+import { plateForAuthorCandidate } from "@/src/plates";
 
 export const AUTHOR_PREMISE_MAX = 300;
 /** Planning tries for one candidate: a try that fails is tried once more, then the candidate is failed. */
@@ -306,7 +307,7 @@ export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
  * the candidate's plan and template. Refused when the world is no longer ready, or no longer fits the version the candidate was
  * asked at (the candidate is then failed, not kept). Only the candidate's own world is read, so a stray id finds nothing.
  */
-export async function publishCandidate(db: Db, worldId: string, id: string): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" }> {
+export async function publishCandidate(db: Db, worldId: string, id: string, includeCover: boolean): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" }> {
   return db.transaction().execute(async (trx) => {
     const row = await trx.selectFrom("author_story").select(["id", "state", "plan", "world_seq", "story_id", "published_at"]).where("id", "=", id).where("world_id", "=", worldId).forUpdate().executeTakeFirst();
     if (!row) return { ok: false as const, reason: "missing" as const };
@@ -317,7 +318,12 @@ export async function publishCandidate(db: Db, worldId: string, id: string): Pro
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };
     }
-    const poolId = randomUUID();
+    if (includeCover) {
+      const conflict = await trx.selectFrom("story_plan_pool").select("id").where("id", "=", id).executeTakeFirst();
+      if (conflict) return { ok: false as const, reason: "cover-conflict" as const };
+      if (!(await plateForAuthorCandidate(trx, worldId, id))) return { ok: false as const, reason: "cover-missing" as const };
+    }
+    const poolId = includeCover ? id : randomUUID();
     await trx
       .insertInto("story_plan_pool")
       .values({ id: poolId, world_id: worldId, plan: JSON.stringify(row.plan), world_seq: row.world_seq, story_id: row.story_id })

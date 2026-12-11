@@ -18,8 +18,9 @@ import { currentKeyScope, currentReaderId } from "@/src/llm/scope";
 import { limitFromEnv, readerMonthSpend, readerSiteSpend24h, reservedSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
 import type { ImagePack, PictureKind } from "@/src/packs/image";
 import { askedTitle } from "@/src/story/ask";
-import { ASK_PREFIX, titled } from "@/src/story/pool";
+import { ASK_PREFIX, planFitsPublication, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
+import { StoryPlan } from "@/src/story/plan";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { publishedPin } from "@/src/world/snapshot";
@@ -143,30 +144,43 @@ export async function worldContext(db: Db, worldId: string, seq?: number | null)
   return { ...found, ...(await plateWorld(db, worldId, seq)) };
 }
 
-/** Titles without their own cover picture, in order, with prompts for their opening places as the world stood when planned. */
+async function wantedForOpening(
+  db: Db,
+  world: { id: string; rating: Rating },
+  planId: string,
+  opening: { line: string | null; seq: number | null },
+  report: DrawReport,
+  dir?: string,
+  knownContext?: Awaited<ReturnType<typeof worldContext>> | null,
+): Promise<Wanted | null> {
+  const context = knownContext === undefined ? await worldContext(db, world.id, opening.seq) : knownContext;
+  if (!context) {
+    if (!report.noLook.includes(world.id)) report.noLook.push(world.id);
+    return null;
+  }
+  const { look, style, places, sheets, era } = context;
+  if (!style.kinds.includes("place")) return null;
+  const place = opening.line ? matchPlace(places, opening.line) : null;
+  if (!place) {
+    if (opening.line) report.unmatched.push({ worldId: world.id, line: opening.line });
+    return null;
+  }
+  const ref = styleRef(style);
+  if (await isDrawn(world.id, planId, dir, ref)) return null;
+  return { worldId: world.id, placeKey: planId, placeName: place.name, rating: world.rating, style: ref, prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) };
+}
+
+/** Titles without a cover picture, with prompts for their opening places as the world stood when planned. */
 async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir?: string): Promise<Wanted[]> {
   const openings = await planOpenings(db, titles.map((t) => t.planId));
   const contexts = new Map<string, Awaited<ReturnType<typeof worldContext>>>();
   const wanted = new Map<string, Wanted>();
   for (const title of titles) {
-    const opening = openings.get(title.planId);
-    const seq = opening?.seq ?? null;
+    const opening = openings.get(title.planId) ?? { line: null, seq: null };
+    const seq = opening.seq;
     if (!contexts.has(`${seq}`)) contexts.set(`${seq}`, await worldContext(db, world.id, seq));
-    const context = contexts.get(`${seq}`);
-    if (!context) {
-      if (!report.noLook.includes(world.id)) report.noLook.push(world.id);
-      continue;
-    }
-    const { look, style, places, sheets, era } = context;
-    if (!style.kinds.includes("place")) continue;
-    const place = opening?.line ? matchPlace(places, opening.line) : null;
-    if (!place) {
-      if (opening?.line) report.unmatched.push({ worldId: world.id, line: opening.line });
-      continue;
-    }
-    const key = `${title.planId}/${styleRef(style)}`;
-    if (wanted.has(key) || (await isDrawn(world.id, title.planId, dir, styleRef(style)))) continue;
-    wanted.set(key, { worldId: world.id, placeKey: title.planId, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
+    const item = await wantedForOpening(db, world, title.planId, opening, report, dir, contexts.get(`${seq}`));
+    if (item) wanted.set(`${item.placeKey}/${item.style}`, item);
   }
   return [...wanted.values()];
 }
@@ -419,6 +433,25 @@ export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<Dra
   const world = (await readyWorlds(db)).find((w) => w.id === found.title.world.id);
   const wanted = world ? await wantedIn(db, world, [found.title], report, options.dir) : [];
   return drawWanted(db, wanted, { ...options, limit: 1 }, report);
+}
+
+/** Draws a ready author's candidate cover once under its candidate ID; publication keeps that ID only if the author includes it. */
+export async function drawPlatesForAuthorCandidate(db: Db, worldId: string, candidateId: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {
+  const report = emptyReport();
+  const row = await db
+    .selectFrom("author_story")
+    .select(["plan", "world_seq"])
+    .where("id", "=", candidateId)
+    .where("world_id", "=", worldId)
+    .where("state", "=", "ready")
+    .where("published_at", "is", null)
+    .executeTakeFirst();
+  const world = (await readyWorlds(db)).find((w) => w.id === worldId);
+  const parsed = StoryPlan.safeParse(row?.plan);
+  const first = parsed.success ? parsed.data.acts[0] : undefined;
+  if (!row || !world || !first || !(await planFitsPublication(db, worldId, row.world_seq))) return report;
+  const want = await wantedForOpening(db, world, candidateId, { line: first.place, seq: Number(row.world_seq) }, report, options.dir);
+  return drawWanted(db, want ? [want] : [], { ...options, limit: 1 }, report);
 }
 
 /**

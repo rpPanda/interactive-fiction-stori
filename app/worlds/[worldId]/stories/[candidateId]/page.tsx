@@ -6,11 +6,13 @@ import { Suspense } from "react";
 import { requireWorld } from "@/src/auth/access";
 import { authorStoryPreview } from "@/src/story/author-story";
 import { TONE_LABEL } from "@/src/story/terms";
+import { plateForAuthorCandidate } from "@/src/plates";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { GENRES, knownGenre } from "@/lib/catalogue";
+import { Cover } from "@/components/Cover";
 import { Masthead } from "../../../room";
 import a from "../../../author.module.css";
-import { PublishStory } from "../stories-forms";
+import { DrawStoryCover, PublishStory } from "../stories-forms";
 import s from "../stories.module.css";
 
 export const metadata: Metadata = { title: "Story preview" };
@@ -40,6 +42,7 @@ async function Preview({ params }: Props) {
   const world = await requireWorld(worldId, "edit");
   const story = await authorStoryPreview(viewerDb(), worldId, candidateId);
   if (!story) notFound();
+  const cover = await plateForAuthorCandidate(viewerDb(), worldId, candidateId);
 
   return (
     <>
@@ -57,6 +60,25 @@ async function Preview({ params }: Props) {
             From your premise: {story.premise}. {GENRES[knownGenre(story.genre)].label} · {story.tone ? TONE_LABEL[story.tone] : "The world's tone"}
           </p>
         </div>
+
+        <section className={a.section} aria-labelledby="cover-image">
+          <h2 className={a.heading} id="cover-image">
+            Cover image
+          </h2>
+          <Cover
+            title={{ slug: story.id, title: story.title, hook: story.hook, question: story.title, genre: knownGenre(story.genre) }}
+            picture={cover}
+            heading="h3"
+          />
+          {cover ? (
+            <p className={s.empty}>This is the exact cover image readers will see if you include it when publishing. It will not be redrawn.</p>
+          ) : story.published ? (
+            <p className={s.empty}>This story was published type-only, without a cover image.</p>
+          ) : (
+            <p className={s.empty}>No image is attached; the title will remain type-only unless you draw one.</p>
+          )}
+          {!story.published && !cover ? <DrawStoryCover worldId={worldId} storyId={story.id} /> : null}
+        </section>
 
         <section className={a.section} aria-labelledby="cover">
           <h2 className={a.heading} id="cover">
@@ -91,7 +113,7 @@ async function Preview({ params }: Props) {
             <p className={s.empty}>This story is on the shelf. Readers can begin it, as they begin any title.</p>
           ) : (
             <div className={s.side}>
-              <PublishStory worldId={worldId} storyId={story.id} />
+              <PublishStory worldId={worldId} storyId={story.id} hasCover={Boolean(cover)} />
             </div>
           )}
         </section>

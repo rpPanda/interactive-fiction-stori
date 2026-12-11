@@ -113,6 +113,27 @@
   max-width: 16rem;
 }
 
+.coverChoice {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+}
+
+.coverChoice legend {
+  margin-bottom: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
 .empty {
   max-width: 40rem;
   padding: 1.25rem 0;

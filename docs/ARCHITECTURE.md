@@ -1,6 +1,6 @@
 # Edition of One: architecture
 
-First written 9 December 2026 at `46172fa`. Brought up to date on 10 December 2026 against `main` at `6514d80`, where book-engine phases 1 to 5 are merged and deployed (commit `c94ad91`). The book engine is described in [The book engine](#the-book-engine-what-is-built); the older sections say so where they predate it. Since the first version it has taken in W2's facts, events and knowledge, W3's derived material, the facts re-merge and the stays pass, story memory and its checks (S2), casting, ways of telling and the medium and novel lengths (S3), accounts, keys and the budget, the prose-quality work, and, from phase 1 of the book-engine plan (`plan/book-engine`), pinned worlds, an agent harness with read-only world tools, packs, name lists and the golden-set runner. The document describes what is built, in plain words, with the file behind each part; what is not built is kept apart in [What is not built yet](#what-is-not-built-yet). The five stories at the end were written at `3c0cb25`, before the story fixes; see [Stories to vet](#stories-to-vet) for which of their problems are fixed since.
+First written 9 December 2026 at `46172fa`. Brought up to date on 10 December 2026 against `main` at `6514d80`, where book-engine phases 1 to 5 are merged and deployed (commit `c94ad91`). Rows were corrected on 11 December 2026 against `main` at `9a4080f`: the phase 6 branches are merged, and the W4, S2, cooldowns, villain test, cascade, sign-in and eval rows say what the code does now. The book engine is described in [The book engine](#the-book-engine-what-is-built); the older sections say so where they predate it. Since the first version it has taken in W2's facts, events and knowledge, W3's derived material, the facts re-merge and the stays pass, story memory and its checks (S2), casting, ways of telling and the medium and novel lengths (S3), accounts, keys and the budget, the prose-quality work, and, from phase 1 of the book-engine plan (`plan/book-engine`), pinned worlds, an agent harness with read-only world tools, packs, name lists and the golden-set runner. The document describes what is built, in plain words, with the file behind each part; what is not built is kept apart in [What is not built yet](#what-is-not-built-yet). The five stories at the end were written at `3c0cb25`, before the story fixes; see [Stories to vet](#stories-to-vet) for which of their problems are fixed since.
 
 Counts of what the two real worlds hold (operations, sheets, and so on) come from a read-only look at the shared database on 9 December 2026 and are marked as such. Everything else cites a file.
 
@@ -635,7 +635,7 @@ Readers sign in with email and password, or Google, through Better Auth (`src/au
 | `BETTER_AUTH_SECRET` | Required in production, at least 32 characters (`openssl rand -base64 32`); the app refuses to start accounts without it. Dev and tests use a fixed string. |
 | `BETTER_AUTH_URL` | The site's public URL. Cookies are `Secure` when it is https; it is also the one trusted origin. `BETTER_AUTH_TRUSTED_ORIGINS` adds more, comma separated. |
 | `SIGNUP` | `off` closes web sign-up; accounts are then made with `npm run auth:user`. Read per request (`src/auth/site.ts`). |
-| `SITE_SIGNIN_REQUIRED` | `on` makes every page except sign-in and the auth API need a signed-in user. Off by default. |
+| `SITE_SIGNIN_REQUIRED` | `on` makes every page except sign-in and the auth API need a signed-in user. Off by default; production (`wrangler.jsonc`) sets it on. |
 | `SITE_USER_DAILY_USD` | Daily site-key spend cap per reader (anonymous or signed in) on story work and asks, off unless set (production sets 2), for everyone except the superadmin; see "Budgets" above. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in appears only when both are set. Redirect URI: `$BETTER_AUTH_URL/api/auth/callback/google`. |
 | `BETTER_AUTH_IP_HEADER` | The one header the proxy sets with the client's address (`cf-connecting-ip` behind Cloudflare). Limits (5 sign-ins a minute, 3 sign-ups in ten minutes) are kept per address; if no address is found, every visitor shares one limit. |
@@ -702,7 +702,7 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | State rebuilt by replaying a log (event sourcing) | `src/world/reducer.ts`, `src/world/log.ts`, `src/story/state.ts`, `src/story/store.ts`; append-only triggers in `0001_init.sql` and `0006_story.sql` |
 | Code owns state; the model is a bounded surface layer (neuro-symbolic consensus, PUBG Ally) | The planner proposes, code checks (`checkPlan`, `validatePlan`); the writer cannot change what happens, and choices are made only among legal actions |
 | One point of decision feeding prose and state (Project Sid) | Partly: `takeAction` decides the state and `briefFor` turns it into the brief, the only plot data the writer is given (it also gets the voice sheet, character sheets and earlier chapters); the prose cannot feed state back |
-| Must, should, may and must not (PUBG Ally's reactivity priors) | `Brief` in `src/story/brief.ts`; cooldowns are not built |
+| Must, should, may and must not (PUBG Ally's reactivity priors) | `Brief` in `src/story/brief.ts`; cooldowns on callbacks are built (`src/story/callbacks.ts`), cooldowns on brief items are not |
 | Storylets with prerequisites and effects (Fallen London, Emily Short) | `Action.requires` and `Action.effects` in `src/story/plan.ts` |
 | Acts as bottlenecks (branch and bottleneck) | Three fixed acts; every route that does not end early passes through the same act beats |
 | A few endings turned into many by reading state (Telltale) | Five ending kinds chosen by `endingAfter`; the epilogue names each character |
@@ -744,11 +744,11 @@ The tables below take the "Borrowed ideas" list in PLAN.md, and the mechanisms i
 | Timers that force progress (Drama Llama); pacing by frequency with relax periods (Left 4 Dead) | S3 | Not built as clocks: `StoryState` has no clocks field. Pacing is the pack's `pace` profile and the act gates; forcing timers are not built |
 | Three clocks at different speeds; daily reflection (Project Sid, inZOI) | S3 | Off-screen characters' plans as story operations, moved once per in-world day by a Luna call that cites events |
 | Cooldowns per beat and memory | S3 | Built in `src/story/callbacks.ts`: each earlier choice is called back once, and a callback that carries a cost or a bond rests a chapter or two (E1) |
-| Cascade rules and damping (Dwarf Fortress) | S3 | Rules applied in `takeAction` after effects, with a cap per chapter |
+| Cascade rules and damping (Dwarf Fortress) | S3 | Not built: no cascade and no damping. A genre's stage rules run once each, in a fixed order, for the chosen action (`resolve` in `src/story/stages.ts`, called from `takeAction`) |
 | Relationships that move by rule, each change keeping its cause | S3 | Story operations like the world's interactions, read by `briefFor` as `should` items ("a callback to ..."). The world ladder in `STANDINGS` is the vocabulary to reuse |
 | Canon on a schedule: stay, advance or bridge (Adaptive Narrative Strategy) | S3 | Partly: a canon setting (keep, depart, after) in `Settings` and the reader's terms, with the canon timeline in the world. No per-chapter schedule |
 | Thread ledger | S3 | Built with the act plans: `StoryState` keeps the threads opened and closed, and the gates opened (`src/story/state.ts`) |
-| Character probes; the villain test (Ubisoft NEO NPC) | S2 | Test scenes beside `eval/prose-bench/fixtures.ts`, run by `eval/prose-bench/run.ts`, each writing a major character into a probe scene to compare with the book |
+| Character probes; the villain test (Ubisoft NEO NPC) | S2 | Test scenes beside `eval/prose-bench/fixtures.ts`, run by `eval/prose-bench/run.ts`, each writing a major character into a probe scene to compare with the book. The villain test is built as `src/quality/villain.ts`, run by `scripts/villain.ts` and the `check.villain` eval, not on release |
 | Character limits an author sets (a character never cast as a love interest, one who cannot die) | W3, S3 | Partly: fixed facts and hard rules (Engine H2) refuse a new plan that breaks one (`src/story/checks/invariants.ts`). Limits as structured data, checked against each cast member's `worldName`, are not built |
 | Three memory tiers by authority; retrieval filtered by story state (state-gated GraphRAG); reflections that cite events | S2 | Built (`src/story/memory/recall.ts`): engine state through the brief, the last two chapters, then recalled facts filtered to what is true now and known to the protagonist; a `belief` fact cites the facts behind it. The agents' world tools apply the same idea to the world (`asOf`, `knower`) |
 | Bounded scenes with exit conditions (hybrid state-graph pattern) | S3 | Arcs as small state machines in `StoryState`, their exit conditions checked in `takeAction` |
@@ -775,7 +775,7 @@ Ordered by what would most improve the stories you can read today:
 
 ## The book engine: what is built
 
-Built in five phases from [plan/book-engine](../plan/book-engine/00-overview.md) and deployed at commit `c94ad91`. The plan's files hold each step's tick and reason; this section says where each part lives. Three fix branches are in progress and are not in `main`: `build/ph6-romance`, `build/ph6-showrunner` and `build/ph6-small`. Their results are recorded in the baselines above, not as merged work.
+Built in five phases from [plan/book-engine](../plan/book-engine/00-overview.md) and deployed at commit `c94ad91`. The plan's files hold each step's tick and reason; this section says where each part lives. The three phase 6 fix branches, `build/ph6-romance`, `build/ph6-showrunner` and `build/ph6-small`, are merged to `main` (checked 11 December 2026). The baselines above are the first paid runs from before those merges.
 
 ```mermaid
 flowchart LR
@@ -851,7 +851,7 @@ As of 10 December 2026, `main` at `6514d80`. Everything above is built and in th
 | **The W3 extras**: fixing citations from the sheet editor; place plates | Not written |
 | **Native situations, story seeds, judged standings** (Engine I2, I3, I5) | Built, not run on a real book: the stages, the Material page review and the readers (showrunner, pool planner, next-read, casting) are tested with mock models; the golden sets have run on the paid models (`builder.situations`, `builder.seeds`), not on a real book |
 | **Clocks and arcs as state machines** (S3) | Not built. The thread ledger, the act gates and the cooldowns are built ([The book engine](#the-book-engine-what-is-built)) |
-| **W4: other people's books** | Not started |
+| **W4: other people's books** | Partly. An upload with the three rights answers, which checks author sign-in (`bringIn` in `app/worlds/book-actions.ts`, `src/corpus/upload.ts`), and a build job on the queue runner, which checks the work's owner (`authorizeWork`, `src/builder/job/runner.ts`). Rebuilding only changed chapters and a review queue a non-developer can use are not verified |
 
 
 ### S2: story memory
@@ -886,7 +886,7 @@ Luna at medium reasoning proposes the facts after each chapter (`story.memory.re
 | `d9925547` | v5, two checks | 52 | 7 findings, 4 real slips, 3 excused | 8 of 10 | $0.462 | Failed: 4 real slips left |
 | `5f6bcac2` | v5, two checks, writer v8 | 64 | 2 findings: 1 ambiguous, 1 excused | 8 of 10 | $0.468 | Fails the bar: 0 real slips, but an ambiguous leftover counts as a slip |
 
-The reports are in `eval/stress/runs/` on the branch; the blind labels are in `d9925547.json` (run 5) and `5f6bcac2.json` (run 6: chapter 56, Agnes has a blue envelope that may be Bessie's and no handover is shown, ambiguous; chapter 92, the everyday spare key, a new occurrence, excused). Plants scored at `f82ec62`: 50 of 60 over three scorings (83%, floor 80%). The plant sets and the plant-scoring rule (two checks, three scorings: 54 of 60 caught, 90%) are in `eval/stress/plants/` and `2026-12-09-plants-union.json`. Two things the owner may want to weigh: the plant set was changed after run 2 (three ambiguous event plants rewritten as retellings, three replaced by status plants), and the pass condition was loosened from "0 left" to "0 real slips left". The overnight log records each: the plant rewrite by the lead and the Opus review, the looser bar by the owner.
+The reports are in `eval/stress/runs/` on main; the blind labels are in `d9925547.json` (run 5) and `5f6bcac2.json` (run 6: chapter 56, Agnes has a blue envelope that may be Bessie's and no handover is shown, ambiguous; chapter 92, the everyday spare key, a new occurrence, excused). Plants scored at `f82ec62`: 50 of 60 over three scorings (83%, floor 80%). The plant sets and the plant-scoring rule (two checks, three scorings: 54 of 60 caught, 90%) are in `eval/stress/plants/` and `2026-12-09-plants-union.json`. Two things the owner may want to weigh: the plant set was changed after run 2 (three ambiguous event plants rewritten as retellings, three replaced by status plants), and the pass condition was loosened from "0 left" to "0 real slips left". The overnight log records each: the plant rewrite by the lead and the Opus review, the looser bar by the owner.
 
 **The review loop** (`src/story/review.ts`, `story.review` v1) has produced one proposal, `eval/review/2026-12-08-0002ba44.md`, which the owner's pending-decisions review (the Opus session, acting for the owner) rejected as written; a narrower deadline rule goes to the director and the graders.
 
@@ -941,13 +941,13 @@ Added 10 December 2026. A prompt, model or loop change is measured on a golden s
 | check.villain | ph5 (luna) | 15 of 18 | |
 | agent.casting | ph5 (luna) | 15 of 24 | ph4-luna: 0 of 24 |
 | agent.chronicler | ph5 (luna) | 23 of 27 | ph4-luna: 22 of 27, 3 errored |
-| agent.showrunner | ph5 (terra) | 8 of 30 | $1.29 spent of a $4 cap; fix on `build/ph6-showrunner`, not merged |
+| agent.showrunner | ph5 (terra) | 8 of 30 | $1.29 spent of a $4 cap; fix merged to main (`build/ph6-showrunner`); re-run in commit `c9cd733` |
 | story.choices | ph5 (luna) | 20 of 30 | 3 runs ungraded; ph4-luna: 22 of 33 |
 | story.plan.leaks | ph5 (luna) | 29 of 45 | ph4-luna: 13 of 45 |
-| story.plan.romance | ph5 (terra) | 4 of 24 | ph4-luna: 0 of 24, 21 errored; fix on `build/ph6-romance`, not merged |
+| story.plan.romance | ph5 (terra) | 4 of 24 | ph4-luna: 0 of 24, 21 errored; fix merged to main (`build/ph6-romance`); re-run in commit `da15958` |
 | story.memory.confirm | ph4-luna (luna) | 35 of 36 | |
 
-These are the first paid runs. None is a re-run; the fixes on the three branches in progress will need new runs.
+These are the first paid runs, from before the phase 6 merges. The re-runs are in commits `c9cd733`, `da15958` and `9120bd8`; this table does not summarise them.
 
 - Older tools stay: the answer keys (`eval/keys`, `eval/fact-keys`, `eval/relationship-keys`, scored by `npm run key-recall`), the prose bench and blind judge, the stress run and the bot runs.
 

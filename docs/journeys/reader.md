@@ -1,6 +1,8 @@
 # The reader's journey
 
-Designed 9 December 2026 on branch `design/reader-journey`, for the owner's approval before anything is built. The author's journey is designed in parallel in `docs/journeys/author.md`.
+Designed 9 December 2026 on branch `design/reader-journey`, for the owner's approval before anything is built.
+
+**Status, 11 December 2026 (checked against `main` at `9a4080f`).** Part of this is built. Medium and novel are offered on the world page (`app/w/[world]/rules.ts`), and a length asked for there reaches the planner (`src/story/ask.ts`); the novel gate is not run, so the longer lengths are visible but unproven. The risk lines and loss endings below describe the 9 December state, and this pass did not re-check the reading page's choices or the edition page's settings (`app/t/[slug]/read/actions.ts`). The author's journey is designed in parallel in `docs/journeys/author.md`.
 
 It builds on two pieces of work running at the same time: the reading-page session (no risk labels, choices as story moments, the journal as a reader's record, endings that differ in tone) and the rewrite of PRODUCT.md and PLAN.md (a novel with choices, not a game). Where this journey needs the reading page to change, it says so below; it edits none of their files.
 

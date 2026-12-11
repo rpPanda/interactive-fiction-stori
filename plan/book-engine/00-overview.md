@@ -35,7 +35,7 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
 
 ## Steps
 - [x] Engine A: foundations, agent harness and world access (A7 measured on the live queue: at least 10 minutes)
-- [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality is open: the first paid run passed 4 of 24, and the fix is on build/ph6-romance, not merged)
+- [x] Engine B: genre-neutral story core and packs (phases 1–3; romance planning quality is open: the first paid run passed 4 of 24, and the fix is merged to main, as build/ph6-romance)
 - [x] Engine C: author and narrator (phase 3; v12 writer behind non-default narration until the paid bench)
 - [x] Engine D: cast, canon and entry points (phase 3; long-plan route checks come with Engine E continuity)
 - [x] Engine E part 1: chapter director upgrades in code
@@ -52,12 +52,12 @@ Turn today's engine (one genre, mystery; one length, three chapters; a director 
   - Phase 1: Engine A (agent harness, world tools, pinned versions, the queue spike) and G1.
   - Phases 2 to 4: Engine B (packs, the genre-neutral plan, romance), C, D, E1 and E4 (the showrunner), F, H, and G2 to G12 except G6.
   - Phase 5: act plans at each break (E2, E5), Engine I, and the bot runs, gates and quality checks (J3 to J8). Medium length (E8) is built on the same path; the plan files do not date it more closely.
-- **In progress, not merged.** Do not treat their content as built until they merge.
+- **Merged to main after `c94ad91` (checked 11 December 2026).** The bullets give each branch's first paid run, from before its merge. Their re-runs are in commits `c9cd733`, `da15958` and `9120bd8`.
   - `build/ph6-romance`: the romance planner counts standings only when actions set them, plus the romance eval. The first paid terra run of `story.plan.romance` passed 4 of 24.
   - `build/ph6-showrunner`: agent runs spend their cap by what steps cost (showrunner budget accounting). The first paid showrunner run passed 8 of 30.
   - `build/ph6-small`: small-model checks on luna. The first luna runs passed 29 of 45 (`story.plan.leaks`) and 20 of 30 (`story.choices`).
 - **Measured:** A7, the queue's wall-clock limit, held 10.1 minutes on the live queue (see [docs/DEPLOY.md](../../docs/DEPLOY.md)). Chunking stays off.
-- **Open next:** E9 (the novel gate and the paid bot run), G6 (visual brief and art sub-agent), J9 and J10, and the three fix branches above.
+- **Open next:** E9 (the novel gate and the paid bot run), G6 (visual brief and art sub-agent), J9 and J10. The three phase 6 fix branches are merged.
 
 ## Later
 

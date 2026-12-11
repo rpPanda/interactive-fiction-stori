@@ -121,7 +121,7 @@ Whichever agent work kind uses it carries `chunk` in its message and restores in
 
 ## Known limits (from review, not fixed)
 
-- Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so two queue consumers (`max_concurrency` 2) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A call that was sent but never priced counts $0.20 against the month.
+- Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so up to six queue consumers (`max_concurrency` 6 in `wrangler.jsonc`) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A call that was sent but never priced counts $0.20 against the month.
 - A book's build is one queue delivery, and a queue consumer is cut off after 15 minutes. The runner's lease then lapses after a minute and the reading page re-queues the build when someone opens it; with nobody watching, a build longer than 15 minutes waits until the page is opened. A build still held by a runner whose lease has not lapsed is not run twice, but a runner cut off in the middle of a stage can finish that stage's write after another has taken over. Both are the lease design's, noted in review of the invitation work, not fixed. A short book (under about 30,000 words) finishes in one delivery.
 - An author promoted to superadmin keeps the payer recorded on a build they started earlier (their own key); new work is on the site's.
 - A held database lock uses one pooled connection and its work another; many simultaneous memory jobs on one instance could wait on the pool.
@@ -180,7 +180,7 @@ The cover cap `PLATE_CAP_USD` ($2) follows the same rule: it counts site-paid co
 
 ### Reservations
 
-Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` can stay at 2. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
+Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
 
 ### Who pays for a build that paused
 

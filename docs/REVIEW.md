@@ -4,6 +4,28 @@ For the owner. What is built, which ideas from other games the plan borrows and 
 
 Written 9 December 2026 against `main` at `4f6d628`. Nothing is pushed. The engineering detail, with the diagrams, is in [ARCHITECTURE.md](ARCHITECTURE.md); this page points into it and does not repeat it.
 
+## Status note, 11 December 2026
+
+Checked in code against `main` at `9a4080f`. Sections A to C below are the 9 December snapshot and still say what they said; this note and the 10 December one after it are the current status where they differ.
+
+- **W4 (other people's books):** an upload and build path exists. The upload form asks whose book it is (three rights answers) and the build runs as a queued job (`bringIn` in `app/worlds/book-actions.ts`, `src/corpus/upload.ts`, `src/builder/job/runner.ts`). Starting a build checks the work's owner (`authorizeWork`). Not verified: rebuilding only changed chapters, a review queue a non-developer can use, and a real outside book built through the flow (none recorded here).
+- **S2 and the reader bots are on main.** `feat/story-memory` is merged (`77ee908`): `src/story/memory/`, `src/story/bots.ts`, `src/story/grade.ts` and `src/story/review.ts` are on main. S2's bar is not met: the 100-chapter run with no real slip is still open (run 6 had one ambiguous leftover, see ARCHITECTURE).
+- **Phase 6 is merged:** `build/ph6-romance`, `build/ph6-showrunner` and `build/ph6-small`. The paid-run numbers in section B and in ARCHITECTURE are first runs from before their merges. Their re-runs are in commits `c9cd733`, `da15958` and `9120bd8`; their numbers are not summarised here.
+- **Output check, cooldowns, polish and the villain test:**
+  - The output check (`src/story/checks/output.ts`, migration `0026`) reads a chapter before release. It applies to stories begun with the author controls.
+  - Cooldowns: a callback that carries a cost rests one chapter, a bond two (`src/story/callbacks.ts`). Brief items have no cooldowns.
+  - Polish: `writeChapter` runs `polishChapter` (`src/story/telling/polish.ts`) on paragraphs with stock phrases.
+  - Villain test: `src/quality/villain.ts`, run by `scripts/villain.ts` and the `check.villain` eval. No story runs it on release.
+- **Queue concurrency:** six consumers (`max_concurrency` 6 in `wrangler.jsonc`, commit `ac1b028`). DEPLOY.md said 2 and is corrected.
+- **Site sign-in:** production sets `SITE_SIGNIN_REQUIRED=on`, so every page except sign-in needs a session, and `SIGNUP=on`, so sign-up is open (`src/auth/site.ts`).
+- **Ending tones:** three tones, hopeful, bittersweet and dark (`ENDING_KINDS` in `src/story/plan-parts.ts`). The tone is set when the last choice is taken, from the state (`reckoning(next).tone` in `src/story/state.ts`). The 9 December rows that name `endingAfter` are out of date.
+- **Casting traits:** casting reads each character's traits, wants, fears and standings from their sheets and scores them for each role (`src/story/casting.ts`). What is not built is traits scaling reactions, the Crusader Kings 3 idea.
+- **Cascades:** there is no simulated cascade (one world event setting off another) and no damping. Two other things named "cascade" exist in code: deletes that cascade from a world (`db/migrations/0038_world_cascade.sql`) and the grading cascade of layered graders (`src/quality/cascade.ts`). A genre's stage rules run once each, in a fixed order, for the chosen action (`resolve` in `src/story/stages.ts`).
+- **Prose model on the site:** prose and small calls run on gpt-6-luna at xhigh, and the director on gpt-6.1-terra at high (`SITE_EFFORTS` in `src/llm/providers.ts`). The polish pass uses the prose role, so it is also luna at xhigh on the site.
+- **Medium and novel:** offered on the world page (`app/w/[world]/rules.ts`) and the commission page defaults to medium. The novel gate (book engine E9) and a paid bot run of a novel are not run, so the two lengths are visible but not proven.
+- **J9 (the review gate for each phase) is open.**
+- **Still open:** S2's bar, the novel gate, blending genres (S7), W5, and the section C decisions unless a line above says otherwise.
+
 ## Status note, 10 December 2026
 
 This page is the 9 December snapshot. Sections A and C describe that day; where they differ from the code they are out of date. The current state is in [plan/book-engine/00-overview.md](../plan/book-engine/00-overview.md) and in [ARCHITECTURE.md](ARCHITECTURE.md), under "The book engine". As of `main` at `6514d80`, with book-engine phases 1 to 5 deployed at `c94ad91`:

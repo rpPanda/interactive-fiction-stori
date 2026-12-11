@@ -44,7 +44,7 @@ async function Tonight() {
   const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = tonight.map((t) => {
     const card = cardOf(t, plates[t.slug]);
-    return { ...coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length) };
+    return { ...coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length, card.chapters) };
   });
 
   return (

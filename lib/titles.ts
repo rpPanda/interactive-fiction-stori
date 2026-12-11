@@ -3,7 +3,7 @@
 // only what is printed.
 import type { CoverTitle } from "@/components/Cover";
 import type { Genre } from "@/lib/catalogue";
-import type { Canon, Length, Tone } from "@/src/story/terms";
+import { LENGTH_CHAPTERS, type Canon, type Length, type Tone } from "@/src/story/terms";
 import type { Title } from "@/src/story/titles";
 
 export type TitleCard = {
@@ -67,26 +67,30 @@ export function sourceLine(world: string, book: string | null, author: string | 
   return `From ${book}${author ? `,${by}` : ""}`;
 }
 
-const LENGTH_TEXT: Record<Length, { kind: string; line: string; fact: string; note: string; planning: string }> = {
-  short: { kind: "A short story", line: "A short story of about 20 minutes", fact: "A short story, about 20 minutes", note: "From about 20 minutes", planning: "about three minutes" },
-  medium: { kind: "A medium story", line: "A medium story of about an hour", fact: "A medium story, about an hour", note: "From about an hour", planning: "about six minutes" },
-  novel: { kind: "A novel", line: "A novel of about two hours", fact: "A novel, about two hours", note: "From about two hours", planning: "about ten minutes" },
-};
+const LENGTH_KIND: Record<Length, string> = { short: "A short story", medium: "A medium story", novel: "A novel" };
+const PLANNING_TIME: Record<Length, string> = { short: "about three minutes", medium: "about six minutes", novel: "about ten minutes" };
+const chapterCount = (chapters: number) => `${chapters} ${chapters === 1 ? "chapter" : "chapters"}`;
 
-/** "A short story of about 20 minutes", "A medium story of about an hour", "A novel of about two hours". */
-export const lengthLine = (length: Length) => LENGTH_TEXT[length].line;
+/** The chapter range for a new plan of this length; use the title's chapter count when its plan is available. */
+export function chapterRange(length: Length) {
+  const { min, max } = LENGTH_CHAPTERS[length];
+  return min === max ? chapterCount(min) : `${min}–${max} chapters`;
+}
 
 /** "A short story", "A medium story", "A novel". */
-export const lengthKind = (length: Length) => LENGTH_TEXT[length].kind;
+export const lengthKind = (length: Length) => LENGTH_KIND[length];
 
-/** The short note under a cover: "From about 20 minutes". */
-export const lengthNote = (length: Length) => LENGTH_TEXT[length].note;
+/** The short note under a cover: an exact plan count, or the range for a length without a plan. */
+export const lengthNote = (length: Length, chapters?: number) => (chapters === undefined ? chapterRange(length) : chapterCount(chapters));
 
 /** How long a story of this length takes to plan for one reader: "about six minutes". */
-export const planningTime = (length: Length) => LENGTH_TEXT[length].planning;
+export const planningTime = (length: Length) => PLANNING_TIME[length];
 
-/** The same as a fact after "Length": "A short story, about 20 minutes". */
-export const lengthFact = (length: Length) => LENGTH_TEXT[length].fact;
+/** The same as a fact after "Length": "A short story, 4 chapters". */
+export const lengthFact = (length: Length, chapters?: number) => `${lengthKind(length)}, ${lengthNote(length, chapters)}`;
+
+/** "A short story of 4 chapters", or the title's exact count when its plan is known. */
+export const lengthLine = (length: Length, chapters?: number) => `${lengthKind(length)} of ${lengthNote(length, chapters)}`;
 
 /** "Doyle’s book": the author's surname, for "close to …". */
 export function closeTo(author: string | null) {
@@ -96,9 +100,9 @@ export function closeTo(author: string | null) {
 
 const lower = (s: string) => s.replace(/^./, (c) => c.toLowerCase());
 
-/** The defaults as one printed line: "A short story of about 20 minutes, close to Doyle’s book, told through Agnes Pell’s eyes." */
-export function defaultsLine(t: Pick<TitleCard, "author" | "telling" | "length">) {
-  return `${lengthLine(t.length)}, close to ${closeTo(t.author)}, told ${lower(t.telling)}.`;
+/** The defaults as one printed line: "A short story of 3 chapters, close to Doyle’s book, told through Agnes Pell’s eyes." */
+export function defaultsLine(t: Pick<TitleCard, "author" | "telling" | "length" | "chapters">) {
+  return `${lengthLine(t.length, t.chapters)}, close to ${closeTo(t.author)}, told ${lower(t.telling)}.`;
 }
 
 /** The first sentence of a paragraph, for the two lines an onward title gets. */

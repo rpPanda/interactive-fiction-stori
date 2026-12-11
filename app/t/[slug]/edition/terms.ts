@@ -1,6 +1,6 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
-import { closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
+import { chapterRange, closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
 import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { CANONS, DEFAULT_GENRE, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
 
@@ -12,9 +12,9 @@ export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
 
 /** What each length offers as its detail line on Your edition. */
 export const LENGTH_DETAIL: Record<Length, string> = {
-  short: "4 chapters, about 20 minutes",
-  medium: "6–8 chapters, about an hour",
-  novel: "11–14 chapters, about two hours",
+  short: chapterRange("short"),
+  medium: chapterRange("medium"),
+  novel: chapterRange("novel"),
 };
 
 export function isLength(value: string): value is Length {
@@ -71,9 +71,9 @@ const CANON_IN_LINE: Record<Canon, (author: string | null) => string> = {
   after: () => "beginning after the books end",
 };
 
-/** "A short story of about 20 minutes, close to Doyle’s book, and tense." */
-export function termsLine({ length = "short", canon, tone, author }: { length?: Length; canon: Canon; tone: Tone; author: string | null }) {
-  return `${lengthLine(length)}, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
+/** "A short story of 3 chapters, close to Doyle’s book, and tense." */
+export function termsLine({ length = "short", chapters, canon, tone, author }: { length?: Length; chapters?: number; canon: Canon; tone: Tone; author: string | null }) {
+  return `${lengthLine(length, chapters)}, ${CANON_IN_LINE[canon](author)}, and ${tone}.`;
 }
 
 const LEAD_LINE: Record<CastDefault, string | null> = { "leads-present": null, "leads-central": "The leading people at the centre", "leads-absent": "Without the leading people" };

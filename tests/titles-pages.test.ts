@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterOf, keptReadTitle } from "@/lib/read-title";
-import { closeTo, coverOf, defaultsLine, firstSentence, sourceLine } from "@/lib/titles";
+import { closeTo, coverOf, defaultsLine, firstSentence, lengthNote, sourceLine } from "@/lib/titles";
 import { cardOf } from "@/src/story/card";
 import type { Title } from "@/src/story/titles";
 
@@ -31,8 +31,10 @@ describe("what the pages print of a title", () => {
   it("makes the world's address word and the defaults line from the title's own data", () => {
     const card = cardOf(title);
     expect(card.world.slug).toBe("sherlock-holmess-london");
-    expect(defaultsLine(card)).toBe("A short story of about 20 minutes, close to Doyle’s book, told through Ruth Ashby’s eyes.");
-    expect(defaultsLine({ ...card, length: "novel" })).toBe("A novel of about two hours, close to Doyle’s book, told through Ruth Ashby’s eyes.");
+    expect(defaultsLine(card)).toBe("A short story of 3 chapters, close to Doyle’s book, told through Ruth Ashby’s eyes.");
+    expect(defaultsLine({ ...card, length: "novel", chapters: 12 })).toBe("A novel of 12 chapters, close to Doyle’s book, told through Ruth Ashby’s eyes.");
+    expect(lengthNote("novel")).toBe("11–14 chapters");
+    expect(lengthNote("novel", 11)).toBe("11 chapters");
     expect(closeTo(null)).toBe("the book");
   });
 

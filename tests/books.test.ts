@@ -63,6 +63,13 @@ describe("what a book says of its place", () => {
     });
   });
 
+  it("uses the live story target without falling back to an older chapter count", () => {
+    const novel = { ...book, edition: { ...book.edition, length: "novel" as const } };
+    expect(placeLines(novel, { target: 12, chapters: [chapter(1, true)], ending: null }, NOW).where).toBe(
+      "A novel. Chapter 1 of about 12.",
+    );
+  });
+
   it("says when the next chapter is written and waiting, or still being set", () => {
     const made = sortBooks([["newer", opened("Newer", { readAt: at(8), made: ["follow"], beat: 0 })]]).reading[0];
     const written = { target: 3, chapters: [chapter(1, true, "follow"), chapter(2, true)], ending: null };

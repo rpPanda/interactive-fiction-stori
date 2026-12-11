@@ -6,7 +6,6 @@ import type { ReadTitle } from "@/lib/read-title";
 import { TEXT_STEPS, type TextStep } from "@/lib/reading-kit";
 import { fill, numberWord } from "@/lib/reading-text";
 import { whereLine, type ChapterView, type EndingView, type Paragraph, type StoryView } from "@/lib/story";
-import { lengthOfChapters, type Length } from "@/src/story/terms";
 import type { WhoLine } from "@/src/story/whos-who";
 import { peopleMet } from "./kit-marks";
 import styles from "./read.module.css";
@@ -59,8 +58,6 @@ export function whoIs(person: string, view: Pick<StoryView, "peopleKnown" | "peo
 }
 
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
-
-const LENGTH_WORDS: Record<Length, string> = { short: "a short story", medium: "a story of medium length", novel: "a novel" };
 
 export function Journal({
   open,
@@ -147,12 +144,13 @@ export function Journal({
   }, [askedAt, ask?.n]);
 
   const number = chapter?.number ?? 1;
-  const target = view?.target ?? 3;
+  const target = view?.target;
+  const chaptersInAll = view?.chapters.length ?? number;
   const known = [...new Set(read.filter((b) => b.learns).map((b) => b.learns as string))];
   const sofar = view?.chapters ?? [];
   // Marks for each chapter so far, and the rest of the target left open; the length is a
   // target, so the open marks are only ever "about".
-  const marks = Math.max(target, number);
+  const marks = Math.max(target ?? number, number);
 
   return (
     <dialog
@@ -185,11 +183,11 @@ export function Journal({
               {place ? ` ${place}.` : null}
             </p>
           )}
-          <p className={styles.journalQuiet}>
-            {chapter?.last || ended
-              ? `${capital(numberWord(number))} chapters in all.`
-              : `${capital(LENGTH_WORDS[lengthOfChapters(target)])}, about ${numberWord(target)} chapters.`}
-          </p>
+          {chapter?.last || ended ? (
+            <p className={styles.journalQuiet}>{capital(numberWord(chaptersInAll))} chapters in all.</p>
+          ) : target === undefined ? null : (
+            <p className={styles.journalQuiet}>About {numberWord(target)} chapters.</p>
+          )}
           <ol className={styles.marks} aria-hidden="true">
             {Array.from({ length: ended || chapter?.last ? number : marks }, (_, i) => (
               <li

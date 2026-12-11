@@ -149,7 +149,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
         <h1 className={styles.title}>{t.title}</h1>
         <div className={styles.terms}>
           <p aria-live="polite">
-            {termsLine({ length, canon, tone, author: t.author })}
+            {termsLine({ length, chapters: length === t.length ? t.chapters : undefined, canon, tone, author: t.author })}
             {castPrinted ? ` ${castPrinted}` : ""}
           </p>
           {!locked && !changing ? (

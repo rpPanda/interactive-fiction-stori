@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Journal } from "@/app/t/[slug]/read/Journal";
 import { syntheticPlan } from "@/fixtures/stories/long";
 import { SETTINGS } from "@/fixtures/stories/settlement";
 import { seatLabels, castLine } from "@/app/t/[slug]/edition/terms";
@@ -131,6 +132,36 @@ describe("where you are, in a longer book", () => {
     const html = await page("turn");
     expect(html).toContain("Part two of three, chapter three, Three.");
     expect(await page("hopeful")).toContain("It ended in part three of three, chapter four.");
+  });
+
+  it("uses the story's target count without guessing a length label or a missing target", () => {
+    const view = compile(STORY, []);
+    const markup = (target?: number) =>
+      renderToStaticMarkup(
+        createElement(Journal, {
+          open: false,
+          onClose: () => {},
+          title: TITLE,
+          view: target === undefined ? null : { ...view, target },
+          chapter: view.chapters[0],
+          ended: null,
+          read: [],
+          place: null,
+          name: TITLE.defaultName,
+          wholeChapter: false,
+          onWholeChapter: () => {},
+          reduced: false,
+          journalName: "Journal",
+          night: false,
+          nightChoice: "auto",
+          onNight: () => {},
+          textStep: "standard",
+          onTextStep: () => {},
+        }),
+      );
+    expect(markup(11)).toContain("About eleven chapters.");
+    expect(markup(11)).not.toContain("medium length");
+    expect(markup()).not.toContain("About three chapters.");
   });
 });
 

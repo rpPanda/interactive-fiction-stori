@@ -299,13 +299,31 @@ export const PLAYTHROUGHS = 2000;
 
 /** Fewer expected hits than this in the runs of a playthroughs is a warning: the sample is not expected to show the branch once. */
 export const RARE_HITS = 1;
+/** Float slack at the threshold: a count within this of RARE_HITS is not below it, so a sum that is one in the exact arithmetic is not warned. */
+const HITS_EPS = 1e-9;
+const rare = (hits: number) => hits < RARE_HITS - HITS_EPS;
 
-/** The chance a run reaches each tone, thread outcome and action (or the expected hits in the runs), and stops with no legal action. */
+/**
+ * An expected count for a warning or a report. A count below one is rounded down, never up, so it never reads as "1.00" (0.9996
+ * is "0.99"); a positive count under a hundredth is "under 0.01" rather than "0.00".
+ */
+export const hitsText = (n: number): string => {
+  if (n === 0) return "0";
+  if (n < 0.01) return "under 0.01";
+  if (rare(n)) return (Math.floor(n * 100 + HITS_EPS) / 100).toFixed(2);
+  return n.toFixed(2);
+};
+
+/**
+ * The chance a run reaches each tone, thread outcome and action, and stops with no legal action (Shares.stranded). Summed over
+ * the runs instead, the same numbers are expected hits. A run takes each action at most once, since an action is offered after one
+ * chapter and a run visits each chapter once, so an action's expected count is its probability, not a count that can exceed one.
+ */
 export interface Shares {
   tones: Record<EndingKind, number>;
   /** For each thread, the chance of each of its outcomes ("none" for a run no outcome's rule held in). */
   outcomes: Record<string, Record<string, number>>;
-  /** For each action, how many times a run is expected to take it. */
+  /** For each action, the chance a run takes it (its expected count per run). */
   branches: Record<string, number>;
   stranded: number;
 }
@@ -324,10 +342,11 @@ export interface Playthroughs {
   stranded: number;
   /**
    * The exact shares of the same uniform choice, summed over the state graph rather than sampled, and their expected hits in `runs`
-   * (which do not depend on the seed). Null when the graph has more than `maxStates` states: `warnings` says so.
+   * (which do not depend on the seed). Computed only when asked (`exact: true`), so a planning gate does not pay for it: null
+   * otherwise, and null when the graph has more than `maxStates` states (`warnings` says so).
    */
   exact: { shares: Shares; hits: Shares } | null;
-  /** Diagnostics for a caller to show, never a gate: each tone, outcome or action expected fewer than RARE_HITS times, and why `exact` is missing. spineProblems does not read them. */
+  /** Diagnostics for a caller to show, never a gate: each tone, outcome or action expected fewer than RARE_HITS times, and why `exact` is missing. Empty unless `exact` was asked for. spineProblems does not read them. */
   warnings: string[];
 }
 
@@ -347,7 +366,7 @@ function seeded(seed: number) {
  * choice a reader can have). A state's legal actions and endings ahead are fixed by its signature, so each signature is
  * expanded once and a run is only table lookups: thousands of runs of a novel take a fraction of a second.
  */
-export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYTHROUGHS, seed = 1, maxStates = MAX_STATES }: { runs?: number; seed?: number; maxStates?: number } = {}): Playthroughs {
+export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYTHROUGHS, seed = 1, maxStates = MAX_STATES, exact = false }: { runs?: number; seed?: number; maxStates?: number; exact?: boolean } = {}): Playthroughs {
   const found: Playthroughs = {
     runs,
     seed,
@@ -384,9 +403,11 @@ export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYT
       }
     }
   }
-  const shares = exactShares(plan, settings, maxStates);
-  found.exact = shares && { shares, hits: scaled(shares, runs) };
-  found.warnings = rareWarnings(found, maxStates);
+  if (exact) {
+    const shares = exactShares(plan, settings, maxStates);
+    found.exact = shares && { shares, hits: scaled(shares, runs) };
+    found.warnings = rareWarnings(found, maxStates);
+  }
   return found;
 }
 
@@ -475,16 +496,16 @@ function rareWarnings(found: Playthroughs, maxStates: number): string[] {
   if (!found.exact) return [`warning: exact expected hits are unavailable: the plan's state graph has more than ${maxStates} states, so rare branches are not reported`];
   const { hits } = found.exact;
   const note = (subject: string, n: number) =>
-    n === 0 ? `warning: ${subject} is never reached (0 expected hits in ${found.runs} runs)` : `warning: ${subject} has ${n.toFixed(2)} expected hits in ${found.runs} runs, below ${RARE_HITS}`;
+    n === 0 ? `warning: ${subject} is never reached (0 expected hits in ${found.runs} runs)` : `warning: ${subject} has ${hitsText(n)} expected hits in ${found.runs} runs, below ${RARE_HITS}`;
   return [
-    ...ENDING_KINDS.filter((k) => hits.tones[k] < RARE_HITS).map((k) => note(`the ${k} ending`, hits.tones[k])),
+    ...ENDING_KINDS.filter((k) => rare(hits.tones[k])).map((k) => note(`the ${k} ending`, hits.tones[k])),
     ...Object.entries(hits.outcomes).flatMap(([thread, outcomes]) =>
       Object.entries(outcomes)
-        .filter(([k, n]) => k !== "none" && n < RARE_HITS)
+        .filter(([k, n]) => k !== "none" && rare(n))
         .map(([k, n]) => note(`thread ${thread}, outcome "${k}"`, n)),
     ),
     ...Object.entries(hits.branches)
-      .filter(([, n]) => n < RARE_HITS)
+      .filter(([, n]) => rare(n))
       .map(([k, n]) => note(`action "${k}"`, n)),
   ];
 }
@@ -645,7 +666,7 @@ export function describePlaythroughs(found: Playthroughs): string {
     `  tones: ${ENDING_KINDS.map((k) => `${k} ${share(found.tones[k])}`).join(", ")}`,
     ...Object.entries(found.outcomes).map(([thread, o]) => `  thread ${thread}: ${Object.entries(o).map(([k, n]) => `${k} ${share(n)}`).join(", ")}`),
     never.length ? `  no run takes: ${never.join(", ")}` : "  every action is taken by some run",
-    ...(found.exact ? [`  expected hits (exact): ${ENDING_KINDS.map((k) => `${k} ${found.exact!.hits.tones[k].toFixed(1)}`).join(", ")}`] : []),
+    ...(found.exact ? [`  expected hits (exact): ${ENDING_KINDS.map((k) => `${k} ${hitsText(found.exact!.hits.tones[k])}`).join(", ")}`] : []),
     ...found.warnings.map((w) => `  ${w}`),
   ].join("\n");
 }
@@ -660,7 +681,7 @@ export function describePlan(plan: StoryPlan, settings: Settings): string {
     `routes by tone: ${ENDING_KINDS.map((k) => `${k} ${found.routesByTone[k]}`).join(", ")}`,
     `hopeful routes by first choice: ${Object.entries(found.openings).map(([k, n]) => `${k} ${n}`).join(", ")}`,
     found.deadEnds.length ? `dead ends:\n${found.deadEnds.map((d) => `  ${d}`).join("\n")}` : "no dead ends",
-    ...(plan.acts.length > LISTABLE_CHAPTERS ? [describePlaythroughs(playthroughs(plan, settings))] : []),
+    ...(plan.acts.length > LISTABLE_CHAPTERS ? [describePlaythroughs(playthroughs(plan, settings, { exact: true }))] : []),
   ];
   return lines.join("\n");
 }

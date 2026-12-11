@@ -24,11 +24,11 @@ vi.mock("@/src/story/memory/record", () => ({ findContradictions: vi.fn(async ()
 
 import { briefFor, isKeyChapter, paceOf } from "@/src/story/director";
 import { BONDS_PER_CHAPTER, CALLBACKS_PER_CHAPTER, chooseCallbacks, COLOUR_AFTER, COLOUR_PER_CHAPTER, COOLDOWNS, directed, noneUsed, type Scene } from "@/src/story/callbacks";
-import { describePlaythroughs, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
+import { describePlan, describePlaythroughs, hitsText, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
 import { findContradictions } from "@/src/story/memory/record";
 import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
-import type { Action, StoryPlan } from "@/src/story/plan";
-import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, replayStory, takeAction, type StoryState } from "@/src/story/state";
+import type { Action, EndingKind, StoryPlan } from "@/src/story/plan";
+import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
 const V2: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
@@ -40,6 +40,30 @@ function route(plan: StoryPlan, settings = V2): StoryState[] {
   return states;
 }
 const withActions = (plan: StoryPlan, change: (a: Action) => Action): StoryPlan => ({ ...plan, actions: plan.actions.map(change) });
+/** Every route a reader can take, walked one state at a time with no signature memo: a route's chance is 1 over the legal actions at each chapter, multiplied along it. */
+function bruteForce(plan: StoryPlan, settings: Settings = V2) {
+  const truth = {
+    tones: { hopeful: 0, bittersweet: 0, dark: 0 } as Record<EndingKind, number>,
+    outcomes: Object.fromEntries(plan.threads.map((t) => [t.key, Object.fromEntries([...t.outcomes.map((o) => o.key), "none"].map((k) => [k, 0]))])) as Record<string, Record<string, number>>,
+    branches: Object.fromEntries(plan.actions.map((a) => [a.key, 0])) as Record<string, number>,
+    stranded: 0,
+  };
+  const walk = (state: StoryState, chance: number) => {
+    if (state.ending) {
+      truth.tones[state.ending] += chance;
+      for (const t of plan.threads) truth.outcomes[t.key][reckoning(state).threads[t.key].outcome ?? "none"] += chance;
+      return;
+    }
+    const legal = legalActions(state);
+    if (!legal.length) truth.stranded += chance;
+    for (const a of legal) {
+      truth.branches[a.key] += chance / legal.length;
+      walk(takeAction(state, a.key), chance / legal.length);
+    }
+  };
+  walk(start(plan, settings), 1);
+  return truth;
+}
 
 const act = (key: string, over: Partial<Action> = {}): Action => ({
   key,
@@ -164,7 +188,7 @@ describe("random playthroughs and the checks on each part", () => {
   });
 
   it("expects each tone, outcome and action as an exact share, which with the stranded share sums to one, and the same on every call", () => {
-    const { exact, runs } = playthroughs(medium, V2);
+    const { exact, runs } = playthroughs(medium, V2, { exact: true });
     expect(exact).not.toBeNull();
     const { shares, hits } = exact!;
     expect(Object.values(shares.tones).reduce((a, b) => a + b, 0) + shares.stranded).toBeCloseTo(1, 9);
@@ -172,20 +196,59 @@ describe("random playthroughs and the checks on each part", () => {
     // Every run takes exactly one action in the first chapter.
     expect(medium.actions.filter((a) => a.after === 1).reduce((n, a) => n + shares.branches[a.key], 0)).toBeCloseTo(1, 9);
     expect(hits.tones.hopeful).toBeCloseTo(shares.tones.hopeful * runs, 9);
-    expect(playthroughs(medium, V2).exact).toEqual(exact);
+    expect(playthroughs(medium, V2, { exact: true }).exact).toEqual(exact);
+  });
+
+  it("matches a brute-force walk of every route, state by state with no signature memo, and no action is taken twice in a run", () => {
+    for (const plan of [medium, PLAN]) {
+      const { shares } = playthroughs(plan, V2, { exact: true }).exact!;
+      const truth = bruteForce(plan);
+      for (const k of Object.keys(truth.tones) as EndingKind[]) expect(shares.tones[k]).toBeCloseTo(truth.tones[k], 10);
+      for (const [thread, outcomes] of Object.entries(truth.outcomes)) for (const [k, p] of Object.entries(outcomes)) expect(shares.outcomes[thread][k]).toBeCloseTo(p, 10);
+      for (const [k, p] of Object.entries(truth.branches)) expect(shares.branches[k]).toBeCloseTo(p, 10);
+      expect(shares.stranded).toBeCloseTo(truth.stranded, 10);
+      expect(Math.max(...Object.values(truth.branches))).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("warns of each tone, outcome and action whose expected hits are below one, exactly as the brute-force walk gives them", () => {
+    const truth = bruteForce(medium);
+    for (const runs of [1, 2, 3]) {
+      // Below one with the report's tolerance at the threshold: a count of exactly one is not warned.
+      const below = (p: number) => p * runs < 1 - 1e-9;
+      const expected = [
+        ...Object.entries(truth.tones).filter(([, p]) => below(p)).map(([k]) => `the ${k} ending`),
+        ...Object.entries(truth.outcomes).flatMap(([thread, outcomes]) => Object.entries(outcomes).filter(([k, p]) => k !== "none" && below(p)).map(([k]) => `thread ${thread}, outcome "${k}"`)),
+        ...Object.entries(truth.branches).filter(([, p]) => below(p)).map(([k]) => `action "${k}"`),
+      ];
+      expect(expected.length).toBeGreaterThan(0);
+      const warned = playthroughs(medium, V2, { runs, exact: true }).warnings.map((w) => /^warning: (.+?) (?:has|is never)/.exec(w)![1]);
+      expect(warned.sort()).toEqual(expected.sort());
+    }
+  });
+
+  it("rounds a count under one down, never up to one, and reads a tiny positive count as under a hundredth", () => {
+    expect([hitsText(0.9996), hitsText(0.29), hitsText(0.004), hitsText(0), hitsText(1)]).toEqual(["0.99", "0.29", "under 0.01", "0", "1.00"]);
+  });
+
+  it("computes the exact shares only when asked, so a planning gate does not pay for them; the report asks", () => {
+    const plain = playthroughs(medium, V2);
+    expect(plain.exact).toBeNull();
+    expect(plain.warnings).toEqual([]);
+    expect(describePlan(medium, V2)).toMatch(/expected hits \(exact\): hopeful \d+\.\d\d, bittersweet/);
   });
 
   it("warns about each tone, outcome and action expected fewer than one hit in the runs, and says why when the exact shares are unavailable", () => {
     // The hopeful ending is expected in about a quarter of two runs; the bittersweet ending in more than one.
-    expect(playthroughs(medium, V2).warnings).toEqual([]);
-    const few = playthroughs(medium, V2, { runs: 2 });
+    expect(playthroughs(medium, V2, { exact: true }).warnings).toEqual([]);
+    const few = playthroughs(medium, V2, { runs: 2, exact: true });
     expect(few.warnings.some((w) => /^warning: the hopeful ending has 0\.\d+ expected hits in 2 runs, below 1$/.test(w))).toBe(true);
     expect(few.warnings.some((w) => w.includes("the bittersweet ending"))).toBe(false);
     expect(describePlaythroughs(few)).toMatch(/\n {2}warning: the hopeful ending/);
-    const never = playthroughs(withActions(medium, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } })), V2);
+    const never = playthroughs(withActions(medium, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } })), V2, { exact: true });
     expect(never.exact!.shares.tones.hopeful).toBe(0);
     expect(never.warnings).toContain("warning: the hopeful ending is never reached (0 expected hits in 2000 runs)");
-    const capped = playthroughs(medium, V2, { maxStates: 5 });
+    const capped = playthroughs(medium, V2, { maxStates: 5, exact: true });
     expect(capped.exact).toBeNull();
     expect(capped.warnings).toEqual([expect.stringMatching(/^warning: exact expected hits are unavailable: the plan's state graph has more than 5 states/)]);
     expect(Object.values(capped.tones).reduce((a, b) => a + b, 0)).toBe(capped.runs);

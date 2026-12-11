@@ -83,12 +83,14 @@ const LIVE_POLL = 2500; // how often a live story is read while a chapter is bei
 const FRONTISPIECE_POLLS = 8; // how many more times a finished story is read for its frontispiece, at the settled rate (about two minutes)
 const RETIRED_TEXT =
   "This sample’s live story is retired: it can no longer be begun here. An edition begun earlier still reads, from its place.";
-const PLAN_RETRY = 30_000; // how soon to ask again while no story plan is ready
 
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
+/** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
+const paused = (why: string, failed: boolean) =>
+  `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "Try again once there is room." : "Writing starts again by itself once there is room."}`;
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
@@ -284,6 +286,8 @@ function Book({
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
+  const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
+  const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
@@ -302,6 +306,7 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
+  const blockedWhy = liveView?.blocked ?? null;
   // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
   // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
   // kit leaves open (lib/kit-mood.ts). The reader's comfort is applied over all of it, as ever.
@@ -467,7 +472,6 @@ function Book({
     }
     if (beginning.current) return;
     beginning.current = true;
-    let retry = 0;
     let gone = false;
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
     const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
@@ -479,20 +483,19 @@ function Book({
       if ("storyId" in result) {
         saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
-      } else if ("busy" in result) {
-        setLiveNote("The press is busy just now. The page will try again in a minute.");
-        retry = window.setTimeout(attempt, PLAN_RETRY);
+        setBeginStuck(false);
       } else {
-        setLiveNote(result.error);
+        // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
+        setLiveNote("busy" in result ? "The press is busy just now. Try again in a minute." : result.error);
+        setBeginStuck(true);
       }
     };
     void attempt();
     return () => {
       gone = true;
       beginning.current = false;
-      window.clearTimeout(retry);
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired, beginTry]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -1054,7 +1057,7 @@ function Book({
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {longWait ? <p className={styles.waiting}>{LONG_WAIT_TEXT}</p> : null}
+            {blockedWhy ? <p className={styles.waiting} role="status">{paused(blockedWhy, false)}</p> : longWait ? <p className={styles.waiting}>{LONG_WAIT_TEXT}</p> : null}
           </div>
         ) : null}
 
@@ -1065,6 +1068,7 @@ function Book({
             <p className={styles.waiting}>
               This chapter can’t be set right now, but everything you have read stays here and your place is kept.
             </p>
+            {blockedWhy ? <p className={styles.waiting}>{paused(blockedWhy, true)}</p> : null}
             {isLive ? (
               <>
                 {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
@@ -1167,7 +1171,7 @@ function Book({
         ) : isCurrent && pending ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            <p className={styles.waiting}>{NEXT_CHAPTER_TEXT}</p>
+            <p className={styles.waiting}>{blockedWhy ? paused(blockedWhy, false) : NEXT_CHAPTER_TEXT}</p>
           </div>
         ) : null}
       </section>
@@ -1254,6 +1258,19 @@ function Book({
                   <Link href={t.retired ? "/samples" : `${root}/${t.slug}`} className={styles.textControl}>
                     {t.retired ? "The samples" : "The back cover"}
                   </Link>
+                ) : null}
+                {beginStuck && edition?.set && !t.retired ? (
+                  <button
+                    type="button"
+                    className={styles.textControl}
+                    onClick={() => {
+                      setLiveNote(null);
+                      setBeginStuck(false);
+                      setBeginTry((n) => n + 1);
+                    }}
+                  >
+                    Try again
+                  </button>
                 ) : null}
               </div>
             ) : (

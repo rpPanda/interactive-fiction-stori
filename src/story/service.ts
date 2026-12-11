@@ -21,7 +21,7 @@ import { listPacks } from "@/src/packs";
 import { raisedOutputCap } from "@/src/llm/raise";
 import { requestCeilingUsd } from "@/src/llm/prices";
 import { siteFallbackModelFor, siteModelFor } from "@/src/llm/providers";
-import { limitFromEnv, readerSiteSpend24h, reserveSiteSpend, siteSpend, siteUserDailyUsd, UNKNOWN_CALL_USD } from "@/src/llm/spend";
+import { limitFromEnv, readerSiteSpend24h, reservedSpend, reserveSiteSpend, siteSpend, siteUserDailyUsd, UNKNOWN_CALL_USD } from "@/src/llm/spend";
 import { drawFrontispiece } from "@/src/art/frontispiece";
 import { drawHeadpieces } from "@/src/art/headpiece";
 import { drawPlatesForTitle } from "@/src/plates/draw";
@@ -194,6 +194,26 @@ async function readerOverShare(db: Db, readerId: string | null): Promise<boolean
   const share = siteUserDailyUsd();
   if (share === null || !readerId || (await readerFlags(db, readerId)).isSuperadmin) return false;
   return (await readerSiteSpend24h(db, readerId)) >= share;
+}
+
+/** True when a site-paid reservation of `usd` would fit under the site's limits now: reserve's own check, read without reserving. */
+async function roomFor(db: Db, usd: number): Promise<boolean> {
+  const held = await reservedSpend(db);
+  if (LIMITS.dailyUsd !== null && (await siteSpend(db, "day")) + held + usd > LIMITS.dailyUsd) return false;
+  return LIMITS.monthlyUsd === null || (await siteSpend(db, "month")) + held + usd <= LIMITS.monthlyUsd;
+}
+
+/**
+ * Why paid work for a story is paused by the budget, as the reader is told it; null when its next writing may start. Checked
+ * the way reserve and pay check it, so a reader is never told of a pause that is not there, nor shown none while writing refuses.
+ */
+export async function budgetBlock(storyId: string): Promise<string | null> {
+  const db = storyDb();
+  const payer = await payerOf(db, await storyWho(db, storyId));
+  if (payer.readerPaid) return (await payer.capReached()) ? "the monthly limit you set for your own key is reached" : null;
+  if (await readerOverShare(db, payer.readerId)) return "you have used what the site's keys allow each reader in a day";
+  const { current } = await writeReserve(db, storyId);
+  return (await roomFor(db, current)) ? null : "the site's budget for new stories is spent for now";
 }
 
 /**
@@ -681,12 +701,6 @@ async function needsRemembering(db: Db, state: StoryState, currentWritten: boole
 
 const MAX_RETRIES_PER_DAY = 3;
 
-/** True when the site's spend has reached a limit that is set. */
-async function siteIsFull(db: Db): Promise<boolean> {
-  const { dailyUsd, monthlyUsd } = LIMITS;
-  return (dailyUsd !== null && (await siteSpend(db, "day")) >= dailyUsd) || (monthlyUsd !== null && (await siteSpend(db, "month")) >= monthlyUsd);
-}
-
 /**
  * Clears a failed or held chapter the reader is waiting on so it is written again (a held one goes through the release gate again,
  * and a failed one continues after what was written). The one way an error is cleared: a writer that finds one leaves the chapter alone.
@@ -716,8 +730,7 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     .where("created_at", ">", sql<Date>`now() - interval '24 hours'`)
     .executeTakeFirstOrThrow();
   if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2) return false;
-  const payer = await payerOf(db, await storyWho(db, storyId));
-  if (payer.readerPaid ? await payer.capReached() : (await siteIsFull(db)) || (await readerOverShare(db, payer.readerId))) return false;
+  if (await budgetBlock(storyId)) return false;
   const cleared = await db
     .updateTable("story_chapter")
     .set({ error: null, retries: sql<number>`case when retried_at > now() - interval '24 hours' then retries + 1 else 1 end`, retried_at: sql<Date>`now()` })
@@ -731,8 +744,15 @@ export async function retryFailed(storyId: string): Promise<boolean> {
   return Boolean(cleared);
 }
 
+/**
+ * The story as the reader sees it. Writing that is waiting (or a failed chapter) that the budget holds back is told as `blocked`,
+ * so the page says so rather than waiting for words that will not come; a story that is ended or closed never is.
+ */
 export async function read(storyId: string): Promise<ReaderStory | null> {
-  return storyView(storyDb(), storyId);
+  const view = await storyView(storyDb(), storyId);
+  if (!view || view.closed || view.ending || !(view.failed || (await needsWriting(storyId)))) return view;
+  const blocked = await budgetBlock(storyId);
+  return blocked ? { ...view, blocked } : view;
 }
 
 /**

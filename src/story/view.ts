@@ -40,6 +40,8 @@ export interface ReaderStory extends StoryView {
   frontispiecePending?: boolean;
   /** A part page's headpiece picture is on its way: the page keeps reading the story as it does, and sets it when it comes. */
   headpiecePending?: boolean;
+  /** Why the budget holds back the writing this story waits for (service.ts budgetBlock): set only while it does. */
+  blocked?: string;
   /** What the world adds to each person met, by name: only where the view was asked for it (storyView's `world`, the who's who's own read). */
   peopleWorld?: Record<string, WhoLine[]>;
 }

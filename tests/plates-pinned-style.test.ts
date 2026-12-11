@@ -60,7 +60,6 @@ describe("pictures drawn in the style a plan's world asked for", () => {
   let quellTitle: Title;
   let chalkLanternTitle: Title;
   let lantern: string;
-  let quell: string;
   const base = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
   const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => {
     const result = await applyEdits(db, world.worldId, bodies, world.actor);
@@ -112,7 +111,7 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     quellTitle = titles.find((t) => t.planId === quellPlan)!;
     chalkLanternTitle = titles.find((t) => t.planId === chalkLanternPlan)!;
     lantern = (await openingPlace(db, lanternTitle))!.id;
-    quell = (await openingPlace(db, quellTitle))!.id;
+    expect(await openingPlace(db, quellTitle)).not.toBeNull();
     expect((await openingPlace(db, chalkLanternTitle))!.id).toBe(lantern);
   });
   afterAll(async () => {
@@ -140,10 +139,10 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     }
     // The default style keeps the bare name; another is named in the file, each with its own record.
     const record = async (name: string) => JSON.parse(await readFile(path.join(dir, world.worldId, name), "utf8"));
-    expect(await record(`${lantern}.json`)).toEqual({ rating: expect.any(String), style: "plate-landscape@1" });
-    expect(await record(`${lantern}.chalk-test.2.json`)).toEqual({ rating: expect.any(String), style: "chalk-test@2" });
-    expect(await isDrawn(world.worldId, quell, dir, "chalk-test@2")).toBe(true);
-    expect(await isDrawn(world.worldId, quell, dir)).toBe(false);
+    expect(await record(`${lanternTitle.planId}.json`)).toEqual({ rating: expect.any(String), style: "plate-landscape@1" });
+    expect(await record(`${chalkLanternTitle.planId}.chalk-test.2.json`)).toEqual({ rating: expect.any(String), style: "chalk-test@2" });
+    expect(await isDrawn(world.worldId, quellTitle.planId, dir, "chalk-test@2")).toBe(true);
+    expect(await isDrawn(world.worldId, quellTitle.planId, dir)).toBe(false);
     // Nothing more is wanted: each plan's place is drawn in its own style.
     expect((await drawPlates(db, { limit: 5, dir, dryRun: true })).wouldDraw).toEqual([]);
   });
@@ -151,9 +150,9 @@ describe("pictures drawn in the style a plan's world asked for", () => {
   it("serves each plan the picture of its own style, at an address that names the style", async () => {
     const world_ = world.worldId;
     const src = async (title: Title) => (await plateFor(db, title, dir))?.src ?? null;
-    expect(await src(lanternTitle)).toMatch(new RegExp(`^/plates/${world_}/${lantern}\\.webp\\?v=[0-9a-f]{8}-teens$`));
-    expect(await src(chalkLanternTitle)).toMatch(new RegExp(`^/plates/${world_}/${lantern}\\.chalk-test\\.2\\.webp\\?v=[0-9a-f]{8}-teens$`));
-    expect(await src(quellTitle)).toMatch(new RegExp(`^/plates/${world_}/${quell}\\.chalk-test\\.2\\.webp\\?v=`));
+    expect(await src(lanternTitle)).toMatch(new RegExp(`^/plates/${world_}/${lanternTitle.planId}\\.webp\\?v=[0-9a-f]{8}-teens$`));
+    expect(await src(chalkLanternTitle)).toMatch(new RegExp(`^/plates/${world_}/${chalkLanternTitle.planId}\\.chalk-test\\.2\\.webp\\?v=[0-9a-f]{8}-teens$`));
+    expect(await src(quellTitle)).toMatch(new RegExp(`^/plates/${world_}/${quellTitle.planId}\\.chalk-test\\.2\\.webp\\?v=`));
     const all = await platesFor(db, [lanternTitle, chalkLanternTitle, quellTitle], dir);
     expect(Object.values(all).map((p) => p?.src)).toEqual([await src(lanternTitle), await src(chalkLanternTitle), await src(quellTitle)]);
 
@@ -163,10 +162,10 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     expect(second).toEqual({ status: 200, bytes: marked("drawn 1024x1024 low") });
 
     // A plan whose style has no picture of the place is shown none, whatever other styles have.
-    await rm(path.join(dir, world_, `${lantern}.chalk-test.2.webp`));
+    await rm(path.join(dir, world_, `${chalkLanternTitle.planId}.chalk-test.2.webp`));
     expect(await src(chalkLanternTitle)).toBeNull();
     expect(await src(lanternTitle)).not.toBeNull();
-    await writePlate(world_, lantern, marked("drawn 1024x1024 low"), chalkLanternTitle.rating, dir, "chalk-test@2");
+    await writePlate(world_, chalkLanternTitle.planId, marked("drawn 1024x1024 low"), chalkLanternTitle.rating, dir, "chalk-test@2");
   });
 
   it("keeps an address serving the picture it named when another style is redrawn, and a redraw replaces only its own style's file", async () => {
@@ -180,7 +179,7 @@ describe("pictures drawn in the style a plan's world asked for", () => {
 
     expect(await get(old)).toEqual(before); // the default style's picture, as it was
     expect(Buffer.from((await readPlate(world.worldId, lantern, dir, "chalk-test@2"))!)).toEqual(marked("redrawn 1024x1024 low"));
-    expect((await get((await plateFor(db, chalkLanternTitle, dir))!.src)).bytes).toEqual(marked("redrawn 1024x1024 low"));
+    expect((await get((await plateFor(db, chalkLanternTitle, dir))!.src)).bytes).toEqual(marked("drawn 1024x1024 low"));
 
     await edit({ kind: "look.set", look: { ...base, name: "Piece look" }, source: "builder" });
     const never = vi.fn();

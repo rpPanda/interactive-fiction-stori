@@ -143,7 +143,7 @@ export async function worldContext(db: Db, worldId: string, seq?: number | null)
   return { ...found, ...(await plateWorld(db, worldId, seq)) };
 }
 
-/** The places that open these titles' covers and have no picture yet, in order, with their prompts. Each title is read against the world as its plan was made. */
+/** Titles without their own cover picture, in order, with prompts for their opening places as the world stood when planned. */
 async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir?: string): Promise<Wanted[]> {
   const openings = await planOpenings(db, titles.map((t) => t.planId));
   const contexts = new Map<string, Awaited<ReturnType<typeof worldContext>>>();
@@ -164,9 +164,9 @@ async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: T
       if (opening?.line) report.unmatched.push({ worldId: world.id, line: opening.line });
       continue;
     }
-    const key = `${place.id}/${styleRef(style)}`;
-    if (wanted.has(key) || (await isDrawn(world.id, place.id, dir, styleRef(style)))) continue;
-    wanted.set(key, { worldId: world.id, placeKey: place.id, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
+    const key = `${title.planId}/${styleRef(style)}`;
+    if (wanted.has(key) || (await isDrawn(world.id, title.planId, dir, styleRef(style)))) continue;
+    wanted.set(key, { worldId: world.id, placeKey: title.planId, placeName: place.name, rating: world.rating, style: styleRef(style), prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) });
   }
   return [...wanted.values()];
 }
@@ -396,8 +396,8 @@ export async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions,
 export const emptyReport = (): DrawReport => ({ drawn: [], failed: [], wouldDraw: [], unmatched: [], noLook: [], spentUsd: 0, stoppedBy: null });
 
 /**
- * Draws the missing pictures for places that open a cover, on the shelf and for asked titles, one at a time. A picture
- * on disk is never drawn again, and no more is drawn than the cap leaves room for (see drawOne).
+ * Draws the missing cover pictures for shelf and asked titles, one at a time. A title's picture is never drawn again,
+ * and no more is drawn than the cap leaves room for (see drawOne).
  */
 export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawReport> {
   const report = emptyReport();
@@ -408,7 +408,7 @@ export async function drawPlates(db: Db, options: DrawOptions): Promise<DrawRepo
 }
 
 /**
- * The picture for the place one title opens in, if it has none yet: for the engine or the world page to ask for once an
+ * The picture for one title's opening place, if it has none yet: for the engine or the world page to ask for once an
  * asked title is ready. Same cap and same never-twice rule; an unknown title draws nothing.
  */
 export async function drawPlatesForTitle(db: Db, slug: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {

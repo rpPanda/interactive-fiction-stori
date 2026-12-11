@@ -1,4 +1,4 @@
-// Place pictures for covers: one per place, drawn once per world (draw.ts), read here without any model call.
+// Cover pictures: one per title, drawn from its opening place (draw.ts), read here without any model call.
 // Server code only.
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
@@ -31,17 +31,16 @@ export async function openingLines(db: Db, planIds: string[]): Promise<Map<strin
 }
 
 /**
- * The picture drawn for a place in the image style the plan's world asks for (`style`, id@version), if it fits the world's
- * rating. A place has a picture per style, so a plan is never shown one drawn in another.
+ * The picture drawn for this title in the image style its world asks for (`style`, id@version), if it fits the world's rating.
  */
-async function drawnPlate(world: Title["world"], rating: Title["rating"], place: WorldPlace | null, style: string, dir?: string): Promise<Plate | null> {
+async function drawnPlate(world: Title["world"], rating: Title["rating"], planId: string, place: WorldPlace | null, style: string, dir?: string): Promise<Plate | null> {
   if (!place) return null;
   const worldId = world.id;
-  const drawnUnder = await plateRating(worldId, place.id, dir, style);
+  const drawnUnder = await plateRating(worldId, planId, dir, style);
   if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
-  const version = await plateVersion(worldId, place.id, drawnUnder, dir, style);
+  const version = await plateVersion(worldId, planId, drawnUnder, dir, style);
   if (!version) return null;
-  return { src: plateSrc(worldId, place.id, version, style), alt: `${place.name}, where the story opens`, unoptimized: true as const };
+  return { src: plateSrc(worldId, planId, version, style), alt: `${place.name}, where the story opens`, unoptimized: true as const };
 }
 
 /** The place in the title's world that its first chapter opens in, if the world as the plan was made against has it. */
@@ -50,11 +49,11 @@ export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world"
   return opening?.line ? matchPlace(await worldPlaces(db, title.world.id, opening.seq), opening.line) : null;
 }
 
-/** The picture already drawn for the place a title opens in, or null: type only. Reads files and the database, never a model. */
+/** The title's picture of its opening place, or null: type only. Reads files and the database, never a model. */
 export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir?: string): Promise<Plate | null> {
   const opening = (await planOpenings(db, [title.planId])).get(title.planId);
   const place = opening?.line ? matchPlace(await worldPlaces(db, title.world.id, opening.seq), opening.line) : null;
-  return drawnPlate(title.world, title.rating, place, place ? styleRef(await styleAt(db, title.world.id, opening!.seq)) : "", dir);
+  return drawnPlate(title.world, title.rating, title.planId, place, place ? styleRef(await styleAt(db, title.world.id, opening!.seq)) : "", dir);
 }
 
 /** plateFor for several titles at once, by slug. */
@@ -70,7 +69,7 @@ export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | 
       places.set(key, await worldPlaces(db, title.world.id, opening.seq));
       styles.set(key, styleRef(await styleAt(db, title.world.id, opening.seq)));
     }
-    out[title.slug] = await drawnPlate(title.world, title.rating, opening?.line ? matchPlace(places.get(key)!, opening.line) : null, styles.get(key) ?? "", dir);
+    out[title.slug] = await drawnPlate(title.world, title.rating, title.planId, opening?.line ? matchPlace(places.get(key)!, opening.line) : null, styles.get(key) ?? "", dir);
   }
   return out;
 }

@@ -97,6 +97,7 @@ describe("drawing place pictures", () => {
   let workId: string;
   let dir: string;
   let worldId: string;
+  let bakerPlan: string;
   const ids = { baker: randomUUID(), lane: randomUUID(), river: randomUUID() };
 
   const shelve = async (title: string, line: string) => {
@@ -132,8 +133,9 @@ describe("drawing place pictures", () => {
     await drop();
   });
 
-  it("draws only places that open a title, records each call with its measured cost, and reuses the picture", async () => {
+  it("draws a title's opening place, records its cost, and reuses its own picture on retry", async () => {
     const id = await shelve("Baker Title", "221B Baker Street at dawn");
+    bakerPlan = id;
     await shelve("Nowhere Title", "A place the world has no name for");
     const [title] = (await titlesInWorld(db, worldId)).filter((t) => t.planId === id);
     expect(await plateFor(db, title, dir)).toBeNull();
@@ -151,13 +153,13 @@ describe("drawing place pictures", () => {
     expect(era).toEqual({ period: "London in 1889", setting: "Victorian London, its streets and offices" });
 
     const [call] = await db.selectFrom("model_call").selectAll().where("stage", "=", "plate").execute();
-    expect(call).toMatchObject({ unit: `plate/${worldId}/${ids.baker}`, provider: "openai", model: "gpt-image-2.5-flare", output_tokens: 439, error: null });
+    expect(call).toMatchObject({ unit: `plate/${worldId}/${id}`, provider: "openai", model: "gpt-image-2.5-flare", output_tokens: 439, error: null });
     expect(Number(call.cost_usd)).toBeCloseTo(0.01377, 6);
     expect(call.settings).toEqual({ size: "1536x1024", quality: "medium", style: "plate-landscape@1" });
     expect(JSON.parse(String((fetch.mock.calls as unknown as [unknown, RequestInit][])[0][1].body))).toMatchObject({ model: "gpt-image-2.5-flare", size: "1536x1024", quality: "medium" });
     expect(JSON.stringify(call.request)).not.toContain("test-key");
 
-    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${ids.baker}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens", unoptimized: true });
+    expect(await plateFor(db, title, dir)).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${worldId}/${id}\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: "Baker Street, where the story opens", unoptimized: true });
     expect((await platesFor(db, [title], dir))[title.slug]).not.toBeNull();
 
     const again = await drawPlates(db, { limit: 5, dir, apiKey: "test-key", fetch });
@@ -201,7 +203,7 @@ describe("drawing place pictures", () => {
     const more = await drawPlates(db, { limit: 5, dir, apiKey: "k", fetch: failing });
     expect(more.stoppedBy).toBe("failures");
     expect(more.failed).toHaveLength(2);
-    expect(await readFile(path.join(dir, worldId, `${ids.baker}.webp`))).toEqual(WEBP);
+    expect(await readFile(path.join(dir, worldId, `${bakerPlan}.webp`))).toEqual(WEBP);
   });
 
   describe("titles asked for", () => {
@@ -254,14 +256,18 @@ describe("drawing place pictures", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
-    it("lets two draws for the same place at once make it only once", async () => {
+    it("draws distinct covers for different stories at the same place, and only once per story", async () => {
       await addAskedPlace("Hanway Court");
       const a = (await ask("race-a", opening("Race A", "Hanway Court"), "Race A")) as string;
       const b = (await ask("race-b", opening("Race B", "Hanway Court at night"), "Race B")) as string;
       const fetch = slow();
       const [first, second] = await Promise.all([drawPlatesForTitle(db, a, { dir, apiKey: "k", fetch }), drawPlatesForTitle(db, b, { dir, apiKey: "k", fetch })]);
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(first.drawn.length + second.drawn.length).toBe(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(first.drawn.length + second.drawn.length).toBe(2);
+      expect(first.drawn[0].placeKey).not.toBe(second.drawn[0].placeKey);
+      const again = await drawPlatesForTitle(db, a, { dir, apiKey: "k", fetch });
+      expect(again.drawn).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -334,11 +340,11 @@ describe("drawing place pictures", () => {
   });
 
   it("records the rating a picture was drawn under and hides it once the world's rating is stricter", async () => {
-    const side = JSON.parse(await readFile(path.join(dir, worldId, `${ids.baker}.json`), "utf8"));
+    const side = JSON.parse(await readFile(path.join(dir, worldId, `${bakerPlan}.json`), "utf8"));
     expect(side).toEqual({ rating: "teens", style: "plate-landscape@1" });
-    expect(await plateFitsRating(worldId, ids.baker, "teens", dir)).toBe(true);
-    expect(await plateFitsRating(worldId, ids.baker, "adults", dir)).toBe(true);
-    expect(await plateFitsRating(worldId, ids.baker, "everyone", dir)).toBe(false);
+    expect(await plateFitsRating(worldId, bakerPlan, "teens", dir)).toBe(true);
+    expect(await plateFitsRating(worldId, bakerPlan, "adults", dir)).toBe(true);
+    expect(await plateFitsRating(worldId, bakerPlan, "everyone", dir)).toBe(false);
 
     const [title] = (await titlesInWorld(db, worldId)).filter((t) => t.title === "Baker Title");
     expect(await plateFor(db, title, dir)).not.toBeNull();
@@ -480,6 +486,7 @@ describe("drawing place pictures", () => {
     await db.insertInto("story_plan_pool").values({ id: titleId, world_id: worldId, plan: JSON.stringify(opening("Redo Title", "Redo Row")), created_at: new Date("2026-01-01") }).execute();
     await writeTemplate(db, titleId);
     const redoTitle = (await titlesInWorld(db, worldId)).find((t) => t.planId === titleId)!;
+    await writePlate(worldId, titleId, WEBP, "everyone", dir);
     const srcBefore = (await plateFor(db, redoTitle, dir))?.src;
     expect(srcBefore).toMatch(/\?v=[0-9a-f]{8}-everyone$/);
     const side = async () => JSON.parse(await readFile(path.join(dir, worldId, `${redo}.json`), "utf8"));
@@ -511,22 +518,21 @@ describe("drawing place pictures", () => {
     expect(await readFile(file)).toEqual(NEW);
     expect(await side()).toEqual({ rating: "teens", style: "plate-landscape@1" });
     const srcAfter = (await plateFor(db, redoTitle, dir))?.src;
-    expect(srcAfter).toMatch(/\?v=[0-9a-f]{8}-teens$/);
-    expect(srcAfter).not.toBe(srcBefore);
+    expect(srcAfter).toBe(srcBefore);
     await expect(redrawPlace(db, worldId, randomUUID(), { dir, apiKey: "k", fetch: again })).rejects.toThrow(/no place/);
   });
 
   it("serves only exact picture names that exist, and refuses everything else", async () => {
     vi.stubEnv("PLATES_DIR", dir);
     const get = (world: string, name: string) => GET(new Request("http://x/plates/w/p.webp?r=teens"), { params: Promise.resolve({ world, place: name }) } as never);
-    const ok = await get(worldId, `${ids.baker}.webp`);
+    const ok = await get(worldId, `${bakerPlan}.webp`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/webp");
     expect(ok.headers.get("cache-control")).toBe("no-cache");
     expect(Buffer.from(await ok.arrayBuffer())).toEqual(WEBP);
     const etag = ok.headers.get("etag")!;
     expect(etag).toMatch(/^"[0-9a-f]{20}"$/);
-    const again = await GET(new Request("http://x/plates", { headers: { "if-none-match": etag } }), { params: Promise.resolve({ world: worldId, place: `${ids.baker}.webp` }) } as never);
+    const again = await GET(new Request("http://x/plates", { headers: { "if-none-match": etag } }), { params: Promise.resolve({ world: worldId, place: `${bakerPlan}.webp` }) } as never);
     expect(again.status).toBe(304);
     for (const [world, name] of [
       [worldId, `${randomUUID()}.webp`],

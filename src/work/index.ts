@@ -15,7 +15,7 @@ import { advanceAuthorStory, drawAskedCover, drawEditionFrontispiece, drawPartHe
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
   z.object({ kind: z.literal("begun"), storyId: z.uuid(), worldId: z.uuid() }),
-  z.object({ kind: z.literal("refill"), worldId: z.uuid() }),
+  z.object({ kind: z.literal("refill"), worldId: z.uuid(), genre: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional() }),
   z.object({ kind: z.literal("ask"), askKey: z.uuid() }),
   z.object({ kind: z.literal("author"), authorStoryId: z.uuid() }),
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
@@ -34,7 +34,7 @@ export async function runWork(work: Work): Promise<void> {
       await writeOn(work.storyId);
       return refillPool(work.worldId);
     case "refill":
-      return refillPool(work.worldId);
+      return refillPool(work.worldId, undefined, work.genre ? [{ genre: work.genre, length: "short" }] : undefined);
     case "ask":
       return plan(work.askKey);
     case "author":

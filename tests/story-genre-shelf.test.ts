@@ -147,6 +147,14 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(StoryPlan.parse((await db.selectFrom("story_plan_pool").select("plan").where("world_id", "=", worldId).execute()).map((r) => r.plan).find((p) => (p as { genre?: { id: string } }).genre?.id === "romance"))).toMatchObject({ genre: { id: "romance" } });
   });
 
+  it("a refill message that names a genre fills only that genre's shelf", async () => {
+    const { runWork } = await import("@/src/work");
+    const worldId = await world("Message refill world");
+    await runWork({ kind: "refill", worldId, genre: "romance" });
+    expect(planner.calls.map((c) => c.genre)).toEqual(["romance"]);
+    expect(await eligibleTitles(db, worldId, MYSTERY)).toBe(0);
+  });
+
   it("fills only the genre it is told to, as plan-pool's --genre does", async () => {
     const { refillPool } = await import("@/src/story/service");
     const worldId = await world("One genre world");

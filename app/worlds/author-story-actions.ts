@@ -30,8 +30,9 @@ const PUBLISH_REFUSED = {
   "not-ready": "Only a story that is written can go on the shelf.",
   stale: "The world changed since this story was asked for. Ask again.",
   published: "This story is already on the shelf.",
-  "cover-missing": "That cover is no longer available. Publish without it, or draw it again before publishing.",
+  "cover-missing": "The reviewed cover is no longer available. Choose type-only; a replacement will not be drawn.",
   "cover-conflict": "That cover cannot be attached to this title. Publish without it.",
+  "draw-in-progress": "A cover draw is in progress. Wait for it to finish, then choose whether to publish with or without its image.",
 } as const;
 
 /** Asks for a story from the author's premise. The same key is the same request, so a repeated post is not a second story. */
@@ -79,6 +80,7 @@ export async function drawAuthorStoryCoverAction(_: AuthorStoryResult, form: For
     const db = viewerDb();
     const who = await whoBuilds(db);
     const report = await asOwner(db, who.keyOwner, () => drawPlatesForAuthorCandidate(db, worldId, id), who.readerId);
+    if (report.stoppedBy === "changed") return { ok: false, error: "This story was published before the cover draw could start. No image was generated." };
     if (report.stoppedBy === "cap") return { ok: false, error: "The image budget is exhausted. You can still publish the story without a picture." };
     if (report.failed.length || !(await plateForAuthorCandidate(db, worldId, id))) {
       return { ok: false, error: "No cover was made. You can still publish the story as type-only." };

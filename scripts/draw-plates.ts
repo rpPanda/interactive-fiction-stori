@@ -35,7 +35,7 @@ async function main() {
     }
     for (const u of report.unmatched) console.log(`no place answers to "${u.line}" (world ${u.worldId}): that cover stays type only`);
     for (const id of report.noLook) console.log(`world ${id} has no readable look: skipped`);
-    const stop = { cap: "stopped at the cap", limit: "stopped at the limit", failures: "stopped after repeated failures" };
+    const stop = { cap: "stopped at the cap", limit: "stopped at the limit", failures: "stopped after repeated failures", changed: "stopped because a candidate changed" };
     console.log(`\nimage spend so far $${report.spentUsd.toFixed(4)} of $${PLATE_CAP_USD.toFixed(2)}${report.stoppedBy ? `; ${stop[report.stoppedBy]}` : ""}`);
   } finally {
     await db.destroy();

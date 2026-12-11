@@ -26,7 +26,6 @@ export async function GET(request: Request, { params }: RouteContext<"/plates/[w
   const row = exact && !art ? await db.selectFrom("world").select(["owner_id", "visibility", "share_key", "removed_at"]).where("id", "=", world).executeTakeFirst().catch(() => undefined) : undefined;
   const gate = row ? { ...row, visibility: visibilityOf(row.visibility) } : undefined;
   const listed = gate ? worldListed(gate) : false;
-  const viewer = art ? null : await currentViewer();
   let candidate: { id: string; author_id: string | null; pool_id: string | null; published_at: Date | null; state: string } | undefined;
   if (exact && named.kind === "place") {
     try {
@@ -35,8 +34,9 @@ export async function GET(request: Request, { params }: RouteContext<"/plates/[w
       return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     }
   }
-  const worldOpen = Boolean(gate && viewer && (listed || worldAccess(viewer, gate) !== null));
   const candidateDraft = Boolean(candidate && candidate.state === "ready" && !candidate.published_at);
+  const viewer = art || !gate || (listed && !candidateDraft) ? null : await currentViewer();
+  const worldOpen = Boolean(gate && (listed || (viewer && worldAccess(viewer, gate) !== null)));
   const candidateOwnPreview = Boolean(candidateDraft && candidate && viewer && worldOpen && (viewer.isAdmin || (candidate.author_id !== null && viewer.readerId === candidate.author_id)));
   const candidatePublished = Boolean(candidate && candidate.published_at && candidate.pool_id === candidate.id && worldOpen);
   const mayOpen = art ? await readableStoryArt(named.place, world, db).catch(() => false) : candidate ? candidateOwnPreview || candidatePublished : worldOpen;

@@ -16,11 +16,12 @@ import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner"
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { plateFor, plateForAuthorCandidate } from "@/src/plates";
-import { drawPlatesForAuthorCandidate } from "@/src/plates/draw";
-import { writePlate } from "@/src/plates/files";
+import { drawPlates, drawPlatesForAuthorCandidate, redrawPlace } from "@/src/plates/draw";
+import { plateFile, writePlate } from "@/src/plates/files";
 import { styleAt, styleRef } from "@/src/plates/style";
 import { worldPlaces } from "@/src/plates/resolve";
 import { StoryPlan } from "@/src/story/plan";
+import { titlesInWorld } from "@/src/story/titles";
 import { createTestDb } from "./test-db";
 
 // Nothing here may reach a model: the planner, the writer and every small call are answered below.
@@ -240,16 +241,100 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(before).not.toBeNull();
 
     expect(await publishCandidate(db, worldId, made.id, true)).toEqual({ ok: true, poolId: made.id });
-    const after = await plateFor(
-      db,
-      {
-        planId: made.id,
-        world: { id: worldId, name: "Candidate cover world", slug: "candidate-cover-world", gate: { owner_id: AUTHOR, visibility: "private", share_key: null, removed_at: null } },
-        rating: "teens",
-      },
-      platesDir,
-    );
+    const title = {
+      planId: made.id,
+      world: { id: worldId, name: "Candidate cover world", slug: "candidate-cover-world", gate: { owner_id: AUTHOR, visibility: "private" as const, share_key: null, removed_at: null } },
+      rating: "teens" as const,
+    };
+    const after = await plateFor(db, title, platesDir);
     expect(after).toEqual(before);
+    const fetch = vi.fn();
+    await expect(redrawPlace(db, worldId, made.id, { dir: platesDir, apiKey: "test-key", fetch: fetch as never })).rejects.toThrow(/author story's cover cannot be redrawn/i);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await plateFor(db, title, platesDir)).toEqual(before);
+
+    const file = plateFile(worldId, made.id, platesDir, style);
+    if (!file) throw new Error("the cover path could not be resolved");
+    await rm(file, { force: true });
+    const shelfTitle = (await titlesInWorld(db, worldId)).find((item) => item.planId === made.id);
+    if (!shelfTitle) throw new Error("the published title is not on the shelf");
+    const refill = await drawPlates(db, { worldId, limit: 10, dryRun: true, dir: platesDir });
+    expect(refill.wouldDraw.map((item) => item.placeKey)).not.toContain(made.id);
+  });
+
+  it("keeps a type-only choice through later automatic fill and title display", async () => {
+    const worldId = await world("Type-only candidate world", false);
+    const openingPlace = "The type-only test square";
+    await applyEdits(db, worldId, [{ kind: "entity.add", entityId: randomUUID(), entityKind: "place", name: openingPlace, description: "", aliases: [], sourceDivisions: [] }], actor);
+    await markReady(db, worldId, actor);
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    await advanceAuthorStory(made.id);
+
+    const candidate = await db.selectFrom("author_story").select(["world_seq", "plan"]).where("id", "=", made.id).executeTakeFirstOrThrow();
+    const parsed = StoryPlan.safeParse(candidate.plan);
+    const place = (await worldPlaces(db, worldId, candidate.world_seq))[0];
+    if (!parsed.success || !place) throw new Error("the test world has no opening place");
+    const plan = { ...parsed.data, acts: [{ ...parsed.data.acts[0], place: place.name }, ...parsed.data.acts.slice(1)] };
+    await db.updateTable("author_story").set({ plan: JSON.stringify(plan) }).where("id", "=", made.id).execute();
+
+    const published = await publishCandidate(db, worldId, made.id, false);
+    if (!published.ok) throw new Error("the type-only title was not published");
+    const title = (await titlesInWorld(db, worldId)).find((item) => item.planId === published.poolId);
+    if (!title) throw new Error("the published title is not on the shelf");
+
+    const fill = await drawPlates(db, { worldId, limit: 10, dryRun: true, dir: platesDir });
+    expect(fill.wouldDraw.map((item) => item.placeKey)).not.toContain(published.poolId);
+    const style = styleRef(await styleAt(db, worldId, candidate.world_seq));
+    await writePlate(worldId, published.poolId, Buffer.from("placeholder cover"), "teens", platesDir, style);
+    expect(await plateFor(db, title, platesDir)).toBeNull();
+  });
+
+  it("refuses publication during a cover draw and does not draw after type-only publication", async () => {
+    const worldId = await world("Candidate draw race world", false);
+    const openingPlace = "The racing test square";
+    await applyEdits(db, worldId, [{ kind: "entity.add", entityId: randomUUID(), entityKind: "place", name: openingPlace, description: "", aliases: [], sourceDivisions: [] }], actor);
+    await markReady(db, worldId, actor);
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    await advanceAuthorStory(made.id);
+
+    const candidate = await db.selectFrom("author_story").select(["world_seq", "plan"]).where("id", "=", made.id).executeTakeFirstOrThrow();
+    const parsed = StoryPlan.safeParse(candidate.plan);
+    const place = (await worldPlaces(db, worldId, candidate.world_seq))[0];
+    if (!parsed.success || !place) throw new Error("the test world has no opening place");
+    const plan = { ...parsed.data, acts: [{ ...parsed.data.acts[0], place: place.name }, ...parsed.data.acts.slice(1)] };
+    await db.updateTable("author_story").set({ plan: JSON.stringify(plan) }).where("id", "=", made.id).execute();
+
+    let startDraw!: () => void;
+    let releaseDraw!: () => void;
+    const drawStarted = new Promise<void>((resolve) => (startDraw = resolve));
+    const drawHeld = new Promise<void>((resolve) => (releaseDraw = resolve));
+    const image = Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buffer.from("WEBPVP8 ")]);
+    const fetch = vi.fn(async () => {
+      startDraw();
+      await drawHeld;
+      return new Response(JSON.stringify({ data: [{ b64_json: image.toString("base64") }], usage: { input_tokens: 100, output_tokens: 439 } }));
+    });
+    let drawSettled = false;
+    const drawing = drawPlatesForAuthorCandidate(db, worldId, made.id, { dir: platesDir, apiKey: "test-key", fetch }).finally(() => {
+      drawSettled = true;
+    });
+    await drawStarted;
+    const publishedWhileDrawing = await publishCandidate(db, worldId, made.id, false);
+    const generationWasStillInFlight = !drawSettled;
+    releaseDraw();
+    const drawn = await drawing;
+
+    expect(generationWasStillInFlight).toBe(true);
+    expect(publishedWhileDrawing).toEqual({ ok: false, reason: "draw-in-progress" });
+    expect(drawn.drawn).toHaveLength(1);
+    const published = await publishCandidate(db, worldId, made.id, false);
+    expect(published.ok).toBe(true);
+    const noLaterDraw = vi.fn();
+    const afterPublication = await drawPlatesForAuthorCandidate(db, worldId, made.id, { dir: platesDir, apiKey: "test-key", fetch: noLaterDraw as never });
+    expect(afterPublication.drawn).toEqual([]);
+    expect(noLaterDraw).not.toHaveBeenCalled();
   });
 
   it("retries a failed planning try once, then fails the candidate with why, and never refills the shelf with it", async () => {

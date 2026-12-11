@@ -16,6 +16,18 @@ export interface Plate {
   unoptimized?: true;
 }
 
+/** Published author stories retain their cover choice through author_story.pool_id; ordinary titles have no such row. */
+export async function authorCoverChoices(db: Db, planIds: string[]): Promise<Map<string, "include" | "type-only">> {
+  if (!planIds.length) return new Map();
+  const rows = await db
+    .selectFrom("author_story")
+    .select(["id", "pool_id"])
+    .where("pool_id", "in", [...new Set(planIds)])
+    .where("published_at", "is not", null)
+    .execute();
+  return new Map(rows.flatMap((row) => (row.pool_id ? [[row.pool_id, row.id === row.pool_id ? "include" : "type-only"] as const] : [])));
+}
+
 /** What each plan holds for its cover: the line it gives for where chapter one opens, and the world seq it was made against (null for a plan made before pinning: its world is read live). */
 export async function planOpenings(db: Db, planIds: string[]): Promise<Map<string, { line: string | null; seq: number | null }>> {
   if (!planIds.length) return new Map();
@@ -52,6 +64,7 @@ export async function openingPlace(db: Db, title: Pick<Title, "planId" | "world"
 
 /** The title's picture of its opening place, or null: type only. Reads files and the database, never a model. */
 export async function plateFor(db: Db, title: Pick<Title, "planId" | "world" | "rating">, dir?: string): Promise<Plate | null> {
+  if ((await authorCoverChoices(db, [title.planId])).get(title.planId) === "type-only") return null;
   const opening = (await planOpenings(db, [title.planId])).get(title.planId);
   const place = opening?.line ? matchPlace(await worldPlaces(db, title.world.id, opening.seq), opening.line) : null;
   return drawnPlate(title.world.id, title.rating, title.planId, place, place ? styleRef(await styleAt(db, title.world.id, opening!.seq)) : "", dir);
@@ -79,10 +92,15 @@ export async function plateForAuthorCandidate(db: Db, worldId: string, candidate
 /** plateFor for several titles at once, by slug. */
 export async function platesFor(db: Db, titles: Pick<Title, "slug" | "planId" | "world" | "rating">[], dir?: string): Promise<Record<string, Plate | null>> {
   const openings = await planOpenings(db, titles.map((t) => t.planId));
+  const authorChoices = await authorCoverChoices(db, titles.map((t) => t.planId));
   const places = new Map<string, WorldPlace[]>();
   const styles = new Map<string, string>();
   const out: Record<string, Plate | null> = {};
   for (const title of titles) {
+    if (authorChoices.get(title.planId) === "type-only") {
+      out[title.slug] = null;
+      continue;
+    }
     const opening = openings.get(title.planId);
     const key = `${title.world.id}:${opening?.seq ?? ""}`;
     if (opening?.line && !places.has(key)) {

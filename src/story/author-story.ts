@@ -9,6 +9,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { checkText } from "@/src/agents";
 import type { Db } from "@/src/db";
+import { withAdvisoryLock } from "@/src/db/lock";
 import type { Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
@@ -307,8 +308,8 @@ export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
  * the candidate's plan and template. Refused when the world is no longer ready, or no longer fits the version the candidate was
  * asked at (the candidate is then failed, not kept). Only the candidate's own world is read, so a stray id finds nothing.
  */
-export async function publishCandidate(db: Db, worldId: string, id: string, includeCover: boolean): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" }> {
-  return db.transaction().execute(async (trx) => {
+export async function publishCandidate(db: Db, worldId: string, id: string, includeCover: boolean): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" }> {
+  const result = await withAdvisoryLock(db, "edition-of-one:plates", { wait: false }, async (trx) => {
     const row = await trx.selectFrom("author_story").select(["id", "state", "plan", "world_seq", "story_id", "published_at"]).where("id", "=", id).where("world_id", "=", worldId).forUpdate().executeTakeFirst();
     if (!row) return { ok: false as const, reason: "missing" as const };
     if (row.published_at) return { ok: false as const, reason: "published" as const };
@@ -331,6 +332,7 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
     await trx.updateTable("author_story").set({ published_at: sql`now()`, pool_id: poolId, updated_at: sql`now()` }).where("id", "=", id).execute();
     return { ok: true as const, poolId };
   });
+  return result ?? { ok: false, reason: "draw-in-progress" };
 }
 
 export interface AuthorStoryStatus {

@@ -27,7 +27,7 @@ import { publishedPin } from "@/src/world/snapshot";
 import type { Rating } from "@/src/world/operations";
 import { plateWorld, subjectOf } from "./context";
 import { isDrawn, writePlate } from "./files";
-import { planOpenings } from "./index";
+import { authorCoverChoices, planOpenings } from "./index";
 import { matchPlace, type WorldPlace } from "./resolve";
 import { ceilingOfKind, KIND_CAP_USD, promptIdOf, shapeOf } from "./kinds";
 import { ceilingOf, defaultImageStyle, imagePackOf, imageStyleOf, storedLook, styleRef, styledLook } from "./style";
@@ -58,9 +58,21 @@ export interface Wanted {
   style: string;
   /** Draw again over an existing picture (the old one stays until the new one is written). */
   replace?: boolean;
+  /** Candidate art may only be drawn while the author candidate remains unpublished. */
+  candidateId?: string;
 }
 
 const kindOf = (want: Pick<Wanted, "kind">): PictureKind => want.kind ?? "place";
+
+async function authorCoverKeyIsProtected(db: Db, worldId: string, placeKey: string): Promise<boolean> {
+  const candidate = await db
+    .selectFrom("author_story")
+    .select("id")
+    .where("id", "=", placeKey)
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  return Boolean(candidate || (await authorCoverChoices(db, [placeKey])).has(placeKey));
+}
 
 export interface DrawnPlate extends Wanted {
   costUsd: number | null;
@@ -79,7 +91,7 @@ export interface DrawReport {
   noLook: string[];
   /** All image spend recorded so far, this run included. */
   spentUsd: number;
-  stoppedBy: "cap" | "limit" | "failures" | null;
+  stoppedBy: "cap" | "limit" | "failures" | "changed" | null;
 }
 
 export interface DrawOptions {
@@ -173,9 +185,11 @@ async function wantedForOpening(
 /** Titles without a cover picture, with prompts for their opening places as the world stood when planned. */
 async function wantedIn(db: Db, world: { id: string; rating: Rating }, titles: Title[], report: DrawReport, dir?: string): Promise<Wanted[]> {
   const openings = await planOpenings(db, titles.map((t) => t.planId));
+  const authorChoices = await authorCoverChoices(db, titles.map((t) => t.planId));
   const contexts = new Map<string, Awaited<ReturnType<typeof worldContext>>>();
   const wanted = new Map<string, Wanted>();
   for (const title of titles) {
+    if (authorChoices.has(title.planId)) continue;
     const opening = openings.get(title.planId) ?? { line: null, seq: null };
     const seq = opening.seq;
     if (!contexts.has(`${seq}`)) contexts.set(`${seq}`, await worldContext(db, world.id, seq));
@@ -344,6 +358,18 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: P
   const kind = kindOf(want);
   const run = () =>
     withAdvisoryLock(db, "edition-of-one:plates", { wait: true }, async () => {
+      if (want.candidateId) {
+        const candidate = await db
+          .selectFrom("author_story")
+          .select(["state", "published_at"])
+          .where("id", "=", want.candidateId)
+          .where("world_id", "=", want.worldId)
+          .executeTakeFirst();
+        if (!candidate || candidate.state !== "ready" || candidate.published_at) return { kind: "cancelled" as const };
+      }
+      if (want.replace && kind === "place" && (await authorCoverKeyIsProtected(db, want.worldId, want.placeKey))) {
+        return { kind: "failed" as const, error: "An author story's cover cannot be redrawn as a world place." };
+      }
       if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir, want.style, kind))) return { kind: "have" as const };
       if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
       if (await overLimit(db, o.pay, o.capUsd, ceilingFor(kind, o.style), kind)) return { kind: "cap" as const };
@@ -386,6 +412,10 @@ export async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions,
       break;
     }
     const step = await drawOne(db, want, { capUsd: options.capUsd ?? KIND_CAP_USD[kindOf(want)], dir, pay: pay as Payment & { key: string }, fetch: options.fetch ?? fetch, style: imagePackOf(want.style) });
+    if (step.kind === "cancelled") {
+      report.stoppedBy = "changed";
+      break;
+    }
     if (step.kind === "have") continue;
     if (step.kind === "cap") {
       report.stoppedBy = "cap";
@@ -440,17 +470,20 @@ export async function drawPlatesForAuthorCandidate(db: Db, worldId: string, cand
   const report = emptyReport();
   const row = await db
     .selectFrom("author_story")
-    .select(["plan", "world_seq"])
+    .select(["plan", "world_seq", "state", "published_at"])
     .where("id", "=", candidateId)
     .where("world_id", "=", worldId)
-    .where("state", "=", "ready")
-    .where("published_at", "is", null)
     .executeTakeFirst();
+  if (!row || row.state !== "ready" || row.published_at) {
+    report.stoppedBy = "changed";
+    return report;
+  }
   const world = (await readyWorlds(db)).find((w) => w.id === worldId);
   const parsed = StoryPlan.safeParse(row?.plan);
   const first = parsed.success ? parsed.data.acts[0] : undefined;
-  if (!row || !world || !first || !(await planFitsPublication(db, worldId, row.world_seq))) return report;
+  if (!world || !first || !(await planFitsPublication(db, worldId, row.world_seq))) return report;
   const want = await wantedForOpening(db, world, candidateId, { line: first.place, seq: Number(row.world_seq) }, report, options.dir);
+  if (want) want.candidateId = candidateId;
   return drawWanted(db, want ? [want] : [], { ...options, limit: 1 }, report);
 }
 
@@ -460,6 +493,7 @@ export async function drawPlatesForAuthorCandidate(db: Db, worldId: string, cand
  * world is not ready, has no readable look, or has no such place.
  */
 export async function redrawPlace(db: Db, worldId: string, placeKey: string, options: Omit<DrawOptions, "limit" | "worldId"> = {}): Promise<DrawReport> {
+  if (await authorCoverKeyIsProtected(db, worldId, placeKey)) throw new Error("An author story's cover cannot be redrawn as a world place.");
   const world = (await readyWorlds(db)).find((w) => w.id === worldId);
   if (!world) throw new Error(`world ${worldId} is not ready for a story`);
   // A world nobody has published has no version to hold back: its live state is its current version.

@@ -1,18 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { cloudflareEnv, runWork, buildIsIdle, resumeIfIdle, runJob } = vi.hoisted(() => ({
+const { cloudflareEnv, runWork, buildIsIdle, resumeIfIdle, runJob, drawPlates } = vi.hoisted(() => ({
   cloudflareEnv: vi.fn(),
   runWork: vi.fn(),
   buildIsIdle: vi.fn(),
   resumeIfIdle: vi.fn(),
   runJob: vi.fn(),
+  drawPlates: vi.fn(),
 }));
 vi.mock("@/src/cloudflare/env", () => ({ cloudflareEnv }));
 vi.mock("@/src/builder/job", () => ({ buildIsIdle, resumeIfIdle, runJob }));
 vi.mock("next/server", () => ({ after: (work: () => unknown) => void work() }));
 vi.mock("@/src/story/service", () => ({ writeOn: runWork, refillPool: runWork, planAsked: runWork, storyDb: () => ({}) }));
-vi.mock("@/src/plates/draw", () => ({ drawPlatesForTitle: vi.fn() }));
+vi.mock("@/src/plates/draw", () => ({ drawPlatesForTitle: vi.fn(), drawPlates }));
 vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn() }));
 
 import { POST } from "@/app/internal/work/route";
@@ -46,6 +47,17 @@ describe("the internal work route", () => {
     const ok = await call("s3cret", { kind: "write", storyId });
     expect(ok.status).toBe(204);
     expect(runWork).toHaveBeenCalledWith(storyId);
+  });
+
+  it("queues cover pictures after a refill and runs the picture job for that world", async () => {
+    const worldId = randomUUID();
+    const send = vi.fn().mockResolvedValue(undefined);
+    cloudflareEnv.mockReturnValue({ WORK_SECRET: "s3cret", WORK: { send } });
+    drawPlates.mockResolvedValue({ failed: [], unmatched: [], noLook: [], stoppedBy: null });
+    expect((await call("s3cret", { kind: "refill", worldId, genre: "romance" })).status).toBe(204);
+    expect(send).toHaveBeenCalledWith({ kind: "plates", worldId });
+    expect((await call("s3cret", { kind: "plates", worldId })).status).toBe(204);
+    expect(drawPlates).toHaveBeenCalledWith(expect.anything(), { worldId, limit: 5 });
   });
 });
 

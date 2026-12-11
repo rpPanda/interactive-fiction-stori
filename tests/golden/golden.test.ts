@@ -154,6 +154,7 @@ describe("the golden test: the engine in src/story against the frozen engine", (
   it("shows a planner only a plan its whodunit form can hold exactly, and refuses one with more rules or effects than that", () => {
     const plan = StoryPlan.parse(GOLDEN_PLANS[0].plan);
     expect(() => toV2(plan)).not.toThrow();
+    expect(() => toV2({ ...plan, genre: { id: "mystery", version: 2 } })).not.toThrow();
     const standing = { from: "holmes", toward: "watson", axis: "trust", word: "trusts" } as const;
     const richer = (change: Partial<typeof plan>) => ({ ...plan, ...change });
     expect(() => toV2(richer({ actions: plan.actions.map((a, i) => (i === 0 ? { ...a, effects: { ...a.effects, standings: [standing] } } : a)) }))).toThrow(/cannot hold/);

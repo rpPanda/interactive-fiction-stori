@@ -9,6 +9,7 @@ import { buildIsIdle, resumeIfIdle, runJob } from "@/src/builder/job";
 import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
+import { drawPlates } from "@/src/plates/draw";
 import { beatsInto, runWallclockSpike, SPIKE_KIND, SpikeWork } from "@/src/spike/wallclock";
 import { advanceAuthorStory, drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
@@ -16,6 +17,7 @@ export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
   z.object({ kind: z.literal("begun"), storyId: z.uuid(), worldId: z.uuid() }),
   z.object({ kind: z.literal("refill"), worldId: z.uuid(), genre: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional() }),
+  z.object({ kind: z.literal("plates"), worldId: z.uuid() }),
   z.object({ kind: z.literal("ask"), askKey: z.uuid() }),
   z.object({ kind: z.literal("author"), authorStoryId: z.uuid() }),
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
@@ -34,7 +36,16 @@ export async function runWork(work: Work): Promise<void> {
       await writeOn(work.storyId);
       return refillPool(work.worldId);
     case "refill":
-      return refillPool(work.worldId, undefined, work.genre ? [{ genre: work.genre, length: "short" }] : undefined);
+      await refillPool(work.worldId, undefined, work.genre ? [{ genre: work.genre, length: "short" }] : undefined);
+      if (cloudflareEnv()?.WORK) await enqueue({ kind: "plates", worldId: work.worldId });
+      return;
+    case "plates": {
+      const report = await drawPlates(storyDb(), { worldId: work.worldId, limit: 5 });
+      if (report.failed.length || report.unmatched.length || report.noLook.length || report.stoppedBy) {
+        throw new Error(`cover pictures incomplete: ${JSON.stringify({ failed: report.failed.map((f) => f.error), unmatched: report.unmatched, noLook: report.noLook, stoppedBy: report.stoppedBy })}`);
+      }
+      return;
+    }
     case "ask":
       return plan(work.askKey);
     case "author":

@@ -33,7 +33,7 @@
   ],
   "queues": {
     "producers": [{ "binding": "WORK", "queue": "ifstori-work" }],
-    "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 2, "max_retries": 1 }],
+    "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 6, "max_retries": 1 }],
   },
   // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET, KEY_ENCRYPTION_KEY) are set by scripts/cloud/secrets.sh.
   "vars": {

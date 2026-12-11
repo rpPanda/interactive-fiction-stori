@@ -155,6 +155,13 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(await eligibleTitles(db, worldId, MYSTERY)).toBe(0);
   });
 
+  it("keeps at most the target when separate workers plan the same slot concurrently", async () => {
+    const { planAhead } = await import("@/src/story/pool");
+    const worldId = await world("Concurrent refill world");
+    await Promise.all([planAhead(db, worldId, ROMANCE, 1), planAhead(db, worldId, ROMANCE, 1)]);
+    expect(await eligibleTitles(db, worldId, ROMANCE)).toBe(1);
+  });
+
   it("fills only the genre it is told to, as plan-pool's --genre does", async () => {
     const { refillPool } = await import("@/src/story/service");
     const worldId = await world("One genre world");
@@ -186,6 +193,20 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(spend.reserved).toHaveLength(1);
     expect(writeChapter).toHaveBeenCalledTimes(2);
     expect((await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", waiting).executeTakeFirstOrThrow()).story_id).not.toBeNull();
+  });
+
+  it("writes different genres in the same world when write-ahead runs overlap", async () => {
+    const { writeAhead } = await import("@/src/story/service");
+    const worldId = await world("Parallel openings world");
+    const ids = [randomUUID(), randomUUID()];
+    await db.insertInto("story_plan_pool").values([
+      { id: ids[0], world_id: worldId, plan: JSON.stringify(mysteryPlan()) },
+      { id: ids[1], world_id: worldId, plan: JSON.stringify(romancePlan()) },
+    ]).execute();
+    await Promise.all([writeAhead(worldId, [MYSTERY]), writeAhead(worldId, [ROMANCE])]);
+    const rows = await db.selectFrom("story_plan_pool").select("story_id").where("id", "in", ids).execute();
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.story_id !== null)).toBe(true);
   });
 
   it("plans a romance for an ask for one, refuses a genre the world does not offer, and shows the title's genre", async () => {

@@ -253,15 +253,21 @@ async function keepPlan(db: Db, worldId: string, plan: StoryPlan, pin: number, s
 const STALE = "the world was published again while the plan was being made";
 
 /** Plans one story ahead, in a genre and a length (the mystery, short, when none is given), and keeps it on the shelf if it passes every check. False if the planner could not produce one. */
-export async function planAhead(db: Db, worldId: string, slot: ShelfSlot = { genre: DEFAULT_GENRE, length: "short" }): Promise<boolean> {
+export async function planAhead(db: Db, worldId: string, slot: ShelfSlot = { genre: DEFAULT_GENRE, length: "short" }, target?: number): Promise<boolean> {
   const result = await makePlan(db, worldId, undefined, slot.length, {}, undefined, slot.genre);
   if (!result.ok) return false;
+  let saved = false;
   const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
+    if (target !== undefined) {
+      const { eligibleTitles } = await import("./titles");
+      if ((await eligibleTitles(trx, worldId, slot)) >= target) return;
+    }
     await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan), world_seq: result.pin }).execute();
+    saved = true;
   });
   // Dropped, not shelved: it was made against a version that is no longer the one new stories read, and the refill plans another.
   if (kept === "stale") console.warn(`plan for world ${worldId} dropped: ${STALE}`);
-  return kept === "kept";
+  return kept === "kept" && saved;
 }
 
 /**

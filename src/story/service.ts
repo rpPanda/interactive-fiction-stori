@@ -365,11 +365,11 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
  * opens at once on its own terms. With `slots` (a refill that was told to fill some), only the titles of those slots: a
  * pending opening in another genre is left, with no reservation and no model call.
  */
-export const writeAhead = (worldId: string, slots?: ShelfSlot[]) =>
-  paid(`ahead/${worldId}`, 0, async () => {
-    const db = storyDb();
-    const awaiting = slots ? [...new Set((await Promise.all(slots.map((slot) => titlesAwaitingFirstChapter(db, worldId, slot)))).flat())] : await titlesAwaitingFirstChapter(db, worldId);
-    for (const planId of awaiting) {
+export const writeAhead = async (worldId: string, slots?: ShelfSlot[]) => {
+  const db = storyDb();
+  const awaiting = slots ? [...new Set((await Promise.all(slots.map((slot) => titlesAwaitingFirstChapter(db, worldId, slot)))).flat())] : await titlesAwaitingFirstChapter(db, worldId);
+  for (const planId of awaiting) {
+    await paid(`ahead/${planId}`, 0, async () => {
       const release = await reserve(COST.first);
       if (!release) return;
       try {
@@ -377,8 +377,9 @@ export const writeAhead = (worldId: string, slots?: ShelfSlot[]) =>
       } finally {
         await release();
       }
-    }
-  });
+    });
+  }
+};
 
 /**
  * Tops a world's shelf up to its target in each slot (a genre the world offers, in each shelf length: titles listed or
@@ -401,7 +402,7 @@ const fillShelf = (worldId: string, slot: ShelfSlot, target: number) =>
       const release = await reserve(planReserve(slot.length));
       if (!release) return;
       try {
-        await planAhead(db, worldId, slot);
+        await planAhead(db, worldId, slot, target);
       } finally {
         await release();
       }

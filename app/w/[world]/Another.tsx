@@ -6,7 +6,7 @@
 // Your books lists it; once the title is ready the record becomes the title's own edition.
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Cover, type CoverTitle } from "@/components/Cover";
 import { knownGenre } from "@/lib/catalogue";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
@@ -20,7 +20,14 @@ import styles from "./world.module.css";
 
 /** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), its genre, and its own cast and way in; and how it is told, which goes with it to the begin. */
 type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
-type Kept = { key: string; at: number } & Terms;
+type Kept = { key: string; world: string; at: number } & Terms;
+type AskProblem = { message: string; key?: string };
+
+/** An action error is a finished answer, not a request that can become ready by polling again. */
+export function askStatusError(next: Awaited<ReturnType<typeof askedStatus>>): string | null {
+  if (next === null) return "That request could not be found. Try again to submit it.";
+  return "error" in next ? next.error : null;
+}
 
 /** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending, with the genre, cast, way in and narration the reader set there. `genres` are the ids of the genres the world offers. */
 type Props = { world: string; worldName: string; startWith?: StartAsk | null; startTerms?: Pick<Terms, "cast" | "seat" | "genre" | "narration">; genres?: string[] };
@@ -50,36 +57,56 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   // Storage can be unavailable (private mode); the ask is then kept for as long as the page is open.
   const [kept, setKept] = useState<Kept | null>(null);
   const [ready, setReady] = useState<CoverTitle | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<AskProblem | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
   const [, start] = useTransition();
   const ask = stored ?? kept;
 
-  function again(terms: Terms = {}) {
-    const next = newAsk(worldName, keptTerms(terms));
+  function submit(next: Kept) {
     const { key } = next;
-    if (ask) removeEdition(askSlug(ask.key));
     setProblem(null);
     setReady(null);
     setKept(next);
+    setSending(key);
     saveEdition(askSlug(key), { ask: next });
     start(async () => {
-      const result = await askForAnother(world, key, keptTerms(terms)).catch(() => ({ error: "It could not be asked for just now." }));
-      if ("busy" in result) fail(key, "Too many titles have been asked for just now. Try again in a little while.");
-      else if ("error" in result) fail(key, result.error);
+      let result: Awaited<ReturnType<typeof askForAnother>>;
+      try {
+        result = await askForAnother(world, key, keptTerms(next));
+      } catch {
+        setSending(null);
+        setProblem({ key, message: "We could not confirm the request. Check your connection and try again; this request key is kept." });
+        return;
+      }
+      setSending(null);
+      if ("busy" in result) setProblem({ key, message: "Too many titles have been asked for just now. Try again in a little while." });
+      else if ("error" in result) setProblem({ key, message: result.error });
+      else if (result.status === "ready" && result.title) done(key, result.title, result.picture ?? null, next.narration);
+      else if (result.status === "failed") fail(key, "It could not be planned.");
     });
+  }
+
+  function again(terms: Terms = {}) {
+    const next = newAsk(worldName, keptTerms(terms));
+    if (ask) removeEdition(askSlug(ask.key));
+    submit(next);
   }
 
   function fail(key: string, message: string) {
     removeEdition(askSlug(key));
     setKept(null);
-    setProblem(message);
+    setSending(null);
+    setProblem({ message });
   }
 
-  function done(key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) {
-    keepAskedTitle(key, worldName, title, ask?.narration);
+  function done(key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null, narration = ask?.narration) {
+    keepAskedTitle(key, worldName, title, narration);
     setKept(null);
+    setProblem(null);
     setReady(picture ? { ...title, cover: picture } : title);
   }
+
+  const statusError = useCallback((key: string, message: string) => setProblem({ key, message }), []);
 
   const started = useRef(false);
   useEffect(() => {
@@ -90,15 +117,28 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   });
 
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
-  if (ask) return <Developing ask={ask} onAsk={() => again(ask)} onReady={done} />;
+  if (problem) {
+    const retry = ask?.key === problem.key;
+    return (
+      <div className={styles.slot}>
+        <p className={styles.slotNote} role="status">
+          {problem.message}
+        </p>
+        <button type="button" className={`textlink ${styles.ask}`} onClick={() => (retry && ask ? submit(ask) : again())}>
+          {retry ? "Try again" : "Ask again"}
+        </button>
+        {retry ? (
+          <Link href="/books" className={`textlink ${styles.ask}`}>
+            Your books
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
+  if (ask) return <Developing ask={ask} shouldPoll={sending !== ask.key} onAsk={() => again(ask)} onReady={done} onError={statusError} />;
 
   return (
     <div className={styles.slot}>
-      {problem ? (
-        <p className={styles.slotNote} role="status">
-          {problem}
-        </p>
-      ) : null}
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
         Ask for a story
       </button>
@@ -120,27 +160,34 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   );
 }
 
-function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void }) {
+function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; shouldPoll: boolean; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void; onError: (key: string, message: string) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now(), ask.length));
   const ready = useRef(onReady);
+  const error = useRef(onError);
   useEffect(() => {
     ready.current = onReady;
   });
+  useEffect(() => {
+    error.current = onError;
+  });
 
   useEffect(() => {
+    if (!shouldPoll) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
         const next = await askedStatus(ask.key);
         if (!live) return;
-        // Unknown to the engine: nothing will come of it.
-        if (next === null) return setPhase("failed");
-        if (!("error" in next)) {
-          setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now(), ask.length));
-          if (next.status === "ready" && next.title) return ready.current(ask.key, next.title, next.picture ?? null);
-          if (next.status === "failed") return;
+        const message = askStatusError(next);
+        if (message !== null) {
+          error.current(ask.key, message);
+          return;
         }
+        if (!next || "error" in next) return;
+        setPhase(askPhase(next.status, new Date(next.startedAt).getTime(), Date.now(), ask.length));
+        if (next.status === "ready" && next.title) return ready.current(ask.key, next.title, next.picture ?? null);
+        if (next.status === "failed") return;
       } catch {
         // The connection dropped; the title is still being planned. Ask again shortly.
       }
@@ -151,7 +198,7 @@ function Developing({ ask, onAsk, onReady }: { ask: Kept; onAsk: () => void; onR
       live = false;
       clearTimeout(timer);
     };
-  }, [ask.key, ask.length]);
+  }, [ask.key, ask.length, shouldPoll]);
 
   const own = isCustomCast({ cast: ask.cast, seat: ask.seat });
 

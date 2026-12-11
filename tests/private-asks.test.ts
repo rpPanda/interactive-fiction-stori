@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
+import { WORLD_CLOSED } from "@/src/publishing/messages";
 import type { Db } from "@/src/db";
 import { askForTitle } from "@/src/story/ask";
 import { PROTAGONIST } from "@/src/story/pool";
@@ -91,6 +92,17 @@ describe("how a request stands", () => {
     // A request made for a reader with no world of their own is told to whoever asks, as it always was.
     as(other);
     expect(await askedStatus(keys.open)).toMatchObject({ status: "ready", title: { title: "The Open One" } });
+  });
+
+  it("returns a closed-world error for an existing ask", async () => {
+    const { askedStatus } = await import("@/app/w/actions");
+    as(owner);
+    await db.updateTable("world").set({ visibility: "private" }).where("id", "=", w.worldId).execute();
+    try {
+      expect(await askedStatus(keys.private)).toEqual({ error: WORLD_CLOSED });
+    } finally {
+      await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    }
   });
 
   it("answers a key that names another reader's private request as an invalid one, and queues nothing for it", async () => {

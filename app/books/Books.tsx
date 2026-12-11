@@ -29,6 +29,13 @@ const REFRESH = 15_000; // how often a book whose next chapter is being set is r
 
 const noop = () => () => {};
 
+/** Returned errors and missing requests are finished answers; network rejections remain retryable. */
+export function askStatusFailure(next: Awaited<ReturnType<typeof askedStatus>>): string | null {
+  if (next === null) return "This request could not be found.";
+  if ("error" in next) return next.error;
+  return next.status === "failed" ? "It could not be planned." : null;
+}
+
 /** The moment this page was opened, which only the browser knows; null while the server renders. */
 function useOpenedAt() {
   const at = useRef<number | null>(null);
@@ -81,7 +88,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
   }, [key, tick]);
 
   // A title asked for turns into its own edition as soon as it is planned, whichever page the reader is on.
-  const [failed, setFailed] = useState<string[]>([]);
+  const [failed, setFailed] = useState<Record<string, string>>({});
   const [notStarted, setNotStarted] = useState(false); // the browser would not keep the finished edition beside a new one
   const waiting = JSON.stringify(shelf?.asked.map((a) => [a.key, a.world]) ?? []);
   useEffect(() => {
@@ -92,11 +99,13 @@ export function Books({ tonight }: { tonight: ReactNode }) {
         try {
           const next = await askedStatus(askKey);
           if (!live) return;
-          if (next === null) return setFailed((f) => [...f, askKey]);
-          if (!("error" in next)) {
-            if (next.status === "ready" && next.title) return keepAskedTitle(askKey, world, next.title);
-            if (next.status === "failed") return setFailed((f) => [...f, askKey]);
+          const message = askStatusFailure(next);
+          if (message !== null) {
+            setFailed((f) => ({ ...f, [askKey]: message }));
+            return;
           }
+          if (!next || "error" in next) return;
+          if (next.status === "ready" && next.title) return keepAskedTitle(askKey, world, next.title);
         } catch {
           // The connection dropped; the title is still being planned. Ask again shortly.
         }
@@ -132,7 +141,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           </h2>
           <ul className={styles.books}>
             {shelf.asked.map((a) => (
-              <AskedRow key={a.key} ask={a} now={now} failed={failed.includes(a.key)} />
+              <AskedRow key={a.key} ask={a} now={now} failed={failed[a.key] ?? null} />
             ))}
           </ul>
         </section>
@@ -300,7 +309,7 @@ function ReadyRow({ book }: { book: Book }) {
   );
 }
 
-function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boolean }) {
+function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: string | null }) {
   const slow = askPhase(undefined, ask.at, now, ask.length) === "slow";
   const blank: CoverTitle = {
     slug: `ask-${ask.key}`,
@@ -318,10 +327,10 @@ function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: boole
       <div>
         <h3 className={styles.t}>A new title in {ask.world}</h3>
         <p className={styles.ed}>Asked {whenLine(ask.at, now)}</p>
-        <p className={styles.where}>
-          {failed ? "It could not be planned." : slow ? "This is taking longer than usual." : `Being planned for you, in ${planningTime(ask.length ?? "short")}.`}
+        <p className={styles.where} role={failed ? "status" : undefined}>
+          {failed ?? (slow ? "This is taking longer than usual." : `Being planned for you, in ${planningTime(ask.length ?? "short")}.`)}
         </p>
-        <p className={styles.when}>{failed ? "You can ask again from the world’s page." : "It will open here when it is ready."}</p>
+        <p className={styles.when}>{failed ? "You can remove it here or return to The worlds to ask again." : "It will open here when it is ready."}</p>
       </div>
       {failed ? (
         <div className={styles.acts}>

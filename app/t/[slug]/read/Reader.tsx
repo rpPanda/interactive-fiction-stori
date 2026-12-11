@@ -88,6 +88,7 @@ const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
+export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
 const paused = (why: string, failed: boolean) =>
   `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
@@ -283,6 +284,7 @@ function Book({
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
+  const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
@@ -521,9 +523,17 @@ function Book({
       if (document.hidden) return;
       const turn = ++reads.current.asked;
       if (liveView?.ending) frontPolls.current += 1;
-      const next = await readLiveStory(storyId).catch(() => null);
-      if (stop || !next || turn < reads.current.applied) return;
+      let next: Awaited<ReturnType<typeof readLiveStory>>;
+      try {
+        next = await readLiveStory(storyId);
+      } catch {
+        if (!stop && turn >= reads.current.applied) setReadIssue(storyId);
+        return;
+      }
+      if (stop || turn < reads.current.applied) return;
       reads.current.applied = turn;
+      setReadIssue((current) => (current === storyId ? null : current));
+      if (!next) return;
       // Only a story has chapters; the other answer says its world is closed.
       if (!("chapters" in next)) return setClosedStory(storyId);
       setClosedStory(null);
@@ -1228,6 +1238,11 @@ function Book({
         {storyId && closedStory === storyId ? (
           <p className={styles.waiting} role="status">
             {WORLD_CLOSED}
+          </p>
+        ) : null}
+        {storyId && readIssue === storyId ? (
+          <p className={styles.waiting} role="status">
+            {READ_POLL_NOTICE}
           </p>
         ) : null}
 

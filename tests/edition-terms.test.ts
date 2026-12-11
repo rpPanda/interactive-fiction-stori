@@ -28,7 +28,11 @@ describe("the edition's printed terms", () => {
   it("words a longer length as a line, an option detail, and an ask on the world's page", () => {
     expect(termsLine({ length: "medium", canon: "keep", tone: "wry", author: "Arthur Conan Doyle" })).toBe("A medium story of about an hour, close to Doyle’s book, and wry.");
     expect(termsLine({ length: "novel", canon: "after", tone: "dark", author: null })).toBe("A novel of about two hours, beginning after the books end, and dark.");
-    expect(LENGTH_DETAIL.medium).toBe("about ten chapters, about an hour");
+    expect(LENGTH_DETAIL).toEqual({
+      short: "4 chapters, about 20 minutes",
+      medium: "6–8 chapters, about an hour",
+      novel: "11–14 chapters, about two hours",
+    });
     expect(planNote("medium")).toBe("A medium story is planned for you alone, in about six minutes, and then waits on your shelf.");
     expect(askLabel("novel")).toBe("Ask for a novel");
     expect(askHref("sherlock-holmess-london", "medium")).toBe("/w/sherlock-holmess-london?ask=medium");

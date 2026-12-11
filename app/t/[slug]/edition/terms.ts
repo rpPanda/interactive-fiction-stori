@@ -12,9 +12,9 @@ export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
 
 /** What each length offers as its detail line on Your edition. */
 export const LENGTH_DETAIL: Record<Length, string> = {
-  short: "three chapters, about 20 minutes",
-  medium: "about ten chapters, about an hour",
-  novel: "about twenty chapters, about two hours",
+  short: "4 chapters, about 20 minutes",
+  medium: "6–8 chapters, about an hour",
+  novel: "11–14 chapters, about two hours",
 };
 
 export function isLength(value: string): value is Length {

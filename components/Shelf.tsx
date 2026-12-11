@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { formatNumber, LENGTHS, type Genre } from "@/lib/catalogue";
+import { formatNumber, type Genre } from "@/lib/catalogue";
 import { sortBooks } from "@/lib/books";
 import { useEditions } from "@/lib/edition";
 import { bandStyle, Cover, type CoverStage, type CoverTitle } from "./Cover";
@@ -25,7 +25,7 @@ export type InProgress = {
   thread?: Genre;
   number: number;
   chapter: number;
-  of: number; // about how many chapters
+  of?: number; // about how many chapters, when known
   elsewhere?: boolean; // last read on another device
   finished?: boolean;
 };
@@ -144,16 +144,16 @@ function useInProgress(inProgress: InProgress | "browser" | null): InProgress | 
     genre: book.genre,
     number: book.number ?? 0,
     chapter: book.edition.chapter ?? 1,
-    of: LENGTHS[book.edition.length ?? "short"].chapters,
   };
 }
 
 // A story's length is a target, so the shelf never promises an exact count.
 function Continue({ href, title, genre, thread, number, chapter, of, elsewhere, finished }: InProgress) {
   const where = elsewhere ? "Last read on another device. " : "";
+  const progress = of === undefined ? `Chapter ${chapter}` : `Chapter ${chapter} of about ${of}`;
   const label = finished
     ? `${title}, ${formatNumber(number)}, finished. Open the bound edition.`
-    : `Continue ${title}, ${formatNumber(number)}, chapter ${chapter} of about ${of}. ${where}`;
+    : `Continue ${title}, ${formatNumber(number)}, ${progress.toLowerCase()}. ${where}`;
   return (
     <div className={styles.continueItem}>
       <Link href={href} className={styles.spine} style={bandStyle({ genre, thread })} aria-label={label}>
@@ -162,7 +162,7 @@ function Continue({ href, title, genre, thread, number, chapter, of, elsewhere, 
         <span className={styles.spineNumber}>{formatNumber(number)}</span>
       </Link>
       <p className={styles.caption}>
-        <span className={styles.genre}>{finished ? "Finished" : `Chapter ${chapter} of about ${of}`}</span>
+        <span className={styles.genre}>{finished ? "Finished" : progress}</span>
         {finished ? null : (
           <span className={styles.sample}>{elsewhere ? "Last read on another device" : "Continue"}</span>
         )}

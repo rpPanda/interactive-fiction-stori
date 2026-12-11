@@ -16,7 +16,7 @@ import type { Kit } from "@/lib/kit";
 import { lookFontFiles, lookStyle, type Look } from "@/lib/look";
 import { platesFor, type Plate } from "@/src/plates";
 import { viewerDb } from "@/src/viewer/queries";
-import { AGES, lengthNote, planningTime, sourceLine } from "@/lib/titles";
+import { AGES, planningTime, sourceLine } from "@/lib/titles";
 import { Another } from "./Another";
 import { bookFacts, worldBySlug, worldPage, type WorldPage } from "./data";
 import { worldLook } from "./look";
@@ -188,7 +188,7 @@ function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: 
             <h2 className={styles.sectionTitle} id="ready">
               Ready to read
             </h2>
-            <p>Each one is planned in full before you open it. Turn a cover over to see what it is about.</p>
+            <p>Each title has a story plan. Its chapters are written as you read. Turn a cover over to see what it is about.</p>
           </div>
           <ol className={styles.ready}>
             {page.titles.map((t) => (
@@ -199,7 +199,7 @@ function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: 
                 <p className={styles.caption}>
                   <b>{t.tellingLine}</b>
                   <small>
-                    {GENRES[t.genre].label} · {lengthNote(t.length)}
+                    {GENRES[t.genre].label} · {t.chapters} chapters
                   </small>
                 </p>
               </li>

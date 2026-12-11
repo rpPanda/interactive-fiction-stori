@@ -7,7 +7,7 @@ import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
-import { AGES, coverOf, defaultsLine, lengthFact } from "@/lib/titles";
+import { AGES, coverOf, defaultsLine } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -102,14 +102,14 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
               </div>
               <div>
                 <dt>Length</dt>
-                <dd>{lengthFact(t.length)}</dd>
+                <dd>{t.chapters} chapters</dd>
               </div>
               <div>
                 <dt>For</dt>
                 <dd>{AGES[t.rating]}</dd>
               </div>
             </dl>
-            <p className={styles.made}>Planned in full before you begin, then written chapter by chapter while you read.</p>
+            <p className={styles.made}>Planned for you, then written chapter by chapter while you read.</p>
           </article>
         </div>
         <div className={styles.open}>

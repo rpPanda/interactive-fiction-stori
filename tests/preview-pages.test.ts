@@ -62,6 +62,7 @@ async function answer(page: (props: never) => unknown, slug: string) {
 }
 function strings(node: unknown): string[] {
   if (typeof node === "string") return [node];
+  if (typeof node === "number") return [String(node)];
   if (Array.isArray(node)) return node.flatMap(strings);
   if (node && typeof node === "object" && "props" in node) return strings((node as { props: { children?: unknown } }).props.children);
   return [];
@@ -145,7 +146,10 @@ describe("the back cover and first chapter for a visitor with no account", () =>
 
   it("shows a listed title's back cover, and its first chapter, to a visitor with no account", async () => {
     signedOut();
-    expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Read the first chapter");
+    const backCover = (await answer(BackCover, listedSlug)).join(" ");
+    expect(backCover).toContain("Read the first chapter");
+    expect(backCover).toMatch(new RegExp(`${PLAN.acts.length}\\s+chapters`));
+    expect(backCover).not.toContain("planned in full");
     expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("opened the ledger");
   });
 

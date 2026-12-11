@@ -163,6 +163,35 @@ describe("random playthroughs and the checks on each part", () => {
     expect(describePlaythroughs(found)).toMatch(/2000 random playthroughs[\s\S]*tones: hopeful \d+\.\d%[\s\S]*thread whodunit[\s\S]*every action is taken/);
   });
 
+  it("expects each tone, outcome and action as an exact share, which with the stranded share sums to one, and the same on every call", () => {
+    const { exact, runs } = playthroughs(medium, V2);
+    expect(exact).not.toBeNull();
+    const { shares, hits } = exact!;
+    expect(Object.values(shares.tones).reduce((a, b) => a + b, 0) + shares.stranded).toBeCloseTo(1, 9);
+    for (const outcomes of Object.values(shares.outcomes)) expect(Object.values(outcomes).reduce((a, b) => a + b, 0) + shares.stranded).toBeCloseTo(1, 9);
+    // Every run takes exactly one action in the first chapter.
+    expect(medium.actions.filter((a) => a.after === 1).reduce((n, a) => n + shares.branches[a.key], 0)).toBeCloseTo(1, 9);
+    expect(hits.tones.hopeful).toBeCloseTo(shares.tones.hopeful * runs, 9);
+    expect(playthroughs(medium, V2).exact).toEqual(exact);
+  });
+
+  it("warns about each tone, outcome and action expected fewer than one hit in the runs, and says why when the exact shares are unavailable", () => {
+    // The hopeful ending is expected in about a quarter of two runs; the bittersweet ending in more than one.
+    expect(playthroughs(medium, V2).warnings).toEqual([]);
+    const few = playthroughs(medium, V2, { runs: 2 });
+    expect(few.warnings.some((w) => /^warning: the hopeful ending has 0\.\d+ expected hits in 2 runs, below 1$/.test(w))).toBe(true);
+    expect(few.warnings.some((w) => w.includes("the bittersweet ending"))).toBe(false);
+    expect(describePlaythroughs(few)).toMatch(/\n {2}warning: the hopeful ending/);
+    const never = playthroughs(withActions(medium, (a) => ({ ...a, effects: { ...a.effects, cost: a.effects.cost ?? "It weighs on her." } })), V2);
+    expect(never.exact!.shares.tones.hopeful).toBe(0);
+    expect(never.warnings).toContain("warning: the hopeful ending is never reached (0 expected hits in 2000 runs)");
+    const capped = playthroughs(medium, V2, { maxStates: 5 });
+    expect(capped.exact).toBeNull();
+    expect(capped.warnings).toEqual([expect.stringMatching(/^warning: exact expected hits are unavailable: the plan's state graph has more than 5 states/)]);
+    expect(Object.values(capped.tones).reduce((a, b) => a + b, 0)).toBe(capped.runs);
+    expect(describePlaythroughs(capped)).toMatch(/warning: exact expected hits are unavailable/);
+  });
+
   it("is quick on a novel: thousands of runs in well under a second", () => {
     const novel = syntheticPlan("novel");
     const began = performance.now();

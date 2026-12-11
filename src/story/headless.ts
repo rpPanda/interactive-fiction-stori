@@ -297,6 +297,19 @@ export function hopeProblems(plan: StoryPlan, settings: Settings): string[] {
 /** Random playthroughs a long plan's spine check makes (Randomtest's 10,000 is for a game; a book's states are few, so a few thousand reach every branch that is reachable at all). */
 export const PLAYTHROUGHS = 2000;
 
+/** Fewer expected hits than this in the runs of a playthroughs is a warning: the sample is not expected to show the branch once. */
+export const RARE_HITS = 1;
+
+/** The chance a run reaches each tone, thread outcome and action (or the expected hits in the runs), and stops with no legal action. */
+export interface Shares {
+  tones: Record<EndingKind, number>;
+  /** For each thread, the chance of each of its outcomes ("none" for a run no outcome's rule held in). */
+  outcomes: Record<string, Record<string, number>>;
+  /** For each action, how many times a run is expected to take it. */
+  branches: Record<string, number>;
+  stranded: number;
+}
+
 /** What a Monte Carlo of random playthroughs found: how often each branch, ending tone and thread outcome was reached. */
 export interface Playthroughs {
   runs: number;
@@ -309,6 +322,13 @@ export interface Playthroughs {
   outcomes: Record<string, Record<string, number>>;
   /** Runs that stopped in a state with no legal action. */
   stranded: number;
+  /**
+   * The exact shares of the same uniform choice, summed over the state graph rather than sampled, and their expected hits in `runs`
+   * (which do not depend on the seed). Null when the graph has more than `maxStates` states: `warnings` says so.
+   */
+  exact: { shares: Shares; hits: Shares } | null;
+  /** Diagnostics for a caller to show, never a gate: each tone, outcome or action expected fewer than RARE_HITS times, and why `exact` is missing. spineProblems does not read them. */
+  warnings: string[];
 }
 
 /** A small seeded generator, so a plan's playthroughs are the same on every run. */
@@ -327,14 +347,16 @@ function seeded(seed: number) {
  * choice a reader can have). A state's legal actions and endings ahead are fixed by its signature, so each signature is
  * expanded once and a run is only table lookups: thousands of runs of a novel take a fraction of a second.
  */
-export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYTHROUGHS, seed = 1 }: { runs?: number; seed?: number } = {}): Playthroughs {
+export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYTHROUGHS, seed = 1, maxStates = MAX_STATES }: { runs?: number; seed?: number; maxStates?: number } = {}): Playthroughs {
   const found: Playthroughs = {
     runs,
     seed,
     branches: Object.fromEntries(plan.actions.map((a) => [a.key, 0])),
     tones: { hopeful: 0, bittersweet: 0, dark: 0 },
-    outcomes: Object.fromEntries(plan.threads.map((t) => [t.key, Object.fromEntries([...t.outcomes.map((o) => o.key), "none"].map((k) => [k, 0]))])),
+    outcomes: noOutcomes(plan),
     stranded: 0,
+    exact: null,
+    warnings: [],
   };
   const nodes = new Map<string, { legal: Action[]; to: StoryState[]; settled: (string | null)[][] }>();
   const random = seeded(seed);
@@ -362,7 +384,109 @@ export function playthroughs(plan: StoryPlan, settings: Settings, { runs = PLAYT
       }
     }
   }
+  const shares = exactShares(plan, settings, maxStates);
+  found.exact = shares && { shares, hits: scaled(shares, runs) };
+  found.warnings = rareWarnings(found, maxStates);
   return found;
+}
+
+const noOutcomes = (plan: StoryPlan): Record<string, Record<string, number>> =>
+  Object.fromEntries(plan.threads.map((t) => [t.key, Object.fromEntries([...t.outcomes.map((o) => o.key), "none"].map((k) => [k, 0]))]));
+
+/** A state of the exact walk: its legal actions, and for each the next state's signature, or the ending it reaches with each thread's outcome. */
+interface GraphNode {
+  chapter: number;
+  legal: Action[];
+  next: (string | null)[];
+  ends: ({ tone: EndingKind; outcomes: Record<string, string> } | null)[];
+}
+
+/**
+ * The exact shares of playthroughs' uniform choice, from one walk of the state graph. This relies on the assumption playthroughs
+ * already makes: a state's legal actions and next states are fixed by its signature, and an ending's thread outcomes by the state
+ * the action leaves (stateSignature keeps only the tone of an ending, so each action's ending is read from its own state). Null
+ * when the graph has more than maxStates states.
+ */
+function exactShares(plan: StoryPlan, settings: Settings, maxStates: number): Shares | null {
+  const graph = new Map<string, GraphNode>();
+  const expand = (state: StoryState, sig: string): boolean => {
+    if (graph.size >= maxStates) return false;
+    const legal = legalActions(state);
+    const node: GraphNode = { chapter: state.chapter, legal, next: [], ends: [] };
+    graph.set(sig, node);
+    for (const a of legal) {
+      const next = takeAction(state, a.key);
+      if (next.ending) {
+        const { threads } = reckoning(next);
+        node.next.push(null);
+        node.ends.push({ tone: next.ending, outcomes: Object.fromEntries(plan.threads.map((t) => [t.key, threads[t.key].outcome ?? "none"])) });
+        continue;
+      }
+      const nextSig = stateSignature(next);
+      if (!graph.has(nextSig) && !expand(next, nextSig)) return false;
+      node.next.push(nextSig);
+      node.ends.push(null);
+    }
+    return true;
+  };
+  const start: StoryState = { ...emptyStory(), plan, settings };
+  const rootSig = stateSignature(start);
+  if (!expand(start, rootSig)) return null;
+  const byChapter = [...graph.entries()].sort(([, a], [, b]) => a.chapter - b.chapter);
+  // From the last chapter back: the chance of each ending, outcome and stranding from each state. A child is always a chapter on, so it is done first.
+  const from = new Map<string, Omit<Shares, "branches">>();
+  for (const [sig, node] of [...byChapter].reverse()) {
+    const v = { tones: noRoutes(), outcomes: noOutcomes(plan), stranded: node.legal.length ? 0 : 1 };
+    const w = 1 / node.legal.length;
+    node.legal.forEach((_, i) => {
+      const end = node.ends[i];
+      if (end) {
+        v.tones[end.tone] += w;
+        for (const t of plan.threads) v.outcomes[t.key][end.outcomes[t.key]] += w;
+        return;
+      }
+      const below = from.get(node.next[i]!)!;
+      for (const k of ENDING_KINDS) v.tones[k] += w * below.tones[k];
+      for (const t of plan.threads) for (const o of Object.keys(below.outcomes[t.key])) v.outcomes[t.key][o] += w * below.outcomes[t.key][o];
+      v.stranded += w * below.stranded;
+    });
+    from.set(sig, v);
+  }
+  // From the first chapter on: the chance a run is in each state, and so takes each of its legal actions.
+  const reach = new Map([[rootSig, 1]]);
+  const branches: Record<string, number> = Object.fromEntries(plan.actions.map((a) => [a.key, 0]));
+  for (const [sig, node] of byChapter) {
+    const p = reach.get(sig) ?? 0;
+    node.legal.forEach((a, i) => {
+      const w = p / node.legal.length;
+      branches[a.key] += w;
+      if (node.next[i]) reach.set(node.next[i]!, (reach.get(node.next[i]!) ?? 0) + w);
+    });
+  }
+  return { ...from.get(rootSig)!, branches };
+}
+
+/** Shares for `runs` runs: each share times the runs, so the expected hits. */
+const scaled = <T extends object>(shares: T, runs: number): T =>
+  Object.fromEntries(Object.entries(shares).map(([k, v]) => [k, typeof v === "number" ? v * runs : scaled(v, runs)])) as T;
+
+/** Warnings for each tone, outcome and action expected fewer than RARE_HITS times in the runs, or why there are none to check (exact shares unavailable). */
+function rareWarnings(found: Playthroughs, maxStates: number): string[] {
+  if (!found.exact) return [`warning: exact expected hits are unavailable: the plan's state graph has more than ${maxStates} states, so rare branches are not reported`];
+  const { hits } = found.exact;
+  const note = (subject: string, n: number) =>
+    n === 0 ? `warning: ${subject} is never reached (0 expected hits in ${found.runs} runs)` : `warning: ${subject} has ${n.toFixed(2)} expected hits in ${found.runs} runs, below ${RARE_HITS}`;
+  return [
+    ...ENDING_KINDS.filter((k) => hits.tones[k] < RARE_HITS).map((k) => note(`the ${k} ending`, hits.tones[k])),
+    ...Object.entries(hits.outcomes).flatMap(([thread, outcomes]) =>
+      Object.entries(outcomes)
+        .filter(([k, n]) => k !== "none" && n < RARE_HITS)
+        .map(([k, n]) => note(`thread ${thread}, outcome "${k}"`, n)),
+    ),
+    ...Object.entries(hits.branches)
+      .filter(([, n]) => n < RARE_HITS)
+      .map(([k, n]) => note(`action "${k}"`, n)),
+  ];
 }
 
 /** Walks through one part of a long plan: the states its routes pass, and how many routes there are through it. */
@@ -521,6 +645,8 @@ export function describePlaythroughs(found: Playthroughs): string {
     `  tones: ${ENDING_KINDS.map((k) => `${k} ${share(found.tones[k])}`).join(", ")}`,
     ...Object.entries(found.outcomes).map(([thread, o]) => `  thread ${thread}: ${Object.entries(o).map(([k, n]) => `${k} ${share(n)}`).join(", ")}`),
     never.length ? `  no run takes: ${never.join(", ")}` : "  every action is taken by some run",
+    ...(found.exact ? [`  expected hits (exact): ${ENDING_KINDS.map((k) => `${k} ${found.exact!.hits.tones[k].toFixed(1)}`).join(", ")}`] : []),
+    ...found.warnings.map((w) => `  ${w}`),
   ].join("\n");
 }
 

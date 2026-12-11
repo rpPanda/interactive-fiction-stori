@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { currentViewer, readableStoryArt } from "@/src/auth/access";
 import { visibilityOf, worldAccess, worldListed } from "@/src/publishing/visibility";
+import { authorCoverChoices } from "@/src/plates";
 import { isPlateId, parsePlateName, plateFitsRating, readPlate } from "@/src/plates/files";
 import { storyDb } from "@/src/story/service";
 import { readiness } from "@/src/world/ready";
@@ -30,6 +31,13 @@ export async function GET(request: Request, { params }: RouteContext<"/plates/[w
   if (exact && named.kind === "place") {
     try {
       candidate = await db.selectFrom("author_story").select(["id", "author_id", "pool_id", "published_at", "state"]).where("id", "=", named.place).where("world_id", "=", world).executeTakeFirst();
+    } catch {
+      return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+    }
+    try {
+      if ((await authorCoverChoices(db, [named.place])).get(named.place) === "type-only") {
+        return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+      }
     } catch {
       return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     }

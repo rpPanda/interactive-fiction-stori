@@ -180,6 +180,10 @@ describe("a story's frontispiece, served", () => {
     await db.insertInto("story_plan_pool").values({ id: otherPoolId, world_id: world.worldId, plan: JSON.parse(JSON.stringify(PLAN)), world_seq: 0, story_id: null }).execute();
     await db.updateTable("author_story").set({ pool_id: otherPoolId }).where("id", "=", candidateId).execute();
     expect((await get(world.worldId, name)).status).toBe(404);
+    const typeOnlyName = `${otherPoolId}.plate-pieces.1.webp`;
+    await writePlate(world.worldId, otherPoolId, WEBP, "teens", dir, STYLE);
+    as("signed out");
+    expect((await get(world.worldId, typeOnlyName)).status).toBe(404);
     const elsewhere = await drawn();
     expect((await get(elsewhere.worldId, name)).status).toBe(404);
   });

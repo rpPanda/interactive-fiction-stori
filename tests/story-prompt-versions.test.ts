@@ -11,7 +11,7 @@ import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/l
 import { namesPeople, StoryPlan } from "@/src/story/plan";
 import { forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlannersOf } from "@/src/story/planner";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
-import { spinePrompt } from "@/src/story/planner-long";
+import { namedSpinePrompt, spinePrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
 import { derivedPrompt, derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
@@ -214,6 +214,7 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
       { prompt: repairTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairTellingsPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: spinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => spinePrompt.render({ ...i, length: "medium" }) },
+      { prompt: namedSpinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => namedSpinePrompt.render({ ...i, length: "medium" }) },
     ];
     const found = new Map<string, { system: string; schema: z.ZodType; rendered: string[] }>();
     for (const { prompt, render } of prompts) {
@@ -241,33 +242,42 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@20": "f5c7713d3344b03f",
     "story.plan.repair@21": "26ff0aa159966d4f",
     "story.plan.repair@22": "8c79e82534a1c24a",
-    "story.plan.repair@23": "48f63e8bd59d0c79",
-    "story.plan.repair@24": "5febf64d47431ab3",
-    "story.plan.repair@25": "251543e72c7130c3",
-    "story.plan.repair@34": "a9563c8376eb3f4b",
-    "story.plan.repair@35": "fe38e47263a24340",
-    "story.plan.repair@36": "0623e49ea93038f9",
+    "story.plan.repair@45": "75e42430b907ff99",
+    "story.plan.repair@46": "06fead6bb5f648f7",
+    "story.plan.repair@47": "2b0dde2325cccfbb",
+    "story.plan.repair@56": "31c77fe4cdd3dd31",
+    "story.plan.repair@57": "cb5080c38fb12d6d",
+    "story.plan.repair@58": "547b4066e7f4a614",
     "story.plan.repair@9": "3f89d6153b3566d7",
     "story.plan.spine@6": "dcc6e49a217c66f5",
     "story.plan.spine@7": "95d87f624ce159b3",
     "story.plan.spine@8": "9b567838d744dd9a",
+    "story.plan.spine@59": "4c1587409401e615",
+    "story.plan.spine@60": "b91d32beb4000ec4",
+    "story.plan.spine@61": "be8a10469654148e",
     "story.plan@10": "872742d5647e14bb",
     "story.plan@15": "df6eb0d70243094f",
     "story.plan@20": "440ee3f16233ea03",
     "story.plan@21": "8d0bbd136864c57c",
     "story.plan@22": "f544f39297637880",
-    "story.plan@23": "484144fe23b54129",
-    "story.plan@24": "e35c12a758146e53",
-    "story.plan@25": "461632013a072511",
-    "story.plan@34": "f38769f0d716b986",
-    "story.plan@35": "0287cfa82056b50b",
-    "story.plan@36": "0db7f5049b9872f7",
+    "story.plan@45": "6e438891a5a3a79c",
+    "story.plan@46": "ad1e9f0395ee5ba4",
+    "story.plan@47": "1b27111e607a7dcf",
+    "story.plan@56": "25dae8b09c923107",
+    "story.plan@57": "44b1c2d71a1567f9",
+    "story.plan@58": "d6e6c3842e8e78b2",
     "story.plan@9": "4275bf730a6bb39c",
   };
 
   // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
   // kept here as what they were, and the prompt that replaced them has its own numbers above.
-  const RETIRED = { "story.plan.spine@3": "eb64bba838e8c204", "story.plan.spine@4": "c6f64e14d249f4a2", "story.plan.spine@5": "62213f5e4e0c1a10" };
+  const RETIRED = {
+    "story.plan.spine@3": "eb64bba838e8c204", "story.plan.spine@4": "c6f64e14d249f4a2", "story.plan.spine@5": "62213f5e4e0c1a10",
+    "story.plan.repair@23": "48f63e8bd59d0c79", "story.plan.repair@24": "5febf64d47431ab3", "story.plan.repair@25": "251543e72c7130c3",
+    "story.plan.repair@34": "a9563c8376eb3f4b", "story.plan.repair@35": "fe38e47263a24340", "story.plan.repair@36": "0623e49ea93038f9",
+    "story.plan@23": "484144fe23b54129", "story.plan@24": "e35c12a758146e53", "story.plan@25": "461632013a072511",
+    "story.plan@34": "f38769f0d716b986", "story.plan@35": "0287cfa82056b50b", "story.plan@36": "0db7f5049b9872f7",
+  };
 
   it("are what they ran: the prompt of each version has the text it was pinned at, its instructions in render() included", () => {
     expect(pins()).toEqual(LEDGER);
@@ -280,13 +290,14 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
     expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 20, cast: 21, chosen: 22 });
     expect(versions(spinePrompt)).toMatchObject({ plain: 6, cast: 7, chosen: 8 });
+    expect(versions(namedSpinePrompt)).toMatchObject({ plain: 59, cast: 60, chosen: 61 });
   });
 
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 23, cast: 24, entry: 24, chosen: 25, "cast+entry+chosen": 25 });
+    expect(versions(next.plan)).toMatchObject({ plain: 45, cast: 46, entry: 46, chosen: 47, "cast+entry+chosen": 47 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 34, cast: 35, chosen: 36 });
+    expect(versions(next.tellings)).toMatchObject({ plain: 56, cast: 57, chosen: 58 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));
     expect(shortPlannersOf(getPack("genre", "mystery", 1)!).plan.system).toBe(plannerPrompt.system);
     expect(next.plan.system).toContain("four chapters, with a choice at the end of chapters 1, 2 and 3");

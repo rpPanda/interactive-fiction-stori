@@ -29,6 +29,8 @@ import {
   forCastChoices,
   hintText,
   OPEN_ACTIONS,
+  PROTAGONIST_RULE,
+  protagonistProblems,
   PLAN_INPUT_CAP,
   PLAN_OUTPUT_CAP,
   planningProblems,
@@ -148,6 +150,9 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   render: (input) =>
     `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length, input.packVersion)}.`,
 };
+
+/** Current long-story spine prompt; the earlier version remains available for its golden record. */
+export const namedSpinePrompt = { ...spinePrompt, version: 59, system: `${SPINE_SYSTEM}\n\n${PROTAGONIST_RULE}` };
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
 
@@ -585,7 +590,7 @@ export function mysteryForm(pack: GenrePack): LongForm<Spine, PartOutput> {
   let form = mysteryForms.get(pack.version);
   if (!form) {
     form = {
-      spinePrompt,
+      spinePrompt: namedSpinePrompt,
       partPrompt,
       partRepairPrompt,
       spineProblems: (spine, length) => spineProblems(spine, length, pack),
@@ -676,7 +681,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const early = [...form.spineProblems(spine, length)];
   if (!early.length) {
     const bare = form.skeleton(spine, casting, settings, length);
-    early.push(...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    early.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
   }
   if (early.length) return fail(early);
 

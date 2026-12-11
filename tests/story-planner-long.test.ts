@@ -291,6 +291,16 @@ describe("planning a long story", () => {
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
   });
 
+  it("rejects an unnamed protagonist before planning parts even with custom route checks", async () => {
+    model.answer = (id) => id === "story.plan.spine"
+      ? { reasoning: "ok", spine: { ...spine, telling: { ...spine.telling, viewpoints: [{ name: "{{protagonist}}", about: "A visitor." }] } } }
+      : null;
+    const result = await planLongStory({} as Db, input, "u", deps(() => []));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.join(" ")).toContain("first viewpoint must have a real protagonist name");
+    expect(model.calls).toEqual(["story.plan.spine"]);
+  });
+
   it("holds the assembled plan to the reader's cast: a part that names someone kept absent is the part that is asked again", async () => {
     const hudson = { ...casting.candidates[0], id: "hudson", name: "Mrs. Hudson", description: "", mentions: 5, age: "adult" as const, dead: false, summary: "", traits: "", wants: "", fears: "", speech: "", hasSecret: false, tensions: [] };
     const kept = { world, settings: { ...settings, cast: { default: "leads-present" as const, presence: { hudson: "absent" as const } } }, casting: { candidates: [hudson], bonds: [] }, recent: [], length: "medium" as const, packVersion: 1 };

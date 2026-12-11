@@ -36,6 +36,7 @@ import {
   PLAN_INPUT_CAP,
   PLAN_OUTPUT_CAP,
   planningProblems,
+  PROTAGONIST_RULE,
   protagonistText,
   RULES,
   tellingRule,
@@ -480,6 +481,7 @@ ${recentRule}
 ${RULES.period}
 ${RULES.rating}
 ${telling(n === 3 ? ALTERNATING_SHORT : ALTERNATING_SHORT_PARITY)}
+${PROTAGONIST_RULE}
 ${castingRule}
 ${RULES.canon}
 ${coverRule(pack)}
@@ -766,7 +768,7 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
       const parts = partCountOf(pack, length);
       return `a ${length} story of about ${target} chapters (${min} to ${max}) in ${parts.target} parts (${parts.min} to ${parts.max})`;
     };
-    const [spineText, spineAnswer, part, partAnswer] = [spineSystem(pack), spineSchema(pack), partSystem(pack), partSchema(pack)];
+    const [spineText, spineAnswer, part, partAnswer] = [`${spineSystem(pack)}\n\n${PROTAGONIST_RULE}`, spineSchema(pack), partSystem(pack), partSchema(pack)];
     const request = partRequest(pack);
     const roles = pack.roles.map((r) => r.key);
     const spineRender = (input: SpineInput) =>

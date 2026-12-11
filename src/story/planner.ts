@@ -72,6 +72,8 @@ export const ACT_MUST_NOT = `mustNot lists what that chapter must not show.`;
 export const ACCUSES = `accuses is the cast key the protagonist names or confronts as the one behind it, or null`;
 export const OPEN_ACTIONS = `At least two actions after each chapter must have no requirements, and among those at least one deed and one course.`;
 
+export const PROTAGONIST_RULE = `- The first telling.viewpoints entry identifies the protagonist of this story. If the name in <reader_settings> is {{protagonist}}, it is a placeholder, not a name: invent a period-appropriate name and put it in that first viewpoint's name. Keep {{protagonist}} wherever the story text refers to them, so the story can substitute the name consistently. The protagonist is not a cast member. If a real protagonist name was supplied, use it instead.`;
+
 /** The telling rule. Alternating is the one mode whose chapters differ by length, so each planner words it. */
 export const tellingRule = (alternating: string) => `- telling: how the story is told, chosen for this story. mode is one of:
   - "close": close on the protagonist, in the third person, every chapter. viewpoints holds exactly the protagonist; span is null.
@@ -110,7 +112,7 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack): string {
+function shortSystem(pack: GenrePack, namedProtagonist: boolean): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
@@ -152,7 +154,7 @@ ${RULES.signature}
 ${RULES.recent}
 ${RULES.period}
 ${RULES.rating}
-${tellingRule(n === 3 ? ALTERNATING : ALTERNATING_PARITY)}
+${tellingRule(n === 3 ? ALTERNATING : ALTERNATING_PARITY)}${namedProtagonist ? `\n${PROTAGONIST_RULE}` : ""}
 ${RULES.casting}
 ${RULES.canon}
 ${RULES.cover}
@@ -230,7 +232,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
- * 9: the planner and its repair; 20: asking for tellings (the texts at 11 to 19 were only ever on branches); 3 and 6: the longer story's spine (6 asks for the chapters and acts of 10 December); 23: the planner and its repair for four chapters (the mystery pack of version 2), 34: asking for tellings in them.
+ * 9: the planner and its repair; 20: asking for tellings (the texts at 11 to 19 were only ever on branches); 3 and 6: the longer story's spine; 23 and 34: the earlier four-chapter prompts; 45 and 56: those prompts with the protagonist naming rule.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -239,6 +241,9 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   6: { cast: 7, chosen: 8 },
   23: { cast: 24, chosen: 25 },
   34: { cast: 35, chosen: 36 },
+  45: { cast: 46, chosen: 47 },
+  56: { cast: 57, chosen: 58 },
+  59: { cast: 60, chosen: 61 },
 };
 
 /**
@@ -326,10 +331,10 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters (versions 9 and 20, with the cast variants
- * in MYSTERY_CAST_VERSIONS), version 2 four (23 and 34): a story is planned in the pack its plan records.
+ * in MYSTERY_CAST_VERSIONS), version 2 four (45 and 56): a story is planned in the pack its plan records.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
-  const system = shortSystem(pack);
+  const system = shortSystem(pack, version >= 45);
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
     id: "story.plan",
     version,
@@ -375,8 +380,8 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
   return { plan, repair, tellings, repairTellings };
 }
 
-/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for three, 23 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 23 };
+/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for three, 45 for four. */
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 45 };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {
@@ -405,13 +410,17 @@ export const PLAN_INPUT_CAP = 120_000;
  * Rules for a plan a reader has not begun yet: a new plan, or a story put on the shelf as a title. Not checked on replay,
  * so a story begun on a plan made before them still reads.
  */
-export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => {
+export const protagonistProblems = (plan: Pick<StoryPlan, "telling">): string[] => {
   const name = plan.telling?.viewpoints[0]?.name;
-  const protagonistProblems = name?.includes(PROTAGONIST) ? ["the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text"] : [];
+  return name?.includes(PROTAGONIST) ? ["the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text"] : [];
+};
+
+export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => {
+  const protagonist = protagonistProblems(plan);
   // A plan with a spine is planned act by act: its hope, its naming and its routes are asked of it as each act is planned, and of the whole when the last is (validateSpinePlan, checkPart).
-  if (plan.spine) return protagonistProblems;
+  if (plan.spine) return protagonist;
   return [
-    ...protagonistProblems,
+    ...protagonist,
     ...hopeProblems(plan, settings),
     ...namingProblems(plan),
     // A longer plan's spine is checked as a new story will be directed: every route through each part, and random playthroughs (E6).

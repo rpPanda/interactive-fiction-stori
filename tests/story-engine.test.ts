@@ -14,6 +14,7 @@ import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, S
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
+import { PROTAGONIST } from "@/src/story/terms";
 import { createTestDb } from "./test-db";
 
 const started = () => ({ ...emptyStory(), plan: PLAN, settings: SETTINGS });
@@ -31,6 +32,13 @@ const withThread = (change: (t: typeof thread) => typeof thread): StoryPlan => (
 const withActions = (change: (a: Action) => Action | null): StoryPlan => ({ ...PLAN, actions: PLAN.actions.flatMap((a) => change(a) ?? []) });
 
 describe("story plan", () => {
+  it("rejects a placeholder as the viewpoint name in newly planned stories", () => {
+    const telling = { mode: "close" as const, person: "third" as const, viewpoints: [{ name: PROTAGONIST, about: "A visitor." }], span: null };
+    const settings = { ...SETTINGS, protagonist: { ...SETTINGS.protagonist, name: PROTAGONIST } };
+    expect(planningProblems({ ...PLAN, telling }, settings)).toContain("the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text");
+    expect(planningProblems({ ...PLAN, telling: { ...telling, viewpoints: [{ name: "A visitor", about: "A visitor." }] } }, settings)).not.toContain("the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text");
+  });
+
   it("the fixture is a valid plan whose every route reads all three chapters to a whole ending, of every tone", () => {
     expect(StoryPlan.parse(PLAN)).toBeTruthy();
     expect(validatePlan(PLAN, SETTINGS)).toEqual([]);

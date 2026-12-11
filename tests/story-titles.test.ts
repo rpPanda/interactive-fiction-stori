@@ -115,6 +115,23 @@ describe("titles", () => {
     expect(worlds.some((w) => w.id === notReady)).toBe(false);
   });
 
+  it("renders an unnamed protagonist in old public descriptions without altering the stored plan", async () => {
+    const worldId = await worldWith("Unnamed viewpoint world", true);
+    const plan = {
+      ...shelved("Unnamed protagonist", PROTAGONIST),
+      blurb: `${PROTAGONIST} visits the school. Later, ${PROTAGONIST} returns.`,
+      cast: [...placeholdered.cast, { ...placeholdered.cast[0], name: PROTAGONIST, part: "A visitor." }],
+    };
+    const id = await shelve(worldId, shelved("Unnamed protagonist"));
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan) }).where("id", "=", id).execute();
+    const [title] = await titlesInWorld(db, worldId);
+    expect(title.blurb).toBe("The protagonist visits the school. Later, the protagonist returns.");
+    expect(title.cast.at(-1)?.name).toBe("The protagonist");
+    expect(title.telling.viewpoints[0].name).toBe("The protagonist");
+    const stored = await db.selectFrom("story_plan_pool").select("plan").where("id", "=", id).executeTakeFirstOrThrow();
+    expect((stored.plan as { blurb: string }).blurb).toBe(plan.blurb);
+  });
+
   it("does not list a title whose public text gives away a clue, a later beat or the ending", async () => {
     const worldId = await worldWith("Leaky world", true);
     await shelve(worldId, shelved("Clean"));

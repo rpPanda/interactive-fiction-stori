@@ -14,7 +14,7 @@ import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
-import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
+import { DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
 import { titlesAwaitingFirstChapter } from "./shelf";
@@ -182,6 +182,12 @@ export interface DeskContext {
 
 const NO_DESK: DeskContext = { controls: {}, desk: {} };
 
+/** Legacy plans can lack a name; this changes display copy only, not the story or its plan. */
+const displayCopy = (text: string) =>
+  text.replaceAll(PROTAGONIST, (match, offset: number) =>
+    offset === 0 || /[.!?]\s+$/.test(text.slice(0, offset)) ? "The protagonist" : "the protagonist",
+  );
+
 /**
  * Why a pool row is not a title (no reader sees it), in the author's words, or the title's plan read whole. `waiting` is a row that
  * will be one once its first chapter and offer are written; every other reason is final until someone looks. Nothing here drops a title
@@ -213,7 +219,8 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   if (!read.ok) return null;
   const { plan } = read;
   const own = ctx.desk[row.id]?.copy;
-  const line = tellingLine(plan.telling!);
+  const telling = { ...plan.telling!, viewpoints: plan.telling!.viewpoints.map((v) => ({ name: displayCopy(v.name), about: displayCopy(v.about) })) };
+  const line = displayCopy(tellingLine(plan.telling!));
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
@@ -221,12 +228,12 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     book: source?.book ?? null,
     author: source?.author ?? null,
     title: plan.title,
-    hook: plan.hook,
-    question: plan.question,
-    stakes: own?.stakes ?? plan.stakes!,
-    blurb: own?.blurb ?? plan.blurb!,
-    cast: plan.cast.map((c) => ({ name: c.name, part: c.part, inWorld: c.worldName !== null })),
-    telling: plan.telling!,
+    hook: displayCopy(plan.hook),
+    question: displayCopy(plan.question),
+    stakes: displayCopy(own?.stakes ?? plan.stakes!),
+    blurb: displayCopy(own?.blurb ?? plan.blurb!),
+    cast: plan.cast.map((c) => ({ name: displayCopy(c.name), part: displayCopy(c.part), inWorld: c.worldName !== null })),
+    telling,
     tellingLine: line,
     firstSentence: read.opening.sentence,
     defaults: { tone: read.opening.tone, canon: plan.canon === "after" ? "after" : (defaultCanon(ctx.controls) ?? DEFAULT_CANON) },

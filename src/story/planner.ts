@@ -21,7 +21,7 @@ import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTel
 import { repeatProblems, type RecentPlan } from "./recent";
 import { seedsText, type PlannerSeed } from "./seeds";
 import { DIRECTOR_VERSION, type Settings } from "./state";
-import { CANON_LINE, type Length } from "./terms";
+import { CANON_LINE, PROTAGONIST, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
 import { asData } from "./untrusted";
 import { AUDIENCE, type WorldMaterial } from "./world";
@@ -406,9 +406,12 @@ export const PLAN_INPUT_CAP = 120_000;
  * so a story begun on a plan made before them still reads.
  */
 export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => {
+  const name = plan.telling?.viewpoints[0]?.name;
+  const protagonistProblems = name?.includes(PROTAGONIST) ? ["the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text"] : [];
   // A plan with a spine is planned act by act: its hope, its naming and its routes are asked of it as each act is planned, and of the whole when the last is (validateSpinePlan, checkPart).
-  if (plan.spine) return [];
+  if (plan.spine) return protagonistProblems;
   return [
+    ...protagonistProblems,
     ...hopeProblems(plan, settings),
     ...namingProblems(plan),
     // A longer plan's spine is checked as a new story will be directed: every route through each part, and random playthroughs (E6).

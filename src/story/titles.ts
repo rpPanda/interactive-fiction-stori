@@ -183,7 +183,7 @@ export interface DeskContext {
 const NO_DESK: DeskContext = { controls: {}, desk: {} };
 
 /** Legacy plans can lack a name; this changes display copy only, not the story or its plan. */
-const displayCopy = (text: string) =>
+export const displayCopy = (text: string) =>
   text.replaceAll(PROTAGONIST, (match, offset: number) =>
     offset === 0 || /[.!?]\s+$/.test(text.slice(0, offset)) ? "The protagonist" : "the protagonist",
   );

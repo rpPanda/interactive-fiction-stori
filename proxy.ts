@@ -16,8 +16,9 @@ import { siteSigninRequired } from "@/src/auth/site";
  * passes this gate until its cookie expires. Every author page, server action and account page does the full database
  * session check itself, and authorization of any one world, book or build is src/auth/access.ts, in the page or action.
  *
- * The one page that signed-out visitors may read is the front page, "/", itself: it shows a visitor with no real session what
- * ifstori is, and signed-in readers the shelf (app/page.tsx checks the full session).
+ * Three kinds of page a visitor with no real session may read, by GET or HEAD only: the front page, "/", which shows them what
+ * ifstori is (app/page.tsx checks the full session); a title's back cover, "/t/<slug>"; and its prepared first chapter,
+ * "/t/<slug>/first". The pages check the title is on the shelf, and nothing on them begins, writes or generates a story.
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
@@ -30,7 +31,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
 
-  if (siteSigninRequired() && !isOpen(pathname) && !isLanding(request) && !(await hasSession(request))) {
+  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !(await hasSession(request))) {
     // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
     if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
     const here = new URL(request.nextUrl);
@@ -51,8 +52,9 @@ const OPEN = ["/sign-in", "/sign-up", "/invite", "/api/auth", "/internal"];
 /** The pages that sign a person in, the invitation page (it says whom the link is for before they have an account), the auth API, and the worker route that carries its own secret. */
 const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pathname.startsWith(`${open}/`));
 
-/** The front page itself, to read: the page shows a visitor with no real session what this is, and signed-in readers the shelf. */
-const isLanding = (request: NextRequest) => (request.method === "GET" || request.method === "HEAD") && request.nextUrl.pathname === "/";
+/** The pages a visitor with no real session may read: the front page, a title's back cover and its prepared first chapter. Only GET and HEAD; the rest of /t, and every write, stays gated. */
+const isPublicRead = (request: NextRequest) => (request.method === "GET" || request.method === "HEAD") && PUBLIC_READ.test(request.nextUrl.pathname);
+const PUBLIC_READ = /^(?:\/|\/t\/[^/]+(?:\/first)?)$/;
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
 function hasSession(request: NextRequest): Promise<boolean> {

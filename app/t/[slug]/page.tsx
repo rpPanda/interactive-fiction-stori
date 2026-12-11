@@ -9,9 +9,12 @@ import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
 import { AGES, coverOf, defaultsLine, lengthFact } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
+import { getSessionUser } from "@/src/auth/session";
+import { siteSigninRequired } from "@/src/auth/site";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
+import { preparedFirstChapter } from "@/src/story/prepared";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
 import { OpenBook } from "./OpenBook";
@@ -33,6 +36,9 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
   const db = storyDb();
   const found = await titleBySlug(db, (await params).slug, { readerId: (await currentViewer()).readerId });
   if (!found || !worldAccess(await currentViewer(), found.world.gate)) notFound();
+  // A visitor with no account sees only a title with its prepared first chapter on the shelf (never an asked-for one).
+  const signedOut = siteSigninRequired() && !(await getSessionUser());
+  if (signedOut && !(await preparedFirstChapter(db, found.planId))) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
 
@@ -104,7 +110,21 @@ async function Title({ params }: Pick<PageProps<"/t/[slug]">, "params">) {
         <div className={styles.open}>
           <p className={styles.terms}>{defaultsLine(t)}</p>
           <div className={styles.actions}>
-            <OpenBook title={t} cover="front-cover" />
+            {signedOut ? (
+              <>
+                <Link href={`/t/${t.slug}/first`} className="button">
+                  Read the first chapter
+                </Link>
+                <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
+                  Sign up to open the book
+                </Link>
+                <Link href={`/sign-in?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
+                  Sign in
+                </Link>
+              </>
+            ) : (
+              <OpenBook title={t} cover="front-cover" />
+            )}
             <Link href="/" className="textlink">
               Back to tonight’s titles
             </Link>

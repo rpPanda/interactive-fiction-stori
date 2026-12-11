@@ -15,9 +15,10 @@ const html = renderToStaticMarkup(
 );
 
 describe("the signed-out front page", () => {
-  it("sends Start reading to sign-up, and a cover to sign-up carrying the title it was going to", () => {
+  it("sends Start reading to sign-up, and a cover to its back cover, where it can be read before an account", () => {
     expect(html).toContain('href="/sign-up"');
-    expect(html).toContain('href="/sign-up?next=%2Ft%2Fa-title-1234abcd"');
+    expect(html).toContain('href="/t/a-title-1234abcd"');
+    expect(html).not.toContain("sign-up?next=%2Ft%2Fa-title-1234abcd");
   });
 
   it("says authors join by invitation, points invited people at their link and others at sign-in, and offers no request form", () => {

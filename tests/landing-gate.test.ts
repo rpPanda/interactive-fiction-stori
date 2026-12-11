@@ -29,10 +29,26 @@ describe("the front page with the sign-in gate on", () => {
     expect(await outcome("/", "HEAD")).toBe("next");
   });
 
+  it("lets a visitor without a session read a title's back cover and its prepared first chapter, and no more of /t", async () => {
+    process.env.SITE_SIGNIN_REQUIRED = "on";
+    expect(await outcome("/t/some-title")).toBe("next");
+    expect(await outcome("/t/some-title", "HEAD")).toBe("next");
+    expect(await outcome("/t/some-title/first")).toBe("next");
+    expect(await outcome("/t/some-title/read")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fread");
+    expect(await outcome("/t/some-title/edition")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fedition");
+    expect(await outcome("/t/some-title/first/more")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Ffirst%2Fmore");
+  });
+
+  it("refuses a write to a title or its first chapter with no session: 401, not a page", async () => {
+    process.env.SITE_SIGNIN_REQUIRED = "on";
+    expect(await outcome("/t/some-title", "POST")).toBe("refused 401");
+    expect(await outcome("/t/some-title/first", "POST")).toBe("refused 401");
+    expect(await outcome("/t/some-title/first", "PUT")).toBe("refused 401");
+  });
+
   it("still gates every other page and every write, including a write to the front page", async () => {
     process.env.SITE_SIGNIN_REQUIRED = "on";
     expect(await outcome("/books")).toBe("redirect /sign-in?next=%2Fbooks");
-    expect(await outcome("/t/some-title")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title");
     expect(await outcome("/w/some-world")).toBe("redirect /sign-in?next=%2Fw%2Fsome-world");
     expect(await outcome("/worlds")).toBe("redirect /sign-in?next=%2Fworlds");
     expect(await outcome("/", "POST")).toBe("refused 401");

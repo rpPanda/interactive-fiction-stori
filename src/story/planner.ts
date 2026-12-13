@@ -14,6 +14,7 @@ import { determinantRouteProblems, routeBriefProblems } from "./determinant";
 import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
+import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
 import type { LongDeps } from "./planner-long";
@@ -189,6 +190,8 @@ export interface PlannerInput {
   seeds?: PlannerSeed[];
   /** A premise the world's author asked this story from (author-story.ts), untrusted text, sent only as data. Every planner variant reads it through hintText. */
   premise?: string;
+  /** The author's creative direction, read from the pinned world and treated as untrusted data. */
+  intentions?: ReadIntentions | null;
 }
 
 /** What a planner's casting section reads beyond the world's people: the reader's cast choices, the seat, and a casting already decided. */
@@ -244,6 +247,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   45: { cast: 46, chosen: 47 },
   56: { cast: 57, chosen: 58 },
   59: { cast: 60, chosen: 61 },
+  62: { cast: 63, chosen: 64 },
+  73: { cast: 74, chosen: 75 },
 };
 
 /**
@@ -341,7 +346,7 @@ export function shortPlanners(pack: GenrePack, version: number) {
     system,
     schemaName: "story_plan",
     schema: PlannerOutput,
-    render: (input) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the story.`,
+    render: (input) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}${version >= 62 ? `\n\n${intentionsText(input.intentions ?? { text: null, acts: [], withheld: false })}` : ""}\n\nPlan the story.`,
   };
   const repair: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
     id: "story.plan.repair",
@@ -349,9 +354,9 @@ export function shortPlanners(pack: GenrePack, version: number) {
     system,
     schemaName: "story_plan",
     schema: PlannerOutput,
-    render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen, premise }) => `${worldText(world)}${castingSection(casting, pack, { settings, entry, chosen })}
+    render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen, premise, intentions }) => `${worldText(world)}${castingSection(casting, pack, { settings, entry, chosen })}
 
-${protagonistText(settings)}${hintText({ mode, settings, premise })}${recentText(recent)}
+${protagonistText(settings)}${hintText({ mode, settings, premise })}${recentText(recent)}${version >= 62 ? `\n\n${intentionsText(intentions ?? { text: null, acts: [], withheld: false })}` : ""}
 
 <previous_plan>
 ${asData(JSON.stringify({ ...toV2(previous), book: undefined, length: undefined, canon: undefined }))}
@@ -381,7 +386,7 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
 }
 
 /** The plain prompt's version for a short story of this many chapters in the mystery: 9 for three, 45 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 45 };
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 62 };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {

@@ -21,6 +21,7 @@ import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Can
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
+import { readIntentions } from "./intentions";
 import { readyWorlds } from "@/src/world/ready";
 import { visibleTo } from "./title-access";
 import { currentReaderWorld, getReaderWorld, lockReaderWorld, readerOpsNow, readsCurrentEdition } from "@/src/world/reader-world";
@@ -205,7 +206,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // Each plan is asked to try the way of telling the world's plans have used least, so the shelf does not read alike; a short one, where the genre favours sections and none of the latest plans has them, may tell a chapter in sections.
   const result = await planStory(
     db,
-    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}), ...(seeds.length ? { seeds } : {}), ...(premise ? { premise } : {}) },
+    { world, casting, settings, recent, mode: leastUsedMode(TELLING_MODES, recent), ...(!length || length === "short" ? { tellings: wantsTellings(pack, recent), intentions: readIntentions(controls.intentions) } : {}), ...(length && length !== "short" ? { length } : {}), ...(genre && genre !== PACK.id ? { genre } : {}), ...(entry ? { entry } : {}), ...(agent?.chosen ? { chosen: agent.chosen } : {}), ...(seeds.length ? { seeds } : {}), ...(premise ? { premise } : {}) },
     planUnit,
     // The unit of an ask is the same each time it is planned, so a restart replays the showrunner's finished steps.
     // A longer story asked for with its own settings (wantsShowrunner) is planned act by act: the spine and the first act now, each next act at its break (E5). The shelf's are planned whole, as they were.

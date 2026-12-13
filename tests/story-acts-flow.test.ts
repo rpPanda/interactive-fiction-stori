@@ -1,4 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
+import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
@@ -259,7 +260,7 @@ describe("an act planned at an act break, from the reader's choice into its last
   });
 
   // The act's hold: a run that took the act has a token of its own, and a run whose lease ran out and whose act another run took cannot write it (work.ts, acts.ts).
-  const expire = (storyId: string) => db.updateTable("story_act_plan").set({ lease_until: new Date(Date.now() - 1_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+  const expire = (storyId: string) => db.updateTable("story_act_plan").set({ lease_until: sql<Date>`now() - interval '1 second'` }).where("story_id", "=", storyId).where("act", "=", 2).execute();
   const rowOf = (storyId: string) => db.selectFrom("story_act_plan").selectAll().where("story_id", "=", storyId).where("act", "=", 2).executeTakeFirstOrThrow();
   const actPlans = async (storyId: string) => (await loadStoryOperations(db, storyId)).filter((o) => o.body.kind === "act.plan");
 
@@ -351,12 +352,12 @@ describe("an act planned at an act break, from the reader's choice into its last
     const { storyId } = await atBreak();
     const claim = (await claimAct(db, storyId, 2))!;
     const lease = async () => (await rowOf(storyId)).lease_until!.getTime();
-    await db.updateTable("story_act_plan").set({ lease_until: new Date(Date.now() + 5_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    await db.updateTable("story_act_plan").set({ lease_until: sql<Date>`now() + interval '5 seconds'` }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     const short = await lease();
     expect(await extendAct(db, storyId, 2, claim.token)).toBe(true);
     expect(await lease()).toBeGreaterThan(short + 30_000);
     // Past its deadline the lease is not renewed: it runs out on its own, and a heartbeat says the run is to stop.
-    await db.updateTable("story_act_plan").set({ deadline_at: new Date(Date.now() - 1_000), lease_until: new Date(Date.now() + 5_000) }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    await db.updateTable("story_act_plan").set({ deadline_at: sql<Date>`now() - interval '1 second'`, lease_until: sql<Date>`now() + interval '5 seconds'` }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     const stale = await lease();
     expect(await extendAct(db, storyId, 2, claim.token)).toBe(false);
     expect(await lease()).toBe(stale);
@@ -427,7 +428,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
     await claimAct(db, storyId, 2);
     expect(await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true })).toMatchObject({ ok: true });
-    await db.updateTable("story_act_plan").set({ ...row, lease_until: new Date(Date.now() - 1_000), error: row.status === "failed" ? "timed_out: the try ran past its seconds" : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    await db.updateTable("story_act_plan").set({ ...row, lease_until: sql<Date>`now() - interval '1 second'`, error: row.status === "failed" ? "timed_out: the try ran past its seconds" : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     return storyId;
   }
 

@@ -19,6 +19,7 @@ import { PlannedTellings, plannedTellingsOf, withTellings } from "./planner-tell
 import { CANON_WORLD, canonPlannerInput, SLOT } from "./prompt-canon";
 import { derivedPrompt, type Variants } from "./prompt-version";
 import { modelLeaks } from "./leaks";
+import { intentionsText } from "./intentions";
 import { Act, Blurb, namesPeople, Stakes, type StoryPlan } from "./plan";
 import { ACTION_KINDS, CastMember as CastBase, key, line, PlannedTelling } from "./plan-parts";
 import {
@@ -526,7 +527,7 @@ export function genericPrompts(pack: Pack, tellings = false): GenericPrompts {
   if (!prompts) {
     const system = tellings ? withTellingsRule(shortSystem(pack), pack) : shortSystem(pack);
     const schema = plannedStorySchema(pack, tellings);
-    const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}`;
+    const head = (input: PlannerInput) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\n${intentionsText(input.intentions ?? { text: null, acts: [], withheld: false })}`;
     const roles = pack.roles.map((r) => r.key);
     const planFrame = (headText: string) => `${headText}\n\nPlan the story.`;
     const repairFrame = (headText: string, previous: string, previousTellings: string | null, problems: string[]) => `${headText}

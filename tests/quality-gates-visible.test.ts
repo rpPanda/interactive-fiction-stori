@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/src/db";
 import { checkGates, loadChapterWaits, loadGateRows, measure, Thresholds, type ActTiming, type ChapterWait, type GateRow } from "@/src/quality/gates";
 import { claim, fenced } from "@/src/story/telling/write";
@@ -13,10 +14,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 describe("the time to the first visible paragraph", () => {
   let db: Db;
   let drop: () => Promise<void>;
+  let dbNow: number;
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
   });
   afterAll(async () => drop());
+  beforeEach(async () => {
+    dbNow = (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(db)).rows[0].now.getTime();
+  });
 
   const story = async () => {
     const worldId = randomUUID();
@@ -26,7 +31,7 @@ describe("the time to the first visible paragraph", () => {
     return storyId;
   };
   const op = (storyId: string, seq: number, kind: string, payload: object, ageMs: number) =>
-    db.insertInto("story_operation").values({ story_id: storyId, seq: String(seq), id: randomUUID(), kind, schema_version: 3, payload: JSON.stringify({ kind, ...payload }), actor: "test", created_at: new Date(NOW - ageMs) }).execute();
+    db.insertInto("story_operation").values({ story_id: storyId, seq: String(seq), id: randomUUID(), kind, schema_version: 3, payload: JSON.stringify({ kind, ...payload }), actor: "test", created_at: new Date(dbNow - ageMs) }).execute();
   const chapter = (storyId: string, number: number, branch: string) => db.insertInto("story_chapter").values({ story_id: storyId, number, branch, brief: "{}", title: `Chapter ${number}` }).execute();
   const visibleAt = async (storyId: string, number: number, branch: string) => (await db.selectFrom("story_chapter").select("first_visible_at").where("story_id", "=", storyId).where("number", "=", number).where("branch", "=", branch).executeTakeFirstOrThrow()).first_visible_at;
   const call = (storyId: string, unit: string, firstTextMs: number) =>
@@ -73,7 +78,7 @@ describe("the time to the first visible paragraph", () => {
     await chapter(storyId, 3, "other");
     await fenced(db, { storyId, number: 3, branch: "other" }, (await claim(db, { storyId, number: 3, branch: "other" }))!, { paragraphs: ["Elsewhere."] });
 
-    const since = new Date(NOW - 3_600_000);
+    const since = new Date(dbNow - 3_600_000);
     const waits = await loadChapterWaits(db, since, storyId);
     expect(waits.map((w) => w.number).sort()).toEqual([2, 3]);
     const m = measure(await loadGateRows(db, since, storyId), [], waits);
@@ -99,9 +104,9 @@ describe("the time to the first visible paragraph", () => {
     await chapter(storyId, 4, "c");
     await fenced(db, { storyId, number: 4, branch: "c" }, (await claim(db, { storyId, number: 4, branch: "c" }))!, { paragraphs: ["Quickly."] });
 
-    const waits = await loadChapterWaits(db, new Date(NOW - 7_200_000), storyId);
+    const waits = await loadChapterWaits(db, new Date(dbNow - 7_200_000), storyId);
     expect(waits.map((w) => [w.number, w.visibleAt === null])).toEqual([[2, true], [4, false]]);
-    const m = measure([], [], waits, new Date(NOW));
+    const m = measure([], [], waits, new Date(dbNow));
     expect(m.unresolved).toMatchObject({ chosen: 2, n: 1 });
     expect(m.unresolved.oldestMs).toBeGreaterThanOrEqual(1_199_000);
     expect(m.firstParagraphMs.max).toBeGreaterThanOrEqual(1_199_000);

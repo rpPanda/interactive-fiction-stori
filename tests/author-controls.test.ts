@@ -17,7 +17,7 @@ import { loadCastingMaterial } from "@/src/story/casting";
 import { allowedGenres } from "@/src/story/genres";
 import { flagChapter, flaggedIn } from "@/src/story/checks/flags";
 import { limitProblems } from "@/src/story/limits";
-import { narrationFor, planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { narrationFor, planAhead, planAsked, planFromPremise, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
 import { loadStory } from "@/src/story/store";
@@ -160,6 +160,22 @@ describe("the world's defaults and limits are operations of its log", () => {
 });
 
 describe("defaults flow into planning and beginning", () => {
+  it("passes the published author direction to each short-story planning path", async () => {
+    const id = await readyWorld("Directed");
+    await setControls(id, { intentions: { text: "Let trust develop slowly." } });
+    await applyEdits(db, id, [{ kind: "version.publish", label: "One" }], actor);
+    await setControls(id, { intentions: { text: "Something else." } });
+    planner.mockResolvedValue({ ok: false, problems: ["stub"], callIds: [] });
+
+    await planAhead(db, id);
+    await planFromPremise(db, id, "A missing letter.");
+    await planAsked(db, randomUUID(), id, undefined, "short");
+    expect(planner).toHaveBeenCalledTimes(3);
+    for (const [, input] of planner.mock.calls) {
+      expect(input.intentions).toMatchObject({ text: "Let trust develop slowly.", withheld: false });
+    }
+  });
+
   it("plans a shelf title under the author's tone, closeness and cast presence", async () => {
     const id = await readyWorld("Planned");
     await setControls(id, { tone: "wry", canon: "depart", firmness: "derailed", cast: { default: "leads-central", presence: {} } });

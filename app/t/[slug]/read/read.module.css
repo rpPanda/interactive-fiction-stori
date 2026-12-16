@@ -899,6 +899,11 @@
   color: inherit;
 }
 
+/* Where focus waits through a wait: it has no size and no outline of its own; the next Tab reaches the action after it. */
+.page .anchor:is(:focus, :focus-visible) {
+  outline: none;
+}
+
 /* Choices */
 .choices {
   margin: 2.5rem 0 0;

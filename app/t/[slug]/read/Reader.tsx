@@ -133,18 +133,18 @@ export const SPACE_OWNERS =
   "button, a, summary, dialog, [role~=button], [role~=link], [role~=checkbox], [role~=switch], [role~=radio], [role~=tab], [role~=menuitem], [role~=option], [role~=combobox], [role~=slider], [role~=spinbutton], [role~=textbox], [role~=dialog], [role~=alertdialog]";
 
 /**
- * Where focus moves after a render of the reading page. Focus moves only from the body, and only in two cases: once, as the result of
- * the reader's explicit continuation (`continued`), to the place the reading goes next; or to rescue the place focus was parked on
- * (`parked` is "removed" once that place has left the page), to the place that replaced it. Focus on any other element, a render no
- * continuation asked for, and a page with nothing of ours in focus all leave focus where it is.
+ * Where focus moves after the render an explicit continuation (Continue, or Space) caused: to the choices' legend when the press
+ * revealed them, to the bound edition when it revealed the ending, to the page's anchor when it left the reader waiting, and nowhere
+ * while Continue is still there. Focus moves only from the body, and no render a continuation did not cause moves it.
  */
 export function focusMove(
-  state: { continued: boolean; parked: "held" | "removed" | null },
-  view: { onBody: boolean; target: boolean },
-): "transfer" | "rescue" | null {
-  if (!view.onBody || !view.target) return null;
-  if (state.continued) return "transfer";
-  return state.parked === "removed" ? "rescue" : null;
+  press: { continued: boolean },
+  shows: { onBody: boolean; ending: boolean; choices: boolean; continues: boolean },
+): "ending" | "legend" | "anchor" | null {
+  if (!press.continued || !shows.onBody) return null;
+  if (shows.ending) return "ending";
+  if (shows.choices) return "legend";
+  return shows.continues ? null : "anchor";
 }
 
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -397,8 +397,8 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
-  const followFocusRef = useRef(false); // an explicit continuation not yet answered by a render: its one-shot focus decision
-  const parkedFocusRef = useRef<HTMLElement | null>(null); // the place focus was parked on, rescued if it leaves the page with focus on the body
+  const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
+  const decidedPress = useRef(0); // the last press whose focus was decided
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
@@ -899,49 +899,27 @@ function Book({
     }
   }, [newest, newestLast, reduced]);
 
-  // Focus moves in two cases only (focusMove): once, as the result of the reader's explicit continuation (Continue, or Space), to
-  // the place the reading goes next, the choices at their legend included; and to rescue the place focus was parked on, when that
-  // place leaves the page while focus has fallen to the body. A poll that brings the choices, or anything else, leaves focus alone.
+  // Focus is decided once for each explicit continuation (Continue, or Space), in the commit that press causes: to the choices' legend,
+  // the bound edition, or the page's anchor, which stays mounted through every wait; and left where it is while Continue is still
+  // there. A poll never moves focus, so an anchor that holds focus keeps it while the choices, the next Continue or the ending arrive.
   useEffect(() => {
+    const answering = presses !== decidedPress.current;
+    decidedPress.current = presses;
     const active = document.activeElement;
-    const next = finished ? boundRef.current : followRef.current;
-    const target = next?.isConnected ? (next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next) : null;
-    const parked = parkedFocusRef.current;
-    // A Continue that stays keeps the page's Space: a press that continued is never handed onto that button, so its keyup cannot
-    // activate it and turn a second passage.
-    const continueStays = followFocusRef.current && target?.id === "continue";
     const move = focusMove(
-      { continued: followFocusRef.current, parked: parked && (parked.isConnected ? "held" : "removed") },
-      { onBody: !active || active === document.body, target: Boolean(target) && !continueStays },
+      { continued: answering },
+      { onBody: !active || active === document.body, ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
     );
-    followFocusRef.current = false;
-    if (move && target) {
-      target.focus({ preventScroll: true });
-      parkedFocusRef.current = move === "transfer" ? target : null;
-    } else if (parked && !parked.isConnected) {
-      parkedFocusRef.current = null;
-    }
-  }, [shown, blank, choosing, offerPending, finished, canContinue, current, pending]);
-
-  // The place focus is parked on stays ours until the reader moves focus: focus landing on another element, or a click away, gives it
-  // up. Its removal, which drops focus to the body, does not; the rescue above is for that.
-  useEffect(() => {
-    const onFocusIn = (e: FocusEvent) => {
-      if (parkedFocusRef.current && e.target !== parkedFocusRef.current) parkedFocusRef.current = null;
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      if (e.target !== parkedFocusRef.current) return;
-      queueMicrotask(() => {
-        if (parkedFocusRef.current?.isConnected && document.activeElement === document.body) parkedFocusRef.current = null;
-      });
-    };
-    document.addEventListener("focusin", onFocusIn);
-    document.addEventListener("focusout", onFocusOut);
-    return () => {
-      document.removeEventListener("focusin", onFocusIn);
-      document.removeEventListener("focusout", onFocusOut);
-    };
-  }, []);
+    const target =
+      move === "ending"
+        ? boundRef.current
+        : move === "legend"
+          ? document.getElementById("reading-choices")
+          : move === "anchor"
+            ? document.getElementById("reading-anchor")
+            : null;
+    target?.focus({ preventScroll: true });
+  }, [presses, finished, choosing, canContinue]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -967,10 +945,7 @@ function Book({
   function advance() {
     if (!canContinue) return;
     pendingReading.current = null;
-    followFocusRef.current = true;
-    requestAnimationFrame(() => {
-      followFocusRef.current = false; // a press that makes no render leaves no decision for a later poll
-    });
+    setPresses((n) => n + 1);
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -985,7 +960,6 @@ function Book({
     if (!storyId || !current || choosingLive.current) return;
     choosingLive.current = true;
     setLive(true);
-    followFocusRef.current = false;
     const timingAttempt = ++readingAttempt.current;
     if (readingEligible && document.visibilityState === "visible") {
       pendingReading.current = {
@@ -1052,7 +1026,6 @@ function Book({
     const chosen = compile(story, made).chapters[ci]?.chosen;
     if (!chosen) return;
     setLive(true);
-    followFocusRef.current = false;
     // The chapter behind each choice is written while the reader reads, from the moment this
     // chapter arrived; usually it is ready, and only a quick reader meets the wait.
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
@@ -1116,7 +1089,7 @@ function Book({
     requestAnimationFrame(() => {
       const opener = openerRef.current;
       if (opener && opener !== document.body && document.contains(opener)) opener.focus({ preventScroll: true });
-      else if (opener && opener !== document.body) document.getElementById("journal-toggle")?.focus({ preventScroll: true });
+      else if (opener && opener !== document.body) document.getElementById("journal-toggle")?.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
@@ -1346,6 +1319,8 @@ function Book({
         ) : null}
 
         {notes.length ? <Footnotes notes={notes} /> : null}
+        {/* A parking place for focus through a wait: nothing in it, no role, and not in the Tab order. */}
+        <div id={isCurrent ? "reading-anchor" : undefined} className={styles.anchor} tabIndex={-1} />
 
         {isCurrent && blank
           ? (() => {
@@ -1407,17 +1382,7 @@ function Book({
         ) : null}
 
         {isCurrent && canContinue ? (
-          <button
-            type="button"
-            id="continue"
-            ref={follow}
-            className={styles.continue}
-            aria-keyshortcuts="Space"
-            onClick={(e) => {
-              if (document.activeElement === e.currentTarget) parkedFocusRef.current = e.currentTarget; // focus it had is kept if it is removed
-              advance();
-            }}
-          >
+          <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
@@ -1431,7 +1396,7 @@ function Book({
 
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
-            <legend className={styles.choicesLegend} tabIndex={-1}>
+            <legend id="reading-choices" className={styles.choicesLegend} tabIndex={-1}>
               {legend === question ? (
                 question
               ) : (

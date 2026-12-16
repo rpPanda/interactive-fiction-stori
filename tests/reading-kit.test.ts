@@ -291,22 +291,25 @@ describe("the reader's keys and the Space hint", () => {
     expect(blockOf(css, "@media (any-hover: hover) and (any-pointer: fine)")).toMatch(/\.key \{\s*display: inline;/);
   });
 
-  it("moves focus once for an explicit continuation, rescues a removed place once, and never on a poll or with focus elsewhere", async () => {
+  it("decides focus from the render an explicit continuation caused, and a poll never moves it", async () => {
     const { focusMove } = await import("@/app/t/[slug]/read/Reader");
-    const body = { onBody: true, target: true };
-    expect(focusMove({ continued: true, parked: null }, body)).toBe("transfer");
-    expect(focusMove({ continued: true, parked: "removed" }, body)).toBe("transfer"); // the choices are already there
-    expect(focusMove({ continued: false, parked: "held" }, body)).toBeNull(); // the place focus was moved to is kept: a poll does not move it
-    expect(focusMove({ continued: false, parked: null }, body)).toBeNull(); // an offer that arrives by poll, with nothing of ours in focus
-    expect(focusMove({ continued: false, parked: "removed" }, body)).toBe("rescue");
-    expect(focusMove({ continued: false, parked: null }, body)).toBeNull(); // the rescue has finished
-    expect(focusMove({ continued: true, parked: "removed" }, { onBody: false, target: true })).toBeNull(); // the reader's focus is elsewhere
-    expect(focusMove({ continued: false, parked: "removed" }, { onBody: false, target: true })).toBeNull();
-    expect(focusMove({ continued: true, parked: null }, { onBody: true, target: false })).toBeNull(); // nowhere to put it
+    const reading = { onBody: true, ending: false, choices: false, continues: false };
+    expect(focusMove({ continued: true }, { ...reading, choices: true })).toBe("legend"); // the press reveals the choices
+    expect(focusMove({ continued: true }, { ...reading, ending: true })).toBe("ending"); // the press reveals the ending
+    expect(focusMove({ continued: true }, reading)).toBe("anchor"); // the press leaves the reader waiting where Continue was
+    expect(focusMove({ continued: true }, { ...reading, continues: true })).toBeNull(); // Continue is still there: focus stays where it is
+    expect(focusMove({ continued: true }, { ...reading, onBody: false, choices: true })).toBeNull(); // focus is on another element
+    for (const shows of [reading, { ...reading, choices: true }, { ...reading, ending: true }, { ...reading, continues: true }]) {
+      expect(focusMove({ continued: false }, shows)).toBeNull(); // a poll brings what it brings: focus is left alone
+    }
   });
 
   it("gives the cue the arrival's ink, as the running head has, so it reads on the band", () => {
     expect(css).toMatch(/\.page\[data-arrive\] \.cue \{\s*color: inherit;/);
+  });
+
+  it("parks focus on a wait's anchor with no outline of its own", () => {
+    expect(css).toMatch(/\.page \.anchor:is\(:focus, :focus-visible\) \{\s*outline: none;/);
   });
 });
 

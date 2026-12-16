@@ -12,12 +12,24 @@ export interface CostCall {
   cachedInputTokens: number | null;
 }
 
+export interface CostChapterCallEvidence {
+  createdAt: Date | string;
+  stage: string;
+  unit: string | null;
+}
+
 export interface CostStory {
   storyId: string;
   createdAt: Date | string;
   actor: string;
   length: string | null;
   targetChapters: number | null;
+}
+
+export interface CostMilestone {
+  storyId: string;
+  kind: "started" | "finished";
+  createdAt: Date | string;
 }
 
 export interface CostChapter {
@@ -48,7 +60,10 @@ export interface CostReportInput {
   calls: CostCall[];
   /** Story-unit calls made before `to`, for starts in the window. */
   cohortCalls: CostCall[];
+  /** Final-branch story-chapter calls at any time, to detect completions after the historical cutoff. */
+  completionCalls: CostChapterCallEvidence[];
   stories: CostStory[];
+  milestones: CostMilestone[];
   chapters: CostChapter[];
   choices: CostChoice[];
   poolLinks: CostPoolLink[];
@@ -66,14 +81,24 @@ interface Totals {
 
 type PayerTotals = Totals;
 
-export interface CostLengthTotals {
+interface SpendTotals {
   starts: number;
-  engineOnlyCompletions: number;
-  incompleteAtTo: number;
   knownUsdMicros: number;
   unpricedCalls: number;
   usdPerStartMicros: number | null;
-  usdPerCompletionMicros: number | null;
+}
+
+export interface ReaderObservedLengthTotals extends SpendTotals {
+  readerObservedFinishes: number;
+  withoutFinishedMilestone: number;
+  usdPerFinishMicros: number | null;
+}
+
+export interface ScriptedOrUnknownLengthTotals extends SpendTotals {
+  engineOnlyCompletions: number;
+  incompleteAtTo: number;
+  unknownAsOfTo: number;
+  usdPerEngineCompletionMicros: number | null;
 }
 
 export interface CostReport {
@@ -90,9 +115,10 @@ export interface CostReport {
   cacheReadCalls: number;
   cachedInputTokens: number;
   unknownAttribution: Totals;
-  lengths: Record<CostLength, CostLengthTotals>;
-  unclassifiedStarts: number;
-  unclassifiedCohortUsdMicros: number;
+  readerObservedLengths: Record<CostLength, ReaderObservedLengthTotals>;
+  scriptedOrUnknownLengths: Record<CostLength, ScriptedOrUnknownLengthTotals>;
+  unclassifiedStarts: { readerObserved: number; scriptedOrUnknown: number };
+  unclassifiedCohortUsdMicros: { readerObserved: number; scriptedOrUnknown: number };
   unallocatedOverhead: Totals;
   reconciliationDifferenceMicros: number;
 }
@@ -225,12 +251,23 @@ function classify(
   return { bucket: "other", storyId: story.actor === "reader" ? storyId : null, unknownAttribution: false };
 }
 
-function engineCompleted(story: CostStory, chapters: Map<string, CostChapter>, choices: Map<string, Map<number, string>>): boolean {
+type EngineCompletion = "complete" | "incomplete" | "unknown";
+
+function engineCompletion(
+  story: CostStory,
+  chapters: Map<string, CostChapter>,
+  choices: Map<string, Map<number, string>>,
+  lastChapterCallAt: Map<string, number>,
+  to: Date,
+): EngineCompletion {
   const target = story.targetChapters;
-  if (!target || target < 2) return false;
+  if (!target || target < 2) return "unknown";
   const endingAction = choices.get(story.storyId)?.get(target - 1);
-  if (!endingAction) return false;
-  return Boolean(chapters.get(`${story.storyId}\0${target}\0${endingAction}`)?.complete);
+  if (!endingAction) return "incomplete";
+  const chapter = chapters.get(`${story.storyId}\0${target}\0${endingAction}`);
+  if (!chapter || !chapter.complete) return "incomplete";
+  const lastCallAt = lastChapterCallAt.get(`${story.storyId}\0${target}\0${endingAction}`);
+  return lastCallAt !== undefined && lastCallAt < to.getTime() ? "complete" : "unknown";
 }
 
 function validLength(value: string | null): value is CostLength {
@@ -247,6 +284,14 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
   const cohortCalls = distinctCalls(input.cohortCalls.filter((call) => timeOf(call.createdAt) < input.to.getTime()));
 
   const stories = new Map(input.stories.map((story) => [story.storyId, story]));
+  const milestones = new Map<string, { startedAt?: number; finishedAt?: number }>();
+  for (const milestone of input.milestones.filter((row) => timeOf(row.createdAt) < input.to.getTime())) {
+    const at = timeOf(milestone.createdAt);
+    const row = milestones.get(milestone.storyId) ?? {};
+    if (milestone.kind === "started" && (row.startedAt === undefined || at < row.startedAt)) row.startedAt = at;
+    if (milestone.kind === "finished" && (row.finishedAt === undefined || at < row.finishedAt)) row.finishedAt = at;
+    milestones.set(milestone.storyId, row);
+  }
   const chapters = new Map(
     input.chapters
       .filter((chapter) => timeOf(chapter.createdAt) < input.to.getTime())
@@ -260,8 +305,19 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
   }
   const poolLinks = new Map(input.poolLinks.map((link) => [link.storyId, link]));
 
-  const startRows = [...new Map(input.stories.filter((story) => story.actor === "reader" && inWindow(story.createdAt, input.from, input.to)).map((story) => [story.storyId, story])).values()];
-  const cohortStoryIds = new Set(startRows.map((story) => story.storyId));
+  const readerObservedStarts = [...stories.values()].filter((story) => {
+    const startedAt = milestones.get(story.storyId)?.startedAt;
+    return startedAt !== undefined && startedAt >= input.from.getTime() && startedAt < input.to.getTime();
+  });
+  const scriptedOrUnknownStarts = [...stories.values()].filter(
+    (story) =>
+      story.actor !== "shelf" &&
+      inWindow(story.createdAt, input.from, input.to) &&
+      milestones.get(story.storyId)?.startedAt === undefined,
+  );
+  const readerObservedIds = new Set(readerObservedStarts.map((story) => story.storyId));
+  const scriptedOrUnknownIds = new Set(scriptedOrUnknownStarts.map((story) => story.storyId));
+  const cohortStoryIds = new Set([...readerObservedIds, ...scriptedOrUnknownIds]);
   const buckets = Object.fromEntries(COST_BUCKETS.map((bucket) => [bucket, blank()])) as Record<CostBucket, Totals>;
   const site = blank();
   const readerKey = blank();
@@ -293,24 +349,40 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     if (result.unknownAttribution) addCall(unknownAttribution, cost);
   }
 
-  const lengths = Object.fromEntries(
+  const readerObservedLengths = Object.fromEntries(
+    (["short", "medium", "novel"] as const).map((length) => [
+      length,
+      {
+        starts: 0,
+        readerObservedFinishes: 0,
+        withoutFinishedMilestone: 0,
+        knownUsdMicros: 0,
+        unpricedCalls: 0,
+        usdPerStartMicros: null,
+        usdPerFinishMicros: null,
+      },
+    ]),
+  ) as Record<CostLength, ReaderObservedLengthTotals>;
+  const scriptedOrUnknownLengths = Object.fromEntries(
     (["short", "medium", "novel"] as const).map((length) => [
       length,
       {
         starts: 0,
         engineOnlyCompletions: 0,
         incompleteAtTo: 0,
+        unknownAsOfTo: 0,
         knownUsdMicros: 0,
         unpricedCalls: 0,
         usdPerStartMicros: null,
-        usdPerCompletionMicros: null,
+        usdPerEngineCompletionMicros: null,
       },
     ]),
-  ) as Record<CostLength, CostLengthTotals>;
-  let unclassifiedStarts = 0;
-  let unclassifiedCohortUsdMicros = 0;
+  ) as Record<CostLength, ScriptedOrUnknownLengthTotals>;
+  const unclassifiedStarts = { readerObserved: 0, scriptedOrUnknown: 0 };
+  const unclassifiedCohortUsdMicros = { readerObserved: 0, scriptedOrUnknown: 0 };
   const cohortCosts = new Map<string, { knownUsdMicros: number; unpricedCalls: number }>();
 
+  const lastChapterCallAt = new Map<string, number>();
   for (const call of cohortCalls) {
     const storyId = storyIdFromUnit(call.unit);
     if (!storyId || !cohortStoryIds.has(storyId)) continue;
@@ -320,27 +392,59 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     else spend.knownUsdMicros += cost;
     cohortCosts.set(storyId, spend);
   }
-
-  for (const story of startRows) {
-    const length = validLength(story.length) ? story.length : null;
-    const spend = cohortCosts.get(story.storyId) ?? { knownUsdMicros: 0, unpricedCalls: 0 };
-    const complete = engineCompleted(story, chapters, choices);
-    if (!length) {
-      unclassifiedStarts += 1;
-      unclassifiedCohortUsdMicros += spend.knownUsdMicros;
-      continue;
-    }
-    const total = lengths[length];
-    total.starts += 1;
-    if (complete) total.engineOnlyCompletions += 1;
-    total.knownUsdMicros += spend.knownUsdMicros;
-    total.unpricedCalls += spend.unpricedCalls;
+  for (const call of input.completionCalls) {
+    if (call.stage !== "story-chapter") continue;
+    const chapter = chapterUnit(call.unit);
+    if (!chapter || !scriptedOrUnknownIds.has(chapter.storyId)) continue;
+    const key = `${chapter.storyId}\0${chapter.number}\0${chapter.branch}`;
+    const at = timeOf(call.createdAt);
+    if (at > (lastChapterCallAt.get(key) ?? -Infinity)) lastChapterCallAt.set(key, at);
   }
 
-  for (const totals of Object.values(lengths)) {
-    totals.incompleteAtTo = totals.starts - totals.engineOnlyCompletions;
+  const addSpend = (totals: SpendTotals, storyId: string) => {
+    const spend = cohortCosts.get(storyId) ?? { knownUsdMicros: 0, unpricedCalls: 0 };
+    totals.knownUsdMicros += spend.knownUsdMicros;
+    totals.unpricedCalls += spend.unpricedCalls;
+  };
+
+  for (const story of readerObservedStarts) {
+    const length = validLength(story.length) ? story.length : null;
+    if (!length) {
+      unclassifiedStarts.readerObserved += 1;
+      unclassifiedCohortUsdMicros.readerObserved += cohortCosts.get(story.storyId)?.knownUsdMicros ?? 0;
+      continue;
+    }
+    const total = readerObservedLengths[length];
+    total.starts += 1;
+    const milestone = milestones.get(story.storyId)!;
+    if (milestone.finishedAt !== undefined && milestone.finishedAt >= milestone.startedAt!) total.readerObservedFinishes += 1;
+    addSpend(total, story.storyId);
+  }
+
+  for (const story of scriptedOrUnknownStarts) {
+    const length = validLength(story.length) ? story.length : null;
+    if (!length) {
+      unclassifiedStarts.scriptedOrUnknown += 1;
+      unclassifiedCohortUsdMicros.scriptedOrUnknown += cohortCosts.get(story.storyId)?.knownUsdMicros ?? 0;
+      continue;
+    }
+    const total = scriptedOrUnknownLengths[length];
+    total.starts += 1;
+    const completion = engineCompletion(story, chapters, choices, lastChapterCallAt, input.to);
+    if (completion === "complete") total.engineOnlyCompletions += 1;
+    else if (completion === "incomplete") total.incompleteAtTo += 1;
+    else total.unknownAsOfTo += 1;
+    addSpend(total, story.storyId);
+  }
+
+  for (const totals of Object.values(readerObservedLengths)) {
+    totals.withoutFinishedMilestone = totals.starts - totals.readerObservedFinishes;
     totals.usdPerStartMicros = percentMicros(totals.knownUsdMicros, totals.starts);
-    totals.usdPerCompletionMicros = percentMicros(totals.knownUsdMicros, totals.engineOnlyCompletions);
+    totals.usdPerFinishMicros = percentMicros(totals.knownUsdMicros, totals.readerObservedFinishes);
+  }
+  for (const totals of Object.values(scriptedOrUnknownLengths)) {
+    totals.usdPerStartMicros = percentMicros(totals.knownUsdMicros, totals.starts);
+    totals.usdPerEngineCompletionMicros = percentMicros(totals.knownUsdMicros, totals.engineOnlyCompletions);
   }
 
   const categoryTotal = COST_BUCKETS.reduce((sum, bucket) => sum + buckets[bucket].knownUsdMicros, 0);
@@ -358,7 +462,8 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     cacheReadCalls,
     cachedInputTokens,
     unknownAttribution,
-    lengths,
+    readerObservedLengths,
+    scriptedOrUnknownLengths,
     unclassifiedStarts,
     unclassifiedCohortUsdMicros,
     unallocatedOverhead,
@@ -389,22 +494,41 @@ export function formatCostReport(report: CostReport): string {
     `  Category sum: ${usd(report.knownUsdMicros - report.reconciliationDifferenceMicros)}; reconciliation difference: ${usd(report.reconciliationDifferenceMicros)}.`,
     `Unknown-attribution cross-cut: ${report.unknownAttribution.calls} calls, ${usd(report.unknownAttribution.knownUsdMicros)} known spend (included in the categories above).`,
     "",
-    `Per-length start cohort (engine-only; cohort calls through ${date(report.to)}, separate from the calendar ledger):`,
-    "  Length | starts | engine-only completions | incomplete at to | known spend | spend/start | spend/completion | unpriced calls",
+    `Per-length reader-observed cohort (started milestone in the window; finished milestones before ${date(report.to)}):`,
+    "  Length | reader-observed starts | reader-observed finishes | no finish milestone by to | known spend | spend/start | spend/finish | unpriced calls",
   ];
   for (const length of ["short", "medium", "novel"] as const) {
-    const row = report.lengths[length];
+    const row = report.readerObservedLengths[length];
     lines.push(
-      `  ${length} | ${row.starts} | ${row.engineOnlyCompletions} | ${row.incompleteAtTo} | ${usd(row.knownUsdMicros)} | ${usd(row.usdPerStartMicros)} | ${usd(row.usdPerCompletionMicros)} | ${row.unpricedCalls}`,
+      `  ${length} | ${row.starts} | ${row.readerObservedFinishes} | ${row.withoutFinishedMilestone} | ${usd(row.knownUsdMicros)} | ${usd(row.usdPerStartMicros)} | ${usd(row.usdPerFinishMicros)} | ${row.unpricedCalls}`,
     );
   }
-  if (report.unclassifiedStarts) {
-    lines.push(`  Unknown length | ${report.unclassifiedStarts} starts | cohort spend ${usd(report.unclassifiedCohortUsdMicros)}`);
+  if (report.unclassifiedStarts.readerObserved) {
+    lines.push(
+      `  Unknown length | ${report.unclassifiedStarts.readerObserved} reader-observed starts | cohort spend ${usd(report.unclassifiedCohortUsdMicros.readerObserved)}`,
+    );
   }
   lines.push(
-    "  Spend/completion uses all cohort starts in its numerator, including incomplete starts; a zero-completion denominator is —.",
+    `Per-length no-started-milestone cohort (scripted or unknown; cohort calls through ${date(report.to)}):`,
+    "  Length | starts | engine-only completions with final-chapter calls before to | incomplete at to | unknown as of to | known spend | spend/start | spend/completion | unpriced calls",
+  );
+  for (const length of ["short", "medium", "novel"] as const) {
+    const row = report.scriptedOrUnknownLengths[length];
+    lines.push(
+      `  ${length} | ${row.starts} | ${row.engineOnlyCompletions} | ${row.incompleteAtTo} | ${row.unknownAsOfTo} | ${usd(row.knownUsdMicros)} | ${usd(row.usdPerStartMicros)} | ${usd(row.usdPerEngineCompletionMicros)} | ${row.unpricedCalls}`,
+    );
+  }
+  if (report.unclassifiedStarts.scriptedOrUnknown) {
+    lines.push(
+      `  Unknown length | ${report.unclassifiedStarts.scriptedOrUnknown} scripted or unknown starts | cohort spend ${usd(report.unclassifiedCohortUsdMicros.scriptedOrUnknown)}`,
+    );
+  }
+  lines.push(
+    "  Shelf templates are not starts. Other stories without a started milestone are labelled scripted or unknown: scripts/play.ts and eval paths also create story.start rows. No actor, key_owner or reader_id inference separates humans from scripts.",
+    "  Spend/completion uses all starts in that cohort's numerator, including incomplete and unknown starts; a zero-completion denominator is —.",
     `Unallocated calendar overhead outside this start cohort: ${usd(report.unallocatedOverhead.knownUsdMicros)} known spend, ${report.unallocatedOverhead.unpricedCalls} unpriced calls.`,
-    "Engine completion means a terminal choice and completed final chapter, not a reader reaching the end screen; M1 reader-ending data is unavailable.",
+    "Reader-observed finishes come from M1 finished milestones. Engine-only completion is not a reader-ending observation.",
+    "M1 prunes milestones after 90 days, so older windows may have incomplete reader-observed coverage.",
     "Attribution note: pool planning units cannot distinguish shelf refill, ordinary asks, and premise plans. A forward-only change should add a stable purpose and plan-row key; no timestamp or run_id is used to guess.",
   );
   return lines.join("\n");

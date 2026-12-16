@@ -1,15 +1,19 @@
+// Read-only against either database; DATABASE_URL defaults to the local eoo database.
+//   npm run report:cost -- --from 2026-12-01 --to 2026-12-16
+//   bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from 2026-12-01 --to 2026-12-16'
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
 import { createDb } from "@/src/db";
-import { lockToLocalDatabase } from "@/src/db/local-only";
 import {
   aggregateCostReport,
   formatCostReport,
   parseCostWindow,
   storyIdFromUnit,
   type CostCall,
+  type CostChapterCallEvidence,
   type CostChapter,
   type CostChoice,
+  type CostMilestone,
   type CostPoolLink,
   type CostStory,
 } from "@/src/story/cost-report";
@@ -28,9 +32,7 @@ const callFields = [
   "cached_input_tokens as cachedInputTokens",
 ] as const;
 
-async function main(): Promise<void> {
-  // Check before parsing arguments or opening a pool; createDb is locked to this local database for the process.
-  lockToLocalDatabase();
+async function main() {
   const args = process.argv.slice(2);
   const { values } = parseArgs({
     options: {
@@ -62,6 +64,15 @@ async function main(): Promise<void> {
         .orderBy("id")
         .execute()) as CostCall[];
       const callStoryIds = [...new Set(calls.map((call) => storyIdFromUnit(call.unit)).filter((id): id is string => id !== null))];
+      const observedStartIds = (await trx
+        .selectFrom("reading_milestone")
+        .select("story_id as storyId")
+        .where("kind", "=", "started")
+        .where("created_at", ">=", window.from)
+        .where("created_at", "<", window.to)
+        .execute())
+        .map((row) => row.storyId);
+      const referencedStoryIds = [...new Set([...callStoryIds, ...observedStartIds])];
 
       let startsQuery = trx
         .selectFrom("story_operation as start")
@@ -74,20 +85,48 @@ async function main(): Promise<void> {
           sql<number | null>`jsonb_array_length(start.payload #> '{plan,acts}')`.as("targetChapters"),
         ])
         .where("start.kind", "=", "story.start");
-      startsQuery = callStoryIds.length
+      startsQuery = referencedStoryIds.length
         ? startsQuery.where((eb) =>
             eb.or([
               eb.and([eb("story.created_at", ">=", window.from), eb("story.created_at", "<", window.to)]),
-              eb("start.story_id", "in", callStoryIds),
+              eb("start.story_id", "in", referencedStoryIds),
             ]),
           )
         : startsQuery.where("story.created_at", ">=", window.from).where("story.created_at", "<", window.to);
       const stories = (await startsQuery.execute()) as CostStory[];
       const storyIds = [...new Set([...callStoryIds, ...stories.map((story) => story.storyId)])];
+      const milestones = storyIds.length
+        ? ((await trx
+            .selectFrom("reading_milestone")
+            .select(["story_id as storyId", "kind", "created_at as createdAt"])
+            .where("story_id", "in", storyIds)
+            .where("kind", "in", ["started", "finished"])
+            .where("created_at", "<", window.to)
+            .execute()) as CostMilestone[])
+        : [];
+      const startedByTo = new Set(milestones.filter((row) => row.kind === "started").map((row) => row.storyId));
+      const scriptedOrUnknownIds = new Set(
+        stories
+          .filter(
+            (story) =>
+              story.actor !== "shelf" &&
+              story.createdAt >= window.from &&
+              story.createdAt < window.to &&
+              !startedByTo.has(story.storyId),
+          )
+          .map((story) => story.storyId),
+      );
+      const cohortIds = new Set([
+        ...milestones
+          .filter((row) => row.kind === "started" && row.createdAt >= window.from)
+          .map((row) => row.storyId),
+        ...scriptedOrUnknownIds,
+      ]);
 
       let chapters: CostChapter[] = [];
       let choices: CostChoice[] = [];
       let poolLinks: CostPoolLink[] = [];
+      let completionCalls: CostChapterCallEvidence[] = [];
       if (storyIds.length) {
         chapters = (await trx
           .selectFrom("story_chapter")
@@ -107,6 +146,22 @@ async function main(): Promise<void> {
           .where("story_id", "in", storyIds)
           .where("created_at", "<", window.to)
           .execute()) as CostChoice[];
+        const completionUnits = [...scriptedOrUnknownIds].flatMap((storyId) => {
+          const story = stories.find((row) => row.storyId === storyId);
+          const target = story?.targetChapters;
+          if (!target) return [];
+          const ending = choices.find((row) => row.storyId === storyId && row.after === target - 1);
+          return ending ? [`story/${storyId}/${target}/${ending.action}%`] : [];
+        });
+        if (completionUnits.length) {
+          // Include later attempts so a current `complete` flag cannot make a post-cutoff finish look historical.
+          completionCalls = (await trx
+            .selectFrom("model_call")
+            .select(["created_at as createdAt", "stage", "unit"])
+            .where("stage", "=", "story-chapter")
+            .where((eb) => eb.or(completionUnits.map((pattern) => eb("unit", "like", pattern))))
+            .execute()) as CostChapterCallEvidence[];
+        }
         poolLinks = (await trx
           .selectFrom("story_plan_pool")
           .select([
@@ -118,13 +173,9 @@ async function main(): Promise<void> {
           .groupBy("story_id")
           .execute()) as CostPoolLink[];
       }
-
-      const cohortIds = stories
-        .filter((story) => story.actor === "reader" && story.createdAt >= window.from && story.createdAt < window.to)
-        .map((story) => story.storyId);
       let cohortCalls: CostCall[] = [];
-      if (cohortIds.length) {
-        const unitMatches = cohortIds.flatMap((id) => [
+      if (cohortIds.size) {
+        const unitMatches = [...cohortIds].flatMap((id) => [
           `story/${id}/%`,
           `chronicle/${id}/%`,
           `next-read/${id}`,
@@ -140,7 +191,7 @@ async function main(): Promise<void> {
           .execute()) as CostCall[];
       }
 
-      return aggregateCostReport({ ...window, calls, cohortCalls, stories, chapters, choices, poolLinks });
+      return aggregateCostReport({ ...window, calls, cohortCalls, completionCalls, stories, milestones, chapters, choices, poolLinks });
     });
     console.log(formatCostReport(report));
   } finally {

@@ -326,7 +326,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     await db.updateTable("world").set({ name: "Quell 🔥 灯台 مرحبا" }).where("id", "=", w.worldId).execute();
     try {
       await cover(listedSlug);
-      const fetched = vi.spyOn(globalThis, "fetch");
+      const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the cover must not fetch"));
       try {
         const drawn = await cover(messy);
         expect(drawn.status).toBe(200);
@@ -349,7 +349,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(drawable(`${kept}🕯Λ灯\u00ad`, 10_000)).toBe(kept.replace(/\s+/g, " ").trim());
     expect(drawable("🕯 Лампа", 10)).toBe("");
     await new ImageResponse(createElement("div", { style: { display: "flex" } }, "warm"), { width: 1200, height: 630 }).arrayBuffer();
-    const fetched = vi.spyOn(globalThis, "fetch");
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the renderer must not fetch"));
     try {
       const drawnSet = await new ImageResponse(createElement("div", { style: { display: "flex", flexWrap: "wrap", width: 1100, fontSize: 28 } }, drawable(kept, 10_000)), { width: 1200, height: 630 }).arrayBuffer();
       expect(drawnSet.byteLength).toBeGreaterThan(0);

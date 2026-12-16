@@ -4,7 +4,7 @@ What ifstori records about how a reader reads, why, for how long, and how to del
 
 ## What is recorded
 
-One row per observation in `reading_milestone` (migration 0041), for a signed-in reader's own live edition only. An edition begun without an account is not recorded.
+One row per observation in `reading_milestone` (migration 0041), for a signed-in reader's own live edition only. An edition begun without an account is not recorded. If that reader then signs in, the edition moves to the account with their keys (`moveReaderKeys` changes `story.reader_id`), and from then on its chapters, finish and answer are recorded; nothing is written for the time before.
 
 | Kind | Meaning |
 |---|---|

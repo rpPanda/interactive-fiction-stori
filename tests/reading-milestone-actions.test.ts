@@ -36,8 +36,8 @@ vi.mock("@/src/story/service", () => ({
 }));
 vi.mock("@/src/story/view", () => ({ storyView: vi.fn() }));
 vi.mock("@/src/work", () => ({ later: vi.fn() }));
-vi.mock("@/app/t/[slug]/read/milestone-actions", () => ({
-  recordReadingMilestone: mocked.record,
+vi.mock("@/app/t/[slug]/read/record-milestone", () => ({
+  recordOwnedReadingMilestone: mocked.record,
 }));
 
 const STORY_ID = "019b1234-5678-7abc-8def-0123456789ab";
@@ -65,8 +65,14 @@ describe("live reading measurement hooks", () => {
     expect(mocked.record).toHaveBeenCalledWith({ storyId: STORY_ID, kind: "started", chapter: 0 });
   });
 
-  it("records a chosen source chapter only after an accepted choice", async () => {
+  it("records the chapter of this choice even when the returned view has a later tab's choice", async () => {
     const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+    mocked.choose.mockResolvedValueOnce({
+      chapters: [
+        { number: 1, chosen: { id: "choice-1" } },
+        { number: 2, chosen: { id: "choice-from-another-tab" } },
+      ],
+    });
     expect(await chooseLive(STORY_ID, "choice-1")).toHaveProperty("story");
     expect(mocked.after).toHaveLength(1);
     await mocked.after[0]();

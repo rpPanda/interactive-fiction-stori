@@ -14,16 +14,17 @@ import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import { storyView, type ReaderStory } from "@/src/story/view";
+import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
-import { recordReadingMilestone } from "./milestone-actions";
+import { recordOwnedReadingMilestone } from "./record-milestone";
 
 const StoryId = z.uuid();
 
-function recordMilestoneAfter(input: Parameters<typeof recordReadingMilestone>[0]) {
+function recordMilestoneAfter(input: ReadingMilestoneInput) {
   try {
     after(async () => {
-      await recordReadingMilestone(input).catch(() => false);
+      await recordOwnedReadingMilestone(input).catch(() => false);
     });
   } catch {}
 }
@@ -121,7 +122,7 @@ export async function chooseLive(storyId: string, action: string, measure = true
   try {
     const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
     if (!story) return { error: "No such story." };
-    const chapter = story.chapters.findLast((part) => part.chosen !== null)?.number;
+    const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
     return { story };

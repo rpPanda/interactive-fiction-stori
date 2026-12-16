@@ -91,6 +91,19 @@ describe("live reading measurement hooks", () => {
     expect(mocked.record).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["the old measurement flag", true],
+    ["an omitted position", undefined],
+  ])("asks a legacy %s client to reload without making a choice", async (_shape, legacyPosition) => {
+    const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+
+    expect(await chooseLive(STORY_ID, "choice-1", legacyPosition as unknown as typeof POSITION)).toEqual({
+      error: "This page is out of date. Reload this page to go on.",
+    });
+    expect(mocked.choose).not.toHaveBeenCalled();
+    expect(mocked.after).toHaveLength(0);
+  });
+
   it("does not let a failed measurement sink block a successful begin", async () => {
     const { beginLiveStory } = await import("@/app/t/[slug]/read/actions");
     mocked.record.mockRejectedValueOnce(new Error("sink unavailable"));

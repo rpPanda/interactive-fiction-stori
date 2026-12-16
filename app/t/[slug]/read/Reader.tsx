@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
@@ -339,18 +339,16 @@ function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   );
 }
 
-export function UnavailableEdition({ style }: { style?: CSSProperties } = {}) {
+export function UnavailableEdition() {
   return (
-    <main className={styles.page} style={style}>
-      <article className={styles.column} aria-label="Unavailable edition">
-        <div className={styles.unavailable} role="status">
-          <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
-          <Link href="/books" className={styles.textControl}>
-            Your books
-          </Link>
-        </div>
-      </article>
-    </main>
+    <article className={styles.column} aria-label="Unavailable edition">
+      <div className={styles.unavailable}>
+        <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
+        <Link id="unavailable-edition-exit" href="/books" className={styles.textControl}>
+          Your books
+        </Link>
+      </div>
+    </article>
   );
 }
 
@@ -410,6 +408,8 @@ function Book({
   const choosingLive = useRef(false);
   const choiceReconcileAfter = useRef<{ storyId: string; read: number } | null>(null);
   const missingRecheckStarted = useRef<string | null>(null);
+  const readerPage = useRef<HTMLElement | null>(null);
+  const moveFocusToUnavailableExit = useRef(false);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -440,6 +440,7 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
+  const unavailableEdition = Boolean(storyId && missingStory === storyId);
   const blockedWhy = liveView?.blocked ?? null;
   // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
   // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
@@ -761,48 +762,58 @@ function Book({
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
     const missing = missingStory === storyId;
     const recheckingMissing = missing && missingRecheck === storyId;
-    if (!storyId || (missing && !recheckingMissing) || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
+    if (
+      !storyId ||
+      (missing && !recheckingMissing) ||
+      (liveView?.ending && !recheckingMissing && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))
+    ) {
+      return;
+    }
     let stop = false;
     const tick = async () => {
-      if (document.hidden) return;
+      if (document.hidden && !recheckingMissing) return;
       const turn = ++reads.current.asked;
       if (liveView?.ending) frontPolls.current += 1;
-      let next: Awaited<ReturnType<typeof readLiveStory>>;
       try {
-        next = await readLiveStory(storyId);
+        if (document.hidden) return;
+        const next = await readLiveStory(storyId);
+        if (stop || turn < reads.current.applied) return;
+        reads.current.applied = turn;
+        setReadIssue((current) => (current === storyId ? null : current));
+        if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
+          choiceReconcileAfter.current = null;
+          setChoicePending((pending) => (pending === storyId ? null : pending));
+        }
+        if (!next) {
+          pendingReading.current = null;
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && readerPage.current?.contains(active)) {
+            moveFocusToUnavailableExit.current = true;
+          }
+          setMissingStory(storyId);
+          return;
+        }
+        setMissingStory(null);
+        // Only a story has chapters; the other answer says its world is closed.
+        if (!("chapters" in next)) {
+          pendingReading.current = null;
+          setChoicePending((pending) => (pending === storyId ? null : pending));
+          return setClosedStory(storyId);
+        }
+        if (next.failed) pendingReading.current = null;
+        setClosedStory(null);
+        holdLive(storyId, next);
       } catch {
         if (!stop && turn >= reads.current.applied) {
           pendingReading.current = null;
           setReadIssue(storyId);
         }
-        if (!stop && recheckingMissing) setMissingRecheck(null);
-        return;
+      } finally {
+        if (recheckingMissing) {
+          if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
+          setMissingRecheck((current) => (current === storyId ? null : current));
+        }
       }
-      if (stop || turn < reads.current.applied) return;
-      reads.current.applied = turn;
-      setReadIssue((current) => (current === storyId ? null : current));
-      if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
-        choiceReconcileAfter.current = null;
-        setChoicePending((pending) => (pending === storyId ? null : pending));
-      }
-      if (!next) {
-        pendingReading.current = null;
-        setMissingStory(storyId);
-        if (recheckingMissing) setMissingRecheck(null);
-        return;
-      }
-      setMissingStory(null);
-      if (recheckingMissing) setMissingRecheck(null);
-      if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
-      // Only a story has chapters; the other answer says its world is closed.
-      if (!("chapters" in next)) {
-        pendingReading.current = null;
-        setChoicePending((pending) => (pending === storyId ? null : pending));
-        return setClosedStory(storyId);
-      }
-      if (next.failed) pendingReading.current = null;
-      setClosedStory(null);
-      holdLive(storyId, next);
     };
     // A hidden tab reads nothing; coming back reads at once.
     const back = () => void tick();
@@ -815,6 +826,12 @@ function Book({
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
   }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+
+  useLayoutEffect(() => {
+    if (!unavailableEdition || !moveFocusToUnavailableExit.current) return;
+    moveFocusToUnavailableExit.current = false;
+    document.getElementById("unavailable-edition-exit")?.focus({ preventScroll: true });
+  }, [unavailableEdition]);
 
   // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.
   useEffect(() => {
@@ -1183,6 +1200,7 @@ function Book({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (unavailableEdition) return;
       if (journalOpen) {
         if (e.key === "Escape") closeJournal();
         if (e.key !== " " || !window.matchMedia(JOURNAL_LEAF).matches) return;
@@ -1199,7 +1217,7 @@ function Book({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [journalOpen, closeJournal, openJournal, canContinue]);
+  }, [journalOpen, closeJournal, openJournal, canContinue, unavailableEdition]);
 
   const seenPlaces = new Set<string>();
   // The chapters and parts a plate has been set in, for the kit's picture frequency (the places seen are above).
@@ -1535,16 +1553,23 @@ function Book({
     );
   }
 
-  if (storyId && missingStory === storyId) {
+  if (unavailableEdition) {
     return (
-      <UnavailableEdition
+      <main
+        className={styles.page}
         style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
-      />
+      >
+        <p className="visually-hidden" role="status">
+          {READ_MISSING_STORY_NOTICE}
+        </p>
+        <UnavailableEdition />
+      </main>
     );
   }
 
   return (
     <main
+      ref={readerPage}
       className={styles.page}
       style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
       {...data}
@@ -1555,6 +1580,7 @@ function Book({
       data-ready={ready || undefined}
       data-journal={journalOpen || undefined}
     >
+      <p className="visually-hidden" role="status" />
       <header className={styles.running}>
         <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}

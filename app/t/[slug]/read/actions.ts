@@ -129,7 +129,7 @@ export async function chooseLive(
 ): Promise<ChooseResult> {
   if (!StoryId.safeParse(storyId).success || typeof action !== "string" || action.length > 60) return { error: "No such story." };
   const expected = ExpectedPosition.safeParse(expectedPosition);
-  if (!expected.success) return { error: "That choice can’t be made now." };
+  if (!expected.success) return { error: "This page is out of date. Reload this page to go on." };
   if (await closed(storyId)) return { error: WORLD_CLOSED };
   try {
     const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner, expected.data);

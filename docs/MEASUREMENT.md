@@ -1,0 +1,38 @@
+# Measuring reading
+
+What ifstori records about how a reader reads, why, for how long, and how to delete it. Tell beta participants this before collection is turned on. If the operator cannot run the weekly deletion below, keep measurement on a local database only.
+
+## What is recorded
+
+One row per observation in `reading_milestone` (migration 0041), for a signed-in reader's own live edition only. An edition begun without an account is not recorded.
+
+| Kind | Meaning |
+|---|---|
+| `started` | The edition was begun. |
+| `page_seen` | A chapter's first prose was shown, with the wait in milliseconds when it was measured. |
+| `chosen` | A choice was accepted at the end of a chapter. |
+| `finished` | The reader reached the end of the book. |
+| `feedback` | The reader's yes, maybe or no to "Would you read another?" |
+
+Each row carries the story it belongs to, the chapter, and the time it was recorded (a `started` row carries the time the story was begun). It holds no prose, choices, names, email addresses, URLs or provider details. The reader is found through the story, never copied into the row. The reader's browser sends `page_seen` and `finished` to `POST /api/reading-milestone`, which checks that the story is the signed-in reader's own (and, for `finished` and `feedback`, that the book's final chapter is written); the same endpoint accepts `feedback` for the ending question (the reader screen for it is a later card, R4). `started` and `chosen` are recorded by the server and cannot be sent from a browser. A `started` row is not recreated for a book begun more than 90 days ago.
+
+## Why
+
+To learn whether a reader finishes a short story and starts another, and how long they wait for a page. Nothing is sold, shared, shown to other readers or used to decide who may read.
+
+## How long
+
+90 days. Rows older than that are deleted by running, at least weekly, the prune tool. On the production database:
+
+```sh
+bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run --silent prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
+```
+
+With `DATABASE_URL` unset, `npm run --silent prune:milestones` works on the local default database and needs no flag. A `DATABASE_URL` that is set, even one on this machine (a tunnel to the cloud, say), and a target that is not local, need `--confirm-host` naming its host exactly. The tool prints its target (host, port and database, never credentials) to stderr first. With `--silent`, stdout is only the number of rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
+
+## Reports
+
+Both are read-only (each runs inside one read-only transaction), print aggregates only (counts, percentages, medians, timings and spend) and never identifiers, and run on the local database by default. For production, set `DATABASE_URL` as in the prune command above.
+
+- `npm run report:reading -- --from <day> --to <day after> --as-of <day>`: the first-book funnel and the north star (first-observed short starters who finish and then start another edition within seven days).
+- `npm run report:cost -- --from <day> --to <day after>`: the model-call ledger for the window, reconciled to the ledger, with reader-observed and engine-only runs reported separately.

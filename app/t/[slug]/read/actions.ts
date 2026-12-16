@@ -2,6 +2,7 @@
 
 // The live title's link to the story engine. A story id is a random UUID held only by the reader's browser: until
 // accounts exist (S4), knowing it is what lets a reader read and choose.
+import { after } from "next/server";
 import { z } from "zod";
 import { currentViewer } from "@/src/auth/access";
 import type { Kit } from "@/lib/kit";
@@ -13,10 +14,20 @@ import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import { storyView, type ReaderStory } from "@/src/story/view";
+import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
+import { recordOwnedReadingMilestone } from "./record-milestone";
 
 const StoryId = z.uuid();
+
+function recordMilestoneAfter(input: ReadingMilestoneInput) {
+  try {
+    after(async () => {
+      await recordOwnedReadingMilestone(input).catch(() => false);
+    });
+  } catch {}
+}
 
 const BeginInput = z.object({
   /** The live title's slug. */
@@ -29,7 +40,7 @@ const BeginInput = z.object({
 export type BeginResult = { storyId: string } | { busy: true } | { error: string };
 
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
-export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise<BeginResult> {
+export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
   const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, narration: parsed.data.narration, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
@@ -40,6 +51,7 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>): Promise
   }
   // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.
   if (await closed(begun.storyId)) return { error: WORLD_CLOSED };
+  if (measure) recordMilestoneAfter({ storyId: begun.storyId, kind: "started", chapter: 0 });
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
 }
@@ -104,12 +116,14 @@ async function closed(storyId: string): Promise<boolean> {
 }
 
 /** The reader's choice. The chapter it leads to has usually been written already. */
-export async function chooseLive(storyId: string, action: string): Promise<ChooseResult> {
+export async function chooseLive(storyId: string, action: string, measure = true): Promise<ChooseResult> {
   if (!StoryId.safeParse(storyId).success || typeof action !== "string" || action.length > 60) return { error: "No such story." };
   if (await closed(storyId)) return { error: WORLD_CLOSED };
   try {
     const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
     if (!story) return { error: "No such story." };
+    const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
+    if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
     return { story };
   } catch (e) {

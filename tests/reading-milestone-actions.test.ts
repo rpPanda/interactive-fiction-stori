@@ -1,0 +1,124 @@
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocked = vi.hoisted(() => ({
+  after: [] as Array<() => unknown>,
+  begin: vi.fn(),
+  choose: vi.fn(),
+  read: vi.fn(),
+  needsWriting: vi.fn(),
+  record: vi.fn(),
+}));
+
+vi.mock("next/server", () => ({
+  after: (work: () => unknown) => void mocked.after.push(work),
+}));
+vi.mock("@/src/auth/access", () => ({ currentViewer: async () => null }));
+vi.mock("@/app/t/[slug]/read/first-kit", () => ({ storyKit: vi.fn() }));
+vi.mock("@/src/publishing/gates", () => ({
+  mayGoOn: async () => true,
+  storyWorldGate: async () => null,
+}));
+vi.mock("@/src/keys/reader", () => ({
+  whoNow: async () => ({ readerId: "reader", keyOwner: null }),
+}));
+vi.mock("@/src/story/state", () => ({
+  StoryOperationRejected: class StoryOperationRejected extends Error {},
+}));
+vi.mock("@/src/story/service", () => ({
+  begin: mocked.begin,
+  choose: mocked.choose,
+  needsWriting: mocked.needsWriting,
+  pausedBy: vi.fn(),
+  read: mocked.read,
+  retryFailed: vi.fn(),
+  storyDb: () => ({}),
+}));
+vi.mock("@/src/story/view", () => ({ storyView: vi.fn() }));
+vi.mock("@/src/work", () => ({ later: vi.fn() }));
+vi.mock("@/app/t/[slug]/read/record-milestone", () => ({
+  recordOwnedReadingMilestone: mocked.record,
+}));
+
+const STORY_ID = "019b1234-5678-7abc-8def-0123456789ab";
+
+beforeEach(() => {
+  mocked.after.length = 0;
+  mocked.begin.mockReset().mockResolvedValue({ ok: true, storyId: STORY_ID, worldId: randomUUID() });
+  mocked.choose.mockReset().mockResolvedValue({
+    chapters: [{ number: 1, chosen: { id: "choice-1" } }],
+  });
+  mocked.read.mockReset();
+  mocked.needsWriting.mockReset().mockResolvedValue(false);
+  mocked.record.mockReset().mockResolvedValue(true);
+});
+
+describe("live reading measurement hooks", () => {
+  it("records a successful begin after the action has returned", async () => {
+    const { beginLiveStory } = await import("@/app/t/[slug]/read/actions");
+    const result = await beginLiveStory({ slug: "title", beginKey: randomUUID() });
+
+    expect(result).toEqual({ storyId: STORY_ID });
+    expect(mocked.after).toHaveLength(1);
+    expect(mocked.record).not.toHaveBeenCalled();
+    await mocked.after[0]();
+    expect(mocked.record).toHaveBeenCalledWith({ storyId: STORY_ID, kind: "started", chapter: 0 });
+  });
+
+  it("records the chapter of this choice even when the returned view has a later tab's choice", async () => {
+    const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+    mocked.choose.mockResolvedValueOnce({
+      chapters: [
+        { number: 1, chosen: { id: "choice-1" } },
+        { number: 2, chosen: { id: "choice-from-another-tab" } },
+      ],
+    });
+    expect(await chooseLive(STORY_ID, "choice-1")).toHaveProperty("story");
+    expect(mocked.after).toHaveLength(1);
+    await mocked.after[0]();
+    expect(mocked.record).toHaveBeenCalledWith({ storyId: STORY_ID, kind: "chosen", chapter: 1 });
+  });
+
+  it("does not record a rejected choice", async () => {
+    const { StoryOperationRejected } = await import("@/src/story/state");
+    const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+    mocked.choose.mockRejectedValueOnce(new StoryOperationRejected("stale choice"));
+
+    expect(await chooseLive(STORY_ID, "choice-1")).toEqual({ error: "That choice can’t be made now." });
+    expect(mocked.after).toHaveLength(0);
+    expect(mocked.record).not.toHaveBeenCalled();
+  });
+
+  it("does not let a failed measurement sink block a successful begin", async () => {
+    const { beginLiveStory } = await import("@/app/t/[slug]/read/actions");
+    mocked.record.mockRejectedValueOnce(new Error("sink unavailable"));
+
+    expect(await beginLiveStory({ slug: "title", beginKey: randomUUID() })).toEqual({ storyId: STORY_ID });
+    await expect(mocked.after[0]()).resolves.toBeUndefined();
+  });
+
+  it("omits events for an archived edition", async () => {
+    const { beginLiveStory, chooseLive } = await import("@/app/t/[slug]/read/actions");
+
+    await beginLiveStory({ slug: "title", beginKey: randomUUID() }, false);
+    await chooseLive(STORY_ID, "choice-1", false);
+
+    expect(mocked.after).toHaveLength(0);
+    expect(mocked.record).not.toHaveBeenCalled();
+  });
+
+  it("does not finish a book when a read poll returns the ending", async () => {
+    const { readLiveStory } = await import("@/app/t/[slug]/read/actions");
+    mocked.read.mockResolvedValue({
+      chapters: [{ number: 1, complete: true }],
+      ending: { tone: "hopeful", epilogue: [] },
+      frontispiecePending: false,
+      headpiecePending: false,
+      closed: false,
+    });
+
+    expect(await readLiveStory(STORY_ID)).toHaveProperty("ending");
+    expect(mocked.after).toHaveLength(0);
+    expect(mocked.record).not.toHaveBeenCalled();
+  });
+});

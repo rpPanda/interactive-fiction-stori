@@ -274,6 +274,9 @@ const CLOUD_TOOLS: Record<string, string> = {
   "auth-user": "auth:user makes accounts, in the cloud as well",
   "cloud-copy": "cloud:copy is given its own source and target",
   "spike-report": "spike:report reads the cloud's heartbeats, read-only, from CLOUD_DATABASE_URL",
+  "report-reading": "report:reading reads the cloud's reading milestones, read-only, from DATABASE_URL",
+  "report-cost": "report:cost reads the cloud's model-call ledger, read-only, from DATABASE_URL",
+  "prune-milestones": "prune:milestones deletes the cloud's reading observations older than the retention (docs/MEASUREMENT.md), from DATABASE_URL",
 };
 const scripts = readdirSync("scripts").filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
 const TOOLS = scripts.filter((name) => !(name in CLOUD_TOOLS) && OPENS_A_POOL.test(readFileSync(`scripts/${name}.ts`, "utf8")));

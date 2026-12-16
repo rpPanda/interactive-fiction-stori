@@ -17,9 +17,10 @@ Read this once per phase, with [README.md](README.md) (the board) and the previo
 | Orchestrator | `anthropic/claude-sonnet-5-5#xhigh` | one session per phase |
 | Luna implementer | `openai/gpt-6-luna#max` | subagent type `implementer` |
 | Haiku implementer | `anthropic/claude-haiku-5-5#max` | subagent type `implementer` |
-| Reviewer | the `reviewer` agent's own default | read-only, a different model family from the writers |
+| Reviewer of Luna's work | `anthropic/claude-opus-5-5` | subagent type `reviewer`, read-only, a fresh session per review so the model applies |
+| Reviewer of Haiku's work | `openai/gpt-6.2-sol` | subagent type `reviewer`, read-only, a fresh session per review so the model applies |
 
-All three `#max` and `#xhigh` variants are listed by `models.search`. Luna takes judgment-heavy cards (schema, security, `Reader.tsx` state, cross-module cost logic); Haiku takes well-bounded ones (docs, CI, scripts, copy, metadata).
+All three `#max` and `#xhigh` variants are listed by `models.search`. Luna takes judgment-heavy cards (schema, security, `Reader.tsx` state, cross-module cost logic); Haiku takes well-bounded ones (docs, CI, scripts, copy, metadata). Every review uses a model family different from the writer's.
 
 ## Running a wave
 
@@ -28,7 +29,7 @@ All three `#max` and `#xhigh` variants are listed by `models.search`. Luna takes
 3. Each brief names: the worktree and branch, the card to read (README execution contract, then the card), owned files, forbidden actions, database rules (tests make throwaway databases; never migrate the shared `eoo` database; scratch databases are dropped afterwards), checks to run (their own specs, typecheck, eslint on changed files; never the full suite), the commit message, a wall-clock cap, "stop and report after two failed attempts", and the handoff format.
 4. Read every result. Agents report tersely, so open the diff yourself for anything touching a schema, an ownership check, `Reader.tsx` or a public route. A stop on a precondition is information: verify it in the code, then either unblock with evidence (resume the same session) or escalate.
 5. Integrate, then run once on the phase branch: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. Baseline before the roadmap: all green, 168 test files, 2153 tests passed, 6 skipped, about 90 s. A new red is the phase's, not the base's.
-6. Launch one `reviewer` on `git diff <previous phase>...<this phase>` with the card texts. Fix critical and high findings by resuming the implementer, at most two rounds, then re-run the gates. Minor findings go in the handoff.
+6. Launch the `reviewer` twice on `git diff <previous phase>...<this phase>` with the card texts, split by writer: Luna's cards on `anthropic/claude-opus-5-5`, Haiku's cards on `openai/gpt-6.2-sol`; pass the model on the subagent call. Fix critical and high findings by resuming the implementer, at most two rounds, then re-run the gates. Minor findings go in the handoff.
 
 ## Hard limits (every agent, every phase)
 

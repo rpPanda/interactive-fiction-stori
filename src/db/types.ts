@@ -305,6 +305,15 @@ export interface ReaderStore {
   value: string;
 }
 
+export interface ReadingMilestone {
+  answer: string | null;
+  chapter: number;
+  created_at: Generated<Timestamp>;
+  elapsed_ms: number | null;
+  kind: string;
+  story_id: string;
+}
+
 export interface RelationshipInteraction {
   block_id: string | null;
   book_order: Generated<number>;
@@ -668,6 +677,7 @@ export interface DB {
   reader_store: ReaderStore;
   reader_world: ReaderWorld;
   reader_world_operation: ReaderWorldOperation;
+  reading_milestone: ReadingMilestone;
   relationship_interaction: RelationshipInteraction;
   report: Report;
   sample_check: SampleCheck;

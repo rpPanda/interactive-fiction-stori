@@ -89,6 +89,7 @@ const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
+export const READ_MISSING_STORY_NOTICE = "This edition isn’t available.";
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
 const paused = (why: string, failed: boolean) =>
   `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
@@ -338,6 +339,17 @@ function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   );
 }
 
+export function UnavailableEdition() {
+  return (
+    <div className={styles.unavailable} role="status">
+      <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
+      <Link href="/books" className={styles.textControl}>
+        Your books
+      </Link>
+    </div>
+  );
+}
+
 function Book({
   title: t,
   story,
@@ -384,6 +396,7 @@ function Book({
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
+  const [missingStory, setMissingStory] = useState<string | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
@@ -738,7 +751,7 @@ function Book({
   }, []);
   useEffect(() => {
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
-    if (!storyId || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
+    if (!storyId || missingStory === storyId || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
     let stop = false;
     const tick = async () => {
       if (document.hidden) return;
@@ -759,8 +772,10 @@ function Book({
       setReadIssue((current) => (current === storyId ? null : current));
       if (!next) {
         pendingReading.current = null;
+        setMissingStory(storyId);
         return;
       }
+      setMissingStory(null);
       // Only a story has chapters; the other answer says its world is closed.
       if (!("chapters" in next)) {
         pendingReading.current = null;
@@ -780,7 +795,7 @@ function Book({
       window.clearInterval(every);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+  }, [storyId, missingStory, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
 
   // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
@@ -1529,7 +1544,9 @@ function Book({
           </p>
         ) : null}
 
-        {view ? (
+        {storyId && missingStory === storyId ? (
+          <UnavailableEdition />
+        ) : view ? (
           view.chapters.length || !closed ? (
             view.chapters.map(renderChapter)
           ) : (

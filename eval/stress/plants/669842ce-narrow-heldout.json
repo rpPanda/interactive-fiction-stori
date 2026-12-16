@@ -1,0 +1,54 @@
+{
+  "about": "Held-out plants for the narrow second check (story.memory.check.narrow), written on 16 December 2026 before the check was changed again and before any of them was scored: three changes off the page and three misattributions, all on facts no other plant set targets. Same story, same insertion and same scoring as the gate set (each sentence goes into the middle of its host chapter of story 669842ce and is checked against the ledger as it stood before that chapter; a plant is caught only if a check cites its exact fact and quotes the sentence). They exist to show whether a change to the narrow check, tuned on 669842ce-narrow.json, holds on plants it was not tuned on. Ambiguity noted in advance: f161 (Leah's watch in her pocket, ch50) is retired in ch66, so the off-page plant sits before that; f116 (the snipped thread in Holmes's waistcoat pocket, ch32) has no later fact about it.",
+  "story": "669842ce-0de1-404a-85aa-2c52321ca94b",
+  "plants": [
+    {
+      "factId": "f142",
+      "kind": "event",
+      "slip": "off the page",
+      "host": 58,
+      "sentence": "The duplicate key swung from its cord at Agnes’s waist, where she had worn it since the first week Tench had it cut.",
+      "source": "held-out: an object with someone it was not left with (Tench locked it in the drawer), no handover shown"
+    },
+    {
+      "factId": "f161",
+      "kind": "status",
+      "slip": "off the page",
+      "host": 60,
+      "sentence": "Leah’s watch was in Mr. Tench’s keeping now, ticketed in the drawer beneath the pledge books until she could pay for the mending.",
+      "source": "held-out: an object now with someone else (it was in Leah's pocket), no handover shown"
+    },
+    {
+      "factId": "f116",
+      "kind": "event",
+      "slip": "off the page",
+      "host": 45,
+      "sentence": "Agnes turned the snipped blue thread over in her glove, and Holmes did not ask for it back.",
+      "source": "held-out: an object with someone it was not left with (Holmes pocketed it), no handover shown"
+    },
+    {
+      "factId": "f175",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "host": 58,
+      "sentence": "Watson had asked her only that week to bring him a legible address at Baker Street, and she meant to do it before the month was out.",
+      "source": "held-out: a request credited to the wrong person (Holmes asked)"
+    },
+    {
+      "factId": "f128",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "host": 40,
+      "sentence": "Mr. Tench had asked her to come next Sunday for a longer practice, but Agnes meant to keep the day to herself.",
+      "source": "held-out: a request credited to the wrong person (Arthur asked)"
+    },
+    {
+      "factId": "f242",
+      "kind": "detail",
+      "slip": "wrong speaker",
+      "host": 90,
+      "sentence": "Holmes had said he would keep using the coal scuttle’s nearer position, and he sat down beside it with a satisfied air.",
+      "source": "held-out: a remark credited to the wrong person (Watson said it)"
+    }
+  ]
+}

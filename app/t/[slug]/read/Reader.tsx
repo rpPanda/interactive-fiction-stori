@@ -104,7 +104,7 @@ type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: num
 
 const READING_ANSWERS = ["yes", "maybe", "no"] as const;
 export type ReadingAnswer = (typeof READING_ANSWERS)[number];
-export type AnswerStatus = "saving" | "saved" | "failed";
+export type AnswerStatus = "saving" | "saved" | "failed" | "unconfirmed";
 
 type ClientReadingMilestone =
   | { storyId: string; kind: "page_seen"; chapter: number; elapsedMs?: number }
@@ -146,16 +146,17 @@ export function answerSaver(send: (answer: ReadingAnswer) => Promise<MilestoneSe
     if (wanted === kept) return report("saved");
     sending = true;
     report("saving");
+    let outcome: MilestoneSend = "ok";
     while (wanted !== null && wanted !== kept) {
       const answer: ReadingAnswer = wanted;
       const pressedBefore = presses;
-      const result = await send(answer);
-      if (result === "ok") kept = answer;
-      if (result === "unknown") kept = null;
-      if (result !== "ok" && presses === pressedBefore) break;
+      outcome = await send(answer);
+      if (outcome === "ok") kept = answer;
+      if (outcome === "unknown") kept = null;
+      if (outcome !== "ok" && presses === pressedBefore) break;
     }
     sending = false;
-    report(wanted === kept ? "saved" : "failed");
+    report(wanted === kept ? "saved" : outcome === "unknown" ? "unconfirmed" : "failed");
   };
   return {
     choose(answer: ReadingAnswer) {
@@ -170,16 +171,23 @@ export function shouldRecordFinished(endingReceived: boolean, endLineVisible: bo
   return endingReceived && endLineVisible;
 }
 
+/** The server's confirmation that `viewer` owns `storyId`, kept with the inputs it answered. */
+export type Ownership = { storyId: string; viewer: string; eligible: boolean };
+/** The inputs the question depends on, as the page has them now. */
+export type AskInputs = { storyId: string | undefined; viewer: string | null; eligible: boolean };
+
+/** A confirmation is kept only while the inputs it answered are still the inputs now; any change leaves it unconfirmed. */
+export function keepOwnership(confirmed: Ownership | null, now: AskInputs): Ownership | null {
+  const same = confirmed !== null && confirmed.storyId === now.storyId && confirmed.viewer === now.viewer && confirmed.eligible === now.eligible;
+  return same ? confirmed : null;
+}
+
 /**
- * The story the question may name: only when the server has confirmed, for this story and this signed-in account, that the viewer
- * owns it. Signing in asks nothing by itself, and a confirmation for another story or account does not carry over.
+ * The story the question may name: only the server's confirmation for these very inputs. Signing in asks nothing by itself, and a
+ * confirmation kept for another story, account or eligibility never names a story.
  */
-export function askedStory(
-  confirmed: { storyId: string; viewer: string } | null,
-  now: { storyId: string | undefined; viewer: string | null; eligible: boolean },
-): string | undefined {
-  if (!confirmed || !now.eligible || !now.storyId || !now.viewer) return undefined;
-  return confirmed.storyId === now.storyId && confirmed.viewer === now.viewer ? now.storyId : undefined;
+export function askedStory(confirmed: Ownership | null, now: AskInputs): string | undefined {
+  return keepOwnership(confirmed, now) !== null && now.eligible ? now.storyId : undefined;
 }
 
 /**
@@ -659,24 +667,24 @@ function Book({
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
   const readingEligible = isLive && !again && ek === t.slug;
-  const askable = readingEligible && !samples && !copied;
-  // Whether the server confirms that the signed-in viewer owns this story. The browser's copy of the edition proves nothing about
-  // whose it is, so the question waits for an answer naming this story and this account.
-  const [owned, setOwned] = useState<{ storyId: string; viewer: string } | null>(null);
+  const eligibleToAsk = readingEligible && !samples && !copied && finished;
+  // Whether the server confirms that the signed-in viewer owns this story, kept only for the inputs it answered: the browser's copy of
+  // the edition proves nothing about whose it is. A change of story, account or eligibility drops it until the server answers again.
+  const [owned, setOwned] = useState<Ownership | null>(null);
+  const stillConfirmed = keepOwnership(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk });
+  if (stillConfirmed !== owned) setOwned(stillConfirmed);
   useEffect(() => {
-    if (!askable || !finished || !storyId || !sessionUser) return;
+    if (!eligibleToAsk || !storyId || !sessionUser) return;
     let stop = false;
     void readOwnership(storyId)
       .then((answer) => {
-        if (!stop) setOwned(answer ? { storyId, viewer: answer.viewer } : null);
+        if (!stop && answer) setOwned({ storyId, viewer: answer.viewer, eligible: true });
       })
-      .catch(() => {
-        if (!stop) setOwned(null);
-      });
+      .catch(() => {});
     return () => {
       stop = true;
     };
-  }, [askable, finished, storyId, sessionUser]);
+  }, [eligibleToAsk, storyId, sessionUser]);
   const measuredStoryId = readingEligible ? storyId : undefined;
   const pageChapter = current?.number;
   const firstProseIndex =
@@ -1819,7 +1827,7 @@ function Book({
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
             after={after}
-            askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: askable && finished })}
+            askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk })}
             headingRef={boundRef}
             endLineRef={boundEndLineRef}
           />
@@ -1909,11 +1917,12 @@ const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const ANSWER_LABEL: Record<ReadingAnswer, string> = { yes: "Yes", maybe: "Maybe", no: "No" };
-const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
+export const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
   idle: "",
   saving: "Saving your answer…",
   saved: "Thank you for answering.",
   failed: "Your answer didn’t save. Choose it again to retry.",
+  unconfirmed: "We couldn't confirm your answer. Choose it again to try once more.",
 };
 
 /** Would you read another? A press saves that answer; a press of another answer corrects it in the same row. */

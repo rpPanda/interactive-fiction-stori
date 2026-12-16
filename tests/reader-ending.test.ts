@@ -1,10 +1,12 @@
 // The end of a finished book (R4): the next title in the same world first, tonight's titles and Your books always, and the one
 // question an owner is asked. The saver's order, failure and retry are checked as plain functions; the browser run checks the pause,
 // focus and the requests themselves.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { answerSaver, askedStory, BoundEdition, type AnswerStatus, type MilestoneSend, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, keepOwnership, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
 
@@ -159,7 +161,7 @@ describe("saving an answer", () => {
     await answers.choose("no");
     await answers.choose("yes");
     expect(sent).toEqual(["yes", "no", "yes"]);
-    expect(statuses).toEqual(["saving", "saved", "saving", "failed", "saving", "saved"]);
+    expect(statuses).toEqual(["saving", "saved", "saving", "unconfirmed", "saving", "saved"]);
   });
 
   it("keeps the answer already held when a later one is refused, so pressing that one sends nothing", async () => {
@@ -174,10 +176,10 @@ describe("saving an answer", () => {
   it("reports a failed save, and choosing the same answer again sends it again", async () => {
     const { answers, sent, statuses } = recordingSaver(["unknown", "ok"]);
     await answers.choose("maybe");
-    expect(statuses).toEqual(["saving", "failed"]);
+    expect(statuses).toEqual(["saving", "unconfirmed"]);
     await answers.choose("maybe");
     expect(sent).toEqual(["maybe", "maybe"]);
-    expect(statuses).toEqual(["saving", "failed", "saving", "saved"]);
+    expect(statuses).toEqual(["saving", "unconfirmed", "saving", "saved"]);
   });
 
   it("sends a correction of a kept answer as a request of its own", async () => {
@@ -189,19 +191,45 @@ describe("saving an answer", () => {
   });
 });
 
-describe("the question names only a story the server confirms this viewer owns", () => {
-  const asking = { storyId: STORY, viewer: "account-b", eligible: true };
+const STORY_B = "019b1234-5678-7abc-8def-0123456789ac";
 
-  it("asks nothing of a signed-in viewer on sign-in alone, nor for an edition another account's ownership was confirmed for", () => {
-    expect(askedStory(null, asking)).toBeUndefined();
-    expect(askedStory({ storyId: STORY, viewer: "account-a" }, asking)).toBeUndefined();
-    expect(askedStory({ storyId: STORY, viewer: "account-b" }, asking)).toBe(STORY);
+describe("the question names only a story the server confirms for the same inputs", () => {
+  const now = { storyId: STORY, viewer: "account-b", eligible: true };
+  const confirmed: Ownership = { storyId: STORY, viewer: "account-b", eligible: true };
+
+  it.each([
+    ["the server confirmed this account for this story, and the page is eligible", confirmed, now, STORY],
+    ["nothing is confirmed yet, or the check failed", null, now, undefined],
+    ["the confirmation is for another account (an edition of A, with B signed in)", { ...confirmed, viewer: "account-a" }, now, undefined],
+    ["the confirmation is for another story", { ...confirmed, storyId: STORY_B }, now, undefined],
+    ["no account is signed in", confirmed, { ...now, viewer: null }, undefined],
+    ["the page is not eligible (a sample, a copy, a reread, or not finished)", confirmed, { ...now, eligible: false }, undefined],
+    ["the edition holds no story", confirmed, { ...now, storyId: undefined }, undefined],
+  ])("%s", (_name, owned, inputs, expected) => {
+    expect(askedStory(owned, inputs)).toBe(expected);
   });
 
-  it("stops asking when the story, the account or the page's eligibility changes", () => {
-    const confirmed = { storyId: STORY, viewer: "account-b" };
-    expect(askedStory(confirmed, { ...asking, storyId: "019b1234-5678-7abc-8def-0123456789ac" })).toBeUndefined();
-    expect(askedStory(confirmed, { ...asking, viewer: null })).toBeUndefined();
-    expect(askedStory(confirmed, { ...asking, eligible: false })).toBeUndefined();
+  it("does not bring a confirmation back when the page changes back while the new check is pending", () => {
+    const dropped = keepOwnership(confirmed, { ...now, eligible: false });
+    expect(askedStory(dropped, now)).toBeUndefined();
+    const pending = keepOwnership(dropped, now);
+    expect(askedStory(pending, now)).toBeUndefined();
+  });
+});
+
+describe("the page hands the question only what that check allows", () => {
+  // Book's live path cannot render without a browser, so the two lines that wire it are pinned in its source.
+  const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+
+  it("passes askedStory's answer to the question, and drops a confirmation during the render whose inputs it no longer matches", () => {
+    expect(reader).toContain("askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk })}");
+    expect(reader).toContain("const stillConfirmed = keepOwnership(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk });");
+    expect(reader).toContain("if (stillConfirmed !== owned) setOwned(stillConfirmed);");
+  });
+});
+
+describe("the uncertain failure's words", () => {
+  it("say the answer may not have been kept, and that it can be chosen once more", () => {
+    expect(ANSWER_NOTE.unconfirmed).toBe("We couldn't confirm your answer. Choose it again to try once more.");
   });
 });

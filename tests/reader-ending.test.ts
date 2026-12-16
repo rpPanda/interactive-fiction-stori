@@ -6,7 +6,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, keepOwnership, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
 
@@ -187,6 +187,28 @@ describe("saving an answer", () => {
     await answers.choose("yes");
     await answers.choose("no");
     expect(sent).toEqual(["yes", "no"]);
+    expect(statuses.at(-1)).toBe("saved");
+  });
+
+  it("counts only a 2xx as stored, and a refusal or a server failure as not stored", () => {
+    expect([200, 204, 299].map((status) => sendOutcome(status))).toEqual(["ok", "ok", "ok"]);
+    expect([400, 403, 404, 409].map((status) => sendOutcome(status))).toEqual(["rejected", "rejected", "rejected", "rejected"]);
+    expect([500, 503].map((status) => sendOutcome(status))).toEqual(["unknown", "unknown"]);
+  });
+
+  it("never reports a storage failure as saved", async () => {
+    const { answers, statuses } = recordingSaver(["unknown"]);
+    await answers.choose("yes");
+    expect(statuses).toEqual(["saving", "unconfirmed"]);
+    expect(statuses).not.toContain("saved");
+  });
+
+  it("sends a refused answer again when the same answer is chosen again", async () => {
+    const { answers, sent, statuses } = recordingSaver(["rejected", "ok"]);
+    await answers.choose("maybe");
+    expect(statuses).toEqual(["saving", "failed"]);
+    await answers.choose("maybe");
+    expect(sent).toEqual(["maybe", "maybe"]);
     expect(statuses.at(-1)).toBe("saved");
   });
 });

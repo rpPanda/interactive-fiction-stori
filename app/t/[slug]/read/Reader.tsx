@@ -109,11 +109,15 @@ type ClientReadingMilestone =
   | { storyId: string; kind: "feedback"; chapter: 0; answer: ReadingAnswer };
 
 /**
- * What a milestone request came to: `ok` when the route answered without error (its 204 does not say the observation was kept),
- * `rejected` when the route refused the request, so nothing was kept, and `unknown` when it failed in transit or on the server, so
- * the write may or may not have been kept.
+ * What a milestone request came to: `ok` only for a 2xx (an answer is stored), `rejected` for a refusal (a 4xx: nothing was kept), and
+ * `unknown` when the request failed in transit or the server failed (a 5xx): the write may or may not have been kept.
  */
 export type MilestoneSend = "ok" | "rejected" | "unknown";
+
+export function sendOutcome(status: number): MilestoneSend {
+  if (status >= 200 && status < 300) return "ok";
+  return status >= 500 ? "unknown" : "rejected";
+}
 
 function sendReadingMilestone(input: ClientReadingMilestone): Promise<MilestoneSend> {
   return fetch("/api/reading-milestone", {
@@ -123,7 +127,7 @@ function sendReadingMilestone(input: ClientReadingMilestone): Promise<MilestoneS
     keepalive: true,
     credentials: "same-origin",
   }).then(
-    (response): MilestoneSend => (response.ok ? "ok" : response.status < 500 ? "rejected" : "unknown"),
+    (response) => sendOutcome(response.status),
     (): MilestoneSend => "unknown",
   );
 }
@@ -779,8 +783,9 @@ function Book({
     });
   }, [pageSeenKey, measuredStoryId, pageChapter, firstProseId, firstProseNode, firstProseIsFirstPassage]);
 
+  // Watched again when the missing-story screen goes: that screen unmounts the bound page, and the page that returns has a new end line.
   useEffect(() => {
-    if (!measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
+    if (unavailableEdition || !measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
     const target = boundEndLineRef.current;
     if (!target) return;
 
@@ -794,7 +799,7 @@ function Book({
       seenFinishes.current.add(measuredStoryId);
       sendReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 });
     });
-  }, [measuredStoryId, finished, ending]);
+  }, [unavailableEdition, measuredStoryId, finished, ending]);
 
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.

@@ -131,4 +131,38 @@ describe("reading milestone route", () => {
     expect(response.status).toBe(403);
     expect(mocked.record).not.toHaveBeenCalled();
   });
+
+  it("answers the same empty 404 when the store refuses a reader's answer", async () => {
+    mocked.record.mockResolvedValueOnce(false);
+    const response = await POST(request(JSON.stringify({ storyId: STORY_ID, kind: "feedback", chapter: 0, answer: "no" })));
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+  });
+
+  it("answers a retryable 503 with no body when storing a reader's answer fails", async () => {
+    mocked.record.mockRejectedValueOnce(new Error("storage unavailable"));
+    const response = await POST(request(JSON.stringify({ storyId: STORY_ID, kind: "feedback", chapter: 0, answer: "maybe" })));
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("");
+  });
+
+  it("answers the same 404 for an answer it cannot read, and stores nothing", async () => {
+    const response = await POST(request(JSON.stringify({ storyId: STORY_ID, kind: "feedback", chapter: 0, answer: "perhaps" })));
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+    expect(mocked.record).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a refused page view", () => mocked.record.mockResolvedValueOnce(false)],
+    ["a page view whose storage fails", () => mocked.record.mockRejectedValueOnce(new Error("storage unavailable"))],
+  ])("keeps the passive page view best-effort: 204 for %s", async (_name, arrange) => {
+    arrange();
+    const response = await POST(request(JSON.stringify({ storyId: STORY_ID, kind: "page_seen", chapter: 1 })));
+
+    expect(response.status).toBe(204);
+  });
 });

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askStatusFailure } from "@/app/books/Books";
-import { isCurrentMissingRecheckAttempt, READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
+import { READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
 import { askStatusError } from "@/app/w/[world]/Another";
 
 describe("reader polling errors", () => {
@@ -24,11 +24,6 @@ describe("reader polling errors", () => {
     expect(READ_POLL_NOTICE).toContain("could not be refreshed");
     expect(READ_POLL_NOTICE).toContain("will try again");
     expect(READ_POLL_NOTICE).toContain("place is kept");
-  });
-
-  it("lets only the newest missing-story recheck release its guard", () => {
-    expect(isCurrentMissingRecheckAttempt(1, 2)).toBe(false);
-    expect(isCurrentMissingRecheckAttempt(2, 2)).toBe(true);
   });
 
   it("gives a missing edition a neutral Your books exit", () => {

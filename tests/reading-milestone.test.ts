@@ -133,9 +133,11 @@ describe("private reading milestones", () => {
   it("stores an owner-authorized start with a database-assigned time", async () => {
     const storyId = await liveStory();
     expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
     const row = await db().selectFrom("reading_milestone").select(["kind", "chapter", "created_at"]).where("story_id", "=", storyId).executeTakeFirstOrThrow();
     expect(row).toMatchObject({ kind: "started", chapter: 0 });
     expect(row.created_at).toBeInstanceOf(Date);
+    expect(await db().selectFrom("reading_milestone").where("story_id", "=", storyId).execute()).toHaveLength(1);
   });
 
   it.each([
@@ -181,6 +183,50 @@ describe("private reading milestones", () => {
     await addPage(storyId, 2, action);
     expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 2 })).toBe(true);
     expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
+    expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
+    expect(
+      await db()
+        .selectFrom("reading_milestone")
+        .where("story_id", "=", storyId)
+        .where("kind", "=", "chosen")
+        .execute(),
+    ).toHaveLength(1);
+  });
+
+  it("keeps one anonymized live-reading sequence from start through the ending", async () => {
+    const storyId = await liveStory();
+    const expected: Array<[string, number]> = [];
+    await addPage(storyId, 1, "");
+    expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    expected.push(["started", 0]);
+    expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 800 })).toBe(true);
+    expected.push(["page_seen", 1]);
+
+    let state = replayStory(await loadStoryOperations(db(), storyId));
+    while (!state.ending) {
+      const source = state.chapter;
+      const { action } = await acceptChoice(storyId);
+      expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: source })).toBe(true);
+      expected.push(["chosen", source]);
+      state = replayStory(await loadStoryOperations(db(), storyId));
+      if (state.ending) break;
+
+      await addPage(storyId, state.chapter, action);
+      expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: state.chapter })).toBe(true);
+      expected.push(["page_seen", state.chapter]);
+    }
+    expect(await recordReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(true);
+    expected.push(["finished", 0]);
+
+    const rows = await db()
+      .selectFrom("reading_milestone")
+      .select(["kind", "chapter"])
+      .where("story_id", "=", storyId)
+      .orderBy("created_at")
+      .execute();
+    const sequence: Array<[string, number]> = rows.map(({ kind, chapter }) => [kind, chapter]);
+    expect(sequence).toEqual(expected);
+    expect(sequence.some(([kind, chapter]) => kind === "page_seen" && chapter > 1)).toBe(true);
   });
 
   it("records an ending and corrects feedback without adding a second row", async () => {

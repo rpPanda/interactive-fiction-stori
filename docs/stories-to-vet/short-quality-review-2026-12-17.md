@@ -4,7 +4,7 @@
 
 Extends [the 16 December route inventory](short-routes-inventory-2026-12-16.md) (Q1 step 1, reused, with the corrections in §1) and [the 11 December assessment](short-quality-assessment-2026-12-11.md). Card: [Q1](../../plan/roadmap/01-evidence.md#q1). Base: branch `roadmap/p1-q1` at `ea9f05c`. Read only: no model call, no database access, no script run, no prompt or code change.
 
-Terms: **path A** is the route a legacy output took. **Path B** is the other route at the first choice. Legacy outputs have 3 chapters and 2 choices. The current short has 4 chapters and 3 choices (`src/story/terms.ts` lines 18 and 24).
+Terms: **path A** is the route a legacy output took. **Path B** is the other route at the first choice. Legacy outputs have 3 chapters and 2 choices. The current short has 4 chapters and 3 choices (`src/story/terms.ts` lines 18 and 24). File names without a directory are relative to `docs/stories-to-vet/`.
 
 ## 1. Corrections to the 16 December inventory
 
@@ -45,7 +45,9 @@ The legacy routes cannot be replayed. Their plan files are not stored, and they 
 
 **C2 rule** (one rule, applied to every offer, on both paths). An offer fails when the reader cannot tell whom or what it refers to from the page so far. That covers a person named, or described by role, who has not appeared, and a place whose only point is such a person. A place-only offer passes when the place is ordinary (a warehouse, a composing room, a telegraph office, a schoolroom) or when a person already met gives it its point. An offer naming neither passes. A route passes C2 only when every offer it shows is checked and passes. The first offers are shared by both paths (the first choice comes after chapter 1), so a failing first offer fails both paths. A clean first offer leaves path B's C2 unknown, because its later offers are not in the outputs.
 
-This is stricter than the wording step on one point. The wording step may name the destination place even when it is unmet (`src/story/telling/choices.ts` lines 240 and 241). Under this rule "Go to Baker Street" fails, because its only point is Holmes, who never appears on the page. Sensitivity: if the owner prefers the wording step's exemption, H-A's C2 on path A becomes pass and its C2 on path B becomes unknown. The totals then read 23 pass, 2 fail, 23 unknown.
+This rule is stricter than the product's wording step in two respects, and the difference is deliberate. The wording step (`src/story/telling/choices.ts`) (a) names the destination place of a choice even when it is unmet (lines 216 to 218, 240 to 241 and 257), and (b) describes an unmet person by the role the plan gives them (lines 229 to 237 and 240), so a label may say "the junior clerk" for someone the reader has not met. This note fails both. Under (a), "Go to Baker Street" fails, because its only point is Holmes, who never appears on the page. Under (b), a role description fails when the reader cannot tell who is meant. The P-A labels "Go to Mrs. the neighbour’s parlour in Meryton" and "Take the papers to Mr. the neighbour’s office in Meryton" are examples.
+
+Sensitivity: the owner's sensitivity changes only respect (a). If the owner adopts the destination-place rule alone, H-A's C2 on path A becomes pass and its C2 on path B becomes unknown, and the totals read 23 pass, 2 fail, 23 unknown. Role-description failures stay failures in that case, so P-A's C2 does not change.
 
 **Path B rules.** C1 is shared, because chapter 1 comes before the first choice, so C1 is scored for both paths. C2 is scored from the shared first offers. The other criteria depend on later chapters that path B does not have, so they are unknown.
 
@@ -73,10 +75,10 @@ This is stricter than the wording step on one point. The wording step may name t
   - C1, chapter 1: "The twelve bales have gone." (line 29).
   - C3, chapter 2: "You are suspended for today and tomorrow, without pay." (line 439).
   - C4, chapter 3: "Amount owing, forty-eight pounds." (line 646). Consistent with the notice in chapter 2.
-  - C6, chapter 3: "I altered it." (line 660). The closing passage adds consequences. The judge rejected this ending for restarting a scene (`quality/judge.md` line 21; the note at `quality/1` line 24). That is a craft note, not a C6 failure.
+  - C6, chapter 3: "I altered it." (line 660). The closing passage adds consequences. The judge rejected this ending for restarting a scene (`quality/judge.md` line 21; the note in `quality/1-holmes-altered-order.md` line 24). That is a craft note, not a C6 failure.
   - C5 leak: none before chapter 3. Clues only. Rating not recorded.
 
-- **H-A B** (shared chapter 1 and first offers). C1 passes on chapter 1. C2 fails on line 233, which path B's reader is also offered. The rest is unknown.
+- **H-A B** (`quality/1-holmes-altered-order.md`; shared chapter 1 and first offers). C1 passes on chapter 1. C2 fails on line 233, which path B's reader is also offered. The rest is unknown.
 
 - **H-B A** (`novel-first/3-holmes-bittersweet.md`)
   - C2, chapter 1 offers (lines 183 to 185): "Thomas searches Mordaunt’s desk" (183) passes, since Mordaunt is met on line 27. "Go to Mrs. Hales" (184, chosen) passes, since she arrives on line 67. "Go to the composing room" (185) passes, since the room is on the page at line 65.
@@ -86,18 +88,18 @@ This is stricter than the wording step on one point. The wording step may name t
   - C4, chapter 3: "It was in his name, from the Albion Boiler Company." (line 458). The plan's secrets name "Crown Engineering" for the same warrant (line 515, plan secrets only). The page is consistent. The plan and the page disagree, so this is recorded as name drift.
   - C6, chapter 3: "I wrote the letter to protect my interest." (line 474). Once. Then consequences.
 
-- **H-B B** (shared chapter 1 and first offers). C1 passes. The shared offers at lines 183 to 185 pass, but later offers are unseen, so C2 is unknown.
+- **H-B B** (`novel-first/3-holmes-bittersweet.md`; shared chapter 1 and first offers). C1 passes. The shared offers at lines 183 to 185 pass, but later offers are unseen, so C2 is unknown.
 
-- **P-A A** (`quality/2-austen-lucas-lodge.md`; the same labels appear in `novel-first/2-austen-dark.md`, lines 141 and 265)
+- **P-A A** (`quality/2-austen-lucas-lodge.md`). The same defect, with different wording, appears in `novel-first/2-austen-dark.md`: line 141, a first-choice offer ("Call on the neighbour in Meryton"), and line 265, a second-choice offer ("Take the papers to the neighbour").
   - C2, chapter 1 offers (lines 208 to 210): "Catherine compares the letters" (208) passes, since letters are on the page (line 56). "Go to the schoolroom" (209, chosen) passes, since its point is Miss Pritchard, met on line 32. "Go to Mrs. the neighbour’s parlour in Meryton" (210): **fail**. It names a person by role who has never appeared.
-  - C2, chapter 2 offers (lines 420 to 423): "Catherine names Mrs. Fenwick as the one behind it" (420) passes, since Mrs. Fenwick is met on line 32. "Catherine names Miss Pritchard as the one behind it" (421, chosen) passes. "Take the papers to Mr. the neighbour’s office in Meryton" (422): **fail**, for the same reason. "Catherine keeps her suspicion to herself" (423) passes.
+  - C2, chapter 2 offers (lines 420 to 423): "Catherine names Mrs. Fenwick as the one behind it" (420) passes, since Mrs. Fenwick is met on line 32. "Catherine names Miss Pritchard as the one behind it" (421, chosen) passes. "Take the papers to Mr. the neighbour’s office in Meryton" (422, a second-choice offer): **fail**, for the same reason. "Catherine keeps her suspicion to herself" (423) passes.
   - C1, chapter 1: "I advise you to withdraw your subscription until the Meryton school is closed." (line 38).
-  - C3, the chosen visit to the schoolroom has consequences in chapters 2 and 3. Chapter 2: "One of them said that Miss Pritchard was in debt" (line 300). Mrs. Bell's note: "begged Lady Lucas to tell Miss Pritchard that Sarah would not return to her lessons." (line 360). Chapter 3: "Mrs. Bell has taken Sarah away" (line 615). The talk spreads, and a family withdraws a child.
+  - C3, the chosen visit to the schoolroom, with its direct consequence in chapter 2 (lines 216 to 234). Two visitors overhear the rent question and leave: "Catherine saw them pass the window on their way into Meryton." (line 230). Catherine regrets asking before them: "I did not mean to ask you before visitors." (line 232). Later effects are weaker evidence. Mrs. Bell's note (line 360) says she "had heard that morning of the mistress’s debts", but the gossip's source is not identified: "they seemed to have heard it from someone else, and I could not discover whom" (line 304). Chapter 3 records that "Mrs. Bell has taken Sarah away" (line 615). The note reports these later effects and does not treat them as caused by the visit.
   - C4, names and viewpoint. The landlady is "Mrs. Fenwick" on every mention (lines 32, 222 and 569). Her confession (line 569, "My nephew wished to take the room for a shop.") matches the shop-window clue on line 258. No sums are stated. Viewpoint is close on Catherine throughout. The closing passage reports events she does not see (line 659, "Lady Lucas sent her corrections to every caller she could remember"). That is noted, not scored.
   - C6, chapter 3: "Then you did write it?" (line 563), then "Yes." (line 565). Then consequences only.
   - C5 leak: none before chapter 3. The culprit is named only in chapter 3. Rating not recorded.
 
-- **P-A B** (shared chapter 1 and first offers). C1 passes. C2 fails on line 210, which path B's reader is also offered. The rest is unknown.
+- **P-A B** (`quality/2-austen-lucas-lodge.md`; shared chapter 1 and first offers). C1 passes. C2 fails on line 210, which path B's reader is also offered. The rest is unknown.
 
 - **P-B A** (`novel-first/4-austen-hopeful-by-jane.md`)
   - C2, chapter 1 offers (lines 133 to 135): "Anne Collins searches the morning room again" (133) passes, since Anne is the protagonist. "Go to Jane Bennet at Longbourn" (134, chosen) passes, since Jane is met on line 61 and Longbourn's point is her. "Go to Miss Fenton’s lodging" (135) passes, since Miss Fenton is met on line 111.
@@ -108,9 +110,9 @@ This is stricter than the wording step on one point. The wording step may name t
   - C6, chapter 3: "“You took it from the box,” she said." (line 348), then "“Yes.”" (line 350). Then consequences only.
   - Not scored: chapters 2 and 3 share the title "At Longbourn" (lines 139 and 282).
 
-- **P-B B** (shared chapter 1 and first offers). C1 passes. The shared offers at lines 133 to 135 pass, but later offers are unseen, so C2 is unknown.
+- **P-B B** (`novel-first/4-austen-hopeful-by-jane.md`; shared chapter 1 and first offers). C1 passes. The shared offers at lines 133 to 135 pass, but later offers are unseen, so C2 is unknown.
 
-**Failures by recurrence** (step 4). The C2 failures recur. Two of the four proposed plans have a first-choice offer that fails C2. There are three outputs in all: a role placeholder in P-A (`novel-first/2` lines 141 and 265; `quality/2` lines 210 and 422, the same plan) and "Go to Baker Street" in H-A (`quality/1` line 233). The H-A output that came earlier (`novel-first/1-holmes-hopeful.md`) had reworded that choice. Its author noted that the destination "lost its meaning because Holmes had not yet been named on the page" (line 23). The later output has it back. No other output in `docs/stories-to-vet` carries these two labels (a search of the directory). Other failures: the closing restarts a scene after the answer (judge, pre-final settings: H-A, and a Styles output that is not a pilot); name drift between plan and page (H-B); a duplicate chapter title (P-B, not a criterion). No failure is a leak, a broken path or a missing ending, so the card's blocking rule removes no title. The C2 pattern is a candidate for a narrow follow-up (§7).
+**Failures by recurrence** (step 4). The C2 failures recur. Two of the four proposed plans have a first-choice offer that fails C2. There are three outputs in all. P-A's role description appears in `quality/2-austen-lucas-lodge.md` (line 210, a first-choice offer; line 422, a second-choice offer) and, with different wording, in `novel-first/2-austen-dark.md` (line 141, a first-choice offer; line 265, a second-choice offer). H-A's "Go to Baker Street" appears in `quality/1-holmes-altered-order.md` (line 233, a first-choice offer). The H-A output that came earlier (`novel-first/1-holmes-hopeful.md`) had reworded that choice. Its author noted that the destination "lost its meaning because Holmes had not yet been named on the page" (line 23). The later output has it back. No other output in `docs/stories-to-vet` carries these two labels (a search of the directory). Other failures: the closing restarts a scene after the answer (judge, pre-final settings: H-A, and a Styles output that is not a pilot); name drift between plan and page (H-B); a duplicate chapter title (P-B, not a criterion). No failure is a leak, a broken path or a missing ending, so the card's blocking rule removes no title. The C2 pattern is a candidate for a narrow follow-up (§7).
 
 ## 4. Titles that may enter B1
 
@@ -131,7 +133,7 @@ B1 stays blocked. The card says: "If none qualify, B1 is blocked."
 
 ## 5. Costed run list (estimates, not limits)
 
-**Not run: awaiting owner approval.** Nothing here has run. Each figure is an estimate built from token caps and source prices. None is a limit, and neither script enforces one (5.7).
+**Not run: awaiting owner approval.** Nothing here has run. Each figure is a conditional estimate built from token caps and source prices. None is a limit, and neither script enforces one (5.7).
 
 ### 5.1 Preconditions
 - The local database is up (`npm run db:up`, `package.json` line 13), and each world is in it. `plan-story` and `play` exit if the world is missing (`scripts/plan-story.ts` line 36; `scripts/play.ts` line 33). Not checked here: no database access.
@@ -171,10 +173,10 @@ For each route: `<wrapper> npm run play -- --plan <plan file> --world "<world>" 
 
 Verify each run with `npm run export-story -- --story <Story ID> --out <outside git>.md --heading "<label>"`. The `**chosen:**` marker (`scripts/export-story.ts` lines 66 to 71) must match the ids passed. A run whose marked ids differ is discarded (5.5).
 
-**Reconcile** with `npm run report:cost -- --from <YYYY-MM-DD> --to <YYYY-MM-DD>`. Both dates are required (`scripts/report-cost.ts` line 49). The window includes `--from` and excludes `--to` (lines 62 and 63). The report must read the same verified local database as the runs:
-- The runs lock to the local database: `lockToLocalDatabase()` at `scripts/plan-story.ts` line 17, `scripts/play.ts` line 18 and `scripts/export-story.ts` line 15.
-- `report:cost` does not lock. Its `createDb()` (`scripts/report-cost.ts` line 52) reads `DATABASE_URL`, or the local default when it is unset (`src/db/index.ts` line 10; `src/db/local-only.ts` line 15). The local-only check runs only when the lock variable is already set in that process (`src/db/index.ts` line 12). A fresh shell does not set it.
-- So run the report with `DATABASE_URL` unset. If it names any other database, the report reads that one, and its totals will not reconcile with the runs.
+**Reconcile** with `npm run report:cost -- --from <YYYY-MM-DD> --to <YYYY-MM-DD>`. Both dates are required (`scripts/report-cost.ts` line 49). The window includes `--from` and excludes `--to` (lines 62 and 63). The runs and the report must use the same verified local database:
+- The runs take `DATABASE_URL` from the shell when it is set, or the default when it is not, and check it as local: `localDatabaseUrl()` returns the URL after `assertLocalDatabase` (`src/db/local-only.ts` lines 231 to 233), and `lockToLocalDatabase()` makes it the process's `DATABASE_URL` and sets the lock (lines 241 to 244). A local URL other than the default passes this check, unless it matches `CLOUD_DATABASE_URL` (line 216) or fails another check in that function (from line 182). The runs' scripts call `lockToLocalDatabase()` at `scripts/plan-story.ts` line 17, `scripts/play.ts` line 18 and `scripts/export-story.ts` line 15.
+- `report:cost` does not lock. Its `createDb()` (`scripts/report-cost.ts` line 52) reads `DATABASE_URL`, or the default when it is unset (`src/db/index.ts` line 10; `src/db/local-only.ts` line 15). The local check in `createDb` runs only when the lock variable is already set in that process (`src/db/index.ts` line 12).
+- So the owner should set the same verified local `DATABASE_URL` for the runs and for `report:cost`, or leave it unset for all of them if the runs use the default. If the report's `DATABASE_URL` differs from the runs', the report reads a different database, and its totals will not reconcile.
 
 ### 5.5 Route substitution and discarded runs
 
@@ -193,23 +195,23 @@ Price basis (`src/llm/prices.ts`, per million tokens, using the higher of list i
 
 | Item | Estimate, fallback removed | Recorded usage | Expected at current settings |
 |---|---|---|---|
-| One plan (`plan-story`) | **$0.738**: planner 2 × (120k × 1.25 + 24k × 5), $0.540; leak checks 8 × (60k × 0.125 + 24k × 0.5), $0.156; unrun fixed-facts allowance 4 × (60k × 0.125 + 6k × 0.5), $0.042. Each term is tokens × rate ÷ 1,000,000. | Legacy plans, Terra high: $0.044 to $0.078 (inventory §4) | about $0.08 (unmeasured) |
+| One plan (`plan-story`) | **$0.738 conditional estimate**: planner 2 × (120k × 1.25 + 24k × 5), $0.540; leak checks 8 × (60k × 0.125 + 24k × 0.5), $0.156; a fixed-facts allowance 4 × (60k × 0.125 + 6k × 0.5), $0.042. Without the allowance: **$0.696 conditional estimate**, if the fixed-facts check is not run. Each term is tokens × rate ÷ 1,000,000. | Legacy plans, Terra high: $0.044 to $0.078 (inventory §4) | about $0.08 (unmeasured) |
 | One route, scene form (`play`) | **$11.22**: 13 chapter writes $7.09475; memory guard, four chapters, $3.834; wording and titles $0.287775. | Legacy telling, 3 chapters, Terra: $0.212 to $0.294 over 11 to 39 calls (inventory §4) | unknown |
 | One route, chapter form | $8.97 (not recommended: not the product form) | as above | unknown |
 
 The legacy telling cost, at Luna's list prices (a tenth of Terra's), comes to about $0.02 to $0.03 for one legacy story. It ignores the current form's extra calls, so it is not a forecast.
 
-**Stage totals (estimates):**
-- **Stage 1:** 4 × ($0.540 + $0.156 + $0.042) = **$2.952**, shown as $2.95.
+**Stage totals (conditional estimates):**
+- **Stage 1:** 4 × ($0.540 + $0.156 + $0.042) = **$2.952**, shown as $2.95. This keeps the fixed-facts allowance. Without it the stage is 4 × $0.696 = $2.784, shown as $2.78. The $2.952 is the higher of the two and is the figure this note uses.
 - **Stage 2:** 8 × ($7.09475 + $3.834 + $0.287775) = **$89.7322**, shown as $89.73.
 - **Both stages:** **$92.68**. With the fallback on, the inventory gives $193.46 for the same design (§7.7). This list does not propose that.
 
 **What the estimates depend on, and why actual spend can differ:**
-- **Speculative writes.** Each route writes 13 chapters and the reader reads 4 (inventory §7.5). The unread writes are paid for and are in the estimate.
+- **Writes.** The estimate assumes 13 chapter writes per route: the first chapter, then four candidate writes for the offers after each of chapters 1, 2 and 3. Four offers is the most a short route shows (`src/story/state.ts` line 563). Routes with fewer offers write fewer (inventory §7.5 gives the tighter count). The reader reads 4 of the 13 (inventory §7.5), so the unread writes are paid for and are in the estimate.
 - **Retries.** Retries are counted up to the writer's failure budget, as the inventory reads it (§7.5). Failures beyond that budget are not counted.
 - **Prose-dependent caps.** The input and output caps grow with a chapter's words beyond 1,500 (`src/story/chapter-size.ts` lines 18 and 25). The wording caps grow with the window's bytes and words (`src/story/telling/choices.ts` lines 39 to 43). A chapter longer than the assumed size raises its caps above the estimate.
 - **Leak batches.** `modelLeaks` sends one call per batch, and the batches run together (`src/story/leaks.ts` lines 260 and 261). The batch count rises with the number of early briefs. The estimate assumes one batch per check.
-- **The unrun fixed-facts allowance.** The $0.042 in the plan figure allows for `checkFixedFacts` (`src/story/checks/invariants.ts` line 124). `plan-story` calls `planStory` (`scripts/plan-story.ts` line 43). The planner does not call the check, and its only caller in the production path is `src/story/pool.ts` line 216. So the script does not spend the $0.042, and the plan estimate is above what the script spends by that amount.
+- **The fixed-facts allowance is not on plan-story's path.** The $0.042 allows for `checkFixedFacts` (`src/story/checks/invariants.ts` line 124). `plan-story` calls `planStory` (`scripts/plan-story.ts` line 43), and `src/story/planner.ts` makes no call to the check. Its only caller in the production path is `src/story/pool.ts` line 216. So the path plan-story takes does not reach the allowance. The conditional plan estimate without it is $0.696, and the stage figure without it is $2.784.
 - **Memory.** The guard counts calls, not jobs (inventory §7.5, §9).
 
 ### 5.7 No hard limit, and the two approvals
@@ -217,7 +219,7 @@ The legacy telling cost, at Luna's list prices (a tenth of Terra's), comes to ab
 Neither script has a per-run hard limit. `plan-story` calls `planStory` with no budget wrapper (`scripts/plan-story.ts` line 43). `play` calls `keepWriting` without its `admit` hook (`scripts/play.ts` lines 39 and 71; the hook is at `src/story/play.ts` line 151). `withBudget` exists (`src/llm/budget.ts` line 170), and four other scripts use it (`scripts/villain.ts` line 48, `scripts/optimize.ts` line 58, `scripts/botrun.ts` line 150, `scripts/record-agent.ts` line 46), but not these two. A hard limit would need a per-run `withBudget` guard in both scripts that admits each call before it is made. That is a small code change. It is outside this note.
 
 The owner is approving two different things, and should decide them separately:
-- **(a) Accept the estimates and their uncertainty.** The owner accepts that actual spend may differ from $2.95 (stage 1) and $89.73 (stage 2), for the reasons in 5.6. A stop-loss would sit outside the code, for example a provider-side spend limit on the key. This note did not check whether one exists.
+- **(a) Accept the estimates and their uncertainty.** The owner accepts that actual spend may differ from the conditional estimates of $2.95 (stage 1) and $89.73 (stage 2), for the reasons in 5.6. A stop-loss would sit outside the code, for example a provider-side spend limit on the key. This note did not check whether one exists.
 - **(b) Require a verified hard limit first.** No run until the per-run guard is merged and tested. That gives a limit the script enforces. It is a separate code change, not part of this note.
 
 ## 6. Blind reader sheet (step 3)
@@ -239,9 +241,9 @@ For the owner. The sheet and the log hold no names, e-mail addresses, account id
 Two patterns recur on the pre-final outputs. The card asks for one narrow follow-up per repeated craft failure. Neither is opened here.
 
 1. **Offers that name someone the page has not introduced (C2).** This recurs in two of four plans (§3). It is a wording defect in the choice labels, not a prose-craft failure. Its fix sits in the wording step, which is code. The card's scope excludes that, so the owner must decide.
-   - **Failing pairs:** P-A path A's first offers (`quality/2` lines 210 and 422) and H-A path A's first offer (`quality/1` line 233).
-   - **Suspected stage:** the choice-wording step, `src/story/telling/choices.ts`. Its unmet-names rule and its exemption for the destination place are at lines 240 to 244.
-   - **One proposed change:** remove the destination-place exemption for places whose only point is an unmet person, leaving the rest of the rule as it is. A code change, not a prompt edit.
+   - **Failing items:** P-A path A's first-choice offer at `quality/2-austen-lucas-lodge.md` line 210, a role description (the second-choice offer at line 422 is of the same kind); and H-A path A's first-choice offer at `quality/1-holmes-altered-order.md` line 233, a destination place.
+   - **Suspected stage:** the choice-wording step, `src/story/telling/choices.ts`: the destination-place exemption (lines 216 to 218 and 240 to 241), and the role descriptions for unmet people (lines 229 to 237 and 240).
+   - **One proposed change (covers the destination-place item only):** remove the destination-place exemption for places whose only point is an unmet person, leaving the rest of the rule as it is. A code change, not a prompt edit. The role-description item (line 210) is not covered by this change and needs its own decision.
    - **Matched rerun:** the same plan files at current settings, with the first-choice offers recorded for each route. This needs the paid runs in §5, so it waits for approval.
    - **Routes to protect:** every offer that passes C2 today, including H-B and P-B.
 
@@ -261,5 +263,5 @@ No model swap is proposed. No historical benchmark supports one (§1).
 - Provider spend limits were not checked.
 - Plan ids and the legacy plan files are not stored.
 - Of the 16 outputs, four were read in full. The offers and quotes in §3 come from those four and from line-level searches. The other twelve were checked from their headers and the inventory.
-- The C2 rule is a judgement. It follows the wording step's own rule for unmet people (`src/story/telling/choices.ts` line 240) and differs from it on the destination place (line 241). §3 gives the sensitivity.
+- The C2 rule is a judgement. It differs from the product's wording step in two respects: destination places (`src/story/telling/choices.ts` lines 216 to 218 and 240 to 241), and role descriptions for unmet people (lines 229 to 237 and 240). §3 gives the sensitivity, which changes only the first.
 - Docs only, so no tests were run. Checked: every backticked path named here exists in the tree (a final `ls` pass); every command named here is in `package.json`; each cited line number was checked against source; `git diff --check` is clean.

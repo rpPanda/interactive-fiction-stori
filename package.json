@@ -74,7 +74,8 @@
     "cloud:copy": "tsx scripts/cloud-copy.ts",
     "cloud:plates": "tsx scripts/cloud-plates.ts",
     "report:cost": "tsx scripts/report-cost.ts",
-    "report:reading": "tsx scripts/report-reading.ts"
+    "report:reading": "tsx scripts/report-reading.ts",
+    "prune:milestones": "tsx scripts/prune-milestones.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",

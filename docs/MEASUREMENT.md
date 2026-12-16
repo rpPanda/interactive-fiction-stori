@@ -14,7 +14,7 @@ One row per observation in `reading_milestone` (migration 0041), for a signed-in
 | `finished` | The reader reached the end of the book. |
 | `feedback` | The reader's yes, maybe or no to "Would you read another?" |
 
-Each row carries the story it belongs to, the chapter, and the time the server recorded it. It holds no prose, choices, names, email addresses, URLs or provider details. The reader is found through the story, never copied into the row.
+Each row carries the story it belongs to, the chapter, and the time it was recorded (a `started` row carries the time the story was begun). It holds no prose, choices, names, email addresses, URLs or provider details. The reader is found through the story, never copied into the row. The reader's browser sends `page_seen`, `finished` and `feedback` to `POST /api/reading-milestone`, which checks that the story is the signed-in reader's own; `started` and `chosen` are recorded by the server and cannot be sent from a browser.
 
 ## Why
 
@@ -22,15 +22,17 @@ To learn whether a reader finishes a short story and starts another, and how lon
 
 ## How long
 
-90 days. Rows older than that are deleted by running, at least weekly:
+90 days. Rows older than that are deleted by running, at least weekly, the prune tool. On the production database:
 
 ```sh
-npm run report:reading -- --prune
+bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run prune:milestones'
 ```
 
-It prints only how many rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
+On a local database, `npm run prune:milestones`. It prints only how many rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
 
 ## Reports
 
-- `npm run report:reading -- --from <day> --to <day after> --as-of <day>`: the first-book funnel and the north star (first-observed short starters who finish and then start another edition within seven days). Prints counts and percentages only, never identifiers.
-- `npm run report:cost -- --from <day> --to <day after>`: the model-call ledger for the window, reconciled to the ledger, with engine-only completions. Both are read-only and use the local database.
+Both are read-only (each runs inside one read-only transaction), print counts and percentages only and never identifiers, and run on the local database by default. For production, set `DATABASE_URL` as in the prune command above.
+
+- `npm run report:reading -- --from <day> --to <day after> --as-of <day>`: the first-book funnel and the north star (first-observed short starters who finish and then start another edition within seven days).
+- `npm run report:cost -- --from <day> --to <day after>`: the model-call ledger for the window, reconciled to the ledger, with reader-observed and engine-only runs reported separately.

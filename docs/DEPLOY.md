@@ -39,6 +39,137 @@ The latest migrations are `0039_rights_confirmation.sql` and `0040_world_source_
 - `npx wrangler deployments list` shows recent versions; `npx wrangler rollback` returns to the previous one (or name a version id).
 - The database is **not** rolled back, and migrations are forward-only. A rollback to code older than the schema works only if the migration was additive.
 - Migrations are forward-only. The cloud migrate step is step 1 under Deploy. `cloud:copy` also migrates the target, but it wipes the target's data first, so never run it on the live database.
+- Restoring data is a different job: see [Recovery drill (O2)](#recovery-drill-o2).
+
+## Recovery drill (O2)
+
+The operator runs this drill. This section only describes it: the drill has not been run. A local rehearsal proves the steps on a local database. It does not prove the provider's restore window, restore speed or escrow custody. Anything that depends on provider behaviour git cannot show is marked **UNVERIFIED: operator to confirm with the provider**.
+
+**`npm run cloud:copy` is never a restore rehearsal.** It wipes its target and loads the local database into it, so it cannot show that a backup restores. Never run it on the live database (see "Rolling back" and "Known limits").
+
+### 1. Inventory
+
+Record a custodian and a recovery method for each row, never a value. No key, password, connection string, restore-target address or restore-point URL goes in this section or in the sign-off record.
+
+**Escrow** means the operator's copy of `~/.config/ifstori/deploy.env`, kept somewhere that survives this machine. DEPLOY.md says that file is the only record of the master key.
+
+| Asset | Where it lives (as far as git shows) | Custodian | Recovery method | Last verified |
+| --- | --- | --- | --- | --- |
+| Source code | GitHub `origin` and each local checkout (DEPLOY.md, "What this is"). No deploy workflow. |  | Clone from `origin`; `npm run deploy` builds and uploads |  |
+| Cloudflare and Neon logins | DEPLOY.md, "First-time setup" (`npx wrangler login`, `npx neonctl@latest login`) |  | UNVERIFIED: operator to confirm with the provider how account access is recovered |  |
+| Neon database: branch `production`, database `neondb`, including accounts and sessions (`auth_*` tables) | Named in DEPLOY.md, "What this is". Schema in `db/migrations/`. |  | UNVERIFIED: operator to confirm with the provider the restore window, and whether point-in-time or branch restore is available |  |
+| Independent snapshot of the database | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup of the cloud. |  | Operator to state whether any dump exists outside git. UNVERIFIED: operator to confirm with the provider |  |
+| R2 bucket `ifstori-plates`: drawn pictures (places and the other kinds, such as headpieces and frontispieces), each with its rating record | `wrangler.jsonc` (binding `PLATES`); key format in the header of `scripts/cloud-plates.ts`. Local copy: `.data/plates` (git-ignored). |  | `npm run cloud:plates` uploads from a directory (drill step 6). UNVERIFIED: operator to confirm with the provider whether bucket versioning is on |  |
+| Shipped covers and place pictures | Tracked in git: `public/covers/` and `public/plates/` |  | Redeploy from the checkout (`npm run deploy`) |  |
+| Master images behind the shipped pictures | `.gitignore` (`/.impeccable/assets/`): never committed |  | Operator's machine only, as far as git shows |  |
+| Deployment configuration | `wrangler.jsonc`: routes, bindings, queue, vars and the Hyperdrive id |  | `npm run cloud:setup` recreates what is missing and rewrites the Hyperdrive id in `wrangler.jsonc`: review that diff |  |
+| Hyperdrive config `ifstori-db` (holds the database connection string) | `scripts/cloud/setup.sh`; DEPLOY.md, "Secrets" |  | `npm run cloud:setup` creates it if missing (needs `CLOUD_DATABASE_URL`). Change it with `npx wrangler hyperdrive update ifstori-db` |  |
+| Queue `ifstori-work` (producer binding `WORK`; consumer in the Worker) | `wrangler.jsonc` (`queues`); sends in `src/work/index.ts`; consumer in `cloudflare/worker.ts` |  | Recreated by `npm run cloud:setup`. **Stop and drain: no command in the repository.** UNVERIFIED: operator to confirm with the provider how to pause or remove the consumer, count the messages and purge them |  |
+| `KEY_ENCRYPTION_KEY` | `deploy.env`; sent to the Worker by `scripts/cloud/secrets.sh` |  | Escrow. Changing it makes every saved reader key unreadable (DEPLOY.md, "The master key") |  |
+| `BETTER_AUTH_SECRET` | `deploy.env`; sent by `scripts/cloud/secrets.sh` |  | Escrow. Changing it signs everyone out (DEPLOY.md, "Secrets") |  |
+| `WORK_SECRET` | `deploy.env`; shared by the queue consumer and `/internal/work` |  | Escrow. Change it in one step, because the consumer and `/internal/work` share it (DEPLOY.md, "Secrets") |  |
+| `CLOUD_DATABASE_URL` | `deploy.env`; also in the Hyperdrive config |  | Escrow. UNVERIFIED: operator to confirm with the provider whether the connection string can be shown again |  |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Not in git. Exported in the operator's shell when `npm run cloud:secrets` runs. |  | Provider account. UNVERIFIED: operator to confirm with the provider whether an existing key can be recovered or only issued again |  |
+| Google sign-in secrets (only if set) | DEPLOY.md, "Accounts" |  | Operator's record |  |
+
+Before a drill, check the escrow copy:
+
+- List the names only: `grep -o '^[A-Z_]*=' <copy>`. The copy must hold `KEY_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET` and `WORK_SECRET`.
+- Do not source `scripts/cloud/env.sh` against a copy you have not checked. It appends any missing one of those three secrets to the file it reads, and it sets that file to mode 600. A new `KEY_ENCRYPTION_KEY` makes every saved key unreadable (DEPLOY.md, "The master key").
+- On a new machine, the first source creates `~/.config/ifstori/deploy.env` and generates all three. Put the copy in place, or set `CLOUD_ENV_FILE` to it, before the first source.
+- A variable already exported in the shell wins over the file. Use a clean shell.
+- `scripts/cloud/env.sh` also drops the final `=` of a base64 value, so a loaded key has 43 characters, not 44. The app still opens it. Read a key from the file line, as in drill step 5, not from a sourced environment.
+
+### 2. Targets
+
+Agree these before the drill. A restore point older than the restore window in the inventory cannot meet the targets, whatever is written here.
+
+| Target | Value | Agreed by | Date |
+| --- | --- | --- | --- |
+| Maximum acceptable data loss (RPO) |  |  |  |
+| Recovery time (RTO) |  |  |  |
+
+### 3. The drill
+
+The drill uses synthetic accounts and data only. It uses no reader data, no production secret and no production target, and it changes no budget. The repository has no seed script, so record how you built the synthetic data. Make the world and the edition by a route that makes no model call: a story, a build or a cover is paid work.
+
+1. **Disposable source.** Use a disposable database: the Compose database from `npm run db:up`, or a new one. Set `DATABASE_URL` to it only. `scripts/auth-user.ts` reads `DATABASE_URL` through `createDb`.
+   - Make three synthetic accounts with `npm run auth:user -- --email <address> --name <name>`: an author W (add `--author`), and two readers, A and B. Use a test password (`AUTH_PASSWORD`, or the hidden prompt) and addresses that go nowhere.
+   - W owns one world (`world.owner_id`). A owns one edition (a `story` row with `reader_id` A) and one library position (a `reader_store` row for A).
+   - Make a drill master key with `openssl rand -base64 32`, and keep it in a drill escrow copy. It is not the production key. Start the source with it in `KEY_ENCRYPTION_KEY`.
+   - Sign in as A and save a synthetic provider key on `/settings`. Make the value up: it must not be a real key, and it must pass the shape check (12 to 256 printable characters, no spaces; `validKeyShape` in `src/keys/crypto.ts`). Saving calls no provider (`saveReaderKey` in `src/keys/store.ts`). Record the masked hint (`key_hint`) and the row counts, never the value.
+2. **Restore point.** Take it after step 1 and record its time. The method is the one in the inventory (UNVERIFIED: operator to confirm with the provider), or for a local rehearsal a dump of the disposable source. Record the time, not an address. Record row counts for `auth_user`, `world`, `story`, `story_chapter`, `reader_store` and `reader_key`.
+3. **Isolated target.** Restore into a new, empty database. It is never the production branch, never the `ifstori-db` config, and never a database that holds reader data. Then:
+   - No provider keys. For a local target, run the app with `env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY` (`plan/roadmap/EXECUTION.md`, "Hard limits"). For a Worker, set no provider secrets.
+   - No mail. The repository has no mail transport yet, and invitations are sent by hand (DEPLOY.md, "Accounts").
+   - No live queue. Bind no `WORK` producer to `ifstori-work`, and run no consumer for it. Without a `WORK` binding, `src/work/index.ts` runs work in the same process after the response, so a target with keys could spend.
+4. **Verify.** Use a read-only session on the restore target, and keep its address with the operator:
+
+   ```sql
+   select name from kysely_migration order by name;
+   select name, default_version from pg_available_extensions where name = 'vector';
+   select extname from pg_extension where extname = 'vector';
+   select owner_id from world where id = '<world id>';
+   select reader_id from story where id = '<edition id>';
+   select count(*) from story_chapter where story_id = '<edition id>';
+   select key from reader_store where user_id = '<A id>';
+   ```
+
+   - Schema version: the last name must be the highest-numbered file in `db/migrations/` at the revision you drill against, without `.sql`. Do not run `npm run db:migrate` to check: it applies any pending migration (`scripts/migrate.ts`).
+   - Extension: `db/migrations/0001_init.sql` creates `vector`. UNVERIFIED: operator to confirm with the provider that the restore target's project offers it.
+   - Ownership: `owner_id` is W's id, and the edition's `reader_id` is A's id.
+   - Progress: the chapter count and the library row match the counts from step 2.
+   - Authorised read: A signs in, opens `/books`, and opens the edition at `/e/<id>`.
+   - Unauthorised refusal: B opens the same edition address and must be refused. Record what the app shows.
+5. **Escrow: recover the synthetic key without logging it.**
+   - Put the drill escrow copy in place. Read its key with the digest command below, not by sourcing `env.sh` (see the checks in section 1). The drill copy holds the drill key only, with no `CLOUD_DATABASE_URL` line.
+   - Check the key by its digest. It does not decrypt, and it prints 16 characters, not the key:
+
+     ```
+     grep '^KEY_ENCRYPTION_KEY=' <copy> | cut -d= -f2- | openssl base64 -d | shasum -a 256 | cut -c1-16
+     ```
+
+     The output must equal A's `key_kid`: `select key_kid from reader_key where reader_id = '<A id>';`. `e3b0c44298fc1c14` is the digest of empty input. It means the read failed, not a match. The digest is the one `masterKid()` computes in `src/keys/crypto.ts`.
+   - On `/settings` as A, the key shows as readable, and its hint matches step 1. `readable` compares the same digest (`src/keys/store.ts`).
+   - Negative check: under a throwaway key, A's key must show as not readable, and the page must still load.
+   - Once, before the drill, and read-only: run the same digest against the production copy and compare it with `select distinct key_kid from reader_key;`. Record match or no match. More than one value means keys were sealed under more than one master key, and any row sealed under a key other than the copy's cannot be read (DEPLOY.md, "The master key").
+   - Never print the key, put it on a command line or paste it into a chat.
+   - **This drill does not prove that a ciphertext decrypts.** The app decrypts in `openReaderKey`, for a model call, and in `moveReaderKeys`, for the sign-in merge. Neither can run as a drill check without a provider call or an account merge. Name this as a missing capability in the sign-off, unless you accept the digest check as enough. The unit tests in `tests/keys.test.ts` exercise the code, not the drill.
+6. **Missing art and assets.**
+   - Missing-art fallback: open a title on the restore target whose picture is absent. It must show its type-only cover, with no error. The picture route answers 404 when a picture is missing (`app/plates/[world]/[place]/route.ts`), and `coverOf` in `lib/titles.ts` shows the type-only cover in its place.
+   - Asset restore: copy the drawn pictures from where they are kept (`.data/plates` on the operator's machine, or earlier versions in the bucket if versioning is on: UNVERIFIED) into a scratch folder. Then run `PLATES_DIR=<scratch folder> npm run cloud:plates -- --dry-run`. It lists the files and writes nothing (`scripts/cloud-plates.ts`).
+   - Do not upload in the drill. `cloud:plates` writes only to `ifstori-plates`, the production bucket, and the name is fixed in the script. A restore bucket, and a way to point an upload at it, is a missing capability. Name it in the sign-off if there is none.
+   - The pictures in `public/` come back with the checkout (see the inventory).
+7. **Duplicate jobs, before any worker resumes.**
+   - A message can arrive twice. DEPLOY.md ("Queue time limit (A7)") says a cut-off message is delivered again (`max_retries` 1 in `wrangler.jsonc`). A build is protected by its runner's lease (header of `src/work/index.ts`). The `alreadySent` check there lasts 60 seconds in one Worker isolate, so it does not stop duplicates across Workers or after a restore.
+   - Before the production consumer runs again, drain or purge `ifstori-work`. Queued story work calls paid models, and its messages may point at rows the restore has rolled back. UNVERIFIED: operator to confirm with the provider how.
+   - Do not open a build's reading page, or the author stories page, where `WORK` points at a live queue. Those pages can queue work: `app/worlds/reading/[jobId]/page.tsx` restarts an idle build for a reader who may spend, and `app/worlds/[worldId]/stories/page.tsx` queues stalled candidates.
+8. **Record.** The elapsed time from the start of the restore to the last check; the restore point's time; missing records by table, against the counts in step 2; and each check as pass, fail or not run.
+
+### 4. Sign-off record
+
+Keep this in the operator's record, not in git or in a chat:
+
+- Drill date:
+- Outcome: pass, pass with gaps, or fail
+- Elapsed time, restore point time, missing records by table:
+- Observed against the targets in section 2:
+- Checks (pass, fail or not run): schema version, extension, ownership, progress, authorised read, refusal, escrow digest, missing-art fallback, asset listing, queue guard
+- Missing capabilities named (for example: a decrypt check that makes no provider call, a restore bucket, a queue drain):
+- UNVERIFIED steps still open:
+- Next rehearsal (date):
+- Who may switch traffic to the restored target:
+- How to go back to the original target: repoint `ifstori-db` with the original connection string from the escrow copy (`npx wrangler hyperdrive update ifstori-db`, DEPLOY.md, "Secrets"), then check the site. `npx wrangler rollback` changes code only, not data (DEPLOY.md, "Rolling back").
+- Operator and date of sign-off:
+
+**If recovery is impossible, pause expansion (new readers, new books or more traffic) and name the missing capability.** The B1 review reads this record (`plan/roadmap/04-operations.md`).
+
+### 5. Limits
+
+- A local rehearsal is evidence for the procedure only.
+- The repository has no backup job, no restore script and no seed script. Every step above is manual.
+- `npm run key-recall` compares a world with an answer key (`scripts/key-recall.ts`). It does not open or recover keys.
+- `npm run spike:queue` sends work to the production queue. It is not part of the drill.
 
 ## Secrets
 

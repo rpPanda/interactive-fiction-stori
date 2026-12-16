@@ -128,6 +128,25 @@ export function spaceContinues(
   return e.key === " " && onSurface && selection === "" && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented;
 }
 
+/** The controls that answer Space themselves: a press that lands on one of them is not the reading surface's. */
+export const SPACE_OWNERS =
+  "button, a, summary, dialog, [role~=button], [role~=link], [role~=checkbox], [role~=switch], [role~=radio], [role~=tab], [role~=menuitem], [role~=option], [role~=combobox], [role~=slider], [role~=spinbutton], [role~=textbox], [role~=dialog], [role~=alertdialog]";
+
+/**
+ * Where focus moves after a render of the reading page. Focus moves only from the body, and only in two cases: once, as the result of
+ * the reader's explicit continuation (`continued`), to the place the reading goes next; or to rescue the place focus was parked on
+ * (`parked` is "removed" once that place has left the page), to the place that replaced it. Focus on any other element, a render no
+ * continuation asked for, and a page with nothing of ours in focus all leave focus where it is.
+ */
+export function focusMove(
+  state: { continued: boolean; parked: "held" | "removed" | null },
+  view: { onBody: boolean; target: boolean },
+): "transfer" | "rescue" | null {
+  if (!view.onBody || !view.target) return null;
+  if (state.continued) return "transfer";
+  return state.parked === "removed" ? "rescue" : null;
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
 
 function observeVisible(target: Element, onVisible: () => void) {
@@ -378,7 +397,8 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
-  const followFocusRef = useRef(false); // an explicit continuation is under way, so focus follows the reading
+  const followFocusRef = useRef(false); // an explicit continuation not yet answered by a render: its one-shot focus decision
+  const parkedFocusRef = useRef<HTMLElement | null>(null); // the place focus was parked on, rescued if it leaves the page with focus on the body
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
@@ -879,18 +899,49 @@ function Book({
     }
   }, [newest, newestLast, reduced]);
 
-  // After an explicit continuation (Continue, or Space), focus moves with the reading when the control it came from goes away
-  // (a wait, the choices, the end): to whatever took its place, the choices at their legend. Background polling never moves
-  // focus; an offer that arrives on its own leaves the reader's focus where it is.
+  // Focus moves in two cases only (focusMove): once, as the result of the reader's explicit continuation (Continue, or Space), to
+  // the place the reading goes next, the choices at their legend included; and to rescue the place focus was parked on, when that
+  // place leaves the page while focus has fallen to the body. A poll that brings the choices, or anything else, leaves focus alone.
   useEffect(() => {
-    if (!followFocusRef.current) return;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
     const next = finished ? boundRef.current : followRef.current;
-    if (!next?.isConnected) return;
-    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next;
-    target?.focus({ preventScroll: true });
-  }, [shown, blank, choosing, offerPending, finished, canContinue]);
+    const target = next?.isConnected ? (next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next) : null;
+    const parked = parkedFocusRef.current;
+    // A Continue that stays keeps the page's Space: a press that continued is never handed onto that button, so its keyup cannot
+    // activate it and turn a second passage.
+    const continueStays = followFocusRef.current && target?.id === "continue";
+    const move = focusMove(
+      { continued: followFocusRef.current, parked: parked && (parked.isConnected ? "held" : "removed") },
+      { onBody: !active || active === document.body, target: Boolean(target) && !continueStays },
+    );
+    followFocusRef.current = false;
+    if (move && target) {
+      target.focus({ preventScroll: true });
+      parkedFocusRef.current = move === "transfer" ? target : null;
+    } else if (parked && !parked.isConnected) {
+      parkedFocusRef.current = null;
+    }
+  }, [shown, blank, choosing, offerPending, finished, canContinue, current, pending]);
+
+  // The place focus is parked on stays ours until the reader moves focus: focus landing on another element, or a click away, gives it
+  // up. Its removal, which drops focus to the body, does not; the rescue above is for that.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      if (parkedFocusRef.current && e.target !== parkedFocusRef.current) parkedFocusRef.current = null;
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (e.target !== parkedFocusRef.current) return;
+      queueMicrotask(() => {
+        if (parkedFocusRef.current?.isConnected && document.activeElement === document.body) parkedFocusRef.current = null;
+      });
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -917,6 +968,9 @@ function Book({
     if (!canContinue) return;
     pendingReading.current = null;
     followFocusRef.current = true;
+    requestAnimationFrame(() => {
+      followFocusRef.current = false; // a press that makes no render leaves no decision for a later poll
+    });
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -1045,21 +1099,24 @@ function Book({
     setSettingsAsk((n) => n + 1);
   };
 
-  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page.
+  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page; the name that was pressed
+  // takes focus back when the journal closes.
   const openWho = useCallback(
-    (who: string) => {
+    (who: string, from?: HTMLElement) => {
       setWhoAsk((was) => ({ name: who, n: (was?.n ?? 0) + 1 }));
-      openJournal();
+      openJournal(from);
     },
     [openJournal],
   );
 
-  // Focus goes back where it was, without moving the page.
+  // Focus goes back to the control that opened the journal, without moving the page. If that control has left the page, focus goes to
+  // the journal's own button rather than to the body.
   const closeJournal = useCallback(() => {
     setJournalOpen(false);
     requestAnimationFrame(() => {
       const opener = openerRef.current;
       if (opener && opener !== document.body && document.contains(opener)) opener.focus({ preventScroll: true });
+      else if (opener && opener !== document.body) document.getElementById("journal-toggle")?.focus({ preventScroll: true });
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
@@ -1093,7 +1150,7 @@ function Book({
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         openJournal();
-      } else if (canContinue && spaceContinues(e, !el.closest("button, a, summary, [role], dialog"), window.getSelection()?.toString() ?? "")) {
+      } else if (canContinue && spaceContinues(e, !el.closest(SPACE_OWNERS), window.getSelection()?.toString() ?? "")) {
         e.preventDefault();
         document.getElementById("continue")?.click();
       }
@@ -1161,12 +1218,12 @@ function Book({
                 tabIndex={0}
                 aria-haspopup="dialog"
                 className={styles.nameLink}
-                onClick={() => openWho(run.who!)}
+                onClick={(e) => openWho(run.who!, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     e.stopPropagation();
-                    openWho(run.who!);
+                    openWho(run.who!, e.currentTarget);
                   }
                 }}
               >
@@ -1350,7 +1407,17 @@ function Book({
         ) : null}
 
         {isCurrent && canContinue ? (
-          <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
+          <button
+            type="button"
+            id="continue"
+            ref={follow}
+            className={styles.continue}
+            aria-keyshortcuts="Space"
+            onClick={(e) => {
+              if (document.activeElement === e.currentTarget) parkedFocusRef.current = e.currentTarget; // focus it had is kept if it is removed
+              advance();
+            }}
+          >
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
@@ -1462,6 +1529,7 @@ function Book({
           </button>
           <button
             type="button"
+            id="journal-toggle"
             className={styles.journalButton}
             aria-expanded={journalOpen}
             aria-controls="journal"

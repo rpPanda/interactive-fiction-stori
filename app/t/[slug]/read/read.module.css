@@ -894,6 +894,11 @@
   color: var(--ink-2);
 }
 
+/* During the arrival the ground is the genre band, and the ink is the band's own, so the cue takes the page's ink as the running head does. */
+.page[data-arrive] .cue {
+  color: inherit;
+}
+
 /* Choices */
 .choices {
   margin: 2.5rem 0 0;

@@ -272,7 +272,7 @@ describe("text size", () => {
 
 describe("the reader's keys and the Space hint", () => {
   it("turns the page on a Space press only on the reading surface, never a repeat, a selection, a modifier or a prevented press", async () => {
-    const { spaceContinues } = await import("@/app/t/[slug]/read/Reader");
+    const { spaceContinues, SPACE_OWNERS } = await import("@/app/t/[slug]/read/Reader");
     const press = { key: " ", repeat: false, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false };
     expect(spaceContinues(press, true, "")).toBe(true);
     expect(spaceContinues(press, false, "")).toBe(false); // a focused control, a field, a link or a dialog keeps its own Space
@@ -280,11 +280,33 @@ describe("the reader's keys and the Space hint", () => {
     for (const change of [{ repeat: true }, { shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { defaultPrevented: true }, { key: "j" }]) {
       expect(spaceContinues({ ...press, ...change }, true, ""), JSON.stringify(change)).toBe(false);
     }
+    // Only interactive roles keep Space: a non-interactive role on an ancestor does not switch the page off.
+    expect(SPACE_OWNERS).toMatch(/button, a, summary, dialog/);
+    expect(SPACE_OWNERS).toContain("[role~=button]");
+    expect(SPACE_OWNERS).not.toMatch(/\[role\]|\[role="?(group|status)/);
   });
 
   it("shows the Space hint only where a keyboard is likely, and hides it everywhere else", () => {
     expect(css).toMatch(/\.key \{\s*display: none;/);
-    expect(blockOf(css, "@media (any-hover: hover) and (any-pointer: fine)")).toContain(".key {");
+    expect(blockOf(css, "@media (any-hover: hover) and (any-pointer: fine)")).toMatch(/\.key \{\s*display: inline;/);
+  });
+
+  it("moves focus once for an explicit continuation, rescues a removed place once, and never on a poll or with focus elsewhere", async () => {
+    const { focusMove } = await import("@/app/t/[slug]/read/Reader");
+    const body = { onBody: true, target: true };
+    expect(focusMove({ continued: true, parked: null }, body)).toBe("transfer");
+    expect(focusMove({ continued: true, parked: "removed" }, body)).toBe("transfer"); // the choices are already there
+    expect(focusMove({ continued: false, parked: "held" }, body)).toBeNull(); // the place focus was moved to is kept: a poll does not move it
+    expect(focusMove({ continued: false, parked: null }, body)).toBeNull(); // an offer that arrives by poll, with nothing of ours in focus
+    expect(focusMove({ continued: false, parked: "removed" }, body)).toBe("rescue");
+    expect(focusMove({ continued: false, parked: null }, body)).toBeNull(); // the rescue has finished
+    expect(focusMove({ continued: true, parked: "removed" }, { onBody: false, target: true })).toBeNull(); // the reader's focus is elsewhere
+    expect(focusMove({ continued: false, parked: "removed" }, { onBody: false, target: true })).toBeNull();
+    expect(focusMove({ continued: true, parked: null }, { onBody: true, target: false })).toBeNull(); // nowhere to put it
+  });
+
+  it("gives the cue the arrival's ink, as the running head has, so it reads on the band", () => {
+    expect(css).toMatch(/\.page\[data-arrive\] \.cue \{\s*color: inherit;/);
   });
 });
 

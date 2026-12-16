@@ -99,7 +99,7 @@ export function PartEnd({
   people: { name: string; entry: boolean }[];
   picture?: string | null;
   stage?: "planning" | "writing";
-  onWho: (name: string) => void;
+  onWho: (name: string, from: HTMLElement) => void;
   blankRef: (el: HTMLElement | null) => void;
 }) {
   return (
@@ -121,7 +121,7 @@ export function PartEnd({
           {people.map((p) => (
             <li key={p.name}>
               {p.entry ? (
-                <button type="button" className={styles.partEndName} aria-haspopup="dialog" onClick={() => onWho(p.name)}>
+                <button type="button" className={styles.partEndName} aria-haspopup="dialog" onClick={(e) => onWho(p.name, e.currentTarget)}>
                   {p.name}
                 </button>
               ) : (

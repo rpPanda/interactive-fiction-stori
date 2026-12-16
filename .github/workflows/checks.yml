@@ -52,6 +52,9 @@ jobs:
       - name: Migrate the CI database
         run: npm run db:migrate
       - name: Test
+        # Placeholder, not a secret: tests never call the network (tests/setup/no-network.ts) and CI holds no real keys.
+        env:
+          OPENAI_API_KEY: placeholder-not-a-key
         run: npm test
       - name: Build
         run: npm run build

@@ -63,4 +63,16 @@ describe("the signed-out front page's first action", () => {
     expect(html).toContain("Sign-up is closed for now. Sign in to begin.");
     expect(html).not.toContain("/sign-up");
   });
+
+  it("keeps one ink button and one text link in the hero when a title can be read: chapter one and the account", () => {
+    const html = page({ preview });
+    expect(html.match(/class="textlink"/g)).toHaveLength(1);
+    expect(html.match(/href="#authors"/g)).toHaveLength(1);
+  });
+
+  it("keeps the account button and the author link in the hero when nothing can be read", () => {
+    const html = page({ preview: null });
+    expect(html.match(/class="textlink"/g)).toHaveLength(1);
+    expect(html.match(/href="#authors"/g)).toHaveLength(2);
+  });
 });

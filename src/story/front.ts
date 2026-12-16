@@ -24,7 +24,7 @@ export async function landingData(db: Db, now: Date): Promise<{ covers: LandingC
     const card = cardOf(t, plates[t.slug]);
     return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}` };
   });
-  const preview = await firstPreview(db, tonight);
+  const preview = firstPreview(db, tonight);
 
   const worlds: LandingWorld[] = [];
   for (const w of listed) {
@@ -35,17 +35,22 @@ export async function landingData(db: Db, now: Date): Promise<{ covers: LandingC
   }
   // Worlds with a picture first, then the rest, three at most.
   worlds.sort((a, b) => Number(Boolean(b.picture)) - Number(Boolean(a.picture)));
-  return { covers, worlds: worlds.slice(0, WORLDS), preview, signUpOpen: signupOpen() };
+  return { covers, worlds: worlds.slice(0, WORLDS), preview: await preview, signUpOpen: signupOpen() };
 }
 
 /**
  * The first of these titles, in the order they are shown, whose first chapter a visitor with no account may read (previewOf). Only
- * its slug and display title leave here: the chapter and the plan stay on the server. A title that fails is skipped, not shown.
+ * its slug and display title leave here: the chapter and the plan stay on the server. A title that is not readable, or whose check
+ * throws, is skipped, and the front page still renders. The warning names no title and carries no error text.
  */
 async function firstPreview(db: Db, titles: Title[]): Promise<LandingPreview | null> {
   for (const t of titles) {
-    const preview = await previewOf(db, t.slug, VISITOR);
-    if (preview) return { slug: preview.title.slug, title: preview.title.title };
+    try {
+      const preview = await previewOf(db, t.slug, VISITOR);
+      if (preview) return { slug: preview.title.slug, title: preview.title.title };
+    } catch {
+      console.warn("front page: a title's preview could not be checked");
+    }
   }
   return null;
 }

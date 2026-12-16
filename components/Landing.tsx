@@ -55,10 +55,11 @@ export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
                 <Link className="textlink" href={account.href}>
                   {account.label}
                 </Link>
-              ) : null}
-              <a className="textlink" href="#authors">
-                Bring your book
-              </a>
+              ) : (
+                <a className="textlink" href="#authors">
+                  Bring your book
+                </a>
+              )}
             </div>
             <p className={styles.entry}>
               {preview ? (

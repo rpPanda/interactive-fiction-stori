@@ -2,10 +2,11 @@
 // back. Plain rows in, numbers out, so the tests can feed arrays; scripts/report-reading.ts loads the rows. Starts are counted
 // from `from` (in) up to `to` (out); the first week and a return include their last instant.
 import { percentile } from "@/src/botrun/report";
+import { MILESTONE_RETENTION_DAYS } from "./milestones";
 import { lengthOfChapters } from "./terms";
 
 /** The weekly prune keeps this long, so a window that starts before the cutoff may have lost history it needs. */
-export const RETENTION_DAYS = 90;
+export const RETENTION_DAYS = MILESTONE_RETENTION_DAYS;
 
 const HOUR = 60 * 60 * 1000;
 /** Seven days: the first book ends within it of its start, and a reader returns within it of that ending. */

@@ -1,21 +1,24 @@
 # Short routes inventory and review protocol · 16 December 2026
 
-Status: ready for PM selection; titles cleared to enter B1: none yet.
+Status: ready for PM selection; paid runs BLOCKED (§6, item 1); titles cleared to enter B1: none yet.
 
 Extends [the short-story quality assessment of 11 December](short-quality-assessment-2026-12-11.md). Card: [Q1 in plan/roadmap/01-evidence.md](../../plan/roadmap/01-evidence.md#q1). Board: [plan/roadmap/README.md](../../plan/roadmap/README.md).
 
-Base: branch `roadmap/p0-fix-q1` from `roadmap/phase-0` at `12b170e`. That base contains the first draft (`roadmap/p0-q1` at `a270e30`) and `07120ee`. Between `07120ee` and `12b170e` the only changes under `src/story`, `src/llm`, `scripts` and `packs` are five new report and helper files; none of the source files cited here changed. Read-only work: no model call, no database write, no npm script run, no prompt or code change.
+Base: branch `roadmap/p0-fix2-q1` from `roadmap/phase-0` at `98bdf47`, which contains round 1 (`47bc21a`). Since `12b170e`, none of the files this note cites has changed except `scripts/report-cost.ts`, `scripts/report-reading.ts`, `package.json`, `plan/roadmap/01-evidence.md` and this note. No provider, call, price, service, planner, leaks, polish, writer, state, play, terms or script file it cites changed. Read-only work: no model call, no database write, no npm script run, no prompt or code change.
 
 Reference keys: **ARCH** = `docs/ARCHITECTURE.md`; **S** = the 11 December assessment; **H** = a story file's own header table; **stats** = `docs/stories-to-vet/quality/stats.md`. Models: Terra = `gpt-6.1-terra`, Luna = `gpt-6-luna`, Sol = `gpt-6.2-sol` (`src/llm/prices.ts:43, 52, 35`). Short code paths: `planner.ts`, `service.ts`, `leaks.ts`, `prompt-version.ts`, `state.ts`, `play.ts` and `headless.ts` are under `src/story/`; `providers.ts`, `prices.ts`, `budget.ts` and `call.ts` under `src/llm/`; `telling/…`, `checks/…` and `memory/…` under `src/story/`.
 
 ## 1. Summary
 
-- **16 complete short-route outputs** exist. **All are legacy.** Each has 3 chapters and 2 choices, which is the legacy short length (`src/story/terms.ts:24`). The current short has **4 chapters** (`terms.ts:18`) and **3 choices**. Current pool and author stories are written in scenes with the output check on (`pool.ts:413–414`, `author-story.ts:271–272`).
+- **Paid runs stay BLOCKED.** The figures below are arithmetic from source constants. No script enforces them. A paid run needs the pre-flight in §7.2 and the PM's decision in §6, item 1.
+- **16 complete short-route outputs exist, and all are legacy.** Each has 3 chapters and 2 choices, the legacy short length (`src/story/terms.ts` line 24). The current short has **4 chapters** (`terms.ts` line 18) and **3 choices**. Current pool and author stories are written in scenes with the output check on (`src/story/pool.ts` lines 413–414; `src/story/author-story.ts` lines 271–272).
 - **None ran at current settings.** The writer changed to Luna at `xhigh` in `3e4a38e` (10 December). Chapter count and chapter form also differ (§3).
-- **The run list cannot be bounded by a cap today.** None of the three story scripts takes a spend cap or budget flag, and their calls reserve nothing, so the site's limits do not apply to them (§7.1). The only bound is arithmetic from the cap constants (§7.4).
-- **Worst case, arithmetic only:** planning (step A) **$0.66 per plan**. A route (step B) **$13.04** in scene form, the product's form, or **$11.50** in chapter form, the form a script produces unless its settings are edited. Two routes per plan are up to **$26.09** in scene form. Measured legacy costs (plan $0.044–$0.078, route telling $0.212–$0.294) are not bounds and are shown beside these figures in §7.5.
-- **Approval order:** the PM approves **step A** (plans and printed route lists) first. **Step B** (playing routes) needs a **second** approval, after the PM has picked route ids from step A's printed output.
-- **B1 is blocked:** no route pair differs at the first choice on current settings, and no current-setting route has been played.
+- **The fallback provider is on whenever `LLM_FALLBACK_API_KEY` or `ANTHROPIC_API_KEY` is set.** Its default model is `claude-haiku-5-5`, billed at long-context rates above 100,000 input tokens (§7.1, §7.6). A shell that sets `ANTHROPIC_API_KEY` turns it on unless the pre-flight in §7.2 removes it.
+- **Bounds with the fallback removed (arithmetic, not enforced):** a plan (step A) **$0.74**; a route (step B) **$11.22** in scene form, the product's form, or **$8.97** in chapter form, the form a script builds unless its settings are edited (§7.5).
+- **Bounds with the fallback enabled (deliberate only):** a plan **$0.84**; a route **$23.76** (scene) or **$21.40** (chapter) (§7.6).
+- **Measured legacy costs are estimates, not bounds:** plan $0.044–$0.078; route telling $0.212–$0.294 (§7.7).
+- **Corrections from round 1 (§7.8):** the route bound moves from $13.04 (scene) and $11.50 (chapter) to $11.22 and $8.97. Round 1 charged the memory guard to all 13 chapter writes. Remember jobs run for the four chapters the reader reaches, and the per-chapter figure is the guard's full allowance, not two jobs.
+- **Approval order:** step A first (plans and their printed route lists). Step B needs a second approval, after the PM has picked route ids from step A's output.
 
 ## 2. Inventory of complete short-route outputs
 
@@ -75,7 +78,7 @@ Revisions (all ancestors of `12b170e`):
 
 **Test used.** An output is current only if it matches all of: 4 chapters; scene form with the output check; Luna writer at `xhigh`; the telling prompt of v11 or v12. None of the 16 matches. Every row fails the chapter count (3 chapters) and the writer criterion (Terra, or unknown within the Terra window). Rows 1–5 and 16 record a revision that predates scene form, so they also fail on form and prompt version. For rows 6–15 the form and prompt version are unknown.
 
-**Settings the three scripts write.** `plan-story` writes `settings` from `Settings.parse({protagonist, tone, person, canon})` (`scripts/plan-story.ts` line 37). It sets neither `scenes` nor `outputCheck`, so a plan made by the script runs in **chapter form** (1,200–1,600 words per chapter, no output check) unless the operator edits the settings before playing (§7.3). `play` reads the file's settings unchanged (`scripts/play.ts` line 34).
+**Settings the three scripts write.** `plan-story` writes `settings` from `Settings.parse({protagonist, tone, person, canon})` (`scripts/plan-story.ts` line 37). It sets neither `scenes` nor `outputCheck`, so a plan made by the script runs in **chapter form** (1,200–1,600 words per chapter, no output check) unless the operator edits the settings before playing (§7.4). `play` reads the file's settings unchanged (`scripts/play.ts` line 34).
 
 **Basis for the unknown rows.** Run revisions are not recorded. The exports were made on 9–10 December (§2), and stats 3 places the quality runs before `9588627`, an ancestor of `3e4a38e`. On every checked revision before `3e4a38e` the writer was Terra. These rows are legacy on the writer criterion alone; I did not assign a model beyond the code window.
 
@@ -137,46 +140,68 @@ Legacy observations for the reviewer to check. They are not results at current s
 
 ## 6. PM must choose, in this order
 
-1. **Pilot worlds.** Nothing in the repository defines them; "pilot" appears only in `plan/roadmap/`. `curation/` holds two world files, `the-adventures-of-sherlock-holmes.json` and `pride-and-prejudice.json`, and none for Styles. Likely pilots: Holmes and Pride and Prejudice.
-2. **Tones.** Use the product's tone set, `light`, `wry`, `tense`, `dark` (`src/story/terms.ts:35`; the authored path validates against it, `author-story.ts:47`). The legacy tone strings in §2 (grim, warm, dry and wary) are not in that set.
-3. **Plans. Approval 1 covers step A only** (§7.2): plan N stories, print their routes, and stop. The legacy outputs are not candidates for step B: their plan files are not in the repository (ARCH 988), and they have 2 choices, not 3.
-4. **Routes. After step A**, the PM picks two routes per plan that differ at the first choice, from the printed ids (§7.3).
-5. **Form.** Scene form (`scenes: 1`, `outputCheck: true`, the form readers get) or chapter form (the script's default). Choose before step B. The bound differs (§7.4).
-6. **Approval 2 covers step B only**, with the cap for the routes chosen (§7.6).
-7. **B1** stays blocked until a route pair passes the matrix on current settings.
+1. **Paid runs stay BLOCKED.** Unblock only if you either (a) accept the arithmetic bounds in §7.5 (fallback removed) or §7.6 (fallback deliberately on), with the pre-flight in §7.2 in place; or (b) require a code-level cap first (a `--max-usd` guard in `plan-story` and `play`, outside this card). No script enforces any bound today.
+2. **Pilot worlds.** Nothing in the repository defines them: the word appears in `plan/roadmap/` and in one eval fixture's prose, not in a world file or script. `curation/` holds two world files, `the-adventures-of-sherlock-holmes.json` and `pride-and-prejudice.json`, and none for Styles. Likely pilots: Holmes and Pride and Prejudice.
+3. **Tones.** Use the product's tone set, `light`, `wry`, `tense`, `dark` (`src/story/terms.ts` line 35; the authored path validates against it, `src/story/author-story.ts` line 47). The legacy tone strings in §2 (grim, warm, dry and wary) are not in that set.
+4. **Approval 1: step A only** (§7.3): N plans and their printed route lists, nothing more. Bound per plan: $0.74 with the fallback removed, $0.84 with it on (§7.5, §7.6). The legacy outputs are not step-B candidates: no export records its plan id (§2, §9), and they have 2 choices, not 3.
+5. **Routes.** After step A, pick two routes per plan that differ at the first choice, from the printed ids (§7.3).
+6. **Form.** Scene form (`scenes: 1` and `outputCheck: true`, the form readers get) or chapter form (the script's default). Choose before step B. The bound differs (§7.5).
+7. **Approval 2: step B only** (§7.4), with the bound for the routes chosen: per route $11.22 (scene) or $8.97 (chapter) with the fallback removed, or $23.76 or $21.40 with it on (§7.5, §7.6), plus the plan.
+8. **B1** stays blocked until a route pair passes the matrix on current settings.
 
-## 7. Two-step run list (not approved; do not run)
+## 7. Two-step run list (not approved; paid runs BLOCKED)
 
-### 7.1 What is enforced today (none)
+**Status: blocked.** No paid command may run until §6, item 1 is decided. Each figure is either a **bound** (arithmetic from source constants; nothing enforces it) or an **estimate** (measured in the legacy headers, §4). None is a forecast.
 
-- **No cap flag.** The three scripts take no spend cap and no budget. Their options are `play` (`plan`, `world`, `choose`, `stop-at`; `scripts/play.ts` lines 19–26), `plan-story` (`world`, `name`, `about`, `tone`, `person`, `mode`, `canon`, `length`, `out`; lines 20–28) and `export-story` (`story`, `out`, `heading`, `partial`; line 16). They print costs only after the fact (`scripts/play.ts` lines 79–82; `scripts/plan-story.ts` lines 44–45).
-- **Site limits do not reach them.** The site daily and monthly limits (`src/story/service.ts` lines 67–76) are checked where a call reserves spend (lines 202–203, 242). The story path never calls that reservation: `planStory` has none (`src/story/planner.ts`), and `writeChapter` and `streamProse` have none (`src/story/telling/write.ts`, `src/story/telling/stream.ts`).
-- **Every branch is written.** `keepWriting` writes the offers after the current chapter (`src/story/play.ts` lines 146, 154–158). It admits each one through `admit` only when a caller passes it, and says "without it every branch is written" (lines 133–135). `scripts/play.ts` calls it without `admit` (lines 39, 71).
-- **A budget layer exists but is not used here.** `BudgetSource` carries `capUsd` (`src/llm/budget.ts` lines 18–34); `BuildBudget` admits calls against it (line 54); `withBudget` installs it (line 170); the call layer checks it (`src/llm/call.ts` lines 111–123). `scripts/eval-run.ts` line 128 uses it. The three story scripts do not.
+### 7.1 Fallback: what turns it on and what it uses (verified)
 
-Conclusion: no enforced cap exists for either step. Every bound below is **arithmetic, not enforcement**.
+- **Variables that turn it on:** `LLM_FALLBACK_API_KEY`, else `ANTHROPIC_API_KEY` (`src/llm/providers.ts` line 44: `env[LLM_FALLBACK_API_KEY] ?? env[ANTHROPIC_API_KEY]`; line 45 returns null without a key). A non-empty value turns it on. An empty `LLM_FALLBACK_API_KEY` turns it off even when `ANTHROPIC_API_KEY` is set, because `??` keeps the empty string.
+- **Model and endpoint:** `claude-haiku-5-5` for both tiers by default (`providers.ts` line 35). Line 51: the strong model is `LLM_FALLBACK_MODEL_STRONG` or the default, and the small model is `LLM_FALLBACK_MODEL_SMALL` or the strong one. The endpoint is `https://api.anthropic.com/v1` unless `LLM_FALLBACK_BASE_URL` is set (line 49). `LLM_FALLBACK_NAME` (line 48) and `LLM_FALLBACK_REASONING_*` (line 52) matter only when a key is set.
+- **Where the two steps reach it:**
+  - Structured story-stage calls on the site's key: `src/llm/call.ts` lines 88–96 give the call one fallback attempt after its two primary attempts (`siteFallback(ctx.tier)`), when `keyOwner` is null and the stage is a story stage (`src/llm/spend.ts` line 29). Small-tier calls (leak checks, output check, memory, memory repair, wording and title) use `LLM_FALLBACK_MODEL_SMALL`.
+  - Streamed prose: `src/story/telling/stream.ts` line 81 (`siteFallback("strong")`, only when `noRetry` is not set), and the chapter writer's own fallback attempt, `src/story/telling/write.ts` lines 299–300 and 390.
+  - Not reached: the planner (`src/story/planner.ts` line 449, `noRetry: true`), polish (`src/story/telling/polish.ts` line 102, `noRetry: true`), and each scene or chapter stream attempt (`write.ts` lines 368 and 434, `noRetry: true`). The writer's own failure budget (`write.ts` lines 300 and 390) covers its fallback.
+- **Other triggers: none found.** No `dotenv`, `loadEnvFile` or `--env-file` appears in `src/`, `scripts/`, `package.json` or `tsconfig.json`. `LLM_PRIMARY_*` is read only by `modelsFor` (`providers.ts` lines 168–172). Every story call in the two steps passes its own model choice, so `callStructured` never reaches `modelsFor` (its fallback to it is `call.ts` line 90): the planner (`planner.ts` line 449), leak checks (`src/story/leaks.ts` line 302), output check (`src/story/checks/output.ts` lines 211, 248), memory (`src/story/memory/record.ts` lines 513, 645), memory repair (`src/story/memory/repair.ts` line 73), polish (`polish.ts` line 101), wording and title (`src/story/telling/choices.ts` lines 389, 472) and the chapter writer (`write.ts` line 277). So `LLM_PRIMARY_*` cannot change the models in these steps.
 
-### 7.2 Step A: plans and route lists (approval 1)
+### 7.2 Pre-flight (mandatory before both steps)
 
-Command template (short only: `--length` is left out, and only `medium` or `novel` can be passed, `scripts/plan-story.ts` lines 40–41):
+Every paid command in §7.3 and §7.4 is prefixed with `env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY`. With both removed, `readProvider("LLM_FALLBACK")` returns null (`providers.ts` line 45), `siteFallback` returns null (lines 161–165), and no call in §7.1 gets a fallback attempt. The models then come from the site table (`providers.ts` lines 126–128), so the bounds in §7.5 are the only configuration these commands can run.
+
+The pre-flight below makes no model call and prints a name or a yes or no, never a value. Run it in the same shell, immediately before each paid command:
 
 ```
-npm run plan-story -- --world "The Adventures of Sherlock Holmes" --name "<protagonist>" --about "<one line>" --tone <light|wry|tense|dark> --person <second|third> --mode <close|alternating|narrator|time-jumps> --out <outside-git>/<plan>.json
+env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY env | cut -d= -f1 | grep -q -x -E 'ANTHROPIC_API_KEY|LLM_FALLBACK_API_KEY' && echo "FAIL: a fallback key reaches the paid command" || echo "pre-flight ok: no fallback key reaches the paid command"
 ```
 
-Flags checked against source: `--world` and `--name` are required (`scripts/plan-story.ts` line 31); `--about`, `--tone` and `--person` (lines 22–24); `--mode` must be one of `TELLING_MODES` (lines 38–39), which are `close`, `alternating`, `narrator` and `time-jumps` (`src/story/plan-parts.ts` line 82); `--tone` is free text up to 60 characters and `--person` is `second` or `third` (`src/story/state.ts` lines 55–56); `--out` writes `{settings, plan}` (line 53).
+Do not run a paid command unless the pre-flight printed `pre-flight ok`. For information, this lists the fallback key names set in the current shell (names only):
+
+```
+env | cut -d= -f1 | grep -x -E 'ANTHROPIC_API_KEY|LLM_FALLBACK_API_KEY' || echo "no fallback key name set in this shell"
+```
+
+### 7.3 Step A: plans and route lists (approval 1)
+
+Command. `--length` is omitted, which is the short length; the script accepts only `medium` or `novel` for it (`scripts/plan-story.ts` lines 40–41):
+
+```
+env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY npm run plan-story -- --world "The Adventures of Sherlock Holmes" --name "<protagonist>" --about "<one line>" --tone <light|wry|tense|dark> --person <second|third> --mode <close|alternating|narrator|time-jumps> --out <outside-git>/<plan>.json
+```
+
+Flags, checked against source: `--world` and `--name` are required (`scripts/plan-story.ts` line 31); `--about`, `--tone` and `--person` (lines 22–24); `--mode` must be one of `TELLING_MODES` (lines 38–39; `src/story/plan-parts.ts` line 82); `--tone` accepts free text up to 60 characters and `--person` is `second` or `third` (`src/story/state.ts` lines 55–56); `--out` writes `{settings, plan}` (line 53). Repeat for Pride and Prejudice with `--world "Pride and Prejudice"`.
 
 What it prints:
-- Planning calls with their costs (`console.table`, `scripts/plan-story.ts` lines 44–45).
-- **Every route** as action ids and an ending (lines 51–52; `allRoutes`, `src/story/headless.ts` lines 24–46). A plan of 4 chapters is listable; more than 4 is not (`LISTABLE_CHAPTERS = 4`, line 21).
-- The routes walk **legal** actions (`legalActions`, `src/story/state.ts` line 337). The reader is offered the largest combination of legal actions that passes the offer checks, at most `MAX_CHOICES = 4` (`src/story/state.ts` lines 563, 575–589, 629). So a printed id may not be offered at that node. Step A prints no offer sets; the first-choice options are the first action of each route, and later option sets are the legal actions after each prefix.
-- A rejected plan prints its problems and writes no file (lines 47–50), and its calls are still billed.
+- Each planning call with its cost (`console.table`, lines 44–45).
+- For a plan of 4 chapters or fewer, every route as action ids and an ending (lines 51–52; `allRoutes`, `src/story/headless.ts` lines 24–46). A longer plan prints its description instead (line 51), because `allRoutes` throws above `LISTABLE_CHAPTERS = 4` (`headless.ts` lines 21, 25).
+- The routes walk **legal** actions (`legalActions`, `src/story/state.ts` line 337). The reader is offered the largest combination of legal actions that passes the offer checks, between 2 and `MAX_CHOICES = 4` (`state.ts` lines 137, 563, 574–588, 629). So a printed id may not be offered at that node. Step A prints no offer sets.
+- A rejected plan prints its problems and writes no file (lines 47–50). Its calls are still billed, and the printed table shows them.
 
-Ceiling per plan: **$0.660** (§7.4).
+Bound per plan: **$0.738** with the fallback removed (§7.5); **$0.837** with it on (§7.6).
 
-### 7.3 Step B: play two routes per plan (approval 2, after step A)
+### 7.4 Step B: play two routes per plan (approval 2, after step A)
 
-Preconditions: the PM has picked two routes per plan from step A's printed output, each with **three** action ids that differ at the first id. The form is decided. For scene form, edit the settings in the plan file (local JSON edit, no model call; `state.ts` line 74 takes `outputCheck` only as `true`, line 76 takes `scenes` as a positive integer):
+Preconditions: the PM has picked two routes per plan from step A's output, each with **three** action ids that differ at the first id; the form is decided; and the pre-flight printed `pre-flight ok` in this shell.
+
+For scene form, add two settings keys to the plan file. This is a local JSON edit with no model call. `state.ts` line 74 accepts `outputCheck` only as `true`; line 76 accepts `scenes` as a positive integer, and `1` is the scene form's version (`SCENES_VERSION`, line 47):
 
 ```
 PLAN_FILE=<outside-git>/<plan>.json node -e 'const fs = require("fs"); const f = process.env.PLAN_FILE; const j = JSON.parse(fs.readFileSync(f, "utf8")); j.settings.scenes = 1; j.settings.outputCheck = true; fs.writeFileSync(f, JSON.stringify(j, null, 2));'
@@ -185,90 +210,136 @@ PLAN_FILE=<outside-git>/<plan>.json node -e 'const fs = require("fs"); const f =
 Play (one run per route; route A and route B use the same plan file and checkout):
 
 ```
-npm run play -- --plan <outside-git>/<plan>.json --world "The Adventures of Sherlock Holmes" --choose <id1>,<id2>,<id3>
+env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY npm run play -- --plan <outside-git>/<plan>.json --world "The Adventures of Sherlock Holmes" --choose <id1>,<id2>,<id3>
 ```
 
-Flags checked: `--plan`, `--world`, `--choose`, `--stop-at` (`scripts/play.ts` lines 19–24). `--choose` takes one id per offered choice, in order. Without `--plan` the run uses the settlement fixture (lines 9, 34), so `--plan` is required. `play` prints the labels of each offer (line 63), not the ids, and prints the total on success (line 82).
+Flags checked (`scripts/play.ts` lines 19–24): `--plan`, `--world`, `--choose` (comma-separated, one id per offer, in order) and `--stop-at`. Without `--plan` the run uses the settlement fixture (lines 9, 34), so `--plan` is required. `play` prints the story id (line 37), the label of each offer (line 63, not the id), and the total on success (line 82).
 
-Verify after each run, with no model call:
+Verify each run, with no model call:
 
 ```
 npm run export-story -- --story <Story ID> --out <outside-git>/<name>.md --heading "<Story n of m · World>"
 ```
 
-`export-story` lists each offer with its id and marks the chosen one with `**chosen:**` (`scripts/export-story.ts` lines 66–71). A run is valid only if the marked ids equal the ids passed. An export needs a finished story (line 24).
+`export-story` lists each offer with its id and marks the chosen one with `**chosen:**` (`scripts/export-story.ts` lines 66–71). A run is valid only if the marked ids equal the ids passed. It exports only a finished story (line 24).
 
-**Failure modes** (from reading the source; the expression was reproduced in plain node, not with the script, so no model call was made):
-- **Too few ids** (fewer than the route's three choices): at the first offer with no id left, `ask` is null (`scripts/play.ts` line 29, because `--choose` was given), so `ask!.question("> ")` throws `TypeError: Cannot read properties of null (reading 'question')` (line 66; reproduced with `node -e`). The throw skips the await of the in-flight chapter writes (lines 69, 76) and the cost line (line 82). The `finally` closes the database (lines 83–86). The error is printed and the exit code is set to 1 (lines 90–93). Writes still in flight may fail or stay partly written; their spend is recorded in `model_call` but not printed.
-- **Too many ids:** extra ids are unused; the loop stops at the ending (lines 53–57). No error.
-- **An id that is mistyped or not offered:** silently replaced by the first offer (line 65, `?? current.choices[0]`). The run completes. The export's `**chosen:**` marker shows it (lines 66–71). Discard such a run from the evidence.
+**Failure modes** (read from the source; the TypeError message was reproduced with plain `node`, and no script was run):
+- **Too few ids** (fewer than the route's three choices): at the first offer with no id left, `ask` is null, because `--choose` was given (`scripts/play.ts` line 29). `ask!.question("> ")` then throws `TypeError: Cannot read properties of null (reading 'question')` (line 66). The throw skips the await of the chapter writes still in flight (lines 69, 76) and the cost line (line 82). The `finally` block closes the database (lines 83–86). The error is printed and the exit code set to 1 (lines 90–93). Writes still in flight may fail or stay partly written; their spend is recorded in `model_call` but not printed.
+- **Too many ids:** extra ids are unused. The loop stops at the ending (lines 53–57). No error.
+- **A mistyped id, or one not offered:** replaced by the first offer (line 65, `?? current.choices[0]`). The run completes, and the export's `**chosen:**` marker shows the substitution (`export-story.ts` lines 66–71). Discard such a run from the evidence.
 
-### 7.4 The bound: arithmetic, not enforcement
+### 7.5 Bounds with the fallback removed (arithmetic, not enforced)
 
-Prices (`src/llm/prices.ts`): Luna's rate used for a ceiling is max(input 0.1, cache write 0.125) = 0.125 per million input tokens, and 0.5 output (lines 52–59). Terra's is max(1, 1.25) = 1.25 input and 5 output (lines 43–50). `requestCeilingUsd` multiplies tokens by these rates (lines 113–118). Model values in this section are USD per million tokens converted to dollars.
+Prices (`src/llm/prices.ts`, USD per million tokens; a ceiling uses the higher of the input and cache-write rates): Terra 1.25 input and 5 output (lines 43–50); Luna 0.125 and 0.5 (lines 52–59); Haiku 0.125 and 0.5 up to 100,000 input tokens (lines 16–23). `requestCeilingUsd` (lines 113–118) multiplies each cap by these rates. Cache reads are not counted. Each term below is a ceiling on one kind of call at its cap.
 
-Fallback: with no `ANTHROPIC_API_KEY`, no fallback provider exists (`src/llm/providers.ts` lines 44–45 return null; `siteFallbackModelFor`, line 158). If the key is set, every request gains a fallback attempt at the same price. That is **not computed here**; the bound below assumes no fallback.
+**Plan (step A), per plan:**
 
-Caps at the longest chapter (5,000 words, `src/story/chapter-size.ts` line 10): `inputCapFor(r, w) = r + (w − 1,500) × 6` and `outputCapFor(r, w) = ceil(r × (1 + (w/1,500 − 1)/2) / 1,000) × 1,000` (`chapter-size.ts` lines 8, 12, 18, 25).
-- Memory: input 141,000 (= 120,000 + 3,500 × 6), output 18,000 (`memory/record.ts` lines 22–23).
-- Output check: input 81,000 (= 60,000 + 3,500 × 6); reading output 9,000 (`checks/output.ts` lines 21–25); repair output 13,000 exact, **14,000 used** because the function uses floating point and a whole thousand can round up.
-- Choice wording: input 25,950 = `SMALL_INPUT_CAP` 20,000 (`telling/choices.ts` line 19) + (ceil(13,000 × 1.15) = 14,950 − 9,000); output 17,000 = `outputCapFor(12,000, 2,600)` (lines 26, 28, 39, 45).
+| Term | Source and arithmetic | Bound |
+|---|---|---|
+| Two planning requests, one attempt each (Terra, high) | `planner.ts` line 449 (`noRetry`); caps lines 410–412. 2 × [120,000 × 1.25 + 24,000 × 5] / 1e6 = 2 × 0.270 | 0.540 |
+| Two leak checks, one per plan checked (`planner.ts` lines 474, 483). Each check makes one call per batch, and a second if the first's verdict count is malformed (`leaks.ts` lines 297, 302); two attempts each; Luna at 60,000 / 24,000 (lines 132–134). One batch per check assumed (B = 1) | 2 checks × 2 calls × 2 attempts × [60,000 × 0.125 + 24,000 × 0.5] / 1e6 = 8 × 0.0195 | 0.156 |
+| Fixed-facts allowance: two tries, two attempts each (`src/story/checks/invariants.ts` lines 22–25). `plan-story` does not run it (only `src/story/pool.ts` line 216 does), so this is a conservative allowance | 2 × 2 × [60,000 × 0.125 + 6,000 × 0.5] / 1e6 = 4 × 0.0105 | 0.042 |
+| **Plan bound, B = 1** | | **0.738** |
 
-**Step A, per plan: planReserve("short").** `COST.plan` (`service.ts` line 172) = 2 × Terra(120,000 in, 24,000 out) + 2 × 2 × Luna(60,000 in, 24,000 out), with the caps at `planner.ts` lines 410–412 and `leaks.ts` lines 132–134:
-- 2 × [120,000 × 1.25 + 24,000 × 5] / 1e6 = 2 × 0.270 = 0.540
-- 4 × [60,000 × 0.125 + 24,000 × 0.5] / 1e6 = 4 × 0.0195 = 0.078
-- COST.plan = **0.618**
+Each further batch in a check adds 0.078 (0.117 with the fallback). The batch count is not visible before a run; the planning calls printed afterwards show it (§7.3).
 
-`FIXED_FACTS_USD` (`service.ts` line 138; caps `checks/invariants.ts` lines 22–25) = 2 × 2 × [60,000 × 0.125 + 6,000 × 0.5] / 1e6 = 4 × 0.0105 = **0.042**.
+**Per chapter write (step B).** Each row is one chapter:
 
-planReserve("short") (`service.ts` line 187) = 0.618 + 0.042 = **0.660**. It counts two planning requests (`service.ts` line 171); the planner's own call is single-attempt (`planner.ts` line 449, `noRetry: true`), so this is conservative. No casting or showrunner term applies to a short plan (`service.ts` lines 496; `showrunner/index.ts` line 70 gives 0 for short).
-
-**Step B, per chapter write.** Each chapter, for the form stated:
-
-| Component | Formula (source) | Scene form (product) | Chapter form (as written) |
+| Component | Source and arithmetic | Scene form | Chapter form |
 |---|---|---|---|
-| Writer attempts (ATTEMPTS = 2) | scene: 4 scenes × 0.0245 + 1 retry × 0.0305, where 0.0245 = [100,000 × 0.125 + 24,000 × 0.5] / 1e6 and 0.0305 = [100,000 × 0.125 + 36,000 × 0.5] / 1e6 (`service.ts` lines 124–132; `telling/write.ts` lines 66, 80–82; `llm/raise.ts` line 11). chapter: 0.018 + 0.022, from [80,000 × 0.125 + 16,000 × 0.5] / 1e6 and [80,000 × 0.125 + 24,000 × 0.5] / 1e6 (`service.ts` lines 112–117; `write.ts` lines 71–73) | 0.1285 | 0.040 |
-| Polish | scene: 4 × [40,000 × 0.125 + 10,000 × 0.5] / 1e6 = 4 × 0.010 (`service.ts` lines 150–152; `telling/polish.ts` lines 12–14); chapter: 0.010 | 0.040 | 0.010 |
-| Output check | 2 readings × 2 attempts × 0.014625 + 1 repair × 2 attempts × 0.017125, where 0.014625 = [81,000 × 0.125 + 9,000 × 0.5] / 1e6 and 0.017125 = [81,000 × 0.125 + 14,000 × 0.5] / 1e6 (`service.ts` lines 134–136) | 0.09275 | 0.09275 |
-| Live gate share (LIVE_USD / CHAPTERS_AT_ONCE) | 3 × 0.05325 + 0.03825 + 2 × 0.008 = 0.214, from the memory caps, the repair caps and two embedding requests (`service.ts` lines 106, 148, 159) | 0.214 | 0.214 |
-| Memory guard | two remember jobs at most, because a chapter may log 36 calls and a job is 16 (`memory/record.ts` lines 558, 570): 2 × [4 structured × 2 attempts × 0.026625 + 4 embedding requests × 0.008], where 0.026625 = [141,000 × 0.125 + 18,000 × 0.5] / 1e6 (`service.ts` lines 102–104) | 0.490 | 0.490 |
-| Recall | 2 embedding requests × 0.008 (`telling/write.ts` lines 269–270; `service.ts` lines 99–100) | 0.016 | 0.016 |
-| **Per chapter write** | | **0.98125** | **0.86275** |
+| Writer | Scene: a chapter has 3 or 4 scenes (`src/story/scenes.ts` lines 24, 42–45), and the bound takes 4. Each scene is one call (`write.ts` line 368, `noRetry`) at 24,000 output, or 36,000 after a cut-off (lines 80, 377). Failures per chapter are at most two (`write.ts` lines 300, 390), so at most 4 + 2 = 6 calls, each priced at 36,000 (a ceiling): 6 × [100,000 × 0.125 + 36,000 × 0.5] / 1e6. Chapter: two attempts at most (lines 66, 421–422), the first at 16,000 output (line 71) and a retry at the raised 24,000 after a cut-off (line 442; `src/llm/raise.ts` line 11): 0.018 + 0.022 | 0.183 | 0.040 |
+| Polish | Scene: one call per scene at 40,000 input and 10,000 output (`src/story/telling/polish.ts` lines 12–14, 102): 4 × 0.010. Chapter: one call, 0.010 | 0.040 | 0.010 |
+| Output check | Two readings and one repair, two attempts each (`src/story/checks/output.ts` lines 26–27; `service.ts` line 136): 2 × 2 × [81,000 × 0.125 + 9,000 × 0.5] / 1e6 + 2 × [81,000 × 0.125 + 14,000 × 0.5] / 1e6 | 0.09275 | 0.09275 |
+| Live gate share (`LIVE_USD / CHAPTERS_AT_ONCE`, `service.ts` lines 106, 148, 159): three contradiction checks at 141,000 / 18,000 (`memory/record.ts` lines 25–27), two attempts each; one repair at 81,000 / 18,000 (`memory/repair.ts` line 16; `service.ts` line 87), two attempts; two embedding requests | 3 × 2 × 0.026625 + 2 × 0.019125 + 2 × 0.008 | 0.214 | 0.214 |
+| Recall: two embedding requests (`write.ts` lines 269–270; `service.ts` lines 99–100) | 2 × 0.008 | 0.016 | 0.016 |
+| **Per chapter write** | | **0.54575** | **0.37275** |
 
-The memory guard is the guard's maximum, not the typical cost: the constant's comment says a chapter normally takes about seven calls (`memory/record.ts` lines 553–557). The output check is counted even though the chapter form does not set `outputCheck`, so the chapter-form figure is a ceiling too. The live-gate share is counted on top of the memory guard, because the guard's coverage of those calls is not verified here; this makes the figure larger, not smaller.
+The writer's reservation counts one retry where the loop allows two failures (`service.ts` line 132; §7.9). This bound counts the loop.
 
-**Wording.** PREPARE = 2 × ([25,950 × 0.125 + 17,000 × 0.5] / 1e6 + [25,950 × 0.125 + 2,000 × 0.5] / 1e6) = 2 × (0.0117438 + 0.0042438) = **0.031975** (`service.ts` line 154). It is counted for 9 chapters, the conservative set: chapter 1, four candidates after it, and four after the chosen chapter 2.
+**Memory guard, per chapter.** `rememberRead` checks chapters 1 up to the one the reader is on, two at most per call, and skips a chapter once `givenUp` says its calls are used (`src/story/play.ts` lines 150, 186, 189–201; `src/story/memory/record.ts` lines 558, 563–571). A job starts only while the chapter has 20 or fewer logged calls, because a job is counted at 16 (`record.ts` line 560: two attempts each on 4 structured calls and 4 embedding requests, lines 25–29). Without the fallback a chapter therefore logs at most 36 calls (`record.ts` line 558). The bound prices each call at the most expensive kind, a structured call at its caps, $0.026625 (`service.ts` lines 102–104): **36 × 0.026625 = 0.9585** per chapter. The reader reaches four chapters: **4 × 0.9585 = 3.834** per route.
 
-**Writes per route.** One current chapter, then up to four candidates after it, then up to four after the chosen chapter 2, then up to four after the chosen chapter 3: 1 + 4 + 4 + 4 = **13** writes, because each offer is capped at `MAX_CHOICES = 4` (`src/story/state.ts` lines 563, 137). The four keepWriting calls (`scripts/play.ts` lines 39, 71) each write only the offers of the chapter the reader is on (`src/story/play.ts` lines 146, 154–158).
+**Wording and title, per chapter that carries offers** (chapter 1, four candidates after it, and four after the chosen chapter 2: 9 chapters, `src/story/play.ts` lines 146, 154–158; `state.ts` lines 137, 563). The reservation's caps (`service.ts` line 154; `choices.ts` lines 19, 26, 28, 45) are 25,950 input, 17,000 output for the wording and 2,000 output for the title: 2 × ([25,950 × 0.125 + 17,000 × 0.5] + [25,950 × 0.125 + 2,000 × 0.5]) / 1e6 = 0.031975. The title's own input cap is lower (20,000, `choices.ts` line 472), so the bound is conservative.
 
-**Per route, arithmetic:**
+**Per route** (13 chapter writes: one current chapter, four candidates after it, and four after each of the chosen chapters 2 and 3; `state.ts` lines 137, 563; `play.ts` lines 146, 154–158):
 
 | Term | Scene form | Chapter form |
 |---|---|---|
-| 13 chapter writes × per-chapter | 13 × 0.98125 = 12.75625 | 13 × 0.86275 = 11.21575 |
-| 9 wordings × PREPARE | 9 × 0.031975 = 0.287775 | 9 × 0.031975 = 0.287775 |
-| **Worst case per route** | **13.044025 → $13.04** | **11.503525 → $11.50** |
+| 13 chapter writes | 13 × 0.54575 = 7.09475 | 13 × 0.37275 = 4.84575 |
+| Memory guard, four chapters | 4 × 0.9585 = 3.834 | 4 × 0.9585 = 3.834 |
+| Wording and title, nine chapters | 9 × 0.031975 = 0.287775 | 9 × 0.031975 = 0.287775 |
+| **Route bound** | **11.216525 → $11.22** | **8.967525 → $8.97** |
 
-**Tighter bound from a plan's printed routes.** Let B1 be the number of legal actions after chapter 1, and B2 and B3 the largest number after any chapter-2 and chapter-3 node, each at most 4. Then writes ≤ 1 + B1 + B2 + B3, and wordings ≤ 1 + B1 + B2, and the route ceiling is writes × per-chapter + wordings × 0.031975. Example: B1 = B2 = B3 = 2 gives 7 writes and 5 wordings: 7 × 0.98125 + 5 × 0.031975 = 7.028625 → $7.03 in scene form.
+**Tighter figure from a printed plan (optional, after step A).** Let B1 be the most legal actions after chapter 1, and B2 and B3 the most after any chapter-2 or chapter-3 node (each at most 4). A route then writes at most 1 + B1 + B2 + B3 chapters and wordings at most 1 + B1 + B2. Example: B1 = B2 = B3 = 2 gives 7 writes and 5 wordings, so the route is $7.81 in scene form or $6.60 in chapter form, with the fallback removed. The memory term is unchanged.
 
-### 7.5 Measured versus worst case, side by side (labelled)
+### 7.6 Bounds with the fallback enabled (deliberate only; separate from §7.5)
 
-| Step | Measured (legacy, Terra writer, 3 chapters; not current; not a bound) | Worst case (current code; scripted run; not enforced; arithmetic) |
+Haiku prices (`src/llm/prices.ts` lines 16–23): up to 100,000 input tokens its ceilings equal Luna's (0.125 input, 0.5 output). Above that the whole request is billed at long-context rates, 0.625 input and 2.5 output (lines 21–22, 116). The memory and live checks run at 141,000 input tokens, so one fallback attempt there costs 0.133125 = [141,000 × 0.625 + 18,000 × 2.5] / 1e6.
+
+Calls that gain one fallback attempt: leak checks, the fixed-facts allowance, output-check readings and repair, the live gate's checks and repair, memory calls, and wording and title. Not: the planner and polish (`noRetry`), and the writer, which has its own failure budget (§7.1).
+
+**Plan (step A), fallback on, B = 1:**
+
+| Term | Bound |
+|---|---|
+| Planner (no fallback) | 0.540 |
+| Leak checks: 2 checks × 2 calls × (2 attempts + 1 fallback) × 0.0195 | 0.234 |
+| Fixed-facts allowance: 2 tries × (2 attempts + 1 fallback) × 0.0105 | 0.063 |
+| **Plan bound, fallback on** | **0.837** |
+
+**Per chapter write, fallback on:**
+
+| Component | Scene form | Chapter form |
 |---|---|---|
-| Plan (step A) | 0.044–0.078 (rows 1–5, §4); script says "about $0.03 to $0.08" (`plan-story.ts` line 2) | **0.660** per plan |
-| Route (step B) | 0.212–0.294 telling per story (16 outputs, §4), 8 writes each | **13.04** per route (scene form); **11.50** (chapter form) |
-| Two routes for one plan | 0.42–0.59 | **26.09** (scene); **23.01** (chapter) |
-| Four plans, two routes each | about 1.9–2.7 measured (4 plans and 8 routes), for comparison only | **106.99** (scene) = 4 × 0.660 + 8 × 13.044; **94.67** (chapter) = 4 × 0.660 + 8 × 11.504 |
+| Writer: scene (4 + 3) × 0.0305, three failures allowed, the third on the fallback (`write.ts` lines 299–300, 390). Chapter: three attempts, the first at 16,000 output and the others at 24,000: 0.018 + 0.022 + 0.022 | 0.2135 | 0.062 |
+| Polish (no fallback) | 0.040 | 0.010 |
+| Output check: readings 2 × 3 × 0.014625; repair 3 × 0.017125 | 0.139125 | 0.139125 |
+| Live gate: 3 × (2 × 0.026625 + 0.133125) + 3 × 0.019125 + 2 × 0.008 | 0.6325 | 0.6325 |
+| Recall (no fallback) | 0.016 | 0.016 |
+| **Per chapter write** | **1.041125** | **0.859625** |
 
-The measured figures are not a ceiling: they were produced by a different writer, a shorter story, and chapter form.
+The chapter writer's reservation includes the same fallback term when a fallback is configured (`service.ts` lines 113–117), so its 0.062 matches the code's own figure.
 
-### 7.6 Caps the PM can set (arithmetic only; none enforced)
+**Memory guard, fallback on.** A call now logs up to three attempts, so a job logs up to 20 (4 × 3 + 4 × 2), and the guard's 16 no longer holds. A job still starts only while the chapter has 20 or fewer logged calls (`record.ts` lines 558, 560, 563–571), so a chapter can log 40. Counted by calls: each fallback attempt follows two primary attempts of its own call, so 40 calls hold at most 13 groups of three plus one call. The most is 13 × (2 × 0.026625 + 0.133125) + 0.026625 = 13 × 0.186375 + 0.026625 = **2.4495** per chapter, and **4 × 2.4495 = 9.798** per route. This counts calls. It is not the job-by-job maximum.
 
-- **Approval 1 (step A):** N plans × 0.660. For example, 4 plans: **2.64**.
-- **Approval 2 (step B):** M routes × 13.04 (scene form) or × 11.50 (chapter form). For one plan's two routes: **26.09** or **23.01**.
-- **Recommended order:** approve step A for the plans wanted. Pick the routes from its output. Approve step B for one plan's two routes first. Check each export's chosen markers (§7.3) and the printed total (`scripts/play.ts` line 82), then decide on the rest. The pre-run figure stays the arithmetic bound until the next item exists.
-- **An enforced cap needs a code change** (outside this card): run each script under `withBudget` with a `BudgetSource` whose `capUsd` is the approved figure (`src/llm/budget.ts` lines 18–34, 54, 170; pattern at `scripts/eval-run.ts` line 128), or pass `admit` to `keepWriting` (`src/story/play.ts` lines 133–135, 137).
-- After a run, `npm run report:cost -- --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (`package.json`; `scripts/report-cost.ts` lines 17, 36–40) reconciles spend for a window from the local database (line 33 calls the lock imported at line 4).
+**Per route, fallback on:**
+
+| Term | Scene form | Chapter form |
+|---|---|---|
+| 13 chapter writes | 13 × 1.041125 = 13.534625 | 13 × 0.859625 = 11.175125 |
+| Memory guard, four chapters | 9.798 | 9.798 |
+| Wording and title, nine chapters (0.031975 + 0.0159875 each) | 9 × 0.0479625 = 0.4316625 | 0.4316625 |
+| **Route bound** | **23.764288 → $23.76** | **21.404788 → $21.40** |
+
+### 7.7 Estimates from measured runs, beside the bounds
+
+| | Estimate (measured, legacy: Terra writer, 3 chapters, 2 choices; not a bound) | Bound, fallback removed | Bound, fallback on |
+|---|---|---|---|
+| Plan (step A) | 0.044–0.078 (rows 1–5, §4) | 0.738 | 0.837 |
+| Route, scene form (step B) | 0.212–0.294 telling per story (16 outputs, §4) | 11.22 | 23.76 |
+| Route, chapter form (step B) | as above | 8.97 | 21.40 |
+| One plan with its two routes, scene form | 0.42–0.59 | 23.17 | 48.37 |
+| One plan with its two routes, chapter form | 0.42–0.59 | 18.67 | 43.65 |
+| Whole design: 4 plans, 8 routes, scene form | none measured | 92.68 | 193.46 |
+| Whole design: 4 plans, 8 routes, chapter form | none measured | 74.69 | 174.59 |
+
+The measured figures come from a different writer, a shorter story and two choices, so they are not comparable with the bounds.
+
+### 7.8 What changed from round 1, and why
+
+- **Route bound, $13.04 → $11.22 (scene); $11.50 → $8.97 (chapter).** Round 1 charged the memory guard to all 13 chapter writes. Remember jobs run only for the chapters the reader reaches (`play.ts` lines 150, 186, 189–201), which is four, so the term is 4 × 0.9585.
+- **Memory per chapter, 0.49 → 0.9585.** Round 1 took two full jobs. The guard allows 36 logged calls (`record.ts` lines 558, 563–571).
+- **Scene writer, 0.1285 → 0.183.** The loop allows two failures per chapter (`write.ts` lines 300, 390), so six calls, not five. The chapter writer is unchanged at 0.040 (two attempts, the first at 16,000 output).
+- **Plan, 0.660 → 0.738.** The planner checks each plan it accepts (`planner.ts` lines 474, 483), and each check may make a second call per batch (`leaks.ts` lines 297, 302). Round 1 counted one call.
+- **New in round 2:** the fallback bounds (§7.6) and the pre-flight (§7.2).
+
+### 7.9 Approvals, caps, and what enforces nothing
+
+- **Approval 1 (step A):** N plans × 0.738 with the fallback removed, or × 0.837 with it on. Four plans: 2.95, or 3.35.
+- **Approval 2 (step B):** M routes × 11.22 (scene) or × 8.97 (chapter), or × 23.76 or × 21.40 with the fallback on, plus the plan. One plan's two routes with the plan: 23.17 (scene) or 18.67 (chapter); 48.37 or 43.65 with the fallback on.
+- **Nothing enforces these figures.** The site's daily and monthly limits (`src/story/service.ts` lines 67–76) are checked only where a call reserves spend (`roomFor`, lines 199–204; `reserve`, lines 239–243). These scripts never reserve, and `planStory` has no reservation (`src/story/planner.ts`). `withBudget` (`src/llm/budget.ts` line 170) is not installed by them either.
+- **The code's own reservations are lower in places than these bounds.** Memory counts two jobs (`service.ts` lines 102–104). The scene writer counts one retry (line 132). The plan counts one leak call per check (line 172). The memory, wording and plan terms count no fallback (lines 102–104, 154, 172). These bounds count what the code can do, not what its reservations hold.
+- **A code-level cap** (outside this card): a `--max-usd` guard in `plan-story` and `play` that runs the work under `withBudget`, with a `BudgetSource` whose `capUsd` is the approved figure (`src/llm/budget.ts` lines 18–34 and 170; `scripts/eval-run.ts` line 128 is the pattern). Alternatively pass `admit` to `keepWriting` (`src/story/play.ts` lines 133–137) so that each chapter written ahead must be admitted.
+- **After a run:** `plan-story` prints each planning call (lines 44–45), and `play` prints its total on success (line 82). `npm run report:cost -- --from <YYYY-MM-DD> --to <YYYY-MM-DD>` reconciles spend for a window. It is read-only: it opens one read-only transaction (`scripts/report-cost.ts` line 56). It reads whichever database `DATABASE_URL` names, and the local one when it is unset (lines 1–3, 53). It is **not** locked to the local database: it has no `lockToLocalDatabase` call, unlike `plan-story` (line 17), `play` (line 18) and `export-story` (line 15), which lock to it, so their calls land there. The report can therefore read the production ledger if `DATABASE_URL` names it. The C1 card still calls it "a read-only local `report:cost` script" (`plan/roadmap/01-evidence.md` line 60); that wording is out of date. `report:reading` (M3) is the same kind of tool (`scripts/report-reading.ts` lines 1–3; `plan/roadmap/01-evidence.md` line 38). Neither report is used in the two steps.
 
 ## 8. Decision rules (copied from the card)
 
@@ -281,8 +352,10 @@ Status: ready for PM selection; titles cleared to enter B1: none yet.
 ## 9. Open items and gaps
 
 - Not recorded anywhere in the repository: plan ids, run revisions, and each run's model and prompt version. The local `model_call` rows would show them. They were not read here.
-- The fallback effect (an `ANTHROPIC_API_KEY` in the environment) is not computed. Check the environment before step B.
-- Offers versus legal actions (§7.2): step A prints legal routes, not offer sets. A printed id may not be offered. The export check in §7.3 catches this only after the money is spent.
-- The bound takes the guard's maximum for memory (§7.4). A cheaper figure needs measurement, not a reading of the code.
+- The fallback is bounded (§7.6) for the default fallback model, Haiku, at the prices in `src/llm/prices.ts`. Another `LLM_FALLBACK_MODEL_*` value changes the figures. A model with no price entry is reserved at $0.20 per attempt (`src/story/service.ts` line 94; `UNKNOWN_CALL_USD`, `src/llm/spend.ts` line 35).
+- Offers versus legal actions (§7.3): step A prints legal routes, not offer sets. A printed id may not be offered. The export check in §7.4 catches this only after the money is spent.
+- The memory bound counts calls (§7.5, §7.6); it is not the job-by-job maximum. A tighter figure needs the job sequence and the real job composition, which are not visible in the code alone.
+- The leak-check batch count (§7.5) is not visible before a run.
 - The product form is not what the three scripts build by default (§3). The PM chooses the form before step B.
+- The C1 card (`plan/roadmap/01-evidence.md` line 60) calls `report:cost` local and read-only. The report reads whichever database `DATABASE_URL` names (§7.9). The card owner should correct that wording.
 - The earlier $3 cap is withdrawn: it was not a bound, and the arithmetic bound for one route is larger than that.

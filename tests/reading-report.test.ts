@@ -348,17 +348,20 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     const corrected = await createTestDb();
     try {
       await seedCard(corrected.db);
-      const { story_id } = await corrected.db
+      // The answer is stamped a day after the ending, so it falls inside the window and before as-of: the fixture's own clock, which
+      // SHIFT moved to close today, and not the wall clock at run time (a row stamped now() lands after as-of on any day of the run).
+      const ending = await corrected.db
         .selectFrom("reading_milestone")
         .innerJoin("story", "story.id", "reading_milestone.story_id")
-        .select("reading_milestone.story_id")
+        .select(["reading_milestone.story_id", "reading_milestone.created_at"])
         .where("reading_milestone.kind", "=", "finished")
         .where("story.reader_id", "=", "A")
         .executeTakeFirstOrThrow();
+      const answeredAt = new Date(ending.created_at.getTime() + DAY);
       const answer = (value: "yes" | "maybe" | "no") =>
         corrected.db
           .insertInto("reading_milestone")
-          .values({ story_id, kind: "feedback", chapter: 0, answer: value })
+          .values({ story_id: ending.story_id, kind: "feedback", chapter: 0, answer: value, created_at: answeredAt })
           .onConflict((conflict) => conflict.columns(["story_id", "kind", "chapter"]).doUpdateSet({ answer: value }))
           .execute();
       await answer("yes");

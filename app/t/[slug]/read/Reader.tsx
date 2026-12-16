@@ -90,6 +90,9 @@ const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
 export const READ_MISSING_STORY_NOTICE = "This edition isn’t available.";
+export function isCurrentMissingRecheckAttempt(attempt: number, current: number) {
+  return attempt === current;
+}
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
 const paused = (why: string, failed: boolean) =>
   `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
@@ -408,8 +411,10 @@ function Book({
   const choosingLive = useRef(false);
   const choiceReconcileAfter = useRef<{ storyId: string; read: number } | null>(null);
   const missingRecheckStarted = useRef<string | null>(null);
+  const missingRecheckAttempt = useRef(0); // only the newest recheck releases the guard: an older one cancelled by a restart must not
   const readerPage = useRef<HTMLElement | null>(null);
   const moveFocusToUnavailableExit = useRef(false);
+  const restoreFocusAfterRecovery = useRef(false);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -773,6 +778,7 @@ function Book({
     const tick = async () => {
       if (document.hidden && !recheckingMissing) return;
       const turn = ++reads.current.asked;
+      const attempt = recheckingMissing ? ++missingRecheckAttempt.current : 0;
       if (liveView?.ending) frontPolls.current += 1;
       try {
         if (document.hidden) return;
@@ -793,6 +799,7 @@ function Book({
           setMissingStory(storyId);
           return;
         }
+        if (missing && document.activeElement?.id === "unavailable-edition-exit") restoreFocusAfterRecovery.current = true;
         setMissingStory(null);
         // Only a story has chapters; the other answer says its world is closed.
         if (!("chapters" in next)) {
@@ -809,7 +816,7 @@ function Book({
           setReadIssue(storyId);
         }
       } finally {
-        if (recheckingMissing) {
+        if (recheckingMissing && isCurrentMissingRecheckAttempt(attempt, missingRecheckAttempt.current)) {
           if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
           setMissingRecheck((current) => (current === storyId ? null : current));
         }
@@ -828,9 +835,17 @@ function Book({
   }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
 
   useLayoutEffect(() => {
-    if (!unavailableEdition || !moveFocusToUnavailableExit.current) return;
-    moveFocusToUnavailableExit.current = false;
-    document.getElementById("unavailable-edition-exit")?.focus({ preventScroll: true });
+    if (unavailableEdition) {
+      if (!moveFocusToUnavailableExit.current) return;
+      moveFocusToUnavailableExit.current = false;
+      document.getElementById("unavailable-edition-exit")?.focus({ preventScroll: true });
+    } else if (restoreFocusAfterRecovery.current) {
+      // The exit link held focus and has left the page with the recovery: focus goes back into the reader, not to the body.
+      restoreFocusAfterRecovery.current = false;
+      if (!document.activeElement || document.activeElement === document.body) {
+        (document.getElementById("reading-anchor") ?? document.getElementById("continue"))?.focus({ preventScroll: true });
+      }
+    }
   }, [unavailableEdition]);
 
   // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.

@@ -1,3 +1,7 @@
+// Engine-only completions use first_visible_at only when it is completion evidence: a non-scene chapter, or a held chapter after
+// release, gets one fenced write that stores paragraphs and complete together, after polish and release checks. Live scene chapters
+// may stamp it when an earlier scene is stored, so they remain unknown. story_chapter has no updated_at, story_operation has no
+// chapter-release operation, and prose-call timestamps precede polish and completion.
 export type CostLength = "short" | "medium" | "novel";
 
 export interface CostCall {
@@ -10,12 +14,6 @@ export interface CostCall {
   attempt: number;
   fallbackUsed: boolean;
   cachedInputTokens: number | null;
-}
-
-export interface CostChapterCallEvidence {
-  createdAt: Date | string;
-  stage: string;
-  unit: string | null;
 }
 
 export interface CostStory {
@@ -38,6 +36,8 @@ export interface CostChapter {
   branch: string;
   complete: boolean;
   createdAt: Date | string;
+  /** first_visible_at when the writer's one-write path makes it evidence of completion; null otherwise. */
+  completionEvidenceAt: Date | string | null;
 }
 
 export interface CostChoice {
@@ -60,8 +60,6 @@ export interface CostReportInput {
   calls: CostCall[];
   /** Story-unit calls made before `to`, for starts in the window. */
   cohortCalls: CostCall[];
-  /** Final-branch story-chapter calls at any time, to detect completions after the historical cutoff. */
-  completionCalls: CostChapterCallEvidence[];
   stories: CostStory[];
   milestones: CostMilestone[];
   milestoneTablePresent: boolean;
@@ -259,7 +257,6 @@ function engineCompletion(
   story: CostStory,
   chapters: Map<string, CostChapter>,
   choices: Map<string, Map<number, string>>,
-  lastChapterCallAt: Map<string, number>,
   to: Date,
 ): EngineCompletion {
   const target = story.targetChapters;
@@ -268,8 +265,7 @@ function engineCompletion(
   if (!endingAction) return "incomplete";
   const chapter = chapters.get(`${story.storyId}\0${target}\0${endingAction}`);
   if (!chapter || !chapter.complete) return "incomplete";
-  const lastCallAt = lastChapterCallAt.get(`${story.storyId}\0${target}\0${endingAction}`);
-  return lastCallAt !== undefined && lastCallAt < to.getTime() ? "complete" : "unknown";
+  return chapter.completionEvidenceAt !== null && timeOf(chapter.completionEvidenceAt) < to.getTime() ? "complete" : "unknown";
 }
 
 function validLength(value: string | null): value is CostLength {
@@ -384,7 +380,6 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
   const unclassifiedCohortUsdMicros = { readerObserved: 0, scriptedOrUnknown: 0 };
   const cohortCosts = new Map<string, { knownUsdMicros: number; unpricedCalls: number }>();
 
-  const lastChapterCallAt = new Map<string, number>();
   for (const call of cohortCalls) {
     const storyId = storyIdFromUnit(call.unit);
     if (!storyId || !cohortStoryIds.has(storyId)) continue;
@@ -393,14 +388,6 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     if (cost === null) spend.unpricedCalls += 1;
     else spend.knownUsdMicros += cost;
     cohortCosts.set(storyId, spend);
-  }
-  for (const call of input.completionCalls) {
-    if (call.stage !== "story-chapter") continue;
-    const chapter = chapterUnit(call.unit);
-    if (!chapter || !scriptedOrUnknownIds.has(chapter.storyId)) continue;
-    const key = `${chapter.storyId}\0${chapter.number}\0${chapter.branch}`;
-    const at = timeOf(call.createdAt);
-    if (at > (lastChapterCallAt.get(key) ?? -Infinity)) lastChapterCallAt.set(key, at);
   }
 
   const addSpend = (totals: SpendTotals, storyId: string) => {
@@ -432,7 +419,7 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     }
     const total = scriptedOrUnknownLengths[length];
     total.starts += 1;
-    const completion = engineCompletion(story, chapters, choices, lastChapterCallAt, input.to);
+    const completion = engineCompletion(story, chapters, choices, input.to);
     if (completion === "complete") total.engineOnlyCompletions += 1;
     else if (completion === "incomplete") total.incompleteAtTo += 1;
     else total.unknownAsOfTo += 1;
@@ -518,7 +505,7 @@ export function formatCostReport(report: CostReport): string {
   }
   lines.push(
     `Per-length no-started-milestone cohort (scripted or unknown; cohort calls through ${date(report.to)}):`,
-    "  Length | starts | engine-only completions with final-chapter calls before to | incomplete at to | unknown as of to | known spend | spend/start | spend/completion | unpriced calls",
+    "  Length | starts | engine-only completions with post-completion evidence before to | incomplete at to | unknown as of to | known spend | spend/start | spend/completion | unpriced calls",
   );
   for (const length of ["short", "medium", "novel"] as const) {
     const row = report.scriptedOrUnknownLengths[length];

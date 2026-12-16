@@ -58,10 +58,10 @@ describe("cost report", () => {
       { storyId: "shelf-1", createdAt: at(1), actor: "shelf", length: "short", targetChapters: 4 },
     ];
     const chapters: CostChapter[] = [
-      { storyId: "read-1", number: 1, branch: "", complete: true, createdAt: at(2) },
-      { storyId: "read-1", number: 2, branch: "left", complete: true, createdAt: at(3) },
-      { storyId: "read-1", number: 2, branch: "right", complete: true, createdAt: at(3) },
-      { storyId: "read-1", number: 3, branch: "follow", complete: true, createdAt: at(3) },
+      { storyId: "read-1", number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null },
+      { storyId: "read-1", number: 2, branch: "left", complete: true, createdAt: at(3), completionEvidenceAt: null },
+      { storyId: "read-1", number: 2, branch: "right", complete: true, createdAt: at(3), completionEvidenceAt: null },
+      { storyId: "read-1", number: 3, branch: "follow", complete: true, createdAt: at(3), completionEvidenceAt: null },
     ];
     const choices: CostChoice[] = [{ storyId: "read-1", after: 1, action: "left", createdAt: at(3) }];
     const poolLinks: CostPoolLink[] = [{ storyId: "shelf-1", sharedShelf: true, ask: false }];
@@ -71,7 +71,6 @@ describe("cost report", () => {
       to,
       calls,
       cohortCalls: calls,
-      completionCalls: calls,
       stories,
       milestones: [],
       milestoneTablePresent: true,
@@ -127,12 +126,12 @@ describe("cost report", () => {
       call({ id: "late-finish", unit: "story/late/2/exit", costUsd: "0.070000", createdAt: at(16) }),
     ];
     const chapters: CostChapter[] = [
-      { storyId: "finished", number: 1, branch: "", complete: true, createdAt: at(2) },
-      { storyId: "finished", number: 2, branch: "start", complete: true, createdAt: at(4) },
-      { storyId: "abandoned", number: 1, branch: "", complete: true, createdAt: at(3) },
-      { storyId: "late", number: 1, branch: "", complete: true, createdAt: at(4) },
-      // The current complete flag is not historical evidence: the final branch's billed call is after --to.
-      { storyId: "late", number: 2, branch: "exit", complete: true, createdAt: at(14) },
+      { storyId: "finished", number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null },
+      { storyId: "finished", number: 2, branch: "start", complete: true, createdAt: at(4), completionEvidenceAt: at(10) },
+      { storyId: "abandoned", number: 1, branch: "", complete: true, createdAt: at(3), completionEvidenceAt: null },
+      { storyId: "late", number: 1, branch: "", complete: true, createdAt: at(4), completionEvidenceAt: null },
+      // A current complete flag is not historical evidence when first visibility followed the cutoff.
+      { storyId: "late", number: 2, branch: "exit", complete: true, createdAt: at(14), completionEvidenceAt: at(16) },
     ];
     const choices: CostChoice[] = [
       { storyId: "finished", after: 1, action: "start", createdAt: at(4) },
@@ -144,7 +143,6 @@ describe("cost report", () => {
       to,
       calls,
       cohortCalls: calls,
-      completionCalls: calls,
       stories,
       milestones: [],
       milestoneTablePresent: true,
@@ -163,6 +161,58 @@ describe("cost report", () => {
       usdPerEngineCompletionMicros: 200_000,
     });
     expect(report.buckets.chosen.knownUsdMicros).toBe(200_000);
+  });
+
+  it("counts engine completion only when completion evidence precedes the cutoff", () => {
+    const stories: CostStory[] = ["before", "after", "missing"].map((storyId) => ({
+      storyId,
+      createdAt: at(2),
+      actor: "eval",
+      length: "medium",
+      targetChapters: 2,
+    }));
+    const calls = stories.flatMap(({ storyId }) => [
+      call({ id: `${storyId}-start`, unit: `story/${storyId}/1/start`, createdAt: at(3) }),
+      // All final prose calls precede `to`; the writer may still polish or check them afterwards.
+      call({ id: `${storyId}-final`, unit: `story/${storyId}/2/finish`, createdAt: at(15) }),
+    ]);
+    const chapters: CostChapter[] = stories.flatMap(({ storyId }) => [
+      { storyId, number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null },
+      {
+        storyId,
+        number: 2,
+        branch: "finish",
+        complete: true,
+        createdAt: at(14),
+        completionEvidenceAt: storyId === "before" ? at(10) : storyId === "after" ? at(16) : null,
+      },
+    ]);
+    const choices: CostChoice[] = stories.map(({ storyId }) => ({
+      storyId,
+      after: 1,
+      action: "finish",
+      createdAt: at(4),
+    }));
+
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      stories,
+      milestones: [],
+      milestoneTablePresent: true,
+      chapters,
+      choices,
+      poolLinks: [],
+    });
+
+    expect(report.scriptedOrUnknownLengths.medium).toMatchObject({
+      starts: 3,
+      engineOnlyCompletions: 1,
+      incompleteAtTo: 0,
+      unknownAsOfTo: 2,
+    });
   });
 
   it("keeps reader-observed finishes separate from stories with no started milestone", () => {
@@ -186,10 +236,10 @@ describe("cost report", () => {
       call({ id: "unobserved-first", unit: "story/unobserved/1/start", costUsd: "0.040000" }),
     ];
     const chapters: CostChapter[] = [
-      { storyId: "observed-finished", number: 1, branch: "", complete: true, createdAt: at(1) },
-      { storyId: "observed-finished", number: 2, branch: "end", complete: true, createdAt: at(3) },
-      { storyId: "observed-open", number: 1, branch: "", complete: true, createdAt: at(2) },
-      { storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(3) },
+      { storyId: "observed-finished", number: 1, branch: "", complete: true, createdAt: at(1), completionEvidenceAt: null },
+      { storyId: "observed-finished", number: 2, branch: "end", complete: true, createdAt: at(3), completionEvidenceAt: null },
+      { storyId: "observed-open", number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null },
+      { storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(3), completionEvidenceAt: null },
     ];
 
     const report = aggregateCostReport({
@@ -197,7 +247,6 @@ describe("cost report", () => {
       to,
       calls,
       cohortCalls: calls,
-      completionCalls: calls,
       stories,
       milestones,
       milestoneTablePresent: true,
@@ -230,11 +279,10 @@ describe("cost report", () => {
       to,
       calls,
       cohortCalls: calls,
-      completionCalls: [],
       stories: [{ storyId: "unobserved", createdAt: at(2), actor: "eval", length: "short", targetChapters: 2 }],
       milestones: [],
       milestoneTablePresent: false,
-      chapters: [{ storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(2) }],
+      chapters: [{ storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null }],
       choices: [],
       poolLinks: [],
     });

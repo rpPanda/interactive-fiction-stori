@@ -28,7 +28,7 @@ To learn whether a reader finishes a short story and starts another, and how lon
 bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run --silent prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
 ```
 
-On a local database, `npm run --silent prune:milestones` needs no flag. The tool prints its target (host, port and database, never credentials) to stderr first and refuses a non-local target unless `--confirm-host` names its host exactly. With `--silent`, stdout is only the number of rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
+With `DATABASE_URL` unset, `npm run --silent prune:milestones` works on the local default database and needs no flag. A `DATABASE_URL` that is set, even one on this machine (a tunnel to the cloud, say), and a target that is not local, need `--confirm-host` naming its host exactly. The tool prints its target (host, port and database, never credentials) to stderr first. With `--silent`, stdout is only the number of rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
 
 ## Reports
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ROMANCE_SETTINGS, ROMANCE_SHORT } from "@/fixtures/stories/romance";
-import type { Db } from "@/src/db";
+import { DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { readingReport, RETENTION_DAYS, reportWindow, type MilestoneKind, type MilestoneRow, type ReadingReport } from "@/src/story/reading-report";
 import { appendStoryOperations } from "@/src/story/store";
 import { pruneTarget } from "@/scripts/prune-milestones";
@@ -199,8 +199,9 @@ describe("the reader cohort report", () => {
 });
 
 describe("the report's dates", () => {
+  const LATER = new Date("2026-12-18T00:00:00Z");
   it("reads three UTC days, and refuses a malformed, reversed, empty or unclosed window", () => {
-    expect(reportWindow({ from: "2026-12-01", to: "2026-12-17", asOf: "2026-12-17" })).toEqual({ from: FROM, to: TO, asOf: TO });
+    expect(reportWindow({ from: "2026-12-01", to: "2026-12-17", asOf: "2026-12-17" }, LATER)).toEqual({ from: FROM, to: TO, asOf: TO });
     const refused = [
       {},
       { from: "2026-12-01", to: "2026-12-17" },
@@ -212,21 +213,45 @@ describe("the report's dates", () => {
       { from: "2026-12-01", to: "2026-12-01", asOf: "2026-12-17" },
       { from: "2026-12-01", to: "2026-12-17", asOf: "2026-12-16" },
     ];
-    for (const args of refused) expect(() => reportWindow(args), JSON.stringify(args)).toThrow();
+    for (const args of refused) expect(() => reportWindow(args, LATER), JSON.stringify(args)).toThrow();
+  });
+
+  it("refuses an as-of later than the clock, and reads one on the clock's own day", () => {
+    expect(() => reportWindow({ from: "2026-12-01", to: "2026-12-16", asOf: "2026-12-17" }, NOW)).toThrow(/--as-of must not be later than now/);
+    expect(reportWindow({ from: "2026-12-01", to: "2026-12-16", asOf: "2026-12-16" }, NOW)).toEqual({
+      from: FROM,
+      to: new Date("2026-12-16T00:00:00Z"),
+      asOf: new Date("2026-12-16T00:00:00Z"),
+    });
   });
 });
 
 const LOCAL = "postgres://eoo:eoo@localhost:54391/eoo";
 const CLOUD_HOST = "ep-cool-darkness-123456.eu-central-1.aws.neon.tech";
 const CLOUD = `postgres://owner:secret@${CLOUD_HOST}/neondb`;
+const TUNNEL = "postgres://owner:secret@localhost:5433/neondb";
 const PRUNE_USAGE = "prune:milestones takes only --confirm-host <host>";
 
 describe("the prune guard", () => {
-  // The environment names no cloud database, so the URL and the arguments decide.
+  // No DATABASE_URL and no cloud database in the environment: the URL and the arguments decide.
   const alone = {};
 
-  it("runs on a local database with no flag, and names it by host, port and database only", () => {
-    expect(pruneTarget(LOCAL, [], alone)).toEqual({ ok: true, target: "localhost:54391/eoo" });
+  it("runs on the default database with no flag while DATABASE_URL is unset, and names it by host, port and database only", () => {
+    expect(pruneTarget(DEFAULT_DATABASE_URL, [], alone)).toEqual({ ok: true, target: "localhost:54391/eoo" });
+  });
+
+  it("refuses a set DATABASE_URL with no flag, even a loopback one: a tunnel to the cloud, with CLOUD_DATABASE_URL unset or another direct URL", () => {
+    expect(pruneTarget(TUNNEL, [], { DATABASE_URL: TUNNEL })).toMatchObject({ ok: false, target: "localhost:5433/neondb", message: expect.stringContaining("--confirm-host localhost") });
+    expect(pruneTarget(TUNNEL, [], { DATABASE_URL: TUNNEL, CLOUD_DATABASE_URL: CLOUD })).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
+    expect(pruneTarget(LOCAL, [], { DATABASE_URL: LOCAL })).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
+  });
+
+  it("passes a set loopback DATABASE_URL only when --confirm-host names its host exactly", () => {
+    const env = { DATABASE_URL: TUNNEL, CLOUD_DATABASE_URL: CLOUD };
+    expect(pruneTarget(TUNNEL, ["--confirm-host", "localhost"], env)).toEqual({ ok: true, target: "localhost:5433/neondb" });
+    for (const wrong of ["127.0.0.1", "localhost.", CLOUD_HOST]) {
+      expect(pruneTarget(TUNNEL, ["--confirm-host", wrong], env), wrong).toMatchObject({ ok: false, message: "--confirm-host does not match the target host" });
+    }
   });
 
   it("refuses a cloud database without the flag, names the host the flag must repeat, and prints no credentials", () => {
@@ -266,7 +291,10 @@ describe("the prune guard", () => {
   });
 });
 
-const WINDOW = ["--from", "2026-12-01", "--to", "2026-12-17", "--as-of", "2026-12-17"];
+// The report refuses an as-of after the clock, so the card's dates move to close today (UTC): its figures do not depend on them.
+const SHIFT = new Date(new Date().toISOString().slice(0, 10)).getTime() - TO.getTime();
+const day = (time: number) => new Date(time).toISOString().slice(0, 10);
+const WINDOW = ["--from", day(FROM.getTime() + SHIFT), "--to", day(TO.getTime() + SHIFT), "--as-of", day(TO.getTime() + SHIFT)];
 
 /** The card's fixture as the app stores it: each story begun with the short plan, then its observations. */
 async function seedCard(db: Db): Promise<void> {
@@ -282,7 +310,7 @@ async function seedCard(db: Db): Promise<void> {
   }
   await db
     .insertInto("reading_milestone")
-    .values(CARD.map((o) => ({ story_id: storyIds.get(o.storyId)!, kind: o.kind, chapter: o.chapter, created_at: o.at, elapsed_ms: o.elapsedMs, answer: o.answer })))
+    .values(CARD.map((o) => ({ story_id: storyIds.get(o.storyId)!, kind: o.kind, chapter: o.chapter, created_at: new Date(o.at.getTime() + SHIFT), elapsed_ms: o.elapsedMs, answer: o.answer })))
     .execute();
 }
 
@@ -352,7 +380,7 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
       const refused = await refusal(pruneScript(["--dry-run"], pruned.url));
       expect(refused).toMatchObject({ code: 1, stderr: expect.stringContaining(PRUNE_USAGE) });
       expect(refused.stderr).not.toContain("--dry-run");
-      const { stdout } = await pruneScript([], pruned.url);
+      const { stdout } = await pruneScript(["--confirm-host", new URL(pruned.url).hostname], pruned.url);
       expect(stdout).toBe("1\n");
       expect(await pruned.db.selectFrom("reading_milestone").select("kind").execute()).toEqual([{ kind: "page_seen" }]);
     } finally {

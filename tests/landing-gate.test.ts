@@ -46,6 +46,9 @@ describe("the front page with the sign-in gate on", () => {
     expect(await outcome("/t/some-title/cover")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover");
     expect(await outcome("/t/some-title/cover.png/more")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover.png%2Fmore");
     expect(await outcome("/t/some-title/cover.png", "POST")).toBe("refused 401");
+    expect(await outcome("/t/some-title/cover.png/")).toMatch(/^redirect /);
+    expect(await outcome("/t/some-title/COVER.PNG")).toMatch(/^redirect /);
+    expect(await outcome("/t/some-title/cover%2Epng")).toMatch(/^redirect /);
   });
 
   it("refuses a write to a title or its first chapter with no session: 401, not a page", async () => {

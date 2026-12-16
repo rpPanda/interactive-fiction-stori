@@ -12,6 +12,29 @@ import { worldLine, type Title } from "./titles";
 
 const PUBLIC_VIEWER: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 
+/** Bounds on the work a request does: a description's length, a cover picture's bytes, and its width and height. */
+const DESCRIPTION_MAX = 200;
+const PICTURE_BYTES = 2_000_000;
+const PICTURE_SIDE = 2048;
+
+/**
+ * The characters the renderer draws from its bundled regular sans with no further file: printable ASCII, Latin-1 except U+00AD, and
+ * the dashes and quotes listed. Any other character makes it fetch a font (Google Fonts) or an emoji image (jsDelivr), so a title is
+ * cut to these before it is drawn. Checked character by character against the installed @vercel/og; tests/preview-pages.test.ts
+ * draws the whole set and asserts no fetch.
+ */
+const DRAWN = /^[\x20-\x7e\u00a0-\u00ac\u00ae-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d]$/;
+
+/** The text as the renderer can draw it: NFC-normalised, its drawable characters only, in one line, at most `max` long; "" when none is. */
+export function drawable(text: string, max: number): string {
+  return Array.from(text.normalize("NFC"))
+    .filter((ch) => DRAWN.test(ch))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
 /** The site's own address, from BETTER_AUTH_URL; null when it is unset or is not a web address. */
 export function publicOrigin(): string | null {
   try {
@@ -42,7 +65,7 @@ export async function sampleMetadata(db: Db, slug: string, page: string, generic
   const url = `${origin}/t/${title.slug}${page}`;
   const image = `${origin}/t/${title.slug}/cover.png`;
   const line = await worldLine(db, title.world.id);
-  const description = line ? firstSentence(line) : undefined;
+  const description = line ? firstSentence(line).slice(0, DESCRIPTION_MAX) : undefined;
   return {
     title: title.title,
     description,
@@ -59,15 +82,34 @@ export async function sampleMetadata(db: Db, slug: string, page: string, generic
   };
 }
 
-/** The title's drawn picture as bytes, read from the store the /plates route serves; null when it has none, or it cannot be read. */
+/** The title's drawn picture as bytes, read from the store the /plates route serves; null when it has none, cannot be read, or is too big to draw. */
 export async function pictureOf(db: Db, title: Title): Promise<Uint8Array | null> {
   try {
     const plate = await plateFor(db, title);
     if (!plate) return null;
     const [, , worldId, file] = new URL(plate.src, "http://plates.invalid").pathname.split("/");
     const named = parsePlateName(file ?? "");
-    return named?.ext === "webp" && worldId ? await readPlate(worldId, named.place, undefined, named.style, named.kind) : null;
+    const bytes = named?.ext === "webp" && worldId ? await readPlate(worldId, named.place, undefined, named.style, named.kind) : null;
+    return bytes && pictureWithinLimits(bytes) ? bytes : null;
   } catch {
     return null;
   }
+}
+
+/** Whether a WebP is small enough to draw inside a request: at most PICTURE_BYTES, and no wider or taller than PICTURE_SIDE by its header. */
+export function pictureWithinLimits(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > PICTURE_BYTES || bytes.byteLength < 30) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57454250) return false;
+  const kind = String.fromCharCode(...bytes.subarray(12, 16));
+  const lossyOrLossless = view.getUint32(21, true);
+  const [width, height] =
+    kind === "VP8 "
+      ? [view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff]
+      : kind === "VP8L"
+        ? [(lossyOrLossless & 0x3fff) + 1, ((lossyOrLossless >> 14) & 0x3fff) + 1]
+        : kind === "VP8X"
+          ? [1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)), 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16))]
+          : [0, 0];
+  return width > 0 && height > 0 && width <= PICTURE_SIDE && height <= PICTURE_SIDE;
 }

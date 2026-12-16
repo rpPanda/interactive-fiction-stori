@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { GENRES, type Genre } from "@/lib/catalogue";
 import { storyDb } from "@/src/story/service";
-import { pictureOf, sharedSample } from "@/src/story/share";
+import { drawable, pictureOf, sharedSample } from "@/src/story/share";
 import type { Title } from "@/src/story/titles";
 
 // A title's cover for a shared link: 1200 × 630, the book at its own ratio (1 : 1.55) with its title and world printed beside it.
@@ -45,8 +45,12 @@ const BAND: Record<Genre, { band: string; ink: string }> = {
 
 function Sheet({ title: t, picture }: { title: Title; picture: Uint8Array | null }) {
   const { band, ink } = BAND[t.genre];
+  const title = drawable(t.title, 120) || "A sample from ifstori";
+  const world = drawable(t.world.name, 120);
+  const hook = drawable(t.hook, 160);
+  const question = drawable(t.question, 160) || title;
   const src = picture ? `data:image/webp;base64,${Buffer.from(picture).toString("base64")}` : null;
-  const size = t.title.length <= 18 ? 92 : t.title.length <= 36 ? 72 : 56;
+  const size = title.length <= 18 ? 92 : title.length <= 36 ? 72 : 56;
   return (
     <div style={{ display: "flex", width: "100%", height: "100%", alignItems: "center", gap: 80, padding: "0 80px", background: GREYBOARD, color: INK }}>
       <div style={{ display: "flex", flexDirection: "column", flex: "none", width: 330, height: 512, background: band, color: ink }}>
@@ -58,19 +62,19 @@ function Sheet({ title: t, picture }: { title: Title; picture: Uint8Array | null
           {src ? (
             <div style={{ display: "flex", width: 330, height: 336, backgroundImage: `url(${src})`, backgroundSize: "cover", backgroundPosition: "center" }} />
           ) : (
-            <div style={{ display: "flex", padding: 22, fontSize: 40, fontWeight: 800, lineHeight: 0.94, color: band }}>{t.question}</div>
+            <div style={{ display: "flex", padding: 22, fontSize: 40, fontWeight: 800, lineHeight: 0.94, color: band }}>{question}</div>
           )}
         </div>
         <div style={{ display: "flex", flexDirection: "column", padding: "18px 22px 22px" }}>
-          <div style={{ display: "flex", fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{t.title}</div>
-          {t.hook ? <div style={{ display: "flex", marginTop: 8, fontSize: 16, lineHeight: 1.3 }}>{t.hook}</div> : null}
+          <div style={{ display: "flex", fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{title}</div>
+          {hook ? <div style={{ display: "flex", marginTop: 8, fontSize: 16, lineHeight: 1.3 }}>{hook}</div> : null}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, height: 512 }}>
         <div style={{ display: "flex", fontSize: 26, color: INK_2 }}>{GENRES[t.genre].label}</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", fontSize: size, fontWeight: 800, lineHeight: 1.02 }}>{t.title}</div>
-          <div style={{ display: "flex", marginTop: 28, fontSize: 36 }}>{`Set in ${t.world.name}`}</div>
+          <div style={{ display: "flex", fontSize: size, fontWeight: 800, lineHeight: 1.02 }}>{title}</div>
+          {world ? <div style={{ display: "flex", marginTop: 28, fontSize: 36 }}>{`Set in ${world}`}</div> : null}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <Mark color={INK} height={36} />

@@ -14,7 +14,7 @@ Source: GitHub `origin` is https://github.com/rpPanda/interactive-fiction-stori.
 2. `npx wrangler login`, then `npm run cloud:setup`. It creates the R2 bucket, the queue and the Hyperdrive config, and writes the Hyperdrive id into `wrangler.jsonc`. Safe to re-run.
 3. `npm run cloud:copy -- --yes` migrates the cloud database, **replaces all its data** with the local database's (local Docker must be up), and prints a row-count table. `--allow-local` is only for a local target.
 4. `npm run cloud:plates` uploads the drawn pictures from `.data/plates` (set `PLATES_DIR` for another folder; `-- --dry-run` lists first).
-5. `export OPENAI_API_KEY=… ANTHROPIC_API_KEY=…`, then `npm run cloud:secrets` sets all four secrets (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `BETTER_AUTH_SECRET`, `WORK_SECRET`). Values are never printed.
+5. `export OPENAI_API_KEY=… ANTHROPIC_API_KEY=…`, then `npm run cloud:secrets` sets all five secrets (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `BETTER_AUTH_SECRET`, `WORK_SECRET`, `KEY_ENCRYPTION_KEY`). Values are never printed.
 
 ## Deploy
 
@@ -32,7 +32,7 @@ Run from a checkout whose gates pass (`npm run typecheck`, `npm run lint`, `npm 
 
 `npm run cf:preview` builds and runs the Worker locally on port 3461 (Hyperdrive points at the local Postgres on 54391).
 
-The latest migrations are `0039_rights_confirmation.sql` and `0040_world_source_embedding.sql`. Migrations 0004 and 0031 are not in the repository (0031 was never used). Migration 0039 closes no existing public world, and its rollout list (`db/rollout/0039-close-unconfirmed-worlds.sql`) is read-only; the migrator does not run it. The cloud database's migration level is not recorded here; step 1 reports it. Apply 0040 before deploying code that reads its indexing reservation table.
+The latest migrations are `0039_rights_confirmation.sql` and `0040_world_source_embedding.sql`, and `0041_reading_milestone.sql` is in the repository too. The roadmap work has not applied 0041 to the cloud database (operator to confirm). Migrations 0004 and 0031 are not in the repository (0031 was never used). Migration 0039 closes no existing public world, and its rollout list (`db/rollout/0039-close-unconfirmed-worlds.sql`) is read-only; the migrator does not run it. The cloud database's migration level is not recorded here; step 1 reports it. Apply 0040 before deploying code that reads its indexing reservation table.
 
 ## Rolling back
 
@@ -43,7 +43,7 @@ The latest migrations are `0039_rights_confirmation.sql` and `0040_world_source_
 
 ## Recovery drill (O2)
 
-The operator runs this drill. This section only describes it: the drill has not been run. A local rehearsal proves the steps on a local database. It does not prove the provider's restore window, restore speed or escrow custody. Anything that depends on provider behaviour git cannot show is marked **UNVERIFIED: operator to confirm with the provider**.
+This is a runbook for the operator. The live drill has not been run. Section 3 is a local rehearsal on the local Compose Postgres. It is evidence for the procedure only: it does not prove the provider's restore window, restore speed or escrow custody. Anything that depends on provider behaviour git cannot show is marked **UNVERIFIED: operator to confirm with the provider**.
 
 **`npm run cloud:copy` is never a restore rehearsal.** It wipes its target and loads the local database into it, so it cannot show that a backup restores. Never run it on the live database (see "Rolling back" and "Known limits").
 
@@ -58,13 +58,13 @@ Record a custodian and a recovery method for each row, never a value. No key, pa
 | Source code | GitHub `origin` and each local checkout (DEPLOY.md, "What this is"). No deploy workflow. |  | Clone from `origin`; `npm run deploy` builds and uploads |  |
 | Cloudflare and Neon logins | DEPLOY.md, "First-time setup" (`npx wrangler login`, `npx neonctl@latest login`) |  | UNVERIFIED: operator to confirm with the provider how account access is recovered |  |
 | Neon database: branch `production`, database `neondb`, including accounts and sessions (`auth_*` tables) | Named in DEPLOY.md, "What this is". Schema in `db/migrations/`. |  | UNVERIFIED: operator to confirm with the provider the restore window, and whether point-in-time or branch restore is available |  |
-| Independent snapshot of the database | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup of the cloud. |  | Operator to state whether any dump exists outside git. UNVERIFIED: operator to confirm with the provider |  |
-| R2 bucket `ifstori-plates`: drawn pictures (places and the other kinds, such as headpieces and frontispieces), each with its rating record | `wrangler.jsonc` (binding `PLATES`); key format in the header of `scripts/cloud-plates.ts`. Local copy: `.data/plates` (git-ignored). |  | `npm run cloud:plates` uploads from a directory (drill step 6). UNVERIFIED: operator to confirm with the provider whether bucket versioning is on |  |
+| Independent snapshot of the database | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup of the cloud. |  | Operator to state whether any dump exists outside git. UNVERIFIED: operator to confirm with the provider. A snapshot can sit outside the provider's history window and still be usable. |  |
+| R2 bucket `ifstori-plates`: drawn pictures (places and the other kinds, such as headpieces and frontispieces), each with its rating record | `wrangler.jsonc` (binding `PLATES`); key format in the header of `scripts/cloud-plates.ts`. Local copy: `.data/plates` (git-ignored). |  | `npm run cloud:plates` uploads from a directory, and only to `ifstori-plates` (section 3, step 10). UNVERIFIED: operator to confirm with the provider whether bucket versioning is on. R2 restore stays UNVERIFIED. |  |
 | Shipped covers and place pictures | Tracked in git: `public/covers/` and `public/plates/` |  | Redeploy from the checkout (`npm run deploy`) |  |
 | Master images behind the shipped pictures | `.gitignore` (`/.impeccable/assets/`): never committed |  | Operator's machine only, as far as git shows |  |
 | Deployment configuration | `wrangler.jsonc`: routes, bindings, queue, vars and the Hyperdrive id |  | `npm run cloud:setup` recreates what is missing and rewrites the Hyperdrive id in `wrangler.jsonc`: review that diff |  |
-| Hyperdrive config `ifstori-db` (holds the database connection string) | `scripts/cloud/setup.sh`; DEPLOY.md, "Secrets" |  | `npm run cloud:setup` creates it if missing (needs `CLOUD_DATABASE_URL`). Change it with `npx wrangler hyperdrive update ifstori-db` |  |
-| Queue `ifstori-work` (producer binding `WORK`; consumer in the Worker) | `wrangler.jsonc` (`queues`); sends in `src/work/index.ts`; consumer in `cloudflare/worker.ts` |  | Recreated by `npm run cloud:setup`. **Stop and drain: no command in the repository.** UNVERIFIED: operator to confirm with the provider how to pause or remove the consumer, count the messages and purge them |  |
+| Hyperdrive config `ifstori-db` (holds the database connection string) | `scripts/cloud/setup.sh`; DEPLOY.md, "Secrets" |  | `npm run cloud:setup` creates it if missing (needs `CLOUD_DATABASE_URL`). Changing it is live: section 6 only |  |
+| Queue `ifstori-work` (producer binding `WORK`; consumer in the Worker) | `wrangler.jsonc` (`queues`); sends in `src/work/index.ts`; consumer in `cloudflare/worker.ts` |  | Recreated by `npm run cloud:setup`. Pause, drain and purge are live: section 6 only. UNVERIFIED: operator to confirm with the provider how each behaves |  |
 | `KEY_ENCRYPTION_KEY` | `deploy.env`; sent to the Worker by `scripts/cloud/secrets.sh` |  | Escrow. Changing it makes every saved reader key unreadable (DEPLOY.md, "The master key") |  |
 | `BETTER_AUTH_SECRET` | `deploy.env`; sent by `scripts/cloud/secrets.sh` |  | Escrow. Changing it signs everyone out (DEPLOY.md, "Secrets") |  |
 | `WORK_SECRET` | `deploy.env`; shared by the queue consumer and `/internal/work` |  | Escrow. Change it in one step, because the consumer and `/internal/work` share it (DEPLOY.md, "Secrets") |  |
@@ -74,11 +74,11 @@ Record a custodian and a recovery method for each row, never a value. No key, pa
 
 Before a drill, check the escrow copy:
 
-- List the names only: `grep -o '^[A-Z_]*=' <copy>`. The copy must hold `KEY_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET` and `WORK_SECRET`.
+- List the names only: `grep -o '^[A-Z_]*=' "$DRILL_KEY_FILE"` (or the copy's path). A copy of `deploy.env` must hold `KEY_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET` and `WORK_SECRET`.
 - Do not source `scripts/cloud/env.sh` against a copy you have not checked. It appends any missing one of those three secrets to the file it reads, and it sets that file to mode 600. A new `KEY_ENCRYPTION_KEY` makes every saved key unreadable (DEPLOY.md, "The master key").
 - On a new machine, the first source creates `~/.config/ifstori/deploy.env` and generates all three. Put the copy in place, or set `CLOUD_ENV_FILE` to it, before the first source.
 - A variable already exported in the shell wins over the file. Use a clean shell.
-- `scripts/cloud/env.sh` also drops the final `=` of a base64 value, so a loaded key has 43 characters, not 44. The app still opens it. Read a key from the file line, as in drill step 5, not from a sourced environment.
+- For the generated 32-byte key line that `scripts/cloud/env.sh` loads, bash `read` with `IFS='='` drops the final `=`, so the loaded value has 43 characters, not 44 (observed here). Other reads may keep it. The app decodes both forms to the same 32 bytes. Read the key from the file line, as section 3, step 9 does, and not from a sourced environment.
 
 ### 2. Targets
 
@@ -89,87 +89,333 @@ Agree these before the drill. A restore point older than the restore window in t
 | Maximum acceptable data loss (RPO) |  |  |  |
 | Recovery time (RTO) |  |  |  |
 
-### 3. The drill
+### 3. Local rehearsal
 
-The drill uses synthetic accounts and data only. It uses no reader data, no production secret and no production target, and it changes no budget. The repository has no seed script, so record how you built the synthetic data. Make the world and the edition by a route that makes no model call: a story, a build or a cover is paid work.
+This runs on the local Compose Postgres only, with two scratch databases and one scratch role that the operator creates and drops. It is the procedure's evidence, not the live drill.
 
-1. **Disposable source.** Use a disposable database: the Compose database from `npm run db:up`, or a new one. Set `DATABASE_URL` to it only. `scripts/auth-user.ts` reads `DATABASE_URL` through `createDb`.
-   - Make three synthetic accounts with `npm run auth:user -- --email <address> --name <name>`: an author W (add `--author`), and two readers, A and B. Use a test password (`AUTH_PASSWORD`, or the hidden prompt) and addresses that go nowhere.
-   - W owns one world (`world.owner_id`). A owns one edition (a `story` row with `reader_id` A) and one library position (a `reader_store` row for A).
-   - Make a drill master key with `openssl rand -base64 32`, and keep it in a drill escrow copy. It is not the production key. Start the source with it in `KEY_ENCRYPTION_KEY`.
-   - Sign in as A and save a synthetic provider key on `/settings`. Make the value up: it must not be a real key, and it must pass the shape check (12 to 256 printable characters, no spaces; `validKeyShape` in `src/keys/crypto.ts`). Saving calls no provider (`saveReaderKey` in `src/keys/store.ts`). Record the masked hint (`key_hint`) and the row counts, never the value.
-2. **Restore point.** Take it after step 1 and record its time. The method is the one in the inventory (UNVERIFIED: operator to confirm with the provider), or for a local rehearsal a dump of the disposable source. Record the time, not an address. Record row counts for `auth_user`, `world`, `story`, `story_chapter`, `reader_store` and `reader_key`.
-3. **Isolated target.** Restore into a new, empty database. It is never the production branch, never the `ifstori-db` config, and never a database that holds reader data. Then:
-   - No provider keys. For a local target, run the app with `env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY` (`plan/roadmap/EXECUTION.md`, "Hard limits"). For a Worker, set no provider secrets.
-   - No mail. The repository has no mail transport yet, and invitations are sent by hand (DEPLOY.md, "Accounts").
-   - No live queue. Bind no `WORK` producer to `ifstori-work`, and run no consumer for it. Without a `WORK` binding, `src/work/index.ts` runs work in the same process after the response, so a target with keys could spend.
-4. **Verify.** Use a read-only session on the restore target, and keep its address with the operator:
+Rules:
 
-   ```sql
-   select name from kysely_migration order by name;
-   select name, default_version from pg_available_extensions where name = 'vector';
-   select extname from pg_extension where extname = 'vector';
-   select owner_id from world where id = '<world id>';
-   select reader_id from story where id = '<edition id>';
-   select count(*) from story_chapter where story_id = '<edition id>';
-   select key from reader_store where user_id = '<A id>';
+- `npm run db:up` starts the shared Compose database. Use it only for the scratch databases. Never migrate the shared `eoo` database. The Compose superuser is used for steps 1 and 13 only.
+- Unset every provider variable by name, in every shell and process of the drill: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_PRIMARY_API_KEY`, `LLM_FALLBACK_API_KEY`, and the `LLM_PRIMARY_*` and `LLM_FALLBACK_*` overrides (`src/llm/providers.ts`). Check the names with `git grep -n -E "LLM_(PRIMARY|FALLBACK)_|OPENAI_API_KEY|ANTHROPIC_API_KEY" -- app src lib cloudflare scripts components` before you start.
+- Block provider egress for every app and script of the drill: no network for the process, or a host firewall rule that refuses outbound connections except to the local database. The method is the operator's to choose, and to record.
+- Never open `/settings` on a drill app, and never press "Test key". The page's `LiveModels` decrypts the saved key and calls the provider's model list (`app/settings/page.tsx`, `src/llm/models-live.ts`). `testKey` makes a model call (`app/settings/actions.ts`).
+- No step starts a story, a build or a cover. Do not open the reading page or the author stories page (section 3, step 12).
+
+Shell guard, run before each command that touches a database (`DRILL_SRC` or `DRILL_TGT` in turn):
+
+```
+node -e 'const u = new URL(process.env.DRILL_SRC); if (!["localhost", "127.0.0.1"].includes(u.hostname) || !u.pathname.startsWith("/drill_")) { console.error("refused: not a local drill database"); process.exit(1) } console.log("guard ok")'
+```
+
+The app's own guard, `lockToLocalDatabase()` (`src/db/local-only.ts`, covered by `tests/db-local-only.test.ts`), applies to the drill's TypeScript files. `npm run db:migrate` (`scripts/migrate.ts`) and `npm run auth:user` (`scripts/auth-user.ts`) do not lock, so the shell guard is what protects them.
+
+1. **Scratch role and databases** (the Compose superuser, once):
+
+   ```
+   umask 077
+   mkdir -p .data/drill
+   STAMP=$(date +%s)
+   ROLE=drill_$STAMP
+   SRC=drill_src_$STAMP
+   TGT=drill_tgt_$STAMP
+   PW=$(openssl rand -hex 16)
+   printf '%s\n' "$PW" > .data/drill/pw.txt
+   PGPASSWORD=eoo psql -h 127.0.0.1 -p 54391 -U eoo -d eoo -v ON_ERROR_STOP=1 -q <<SQL
+   create role $ROLE login password '$PW';
+   create database $SRC owner $ROLE;
+   create database $TGT owner $ROLE;
+   SQL
+   for db in "$SRC" "$TGT"; do PGPASSWORD=eoo psql -h 127.0.0.1 -p 54391 -U eoo -d "$db" -v ON_ERROR_STOP=1 -q -c 'create extension if not exists vector;'; done
+   export DRILL_SRC="postgres://$ROLE:$PW@127.0.0.1:54391/$SRC"
+   export DRILL_TGT="postgres://$ROLE:$PW@127.0.0.1:54391/$TGT"
    ```
 
-   - Schema version: the last name must be the highest-numbered file in `db/migrations/` at the revision you drill against, without `.sql`. Do not run `npm run db:migrate` to check: it applies any pending migration (`scripts/migrate.ts`).
-   - Extension: `db/migrations/0001_init.sql` creates `vector`. UNVERIFIED: operator to confirm with the provider that the restore target's project offers it.
-   - Ownership: `owner_id` is W's id, and the edition's `reader_id` is A's id.
-   - Progress: the chapter count and the library row match the counts from step 2.
-   - Authorised read: A signs in, opens `/books`, and opens the edition at `/e/<id>`.
-   - Unauthorised refusal: B opens the same edition address and must be refused. Record what the app shows.
-5. **Escrow: recover the synthetic key without logging it.**
-   - Put the drill escrow copy in place. Read its key with the digest command below, not by sourcing `env.sh` (see the checks in section 1). The drill copy holds the drill key only, with no `CLOUD_DATABASE_URL` line.
-   - Check the key by its digest. It does not decrypt, and it prints 16 characters, not the key:
+   The extension is created by the superuser in both databases, so the scratch role does not have to be superuser.
 
-     ```
-     grep '^KEY_ENCRYPTION_KEY=' <copy> | cut -d= -f2- | openssl base64 -d | shasum -a 256 | cut -c1-16
-     ```
+2. **Migrate the source** (guard first). It applies every file in `db/migrations/`:
 
-     The output must equal A's `key_kid`: `select key_kid from reader_key where reader_id = '<A id>';`. `e3b0c44298fc1c14` is the digest of empty input. It means the read failed, not a match. The digest is the one `masterKid()` computes in `src/keys/crypto.ts`.
-   - On `/settings` as A, the key shows as readable, and its hint matches step 1. `readable` compares the same digest (`src/keys/store.ts`).
-   - Negative check: under a throwaway key, A's key must show as not readable, and the page must still load.
-   - Once, before the drill, and read-only: run the same digest against the production copy and compare it with `select distinct key_kid from reader_key;`. Record match or no match. More than one value means keys were sealed under more than one master key, and any row sealed under a key other than the copy's cannot be read (DEPLOY.md, "The master key").
-   - Never print the key, put it on a command line or paste it into a chat.
-   - **This drill does not prove that a ciphertext decrypts.** The app decrypts in `openReaderKey`, for a model call, and in `moveReaderKeys`, for the sign-in merge. Neither can run as a drill check without a provider call or an account merge. Name this as a missing capability in the sign-off, unless you accept the digest check as enough. The unit tests in `tests/keys.test.ts` exercise the code, not the drill.
-6. **Missing art and assets.**
-   - Missing-art fallback: open a title on the restore target whose picture is absent. It must show its type-only cover, with no error. The picture route answers 404 when a picture is missing (`app/plates/[world]/[place]/route.ts`), and `coverOf` in `lib/titles.ts` shows the type-only cover in its place.
-   - Asset restore: copy the drawn pictures from where they are kept (`.data/plates` on the operator's machine, or earlier versions in the bucket if versioning is on: UNVERIFIED) into a scratch folder. Then run `PLATES_DIR=<scratch folder> npm run cloud:plates -- --dry-run`. It lists the files and writes nothing (`scripts/cloud-plates.ts`).
-   - Do not upload in the drill. `cloud:plates` writes only to `ifstori-plates`, the production bucket, and the name is fixed in the script. A restore bucket, and a way to point an upload at it, is a missing capability. Name it in the sign-off if there is none.
-   - The pictures in `public/` come back with the checkout (see the inventory).
-7. **Duplicate jobs, before any worker resumes.**
-   - A message can arrive twice. DEPLOY.md ("Queue time limit (A7)") says a cut-off message is delivered again (`max_retries` 1 in `wrangler.jsonc`). A build is protected by its runner's lease (header of `src/work/index.ts`). The `alreadySent` check there lasts 60 seconds in one Worker isolate, so it does not stop duplicates across Workers or after a restore.
-   - Before the production consumer runs again, drain or purge `ifstori-work`. Queued story work calls paid models, and its messages may point at rows the restore has rolled back. UNVERIFIED: operator to confirm with the provider how.
-   - Do not open a build's reading page, or the author stories page, where `WORK` points at a live queue. Those pages can queue work: `app/worlds/reading/[jobId]/page.tsx` restarts an idle build for a reader who may spend, and `app/worlds/[worldId]/stories/page.tsx` queues stalled candidates.
-8. **Record.** The elapsed time from the start of the restore to the last check; the restore point's time; missing records by table, against the counts in step 2; and each check as pass, fail or not run.
+   ```
+   DATABASE_URL="$DRILL_SRC" npm run db:migrate
+   ```
+
+3. **Synthetic accounts**: an author W and two readers, A and B. Keep each password in a file made with `umask 077`, and pass it through the environment, never on the command line or in the record:
+
+   ```
+   (umask 077; printf '%s\n' "$(openssl rand -hex 12)" > .data/drill/pw-a.txt)
+   DATABASE_URL="$DRILL_SRC" BETTER_AUTH_URL=http://localhost:3000 AUTH_PASSWORD="$(cat .data/drill/pw-a.txt)" npm run auth:user -- --email author@drill.invalid --name "Drill author" --author
+   DATABASE_URL="$DRILL_SRC" BETTER_AUTH_URL=http://localhost:3000 AUTH_PASSWORD="$(cat .data/drill/pw-a.txt)" npm run auth:user -- --email reader-a@drill.invalid --name "Drill reader A"
+   DATABASE_URL="$DRILL_SRC" BETTER_AUTH_URL=http://localhost:3000 AUTH_PASSWORD="$(cat .data/drill/pw-a.txt)" npm run auth:user -- --email reader-b@drill.invalid --name "Drill reader B"
+   ```
+
+   `BETTER_AUTH_URL` is the local origin you run the app on. Without it, Better Auth warns that callbacks may not work. `auth:user` prints the new id; keep it, do not print it into the record.
+
+4. **Drill key and synthetic value.** The drill key is a new key for this rehearsal, not the production key. Its file is the drill's escrow copy. The synthetic value is what the check must recover. Neither is echoed:
+
+   ```
+   export DRILL_KEY_FILE=.data/drill/key.env
+   export DRILL_EXPECT_FILE=.data/drill/expected.txt
+   (umask 077; printf 'KEY_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" > "$DRILL_KEY_FILE")
+   (umask 077; printf 'drill-%s\n' "$(openssl rand -hex 12)" > "$DRILL_EXPECT_FILE")
+   ```
+
+5. **Seed the fixture** (no model call). `.data/drill/seed.ts` builds one public world owned by W, one private edition owned by A with one completed chapter, A's saved key, and A's library position. It mirrors `setup()` in `tests/story-publishing.test.ts` and the shelf template in `tests/shelf-fixture.ts`, without vitest. It writes only ids to `.data/drill/record.json`. Save it as shown, run it from the checkout, then run:
+
+   ```
+   AUTHOR_ID=$(psql "$DRILL_SRC" -At -c "select id from auth_user where email='author@drill.invalid'")
+   READ_A=$(psql "$DRILL_SRC" -At -c "select id from auth_user where email='reader-a@drill.invalid'")
+   env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u LLM_PRIMARY_API_KEY -u LLM_FALLBACK_API_KEY DRILL_DB="$DRILL_SRC" DRILL_KEY_FILE="$DRILL_KEY_FILE" DRILL_EXPECT_FILE="$DRILL_EXPECT_FILE" DRILL_AUTHOR_ID="$AUTHOR_ID" DRILL_READER_A="$READ_A" npx tsx .data/drill/seed.ts
+   ```
+
+   The library position is the `eoo:place:<slug>` key: a JSON value `{storyId, at, readAt}`, where `at` is a `number.number` string (the paragraph last in view, per the comment in `src/library/schema.ts`). The edition record is `eoo:edition:<slug>`, with the same `storyId`. The seed writes both with `checkPush` and `pushEntries` (`src/library/schema.ts`, `src/library/store.ts`), the same path a browser push takes. Verification is by reading the rows (step 8). A fresh browser sign-in would also exercise `pullEntries` and `components/LibrarySync.tsx`; that check was not run.
+
+   ```ts
+   import { randomUUID } from "node:crypto";
+   import { readFileSync, writeFileSync } from "node:fs";
+   import { createDb } from "@/src/db";
+   import { lockToLocalDatabase } from "@/src/db/local-only";
+   import { PLAN } from "@/fixtures/stories/settlement";
+   import { PUBLISHED } from "@/lib/published-looks";
+   import { ingestConfirmedBook } from "@/tests/rights-fixture";
+   import { shelvePlan } from "@/tests/shelf-fixture";
+   import { checkPush } from "@/src/library/schema";
+   import { pushEntries } from "@/src/library/store";
+   import { saveReaderKey } from "@/src/keys/store";
+   import { presetModels } from "@/src/llm/catalog";
+   import { applyEdits } from "@/src/world/edits";
+   import { markReady, setRating } from "@/src/world/ready";
+   import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
+
+   const env = (name: string) => {
+     const value = process.env[name];
+     if (!value) throw new Error(`${name} is not set`);
+     return value;
+   };
+   const keyFrom = (file: string) => {
+     const line = readFileSync(file, "utf8").split("\n").find((l) => l.startsWith("KEY_ENCRYPTION_KEY="));
+     if (!line) throw new Error("no key line in the drill key file");
+     return line.slice("KEY_ENCRYPTION_KEY=".length).trim();
+   };
+
+   const personalised = (title: string) => {
+     const copy = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+     return { ...copy, title, telling: { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl at a City shipping office." }], person: "third" } };
+   };
+
+   async function main() {
+     const url = env("DRILL_DB");
+     if (!new URL(url).pathname.slice(1).startsWith("drill_")) throw new Error("refusing: not a drill database");
+     process.env.DATABASE_URL = url;
+     lockToLocalDatabase();
+     process.env.KEY_ENCRYPTION_KEY = keyFrom(env("DRILL_KEY_FILE"));
+     const value = readFileSync(env("DRILL_EXPECT_FILE"), "utf8").trim();
+     const author = env("DRILL_AUTHOR_ID");
+     const readerA = env("DRILL_READER_A");
+     const db = createDb();
+     try {
+       const actor = "drill";
+       const bookId = (await ingestConfirmedBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "drill-book", rightsBasis: "public_domain_us" })).workId;
+       const worldId = randomUUID();
+       await db.insertInto("world").values({ id: worldId, name: "Drill world", owner_id: author, share_key: "drill-world-key".padEnd(22, "x") }).execute();
+       await db.insertInto("world_source").values({ world_id: worldId, work_id: bookId, publication_order: 1, in_world_order: 1 }).execute();
+       await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
+       await applyEdits(db, worldId, [{ kind: "look.set", look: Object.values(PUBLISHED)[0], source: "published" }], actor);
+       await setRating(db, worldId, "teens", actor);
+       await markReady(db, worldId, actor);
+       const planId = await shelvePlan(db, worldId, personalised("Tale of Drill"));
+       const begun = await startFromTitle(db, planId, { printedFor: "Ada Lovelace" }, randomUUID(), Infinity, { readerId: readerA, keyOwner: null });
+       const storyId = (begun as { storyId: string }).storyId;
+       await saveReaderKey(db, readerA, { provider: "openai", apiKey: value, preset: "balanced", models: presetModels("openai", "balanced"), capUsd: null });
+       const now = Date.now();
+       const checked = checkPush(
+         [
+           { key: "eoo:edition:drill-tale", value: JSON.stringify({ storyId, title: "Tale of Drill", readAt: now }) },
+           { key: "eoo:place:drill-tale", value: JSON.stringify({ storyId, at: "1.4", readAt: now }) },
+         ],
+         now,
+       );
+       if (!checked.ok) throw new Error(checked.error);
+       const pushed = await pushEntries(db, readerA, checked.entries);
+       if (!pushed.ok) throw new Error(pushed.error);
+       writeFileSync(".data/drill/record.json", JSON.stringify({ worldId, storyId, planId, bookId, position: { key: "eoo:place:drill-tale", at: "1.4" } }, null, 2));
+       console.log("seeded: one world, one private edition, one saved key, one library position");
+     } finally {
+       await db.destroy();
+     }
+   }
+
+   main().catch((error: unknown) => {
+     console.log(`ERROR: ${error instanceof Error ? error.message : "seed failed"}`);
+     process.exitCode = 1;
+   });
+   ```
+
+   Expected output: `seeded: …`. Any `ERROR:` line stops the drill. Nothing is printed from the key or the value.
+
+6. **Restore point.** Record the time, then dump the source with `pg_dump` inside the Compose container, which runs the server's own version (`edition-of-one-db-1`, as `scripts/cloud-copy.ts` does). Then add one row after the dump, so the check can show a missing record:
+
+   ```
+   export DRILL_DUMP=.data/drill/restore-point.dump
+   date -u +"restore point (UTC): %Y-%m-%dT%H:%M:%SZ"
+   docker exec edition-of-one-db-1 pg_dump -U "$ROLE" -d "$SRC" -Fc --no-owner --no-privileges > "$DRILL_DUMP"
+   psql "$DRILL_SRC" -q -c "insert into reader_store (user_id, key, value, read_at) values ('$READ_A', 'eoo:place:drill-after-snapshot', '{\"storyId\":\"00000000-0000-4000-8000-000000000001\",\"at\":\"1.9\",\"readAt\":1}', 1);"
+   ```
+
+7. **Restore into the new target** (the extension already exists there, from step 1). Keep the log. Exactly one ignored error is expected, `must be owner of extension vector`, because the superuser owns the extension. Any other error means the restore failed:
+
+   ```
+   docker exec -i edition-of-one-db-1 pg_restore -U "$ROLE" -d "$TGT" --no-owner --no-privileges < "$DRILL_DUMP" > .data/drill/restore.log 2>&1 || true
+   grep -v -E "must be owner of extension vector|errors ignored on restore" .data/drill/restore.log
+   ```
+
+   Empty output from the `grep` is the pass. `pg_restore`'s own summary line says one error was ignored.
+
+8. **Verify the target** (read-only queries; the `DRILL_TGT` URL stays in the shell):
+
+   ```
+   psql "$DRILL_TGT" -At -c "select max(name) from kysely_migration"
+   psql "$DRILL_TGT" -At -c "select name, default_version from pg_available_extensions where name = 'vector'"
+   psql "$DRILL_TGT" -At -c "select count(*) from pg_extension where extname = 'vector'"
+   psql "$DRILL_TGT" -At -c "select count(*) from world where owner_id = '$AUTHOR_ID'"
+   psql "$DRILL_TGT" -At -c "select visibility, count(*) from story where reader_id = '$READ_A' group by visibility"
+   psql "$DRILL_TGT" -At -c "select count(*) from story_chapter c join story s on s.id = c.story_id where s.reader_id = '$READ_A' and c.complete"
+   psql "$DRILL_TGT" -At -c "select key from reader_store where user_id = '$READ_A' order by key"
+   ```
+
+   Expected in this rehearsal: the highest migration file in `db/migrations/`; `vector` available and installed; one world; the edition is private (the story-publishing test asserts the same default); one completed chapter; and the library keys `eoo:edition:drill-tale` and `eoo:place:drill-tale`. The key `eoo:place:drill-after-snapshot` is **missing by design**: it was added after the restore point. Record it as a missing record.
+
+   Compare each count with the same query on `$DRILL_SRC`. Any other difference is a missing record that must be recorded.
+
+9. **Escrow check, offline.** The digest is a quick pre-check that the key is the one that sealed the rows. It does not decrypt, and it prints 16 characters:
+
+   ```
+   grep '^KEY_ENCRYPTION_KEY=' "$DRILL_KEY_FILE" | cut -d= -f2- | openssl base64 -d | shasum -a 256 | cut -c1-16
+   psql "$DRILL_TGT" -At -c "select key_kid from reader_key where reader_id = '$READ_A'"
+   ```
+
+   The two values must match. `e3b0c44298fc1c14` is the digest of empty input: it means the read failed, not a match. The digest is the one `masterKid()` computes in `src/keys/crypto.ts`.
+
+   The decrypt check is the required one. Save `.data/drill/check-key.ts` as shown, then run it from the checkout with provider variables unset and egress blocked. It decrypts A's saved key in memory with `openReaderKey` (`src/keys/store.ts`, a local select and decrypt with no provider call), compares it with the synthetic value, and prints only `PASS` or `FAIL`. It never prints the key, the value or the ciphertext:
+
+   ```
+   env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u LLM_PRIMARY_API_KEY -u LLM_FALLBACK_API_KEY DRILL_DB="$DRILL_TGT" DRILL_KEY_FILE="$DRILL_KEY_FILE" DRILL_EXPECT_FILE="$DRILL_EXPECT_FILE" DRILL_READER_A="$READ_A" npx tsx .data/drill/check-key.ts
+   ```
+
+   Also run it once with a throwaway key file (made the same way as the drill key, into `.data/drill/wrong.env`). It must print `FAIL`. Run it once against a database whose name does not start with `drill_`: it must refuse.
+
+   ```ts
+   import { readFileSync } from "node:fs";
+   import { createDb } from "@/src/db";
+   import { lockToLocalDatabase } from "@/src/db/local-only";
+   import { openReaderKey } from "@/src/keys/store";
+
+   const env = (name: string) => {
+     const value = process.env[name];
+     if (!value) throw new Error(`${name} is not set`);
+     return value;
+   };
+
+   async function main() {
+     const url = env("DRILL_DB");
+     if (!new URL(url).pathname.slice(1).startsWith("drill_")) throw new Error("refusing: not a drill database");
+     process.env.DATABASE_URL = url;
+     lockToLocalDatabase();
+     const line = readFileSync(env("DRILL_KEY_FILE"), "utf8").split("\n").find((l) => l.startsWith("KEY_ENCRYPTION_KEY="));
+     if (!line) throw new Error("no key line in the drill key file");
+     process.env.KEY_ENCRYPTION_KEY = line.slice("KEY_ENCRYPTION_KEY=".length).trim();
+     const expected = readFileSync(env("DRILL_EXPECT_FILE"), "utf8").trim();
+     const db = createDb();
+     try {
+       const opened = await openReaderKey(db, env("DRILL_READER_A"));
+       console.log(opened !== null && opened.apiKey === expected ? "PASS" : "FAIL");
+     } finally {
+       await db.destroy();
+     }
+   }
+
+   main().catch((error: unknown) => {
+     console.log(`ERROR: ${error instanceof Error ? error.message : "check failed"}`);
+     process.exitCode = 1;
+   });
+   ```
+
+   `openReaderKey` logs "reader key unreadable" on a mismatch, which is not key material. The last line is the result.
+
+10. **Missing art and assets.** NOT RUN in this rehearsal: it needs the running app and a browser. The app reads drawn pictures from `PLATES_DIR` when no R2 binding is present (`platesDir()` and `storeFor()` in `src/plates/files.ts`). A picture's rating record sits beside it as `.json`, and `writePlate` writes `{ rating, … }` into it. Then:
+    - Missing art: with no picture file for the title's place, `coverOf` in `lib/titles.ts` gives the type-only cover, and `app/plates/[world]/[place]/route.ts` answers 404.
+    - Restored art: copy a known synthetic WebP and a rating record (`rating` equal to the world's rating, `teens` in this fixture) into `"$PLATES_DIR"/<world id>/<place id>.webp` and `.json`, then reload the title. `components/CoverPicture.tsx` shows the picture, and falls back to the type-only cover if the image fails to load.
+    - The place must be the one the title's opening line names (`matchPlace`, `src/plates/resolve.ts`). The fixture has no place entity, so the operator adds one by SQL first, against the scratch database only.
+    - Asset listing: `PLATES_DIR="<scratch folder>" npm run cloud:plates -- --dry-run` lists files and writes nothing (`scripts/cloud-plates.ts`). It is not a restore check on its own, since a listed file may not render.
+    - Do not run a real upload. `cloud:plates` writes only to `ifstori-plates`, the production bucket; the name is fixed in the script. A restore bucket, and a way to point an upload at it, is a missing capability.
+
+11. **Authorised read and refusal.** NOT RUN in this rehearsal: it needs the running app and a browser, with provider variables unset and egress blocked. Sign in as A and open `/books`, and the edition at its `/e/<id>` address (check `app/e/` for which id the page expects). Then sign in as B and open the same address: B must be refused. Record what the app shows. Never open `/settings`.
+
+12. **Duplicate jobs.** The local app has no `WORK` binding, so `src/work/index.ts` runs queued work in the same process after the response. With provider variables unset and egress blocked, nothing is paid, but do not open the reading page (`app/worlds/reading/[jobId]/page.tsx`) or the author stories page (`app/worlds/[worldId]/stories/page.tsx`), because either can queue or start work.
+
+13. **Cleanup.** Drop the scratch databases and the role, then remove the drill's files. Keep nothing that holds a password or a key:
+
+    ```
+    PGPASSWORD=eoo psql -h 127.0.0.1 -p 54391 -U eoo -d eoo -q -c "drop database $SRC;" -c "drop database $TGT;" -c "drop role $ROLE;"
+    rm -rf .data/drill
+    ```
+
+14. **Record.** The elapsed time from the start of step 7 to the last check; the restore point time from step 6; the simulated incident time (when you decided the restore was needed); the missing records by table (step 8); the escrow line (step 9, `PASS` or `FAIL`); and each check as pass, fail or not run.
 
 ### 4. Sign-off record
 
 Keep this in the operator's record, not in git or in a chat:
 
-- Drill date:
-- Outcome: pass, pass with gaps, or fail
-- Elapsed time, restore point time, missing records by table:
+- Drill date, operator, and mode (local rehearsal, or live if separately authorised):
+- Simulated incident time, and restore point time (UTC):
+- Elapsed time, and missing records by table (including `eoo:place:drill-after-snapshot` for a rehearsal):
 - Observed against the targets in section 2:
-- Checks (pass, fail or not run): schema version, extension, ownership, progress, authorised read, refusal, escrow digest, missing-art fallback, asset listing, queue guard
-- Missing capabilities named (for example: a decrypt check that makes no provider call, a restore bucket, a queue drain):
+- **Offline key check (`check-key.ts`): PASS or FAIL (required).** The digest pre-check matches: yes or no.
+- Checks (pass, fail or not run): schema version, extension, ownership, progress, authorised read, refusal, missing-art fallback, restored art, asset listing, duplicate-job guard:
+- Missing capabilities named (for example: a restore bucket, a queue drain command, a Worker restore target):
 - UNVERIFIED steps still open:
 - Next rehearsal (date):
 - Who may switch traffic to the restored target:
-- How to go back to the original target: repoint `ifstori-db` with the original connection string from the escrow copy (`npx wrangler hyperdrive update ifstori-db`, DEPLOY.md, "Secrets"), then check the site. `npx wrangler rollback` changes code only, not data (DEPLOY.md, "Rolling back").
+- How to go back to the original target: section 6, step 7 (live only).
 - Operator and date of sign-off:
 
 **If recovery is impossible, pause expansion (new readers, new books or more traffic) and name the missing capability.** The B1 review reads this record (`plan/roadmap/04-operations.md`).
 
-### 5. Limits
+### 5. Optional production key check (operator-only, read-only, outside the rehearsal)
 
-- A local rehearsal is evidence for the procedure only.
-- The repository has no backup job, no restore script and no seed script. Every step above is manual.
+This compares the copy you hold with the key that sealed the saved keys in production. It needs an approved read-only role or transaction on the production database. Do not source `scripts/cloud/env.sh` for it; read the key line from the file, as in section 3, step 9. Record the aggregate only: match, no match, or no rows. An empty table is inconclusive. A match identifies the key that sealed the stored rows. It does not identify the current Worker secret: UNVERIFIED: operator to confirm with the provider whether a Worker secret can be read back.
+
+```
+select distinct key_kid from reader_key;
+```
+
+### 6. Operator-only incident checklist (live; needs separate authorisation)
+
+Nothing in this section is part of the rehearsal. Every step changes the production queue, Hyperdrive or traffic. Get separate authorisation first. Every provider mechanic here is UNVERIFIED: operator to confirm with the provider.
+
+The commands below are taken from the installed wrangler (4.172.1), from `node_modules/wrangler/wrangler-dist/cli.js`, by reading its source. Nothing was run. Check the flags on the operator's machine before use.
+
+- `npx wrangler queues pause-delivery <queue>` and `npx wrangler queues resume-delivery <queue>`: the queue name is positional.
+- `npx wrangler queues info <queue>`.
+- `npx wrangler queues purge <queue> --force`: `--force` is a boolean option. What it skips is UNVERIFIED.
+- `npx wrangler hyperdrive update <config id> --connection-string <original connection string>`: the config ID is positional, and `--connection-string` is one of the shared options. The config ID is in `wrangler.jsonc`, and the connection string is in the escrow copy. Neither goes into this file or the record. A connection string on the command line is visible to `ps` while the command runs (`scripts/cloud/setup.sh` says the same).
+
+Order of steps:
+
+1. **Stop new sends first.** Every queue send goes through `src/work/index.ts` (`later`, `enqueue`, `startBuildRunner`), and some page loads send too (section 3, step 12). Stop the paths that produce them before you touch the queue. UNVERIFIED: how to do this for the deployed Worker.
+2. **Stop new deliveries:** `npx wrangler queues pause-delivery ifstori-work`. UNVERIFIED: what happens to in-flight messages.
+3. **Account for in-flight work.** Check `npx wrangler queues info ifstori-work` and `npx wrangler tail`. Record each message's kind and id from the logs before anything is removed. Do not run a consumer to clear the backlog: consuming executes the messages, and story work calls paid models.
+4. **Verify the backlog, then purge only what is left:** `npx wrangler queues purge ifstori-work --force`. Purge after step 3, not instead of it. UNVERIFIED: whether a purge affects messages already delivered or being retried.
+5. **Reconcile restored pending jobs before any consumer resumes.** On the restored database, read the build jobs and stories that were queued or running at the restore point (`build_job`, `story`, `story_plan_pool`, from `src/db/types.ts`). Decide for each one whether it is re-queued. Check first, because a reading page can re-queue a build (section 3, step 12).
+6. **Resume only then:** `npx wrangler queues resume-delivery ifstori-work`, then re-enable the producers, then watch `npx wrangler tail`.
+7. **Switch the database back, if needed:** `npx wrangler hyperdrive update <config id> --connection-string <original connection string>`, with the original string from the escrow copy. Then check the site.
+8. **Code only:** `npx wrangler rollback` changes code, never data (DEPLOY.md, "Rolling back").
+
+### 7. Limits
+
+- The local rehearsal is evidence for the procedure only.
+- Out of scope: restoring into a Worker. A Worker target needs its own Worker with isolated Hyperdrive and R2 bindings, and no production routes or queue binding. UNVERIFIED: not described or tested here.
+- The repository has no backup job, restore script or seed script. The seed and check files in this section are the operator's, kept under `.data/`, which git ignores.
 - `npm run key-recall` compares a world with an answer key (`scripts/key-recall.ts`). It does not open or recover keys.
-- `npm run spike:queue` sends work to the production queue. It is not part of the drill.
+- `npm run spike:queue` posts to the deployed site by default. `--url` or `SPIKE_URL` override that (`scripts/spike-queue.ts`). It starts work on whichever site it reaches, so it is not part of the drill and must not be pointed at a drill target.
 
 ## Secrets
 
@@ -218,7 +464,7 @@ First-time domain steps for a new domain: Cloudflare dashboard → Add a domain 
 
 Cloudflare documents 15 minutes of wall-clock time for a queue consumer invocation (CPU time is separate: `wrangler.jsonc` sets `cpu_ms` 120000, and waiting costs none). It was measured on this account on 10 December 2026 (the result is below): a 10-minute run held for 10.1 minutes and ended on its own. The book engine's agents needed that number (plan/book-engine/a-foundations.md, A7). The steps below are how it was measured; repeat them only if the consumer's setup changes.
 
-**What the spike is.** The work kind `spike.wallclock` (`src/spike/wallclock.ts`) waits for the minutes it was asked for (15 at most), in steps of 30 seconds, and writes one row to `queue_spike_beat` (migration 0032) at the start and after every step; the last row says `done`. It calls no model and does nothing else. It is started only by `POST /internal/spike`, which answers 404 to everyone but whoever holds `WORK_SECRET` (the script below) or the signed-in superadmin; a reader or an author is refused. It takes one of the queue's two consumer slots (`max_concurrency` 2) while it runs, so start it when nobody is writing a story.
+**What the spike is.** The work kind `spike.wallclock` (`src/spike/wallclock.ts`) waits for the minutes it was asked for (15 at most), in steps of 30 seconds, and writes one row to `queue_spike_beat` (migration 0032) at the start and after every step; the last row says `done`. It calls no model and does nothing else. It is started only by `POST /internal/spike`, which answers 404 to everyone but whoever holds `WORK_SECRET` (the script below) or the signed-in superadmin; a reader or an author is refused. It takes one of the queue's consumer slots (`max_concurrency` 6 in `wrangler.jsonc`) while it runs, so start it when nobody is writing a story.
 
 **Run it after the deploy that ships it**
 

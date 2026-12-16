@@ -408,6 +408,12 @@ export async function titleBySlug(db: Db, slug: string, access?: TitleAccess): P
   return found.ok ? found.title : null;
 }
 
+/** A world's line for readers, as the front page prints it: its published setting, else its summary; null where it has neither. */
+export async function worldLine(db: Db, worldId: string): Promise<string | null> {
+  const profile = (await described(db, worldId)).profile;
+  return profile?.setting?.text?.trim() || profile?.summary?.text?.trim() || null;
+}
+
 type Lines = Record<string, { text?: string } | undefined>;
 
 /**

@@ -948,6 +948,15 @@
   background: var(--leaf);
 }
 
+.choices:disabled .choice {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.choices:disabled .choice:hover {
+  background: none;
+}
+
 .choiceLabel {
   display: block;
   font-family: var(--head);

@@ -41,6 +41,7 @@ vi.mock("@/app/t/[slug]/read/record-milestone", () => ({
 }));
 
 const STORY_ID = "019b1234-5678-7abc-8def-0123456789ab";
+const POSITION = { chapter: 1, branch: "" };
 
 beforeEach(() => {
   mocked.after.length = 0;
@@ -73,7 +74,8 @@ describe("live reading measurement hooks", () => {
         { number: 2, chosen: { id: "choice-from-another-tab" } },
       ],
     });
-    expect(await chooseLive(STORY_ID, "choice-1")).toHaveProperty("story");
+    expect(await chooseLive(STORY_ID, "choice-1", POSITION)).toHaveProperty("story");
+    expect(mocked.choose).toHaveBeenCalledWith(STORY_ID, "choice-1", null, POSITION);
     expect(mocked.after).toHaveLength(1);
     await mocked.after[0]();
     expect(mocked.record).toHaveBeenCalledWith({ storyId: STORY_ID, kind: "chosen", chapter: 1 });
@@ -84,9 +86,22 @@ describe("live reading measurement hooks", () => {
     const { chooseLive } = await import("@/app/t/[slug]/read/actions");
     mocked.choose.mockRejectedValueOnce(new StoryOperationRejected("stale choice"));
 
-    expect(await chooseLive(STORY_ID, "choice-1")).toEqual({ error: "That choice can’t be made now." });
+    expect(await chooseLive(STORY_ID, "choice-1", POSITION)).toEqual({ error: "That choice can’t be made now." });
     expect(mocked.after).toHaveLength(0);
     expect(mocked.record).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the old measurement flag", true],
+    ["an omitted position", undefined],
+  ])("asks a legacy %s client to reload without making a choice", async (_shape, legacyPosition) => {
+    const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+
+    expect(await chooseLive(STORY_ID, "choice-1", legacyPosition as unknown as typeof POSITION)).toEqual({
+      error: "This page is out of date. Reload this page to go on.",
+    });
+    expect(mocked.choose).not.toHaveBeenCalled();
+    expect(mocked.after).toHaveLength(0);
   });
 
   it("does not let a failed measurement sink block a successful begin", async () => {
@@ -101,7 +116,7 @@ describe("live reading measurement hooks", () => {
     const { beginLiveStory, chooseLive } = await import("@/app/t/[slug]/read/actions");
 
     await beginLiveStory({ slug: "title", beginKey: randomUUID() }, false);
-    await chooseLive(STORY_ID, "choice-1", false);
+    await chooseLive(STORY_ID, "choice-1", POSITION, false);
 
     expect(mocked.after).toHaveLength(0);
     expect(mocked.record).not.toHaveBeenCalled();

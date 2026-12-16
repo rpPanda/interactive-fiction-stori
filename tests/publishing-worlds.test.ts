@@ -392,7 +392,7 @@ describe("a story already begun", () => {
     const before = { operations: await operations(), scheduled: mocked.scheduled, chose: mocked.chose };
     const progress = await readLiveProgress(storyId);
     const read = await readLiveStory(storyId);
-    const chosen = await chooseLive(storyId, "anything");
+    const chosen = await chooseLive(storyId, "anything", { chapter: 1, branch: "" });
     const retried = await retryLiveChapter(storyId);
     if (goesOn(who, kind)) {
       expect(progress).toHaveProperty("chapters");

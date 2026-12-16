@@ -1,7 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askStatusFailure } from "@/app/books/Books";
-import { READ_POLL_NOTICE } from "@/app/t/[slug]/read/Reader";
+import { READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
 import { askStatusError } from "@/app/w/[world]/Another";
 
 describe("reader polling errors", () => {
@@ -22,5 +24,18 @@ describe("reader polling errors", () => {
     expect(READ_POLL_NOTICE).toContain("could not be refreshed");
     expect(READ_POLL_NOTICE).toContain("will try again");
     expect(READ_POLL_NOTICE).toContain("place is kept");
+  });
+
+  it("gives a missing edition a neutral Your books exit", () => {
+    const html = renderToStaticMarkup(createElement(UnavailableEdition));
+    expect(html).toContain(READ_MISSING_STORY_NOTICE);
+    expect(html).toContain("<article");
+    expect(html).not.toContain("<header");
+    expect(html).not.toContain("<h1");
+    expect(html).toContain('href="/books"');
+    expect(html).toContain('id="unavailable-edition-exit"');
+    expect(html).toContain(">Your books</a>");
+    expect(html).not.toContain("owner");
+    expect(html).not.toContain("removed");
   });
 });

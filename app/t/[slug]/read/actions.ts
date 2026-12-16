@@ -13,6 +13,7 @@ import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
+import type { StoryPosition } from "@/src/story/play";
 import { storyView, type ReaderStory } from "@/src/story/view";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
@@ -20,6 +21,10 @@ import { later } from "@/src/work";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 
 const StoryId = z.uuid();
+const ExpectedPosition = z.object({
+  chapter: z.number().int().positive(),
+  branch: z.string().max(60),
+});
 
 function recordMilestoneAfter(input: ReadingMilestoneInput) {
   try {
@@ -116,11 +121,18 @@ async function closed(storyId: string): Promise<boolean> {
 }
 
 /** The reader's choice. The chapter it leads to has usually been written already. */
-export async function chooseLive(storyId: string, action: string, measure = true): Promise<ChooseResult> {
+export async function chooseLive(
+  storyId: string,
+  action: string,
+  expectedPosition: StoryPosition,
+  measure = true,
+): Promise<ChooseResult> {
   if (!StoryId.safeParse(storyId).success || typeof action !== "string" || action.length > 60) return { error: "No such story." };
+  const expected = ExpectedPosition.safeParse(expectedPosition);
+  if (!expected.success) return { error: "This page is out of date. Reload this page to go on." };
   if (await closed(storyId)) return { error: WORLD_CLOSED };
   try {
-    const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner);
+    const story = await choose(storyId, action, (await whoNow(storyDb())).keyOwner, expected.data);
     if (!story) return { error: "No such story." };
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });

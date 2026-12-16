@@ -365,6 +365,30 @@ describe("story view", () => {
     await expect(makeChoice(db, storyId, "follow-ned")).rejects.toThrow(/not written yet/);
     expect((await loadStory(db, storyId)).chosen).toEqual([]);
   });
+
+  it("refuses a choice when the chapter or branch shown to the reader has moved", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Stale choice world" }).execute();
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: ["search-room", "follow-ned"].map(worded) }], "test");
+    await db
+      .insertInto("story_chapter")
+      .values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "T", paragraphs: JSON.stringify(["The chapter."]), complete: true })
+      .execute();
+
+    const seq = (await loadStory(db, storyId)).seq;
+    await expect(makeChoice(db, storyId, "follow-ned", { keyOwner: "reader", expectedPosition: { chapter: 2, branch: "" } })).rejects.toThrow(/moved/);
+    await expect(makeChoice(db, storyId, "follow-ned", { keyOwner: "reader", expectedPosition: { chapter: 1, branch: "other" } })).rejects.toThrow(/moved/);
+    expect((await loadStory(db, storyId)).seq).toBe(seq);
+    expect((await db.selectFrom("story").select("key_owner").where("id", "=", storyId).executeTakeFirstOrThrow()).key_owner).toBeNull();
+
+    const accepted = await makeChoice(db, storyId, "follow-ned", {
+      models: false,
+      keyOwner: "reader",
+      expectedPosition: { chapter: 1, branch: "" },
+    });
+    expect(accepted.chosen.map((choice) => choice.action)).toEqual(["follow-ned"]);
+  });
 });
 
 describe("a writer stopped by a reader's limit", () => {

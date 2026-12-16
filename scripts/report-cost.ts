@@ -10,7 +10,6 @@ import {
   parseCostWindow,
   storyIdFromUnit,
   type CostCall,
-  type CostChapterCallEvidence,
   type CostChapter,
   type CostChoice,
   type CostMilestone,
@@ -130,11 +129,17 @@ async function main() {
       let chapters: CostChapter[] = [];
       let choices: CostChoice[] = [];
       let poolLinks: CostPoolLink[] = [];
-      let completionCalls: CostChapterCallEvidence[] = [];
       if (storyIds.length) {
         chapters = (await trx
           .selectFrom("story_chapter")
-          .select(["story_id as storyId", "number", "branch", "complete", "created_at as createdAt"])
+          .select([
+            "story_id as storyId",
+            "number",
+            "branch",
+            "complete",
+            "created_at as createdAt",
+            sql<Date | null>`case when gate = 'released' or brief->'scenes' is null then first_visible_at else null end`.as("completionEvidenceAt"),
+          ])
           .where("story_id", "in", storyIds)
           .where("created_at", "<", window.to)
           .execute()) as CostChapter[];
@@ -150,22 +155,6 @@ async function main() {
           .where("story_id", "in", storyIds)
           .where("created_at", "<", window.to)
           .execute()) as CostChoice[];
-        const completionUnits = [...scriptedOrUnknownIds].flatMap((storyId) => {
-          const story = stories.find((row) => row.storyId === storyId);
-          const target = story?.targetChapters;
-          if (!target) return [];
-          const ending = choices.find((row) => row.storyId === storyId && row.after === target - 1);
-          return ending ? [`story/${storyId}/${target}/${ending.action}%`] : [];
-        });
-        if (completionUnits.length) {
-          // Include later attempts so a current `complete` flag cannot make a post-cutoff finish look historical.
-          completionCalls = (await trx
-            .selectFrom("model_call")
-            .select(["created_at as createdAt", "stage", "unit"])
-            .where("stage", "=", "story-chapter")
-            .where((eb) => eb.or(completionUnits.map((pattern) => eb("unit", "like", pattern))))
-            .execute()) as CostChapterCallEvidence[];
-        }
         poolLinks = (await trx
           .selectFrom("story_plan_pool")
           .select([
@@ -199,7 +188,6 @@ async function main() {
         ...window,
         calls,
         cohortCalls,
-        completionCalls,
         stories,
         milestones,
         milestoneTablePresent,

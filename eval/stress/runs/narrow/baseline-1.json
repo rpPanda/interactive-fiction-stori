@@ -1,0 +1,278 @@
+{
+  "eval/stress/plants/669842ce-v2.json": [
+    {
+      "factId": "f1",
+      "kind": "detail",
+      "caught": false,
+      "by": {
+        "general": [],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f36",
+      "kind": "event",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f106",
+      "kind": "event",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f230",
+      "kind": "event",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          false
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f131",
+      "kind": "event",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f162",
+      "kind": "detail",
+      "caught": false,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f210",
+      "kind": "event",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f96",
+      "kind": "status",
+      "caught": false,
+      "by": {
+        "general": [],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f111",
+      "kind": "status",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f143",
+      "kind": "status",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": false
+      }
+    }
+  ],
+  "eval/stress/plants/669842ce-narrow.json": [
+    {
+      "factId": "f102",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          false
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f94",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          false
+        ],
+        "narrow": false
+      }
+    },
+    {
+      "factId": "f39",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f159",
+      "kind": "detail",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f132",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f50",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    }
+  ],
+  "eval/stress/plants/669842ce-narrow-heldout.json": [
+    {
+      "factId": "f142",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          false
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f161",
+      "kind": "status",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f116",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f175",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f128",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      }
+    },
+    {
+      "factId": "f242",
+      "kind": "detail",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": true
+      }
+    }
+  ]
+}

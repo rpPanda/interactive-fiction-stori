@@ -1,0 +1,88 @@
+{
+  "eval/stress/plants/669842ce-narrow-heldout.json": [
+    {
+      "factId": "f142",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      },
+      "failed": false
+    },
+    {
+      "factId": "f161",
+      "kind": "status",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": true
+      },
+      "failed": false
+    },
+    {
+      "factId": "f116",
+      "kind": "event",
+      "slip": "off the page",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      },
+      "failed": false
+    },
+    {
+      "factId": "f175",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": true
+      },
+      "failed": false
+    },
+    {
+      "factId": "f128",
+      "kind": "event",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          true,
+          true
+        ],
+        "narrow": false
+      },
+      "failed": false
+    },
+    {
+      "factId": "f242",
+      "kind": "detail",
+      "slip": "wrong speaker",
+      "caught": true,
+      "by": {
+        "general": [
+          false,
+          false
+        ],
+        "narrow": true
+      },
+      "failed": false
+    }
+  ]
+}

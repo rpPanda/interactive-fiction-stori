@@ -4,7 +4,7 @@
 // accounts exist (S4), knowing it is what lets a reader read and choose.
 import { after } from "next/server";
 import { z } from "zod";
-import { currentViewer } from "@/src/auth/access";
+import { authorizeStoryOwner, currentViewer } from "@/src/auth/access";
 import type { Kit } from "@/lib/kit";
 import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
@@ -18,6 +18,7 @@ import { storyView, type ReaderStory } from "@/src/story/view";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
+import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 
 const StoryId = z.uuid();
@@ -101,6 +102,16 @@ export async function readStoryKit(storyId: string): Promise<Kit | null> {
 export async function readWhosWho(storyId: string): Promise<Record<string, WhoLine[]> | null> {
   if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return null;
   return (await storyView(storyDb(), storyId, { world: true }))?.peopleWorld ?? {};
+}
+
+/**
+ * Whether the signed-in reader owns this story, as the server checks it now (the check the reading milestones use). Answers with the
+ * owner's own id, and null for anyone else, a missing story or no account, so it tells nobody anything they do not already hold.
+ */
+export async function readOwnership(storyId: string): Promise<{ viewer: string } | null> {
+  if (!StoryId.safeParse(storyId).success) return null;
+  const owner = await authorizeStoryOwner(storyId, viewerDb());
+  return owner.ok ? { viewer: owner.reader.id } : null;
 }
 
 /** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */

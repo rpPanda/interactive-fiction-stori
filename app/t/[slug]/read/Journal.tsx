@@ -35,6 +35,8 @@ type Props = {
   world?: Record<string, WhoLine[]>;
   /** A person asked for by name (a name in the prose, or on the part-end page): their entry opens and takes focus. Each ask has its own `n`. */
   ask?: { name: string; n: number } | null;
+  /** Bumped by the reading settings control: the journal's type and lighting controls take focus. Zero, and each bump after it. */
+  settingsAsk?: number;
 };
 
 const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Standard", large: "Larger" };
@@ -80,6 +82,7 @@ export function Journal({
   onTextStep,
   world,
   ask,
+  settingsAsk = 0,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const switching = useRef(false);
@@ -142,6 +145,11 @@ export function Journal({
     const frame = requestAnimationFrame(() => document.getElementById(`j-who-${askedAt}`)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [askedAt, ask?.n]);
+  useEffect(() => {
+    if (!settingsAsk) return;
+    const frame = requestAnimationFrame(() => document.getElementById("j-night")?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [settingsAsk]);
 
   const number = chapter?.number ?? 1;
   const target = view?.target;
@@ -287,7 +295,7 @@ export function Journal({
             </p>
           ) : null}
           <label className={styles.setting}>
-            <input type="checkbox" checked={night} onChange={(e) => onNight(e.target.checked ? "night" : "day")} />
+            <input id="j-night" type="checkbox" checked={night} onChange={(e) => onNight(e.target.checked ? "night" : "day")} />
             <span>Night: light ink on a dark page</span>
           </label>
           {nightChoice === "auto" ? (

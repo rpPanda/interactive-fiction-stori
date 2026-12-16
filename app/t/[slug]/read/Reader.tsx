@@ -115,6 +115,39 @@ export function shouldRecordFinished(endingReceived: boolean, endLineVisible: bo
   return endingReceived && endLineVisible;
 }
 
+/**
+ * Whether a Space press turns the page. Only the reading surface answers it (`onSurface` is false on a control, a field, a link
+ * or inside a dialog), and a text selection, a modifier, a repeat or a press another handler has taken is left alone, so a focused
+ * control's own activation never turns a second passage.
+ */
+export function spaceContinues(
+  e: Pick<KeyboardEvent, "key" | "repeat" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "defaultPrevented">,
+  onSurface: boolean,
+  selection: string,
+): boolean {
+  return e.key === " " && onSurface && selection === "" && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented;
+}
+
+/** The controls that answer Space themselves: a press that lands on one of them is not the reading surface's. */
+export const SPACE_OWNERS =
+  "button, a, summary, dialog, [role~=button], [role~=link], [role~=checkbox], [role~=switch], [role~=radio], [role~=tab], [role~=menuitem], [role~=option], [role~=combobox], [role~=slider], [role~=spinbutton], [role~=textbox], [role~=dialog], [role~=alertdialog]";
+
+/**
+ * Where focus moves after the render an explicit continuation (Continue, or Space) caused: to the choices' legend when the press
+ * revealed them, to the bound edition when it revealed the ending, to the page's anchor when it left the reader waiting, and nowhere
+ * while Continue is still there. Focus moves only from the body or from the anchor (`free`: nothing of the reader's own has it), and
+ * no render a continuation did not cause moves it.
+ */
+export function focusMove(
+  press: { continued: boolean },
+  shows: { free: boolean; ending: boolean; choices: boolean; continues: boolean },
+): "ending" | "legend" | "anchor" | null {
+  if (!press.continued || !shows.free) return null;
+  if (shows.ending) return "ending";
+  if (shows.choices) return "legend";
+  return shows.continues ? null : "anchor";
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
 
 function observeVisible(target: Element, onVisible: () => void) {
@@ -339,6 +372,7 @@ function Book({
   const [localNight, setLocalNight] = useState<NightChoice | null>(null);
   const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [settingsAsk, setSettingsAsk] = useState(0); // bumped by the reading settings control: the journal opens at its type and lighting
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
   // Continue pressed past this point, in this chapter of this edition; a reload or another
@@ -364,7 +398,8 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
-  const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
+  const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
+  const decidedPress = useRef(0); // the last press whose focus was decided
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
@@ -865,24 +900,27 @@ function Book({
     }
   }, [newest, newestLast, reduced]);
 
-  // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
-  // whatever took its place instead of falling back to the page. The choices take focus (at
-  // their legend) when the offer appears while the reader is here, whether paging or reading
-  // whole chapters, and focus is on the page itself; not when the page opens on them.
-  const wasChoosing = useRef(false);
-  const sawNoOffer = useRef(false);
+  // Focus is decided once for each explicit continuation (Continue, or Space), in the commit that press causes: to the choices' legend,
+  // the bound edition, or the page's anchor, which stays mounted through every wait; and left where it is while Continue is still
+  // there. A poll never moves focus, so an anchor that holds focus keeps it while the choices, the next Continue or the ending arrive.
   useEffect(() => {
-    const arrivedAtChoices = choosing && !wasChoosing.current && sawNoOffer.current;
-    wasChoosing.current = choosing;
-    if (offerPending) sawNoOffer.current = true;
-    if (!followFocusRef.current && !arrivedAtChoices) return;
+    const answering = presses !== decidedPress.current;
+    decidedPress.current = presses;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
-    const next = finished ? boundRef.current : followRef.current;
-    if (!next?.isConnected) return;
-    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next;
+    const move = focusMove(
+      { continued: answering },
+      { free: !active || active === document.body || active.id === "reading-anchor", ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
+    );
+    const target =
+      move === "ending"
+        ? boundRef.current
+        : move === "legend"
+          ? document.getElementById("reading-choices")
+          : move === "anchor"
+            ? document.getElementById("reading-anchor")
+            : null;
     target?.focus({ preventScroll: true });
-  }, [shown, blank, choosing, offerPending, finished, canContinue]);
+  }, [presses, finished, choosing, canContinue]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -908,6 +946,7 @@ function Book({
   function advance() {
     if (!canContinue) return;
     pendingReading.current = null;
+    setPresses((n) => n + 1);
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -922,7 +961,6 @@ function Book({
     if (!storyId || !current || choosingLive.current) return;
     choosingLive.current = true;
     setLive(true);
-    followFocusRef.current = false;
     const timingAttempt = ++readingAttempt.current;
     if (readingEligible && document.visibilityState === "visible") {
       pendingReading.current = {
@@ -989,7 +1027,6 @@ function Book({
     const chosen = compile(story, made).chapters[ci]?.chosen;
     if (!chosen) return;
     setLive(true);
-    followFocusRef.current = false;
     // The chapter behind each choice is written while the reader reads, from the moment this
     // chapter arrived; usually it is ready, and only a quick reader meets the wait.
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
@@ -1024,26 +1061,36 @@ function Book({
     router.push(`${root}/${t.slug}/title-page`);
   }
 
-  const openJournal = useCallback(() => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // The control that opened the journal takes focus back when it closes; a press that names none (the J key) keeps what had focus.
+  const openJournal = useCallback((from?: HTMLElement) => {
+    openerRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setJournalOpen(true);
   }, []);
 
-  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page.
+  // The reading settings open the journal at its type and lighting controls, or move an open journal to them.
+  const openSettings = (from: HTMLElement) => {
+    if (!journalOpen) openJournal(from);
+    setSettingsAsk((n) => n + 1);
+  };
+
+  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page; the name that was pressed
+  // takes focus back when the journal closes.
   const openWho = useCallback(
-    (who: string) => {
+    (who: string, from?: HTMLElement) => {
       setWhoAsk((was) => ({ name: who, n: (was?.n ?? 0) + 1 }));
-      openJournal();
+      openJournal(from);
     },
     [openJournal],
   );
 
-  // Focus goes back where it was, without moving the page.
+  // Focus goes back to the control that opened the journal, without moving the page. If that control has left the page, focus goes to
+  // the journal's own button rather than to the body.
   const closeJournal = useCallback(() => {
     setJournalOpen(false);
     requestAnimationFrame(() => {
       const opener = openerRef.current;
       if (opener && opener !== document.body && document.contains(opener)) opener.focus({ preventScroll: true });
+      else if (opener && opener !== document.body) document.getElementById("journal-toggle")?.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
@@ -1062,9 +1109,9 @@ function Book({
     };
   }, [look, night]);
 
-  // Space continues and J opens the journal. Typing is left alone; a focused control keeps
-  // its own Space. The journal as a sheet is modal and takes every key; as a leaf beside the
-  // column it leaves the page alive, so Space goes on continuing.
+  // Space continues and J opens the journal. Typing is left alone; a focused control keeps its own Space (spaceContinues).
+  // The journal as a sheet is modal and takes every key; as a leaf beside the column it leaves the page alive, so Space
+  // goes on continuing from the page itself.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1077,7 +1124,7 @@ function Book({
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         openJournal();
-      } else if (e.key === " " && canContinue && !el.closest("button, a")) {
+      } else if (canContinue && spaceContinues(e, !el.closest(SPACE_OWNERS), window.getSelection()?.toString() ?? "")) {
         e.preventDefault();
         document.getElementById("continue")?.click();
       }
@@ -1145,12 +1192,12 @@ function Book({
                 tabIndex={0}
                 aria-haspopup="dialog"
                 className={styles.nameLink}
-                onClick={() => openWho(run.who!)}
+                onClick={(e) => openWho(run.who!, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     e.stopPropagation();
-                    openWho(run.who!);
+                    openWho(run.who!, e.currentTarget);
                   }
                 }}
               >
@@ -1273,6 +1320,8 @@ function Book({
         ) : null}
 
         {notes.length ? <Footnotes notes={notes} /> : null}
+        {/* A parking place for focus through a wait: nothing in it, no role, and not in the Tab order. */}
+        <div id={isCurrent ? "reading-anchor" : undefined} className={styles.anchor} tabIndex={-1} />
 
         {isCurrent && blank
           ? (() => {
@@ -1334,20 +1383,11 @@ function Book({
         ) : null}
 
         {isCurrent && canContinue ? (
-          <button
-            type="button"
-            id="continue"
-            ref={follow}
-            className={styles.continue}
-            aria-keyshortcuts="Space"
-            onClick={(e) => {
-              followFocusRef.current = document.activeElement === e.currentTarget;
-              advance();
-            }}
-          >
+          <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
+        {isCurrent && canContinue && ch.number === 1 && !live ? <p className={styles.cue}>At the end of the chapter, you choose what happens next.</p> : null}
 
         {isCurrent && awaitingOffer ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
@@ -1357,7 +1397,7 @@ function Book({
 
         {isCurrent && choosing ? (
           <fieldset className={styles.choices} ref={follow}>
-            <legend className={styles.choicesLegend} tabIndex={-1}>
+            <legend id="reading-choices" className={styles.choicesLegend} tabIndex={-1}>
               {legend === question ? (
                 question
               ) : (
@@ -1441,17 +1481,31 @@ function Book({
         <p className={styles.runningTitle}>
           {runningHead(g.words.runningHead, { title: t.title, world: worldName, chapter: current?.title ?? null })}
         </p>
-        <button
-          type="button"
-          className={styles.journalButton}
-          aria-expanded={journalOpen}
-          aria-controls="journal"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="J"
-          onClick={() => (journalOpen ? closeJournal() : openJournal())}
-        >
-          {words.journal}
-        </button>
+        <div className={styles.runningControls}>
+          <button
+            type="button"
+            className={styles.settingsButton}
+            aria-label="Reading settings"
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            onClick={(e) => openSettings(e.currentTarget)}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            id="journal-toggle"
+            className={styles.journalButton}
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="J"
+            onClick={(e) => (journalOpen ? closeJournal() : openJournal(e.currentTarget))}
+          >
+            {words.journal}
+          </button>
+        </div>
       </header>
 
       <article className={styles.column} aria-label={t.title}>
@@ -1628,6 +1682,7 @@ function Book({
         onTextStep={persist ? setTextStep : setLocalStep}
         world={world}
         ask={whoAsk}
+        settingsAsk={settingsAsk}
       />
     </main>
   );

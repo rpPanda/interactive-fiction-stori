@@ -270,6 +270,49 @@ describe("text size", () => {
   });
 });
 
+describe("the reader's keys and the Space hint", () => {
+  it("turns the page on a Space press only on the reading surface, never a repeat, a selection, a modifier or a prevented press", async () => {
+    const { spaceContinues, SPACE_OWNERS } = await import("@/app/t/[slug]/read/Reader");
+    const press = { key: " ", repeat: false, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false };
+    expect(spaceContinues(press, true, "")).toBe(true);
+    expect(spaceContinues(press, false, "")).toBe(false); // a focused control, a field, a link or a dialog keeps its own Space
+    expect(spaceContinues(press, true, "a passage")).toBe(false); // selected text is not turned over
+    for (const change of [{ repeat: true }, { shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { defaultPrevented: true }, { key: "j" }]) {
+      expect(spaceContinues({ ...press, ...change }, true, ""), JSON.stringify(change)).toBe(false);
+    }
+    // Only interactive roles keep Space: a non-interactive role on an ancestor does not switch the page off.
+    expect(SPACE_OWNERS).toMatch(/button, a, summary, dialog/);
+    expect(SPACE_OWNERS).toContain("[role~=button]");
+    expect(SPACE_OWNERS).not.toMatch(/\[role\]|\[role="?(group|status)/);
+  });
+
+  it("shows the Space hint only where a keyboard is likely, and hides it everywhere else", () => {
+    expect(css).toMatch(/\.key \{\s*display: none;/);
+    expect(blockOf(css, "@media (any-hover: hover) and (any-pointer: fine)")).toMatch(/\.key \{\s*display: inline;/);
+  });
+
+  it("decides focus from the render an explicit continuation caused, and a poll never moves it", async () => {
+    const { focusMove } = await import("@/app/t/[slug]/read/Reader");
+    const reading = { free: true, ending: false, choices: false, continues: false };
+    expect(focusMove({ continued: true }, { ...reading, choices: true })).toBe("legend"); // the press reveals the choices
+    expect(focusMove({ continued: true }, { ...reading, ending: true })).toBe("ending"); // the press reveals the ending
+    expect(focusMove({ continued: true }, reading)).toBe("anchor"); // the press leaves the reader waiting where Continue was
+    expect(focusMove({ continued: true }, { ...reading, continues: true })).toBeNull(); // Continue is still there: focus stays where it is
+    expect(focusMove({ continued: true }, { ...reading, free: false, choices: true })).toBeNull(); // focus is on another element (free: on the body or the anchor)
+    for (const shows of [reading, { ...reading, choices: true }, { ...reading, ending: true }, { ...reading, continues: true }]) {
+      expect(focusMove({ continued: false }, shows)).toBeNull(); // a poll brings what it brings: focus is left alone
+    }
+  });
+
+  it("gives the cue the arrival's ink, as the running head has, so it reads on the band", () => {
+    expect(css).toMatch(/\.page\[data-arrive\] \.cue \{\s*color: inherit;/);
+  });
+
+  it("parks focus on a wait's anchor with no outline of its own", () => {
+    expect(css).toMatch(/\.page \.anchor:is\(:focus, :focus-visible\) \{\s*outline: none;/);
+  });
+});
+
 describe("motion has a reduced form for every value", () => {
   const reduced = blockOf(css, "@media (prefers-reduced-motion: reduce)");
 

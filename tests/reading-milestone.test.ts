@@ -34,6 +34,7 @@ const savedDatabaseUrl = process.env.DATABASE_URL;
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let recordOwnedReadingMilestone: typeof import("@/app/t/[slug]/read/record-milestone").recordOwnedReadingMilestone;
+let POST: typeof import("@/app/api/reading-milestone/route").POST;
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -46,6 +47,7 @@ beforeAll(async () => {
     ])
     .execute();
   ({ recordOwnedReadingMilestone } = await import("@/app/t/[slug]/read/record-milestone"));
+  ({ POST } = await import("@/app/api/reading-milestone/route"));
 });
 
 afterAll(async () => {
@@ -402,5 +404,61 @@ describe("private reading milestones", () => {
     const rows = await db().selectFrom("reading_milestone").select(["kind", "chapter"]).where("story_id", "=", storyId).execute();
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.chapter).sort()).toEqual([1, 2]);
+  });
+});
+
+describe("the reading milestone route, on a database", () => {
+  const post = (body: unknown) =>
+    POST(
+      new Request("https://reader.example/api/reading-milestone", {
+        method: "POST",
+        headers: { origin: "https://reader.example", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  async function endedStory(readerId = OWNER_ID) {
+    const storyId = await liveStory(readerId);
+    await finishStory(storyId);
+    const final = await finalChapter(storyId);
+    await addPage(storyId, final.number, final.branch);
+    await db()
+      .updateTable("story_chapter")
+      .set({ complete: true, error: null })
+      .where("story_id", "=", storyId)
+      .where("number", "=", final.number)
+      .where("branch", "=", final.branch)
+      .execute();
+    return storyId;
+  }
+
+  it("answers 204 once a reader's answer is stored, and stores it", async () => {
+    const storyId = await endedStory();
+    const response = await post({ storyId, kind: "feedback", chapter: 0, answer: "yes" });
+
+    expect(response.status).toBe(204);
+    expect(await db().selectFrom("reading_milestone").select("answer").where("story_id", "=", storyId).where("kind", "=", "feedback").execute()).toEqual([
+      { answer: "yes" },
+    ]);
+  });
+
+  it("answers the same empty 404 for a missing story, another reader's, and one not yet finished, and stores nothing", async () => {
+    const elsewhere = await endedStory(OTHER_ID);
+    const unfinished = await liveStory();
+    const ids = [randomUUID(), elsewhere, unfinished];
+    for (const storyId of ids) {
+      const response = await post({ storyId, kind: "feedback", chapter: 0, answer: "no" });
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("");
+    }
+    expect(await db().selectFrom("reading_milestone").select("story_id").where("story_id", "in", ids).execute()).toEqual([]);
+  });
+
+  it("keeps a finish best-effort: 204, and nothing stored, for a story not yet finished", async () => {
+    const unfinished = await liveStory();
+    const response = await post({ storyId: unfinished, kind: "finished", chapter: 0 });
+
+    expect(response.status).toBe(204);
+    expect(await db().selectFrom("reading_milestone").select("story_id").where("story_id", "=", unfinished).execute()).toEqual([]);
   });
 });

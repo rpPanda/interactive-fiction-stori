@@ -1,4 +1,4 @@
-import { parseReadingMilestone } from "@/src/story/milestones";
+import { parseReadingMilestone, type ReadingMilestoneInput } from "@/src/story/milestones";
 import { recordOwnedReadingMilestone } from "@/app/t/[slug]/read/record-milestone";
 
 const MAX_BODY_BYTES = 512;
@@ -79,6 +79,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const milestone = parseReadingMilestone(input);
+  if (asksForFeedback(input)) return answerFeedback(milestone);
   if (!milestone || !CLIENT_KINDS.has(milestone.kind)) return noContent();
 
   try {
@@ -87,4 +88,22 @@ export async function POST(request: Request): Promise<Response> {
     // Measurement is best-effort and must not expose whether the story exists or who owns it.
   }
   return noContent();
+}
+
+function asksForFeedback(input: unknown): boolean {
+  return typeof input === "object" && input !== null && (input as { kind?: unknown }).kind === "feedback";
+}
+
+/**
+ * A reader's answer is 204 only once it is stored. Every refusal (an answer that cannot be read, a missing story, another reader's, one
+ * not finished) is the same empty 404, so the response never shows whether a story exists. A storage failure is a retryable 503.
+ */
+async function answerFeedback(milestone: ReadingMilestoneInput | null): Promise<Response> {
+  const refused = () => new Response(null, { status: 404 });
+  if (!milestone) return refused();
+  try {
+    return (await recordOwnedReadingMilestone(milestone)) ? noContent() : refused();
+  } catch {
+    return new Response(null, { status: 503 });
+  }
 }

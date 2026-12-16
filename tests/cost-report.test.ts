@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateCostReport,
+  formatCostReport,
   parseCostWindow,
   type CostCall,
   type CostChapter,
@@ -73,6 +74,7 @@ describe("cost report", () => {
       completionCalls: calls,
       stories,
       milestones: [],
+      milestoneTablePresent: true,
       chapters,
       choices,
       poolLinks,
@@ -145,6 +147,7 @@ describe("cost report", () => {
       completionCalls: calls,
       stories,
       milestones: [],
+      milestoneTablePresent: true,
       chapters,
       choices,
       poolLinks: [],
@@ -197,6 +200,7 @@ describe("cost report", () => {
       completionCalls: calls,
       stories,
       milestones,
+      milestoneTablePresent: true,
       chapters,
       choices: [],
       poolLinks: [],
@@ -217,6 +221,34 @@ describe("cost report", () => {
       unknownAsOfTo: 0,
       knownUsdMicros: 40_000,
     });
+  });
+
+  it("reconciles with every start unobserved when the milestone table is absent", () => {
+    const calls = [call({ id: "unobserved-first", unit: "story/unobserved/1/start", costUsd: "0.100000" })];
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      completionCalls: [],
+      stories: [{ storyId: "unobserved", createdAt: at(2), actor: "eval", length: "short", targetChapters: 2 }],
+      milestones: [],
+      milestoneTablePresent: false,
+      chapters: [{ storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(2) }],
+      choices: [],
+      poolLinks: [],
+    });
+
+    expect(report).toMatchObject({
+      milestoneTablePresent: false,
+      knownUsdMicros: 100_000,
+      reconciliationDifferenceMicros: 0,
+    });
+    expect(report.readerObservedLengths.short.starts).toBe(0);
+    expect(report.scriptedOrUnknownLengths.short).toMatchObject({ starts: 1, engineOnlyCompletions: 0 });
+    expect(formatCostReport(report)).toContain(
+      "reading_milestone is not present in this database (migration 0041 not applied): reader-observed starts and finishes are unavailable; every start below is engine-only or scripted/unknown.",
+    );
   });
 
   it("requires real UTC dates and a non-empty half-open window", () => {

@@ -54,6 +54,8 @@ async function main() {
   try {
     const report = await db.transaction().execute(async (trx) => {
       await sql`set transaction read only`.execute(trx);
+      const milestoneTablePresent =
+        (await sql<{ present: boolean }>`select to_regclass('public.reading_milestone') is not null as present`.execute(trx)).rows[0]?.present ?? false;
 
       const calls = (await trx
         .selectFrom("model_call")
@@ -64,14 +66,16 @@ async function main() {
         .orderBy("id")
         .execute()) as CostCall[];
       const callStoryIds = [...new Set(calls.map((call) => storyIdFromUnit(call.unit)).filter((id): id is string => id !== null))];
-      const observedStartIds = (await trx
-        .selectFrom("reading_milestone")
-        .select("story_id as storyId")
-        .where("kind", "=", "started")
-        .where("created_at", ">=", window.from)
-        .where("created_at", "<", window.to)
-        .execute())
-        .map((row) => row.storyId);
+      const observedStartIds = milestoneTablePresent
+        ? (await trx
+            .selectFrom("reading_milestone")
+            .select("story_id as storyId")
+            .where("kind", "=", "started")
+            .where("created_at", ">=", window.from)
+            .where("created_at", "<", window.to)
+            .execute())
+            .map((row) => row.storyId)
+        : [];
       const referencedStoryIds = [...new Set([...callStoryIds, ...observedStartIds])];
 
       let startsQuery = trx
@@ -95,7 +99,7 @@ async function main() {
         : startsQuery.where("story.created_at", ">=", window.from).where("story.created_at", "<", window.to);
       const stories = (await startsQuery.execute()) as CostStory[];
       const storyIds = [...new Set([...callStoryIds, ...stories.map((story) => story.storyId)])];
-      const milestones = storyIds.length
+      const milestones = milestoneTablePresent && storyIds.length
         ? ((await trx
             .selectFrom("reading_milestone")
             .select(["story_id as storyId", "kind", "created_at as createdAt"])
@@ -191,7 +195,18 @@ async function main() {
           .execute()) as CostCall[];
       }
 
-      return aggregateCostReport({ ...window, calls, cohortCalls, completionCalls, stories, milestones, chapters, choices, poolLinks });
+      return aggregateCostReport({
+        ...window,
+        calls,
+        cohortCalls,
+        completionCalls,
+        stories,
+        milestones,
+        milestoneTablePresent,
+        chapters,
+        choices,
+        poolLinks,
+      });
     });
     console.log(formatCostReport(report));
   } finally {

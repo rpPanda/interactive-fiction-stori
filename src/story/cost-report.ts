@@ -64,6 +64,7 @@ export interface CostReportInput {
   completionCalls: CostChapterCallEvidence[];
   stories: CostStory[];
   milestones: CostMilestone[];
+  milestoneTablePresent: boolean;
   chapters: CostChapter[];
   choices: CostChoice[];
   poolLinks: CostPoolLink[];
@@ -104,6 +105,7 @@ export interface ScriptedOrUnknownLengthTotals extends SpendTotals {
 export interface CostReport {
   from: Date;
   to: Date;
+  milestoneTablePresent: boolean;
   calls: number;
   pricedCalls: number;
   unpricedCalls: number;
@@ -451,6 +453,7 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
   return {
     from: input.from,
     to: input.to,
+    milestoneTablePresent: input.milestoneTablePresent,
     calls: calls.length,
     pricedCalls,
     unpricedCalls,
@@ -480,6 +483,11 @@ export function formatCostReport(report: CostReport): string {
     `UTC ledger window: ${date(report.from)} inclusive to ${date(report.to)} exclusive`,
     `Ledger: ${report.calls} unique call IDs; ${report.pricedCalls} priced; ${report.unpricedCalls} unpriced (no amount inferred).`,
     `Known ledger spend: ${usd(report.knownUsdMicros)}`,
+    ...(report.milestoneTablePresent
+      ? []
+      : [
+          "reading_milestone is not present in this database (migration 0041 not applied): reader-observed starts and finishes are unavailable; every start below is engine-only or scripted/unknown.",
+        ]),
     `Payers (known spend): site ${usd(report.site.knownUsdMicros)} across ${report.site.calls} calls (${report.site.unpricedCalls} unpriced); reader keys ${usd(report.readerKey.knownUsdMicros)} across ${report.readerKey.calls} calls (${report.readerKey.unpricedCalls} unpriced).`,
     `Retries: ${report.retries.calls} calls, ${usd(report.retries.knownUsdMicros)} included above; provider cache reads: ${report.cacheReadCalls} calls, ${report.cachedInputTokens} cached-input tokens.`,
     "",

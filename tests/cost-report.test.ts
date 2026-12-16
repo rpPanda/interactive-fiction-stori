@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import {
+  aggregateCostReport,
+  parseCostWindow,
+  type CostCall,
+  type CostChapter,
+  type CostChoice,
+  type CostPoolLink,
+  type CostStory,
+} from "@/src/story/cost-report";
+
+const from = new Date("2026-12-01T00:00:00.000Z");
+const to = new Date("2026-12-16T00:00:00.000Z");
+const at = (day: number) => new Date(`2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`);
+
+function call(overrides: Partial<CostCall> & Pick<CostCall, "id">): CostCall {
+  return {
+    createdAt: at(3),
+    costUsd: "0.010000",
+    keyOwner: null,
+    stage: "story-chapter",
+    unit: null,
+    attempt: 1,
+    fallbackUsed: false,
+    cachedInputTokens: null,
+    ...overrides,
+  };
+}
+
+describe("cost report", () => {
+  it("reconciles each ledger ID once and separates branch, shelf, planning, payer, retry, cache, and unknown costs", () => {
+    const calls = [
+      // write.ts: story/<id>/<chapter>/<branch>; the first chapter's empty branch is stored as "start".
+      call({ id: "chosen-start", unit: "story/read-1/1/start", costUsd: "0.040000", cachedInputTokens: 100 }),
+      // This is a separately billed retry on the selected branch, not an extra charge layered onto the first attempt.
+      call({ id: "chosen-retry", unit: "story/read-1/2/left", costUsd: "0.060000", keyOwner: "reader-key", attempt: 2 }),
+      // choice.make after chapter 1 selected "left", so this sibling is confirmed unused.
+      call({ id: "unused", unit: "story/read-1/2/right", costUsd: "0.060000", keyOwner: "reader-key" }),
+      // No choice.make after chapter 2: this branch is still undecided at the report cutoff.
+      call({ id: "pending", unit: "story/read-1/3/follow", costUsd: "0.040000" }),
+      // chronicler/chronicle.ts uses chronicle/<story>/<through>, linked to the story but not a prose branch.
+      call({ id: "chronicle", stage: "story-chronicler", unit: "chronicle/read-1/3", costUsd: "0.000000" }),
+      // shelf.ts creates this actor=shelf template and leaves its shared title row without a begin key.
+      call({ id: "shelf", unit: "story/shelf-1/1/start", costUsd: "0.020000" }),
+      // pool.ts uses pool/<world>/<timestamp> for planning; recognized as planning, not guessed to a story.
+      call({ id: "pool-plan", stage: "story-plan", unit: "pool/world-1/1730000000000", costUsd: "0.000000" }),
+      // No unit or story foreign key: its cost is unknown, and its null price is not replaced with a reservation.
+      call({ id: "unknown", stage: "story-chapter", unit: null, costUsd: null, keyOwner: "reader-key" }),
+      // A cache/replay view of an existing ledger row cannot charge its call ID a second time.
+      call({ id: "chosen-start", unit: "story/read-1/1/start", costUsd: "0.040000", cachedInputTokens: 100 }),
+      // The exclusive --to boundary is not part of either the ledger or the cohort.
+      call({ id: "after-to", unit: "story/read-1/2/left", costUsd: "1.000000", createdAt: to }),
+    ];
+    const stories: CostStory[] = [
+      { storyId: "read-1", createdAt: at(2), actor: "reader", length: "short", targetChapters: 4 },
+      { storyId: "shelf-1", createdAt: at(1), actor: "shelf", length: "short", targetChapters: 4 },
+    ];
+    const chapters: CostChapter[] = [
+      { storyId: "read-1", number: 1, branch: "", complete: true, createdAt: at(2) },
+      { storyId: "read-1", number: 2, branch: "left", complete: true, createdAt: at(3) },
+      { storyId: "read-1", number: 2, branch: "right", complete: true, createdAt: at(3) },
+      { storyId: "read-1", number: 3, branch: "follow", complete: true, createdAt: at(3) },
+    ];
+    const choices: CostChoice[] = [{ storyId: "read-1", after: 1, action: "left", createdAt: at(3) }];
+    const poolLinks: CostPoolLink[] = [{ storyId: "shelf-1", sharedShelf: true, ask: false }];
+
+    const report = aggregateCostReport({ from, to, calls, cohortCalls: calls, stories, chapters, choices, poolLinks });
+
+    expect(report).toMatchObject({
+      calls: 8,
+      pricedCalls: 7,
+      unpricedCalls: 1,
+      knownUsdMicros: 220_000,
+      cacheReadCalls: 1,
+      cachedInputTokens: 100,
+      reconciliationDifferenceMicros: 0,
+    });
+    expect(report.buckets.chosen.knownUsdMicros).toBe(100_000);
+    expect(report.buckets.unused.knownUsdMicros).toBe(60_000);
+    expect(report.buckets.pending.knownUsdMicros).toBe(40_000);
+    expect(report.buckets.shelf.knownUsdMicros).toBe(20_000);
+    expect(report.buckets.planning.knownUsdMicros).toBe(0);
+    expect(report.buckets.other.calls).toBe(1);
+    expect(report.buckets.unknown.unpricedCalls).toBe(1);
+    expect(report.site.knownUsdMicros).toBe(100_000);
+    expect(report.readerKey.knownUsdMicros).toBe(120_000);
+    expect(report.retries).toMatchObject({ calls: 1, knownUsdMicros: 60_000 });
+    expect(report.unknownAttribution).toMatchObject({ calls: 2, unpricedCalls: 1 });
+    expect(report.unallocatedOverhead).toMatchObject({ knownUsdMicros: 20_000, unpricedCalls: 1 });
+    expect(report.lengths.short).toMatchObject({
+      starts: 1,
+      engineOnlyCompletions: 0,
+      incompleteAtTo: 1,
+      knownUsdMicros: 200_000,
+      usdPerStartMicros: 200_000,
+      usdPerCompletionMicros: null,
+    });
+  });
+
+  it("includes abandoned starts in spend per engine-only completion", () => {
+    const stories: CostStory[] = [
+      { storyId: "finished", createdAt: at(2), actor: "reader", length: "medium", targetChapters: 2 },
+      { storyId: "abandoned", createdAt: at(3), actor: "reader", length: "medium", targetChapters: 2 },
+    ];
+    const calls = [
+      call({ id: "finished-start", unit: "story/finished/1/start", costUsd: "0.100000" }),
+      // "start" is a valid action key on later chapters; only chapter one uses it as the empty-branch marker.
+      call({ id: "finished-end", unit: "story/finished/2/start", costUsd: "0.020000" }),
+      call({ id: "abandoned-start", unit: "story/abandoned/1/start", costUsd: "0.030000" }),
+    ];
+    const chapters: CostChapter[] = [
+      { storyId: "finished", number: 1, branch: "", complete: true, createdAt: at(2) },
+      { storyId: "finished", number: 2, branch: "start", complete: true, createdAt: at(4) },
+      { storyId: "abandoned", number: 1, branch: "", complete: true, createdAt: at(3) },
+    ];
+    const choices: CostChoice[] = [{ storyId: "finished", after: 1, action: "start", createdAt: at(4) }];
+
+    const report = aggregateCostReport({ from, to, calls, cohortCalls: calls, stories, chapters, choices, poolLinks: [] });
+
+    expect(report.lengths.medium).toMatchObject({
+      starts: 2,
+      engineOnlyCompletions: 1,
+      incompleteAtTo: 1,
+      knownUsdMicros: 150_000,
+      usdPerStartMicros: 75_000,
+      usdPerCompletionMicros: 150_000,
+    });
+    expect(report.buckets.chosen.knownUsdMicros).toBe(150_000);
+  });
+
+  it("requires real UTC dates and a non-empty half-open window", () => {
+    expect(parseCostWindow("2026-12-01", "2026-12-16")).toEqual({ from, to });
+    expect(() => parseCostWindow("2026-02-29", "2026-03-01")).toThrow("real YYYY-MM-DD");
+    expect(() => parseCostWindow("2026-12-16", "2026-12-16")).toThrow("--to must be later");
+  });
+});

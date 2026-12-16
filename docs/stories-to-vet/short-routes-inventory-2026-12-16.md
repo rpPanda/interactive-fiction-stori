@@ -167,13 +167,13 @@ Legacy observations for the reviewer to check. They are not results at current s
 
 Every paid command in §7.3 and §7.4 is prefixed with `env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY`. With both removed, `readProvider("LLM_FALLBACK")` returns null (`providers.ts` line 45), `siteFallback` returns null (lines 161–165), and no call in §7.1 gets a fallback attempt. The models then come from the site table (`providers.ts` lines 126–128), so the bounds in §7.5 are the only configuration these commands can run.
 
-The pre-flight below makes no model call and prints a name or a yes or no, never a value. Run it in the same shell, immediately before each paid command:
+The guard fails closed because it runs inside the same process as the paid command and replaces it with `exec` only if the check passes: if the check cannot run, or a fallback key is present, the paid command never starts. Put `<paid command>` after the final `sh`, for example `npm run plan-story -- <arguments of §7.3>`:
 
 ```
-env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY env | cut -d= -f1 | grep -q -x -E 'ANTHROPIC_API_KEY|LLM_FALLBACK_API_KEY' && echo "FAIL: a fallback key reaches the paid command" || echo "pre-flight ok: no fallback key reaches the paid command"
+env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY sh -c 'if [ -n "${ANTHROPIC_API_KEY+set}${LLM_FALLBACK_API_KEY+set}" ]; then echo "refusing: a fallback key reaches the paid command" >&2; exit 1; fi; exec "$@"' sh <paid command>
 ```
 
-Do not run a paid command unless the pre-flight printed `pre-flight ok`. For information, this lists the fallback key names set in the current shell (names only):
+It prints no key value. It proves only that these two names are absent from the paid command's environment; it does not prove the run stays inside the bounds of §7.5, which are conditional estimates (see its first paragraph). For information, this lists the fallback key names set in the current shell (names only):
 
 ```
 env | cut -d= -f1 | grep -x -E 'ANTHROPIC_API_KEY|LLM_FALLBACK_API_KEY' || echo "no fallback key name set in this shell"
@@ -231,6 +231,8 @@ npm run export-story -- --story <Story ID> --out <outside-git>/<name>.md --headi
 ### 7.5 Bounds with the fallback removed (arithmetic, not enforced)
 
 Prices (`src/llm/prices.ts`, USD per million tokens; a ceiling uses the higher of the input and cache-write rates): Terra 1.25 input and 5 output (lines 43–50); Luna 0.125 and 0.5 (lines 52–59); Haiku 0.125 and 0.5 up to 100,000 input tokens (lines 16–23). `requestCeilingUsd` (lines 113–118) multiplies each cap by these rates. Cache reads are not counted. Each term below is a ceiling on one kind of call at its cap.
+
+**These are conditional estimates, not guaranteed ceilings** (round-3 review, not re-derived here). The plan figure assumes one leak-check batch per check, and `src/story/leaks.ts` lines 249–261 can bill several. The route figures treat reservation sizes as hard limits, but `src/story/chapter-size.ts` lines 15–25 scales from the actual prose without clamping at 5,000 words, and `src/story/telling/choices.ts` lines 39–45 uses actual bytes and words. Only a code-level cap (§7.9) turns any of them into a limit, so paid runs stay blocked until the PM either accepts them as estimates or a cap exists.
 
 **Plan (step A), per plan:**
 

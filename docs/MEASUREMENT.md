@@ -14,7 +14,7 @@ One row per observation in `reading_milestone` (migration 0041), for a signed-in
 | `finished` | The reader reached the end of the book. |
 | `feedback` | The reader's yes, maybe or no to "Would you read another?" |
 
-Each row carries the story it belongs to, the chapter, and the time it was recorded (a `started` row carries the time the story was begun). It holds no prose, choices, names, email addresses, URLs or provider details. The reader is found through the story, never copied into the row. The reader's browser sends `page_seen` and `finished` to `POST /api/reading-milestone`, which checks that the story is the signed-in reader's own and that the book's final chapter is written; the same endpoint accepts `feedback` for the ending question (the reader screen for it is a later card, R4). `started` and `chosen` are recorded by the server and cannot be sent from a browser. A `started` row is not recreated for a book begun more than 90 days ago.
+Each row carries the story it belongs to, the chapter, and the time it was recorded (a `started` row carries the time the story was begun). It holds no prose, choices, names, email addresses, URLs or provider details. The reader is found through the story, never copied into the row. The reader's browser sends `page_seen` and `finished` to `POST /api/reading-milestone`, which checks that the story is the signed-in reader's own (and, for `finished` and `feedback`, that the book's final chapter is written); the same endpoint accepts `feedback` for the ending question (the reader screen for it is a later card, R4). `started` and `chosen` are recorded by the server and cannot be sent from a browser. A `started` row is not recreated for a book begun more than 90 days ago.
 
 ## Why
 
@@ -25,14 +25,14 @@ To learn whether a reader finishes a short story and starts another, and how lon
 90 days. Rows older than that are deleted by running, at least weekly, the prune tool. On the production database:
 
 ```sh
-bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
+bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run --silent prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
 ```
 
-On a local database, `npm run prune:milestones` needs no flag. The tool prints its target (host, port and database, never credentials) to stderr first and refuses a non-local target unless `--confirm-host` names its host exactly. It prints only how many rows it removed on stdout. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
+On a local database, `npm run --silent prune:milestones` needs no flag. The tool prints its target (host, port and database, never credentials) to stderr first and refuses a non-local target unless `--confirm-host` names its host exactly. With `--silent`, stdout is only the number of rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
 
 ## Reports
 
-Both are read-only (each runs inside one read-only transaction), print counts and percentages only and never identifiers, and run on the local database by default. For production, set `DATABASE_URL` as in the prune command above.
+Both are read-only (each runs inside one read-only transaction), print aggregates only (counts, percentages, medians, timings and spend) and never identifiers, and run on the local database by default. For production, set `DATABASE_URL` as in the prune command above.
 
 - `npm run report:reading -- --from <day> --to <day after> --as-of <day>`: the first-book funnel and the north star (first-observed short starters who finish and then start another edition within seven days).
 - `npm run report:cost -- --from <day> --to <day after>`: the model-call ledger for the window, reconciled to the ledger, with reader-observed and engine-only runs reported separately.

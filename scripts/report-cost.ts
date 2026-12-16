@@ -138,7 +138,10 @@ async function main() {
             "branch",
             "complete",
             "created_at as createdAt",
-            sql<Date | null>`case when gate = 'released' or brief->'scenes' is null then first_visible_at else null end`.as("completionEvidenceAt"),
+            // No column is written once, at completion, by every version of the writer: first_visible_at was stamped before the
+            // chapter was complete by earlier writers (cf4c598) and is kept through a retry. So no engine-only completion is dated,
+            // and the dated completion is the reader's own `finished` milestone.
+            sql<Date | null>`null::timestamptz`.as("completionEvidenceAt"),
           ])
           .where("story_id", "in", storyIds)
           .where("created_at", "<", window.to)

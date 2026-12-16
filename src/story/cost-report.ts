@@ -1,7 +1,8 @@
-// Engine-only completions use first_visible_at only when it is completion evidence: a non-scene chapter, or a held chapter after
-// release, gets one fenced write that stores paragraphs and complete together, after polish and release checks. Live scene chapters
-// may stamp it when an earlier scene is stored, so they remain unknown. story_chapter has no updated_at, story_operation has no
-// chapter-release operation, and prose-call timestamps precede polish and completion.
+// An engine-only completion is counted by `to` only when the caller supplies a timestamp written at or after completion
+// (completionEvidenceAt). scripts/report-cost.ts supplies none today: story_chapter has no updated_at, story_operation has no
+// chapter-release operation, prose-call timestamps precede polish and completion, and first_visible_at was stamped before
+// completion by earlier writers. So engine-only completions are "unknown as of --to", and the dated completion is a reader's
+// `finished` milestone.
 export type CostLength = "short" | "medium" | "novel";
 
 export interface CostCall {

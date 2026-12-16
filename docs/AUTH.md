@@ -345,6 +345,8 @@ password reset by link (users reset their own password; it ends their other sess
 their password the owner runs `AUTH_PASSWORD=... npm run auth:password -- --email a@b.com` (without `AUTH_PASSWORD` it asks
 at a hidden prompt, never argv), which sets the password and ends that account's sessions.
 
+See [O3's integration checklist](#password-reset-by-email-integration-checklist-o3) below; no mail provider or email-reset flow is configured.
+
 ## 8. For the owner to decide
 
 1. Today, with editing off, a world built only from public-domain books is visible read-only to everyone
@@ -359,3 +361,47 @@ at a hidden prompt, never argv), which sets the password and ends that account's
 5. Account deletion: off. If turned on, choose whether the user's works and worlds are deleted (private manuscripts) or
    become NULL-owner (admin-only).
 6. Whether authors see `/workings` and `/quality` at all (they describe themselves as the builder's own pages).
+
+## Password reset by email: integration checklist (O3)
+
+**Status: checklist only.** No email-reset application code, provider, sender domain, test inbox or delivery policy is in place. Do not start implementation until the operator has supplied and approved the prerequisites below. This card does not choose a vendor or add a token service.
+
+### Operator prerequisites
+
+- [ ] Choose a Worker-compatible mail transport: HTTPS API or a Workers-compatible SMTP relay. Check idempotency-key support, delivery/bounce status, EU/UK data handling and retention, sub-processors and transfers, cost per message, and bounded timeout behaviour. Agree how to handle an ambiguous send without duplicating it.
+- [ ] Verify a sender domain. Follow the chosen transport's generic DNS steps for SPF and DKIM, publish a DMARC policy, and check alignment between the visible From domain and authenticated sender. Confirm DNS and a test message before enabling the form.
+- [ ] Confirm the trusted app origin in the target environment. `src/auth/server.ts` takes `BETTER_AUTH_URL` as the base URL and trusts it plus the comma-separated `BETTER_AUTH_TRUSTED_ORIGINS`; `wrangler.jsonc` currently declares `https://ifstori.website` as `BETTER_AUTH_URL`. Verify the staging origin, the deployed value and exact origin allowlist; keep local origins out of production.
+- [ ] Supply a test inbox controlled by the operator.
+- [ ] Approve the delivery policy: per-IP request and token-attempt limits, finite retry count and timeout, the token expiry window, delivery-status handling, and the exact email content. The form and its response must not disclose whether an account exists. The email may say a reset was requested, give the reset link and explain what to do if it was not requested; it must not include role or story details, marketing or tracking pixels.
+
+### Installed Better Auth facts
+
+The installed version is **1.7.30** (`node_modules/better-auth/package.json:3`).
+
+- `emailAndPassword.sendResetPassword` is the native email callback; without it, `POST /api/auth/request-password-reset` returns `RESET_PASSWORD_DISABLED`. The callback receives the user, URL and token. `resetPasswordTokenExpiresIn` defaults to 3,600 seconds (one hour); `onPasswordReset` is available after a successful reset. (`node_modules/@better-auth/core/dist/types/init-options.d.mts:728-760`; `node_modules/better-auth/dist/api/routes/password.mjs:20-57, 73-97, 170`)
+- The native request endpoint is `POST /api/auth/request-password-reset`, with an optional `redirectTo`. The callback link uses `GET /api/auth/reset-password/:token`; it checks the token and expiry, then redirects to the callback destination (`callbackURL`, supplied through `redirectTo`) with the token in the query, or `error=INVALID_TOKEN`. This GET does **not** consume the token. `POST /api/auth/reset-password` accepts the token and new password; it atomically consumes the verification value during the password change, so a second POST cannot reuse it. (`node_modules/better-auth/dist/api/routes/password.mjs:20-34, 86-97, 98-171`; `node_modules/better-auth/dist/db/internal-adapter.mjs:862-875, 908-952`)
+- `revokeSessionsOnPasswordReset` defaults to `false`. When enabled, Better Auth deletes all database sessions as part of the password-reset transaction when the adapter supports transactions; secondary-storage session removal is best-effort. The current auth database is configured with transactions. Set this option explicitly for O3. (`node_modules/@better-auth/core/dist/types/init-options.d.mts:783-790`; `node_modules/better-auth/dist/utils/password.mjs:16-45`; `src/auth/server.ts:37-39`)
+- Once `sendResetPassword` is configured, known and unknown addresses both return HTTP 200 with Better Auth's same default text: “If this email exists in our system, check your email for the reset link.” For an unknown address it generates a dummy id and performs a verification lookup as a timing mitigation; this is not a constant-time guarantee. A known address also creates a token and invokes the mail callback. The current configuration has no background-task handler, so Better Auth awaits that callback; its helper catches and logs callback errors. The UI must show the product's exact uniform text for every successful response, including a caught delivery timeout, and the transport must catch failures itself without logging or rethrowing provider error details. Exact response-time equality is **UNVERIFIED**. (`node_modules/better-auth/dist/api/routes/password.mjs:58-96`; `node_modules/better-auth/dist/context/create-context.mjs:216-226`; `src/auth/server.ts:88-92`)
+- The callback's `redirectTo` is origin-checked against `trustedOrigins`. Better Auth also logs a rejected callback URL. Pin the redirect to a fixed internal route; never accept a caller-supplied URL, and test both the redirect and logs. (`node_modules/better-auth/dist/api/routes/password.mjs:49-50, 98-133`; `node_modules/better-auth/dist/api/middlewares/origin-check.mjs:71-89`)
+- The database rate limiter is already enabled with `storage: "database"` and `modelName: "auth_rate_limit"`. The Worker sets `BETTER_AUTH_IP_HEADER=cf-connecting-ip`; limits are keyed by client IP and endpoint path. Better Auth's special default for `/request-password-reset` is 3 per 60 seconds; `/reset-password` falls through to this app's general 100 per 60 seconds unless explicitly overridden. If the IP cannot be read, requests share one bucket. Add explicit rules for both endpoints using the approved policy; these are IP/path limits, not per-token limits. (`src/auth/server.ts:79-92`; `wrangler.jsonc:44-45`; `node_modules/better-auth/dist/api/rate-limiter/index.mjs:237-279, 305-318`)
+
+### Planned changes (not made)
+
+- In `src/auth/server.ts`, configure Better Auth's native reset callback through the operator-approved transport, the approved expiry and `revokeSessionsOnPasswordReset: true`. Pin `redirectTo` server-side to `/sign-in/reset-password`; do not trust a form or query value. Keep the existing password bounds, trusted origins, secure-cookie behaviour and database rate-limit storage.
+- In `app/sign-in/page.tsx`, pass a non-secret reset-availability value to the existing form. In `app/sign-in/form.tsx`, show **Forgot password?** linking to `/sign-in/forgot-password` only when reset delivery is configured; retain the owner-help copy otherwise.
+- Add `app/sign-in/forgot-password/page.tsx` and `app/sign-in/reset-password/page.tsx` (both new). The first requests a reset; the second accepts a new password and confirmation, shows pending and mismatch states, gives expired/invalid links a fresh-request link, and sends success to sign-in. Use `/sign-in/reset-password` as the fixed `redirectTo`. Do not submit on page load: a link preview GET must not consume the token. Keep the token page free of third-party resources and prevent its URL from reaching analytics or referrers.
+- Add `src/auth/mail.ts` (new) as the server-side transport boundary. Pass only the trusted-origin link to the provider. Do not log or send to analytics any address, URL or token; redact access logs for reset URLs. Catch timeouts and provider failures without exposing account existence or passing raw provider errors to Better Auth's logger.
+- Keep requests on the existing Better Auth HTTP handler, `app/api/auth/[...all]/route.ts`; add explicit database-backed custom rate rules for `/request-password-reset` and `/reset-password`. Always render **“If there’s an account for that address, we’ll send a reset link.”** for known and unknown addresses, including a caught provider timeout.
+- No `proxy.ts` exception is needed. Its existing public prefixes are `/sign-in` and descendants, `/sign-up` and descendants, `/invite` and descendants, `/api/auth` and descendants, and `/internal` and descendants. The new views under `/sign-in/` and the native auth endpoints under `/api/auth/` are already covered; paths such as `/sign-in-now` are not. Do not add a broader exception.
+- Keep the operator's `npm run auth:password` fallback (`scripts/auth-password.ts`; `docs/DEPLOY.md`, “Accounts”) until a staging delivery has succeeded.
+
+### Test and rollback plan
+
+- Run `auth-accounts`, `auth-gate`, `auth-safe-next` and `auth-merge`. Add reset cases for identical known/unknown status and copy; a stubbed provider timeout; no address, URL or token in app logs; GET preview without consumption; expiry, invalid token and replay; hostile redirect; and a stale session refused by an actual protected operation after reset, not merely by checking a cookie. Stub delivery and keep `tests/setup/no-network.ts`; do not send mail from tests.
+- The operator alone checks one real inbox in staging, then verifies expiry and replay there. A stubbed delivery is not evidence of inbox delivery.
+- Roll back the user-facing entry point and mail delivery together: remove the link/views and disable the reset callback/transport in the same change. Keep the operator fallback. Already-sent links cannot be recalled; account for the approved expiry window before removing any safe invalid-link response.
+
+### Risks and open decisions
+
+1. The operator must select and approve the transport, sender domain, test inbox, trusted origin, rate/retry/timeout policy, expiry window and email wording before the code card can start.
+2. Better Auth does not promise constant-time responses; its callback helper can log raw thrown errors, and its origin check logs rejected callback URLs. Confirm the fixed redirect is applied before that check, sanitisation and runtime log redaction before staging; otherwise an approved logging safeguard is needed. The reset route can also create a credential login for an account without one; decide whether that is acceptable (`node_modules/better-auth/dist/utils/password.mjs:31-45`). Password reset does not itself establish persistent email verification (`node_modules/better-auth/dist/api/routes/password.mjs:154-171`), so O4's verified-address requirement remains separate.

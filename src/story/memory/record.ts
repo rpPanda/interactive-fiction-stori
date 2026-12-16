@@ -555,13 +555,16 @@ const DUPLICATE = /already (recorded|checked)/;
 /** How long both memory steps for a chapter may take together; a stalled call is cancelled, not waited on. */
 const MEMORY_MS = 120_000;
 /**
+ * The most one remember job can log: each structured call makes up to three attempts (two on the site's model, one on the
+ * fallback provider's), each embedding request up to two.
+ */
+export const CALLS_PER_JOB = 3 * MEMORY_CALLS.structured + 2 * MEMORY_CALLS.embeds;
+/**
  * Paid memory calls a chapter may log (checks, recordings and embedding requests, attempts included, whatever became
  * of them); once another job would pass it, the chapter is given up and later chapters are remembered without it.
- * Normally a chapter takes about seven. Two whole jobs (16 each) still fit under it.
+ * Normally a chapter takes about seven. Two whole jobs still fit under it.
  */
-export const MEMORY_CALLS_PER_CHAPTER = 36;
-/** The most one remember job can log: two structured calls and four embedding requests, two attempts each. */
-const CALLS_PER_JOB = 2 * (MEMORY_CALLS.structured + MEMORY_CALLS.embeds);
+export const MEMORY_CALLS_PER_CHAPTER = 2 * CALLS_PER_JOB;
 
 /** Whether a chapter has used its memory calls. Counted from model_call, so it holds across restarts and processes. */
 export async function givenUp(db: Db, storyId: string, number: number): Promise<boolean> {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
-import { acceptFact, acceptFinding, acceptNarrowFinding, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
+import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
@@ -143,7 +143,9 @@ describe("the narrow check", () => {
 
   it("is counted in the calls a chapter's memory may make, and two whole jobs still fit under the cap", () => {
     expect(MEMORY_CALLS.structured).toBe(4);
-    expect(2 * 2 * (MEMORY_CALLS.structured + MEMORY_CALLS.embeds)).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
+    // A job's most is every structured call on all three routes (two site attempts, one fallback) and every embedding twice.
+    expect(CALLS_PER_JOB).toBe(3 * MEMORY_CALLS.structured + 2 * MEMORY_CALLS.embeds);
+    expect(2 * CALLS_PER_JOB).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
   });
 });
 

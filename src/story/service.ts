@@ -96,11 +96,11 @@ const fallbackUsd = (tier: "strong" | "small", input: number, output: number) =>
 /** One structured request at its caps, by the route callStructured takes: two attempts on the site's model, then one on the fallback provider's. */
 const requestUsd = (role: "strong" | "small", input: number, output: number) => 2 * primaryUsd(role, input, output) + fallbackUsd(role, input, output);
 /**
- * Remembering up to MEMORY_BACKLOG chapters (each a check and a recording on Luna, two attempts each, at their caps,
- * and its embedding requests), and the five writers' recalls (two embedding requests each).
+ * Remembering up to MEMORY_BACKLOG chapters (each a check and a recording on Luna, every attempt by its route at their
+ * caps, the fallback provider's included, and its embedding requests), and the five writers' recalls (two embedding requests each).
  */
 const MEMORY_USD =
-  MEMORY_BACKLOG * (MEMORY_CALLS.structured * 2 * primaryUsd("small", MEMORY_AT_LONGEST.maxInputTokens, MEMORY_AT_LONGEST.maxOutputTokens) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
+  MEMORY_BACKLOG * (MEMORY_CALLS.structured * requestUsd("small", MEMORY_AT_LONGEST.maxInputTokens, MEMORY_AT_LONGEST.maxOutputTokens) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
   5 * 2 * EMBED_MAX_USD;
 /** The chapters one writer run has in hand at once: the current one, and one behind each choice offered after it. */
 const CHAPTERS_AT_ONCE = 1 + OFFER_MAX;
